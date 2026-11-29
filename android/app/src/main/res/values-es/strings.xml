@@ -1778,4 +1778,5 @@
     <string name="widget_recent_name">Recientes</string>
     <string name="widget_todo_description">Tu lista más reciente, con sus elementos para marcar en la pantalla de inicio.</string>
     <string name="widget_todo_name">Lista de tareas</string>
+    <string name="scan_from_gallery">Añadir desde la galería</string>
 </resources>

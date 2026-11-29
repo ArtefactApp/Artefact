@@ -1796,4 +1796,5 @@
     <string name="measure_scale_body">How far apart are the two points in real life?</string>
     <string name="measure_scale_distance">Distance</string>
     <string name="measure_scale_set">Scale set for this page</string>
+    <string name="scan_from_gallery">Add from gallery</string>
 </resources>

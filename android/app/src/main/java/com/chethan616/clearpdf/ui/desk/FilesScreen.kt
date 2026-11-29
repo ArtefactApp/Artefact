@@ -127,8 +127,11 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
         }
     }
     LaunchedEffect(tab) { if (tab == 2) vm.scanLocal() }
-    BackHandler(enabled = vm.selectedFiles.isNotEmpty()) { vm.selectedFiles.clear() }
-    BackHandler(enabled = vm.selectedFiles.isEmpty() && query.isNotEmpty()) { query = "" }
+    // only while Files is what's on screen: it stays composed under a document opened from it, and its
+    // Back (registered after the app's own) cleared the search instead of closing the document (#155)
+    val onTop = vm.document == null && vm.toolScreen == null && !vm.settingsOpen && vm.openNote == null
+    BackHandler(enabled = onTop && vm.selectedFiles.isNotEmpty()) { vm.selectedFiles.clear() }
+    BackHandler(enabled = onTop && vm.selectedFiles.isEmpty() && query.isNotEmpty()) { query = "" }
 
     val rows: List<FileRow> = when {
         query.isNotBlank() -> vm.searchFiles(query).sortedWith(compareBy<FileRow> { !it.name.lowercase().startsWith(query.trim().lowercase()) }.thenByDescending { it.date })

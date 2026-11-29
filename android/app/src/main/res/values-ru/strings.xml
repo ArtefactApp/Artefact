@@ -1390,4 +1390,5 @@
     <string name="widget_recent_name">Недавние</string>
     <string name="widget_todo_description">Ваш последний список — отмечайте пункты прямо на главном экране.</string>
     <string name="widget_todo_name">Список дел</string>
+    <string name="scan_from_gallery">Добавить из галереи</string>
 </resources>

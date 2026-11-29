@@ -1760,4 +1760,5 @@
     <string name="widget_recent_name">Recenti</string>
     <string name="widget_todo_description">Il tuo elenco più recente, da spuntare direttamente nella schermata Home.</string>
     <string name="widget_todo_name">Elenco attività</string>
+    <string name="scan_from_gallery">Aggiungi dalla galleria</string>
 </resources>

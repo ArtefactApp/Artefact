@@ -2708,12 +2708,47 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             return
         }
         viewModelScope.launch {
-            // the pages taken before Android closed the app come first
-            scanRestore?.join()
-            val thumb = withContext(Dispatchers.IO) { scanThumb(f) } ?: return@launch
-            val page = ScanPage(f, thumb)
             val r = retakeIndex
             retakeIndex = null
+            addScanPage(f, r)
+        }
+    }
+
+    /** Photos from the gallery, as pages of the scan (#188): edges found as for the camera's. */
+    private var photosForScan = false
+
+    fun pickScanPhotos() {
+        photosForScan = true
+        photoPicks.trySend(Unit)
+    }
+
+    private fun addScanPhotos(uris: List<Uri>) = viewModelScope.launch {
+        val dir = File(getApplication<Application>().cacheDir, "camera").apply { mkdirs() }
+        for (u in uris) {
+            val f = File(dir, "scan-${System.nanoTime()}.jpg")
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cr = getApplication<Application>().contentResolver
+                    if (cr.getType(u) == "image/jpeg") cr.openInputStream(u)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+                    else {
+                        // PNG, HEIC, WebP: kept as a JPEG, as the camera's, for the engine to read
+                        val bmp = cr.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it) }!!
+                        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+                        bmp.recycle()
+                    }
+                    f.length() > 0
+                }.getOrDefault(false)
+            }
+            if (ok) addScanPage(f, null) else tell(text(R.string.common_file_unreadable))
+        }
+    }
+
+    private suspend fun addScanPage(f: File, r: Int?) {
+        run {
+            // the pages taken before Android closed the app come first
+            scanRestore?.join()
+            val thumb = withContext(Dispatchers.IO) { scanThumb(f) } ?: return
+            val page = ScanPage(f, thumb)
             if (r != null && r in scanPages.indices) scanPages[r] = page else scanPages.add(page)
             if (scanName.isBlank()) scanName = "Scan " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
             if (toolScreen != ToolScreen.Scan) toolScreen = ToolScreen.Scan
@@ -3600,10 +3635,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun duplicateFile(row: com.chethan616.clearpdf.ui.home.FileRow) {
         viewModelScope.launch {
             val f = localFileOf(row) ?: return@launch tell(text(R.string.common_file_unreadable))
-            val copy = withContext(Dispatchers.IO) { File(getApplication<Application>().cacheDir, "dup-${System.nanoTime()}.pdf").also { f.copyTo(it, overwrite = true) } }
-            val base = row.name.removeSuffix(".pdf")
-            val uri = withContext(Dispatchers.IO) { files.saveToDownloads(copy, "$base copy.pdf").also { copy.delete() } }
-            tell(text(R.string.msg_duplicated, "$base copy.pdf"), text(R.string.common_open)) { open(uri) }
+            // the copy keeps the file's own type: "Report copy.docx", not "Report.docx copy.pdf" (#185)
+            val ext = row.name.substringAfterLast('.', "").ifEmpty { "pdf" }
+            val name = row.name.substringBeforeLast('.') + " copy." + ext
+            val copy = withContext(Dispatchers.IO) { File(getApplication<Application>().cacheDir, "dup-${System.nanoTime()}.$ext").also { f.copyTo(it, overwrite = true) } }
+            val uri = withContext(Dispatchers.IO) { files.saveToDownloads(copy, name, com.chethan616.clearpdf.engine.DocumentTypes.mimeOf(name)).also { copy.delete() } }
+            tell(text(R.string.msg_duplicated, name), text(R.string.common_open)) { open(uri) }
             scanLocal(force = true)
         }
     }
@@ -3656,6 +3693,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     fun onPhotosPicked(uris: List<Uri>) {
+        if (photosForScan) {
+            photosForScan = false
+            if (uris.isNotEmpty()) addScanPhotos(uris)
+            return
+        }
         if (uris.isNotEmpty()) onFilesPicked(FilePickKind.Create, uris)
     }
 

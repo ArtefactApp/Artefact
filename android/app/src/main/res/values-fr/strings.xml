@@ -1650,4 +1650,5 @@
     <string name="widget_recent_name">Récents</string>
     <string name="widget_todo_description">Votre dernière liste, à cocher directement sur l\'écran d\'accueil.</string>
     <string name="widget_todo_name">Liste de tâches</string>
+    <string name="scan_from_gallery">Ajouter depuis la galerie</string>
 </resources>

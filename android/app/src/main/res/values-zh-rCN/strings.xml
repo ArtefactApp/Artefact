@@ -1785,4 +1785,5 @@
     <string name="qr_scan_prompt">将相机对准二维码</string>
     <string name="qr_scanner">二维码扫描</string>
     <string name="settings_app_appearance">应用外观</string>
+    <string name="scan_from_gallery">从图库添加</string>
 </resources>
