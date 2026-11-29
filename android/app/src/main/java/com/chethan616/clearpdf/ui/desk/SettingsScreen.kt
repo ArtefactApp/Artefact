@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -117,8 +118,10 @@ fun SettingsScreen(vm: AppViewModel) {
             "glass" -> GlassMotionPage { page = "root" }
             "read-aloud-language" -> ReadAloudLanguagePage { page = "root" }
             "app-language" -> AppLanguagePage { page = "root" }
+            "home-categories" -> HomeCategoriesPage(vm) { page = "root" }
             else -> SettingsRoot(
                 vm,
+                openHomeCategories = { page = "home-categories" },
                 openLicences = { page = "licences" },
                 openGlass = { page = "glass" },
                 openReadAloudLanguage = { page = "read-aloud-language" },
@@ -129,7 +132,7 @@ fun SettingsScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun SettingsRoot(vm: AppViewModel, openLicences: () -> Unit, openGlass: () -> Unit, openReadAloudLanguage: () -> Unit, openAppLanguage: () -> Unit) {
+private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openLicences: () -> Unit, openGlass: () -> Unit, openReadAloudLanguage: () -> Unit, openAppLanguage: () -> Unit) {
     val c = clear
     val context = LocalContext.current
     val nightModeDefault = remember(vm.prefsChanged) { vm.savedNightMode }
@@ -169,6 +172,11 @@ private fun SettingsRoot(vm: AppViewModel, openLicences: () -> Unit, openGlass: 
                 SettingRow(
                     LucideIcons.LayoutGrid, Candy.Sky, stringResource(R.string.settings_customize_dock),
                     { customizingDock = true }, chevron = true,
+                )
+                // which chips the desk shows, and in what order (#134)
+                SettingRow(
+                    LucideIcons.PanelsTopLeft, Candy.Tangerine, stringResource(R.string.settings_home_categories), openHomeCategories,
+                    value = vm.homeChips.map { stringResource(it.chip) }.joinToString(" · "), chevron = true,
                 )
                 // a Liquid Glass setting: Clean is solid surfaces already
                 if (!vm.cleanAppearance) ToggleRow(
@@ -256,6 +264,66 @@ private fun SettingsRoot(vm: AppViewModel, openLicences: () -> Unit, openGlass: 
         com.chethan616.clearpdf.ui.PdfSheet(onDismiss = { customizingDock = false }) {
             com.chethan616.clearpdf.ui.viewer.CustomizeDock(vm) { customizingDock = false }
         }
+    }
+}
+
+/**
+ * Settings ▸ Home categories (#134): the desk's chips after All, each shown or hidden and moved up or
+ * down. All stays first and always there; with every other one off the desk shows no chip row.
+ */
+@Composable
+private fun HomeCategoriesPage(vm: AppViewModel, onBack: () -> Unit) {
+    val c = clear
+    val list = vm.homeCategories
+    fun move(i: Int, by: Int) {
+        val j = i + by
+        if (j !in list.indices) return
+        vm.updateHomeCategories(list.toMutableList().apply { add(j, removeAt(i)) })
+    }
+    LazyColumn(Modifier.fillMaxSize().screenColumn(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
+        item {
+            Spacer(Modifier.height(14.dp))
+            ScreenHeader(null, stringResource(R.string.settings_home_categories), onBack = onBack)
+            Text(stringResource(R.string.settings_home_categories_body), style = ClearType.Body, color = c.inkSoft, modifier = Modifier.padding(horizontal = 30.dp, vertical = 10.dp))
+        }
+        item { Section(stringResource(R.string.settings_home_categories)) }
+        item {
+            Panel {
+                list.forEachIndexed { i, (kind, shown) ->
+                    val (icon, accent) = when (kind) {
+                        com.chethan616.clearpdf.ui.home.DeskFilter.Notes -> LucideIcons.PenLine to Candy.Tangerine
+                        com.chethan616.clearpdf.ui.home.DeskFilter.Todo -> LucideIcons.ListChecks to Candy.Mint
+                        com.chethan616.clearpdf.ui.home.DeskFilter.Pdfs -> LucideIcons.FileText to Candy.Tomato
+                        com.chethan616.clearpdf.ui.home.DeskFilter.Images -> LucideIcons.Images to Candy.Sky
+                        else -> LucideIcons.AudioLines to Candy.Grape
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().rowDivider(i > 0, c.ink.copy(alpha = 0.08f))
+                            .pressable({ vm.updateHomeCategories(list.mapIndexed { k, e -> if (k == i) e.first to !shown else e }) })
+                            .heightIn(min = 52.dp).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SettingIcon(icon, accent)
+                        Spacer(Modifier.width(14.dp))
+                        Text(stringResource(kind.chip), style = ClearType.Body, color = if (shown) c.ink else c.inkSoft, modifier = Modifier.weight(1f))
+                        val up = stringResource(R.string.home_category_move_up)
+                        val down = stringResource(R.string.home_category_move_down)
+                        Box(
+                            Modifier.size(36.dp).alpha(if (i > 0) 1f else 0.3f).pressable({ move(i, -1) }).semantics { contentDescription = up },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(LucideIcons.ChevronUp, null, tint = c.ink, modifier = Modifier.size(18.dp)) }
+                        Box(
+                            Modifier.size(36.dp).alpha(if (i < list.lastIndex) 1f else 0.3f).pressable({ move(i, 1) }).semantics { contentDescription = down },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(LucideIcons.ChevronDown, null, tint = c.ink, modifier = Modifier.size(18.dp)) }
+                        Spacer(Modifier.width(8.dp))
+                        GlassToggle(shown, { on -> vm.updateHomeCategories(list.mapIndexed { k, e -> if (k == i) e.first to on else e }) }, accent = Candy.Mint)
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
     }
 }
 

@@ -11,6 +11,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Beschriftungen der Werkzeugleiste</string>
     <string name="settings_toolbar_labels_body">Jedes Werkzeug unter seinem Symbol benennen.</string>
+    <string name="settings_home_categories">Kategorien der Startseite</string>
+    <string name="settings_home_categories_body">Wähle, welche Chips die Startseite zeigt und in welcher Reihenfolge. Schalte alle aus für eine schlichtere Startseite ohne Chips.</string>
+    <string name="home_category_move_up">Nach oben</string>
+    <string name="home_category_move_down">Nach unten</string>
     <string name="open_with">In Artefact öffnen</string>
 
     <!-- Shared: buttons and words used on many screens -->

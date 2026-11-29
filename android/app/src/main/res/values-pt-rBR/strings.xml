@@ -8,6 +8,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Rótulos da barra</string>
     <string name="settings_toolbar_labels_body">Mostrar o nome de cada ferramenta sob o seu ícone.</string>
+    <string name="settings_home_categories">Categorias do início</string>
+    <string name="settings_home_categories_body">Escolha quais chips a tela inicial mostra e em que ordem. Desative todos para um início mais simples, sem chips.</string>
+    <string name="home_category_move_up">Mover para cima</string>
+    <string name="home_category_move_down">Mover para baixo</string>
     <string name="open_with">Abrir no Artefact</string>
     <string name="common_ok">OK</string>
     <string name="common_cancel">Cancelar</string>

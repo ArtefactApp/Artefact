@@ -18,6 +18,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Etiquetas de la barra</string>
     <string name="settings_toolbar_labels_body">Poner el nombre de cada herramienta bajo su icono.</string>
+    <string name="settings_home_categories">Categorías de inicio</string>
+    <string name="settings_home_categories_body">Elige qué chips muestra la pantalla de inicio y en qué orden. Desactívalos todos para un inicio más sencillo, sin chips.</string>
+    <string name="home_category_move_up">Subir</string>
+    <string name="home_category_move_down">Bajar</string>
     <string name="open_with">Abrir con Artefact</string>
 
     <!-- Shared: buttons and words used on many screens -->
