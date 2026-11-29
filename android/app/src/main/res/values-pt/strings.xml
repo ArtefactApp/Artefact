@@ -1363,4 +1363,5 @@
     <string name="files_menu_folders">Pastas</string>
     <string name="fill_pen_ink">Tinta tipo caneta</string>
     <string name="fill_tab_photo">Fotografia</string>
+    <string name="scan_from_gallery">Adicionar da galeria</string>
 </resources>

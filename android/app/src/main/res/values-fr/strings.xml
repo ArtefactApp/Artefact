@@ -1658,4 +1658,5 @@
     <string name="files_menu_folders">Dossiers</string>
     <string name="fill_pen_ink">Encre façon stylo</string>
     <string name="fill_tab_photo">Photo</string>
+    <string name="scan_from_gallery">Ajouter depuis la galerie</string>
 </resources>

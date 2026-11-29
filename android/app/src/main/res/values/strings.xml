@@ -1804,4 +1804,5 @@
     <string name="files_menu_folders">Folders</string>
     <string name="fill_pen_ink">Pen-like ink</string>
     <string name="fill_tab_photo">Photo</string>
+    <string name="scan_from_gallery">Add from gallery</string>
 </resources>

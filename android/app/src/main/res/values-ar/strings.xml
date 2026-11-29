@@ -1439,4 +1439,5 @@
     <string name="files_menu_folders">المجلدات</string>
     <string name="fill_pen_ink">حبر يشبه القلم</string>
     <string name="fill_tab_photo">صورة</string>
+    <string name="scan_from_gallery">إضافة من المعرض</string>
 </resources>

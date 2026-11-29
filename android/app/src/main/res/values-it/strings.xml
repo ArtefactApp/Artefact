@@ -1768,4 +1768,5 @@
     <string name="files_menu_folders">Cartelle</string>
     <string name="fill_pen_ink">Inchiostro come una penna</string>
     <string name="fill_tab_photo">Foto</string>
+    <string name="scan_from_gallery">Aggiungi dalla galleria</string>
 </resources>

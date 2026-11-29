@@ -1786,4 +1786,5 @@
     <string name="files_menu_folders">Carpetas</string>
     <string name="fill_pen_ink">Tinta como de pluma</string>
     <string name="fill_tab_photo">Foto</string>
+    <string name="scan_from_gallery">Añadir desde la galería</string>
 </resources>

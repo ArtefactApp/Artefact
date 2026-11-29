@@ -1398,4 +1398,5 @@
     <string name="files_menu_folders">Папки</string>
     <string name="fill_pen_ink">Чернила как у ручки</string>
     <string name="fill_tab_photo">Фото</string>
+    <string name="scan_from_gallery">Добавить из галереи</string>
 </resources>

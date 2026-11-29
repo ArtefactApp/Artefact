@@ -1777,4 +1777,5 @@
     <string name="files_menu_folders">Ordner</string>
     <string name="fill_pen_ink">Tinte wie ein Füller</string>
     <string name="fill_tab_photo">Foto</string>
+    <string name="scan_from_gallery">Aus Galerie hinzufügen</string>
 </resources>
