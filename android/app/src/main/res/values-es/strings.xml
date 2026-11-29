@@ -1787,4 +1787,16 @@
     <string name="fill_pen_ink">Tinta como de pluma</string>
     <string name="fill_tab_photo">Foto</string>
     <string name="scan_from_gallery">Añadir desde la galería</string>
+    <string name="lock_app">Bloqueo de la app</string>
+    <string name="lock_app_body">Pedir tu huella, cara o PIN del teléfono al abrir Artefact</string>
+    <string name="lock_locked">Artefact está bloqueada</string>
+    <string name="lock_unlock">Desbloquear</string>
+    <string name="lock_unlock_title">Desbloquear Artefact</string>
+    <string name="lock_note_open">Abrir nota bloqueada</string>
+    <string name="lock_note_lock">Bloquear nota</string>
+    <string name="lock_note_unlock">Desbloquear nota</string>
+    <string name="lock_note_locked">Bloqueada</string>
+    <string name="lock_needs_screen_lock">Configura primero un bloqueo de pantalla en los ajustes de Android</string>
+    <string name="settings_keep_copies">Guardar copias de los archivos abiertos</string>
+    <string name="settings_keep_copies_body">Permite que Recientes vuelva a abrir archivos compartidos una vez. Desactivado: la copia se borra al cerrar</string>
 </resources>

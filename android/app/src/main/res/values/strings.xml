@@ -1805,4 +1805,16 @@
     <string name="fill_pen_ink">Pen-like ink</string>
     <string name="fill_tab_photo">Photo</string>
     <string name="scan_from_gallery">Add from gallery</string>
+    <string name="lock_app">App lock</string>
+    <string name="lock_app_body">Ask for your fingerprint, face or phone PIN when Artefact opens</string>
+    <string name="lock_locked">Artefact is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_unlock_title">Unlock Artefact</string>
+    <string name="lock_note_open">Open locked note</string>
+    <string name="lock_note_lock">Lock note</string>
+    <string name="lock_note_unlock">Unlock note</string>
+    <string name="lock_note_locked">Locked</string>
+    <string name="lock_needs_screen_lock">Set a screen lock in Android settings first</string>
+    <string name="settings_keep_copies">Keep copies of opened files</string>
+    <string name="settings_keep_copies_body">Lets Recent reopen files other apps shared once. Off, a file's copy is deleted when you close it</string>
 </resources>

@@ -596,7 +596,8 @@ class TodoWidget : AppWidgetProvider() {
             val sig = signature(app, mgr, id, list)
             if (Widgets.isShowing(id, sig)) return done()
             val res = app.resources
-            val shown = list ?: Note("", NoteKind.List)
+            val shown = (list ?: Note("", NoteKind.List))
+                .let { if (it.id in com.chethan616.clearpdf.ui.AppLock.lockedNotes(app)) it.copy(items = emptyList()) else it }
             val flipped = shown.copy(items = shown.items.map { it.copy(done = !it.done) })
             Widgets.enqueue("list/$id") { next ->
                 GlassSettings.load(app)
@@ -763,7 +764,8 @@ class NoteWidget : AppWidgetProvider() {
             val sig = signature(app, mgr, id, note)
             if (Widgets.isShowing(id, sig)) return done()
             val res = app.resources
-            val shown = note ?: Note("", NoteKind.Text, title = res.getString(R.string.thought_title), body = res.getString(R.string.seed_note_body))
+            val shown = (note ?: Note("", NoteKind.Text, title = res.getString(R.string.thought_title), body = res.getString(R.string.seed_note_body)))
+                .let { if (it.id in com.chethan616.clearpdf.ui.AppLock.lockedNotes(app)) it.lockedFace(res.getString(R.string.lock_note_locked)) else it }
             Widgets.enqueue("note/$id") { next ->
                 GlassSettings.load(app)
                 val choice = Widgets.themeChoice(app)

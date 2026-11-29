@@ -1769,4 +1769,16 @@
     <string name="fill_pen_ink">Inchiostro come una penna</string>
     <string name="fill_tab_photo">Foto</string>
     <string name="scan_from_gallery">Aggiungi dalla galleria</string>
+    <string name="lock_app">Blocco app</string>
+    <string name="lock_app_body">Chiedi impronta, volto o PIN del telefono all\'apertura di Artefact</string>
+    <string name="lock_locked">Artefact è bloccata</string>
+    <string name="lock_unlock">Sblocca</string>
+    <string name="lock_unlock_title">Sblocca Artefact</string>
+    <string name="lock_note_open">Apri nota bloccata</string>
+    <string name="lock_note_lock">Blocca nota</string>
+    <string name="lock_note_unlock">Sblocca nota</string>
+    <string name="lock_note_locked">Bloccata</string>
+    <string name="lock_needs_screen_lock">Imposta prima un blocco schermo nelle impostazioni di Android</string>
+    <string name="settings_keep_copies">Conserva copie dei file aperti</string>
+    <string name="settings_keep_copies_body">Consente a Recenti di riaprire file condivisi una volta. Disattivato: la copia viene eliminata alla chiusura</string>
 </resources>

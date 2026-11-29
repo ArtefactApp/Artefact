@@ -571,6 +571,8 @@ private fun FrontCard(
     val paper = if (c.clean) c.solidPanel else Color.White
     val ink = if (c.clean) c.ink else Color.Black
     val open = { if (n.kind == NoteKind.Voice) onPlay() else vm.openNote = n.id }
+    val lockedLabel = androidx.compose.ui.res.stringResource(R.string.lock_note_locked)
+    @Suppress("NAME_SHADOWING") val n = if (n.id in vm.lockedNotes) n.lockedFace(lockedLabel) else n
     val (lead, rest) = leadAndRest(n)
     Box(modifier.clip(RoundedRectangle(m(28, k))).background(paper).pressable(open, onLong, pressedScale = 0.98f, enabled = active)) {
         val gaps = buildList {

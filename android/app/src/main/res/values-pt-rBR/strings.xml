@@ -1364,4 +1364,16 @@
     <string name="fill_pen_ink">Tinta tipo caneta</string>
     <string name="fill_tab_photo">Foto</string>
     <string name="scan_from_gallery">Adicionar da galeria</string>
+    <string name="lock_app">Bloqueio do app</string>
+    <string name="lock_app_body">Pedir a digital, o rosto ou o PIN do celular ao abrir o Artefact</string>
+    <string name="lock_locked">O Artefact está bloqueado</string>
+    <string name="lock_unlock">Desbloquear</string>
+    <string name="lock_unlock_title">Desbloquear o Artefact</string>
+    <string name="lock_note_open">Abrir nota bloqueada</string>
+    <string name="lock_note_lock">Bloquear nota</string>
+    <string name="lock_note_unlock">Desbloquear nota</string>
+    <string name="lock_note_locked">Bloqueada</string>
+    <string name="lock_needs_screen_lock">Defina primeiro um bloqueio de tela nas configurações do Android</string>
+    <string name="settings_keep_copies">Manter cópias dos arquivos abertos</string>
+    <string name="settings_keep_copies_body">Permite que Recentes reabra arquivos compartilhados uma vez. Desligado: a cópia é apagada ao fechar</string>
 </resources>
