@@ -1781,4 +1781,9 @@
     <string name="lock_needs_screen_lock">Imposta prima un blocco schermo nelle impostazioni di Android</string>
     <string name="settings_keep_copies">Conserva copie dei file aperti</string>
     <string name="settings_keep_copies_body">Consente a Recenti di riaprire file condivisi una volta. Disattivato: la copia viene eliminata alla chiusura</string>
+    <string name="home_open_in_new_window">Apri in una nuova finestra</string>
+    <string name="msg_open_in_other_window">Questo file è già aperto in un\'altra finestra</string>
+    <string name="settings_open_button">Pulsante Apri nei documenti</string>
+    <string name="settings_open_button_body">In un documento, il pulsante Condividi diventa Apri, per un altro file. Tienilo premuto per condividere.</string>
+    <string name="viewer_open_another">Apri un altro file</string>
 </resources>

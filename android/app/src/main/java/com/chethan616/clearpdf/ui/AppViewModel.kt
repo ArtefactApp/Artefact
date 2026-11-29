@@ -135,6 +135,50 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** The document another app is opening in PdfCraft, until it opens. */
     private var otherAppUri: Uri? = null
 
+    companion object {
+        /** Every window's view model (#152), for what one window must know of the others. Main thread only. */
+        private val windows = mutableListOf<AppViewModel>()
+    }
+
+    init {
+        windows += this
+    }
+
+    override fun onCleared() {
+        windows -= this
+        super.onCleared()
+    }
+
+    /** Whether [uri] is the document open in another window. */
+    fun openElsewhere(uri: Uri): Boolean {
+        val key = uri.toString()
+        return windows.any { it !== this && it.document?.source?.toString() == key }
+    }
+
+    /**
+     * Open [row] in a window of its own beside this one (#152): split screen, or a tablet's desktop.
+     * The window is [com.chethan616.clearpdf.WindowActivity], a task of its own each time; closing
+     * its document closes it.
+     */
+    fun openInNewWindow(row: com.chethan616.clearpdf.ui.home.FileRow) {
+        val uri = Uri.parse(row.key)
+        if (document?.source?.toString() == row.key || openElsewhere(uri)) return tell(text(R.string.msg_open_in_other_window))
+        intents.trySend(
+            Intent(getApplication(), com.chethan616.clearpdf.WindowActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .setData(uri)
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT,
+                ),
+        )
+    }
+
+    /** Recent read again, nothing else: another window may have opened or starred a file meanwhile. */
+    fun reloadRecentList() {
+        viewModelScope.launch { recentList = withContext(Dispatchers.IO) { recents.list() } }
+    }
+
     /** Fires when a document another app opened is closed: the activity finishes, back to that app. */
     val leave = Channel<Unit>(Channel.CONFLATED)
 
@@ -144,6 +188,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * as the reference does (#47).
      */
     fun open(uri: Uri, password: String? = null, fromOtherApp: Boolean = false, copy: File? = null, fromPreview: Boolean = false) {
+        // open in another window already (#152): both would edit the one working copy
+        if (openElsewhere(uri)) return tell(text(R.string.msg_open_in_other_window))
         otherAppUri = uri.takeIf { fromOtherApp }
         // from Quick Preview the desk never shows: a plain ground until the document rises over it
         if (fromPreview) expandingPreview = true
@@ -815,7 +861,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (!on) refreshRecents()
     }
 
-    private val bookmarkStore = UserBookmarks(File(app.filesDir, "bookmarks.json"))
+    private val bookmarkStore = UserBookmarks.of(File(app.filesDir, "bookmarks.json"))
 
     /** The Search tab's last searches, newest first (kept on the phone, as the reference keeps them). */
     var recentSearches by mutableStateOf(appPrefs.getString("recentSearches", null)?.split('\n')?.filter { it.isNotBlank() } ?: emptyList())
@@ -1000,6 +1046,24 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun updateKeepScreenOn(on: Boolean) {
         keepScreenOn = on
         appPrefs.edit().putBoolean("keepScreenOn", on).apply()
+    }
+
+    /**
+     * Preferences ▸ Reading (#29): the button beside More opens another file, and holding it shares.
+     * Off, as it comes: that button is Share.
+     */
+    var openButtonInViewer by mutableStateOf(appPrefs.getBoolean("openButtonInViewer", false))
+        private set
+
+    fun updateOpenButtonInViewer(on: Boolean) {
+        openButtonInViewer = on
+        appPrefs.edit().putBoolean("openButtonInViewer", on).apply()
+    }
+
+    /** The viewer's Open button: another file from the system's picker, opened in place of [doc]. */
+    fun openAnother(doc: OpenDocument) {
+        if (doc.controller.tool != ViewerTool.None) leaveTool(doc)
+        pickFiles(FilePickKind.Open)
     }
 
     /** The viewer's keyboard shortcuts (Preferences; off until turned on, as the reference has them). */
@@ -2925,7 +2989,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     // ---- Notes, lists and voice memos ----------------------------------------------------------
 
-    val notes = com.chethan616.clearpdf.notes.Notes(app, viewModelScope)
+    val notes = com.chethan616.clearpdf.notes.Notes.shared(app)
 
     /** The note open in the editor. */
     private var openNoteState by mutableStateOf<String?>(null)

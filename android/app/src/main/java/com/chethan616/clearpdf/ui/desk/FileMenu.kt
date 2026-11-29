@@ -101,6 +101,16 @@ fun FileMenu(vm: AppViewModel, at: FileMenuAt, onGone: () -> Unit) {
     }
 }
 
+/** Split screen (or a freeform window), or a screen a tablet's size: room for a second window. */
+@Composable
+private fun roomForTwoWindows(): Boolean {
+    // read so a change of size (into split screen and out) asks again
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    var c: android.content.Context? = androidx.compose.ui.platform.LocalContext.current
+    while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+    return (c as? android.app.Activity)?.isInMultiWindowMode == true || config.smallestScreenWidthDp >= 600
+}
+
 @Composable
 private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boolean, shut: Boolean, choose: (() -> Unit) -> Unit) {
     val ink = LocalGlassInk.current.takeIf { it.isSpecified } ?: clear.ink
@@ -133,6 +143,9 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
     fun row(label: String, icon: ImageVector, destructive: Boolean = false, action: () -> Unit) {
         MorphMenuRow(GlassMenuItem(label, icon, destructive = destructive, onClick = action), shut) { choose(action) }
     }
+    // a window of its own beside this one (#152): offered in split screen and on a tablet, where
+    // there is room for two; a phone used full screen keeps its menu as it was
+    if (roomForTwoWindows()) row(stringResource(R.string.home_open_in_new_window), LucideIcons.Columns2) { vm.openInNewWindow(r) }
     row(stringResource(R.string.common_tool_edit_pdf), LucideIcons.FilePenLine) { vm.openFor(r, FileTool.Edit) }
     row(stringResource(R.string.common_tool_read_aloud), LucideIcons.ReadAloud) { vm.openFor(r, FileTool.ReadAloud) }
     row(stringResource(R.string.home_export_as), LucideIcons.FileOutput) { vm.openFor(r, FileTool.Export) }

@@ -1376,4 +1376,9 @@
     <string name="lock_needs_screen_lock">Define primeiro um bloqueio de ecrã nas definições do Android</string>
     <string name="settings_keep_copies">Guardar cópias dos ficheiros abertos</string>
     <string name="settings_keep_copies_body">Permite aos Recentes reabrir ficheiros partilhados uma vez. Desligado: a cópia é apagada ao fechar</string>
+    <string name="home_open_in_new_window">Abrir numa nova janela</string>
+    <string name="msg_open_in_other_window">Este ficheiro já está aberto noutra janela</string>
+    <string name="settings_open_button">Botão Abrir nos documentos</string>
+    <string name="settings_open_button_body">Num documento, o botão Partilhar passa a Abrir, para outro ficheiro. Mantenha premido para partilhar.</string>
+    <string name="viewer_open_another">Abrir outro ficheiro</string>
 </resources>
