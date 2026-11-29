@@ -1355,4 +1355,12 @@
     <string name="widget_recent_name">Recentes</string>
     <string name="widget_todo_description">A sua lista mais recente, para marcar os itens no ecrã principal.</string>
     <string name="widget_todo_name">Lista de tarefas</string>
+    <string name="settings_system_font">Tipo de letra do sistema</string>
+    <string name="settings_system_font_body">Usar o tipo de letra do telemóvel em vez do Outfit</string>
+    <string name="files_menu_sort">Ordenar</string>
+    <string name="files_menu_reverse">Ordem inversa</string>
+    <string name="files_menu_type">Tipo de ficheiro</string>
+    <string name="files_menu_folders">Pastas</string>
+    <string name="fill_pen_ink">Tinta tipo caneta</string>
+    <string name="fill_tab_photo">Fotografia</string>
 </resources>

@@ -1650,4 +1650,12 @@
     <string name="widget_recent_name">Récents</string>
     <string name="widget_todo_description">Votre dernière liste, à cocher directement sur l\'écran d\'accueil.</string>
     <string name="widget_todo_name">Liste de tâches</string>
+    <string name="settings_system_font">Police du système</string>
+    <string name="settings_system_font_body">Utiliser la police de ton téléphone au lieu d\'Outfit</string>
+    <string name="files_menu_sort">Trier</string>
+    <string name="files_menu_reverse">Ordre inversé</string>
+    <string name="files_menu_type">Type de fichier</string>
+    <string name="files_menu_folders">Dossiers</string>
+    <string name="fill_pen_ink">Encre façon stylo</string>
+    <string name="fill_tab_photo">Photo</string>
 </resources>

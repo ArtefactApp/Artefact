@@ -134,7 +134,7 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
         MorphMenuRow(GlassMenuItem(label, icon, destructive = destructive, onClick = action), shut) { choose(action) }
     }
     row(stringResource(R.string.common_tool_edit_pdf), LucideIcons.FilePenLine) { vm.openFor(r, FileTool.Edit) }
-    row(stringResource(R.string.common_tool_read_aloud), LucideIcons.Volume2) { vm.openFor(r, FileTool.ReadAloud) }
+    row(stringResource(R.string.common_tool_read_aloud), LucideIcons.ReadAloud) { vm.openFor(r, FileTool.ReadAloud) }
     row(stringResource(R.string.home_export_as), LucideIcons.FileOutput) { vm.openFor(r, FileTool.Export) }
     row(stringResource(R.string.common_tool_compress), LucideIcons.FileArchive) { vm.openFor(r, FileTool.Compress) }
     row(stringResource(R.string.common_tool_set_password), LucideIcons.FileLock2) { vm.openFor(r, FileTool.Protect) }

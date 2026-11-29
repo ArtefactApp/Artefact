@@ -19,6 +19,7 @@ class ArtefactApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         initText(this)
+        com.chethan616.clearpdf.ui.theme.AppFont.load(this)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

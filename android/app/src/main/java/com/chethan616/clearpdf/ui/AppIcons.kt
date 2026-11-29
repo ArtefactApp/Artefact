@@ -30,6 +30,7 @@ object LucideIcons {
     val AlignLeft: ImageVector get() = Icons.AutoMirrored.Rounded.FormatAlignLeft
     val AlignRight: ImageVector get() = Icons.AutoMirrored.Rounded.FormatAlignRight
     val ArrowUpDown: ImageVector get() = Icons.Rounded.SwapVert
+    val Clock: ImageVector get() = Icons.Rounded.Schedule
     val AudioLines: ImageVector get() = Icons.Rounded.GraphicEq
     val Bold: ImageVector get() = Icons.Rounded.FormatBold
     val BookOpenText: ImageVector get() = Icons.AutoMirrored.Rounded.MenuBook
@@ -176,6 +177,8 @@ object LucideIcons {
     val Undo2: ImageVector get() = Icons.AutoMirrored.Rounded.Undo
     val UserRound: ImageVector get() = Icons.Rounded.Person
     val Volume2: ImageVector get() = Icons.AutoMirrored.Rounded.VolumeUp
+    /** Read aloud: a person speaking, clearer than a speaker (#134). */
+    val ReadAloud: ImageVector get() = Icons.Rounded.RecordVoiceOver
     val Wrench: ImageVector get() = Icons.Rounded.Build
     val X: ImageVector get() = Icons.Rounded.Close
 }

@@ -1431,4 +1431,12 @@
     <string name="widget_recent_name">الأخيرة</string>
     <string name="widget_todo_description">أحدث قائمة لك، مع عناصرها لتحديدها مباشرة على الشاشة الرئيسية.</string>
     <string name="widget_todo_name">قائمة المهام</string>
+    <string name="settings_system_font">خط النظام</string>
+    <string name="settings_system_font_body">استخدم خط هاتفك بدلاً من Outfit</string>
+    <string name="files_menu_sort">الترتيب</string>
+    <string name="files_menu_reverse">عكس الترتيب</string>
+    <string name="files_menu_type">نوع الملف</string>
+    <string name="files_menu_folders">المجلدات</string>
+    <string name="fill_pen_ink">حبر يشبه القلم</string>
+    <string name="fill_tab_photo">صورة</string>
 </resources>

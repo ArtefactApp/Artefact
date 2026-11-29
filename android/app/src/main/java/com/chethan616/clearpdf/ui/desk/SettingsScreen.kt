@@ -159,6 +159,10 @@ private fun SettingsRoot(vm: AppViewModel, openLicences: () -> Unit, openGlass: 
                 ThemePicker(vm.theme) { vm.setThemeChoice(it) }
                 AppearancePicker(vm.cleanAppearance, vm::updateCleanAppearance)
                 ToggleRow(
+                    LucideIcons.Type, Candy.Grape, stringResource(R.string.settings_system_font),
+                    stringResource(R.string.settings_system_font_body), com.chethan616.clearpdf.ui.theme.AppFont.system,
+                ) { vm.updateSystemFont(it) }
+                ToggleRow(
                     LucideIcons.Type, Candy.Mint, stringResource(R.string.settings_toolbar_labels),
                     stringResource(R.string.settings_toolbar_labels_body), vm.toolbarLabels,
                 ) { vm.updateToolbarLabels(it) }

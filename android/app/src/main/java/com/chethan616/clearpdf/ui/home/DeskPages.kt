@@ -654,7 +654,7 @@ fun TodayScreen(vm: AppViewModel) {
                         items = listOf(
                             GlassMenuItem(stringResource(R.string.thought_title), LucideIcons.Sparkles) { vm.openDeskPage(DeskPage.Thoughts) },
                             GlassMenuItem(stringResource(R.string.home_tab_files), LucideIcons.FolderOpen) { vm.closeDeskPage(); vm.homeTab = HomeTab.Files },
-                            GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.LayoutGrid) { vm.closeDeskPage(); vm.homeTab = HomeTab.Tools },
+                            GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.Wrench) { vm.closeDeskPage(); vm.homeTab = HomeTab.Tools },
                             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
                         ),
                         label = stringResource(R.string.common_more_options),

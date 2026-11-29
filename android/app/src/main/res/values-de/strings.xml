@@ -1769,4 +1769,12 @@
     <string name="widget_recent_name">Zuletzt</string>
     <string name="widget_todo_description">Deine neueste Liste, die Einträge direkt auf dem Startbildschirm abhaken.</string>
     <string name="widget_todo_name">To-do-Liste</string>
+    <string name="settings_system_font">Systemschrift</string>
+    <string name="settings_system_font_body">Die Schrift deines Telefons statt Outfit verwenden</string>
+    <string name="files_menu_sort">Sortieren</string>
+    <string name="files_menu_reverse">Umgekehrte Reihenfolge</string>
+    <string name="files_menu_type">Dateityp</string>
+    <string name="files_menu_folders">Ordner</string>
+    <string name="fill_pen_ink">Tinte wie ein Füller</string>
+    <string name="fill_tab_photo">Foto</string>
 </resources>

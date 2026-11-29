@@ -102,6 +102,8 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var sortByName by rememberSaveable { mutableStateOf(false) }
+    // the other way round: oldest first, or Z to A (#180)
+    var reversed by rememberSaveable { mutableStateOf(false) }
     // narrowed to one kind of file from the ⋯ menu
     var kind by rememberSaveable { mutableStateOf(com.chethan616.clearpdf.engine.DocumentTypes.Kind.All) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
@@ -136,6 +138,7 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
         tab == 1 -> vm.starredRows()
         else -> vm.localRows()
     }.let { if (sortByName && query.isBlank()) it.sortedBy { r -> r.name.lowercase() } else it }
+        .let { if (reversed && query.isBlank()) it.asReversed() else it }
         .let { if (kind == com.chethan616.clearpdf.engine.DocumentTypes.Kind.All) it else it.filter { r -> com.chethan616.clearpdf.engine.DocumentTypes.kindOf(r.name) == kind } }
 
     // a search left alone for a moment counts as one made
@@ -246,16 +249,22 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     if (menuOpen) {
         val anchor = menuAnchor ?: Rect.Zero
         val items = buildList {
-            add(GlassMenuItem(stringResource(if (sortByName) R.string.home_sort_by_date else R.string.home_sort_by_name), LucideIcons.ArrowUpDown) { sortByName = !sortByName })
+            // three boxes, as sketched in #180: how they're sorted, which kind is shown, the folders
+            val sort = stringResource(R.string.files_menu_sort)
+            add(GlassMenuItem(stringResource(R.string.home_sort_by_date), if (!sortByName) LucideIcons.Check else LucideIcons.Clock, section = sort) { sortByName = false })
+            add(GlassMenuItem(stringResource(R.string.home_sort_by_name), if (sortByName) LucideIcons.Check else LucideIcons.ArrowUpDown, section = sort) { sortByName = true })
+            add(GlassMenuItem(stringResource(R.string.files_menu_reverse), LucideIcons.ArrowUpDown, section = sort, trail = com.chethan616.clearpdf.ui.glass.MenuTrail.Switch(reversed)) { reversed = !reversed })
             // show one kind of file: the one shown has a tick
+            val type = stringResource(R.string.files_menu_type)
             for (k in com.chethan616.clearpdf.engine.DocumentTypes.Kind.entries) {
-                add(GlassMenuItem(stringResource(k.label), if (k == kind) LucideIcons.Check else k.icon) { kind = k })
+                add(GlassMenuItem(stringResource(k.label), if (k == kind) LucideIcons.Check else k.icon, section = type) { kind = k })
             }
-            if (tab == 0 && vm.recentList.isNotEmpty()) add(GlassMenuItem(stringResource(R.string.home_clear_recent), LucideIcons.BrushCleaning) { confirmClear = true })
+            val more = stringResource(R.string.files_menu_folders)
+            if (tab == 0 && vm.recentList.isNotEmpty()) add(GlassMenuItem(stringResource(R.string.home_clear_recent), LucideIcons.BrushCleaning, section = more) { confirmClear = true })
             if (tab == 2) {
-                add(GlassMenuItem(stringResource(R.string.home_refresh), LucideIcons.RotateCw) { vm.scanLocal(force = true) })
-                add(GlassMenuItem(stringResource(R.string.home_add_folder), LucideIcons.FolderPlus) { vm.requestFileAccess() })
-                for ((tree, name) in vm.localFolders()) add(GlassMenuItem(stringResource(R.string.home_stop_listing, name), LucideIcons.FolderOpen) { vm.removeLocalFolder(tree) })
+                add(GlassMenuItem(stringResource(R.string.home_add_folder), LucideIcons.FolderPlus, section = more) { vm.requestFileAccess() })
+                add(GlassMenuItem(stringResource(R.string.home_refresh), LucideIcons.RotateCw, section = more) { vm.scanLocal(force = true) })
+                for ((tree, name) in vm.localFolders()) add(GlassMenuItem(stringResource(R.string.home_stop_listing, name), LucideIcons.FolderOpen, section = more) { vm.removeLocalFolder(tree) })
             }
         }
         GlassMenu(anchor = anchor, onDismiss = { menuOpen = false }, items = items)

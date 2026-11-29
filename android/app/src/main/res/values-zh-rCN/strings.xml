@@ -1785,4 +1785,12 @@
     <string name="qr_scan_prompt">将相机对准二维码</string>
     <string name="qr_scanner">二维码扫描</string>
     <string name="settings_app_appearance">应用外观</string>
+    <string name="settings_system_font">系统字体</string>
+    <string name="settings_system_font_body">使用手机自带字体代替 Outfit</string>
+    <string name="files_menu_sort">排序</string>
+    <string name="files_menu_reverse">倒序</string>
+    <string name="files_menu_type">文件类型</string>
+    <string name="files_menu_folders">文件夹</string>
+    <string name="fill_pen_ink">仿钢笔笔迹</string>
+    <string name="fill_tab_photo">拍照</string>
 </resources>

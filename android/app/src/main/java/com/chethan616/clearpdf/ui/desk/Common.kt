@@ -88,7 +88,7 @@ object ToolCatalog {
     val Edit = ToolDef("edit", LucideIcons.FilePenLine, R.string.common_tool_edit_pdf, R.string.home_about_edit, Candy.Bubblegum, setOf("Edit")) { it.toolForFile(FileTool.Edit) }
     val FillSign = ToolDef("sign", LucideIcons.Signature, R.string.common_tool_fill_sign, R.string.home_about_fill_sign, Candy.Grape, emptySet()) { it.toolForFile(FileTool.FillSign) }
     val Comment = ToolDef("comment", LucideIcons.MessageSquareText, R.string.home_tool_add_comment, R.string.home_about_comment, Candy.Tangerine, emptySet()) { it.toolForFile(FileTool.Comment) }
-    val ReadAloud = ToolDef("read", LucideIcons.Volume2, R.string.common_tool_read_aloud, R.string.home_about_read_aloud, Candy.Sky, setOf("Read")) { it.toolForFile(FileTool.ReadAloud) }
+    val ReadAloud = ToolDef("read", LucideIcons.ReadAloud, R.string.common_tool_read_aloud, R.string.home_about_read_aloud, Candy.Sky, setOf("Read")) { it.toolForFile(FileTool.ReadAloud) }
     val Create = ToolDef("create", LucideIcons.FilePlus2, R.string.common_tool_create_pdf, R.string.home_about_create, Candy.Tomato, setOf("Create")) { it.openCreate() }
     val Combine = ToolDef("combine", LucideIcons.Combine, R.string.common_tool_combine, R.string.home_about_combine, Candy.Sky, setOf("Create", "Edit")) { it.pickFiles(FilePickKind.Combine) }
     val Organize = ToolDef("organize", LucideIcons.LayoutGrid, R.string.common_tool_organize, R.string.home_about_organize, Candy.Lime, setOf("Edit")) { it.toolForFile(FileTool.Organize) }
