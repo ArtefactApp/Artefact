@@ -10,6 +10,8 @@
     <!-- A library with no target SDK in its manifest (com.kyant.shapes) makes the build add these
          three on its own, as it does for apps written before Android 1.6. Artefact uses none of
          them, and an offline document reader has no business with the phone's state: taken out. -->
+    <!-- App lock and locked notes (#187): Android's fingerprint / face / PIN prompt -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
@@ -104,6 +106,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:exported="true"
             android:launchMode="singleTask"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -145,6 +148,22 @@
                 <data android:mimeType="text/markdown" />
             </intent-filter>
         </activity>
+
+        <!--
+          A second window beside the main one (#152; a file's menu ▸ Open in new window): the same
+          app, opened as a new document task every time, so the main window above stays the only
+          one the launcher, widgets and other apps reach. Not exported: only the app opens it. Gone
+          from the recent apps screen once its file is closed.
+        -->
+        <activity
+            android:name=".WindowActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:exported="false"
+            android:launchMode="standard"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize" />
 
         <!--
           Quick Preview: "Open with Artefact" from a chat, a mail or a file manager shows the file in

@@ -34,7 +34,11 @@ import java.io.FileOutputStream
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+/**
+ * The app's window. There is one main window (single task: the launcher, widgets and files other
+ * apps open all come back to it); [WindowActivity] is the same window opened again beside it (#152).
+ */
+open class MainActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.chethan616.clearpdf.ui.utils.AppLocale.wrap(newBase))
@@ -199,6 +203,13 @@ class MainActivity : ComponentActivity() {
     // a keyboard (or desktop mode): keys the viewer takes when no text field has them
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
         vm.viewerKey(keyCode, event.isCtrlPressed) || super.onKeyDown(keyCode, event)
+
+    // Split screen with a second window (#152): both are resumed at once, so coming back to this one
+    // is no resume; what the other window changed in Recent shows when this one is touched again.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && isInMultiWindowMode) vm.reloadRecentList()
+    }
 
     override fun onUserInteraction() {
         super.onUserInteraction()

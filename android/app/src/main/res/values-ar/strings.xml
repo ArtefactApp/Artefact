@@ -1456,4 +1456,9 @@
     <string name="lock_needs_screen_lock">عيّن قفل شاشة في إعدادات Android أولاً</string>
     <string name="settings_keep_copies">الاحتفاظ بنسخ من الملفات المفتوحة</string>
     <string name="settings_keep_copies_body">يتيح لقائمة الأخيرة إعادة فتح ملفات شاركتها تطبيقات أخرى مرة واحدة. عند الإيقاف تُحذف النسخة عند إغلاق الملف</string>
+    <string name="home_open_in_new_window">فتح في نافذة جديدة</string>
+    <string name="msg_open_in_other_window">هذا الملف مفتوح بالفعل في نافذة أخرى</string>
+    <string name="settings_open_button">زر الفتح في المستندات</string>
+    <string name="settings_open_button_body">في المستند يصبح زر المشاركة زر فتح لملف آخر. اضغط عليه مطولًا للمشاركة.</string>
+    <string name="viewer_open_another">فتح ملف آخر</string>
 </resources>

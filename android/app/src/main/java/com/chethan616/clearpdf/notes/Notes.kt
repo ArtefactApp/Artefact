@@ -11,6 +11,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,12 +58,23 @@ data class Note(
  * The notes, kept in memory as Compose state and written to `files/notes/notes.json` (a moment
  * after each change, atomically). Media sits beside it in `files/notes/media`.
  */
-class Notes(private val context: Context, private val scope: CoroutineScope) {
+class Notes private constructor(private val context: Context, private val scope: CoroutineScope) {
     companion object {
-        /** The app's notes while its view model lives: widget ticks go through them. */
+        /** The app's notes once loaded: widget ticks go through them. */
         @Volatile
         var live: Notes? = null
             private set
+
+        private var shared: Notes? = null
+
+        /**
+         * The notes, one list for the whole app (#152): every window has a view model of its own, and
+         * two lists in memory would each write over the other's changes. They live with the process,
+         * not a window, so a save still waiting when a window closes is still written.
+         */
+        fun shared(context: Context): Notes = synchronized(this) {
+            shared ?: Notes(context.applicationContext, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)).also { shared = it }
+        }
     }
 
     private val dir = File(context.filesDir, "notes").apply { mkdirs() }
