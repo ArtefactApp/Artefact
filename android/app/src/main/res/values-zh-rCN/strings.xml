@@ -468,6 +468,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">工具栏文字</string>
     <string name="settings_toolbar_labels_body">在各栏图标下方显示工具名称。</string>
+    <string name="settings_home_categories">主屏幕分类</string>
+    <string name="settings_home_categories_body">选择主屏幕显示哪些分类及其顺序。全部关闭可获得没有分类标签的简洁主屏幕。</string>
+    <string name="home_category_move_up">上移</string>
+    <string name="home_category_move_down">下移</string>
     <string name="viewer_night_mode_on">已切换到夜间模式</string>
     <string name="viewer_night_mode_off">已退出夜间模式</string>
     <!-- Translator note: opens the choice of the language the voice reads in. -->

@@ -1016,6 +1016,33 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         appPrefs.edit().putBoolean("toolbarLabels", on).apply()
     }
 
+    /**
+     * Settings ▸ Home categories (#134): the desk's chips after All, in the order they are set, each
+     * shown or hidden. All of them, in the app's order, until someone changes it. A kind added later
+     * joins at the end, shown.
+     */
+    var homeCategories by mutableStateOf(loadHomeCategories())
+        private set
+
+    private fun loadHomeCategories(): List<Pair<com.chethan616.clearpdf.ui.home.DeskFilter, Boolean>> {
+        val kinds = com.chethan616.clearpdf.ui.home.DeskFilter.entries.filter { it != com.chethan616.clearpdf.ui.home.DeskFilter.All }
+        val saved = appPrefs.getString("homeCategories", null) ?: return kinds.map { it to true }
+        val read = saved.split(',').mapNotNull { s ->
+            val hidden = s.startsWith("-")
+            kinds.firstOrNull { it.name == s.removePrefix("-") }?.let { it to !hidden }
+        }.distinctBy { it.first }
+        return read + kinds.filter { k -> read.none { it.first == k } }.map { it to true }
+    }
+
+    fun updateHomeCategories(categories: List<Pair<com.chethan616.clearpdf.ui.home.DeskFilter, Boolean>>) {
+        homeCategories = categories
+        appPrefs.edit().putString("homeCategories", categories.joinToString(",") { (k, on) -> if (on) k.name else "-" + k.name }).apply()
+    }
+
+    /** The chips the desk shows: All, then the shown categories in their order. */
+    val homeChips: List<com.chethan616.clearpdf.ui.home.DeskFilter>
+        get() = listOf(com.chethan616.clearpdf.ui.home.DeskFilter.All) + homeCategories.filter { it.second }.map { it.first }
+
     fun setNightMode(doc: OpenDocument, on: Boolean) {
         doc.controller.nightMode = on
         setNightModeDefault(on)

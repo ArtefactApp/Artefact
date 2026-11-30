@@ -185,6 +185,11 @@ val DeskDockClearance = 128.dp
 fun HomeScreen(vm: AppViewModel, desk: DeskState) {
     var filter by rememberSaveable { mutableStateOf(DeskFilter.All) }
     val thoughtTitle = stringResource(R.string.thought_title)
+    // the chips chosen in Settings ▸ Home categories (#134); with only All left, no chip row at all
+    val chips = vm.homeChips
+    val showChips = chips.size > 1
+    // a category just hidden in Settings: the desk goes back to All
+    LaunchedEffect(vm.homeCategories) { if (filter !in vm.homeChips) filter = DeskFilter.All }
     // a desk page asked for a shelf (Today's picture: Images)
     LaunchedEffect(vm.deskShelf) { vm.deskShelf?.let { filter = it; vm.deskShelf = null } }
     val scope = rememberCoroutineScope()
@@ -268,7 +273,8 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
             }
             item(key = "title", span = StaggeredGridItemSpan.FullLine) { DeskTitle(filter) }
             item(key = "chips", span = StaggeredGridItemSpan.FullLine) {
-                if (clean) Spacer(Modifier.height(FilterRowHeight)) else FilterChips(filter) { filter = it }
+                if (!showChips) Spacer(Modifier.height(12.dp))
+                else if (clean) Spacer(Modifier.height(FilterRowHeight)) else FilterChips(chips, filter) { filter = it }
             }
             itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
                 // the others glide aside as a carried card passes; the carried one follows the finger
@@ -347,13 +353,13 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
             }
             val pinned by remember(grid, topInset) { derivedStateOf { filterY <= topInset } }
             GlassLayer(Modifier.fillMaxSize(), content = { deskGrid() }, above = {
-                Box(
+                if (showChips) Box(
                     Modifier.offset { IntOffset(0, maxOf(topInset, filterY)) }
                         .fillMaxWidth()
                         .then(if (pinned) Modifier.cleanFloatingSurface(RectangleShape, strongestAtTop = true) else Modifier)
                         .padding(horizontal = 16.dp),
                 ) {
-                    FilterChips(filter) { filter = it }
+                    FilterChips(chips, filter) { filter = it }
                 }
             })
         } else {
@@ -460,7 +466,7 @@ private val FilterRowHeight = 16.dp + 46.dp + 10.dp
  * screen's edges and fades out at both, so a chip scrolled past slips away instead of being cut.
  */
 @Composable
-private fun FilterChips(selected: DeskFilter, onSelect: (DeskFilter) -> Unit) {
+private fun FilterChips(chips: List<DeskFilter>, selected: DeskFilter, onSelect: (DeskFilter) -> Unit) {
     LazyRow(
         Modifier
             // out to the screen's edges, past the grid's 16 dp margins
@@ -478,7 +484,7 @@ private fun FilterChips(selected: DeskFilter, onSelect: (DeskFilter) -> Unit) {
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(DeskFilter.entries, key = { it.name }) { f -> DeskChip(stringResource(f.chip), f == selected) { onSelect(f) } }
+        items(chips, key = { it.name }) { f -> DeskChip(stringResource(f.chip), f == selected) { onSelect(f) } }
     }
 }
 

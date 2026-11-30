@@ -479,6 +479,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Toolbar labels</string>
     <string name="settings_toolbar_labels_body">Name each tool under its glyph in the bars.</string>
+    <string name="settings_home_categories">Home categories</string>
+    <string name="settings_home_categories_body">Choose which chips the home screen shows, and their order. Turn them all off for a simpler home with no chips.</string>
+    <string name="home_category_move_up">Move up</string>
+    <string name="home_category_move_down">Move down</string>
     <string name="viewer_night_mode_on">Night mode on</string>
     <string name="viewer_night_mode_off">Night mode off</string>
     <!-- Translator note: opens the choice of the language the voice reads in. -->

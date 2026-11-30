@@ -11,6 +11,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Étiquettes de la barre</string>
     <string name="settings_toolbar_labels_body">Nommer chaque outil sous son icône dans les barres.</string>
+    <string name="settings_home_categories">Catégories de l\'accueil</string>
+    <string name="settings_home_categories_body">Choisissez les puces affichées sur l\'accueil et leur ordre. Désactivez-les toutes pour un accueil plus simple, sans puces.</string>
+    <string name="home_category_move_up">Monter</string>
+    <string name="home_category_move_down">Descendre</string>
     <string name="open_with">Ouvrir dans Artefact</string>
 
     <!-- Shared: buttons and words used on many screens -->

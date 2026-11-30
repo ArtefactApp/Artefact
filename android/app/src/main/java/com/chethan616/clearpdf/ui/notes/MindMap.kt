@@ -113,6 +113,7 @@ import com.chethan616.clearpdf.ui.glass.GlassPill
 import com.chethan616.clearpdf.ui.glass.LocalBackdrop
 import com.chethan616.clearpdf.ui.glass.LocalGlassInk
 import com.chethan616.clearpdf.ui.glass.glassBar
+import com.chethan616.clearpdf.ui.glass.typingLayer
 import com.chethan616.clearpdf.ui.glass.pressable
 import com.chethan616.clearpdf.ui.glass.BarGlyphButton
 import androidx.compose.foundation.rememberScrollState
@@ -1529,7 +1530,7 @@ fun MindMapEditor(vm: AppViewModel, id: String) {
                             cursorBrush = SolidColor(Candy.Sky),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                            modifier = Modifier.fillMaxWidth().typingLayer().focusRequester(searchFocus),
                         )
                     }
                     if (query.isNotBlank()) {
@@ -1630,7 +1631,7 @@ fun MindMapEditor(vm: AppViewModel, id: String) {
                                     }
                                     BasicTextField(
                                         state = words,
-                                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                                        modifier = Modifier.fillMaxWidth().typingLayer().focusRequester(focus),
                                         textStyle = ClearType.Body.copy(color = ink.color),
                                         cursorBrush = SolidColor(Candy.Sky),
                                         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(maxHeightInLines = 3),

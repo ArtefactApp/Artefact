@@ -17,6 +17,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Etichette della barra</string>
     <string name="settings_toolbar_labels_body">Mostra il nome di ogni strumento sotto la sua icona.</string>
+    <string name="settings_home_categories">Categorie della home</string>
+    <string name="settings_home_categories_body">Scegli quali chip mostra la schermata home e in che ordine. Disattivali tutti per una home più semplice, senza chip.</string>
+    <string name="home_category_move_up">Sposta su</string>
+    <string name="home_category_move_down">Sposta giù</string>
     <string name="open_with">Apri in Artefact</string>
 
     <!-- ================================================================ -->

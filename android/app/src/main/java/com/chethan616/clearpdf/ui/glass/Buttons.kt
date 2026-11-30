@@ -201,6 +201,17 @@ fun rememberBeat(action: () -> Unit, millis: Long = BackBeatMillis): () -> Unit 
 }
 
 /**
+ * Put on a text field that sits on glass (or straight on a screen): the field gets a layer of its own,
+ * so its blinking cursor redraws only the field (#135). Without one, every blink repaints what holds it:
+ * a [glassBar]'s clipped, offscreen content with its glass buttons, or, for a field on no surface, the
+ * whole screen (which the glass stage also records a second time for the glass over it). That repaint is
+ * what flickered with the cursor on a 120 Hz phone. The fields that never flickered all had a layer
+ * already: the note editor's (each row of a list has one), the PDF viewer's find field (its fade) and
+ * [GlassTextField] (its clip). It draws nothing itself: the field looks the same.
+ */
+fun Modifier.typingLayer(): Modifier = graphicsLayer {}
+
+/**
  * A glass bar or capsule that holds buttons of its own (a toolbar, a group of bar buttons): the glass
  * of every glass control, swelling, leaning and jiggling under the finger by Settings ▸ Motion as iOS
  * 26's bars do, while the buttons inside take the taps. Its tint and blur are the glass style's

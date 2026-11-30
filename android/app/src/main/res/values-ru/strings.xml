@@ -8,6 +8,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Подписи на панели</string>
     <string name="settings_toolbar_labels_body">Показывать название каждого инструмента под значком.</string>
+    <string name="settings_home_categories">Категории главного экрана</string>
+    <string name="settings_home_categories_body">Выберите, какие категории показывает главный экран и в каком порядке. Выключите все для более простого экрана без категорий.</string>
+    <string name="home_category_move_up">Выше</string>
+    <string name="home_category_move_down">Ниже</string>
     <string name="open_with">Открыть в Artefact</string>
     <string name="common_ok">ОК</string>
     <string name="common_cancel">Отмена</string>
