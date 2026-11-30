@@ -31,7 +31,9 @@ data class RecentFile(
  * [MAX] of them). Reads and writes are small and synchronous; callers stay off the main thread.
  */
 class RecentFiles(private val file: File) {
-    private val lock = Any()
+    // one lock for the whole app: each window has its own view model (#152), and two of them
+    // reading and writing the list at once would each write over the other's change
+    private val lock = LOCK
 
     fun list(): List<RecentFile> = synchronized(lock) { read() }
 
@@ -116,5 +118,6 @@ class RecentFiles(private val file: File) {
 
     companion object {
         const val MAX = 100
+        private val LOCK = Any()
     }
 }

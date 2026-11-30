@@ -1790,4 +1790,9 @@
     <string name="lock_needs_screen_lock">Richte zuerst eine Displaysperre in den Android-Einstellungen ein</string>
     <string name="settings_keep_copies">Kopien geöffneter Dateien behalten</string>
     <string name="settings_keep_copies_body">Damit „Zuletzt“ einmal geteilte Dateien wieder öffnen kann. Aus: Die Kopie wird beim Schließen gelöscht</string>
+    <string name="home_open_in_new_window">In neuem Fenster öffnen</string>
+    <string name="msg_open_in_other_window">Diese Datei ist schon in einem anderen Fenster geöffnet</string>
+    <string name="settings_open_button">Öffnen-Taste in Dokumenten</string>
+    <string name="settings_open_button_body">In einem Dokument wird die Teilen-Taste zu Öffnen, für eine andere Datei. Gedrückt halten zum Teilen.</string>
+    <string name="viewer_open_another">Andere Datei öffnen</string>
 </resources>

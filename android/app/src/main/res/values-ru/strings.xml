@@ -1411,4 +1411,9 @@
     <string name="lock_needs_screen_lock">Сначала настройте блокировку экрана в настройках Android</string>
     <string name="settings_keep_copies">Хранить копии открытых файлов</string>
     <string name="settings_keep_copies_body">Позволяет «Недавним» снова открывать файлы, переданные один раз. Выкл.: копия удаляется при закрытии</string>
+    <string name="home_open_in_new_window">Открыть в новом окне</string>
+    <string name="msg_open_in_other_window">Этот файл уже открыт в другом окне</string>
+    <string name="settings_open_button">Кнопка «Открыть» в документах</string>
+    <string name="settings_open_button_body">В документе кнопка «Поделиться» становится кнопкой «Открыть» для другого файла. Удерживайте её, чтобы поделиться.</string>
+    <string name="viewer_open_another">Открыть другой файл</string>
 </resources>
