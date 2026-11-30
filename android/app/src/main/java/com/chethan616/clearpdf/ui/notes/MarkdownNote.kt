@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +63,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -252,7 +254,10 @@ internal fun MarkdownScreen(vm: AppViewModel, md: OpenedMarkdown) {
 
     val folder = md.folder
     val ink = c.ink
-    Box(Modifier.fillMaxSize()) {
+    // a screen of its own on the note's wallpaper, over whatever is under it (the desk, a document),
+    // which neither shows through nor takes the taps
+    com.chethan616.clearpdf.ui.glass.AuroraScreen(com.chethan616.clearpdf.ui.glass.AuroraMoods.Note) {
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures() }) {
         ReadingVeil()
         LazyColumn(
             Modifier.fillMaxSize().screenColumn().imePadding(),
@@ -353,6 +358,7 @@ internal fun MarkdownScreen(vm: AppViewModel, md: OpenedMarkdown) {
                 MdTool(LucideIcons.Heading, stringResource(R.string.notes_heading)) { writeNew(null, "## ") }
             }
         }
+    }
     }
 
     if (menu) {
