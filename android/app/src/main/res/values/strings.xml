@@ -1816,7 +1816,7 @@
     <string name="lock_note_locked">Locked</string>
     <string name="lock_needs_screen_lock">Set a screen lock in Android settings first</string>
     <string name="settings_keep_copies">Keep copies of opened files</string>
-    <string name="settings_keep_copies_body">Lets Recent reopen files other apps shared once. Off, a file's copy is deleted when you close it</string>
+    <string name="settings_keep_copies_body">Lets Recent reopen files other apps shared once. Off, a file\'s copy is deleted when you close it</string>
     <string name="home_open_in_new_window">Open in new window</string>
     <string name="msg_open_in_other_window">This file is already open in another window</string>
     <string name="settings_open_button">Open button in documents</string>
