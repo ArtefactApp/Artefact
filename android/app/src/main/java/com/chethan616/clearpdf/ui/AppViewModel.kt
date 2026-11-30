@@ -220,27 +220,6 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private suspend fun openFile(eng: Engine, uri: Uri, file: File, password: String?) {
-        // a mind map (OPML) opens as a map to look at, and can be made into a mind-map note
-        if (com.chethan616.clearpdf.engine.DocumentTypes.isMindMapName(file.name)) {
-            val doc = withContext(Dispatchers.IO) {
-                runCatching { if (file.length() < 8L shl 20) com.chethan616.clearpdf.ui.notes.mindFromOpml(file.readText()) else null }.getOrNull()
-            } ?: return tell(text(R.string.msg_not_opml))
-            previewingMap = OpenedMap(uri, file.name, doc, otherAppUri == uri)
-            withContext(Dispatchers.IO) {
-                recents.touch(RecentFile(uri.toString(), file.name, System.currentTimeMillis(), 1, file.length(), 0))
-            }
-            refreshRecents()
-            return
-        }
-        // a picture opens in the photo editor (over whatever is open), and is kept in Recent
-        if (com.chethan616.clearpdf.engine.DocumentTypes.isImageName(file.name)) {
-            editingImage = OpenedImage(uri, file, otherAppUri == uri)
-            withContext(Dispatchers.IO) {
-                recents.touch(RecentFile(uri.toString(), file.name, System.currentTimeMillis(), 1, file.length(), 0))
-            }
-            refreshRecents()
-            return
-        }
         try {
             document?.let { saveAndClose(eng, it) }
             val info = eng.command { open(file.absolutePath, password) }

@@ -152,12 +152,9 @@ fun PaperThumb(vm: AppViewModel, path: String?, width: Dp, height: Dp, modifier:
 internal fun kindBadge(name: String?): Pair<String, Color> {
     val ext = name?.substringAfterLast('.', "")?.uppercase().orEmpty()
     return when (name?.let { com.chethan616.clearpdf.engine.DocumentTypes.kindOf(it) }) {
-        com.chethan616.clearpdf.engine.DocumentTypes.Kind.Sheets -> ext to Color(0xFF1E9E5A)
         com.chethan616.clearpdf.engine.DocumentTypes.Kind.Word -> ext to Color(0xFF2F6FED)
         com.chethan616.clearpdf.engine.DocumentTypes.Kind.Slides -> ext to Color(0xFFE8672C)
         com.chethan616.clearpdf.engine.DocumentTypes.Kind.Text -> ext to Color(0xFF6B7280)
-        com.chethan616.clearpdf.engine.DocumentTypes.Kind.Images -> ext to Candy.Grape
-        com.chethan616.clearpdf.engine.DocumentTypes.Kind.MindMaps -> ext to Candy.Bubblegum
         else -> "PDF" to Candy.Tomato
     }
 }
