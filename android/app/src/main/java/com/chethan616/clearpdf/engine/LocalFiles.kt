@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.core.fileThumbnail
+import com.chethan616.clearpdf.ui.notes.plainText
 import java.io.File
 import java.security.MessageDigest
 
@@ -152,8 +153,11 @@ class Thumbnails(private val context: Context) {
         if (path.startsWith("content:")) return ofContent(Uri.parse(path), maxSide)
         val f = File(path)
         if (!f.isFile) return null
-        return cached(sha("$path|${f.lastModified()}|${f.length()}|$maxSide")) {
+        // a note's look for Markdown (#136): its key changed, so pages drawn before are not reused
+        val look = if (DocumentTypes.isMarkdownName(path)) "|note" else ""
+        return cached(sha("$path|${f.lastModified()}|${f.length()}|$maxSide$look")) {
             when {
+                DocumentTypes.isMarkdownName(path) -> markdownThumbnail(path, maxSide)
                 DocumentTypes.isImageName(path) -> pictureThumbnail(path, maxSide)
                 DocumentTypes.isMindMapName(path) -> mapThumbnail(path, maxSide)
                 else -> fileThumbnail(path, maxSide.toUInt()).toBitmap()
@@ -181,6 +185,106 @@ class Thumbnails(private val context: Context) {
         canvas.translate(w / 2f - b.centerX() * k, h / 2f - b.centerY() * k)
         canvas.scale(k, k)
         com.chethan616.clearpdf.ui.notes.drawMind(canvas, layout, dark = false)
+        return bmp
+    }
+
+    /**
+     * A Markdown file drawn small as its note: its headings big and bold, its words with their bold
+     * and italics, its tasks with round ticks, on a page of paper. Words that don't fit are left off.
+     */
+    private fun markdownThumbnail(path: String, maxSide: Int): Bitmap {
+        val file = File(path)
+        require(file.length() < 8L shl 20) { "too large" }
+        val doc = com.chethan616.clearpdf.core.markdownOpen(file.readText())
+        val h = maxSide * 2
+        val w = h * 3 / 4
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(android.graphics.Color.rgb(248, 249, 252))
+        val ink = android.graphics.Color.rgb(28, 36, 51)
+        val pad = w * 0.09f
+        val unit = w / 22f
+        var y = pad
+        val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        for (b in doc.blocks) {
+            if (y > h - pad - unit) break
+            val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = unit }
+            var x = pad + b.depth.toInt().coerceAtMost(6) * unit * 1.1f
+            when (b.kind) {
+                com.chethan616.clearpdf.core.MdKind.HEADING -> {
+                    paint.textSize = unit * (if (b.level <= 1u) 1.6f else if (b.level == 2u) 1.35f else 1.15f)
+                    paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    y += unit * 0.3f
+                }
+                com.chethan616.clearpdf.core.MdKind.ITEM -> {
+                    val cx = x + unit * 0.45f
+                    val cy = y + unit * 0.62f
+                    if (b.checked == true) {
+                        dot.style = android.graphics.Paint.Style.FILL
+                        dot.color = android.graphics.Color.rgb(52, 199, 139)
+                        canvas.drawCircle(cx, cy, unit * 0.45f, dot)
+                        paint.color = android.graphics.Color.argb(120, 28, 36, 51)
+                        paint.isStrikeThruText = true
+                    } else if (b.checked == false) {
+                        dot.style = android.graphics.Paint.Style.STROKE
+                        dot.strokeWidth = unit * 0.12f
+                        dot.color = android.graphics.Color.argb(130, 28, 36, 51)
+                        canvas.drawCircle(cx, cy, unit * 0.42f, dot)
+                    } else {
+                        dot.style = android.graphics.Paint.Style.FILL
+                        dot.color = android.graphics.Color.argb(190, 28, 36, 51)
+                        canvas.drawCircle(cx, cy, unit * 0.16f, dot)
+                    }
+                    x += unit * 1.4f
+                }
+                com.chethan616.clearpdf.core.MdKind.RULE -> {
+                    dot.style = android.graphics.Paint.Style.FILL
+                    dot.color = android.graphics.Color.argb(50, 28, 36, 51)
+                    canvas.drawRect(pad, y + unit * 0.4f, w - pad, y + unit * 0.4f + unit * 0.08f, dot)
+                    y += unit
+                    continue
+                }
+                com.chethan616.clearpdf.core.MdKind.CODE, com.chethan616.clearpdf.core.MdKind.RAW, com.chethan616.clearpdf.core.MdKind.TABLE -> {
+                    paint.typeface = android.graphics.Typeface.MONOSPACE
+                    paint.textSize = unit * 0.85f
+                    paint.color = android.graphics.Color.argb(200, 28, 36, 51)
+                }
+                com.chethan616.clearpdf.core.MdKind.QUOTE -> {
+                    dot.style = android.graphics.Paint.Style.FILL
+                    dot.color = android.graphics.Color.rgb(90, 160, 240)
+                    canvas.drawRect(x, y, x + unit * 0.15f, y + unit * 1.3f, dot)
+                    x += unit * 0.6f
+                    paint.textSkewX = -0.2f
+                }
+                else -> {}
+            }
+            val text = android.text.SpannableStringBuilder()
+            if (b.kind == com.chethan616.clearpdf.core.MdKind.TABLE || b.kind == com.chethan616.clearpdf.core.MdKind.IMAGE) {
+                text.append(b.plainText())
+            } else {
+                b.spans.forEach { sp ->
+                    val start = text.length
+                    text.append(sp.text)
+                    val style = when {
+                        sp.bold && sp.italic -> android.graphics.Typeface.BOLD_ITALIC
+                        sp.bold -> android.graphics.Typeface.BOLD
+                        sp.italic -> android.graphics.Typeface.ITALIC
+                        else -> null
+                    }
+                    if (style != null) text.setSpan(android.text.style.StyleSpan(style), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            if (text.isBlank()) continue
+            val room = (w - pad - x).toInt().coerceAtLeast(1)
+            val lines = ((h - pad - y) / (paint.textSize * 1.3f)).toInt().coerceIn(1, 6)
+            val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, room)
+                .setMaxLines(lines).setEllipsize(android.text.TextUtils.TruncateAt.END).setLineSpacing(0f, 1.15f).build()
+            canvas.save()
+            canvas.translate(x, y)
+            layout.draw(canvas)
+            canvas.restore()
+            y += layout.height + unit * 0.55f
+        }
         return bmp
     }
 
@@ -236,11 +340,12 @@ class Thumbnails(private val context: Context) {
                 "text/x-opml", "application/x-opml" -> "opml"
                 else -> "pdf"
             }
-        return cached(sha("$uri|$modified|$size|$maxSide|$extension")) {
+        return cached(sha("$uri|$modified|$size|$maxSide|$extension" + if (extension == "md" || extension == "markdown") "|note" else "")) {
             val tmp = File.createTempFile("thumb", ".$extension", context.cacheDir)
             try {
                 resolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } } ?: error("unreadable")
                 when {
+                    DocumentTypes.isMarkdownName(tmp.name) -> markdownThumbnail(tmp.absolutePath, maxSide)
                     DocumentTypes.isImageName(tmp.name) -> pictureThumbnail(tmp.absolutePath, maxSide)
                     DocumentTypes.isMindMapName(tmp.name) -> mapThumbnail(tmp.absolutePath, maxSide)
                     else -> fileThumbnail(tmp.absolutePath, maxSide.toUInt()).toBitmap()

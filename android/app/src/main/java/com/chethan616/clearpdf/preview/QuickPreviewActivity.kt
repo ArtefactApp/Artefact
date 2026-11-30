@@ -152,6 +152,24 @@ class QuickPreviewActivity : ComponentActivity() {
                 }.getOrElse { PreviewState.Failed(getString(R.string.msg_not_map)) }
                 return@launch
             }
+            // a Markdown file shows as its note (#136), drawn from the engine's blocks
+            if (pictureName != null && (com.chethan616.clearpdf.engine.DocumentTypes.isMarkdownName(pictureName) || mime == "text/markdown" || mime == "text/x-markdown")) {
+                val note = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val f = copy ?: files.workingCopy(u).also { copy = it }
+                        require(f.length() < 8L shl 20)
+                        val text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                            .decode(java.nio.ByteBuffer.wrap(f.readBytes())).toString()
+                        PreviewState.Markdown(com.chethan616.clearpdf.core.markdownOpen(text), pictureName, files.size(u) ?: f.length())
+                    }
+                }.getOrNull()
+                // not UTF-8 text (or too large): shown as pages below, as before
+                if (note != null) {
+                    state = note
+                    return@launch
+                }
+            }
             if (pictureName != null && (com.chethan616.clearpdf.engine.DocumentTypes.isImageName(pictureName) || mime in com.chethan616.clearpdf.engine.DocumentTypes.IMAGES)) {
                 state = runCatching { withContext(Dispatchers.IO) { picture(u, pictureName) } }.getOrElse { PreviewState.Failed(it.userMessage) }
                 return@launch
@@ -284,6 +302,9 @@ internal sealed interface PreviewState {
 
     /** A mind map (.opml): drawn as a map. */
     class Map(val doc: com.chethan616.clearpdf.ui.notes.MindDoc, val name: String, val size: Long) : PreviewState
+
+    /** A Markdown file (.md): its note, to read. */
+    class Markdown(val doc: com.chethan616.clearpdf.core.MdDocument, val name: String, val size: Long) : PreviewState
 
     /** A picture (.jpg, .png): shown as it is, with its size in pixels. */
     class Picture(val image: androidx.compose.ui.graphics.ImageBitmap, val name: String, val size: Long, val width: Int, val height: Int) : PreviewState

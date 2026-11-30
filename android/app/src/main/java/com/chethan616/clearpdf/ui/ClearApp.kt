@@ -235,6 +235,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                 vm.presenting?.let { d -> com.chethan616.clearpdf.ui.viewer.PresentMode(vm, d) { vm.presenting = null } }
                 vm.editingPhoto?.let { (note, picture) -> com.chethan616.clearpdf.ui.notes.PhotoEditScreen(vm, note, picture) { vm.editingPhoto = null } }
                 vm.editingImage?.let { image -> com.chethan616.clearpdf.ui.notes.PhotoEditScreen(vm, image) { vm.closeImage() } }
+                vm.editingMarkdown?.let { md -> androidx.compose.runtime.key(md) { com.chethan616.clearpdf.ui.notes.MarkdownScreen(vm, md) } }
                 vm.previewingMap?.let { m ->
                     com.chethan616.clearpdf.ui.notes.MindMapPreview(
                         vm, m.doc, m.name.substringBeforeLast('.'),
@@ -264,7 +265,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
             }
             // a voice memo started from Thought of the day records in the dock there too
             val recordingOnPage = doc == null && route == "page:Thoughts" && desk.recorder != null
-            if ((onDesk || dockIntoNote || recordingOnPage) && vm.editingPhoto == null && vm.editingImage == null && vm.previewingMap == null && vm.presenting == null) {
+            if ((onDesk || dockIntoNote || recordingOnPage) && vm.editingPhoto == null && vm.editingImage == null && vm.editingMarkdown == null && vm.previewingMap == null && vm.presenting == null) {
                 CreateDock(vm, desk, onBrowse, intoNote = !onDesk && !recordingOnPage, fromNote = onDesk && dockFromNote) {
                     dockIntoNote = false
                     dockFromNote = false

@@ -1799,4 +1799,11 @@
     <string name="settings_open_button">Öffnen-Taste in Dokumenten</string>
     <string name="settings_open_button_body">In einem Dokument wird die Teilen-Taste zu Öffnen, für eine andere Datei. Gedrückt halten zum Teilen.</string>
     <string name="viewer_open_another">Andere Datei öffnen</string>
+    <string name="md_italic">Kursiv</string>
+    <string name="md_code">Code</string>
+    <string name="md_add_paragraph">Absatz hinzufügen</string>
+    <string name="md_add_task">Aufgabe hinzufügen</string>
+    <string name="md_open_as_pages">Als Seiten öffnen</string>
+    <string name="md_write_hint">Hier schreiben…</string>
+    <string name="licences_role_markdown">Markdown-Dateien als Notizen</string>
 </resources>

@@ -1461,4 +1461,11 @@
     <string name="settings_open_button">زر الفتح في المستندات</string>
     <string name="settings_open_button_body">في المستند يصبح زر المشاركة زر فتح لملف آخر. اضغط عليه مطولًا للمشاركة.</string>
     <string name="viewer_open_another">فتح ملف آخر</string>
+    <string name="md_italic">مائل</string>
+    <string name="md_code">رمز</string>
+    <string name="md_add_paragraph">إضافة فقرة</string>
+    <string name="md_add_task">إضافة مهمة</string>
+    <string name="md_open_as_pages">فتح كصفحات</string>
+    <string name="md_write_hint">اكتب هنا…</string>
+    <string name="licences_role_markdown">ملفات Markdown كملاحظات</string>
 </resources>

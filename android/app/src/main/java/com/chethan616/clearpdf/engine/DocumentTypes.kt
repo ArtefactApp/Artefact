@@ -100,6 +100,9 @@ object DocumentTypes {
     /** A picture's name (.jpg, .jpeg, .png): it opens in the photo editor. */
     fun isImageName(name: String) = extension(name) in IMAGE_EXTENSIONS
 
+    /** A Markdown file's name (.md, .markdown): it opens as a note. */
+    fun isMarkdownName(name: String) = extension(name) == "md" || extension(name) == "markdown"
+
     /** A mind map's name (.opml). */
     fun isMindMapName(name: String) = extension(name) in MAP_EXTENSIONS
 

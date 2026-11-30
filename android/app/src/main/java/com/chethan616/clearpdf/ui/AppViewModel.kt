@@ -51,6 +51,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** A message for the snackbar, with an optional action. */
@@ -152,7 +153,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Whether [uri] is the document open in another window. */
     fun openElsewhere(uri: Uri): Boolean {
         val key = uri.toString()
-        return windows.any { it !== this && it.document?.source?.toString() == key }
+        return windows.any { it !== this && (it.document?.source?.toString() == key || it.editingMarkdown?.uri?.toString() == key) }
     }
 
     /**
@@ -265,7 +266,22 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
-    private suspend fun openFile(eng: Engine, uri: Uri, file: File, password: String?) {
+    private suspend fun openFile(eng: Engine, uri: Uri, file: File, password: String?, asPages: Boolean = false) {
+        // a Markdown file opens as a note (#136), unless asked for as pages (or it isn't UTF-8 text)
+        if (!asPages && DocumentTypes.isMarkdownName(file.name)) {
+            val text = withContext(Dispatchers.IO) { markdownText(file) }
+            if (text != null) {
+                val source = uri.takeIf { it.scheme == "content" || it.scheme == "file" }
+                val writable = withContext(Dispatchers.IO) { source == null || runCatching { files.canWrite(source) }.getOrDefault(false) }
+                val folder = source?.takeIf { it.scheme == "file" }?.path?.let { File(it).parentFile }
+                editingMarkdown = OpenedMarkdown(uri, file, file.name, text, otherAppUri == uri, writable, file.lastModified(), folder)
+                withContext(Dispatchers.IO) {
+                    recents.touch(RecentFile(uri.toString(), file.name, System.currentTimeMillis(), 1, file.length(), 0))
+                }
+                refreshRecents()
+                return
+            }
+        }
         // a mind map (OPML) opens as a map to look at, and can be made into a mind-map note
         if (com.chethan616.clearpdf.engine.DocumentTypes.isMindMapName(file.name)) {
             val doc = withContext(Dispatchers.IO) {
@@ -3214,6 +3230,95 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (map.fromOtherApp) leave.trySend(Unit)
     }
 
+    /** A Markdown file opened as a note, over everything (#136). */
+    var editingMarkdown by mutableStateOf<OpenedMarkdown?>(null)
+        private set
+
+    /** The file's text as UTF-8, or null when it isn't (or is too large to write as a note): it opens as pages then. */
+    private fun markdownText(file: File): String? {
+        if (file.length() > MAX_MARKDOWN) return null
+        val bytes = file.readBytes()
+        return runCatching {
+            java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        }.getOrNull()
+    }
+
+    /**
+     * Write [source] into [md]'s working copy, then back over the file it came from when the app
+     * may write there. Returns whether it reached the original.
+     */
+    suspend fun saveMarkdown(md: OpenedMarkdown, source: String): Boolean = markdownSaves.withLock {
+        withContext(Dispatchers.IO) { writeMarkdown(md, source) }
+    }
+
+    /** One save at a time: the one as you go and the one on closing write the same file. */
+    private val markdownSaves = kotlinx.coroutines.sync.Mutex()
+
+    private fun writeMarkdown(md: OpenedMarkdown, source: String): Boolean =
+        runCatching {
+            val tmp = File(md.file.parentFile, ".${md.file.name}.part")
+            tmp.writeText(source, Charsets.UTF_8)
+            if (!tmp.renameTo(md.file)) {
+                tmp.copyTo(md.file, overwrite = true)
+                tmp.delete()
+            }
+            when (md.uri.scheme) {
+                "content" -> if (md.writable) files.writeBack(md.file, md.uri) else return@runCatching false
+                "file" -> {
+                    val target = File(requireNotNull(md.uri.path))
+                    if (target.canonicalPath != md.file.canonicalPath) md.file.copyTo(target, overwrite = true)
+                }
+            }
+            true
+        }.getOrDefault(false)
+
+    /**
+     * The Markdown note closed: its changes saved where it came from, or, where the app can't write
+     * there, into Downloads as a copy (and said so). Back to the app that opened it, if one did.
+     */
+    fun closeMarkdown(md: OpenedMarkdown, source: String) {
+        if (editingMarkdown != md) return
+        editingMarkdown = null
+        viewModelScope.launch {
+            if (source != md.text && !saveMarkdown(md, source)) {
+                runCatching {
+                    val name = DocumentFiles.safeName(md.name)
+                    withContext(Dispatchers.IO) { files.saveToDownloads(md.file, name, "text/markdown") }
+                    tell(text(R.string.msg_saved_downloads, name))
+                }.onFailure { tell(it.userMessage) }
+            }
+            refreshRecents()
+            if (md.fromOtherApp) leave.trySend(Unit)
+        }
+    }
+
+    /** The note's file to another app, as it is now. */
+    fun shareMarkdown(md: OpenedMarkdown, source: String) {
+        handOut {
+            saveMarkdown(md, source)
+            val uri = withContext(Dispatchers.IO) { files.shareable(md.file, md.name) }
+            sendIntent(listOf(uri), "text/markdown")
+        }
+    }
+
+    /** The note opened as pages by the Word engine instead (to print it or keep it as a PDF). */
+    fun openMarkdownAsPages(md: OpenedMarkdown, source: String) {
+        val eng = engine ?: return
+        viewModelScope.launch {
+            saveMarkdown(md, source)
+            editingMarkdown = null
+            opening = true
+            try {
+                openFile(eng, md.uri, md.file, null, asPages = true)
+            } finally {
+                opening = false
+            }
+        }
+    }
+
     /** A picture file opened (from Files, Recent or another app), in the photo editor over everything. */
     var editingImage by mutableStateOf<OpenedImage?>(null)
 
@@ -4147,6 +4252,25 @@ private const val MAX_CREATE_FILES = 12
 
 /** A green banner saying a job worked, with the way to undo it. */
 class SuccessBanner(val text: String, val undo: (() -> Unit)?)
+
+/** The largest Markdown file opened as a note (8 MB); a larger one opens as pages. */
+private const val MAX_MARKDOWN = 8L shl 20
+
+/**
+ * A Markdown file opened as a note: where it came from, its working copy and name, its text as
+ * opened, whether another app handed it over, whether the app may write back to it, when it was
+ * last changed, and the folder it sits in when the app can see it (for its pictures).
+ */
+class OpenedMarkdown(
+    val uri: Uri,
+    val file: File,
+    val name: String,
+    val text: String,
+    val fromOtherApp: Boolean,
+    val writable: Boolean,
+    val modified: Long,
+    val folder: File?,
+)
 
 /** A picture file opened in the photo editor: where it came from, its working copy, and whether another app handed it over. */
 data class OpenedImage(val uri: Uri, val file: File, val fromOtherApp: Boolean)
