@@ -117,7 +117,7 @@ object ToolCatalog {
  * optionally tilted like a sheet dropped on a desk.
  */
 @Composable
-fun PaperThumb(vm: AppViewModel, path: String?, width: Dp, height: Dp, modifier: Modifier = Modifier, tilt: Float = 0f, corner: Dp = 8.dp, name: String? = null) {
+fun PaperThumb(vm: AppViewModel, path: String?, width: Dp, height: Dp, modifier: Modifier = Modifier, tilt: Float = 0f, corner: Dp = 8.dp, name: String? = null, showBadge: Boolean = true) {
     var img by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) {
         if (path != null) img = withContext(Dispatchers.IO) { vm.thumbnails.of(path)?.asImageBitmap() }
@@ -133,16 +133,17 @@ fun PaperThumb(vm: AppViewModel, path: String?, width: Dp, height: Dp, modifier:
         if (i != null) {
             Image(i, null, modifier = Modifier.size(width, height), contentScale = ContentScale.Crop)
         } else {
-            // a blank page: a few grey "lines" and a red PDF corner, drawn instead of an icon
+            // a blank page: a few grey "lines", drawn instead of an icon while the page renders
             Column(Modifier.fillMaxWidth().padding(horizontal = width * 0.16f), verticalArrangement = Arrangement.spacedBy(height * 0.06f)) {
                 Box(Modifier.fillMaxWidth(0.62f).height(height * 0.05f).clip(CircleShape).background(Color(0xFF17141F).copy(alpha = 0.20f)))
                 repeat(4) { k -> Box(Modifier.fillMaxWidth(if (k == 3) 0.5f else 1f).height(height * 0.03f).clip(CircleShape).background(Color(0xFF17141F).copy(alpha = 0.09f))) }
             }
-            // the corner badge says what the file is (a workbook is not a PDF), in its kind's colour
-            val (badge, badgeColor) = kindBadge(name ?: path?.takeIf { !it.startsWith("content:") })
-            Box(Modifier.align(Alignment.BottomEnd).padding(width * 0.08f).clip(RoundedRectangle(4.dp)).background(badgeColor).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                Text(badge, color = Color.White, fontSize = (width.value * 0.11f).coerceIn(7f, 13f).sp, style = ClearType.Eyebrow.copy(letterSpacing = 0.4.sp))
-            }
+        }
+        // the corner badge says what the file is (a workbook is not a PDF), in its kind's colour, on the
+        // rendered page too: it used to go when the page drew, leaving no way to tell a PDF from a DOCX (#200)
+        val (badge, badgeColor) = kindBadge(name ?: path?.takeIf { !it.startsWith("content:") })
+        if (showBadge) Box(Modifier.align(Alignment.BottomEnd).padding(width * 0.08f).clip(RoundedRectangle(4.dp)).background(badgeColor).padding(horizontal = 4.dp, vertical = 1.dp)) {
+            Text(badge, color = Color.White, fontSize = (width.value * 0.11f).coerceIn(7f, 13f).sp, style = ClearType.Eyebrow.copy(letterSpacing = 0.4.sp))
         }
     }
 }

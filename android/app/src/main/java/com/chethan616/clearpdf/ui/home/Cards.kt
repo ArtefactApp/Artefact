@@ -624,7 +624,8 @@ fun PhotoChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 @Composable
 fun BoxScope.PageFill(vm: AppViewModel, path: String?) {
     BoxWithConstraints(Modifier.matchParentSize()) {
-        PaperThumb(vm, path, maxWidth, maxHeight, corner = 0.dp)
+        // (a page filling a card: the card says what it is, no corner badge)
+        PaperThumb(vm, path, maxWidth, maxHeight, corner = 0.dp, showBadge = false)
     }
 }
 
