@@ -24,9 +24,12 @@ object AppLock {
             if (Build.VERSION.SDK_INT >= 30) setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
             else @Suppress("DEPRECATION") setDeviceCredentialAllowed(true)
         }.build()
-        prompt.authenticate(CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = then()
-        })
+        // (a phone that refuses the prompt outright mustn't take the app down with it)
+        runCatching {
+            prompt.authenticate(CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = then()
+            })
+        }
     }
 
     /** The locked notes' ids, also read by the widgets (they show a locked note's title only). */

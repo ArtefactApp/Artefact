@@ -50,8 +50,8 @@ import kotlin.coroutines.resume
  * white page, one over the dark desk beside it, a photo, book mode's letterbox).
  *
  * How: while at least one control asks, the window is copied, scaled down, a few times a second,
- * and only after it actually drew something new. A control samples the corners of its own box,
- * which sit outside its round or capsule glass, so its own ink never feeds back into the reading.
+ * and only after it actually drew something new. A control reads a ring just outside its own box
+ * ([InkFrame.ringLuminance]), so its own glass and ink never feed back into the reading.
  * Before Android 8 (no window PixelCopy) every control keeps the ink its screen gives it.
  */
 @Stable
@@ -121,22 +121,45 @@ internal class InkFrame(
     }
 
     /**
-     * Luminance just outside [box], [gap] pixels clear of it on every side and corner: what the
-     * glass sits on, with none of the glass itself in the reading. (Read at its own rim, a control
-     * saw its own light: it brightened, read brighter, brightened again, and so breathed on a page
-     * that never changed.)
+     * What [box] sits on: the median luminance of a ring [gap] pixels clear of it on every side, read
+     * about every pixel of the small copy all the way round. None of the glass itself is in the
+     * reading (read at its own rim, a control saw its own light: it brightened, read brighter,
+     * brightened again, and so breathed on a page that never changed).
+     *
+     * The median, not a mean of a few points: eight points used to decide it, and over a page of
+     * print three or four of them landing on letters turned a button's ink white on a white page
+     * (#141); a wide bar read only at its two ends took the dark desk beside a page narrower than the
+     * screen for what it sat on, and its glyphs went white over the page (#185). Round the whole
+     * ring, print is a few dark pixels among the paper and the desk at a bar's ends a small share
+     * of it, so the reading is what most of the control stands on.
      */
-    fun outsideLuminance(box: Rect, gap: Float): Float {
-        val cx = box.center.x
-        val cy = box.center.y
+    fun ringLuminance(box: Rect, gap: Float): Float {
         val l = box.left - gap
         val t = box.top - gap
-        val r = box.right + gap
-        val b = box.bottom + gap
-        val sum = luminanceAt(l, cy) + luminanceAt(r, cy) + luminanceAt(cx, t) + luminanceAt(cx, b) +
-            luminanceAt(l, t) + luminanceAt(r, t) + luminanceAt(l, b) + luminanceAt(r, b)
-        return (sum / 8.0).toFloat()
+        val w = box.width + 2 * gap
+        val h = box.height + 2 * gap
+        // about one sample per pixel of the small copy, no more than RING_MAX in all
+        val step = maxOf(1f / scaleX, 1f / scaleY, 2f * (w + h) / RING_MAX)
+        val nx = (w / step).toInt().coerceAtLeast(1)
+        val ny = (h / step).toInt().coerceAtLeast(1)
+        val s = FloatArray(2 * (nx + ny))
+        var n = 0
+        for (i in 0 until nx) {
+            val x = l + w * (i + 0.5f) / nx
+            s[n++] = luminanceAt(x, t).toFloat()
+            s[n++] = luminanceAt(x, t + h).toFloat()
+        }
+        for (j in 0 until ny) {
+            val y = t + h * (j + 0.5f) / ny
+            s[n++] = luminanceAt(l, y).toFloat()
+            s[n++] = luminanceAt(l + w, y).toFloat()
+        }
+        s.sort()
+        return s[n / 2]
     }
+
+    /** What the glass of [box] sits on ([ringLuminance]), the reading its frost and wash adapt to. */
+    fun outsideLuminance(box: Rect, gap: Float): Float = ringLuminance(box, gap)
 
     /** The whole window's luminance, from a spread of its pixels. */
     fun average(): Float {
@@ -153,13 +176,9 @@ internal class InkFrame(
     }
 
     /**
-     * Luminance around [box]: just inside its four corners (outside the rounded glass), plus, at
-     * double weight, just outside its left and right edges level with its centre, where the icon
-     * itself sits. A control straddling a page edge so follows what is beside its glyph.
-     */
-    /**
-     * How much the ground round [box] jumps between light and dark: the spread of the same samples as
-     * [cornerLuminance]. Print (black on white) spreads wide; the aurora, a photo's sky, a blank page don't.
+     * How much the ground round [box] jumps between light and dark: the spread of a few samples just
+     * inside its corners and beside it. Print (black on white) spreads wide; the aurora, a photo's
+     * sky, a blank page don't.
      */
     fun cornerSpread(box: Rect, inset: Float): Float {
         val d = inset.coerceAtMost(minOf(box.width, box.height) * 0.14f)
@@ -173,13 +192,9 @@ internal class InkFrame(
         return (s.max() - s.min()).toFloat()
     }
 
-    fun cornerLuminance(box: Rect, inset: Float): Float {
-        val d = inset.coerceAtMost(minOf(box.width, box.height) * 0.14f)
-        val corners = luminanceAt(box.left + d, box.top + d) + luminanceAt(box.right - d, box.top + d) +
-            luminanceAt(box.left + d, box.bottom - d) + luminanceAt(box.right - d, box.bottom - d)
-        val cy = box.center.y
-        val sides = luminanceAt(box.left - d * 0.6f, cy) + luminanceAt(box.right + d * 0.6f, cy)
-        return ((corners + 2 * sides) / 8.0).toFloat()
+    private companion object {
+        // the most samples one ring takes: a bar across a tablet still costs a few hundred reads
+        const val RING_MAX = 320f
     }
 }
 
@@ -299,7 +314,7 @@ fun rememberAdaptiveInk(fallback: Color): InkProbe {
                 if (frame == null || b == null || b.width <= 0f || b.height <= 0f) return@collect
                 // a menu lying over a button is not what the button stands on: its ink holds
                 if (measured && overlays != null && overlays.entries.isNotEmpty()) return@collect
-                val lum = frame.cornerLuminance(b, inset)
+                val lum = frame.ringLuminance(b, inset)
                 // Hysteresis, so a control over a mid-grey picture doesn't flicker.
                 onLight = when {
                     !measured -> lum > 0.60f
