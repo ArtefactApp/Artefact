@@ -944,6 +944,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var toolbarLabels by mutableStateOf(appPrefs.getBoolean("toolbarLabels", true))
         private set
 
+    /** Settings ▸ Look ▸ System font (#150): the phone's own font instead of Outfit. */
+    fun updateSystemFont(on: Boolean) {
+        com.chethan616.clearpdf.ui.theme.AppFont.system = on
+        appPrefs.edit().putBoolean("systemFont", on).apply()
+    }
+
     fun updateToolbarLabels(on: Boolean) {
         toolbarLabels = on
         appPrefs.edit().putBoolean("toolbarLabels", on).apply()
@@ -1416,30 +1422,79 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** An image chosen for a signature: made transparent where it is near white, then shown on the pad. */
-    fun importSignatureImage(uri: Uri?) {
+    fun importSignatureImage(uri: Uri?, photo: File? = null) {
         if (uri == null) return
         viewModelScope.launch {
             importedSignature = withContext(Dispatchers.IO) {
                 runCatching {
-                    val src = getApplication<Application>().contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) } ?: return@runCatching null
-                    val scale = minOf(1f, 1200f / maxOf(src.width, src.height))
+                    var src = getApplication<Application>().contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it) } ?: return@runCatching null
+                    if (photo != null) src = rotateForExif(photo, src)
+                    val scale = minOf(1f, 1600f / maxOf(src.width, src.height))
                     val bmp = android.graphics.Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true)
                         .copy(android.graphics.Bitmap.Config.ARGB_8888, true)
-                    val px = IntArray(bmp.width * bmp.height)
-                    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                    for (i in px.indices) {
-                        val p = px[i]
-                        val l = (((p shr 16) and 0xFF) * 3 + ((p shr 8) and 0xFF) * 6 + (p and 0xFF)) / 10
-                        // paper becomes transparent, ink keeps its strength
-                        val a = ((235 - l) * 255 / 120).coerceIn(0, 255)
-                        px[i] = (a shl 24) or (p and 0xFFFFFF)
-                    }
-                    bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                    bmp
+                    signatureFromPaper(bmp)
                 }.getOrNull()
             }
+            photo?.delete()
             if (importedSignature == null) tell(text(R.string.msg_image_unreadable))
         }
+    }
+
+    /**
+     * Ink lifted off paper: transparent where the paper is, the ink kept, cropped to it. The paper's
+     * brightness is read around every spot (a photo's paper is lit unevenly, greyer in a shadow or a
+     * corner), so a shaded sheet comes out as clean as a scan (#186); null when there's no ink.
+     */
+    private fun signatureFromPaper(bmp: android.graphics.Bitmap): android.graphics.Bitmap? {
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val lum = IntArray(px.size) { val p = px[it]; (((p shr 16) and 0xFF) * 3 + ((p shr 8) and 0xFF) * 6 + (p and 0xFF)) / 10 }
+        // the paper's level per cell: a bright percentile of the cell (ink is the dark minority)
+        val cell = maxOf(16, maxOf(w, h) / 24)
+        val cw = (w + cell - 1) / cell
+        val chh = (h + cell - 1) / cell
+        val level = FloatArray(cw * chh)
+        val hist = IntArray(256)
+        for (cy in 0 until chh) for (cx in 0 until cw) {
+            hist.fill(0)
+            var n = 0
+            for (y in cy * cell until minOf(h, (cy + 1) * cell)) for (x in cx * cell until minOf(w, (cx + 1) * cell)) { hist[lum[y * w + x]]++; n++ }
+            var acc = 0
+            var v = 255
+            while (v > 0) { acc += hist[v]; if (acc >= n * 0.2f) break; v-- }
+            level[cy * cw + cx] = v.toFloat()
+        }
+        var minX = w; var minY = h; var maxX = -1; var maxY = -1
+        for (y in 0 until h) {
+            // the paper's level here, blended between the cells' centres
+            val fy = ((y + 0.5f) / cell - 0.5f).coerceIn(0f, (chh - 1).toFloat())
+            val y0 = fy.toInt(); val y1 = minOf(y0 + 1, chh - 1); val ty = fy - y0
+            for (x in 0 until w) {
+                val fx = ((x + 0.5f) / cell - 0.5f).coerceIn(0f, (cw - 1).toFloat())
+                val x0 = fx.toInt(); val x1 = minOf(x0 + 1, cw - 1); val tx = fx - x0
+                val top = level[y0 * cw + x0] * (1 - tx) + level[y0 * cw + x1] * tx
+                val bottom = level[y1 * cw + x0] * (1 - tx) + level[y1 * cw + x1] * tx
+                val paper = top * (1 - ty) + bottom * ty
+                val i = y * w + x
+                val dark = paper - lum[i]
+                // a little under the paper is grain or shadow; well under it is ink, kept at full strength
+                val a = ((dark - paper * 0.12f) * 255f / (paper * 0.28f).coerceAtLeast(12f)).toInt().coerceIn(0, 255)
+                val p = px[i]
+                px[i] = (a shl 24) or (p and 0xFFFFFF)
+                if (a > 60) {
+                    if (x < minX) minX = x; if (x > maxX) maxX = x
+                    if (y < minY) minY = y; if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < 0) return null
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+        val pad = maxOf(4, cell / 4)
+        val l = (minX - pad).coerceAtLeast(0); val t = (minY - pad).coerceAtLeast(0)
+        val r = (maxX + pad).coerceAtMost(w - 1); val b = (maxY + pad).coerceAtMost(h - 1)
+        return android.graphics.Bitmap.createBitmap(bmp, l, t, r - l + 1, b - t + 1)
     }
 
     // ---- Digital signatures: signing with a digital ID, and what a document's signatures say ----
@@ -2676,9 +2731,25 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun retakeScan(index: Int) = takeScanPhoto(index)
 
     /** The camera app came back: [ok] when it took the photo. */
+    /** A signature on paper, photographed (#186): its paper made transparent as an image's is. */
+    private var signatureShot = false
+
+    fun takeSignaturePhoto() {
+        val dir = File(getApplication<Application>().cacheDir, "camera").apply { mkdirs() }
+        val f = File(dir, "sign-${System.nanoTime()}.jpg")
+        shotFile = f
+        signatureShot = true
+        cameraShots.trySend(f)
+    }
+
     fun onScanPhoto(ok: Boolean) {
         val f = shotFile ?: return
         shotFile = null
+        if (signatureShot) {
+            signatureShot = false
+            if (ok && f.isFile && f.length() > 0L) importSignatureImage(Uri.fromFile(f), photo = f)
+            return
+        }
         if (imageShot) {
             imageShot = false
             // after Android closed the app, the document the picture was for isn't open any more

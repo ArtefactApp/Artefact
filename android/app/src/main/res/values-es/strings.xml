@@ -1778,5 +1778,13 @@
     <string name="widget_recent_name">Recientes</string>
     <string name="widget_todo_description">Tu lista más reciente, con sus elementos para marcar en la pantalla de inicio.</string>
     <string name="widget_todo_name">Lista de tareas</string>
+    <string name="settings_system_font">Fuente del sistema</string>
+    <string name="settings_system_font_body">Usa la fuente de tu teléfono en lugar de Outfit</string>
+    <string name="files_menu_sort">Ordenar</string>
+    <string name="files_menu_reverse">Orden inverso</string>
+    <string name="files_menu_type">Tipo de archivo</string>
+    <string name="files_menu_folders">Carpetas</string>
+    <string name="fill_pen_ink">Tinta como de pluma</string>
+    <string name="fill_tab_photo">Foto</string>
     <string name="scan_from_gallery">Añadir desde la galería</string>
 </resources>

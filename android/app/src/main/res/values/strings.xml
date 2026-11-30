@@ -1796,5 +1796,13 @@
     <string name="measure_scale_body">How far apart are the two points in real life?</string>
     <string name="measure_scale_distance">Distance</string>
     <string name="measure_scale_set">Scale set for this page</string>
+    <string name="settings_system_font">System font</string>
+    <string name="settings_system_font_body">Use your phone\'s font instead of Outfit</string>
+    <string name="files_menu_sort">Sort</string>
+    <string name="files_menu_reverse">Reverse order</string>
+    <string name="files_menu_type">File type</string>
+    <string name="files_menu_folders">Folders</string>
+    <string name="fill_pen_ink">Pen-like ink</string>
+    <string name="fill_tab_photo">Photo</string>
     <string name="scan_from_gallery">Add from gallery</string>
 </resources>

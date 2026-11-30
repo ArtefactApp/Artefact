@@ -1,5 +1,7 @@
 package com.chethan616.clearpdf.ui.theme
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -173,6 +175,26 @@ val LocalClearColors = staticCompositionLocalOf { LightClear }
 /** The colours in effect. */
 val clear: ClearColors @Composable get() = LocalClearColors.current
 
+/**
+ * The interface's face (#150): Outfit, or the phone's own font for anyone who finds Outfit too thin
+ * at small sizes. Read live by [ClearType], so switching it in Settings restyles everything at once.
+ */
+object AppFont {
+    var system by androidx.compose.runtime.mutableStateOf(false)
+
+    fun load(context: Context) {
+        system = context.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("systemFont", false)
+    }
+}
+
+/** A style in Outfit and the same in the system font, picked live by [AppFont]. */
+private class Faced(val outfit: TextStyle, val system: TextStyle) {
+    val now: TextStyle get() = if (AppFont.system) system else outfit
+}
+
+private fun faced(style: TextStyle, weight: Int) =
+    Faced(style, style.copy(fontFamily = FontFamily.Default, fontWeight = FontWeight(weight)))
+
 /** Plus Jakarta Sans (OFL) at one weight of its variable axis. */
 private fun jakarta(weight: Int, italic: Boolean = false) = FontFamily(
     Font(
@@ -247,15 +269,22 @@ private fun display(family: FontFamily, size: TextUnit, line: TextUnit, tracking
  * sizes, a touch rounder), plain for reading. [Serif] and [Doto] are the playful accents on cards.
  */
 object ClearType {
-    val Hero = display(outfit(700), 54.sp, 56.sp, (-1.4).sp)
-    val Display = display(outfit(600), 42.sp, 46.sp, (-1.0).sp)
-    val Headline = display(outfit(700), 26.sp, 30.sp, (-0.5).sp)
-    val Title = display(outfit(700), 18.sp, 22.sp, (-0.2).sp)
-    val Tile = display(outfit(700), 17.sp, 20.sp, (-0.2).sp)
-    val Number = display(outfit(700), 22.sp, 24.sp, 0.sp).copy(fontFeatureSettings = "tnum")
+    private val heroF = faced(display(outfit(700), 54.sp, 56.sp, (-1.4).sp), 700)
+    val Hero: TextStyle get() = heroF.now
+    private val displayF = faced(display(outfit(600), 42.sp, 46.sp, (-1.0).sp), 600)
+    val Display: TextStyle get() = displayF.now
+    private val headlineF = faced(display(outfit(700), 26.sp, 30.sp, (-0.5).sp), 700)
+    val Headline: TextStyle get() = headlineF.now
+    private val titleF = faced(display(outfit(700), 18.sp, 22.sp, (-0.2).sp), 700)
+    val Title: TextStyle get() = titleF.now
+    private val tileF = faced(display(outfit(700), 17.sp, 20.sp, (-0.2).sp), 700)
+    val Tile: TextStyle get() = tileF.now
+    private val numberF = faced(display(outfit(700), 22.sp, 24.sp, 0.sp).copy(fontFeatureSettings = "tnum"), 700)
+    val Number: TextStyle get() = numberF.now
 
     /** A note card's title: bold, tight, in the note's blue. */
-    val CardTitle = display(outfit(800), 27.sp, 29.sp, (-0.6).sp)
+    private val cardtitleF = faced(display(outfit(800), 27.sp, 29.sp, (-0.6).sp), 800)
+    val CardTitle: TextStyle get() = cardtitleF.now
     /** A collection card's word ("Files"). */
     val SerifWord = display(Serif, 52.sp, 52.sp, (-1.2).sp)
     /** A list card's title. */
@@ -268,7 +297,8 @@ object ClearType {
     // title; the desk shrinks that one size (for every title alike) only if a translation is too wide.
     val DeskTitleSize = 44.sp
     val DeskTitleLine = 50.sp
-    val DeskAll = display(outfit(500), DeskTitleSize, DeskTitleLine, (-1.0).sp)
+    private val deskallF = faced(display(outfit(500), DeskTitleSize, DeskTitleLine, (-1.0).sp), 500)
+    val DeskAll: TextStyle get() = deskallF.now
     val DeskNotes = display(fraunces(600, 50f, 72.sp), DeskTitleSize, DeskTitleLine, (-0.8).sp)
     val DeskTodo = display(Doto, DeskTitleSize, DeskTitleLine, 0.sp)
     val DeskPdfs = display(Serif, DeskTitleSize, DeskTitleLine, (-0.8).sp)
@@ -280,12 +310,17 @@ object ClearType {
     /** A tool tile's name, set like the desk's "Files" and "Pdf" words. */
     val ToolWord = display(Serif, 31.sp, 33.sp, (-0.6).sp)
 
-    val Eyebrow = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, lineHeight = 14.sp, letterSpacing = 1.4.sp)
-    val Body = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp)
-    val BodyStrong = Body.copy(fontWeight = FontWeight.SemiBold)
-    val Label = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp)
+    private val eyebrowF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, lineHeight = 14.sp, letterSpacing = 1.4.sp), 600)
+    val Eyebrow: TextStyle get() = eyebrowF.now
+    private val bodyF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp), 400)
+    val Body: TextStyle get() = bodyF.now
+    private val bodyStrongF = faced(bodyF.outfit.copy(fontWeight = FontWeight.SemiBold), 600)
+    val BodyStrong: TextStyle get() = bodyStrongF.now
+    private val labelF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp), 500)
+    val Label: TextStyle get() = labelF.now
     // 12 sp is the least for words that carry something (#158); they scale with the system font size
-    val Caption = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp)
+    private val captionF = faced(TextStyle(fontFamily = Outfit, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp), 400)
+    val Caption: TextStyle get() = captionF.now
 
     // The Recent card keeps its own Plus Jakarta Sans (its title, when, and chips), set exactly as
     // before the interface moved to Outfit: the owner's chosen look for that card.

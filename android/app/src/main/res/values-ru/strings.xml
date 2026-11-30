@@ -1390,5 +1390,13 @@
     <string name="widget_recent_name">Недавние</string>
     <string name="widget_todo_description">Ваш последний список — отмечайте пункты прямо на главном экране.</string>
     <string name="widget_todo_name">Список дел</string>
+    <string name="settings_system_font">Системный шрифт</string>
+    <string name="settings_system_font_body">Использовать шрифт телефона вместо Outfit</string>
+    <string name="files_menu_sort">Сортировка</string>
+    <string name="files_menu_reverse">Обратный порядок</string>
+    <string name="files_menu_type">Тип файла</string>
+    <string name="files_menu_folders">Папки</string>
+    <string name="fill_pen_ink">Чернила как у ручки</string>
+    <string name="fill_tab_photo">Фото</string>
     <string name="scan_from_gallery">Добавить из галереи</string>
 </resources>
