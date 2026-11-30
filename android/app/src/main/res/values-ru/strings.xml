@@ -1420,4 +1420,26 @@
     <string name="settings_open_button">Кнопка «Открыть» в документах</string>
     <string name="settings_open_button_body">В документе кнопка «Поделиться» становится кнопкой «Открыть» для другого файла. Удерживайте её, чтобы поделиться.</string>
     <string name="viewer_open_another">Открыть другой файл</string>
+    <string name="folder_new">Новая папка</string>
+    <string name="folder_new_more">Новая папка…</string>
+    <string name="folder_name_hint">Название папки</string>
+    <string name="folder_move">Переместить в папку</string>
+    <string name="folder_add">Добавить в папку</string>
+    <string name="folder_take_out">Убрать из папки</string>
+    <string name="folder_moved">Заметка перемещена в «%1$s»</string>
+    <string name="folder_added">Файл добавлен в «%1$s»</string>
+    <string name="folder_change_icon">Сменить значок</string>
+    <string name="folder_icon_title">Значок папки</string>
+    <string name="folder_icon_picture">Выбрать картинку</string>
+    <string name="folder_delete">Удалить папку</string>
+    <string name="folder_delete_title">Удалить эту папку?</string>
+    <string name="folder_delete_body">Всё из «%1$s» вернётся на стол. Ни одна заметка и ни один файл не будут удалены.</string>
+    <string name="folder_empty_title">Здесь пока пусто</string>
+    <string name="folder_empty_body">Удерживайте заметку на столе и выберите «Переместить в папку» или выберите «Добавить в папку» в меню файла.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элемента</item>
+    </plurals>
 </resources>

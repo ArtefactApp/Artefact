@@ -1815,4 +1815,24 @@
     <string name="settings_open_button">文档中的“打开”按钮</string>
     <string name="settings_open_button_body">在文档中，“分享”按钮变为“打开”，用于打开其他文件。长按即可分享。</string>
     <string name="viewer_open_another">打开其他文件</string>
+    <string name="folder_new">新建文件夹</string>
+    <string name="folder_new_more">新建文件夹…</string>
+    <string name="folder_name_hint">文件夹名称</string>
+    <string name="folder_move">移到文件夹</string>
+    <string name="folder_add">添加到文件夹</string>
+    <string name="folder_take_out">移出文件夹</string>
+    <string name="folder_moved">已移到“%1$s”</string>
+    <string name="folder_added">已添加到“%1$s”</string>
+    <string name="folder_change_icon">更换图标</string>
+    <string name="folder_icon_title">文件夹图标</string>
+    <string name="folder_icon_picture">选择图片</string>
+    <string name="folder_delete">删除文件夹</string>
+    <string name="folder_delete_title">删除此文件夹？</string>
+    <string name="folder_delete_body">“%1$s”里的内容会回到桌面，不会删除任何笔记或文件。</string>
+    <string name="folder_empty_title">这里还是空的</string>
+    <string name="folder_empty_body">在桌面上长按一条笔记，选择“移到文件夹”；或在文件的菜单中选择“添加到文件夹”。</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d 项</item>
+        <item quantity="other">%1$d 项</item>
+    </plurals>
 </resources>

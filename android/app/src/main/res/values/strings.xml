@@ -1826,4 +1826,30 @@
     <string name="settings_open_button">Open button in documents</string>
     <string name="settings_open_button_body">In a document, the Share button becomes Open, for another file. Hold it to share.</string>
     <string name="viewer_open_another">Open another file</string>
+    <!-- Folders on the desk (#192): notes, pictures, mind maps and files kept together under a name -->
+    <string name="folder_new">New folder</string>
+    <!-- At the end of the list of folders to put something in: makes a new one for it -->
+    <string name="folder_new_more">New folder…</string>
+    <string name="folder_name_hint">Folder name</string>
+    <string name="folder_move">Move to folder</string>
+    <string name="folder_add">Add to folder</string>
+    <string name="folder_take_out">Take out of folder</string>
+    <!-- A note was moved into a folder; %1$s is the folder's name -->
+    <string name="folder_moved">Moved to %1$s</string>
+    <!-- A file was added to a folder; %1$s is the folder's name -->
+    <string name="folder_added">Added to %1$s</string>
+    <string name="folder_change_icon">Change icon</string>
+    <string name="folder_icon_title">Folder icon</string>
+    <string name="folder_icon_picture">Choose a picture</string>
+    <string name="folder_delete">Delete folder</string>
+    <string name="folder_delete_title">Delete this folder?</string>
+    <!-- %1$s is the folder's name -->
+    <string name="folder_delete_body">What\'s in %1$s goes back to the desk. No note or file is deleted.</string>
+    <string name="folder_empty_title">Nothing in here yet</string>
+    <string name="folder_empty_body">Hold a note on the desk and choose Move to folder, or choose Add to folder in a file\'s menu.</string>
+    <!-- How many notes and files are in a folder -->
+    <plurals name="folder_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
 </resources>

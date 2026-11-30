@@ -1680,4 +1680,24 @@
     <string name="settings_open_button">Bouton Ouvrir dans les documents</string>
     <string name="settings_open_button_body">Dans un document, le bouton Partager devient Ouvrir, pour un autre fichier. Appuyez longuement pour partager.</string>
     <string name="viewer_open_another">Ouvrir un autre fichier</string>
+    <string name="folder_new">Nouveau dossier</string>
+    <string name="folder_new_more">Nouveau dossier…</string>
+    <string name="folder_name_hint">Nom du dossier</string>
+    <string name="folder_move">Déplacer vers un dossier</string>
+    <string name="folder_add">Ajouter à un dossier</string>
+    <string name="folder_take_out">Sortir du dossier</string>
+    <string name="folder_moved">Note déplacée dans %1$s</string>
+    <string name="folder_added">Fichier ajouté à %1$s</string>
+    <string name="folder_change_icon">Changer l\'icône</string>
+    <string name="folder_icon_title">Icône du dossier</string>
+    <string name="folder_icon_picture">Choisir une image</string>
+    <string name="folder_delete">Supprimer le dossier</string>
+    <string name="folder_delete_title">Supprimer ce dossier ?</string>
+    <string name="folder_delete_body">Le contenu de %1$s retourne sur le bureau. Aucune note ni aucun fichier n\'est supprimé.</string>
+    <string name="folder_empty_title">Rien ici pour l\'instant</string>
+    <string name="folder_empty_body">Appuyez longuement sur une note du bureau et choisissez Déplacer vers un dossier, ou choisissez Ajouter à un dossier dans le menu d\'un fichier.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
 </resources>

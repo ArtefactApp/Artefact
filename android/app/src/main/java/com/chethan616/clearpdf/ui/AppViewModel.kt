@@ -117,8 +117,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val open = document?.source?.toString()
             recentList = withContext(Dispatchers.IO) {
                 recents.list().also { list ->
-                    // copies of documents that left Recent go too (#42)
-                    runCatching { files.pruneCopies(list.map { it.uri }, open, keepCopies) }
+                    // copies of documents that left Recent go too (#42), unless a folder keeps the document (#192)
+                    runCatching { files.pruneCopies(list.map { it.uri } + folders.keptUris(), open, keepCopies) }
                 }
             }
             // the stars the lists showed at once that the file now agrees with
@@ -3567,6 +3567,128 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** The desk turns to this shelf (asked from a desk page), then forgets it. */
     var deskShelf by mutableStateOf<com.chethan616.clearpdf.ui.home.DeskFilter?>(null)
 
+    // ---- Folders (#192) ------------------------------------------------------------------------
+
+    /** The folders on the desk: one list for the whole app, as the notes are. */
+    val folders = com.chethan616.clearpdf.notes.Folders.shared(app)
+
+    /** The folder open over the desk (its id), or null. */
+    var openFolder by mutableStateOf<String?>(null)
+        private set
+
+    /** Open folder [id]'s page over the desk. */
+    fun openFolderPage(id: String) {
+        if (folders.get(id) == null) return
+        deskPages.clear()
+        homeTab = com.chethan616.clearpdf.ui.home.HomeTab.Home
+        openFolder = id
+    }
+
+    fun closeFolder() {
+        openFolder = null
+    }
+
+    /** A folder being named (a new one, or one renamed), asked once the menu that asked has folded away. */
+    var folderNaming by mutableStateOf<com.chethan616.clearpdf.ui.home.FolderNaming?>(null)
+
+    /** The folder picker: what is being put in a folder, and where it unfolds from. */
+    var folderPicking by mutableStateOf<com.chethan616.clearpdf.ui.home.FolderPick?>(null)
+
+    /** The folder whose icon is being chosen, or the one about to be deleted (their ids). */
+    var folderIconFor by mutableStateOf<String?>(null)
+    var folderDeleting by mutableStateOf<String?>(null)
+
+    /** The folder a picture is being picked for (the photo picker is open). */
+    var folderPictureFor: String? = null
+
+    /** The folder [target] is in, if it is in one. */
+    fun folderOf(target: com.chethan616.clearpdf.ui.home.FolderTarget): com.chethan616.clearpdf.notes.Folder? = when (target) {
+        is com.chethan616.clearpdf.ui.home.FolderTarget.OfNote -> notes.get(target.id)?.folder?.takeIf { it.isNotEmpty() }?.let(folders::get)
+        is com.chethan616.clearpdf.ui.home.FolderTarget.OfFile -> folders.holding(target.row.key)
+    }
+
+    /**
+     * [target] into folder [id]: a note moves off the desk into it (when it was written stays as it
+     * was), a document is listed in it. A word says where it went, with the way there.
+     */
+    fun putInFolder(target: com.chethan616.clearpdf.ui.home.FolderTarget, id: String) {
+        val f = folders.get(id) ?: return
+        if (folderOf(target)?.id == id) return
+        val note = target is com.chethan616.clearpdf.ui.home.FolderTarget.OfNote
+        when (target) {
+            is com.chethan616.clearpdf.ui.home.FolderTarget.OfNote -> notes.moveToFolder(target.id, id)
+            is com.chethan616.clearpdf.ui.home.FolderTarget.OfFile ->
+                folders.add(id, com.chethan616.clearpdf.notes.FolderFile(target.row.key, target.row.name, target.row.size))
+        }
+        if (openFolder != id) tell(text(if (note) R.string.folder_moved else R.string.folder_added, f.name), text(R.string.common_open)) { openFolderPage(id) }
+    }
+
+    /** [target] out of its folder: a note goes back on the desk, a document leaves the folder's list. */
+    fun takeOutOfFolder(target: com.chethan616.clearpdf.ui.home.FolderTarget) {
+        when (target) {
+            is com.chethan616.clearpdf.ui.home.FolderTarget.OfNote -> notes.moveToFolder(target.id, "")
+            is com.chethan616.clearpdf.ui.home.FolderTarget.OfFile -> folders.remove(target.row.key)
+        }
+    }
+
+    /** A new folder called [name]: [then] goes into it, or else it opens. */
+    fun newFolder(name: String, then: com.chethan616.clearpdf.ui.home.FolderTarget?) {
+        if (name.isBlank()) return
+        val f = folders.create(name)
+        if (then != null) putInFolder(then, f.id) else openFolderPage(f.id)
+    }
+
+    /** Folder [id] gone. What was in it goes back to the desk: no note or document is deleted. */
+    fun deleteFolder(id: String) {
+        notes.emptyFolder(id)
+        folders.delete(id)
+        appPrefs.edit().remove("deskOrder_folder_$id").apply()
+        if (openFolder == id) openFolder = null
+    }
+
+    /** A new note (a list, a mind map) made in folder [id], straight into the editor. */
+    fun newNoteIn(kind: com.chethan616.clearpdf.notes.NoteKind, id: String) {
+        if (kind == com.chethan616.clearpdf.notes.NoteKind.Map) {
+            val note = com.chethan616.clearpdf.ui.notes.MindDoc(com.chethan616.clearpdf.ui.notes.MindNode("")).asNote().copy(folder = id)
+            notes.add(note)
+            openNote = note.id
+            return
+        }
+        val items = if (kind == com.chethan616.clearpdf.notes.NoteKind.List) listOf(com.chethan616.clearpdf.notes.checkItem("")) else emptyList()
+        openNote = notes.create(kind, items = items, folder = id).id
+    }
+
+    /** The picture picked for [folderPictureFor]'s icon, copied in beside the notes' pictures. */
+    fun onFolderPicture(uri: Uri?) {
+        val id = folderPictureFor ?: return
+        folderPictureFor = null
+        uri ?: return
+        viewModelScope.launch {
+            val name = notes.importImage(uri) ?: return@launch tell(text(R.string.common_file_unreadable))
+            if (folders.get(id) != null) folders.setIcon(id, name) else withContext(Dispatchers.IO) { notes.file(name).delete() }
+        }
+    }
+
+    /** The order the user dragged folder [id]'s cards into (their keys), or empty: the folder's own. */
+    fun folderOrder(id: String): List<String> =
+        appPrefs.getString("deskOrder_folder_$id", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
+
+    fun saveFolderOrder(id: String, keys: List<String>) {
+        appPrefs.edit().putString("deskOrder_folder_$id", keys.joinToString("\n")).apply()
+        deskOrderVersion++
+    }
+
+    /**
+     * Folder [f]'s documents as the desk shows them: Recent's own row for each one it knows, else one
+     * made from what the folder kept of it (a document Recent let go of, or one only on the phone).
+     */
+    fun folderRows(f: com.chethan616.clearpdf.notes.Folder): List<com.chethan616.clearpdf.ui.home.FileRow> {
+        val known = knownRows().associateBy { it.key }
+        return f.files.map { d ->
+            known[d.uri] ?: com.chethan616.clearpdf.ui.home.FileRow(d.uri, d.name, thumbPathFor(d.uri), locationOf(d.uri), d.added, d.size, false) { open(Uri.parse(d.uri)) }
+        }
+    }
+
     /** Files opens on Recent (the Recent card or widget asked). */
     var filesShowRecent by mutableStateOf(false)
 
@@ -3858,12 +3980,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             recents.remove(setOf(row.key))
                             recents.touch(RecentFile(Uri.fromFile(target).toString(), name, System.currentTimeMillis(), 0, target.length()))
                             bookmarkStore.move(row.key, Uri.fromFile(target).toString())
+                            Uri.fromFile(target).toString()
                         }
                         // what the tools saved to Downloads: MediaStore entries keep their address when renamed
                         u.authority == android.provider.MediaStore.AUTHORITY -> {
                             val values = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name) }
                             require(getApplication<Application>().contentResolver.update(u, values, null, null) > 0) { text(R.string.msg_rename_not_here) }
                             recents.update(row.key) { it.copy(name = name) }
+                            row.key
                         }
                         else -> {
                             val renamed = android.provider.DocumentsContract.renameDocument(getApplication<Application>().contentResolver, u, name)
@@ -3871,11 +3995,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             recents.remove(setOf(row.key))
                             recents.touch(RecentFile(renamed.toString(), name, System.currentTimeMillis(), 0, files.size(renamed) ?: 0))
                             bookmarkStore.move(row.key, renamed.toString())
+                            renamed.toString()
                         }
                     }
                 }
             }
-            ok.onFailure { tell(it.userMessage) }
+            // in a folder it stays there, under its new name (#192)
+            ok.onSuccess { folders.renamed(row.key, it, name) }.onFailure { tell(it.userMessage) }
             refreshRecents()
             scanLocal(force = true)
         }
@@ -3928,7 +4054,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     recents.remove(setOf(row.key))
                 }
             }
-            ok.onFailure { tell(it.userMessage) }.onSuccess { tell(text(R.string.msg_file_deleted, row.name)) }
+            ok.onFailure { tell(it.userMessage) }.onSuccess { folders.remove(row.key); tell(text(R.string.msg_file_deleted, row.name)) }
             refreshRecents()
             scanLocal(force = true)
         }
