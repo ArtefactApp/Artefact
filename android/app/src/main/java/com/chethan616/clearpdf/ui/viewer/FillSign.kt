@@ -418,6 +418,10 @@ private fun drawInk(canvas: android.graphics.Canvas, strokes: List<List<SigPoint
 private fun renderStrokes(strokes: List<List<SigPoint>>, size: IntSize, color: Color, base: Float, pen: Boolean, density: Float): Bitmap? {
     val pts = strokes.flatten()
     if (pts.isEmpty() || size.width == 0) return null
+    // the page fits a signature into a box about 32 pt tall, so one drawn big on the pad shrinks a lot:
+    // its line is set by the drawing's height too, so it lands on the page as a readable stroke (about
+    // 1 pt) rather than a hairline
+    @Suppress("NAME_SHADOWING") val base = maxOf(base, (pts.maxOf { it.p.y } - pts.minOf { it.p.y }) / 32f)
     val pad = 12f + base * 2f
     val minX = (pts.minOf { it.p.x } - pad).coerceAtLeast(0f)
     val minY = (pts.minOf { it.p.y } - pad).coerceAtLeast(0f)
