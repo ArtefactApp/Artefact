@@ -376,9 +376,11 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
     // the field stays where the page was tapped; the page moves instead, so the keyboard and the
     // docked bar never cover what is being typed (#197). The text still lands on the tapped spot.
     LaunchedEffect(ime, bar, box) {
+        if (ime <= 0) doc.viewer.endTyping()
         if (ime <= 0 && bar <= 0f) return@LaunchedEffect
         doc.viewer.reveal(at.y + box.height, ime.toFloat(), bar)
     }
+    androidx.compose.runtime.DisposableEffect(prompt) { onDispose { doc.viewer.endTyping() } }
     val color = vm.toolPrefs.color(StyledTool.FreeText)
     val sizeSp = with(density) { (vm.toolPrefs.textSize * doc.viewer.pixelsPerPoint(prompt.at.page)).toSp() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
