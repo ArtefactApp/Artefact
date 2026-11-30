@@ -62,6 +62,7 @@ import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.core.CellSpan
 import com.chethan616.clearpdf.core.CellView
 import com.chethan616.clearpdf.core.SheetInfo
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.OpenDocument
@@ -1035,7 +1036,8 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
                 }
             }
 
-            Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).graphicsLayer { translationY = (1f - barsIn) * size.height; alpha = barsIn }.imePadding()) {
+            // the tabs and dock a phone's width in the middle of a larger screen, as the PDF viewer's dock (#157)
+            Column(Modifier.fillMaxWidth().largeScreenColumn().align(Alignment.BottomCenter).graphicsLayer { translationY = (1f - barsIn) * size.height; alpha = barsIn }.imePadding()) {
                 // the sheets: glass tabs for a few, else a pill with the sheet's name that lists them all
                 val visible = grid.sheets.withIndex().filter { !it.value.hidden }
                 if (visible.size in 2..4) {

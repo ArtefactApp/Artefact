@@ -1,5 +1,6 @@
 package com.chethan616.clearpdf.ui.viewer
 
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.safeTopPadding
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
@@ -255,7 +256,8 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
     val ink = Color(vm.toolPrefs.fillColor)
     val imported = vm.importedSignature
     val drawFirst = stringResource(if (pad.initials) R.string.fill_draw_initials_first else R.string.fill_draw_signature_first)
-    com.chethan616.clearpdf.ui.glass.AuroraScreen { Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
+    // a phone's pad in the middle of a larger screen (#157), as the tool pages are
+    com.chethan616.clearpdf.ui.glass.AuroraScreen { Column(Modifier.fillMaxSize().largeScreenColumn().safeTopPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             com.chethan616.clearpdf.ui.glass.GlassTextAction(stringResource(R.string.common_cancel), { vm.signaturePad = null; vm.importedSignature = null })
             Text(stringResource(if (pad.initials) R.string.fill_create_initials else R.string.fill_create_signature), color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)

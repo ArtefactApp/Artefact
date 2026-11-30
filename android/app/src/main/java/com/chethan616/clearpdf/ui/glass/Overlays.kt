@@ -469,6 +469,19 @@ internal fun MenuRows(items: List<GlassMenuItem>, onChoose: (GlassMenuItem) -> U
     }
 }
 
+/**
+ * Whether the window has changed size since the caller was first composed: turned between portrait
+ * and landscape, or resized in split screen (#157). A menu is placed by where its button was, so from
+ * then on it is out of place (beside where the button used to be, or off the screen altogether).
+ */
+@Composable
+internal fun windowResized(): Boolean {
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val now = config.screenWidthDp to config.screenHeightDp
+    val first = remember { now }
+    return now != first
+}
+
 @Composable
 fun GlassMenu(
     anchor: Rect,
@@ -518,6 +531,9 @@ private fun GlassMenuLayoutContent(
     GlassOverlay(animatesOut = true) {
         val leaving = LocalOverlayPresence.current?.leaving == true
         BackHandler(enabled = !leaving, onBack = onDismiss)
+        // the window turned under it (#157): its button is elsewhere now, so it goes at once
+        val resized = windowResized()
+        LaunchedEffect(resized) { if (resized) onDismiss() }
         val host = LocalGlassOverlayHost.current ?: return@GlassOverlay
         val bars = WindowInsets.systemBars
         val view = LocalView.current
@@ -546,7 +562,7 @@ private fun GlassMenuLayoutContent(
                             scaleX = lerp(0.5f, 1f, p).coerceAtLeast(0.2f)
                             scaleY = lerp(0.35f, 1f, lag.value).coerceAtLeast(0.2f)
                             transformOrigin = TransformOrigin(if (fromRight) 1f else 0f, if (fromBelow) 0f else 1f)
-                            alpha = (p * 1.6f).coerceIn(0f, 1f)
+                            alpha = if (resized) 0f else (p * 1.6f).coerceIn(0f, 1f)
                         },
                 ) {
                     Column(Modifier.heightIn(max = maxHeight).fadingVerticalScroll(), content = content)
