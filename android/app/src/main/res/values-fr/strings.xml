@@ -1635,4 +1635,30 @@
     <string name="widget_recent_name">Récents</string>
     <string name="widget_todo_description">Votre dernière liste, à cocher directement sur l\'écran d\'accueil.</string>
     <string name="widget_todo_name">Liste de tâches</string>
+    <string name="msg_page_moved">Page %1$d déplacée en %2$d</string>
+    <string name="common_move">Déplacer</string>
+    <string name="common_rotate">Pivoter</string>
+    <string name="confirm_move_title">Déplacer la page %1$d vers la position %2$d ?</string>
+    <string name="confirm_rotate_page">Pivoter cette page ?</string>
+    <string name="confirm_delete_page">Supprimer cette page ?</string>
+    <string name="confirm_delete_text">Supprimer ce texte ?</string>
+    <string name="confirm_delete_image">Supprimer cette image ?</string>
+    <string name="confirm_crop_page">Rogner cette page ?</string>
+    <string name="confirm_crop_all">Rogner toutes les pages ?</string>
+    <string name="msg_page_added">Page ajoutée</string>
+    <string name="photo_discard_title">Abandonner les modifications ?</string>
+    <string name="photo_discard_body">Les modifications de cette photo seront perdues.</string>
+    <string name="photo_keep_editing">Continuer la retouche</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">Pivoter %d page ?</item>
+        <item quantity="other">Pivoter %d pages ?</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">Supprimer %d page ?</item>
+        <item quantity="other">Supprimer %d pages ?</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">Page supprimée</item>
+        <item quantity="other">%d pages supprimées</item>
+    </plurals>
 </resources>

@@ -500,6 +500,16 @@ private fun Dialogs(vm: AppViewModel) {
             Text(message, style = ClearType.Body, color = c.ink)
         }
     }
+    // one mechanism for every question asked before the document changes for good: a page moved,
+    // turned or deleted, a whole element deleted, a page cropped
+    vm.confirmRequest?.let { q ->
+        GlassDialog(
+            onDismiss = { vm.answerConfirm(false) }, title = q.title, icon = q.icon,
+            destructive = q.destructive, accent = q.accent,
+            confirm = q.confirm, onConfirm = { vm.answerConfirm(true) },
+            dismiss = q.dismiss, onDismissButton = { vm.answerConfirm(false) },
+        ) { q.body?.let { Text(it, style = ClearType.Body, color = c.inkSoft) } }
+    }
     vm.confirmDeleteAllBookmarks?.let { d ->
         GlassDialog(
             onDismiss = { vm.confirmDeleteAllBookmarks = null }, title = stringResource(R.string.root_delete_bookmarks_title), icon = LucideIcons.BookmarkMinus, destructive = true,

@@ -1754,4 +1754,30 @@
     <string name="widget_recent_name">Zuletzt</string>
     <string name="widget_todo_description">Deine neueste Liste, die Einträge direkt auf dem Startbildschirm abhaken.</string>
     <string name="widget_todo_name">To-do-Liste</string>
+    <string name="msg_page_moved">Seite %1$d nach %2$d verschoben</string>
+    <string name="common_move">Verschieben</string>
+    <string name="common_rotate">Drehen</string>
+    <string name="confirm_move_title">Seite %1$d an Position %2$d verschieben?</string>
+    <string name="confirm_rotate_page">Diese Seite drehen?</string>
+    <string name="confirm_delete_page">Diese Seite löschen?</string>
+    <string name="confirm_delete_text">Diesen Text löschen?</string>
+    <string name="confirm_delete_image">Dieses Bild löschen?</string>
+    <string name="confirm_crop_page">Diese Seite zuschneiden?</string>
+    <string name="confirm_crop_all">Alle Seiten zuschneiden?</string>
+    <string name="msg_page_added">Seite hinzugefügt</string>
+    <string name="photo_discard_title">Änderungen verwerfen?</string>
+    <string name="photo_discard_body">Die Änderungen an diesem Foto gehen verloren.</string>
+    <string name="photo_keep_editing">Weiter bearbeiten</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">Seite %d drehen?</item>
+        <item quantity="other">%d Seiten drehen?</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">Seite %d löschen?</item>
+        <item quantity="other">%d Seiten löschen?</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">Seite gelöscht</item>
+        <item quantity="other">%d Seiten gelöscht</item>
+    </plurals>
 </resources>

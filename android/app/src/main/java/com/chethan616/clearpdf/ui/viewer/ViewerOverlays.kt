@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -368,6 +369,16 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
     val doc = prompt.doc
     val at = doc.viewer.pageToScreen(prompt.at.page, prompt.at.x, prompt.at.y)
     val density = LocalDensity.current
+    // the field's own height as it grows with the typing, so its bottom can be kept in view
+    var box by remember(prompt) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val ime = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+    val bar = doc.controller.toolBarPx
+    // the field stays where the page was tapped; the page moves instead, so the keyboard and the
+    // docked bar never cover what is being typed (#197). The text still lands on the tapped spot.
+    LaunchedEffect(ime, bar, box) {
+        if (ime <= 0 && bar <= 0f) return@LaunchedEffect
+        doc.viewer.reveal(at.y + box.height, ime.toFloat(), bar)
+    }
     val color = vm.toolPrefs.color(StyledTool.FreeText)
     val sizeSp = with(density) { (vm.toolPrefs.textSize * doc.viewer.pixelsPerPoint(prompt.at.page)).toSp() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -391,7 +402,10 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
             onDone(prompt, currentText.value)
         }
     })
-    Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.imePadding()) {
+    Box(
+        Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
+            .onSizeChanged { box = it },
+    ) {
         androidx.compose.foundation.text.BasicTextField(
             value = text,
             onValueChange = { text = it },

@@ -147,6 +147,18 @@ class ViewerState(pages: List<PageSize>) {
     }
 
     /**
+     * Bring the bottom of a box (screen pixels) clear of the keyboard ([ime] high) and the tool bar
+     * ([bar] high) by scrolling the least that does it. The document's coordinates are untouched: a
+     * box being typed in stays where its text was put.
+     */
+    fun reveal(bottom: Float, ime: Float, bar: Float) {
+        if (viewH <= 0f) return
+        val room = (layout.height * zoom - viewH - scrollY).coerceAtLeast(0f)
+        val dy = revealScroll(bottom, viewH, ime, bar, room)
+        if (dy > 0f) setScroll(scrollX, scrollY + dy)
+    }
+
+    /**
      * Zoom in ([steps] > 0) or out by [ZOOM_STEP] a step about [focus], as the zoom buttons, Ctrl
      * and the wheel, and Ctrl and + or − do; a single page back at fit-width settles on its slot.
      */

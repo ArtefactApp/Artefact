@@ -517,11 +517,32 @@ private fun PhotoEditScreen(
         }
     })
 
+    // a photo that was worked on and then left with Back loses every mark: it asks first, once the
+    // word being typed (or the label being held) is done with. Done still saves without asking.
+    var discardAsk by remember { mutableStateOf(false) }
     BackHandler(enabled = true) {
         when {
             typing != null -> finishTyping()
             chosen != null -> chosen = null
+            changed -> discardAsk = true
             else -> close()
+        }
+    }
+    if (discardAsk) {
+        com.chethan616.clearpdf.ui.glass.GlassDialog(
+            onDismiss = { discardAsk = false },
+            title = stringResource(R.string.photo_discard_title),
+            confirm = stringResource(R.string.root_discard),
+            onConfirm = { discardAsk = false; close() },
+            dismiss = stringResource(R.string.photo_keep_editing),
+            onDismissButton = { discardAsk = false },
+            destructive = true,
+            icon = LucideIcons.Trash2,
+        ) {
+            Text(
+                stringResource(R.string.photo_discard_body),
+                style = ClearType.Body, color = com.chethan616.clearpdf.ui.theme.clear.inkSoft,
+            )
         }
     }
 

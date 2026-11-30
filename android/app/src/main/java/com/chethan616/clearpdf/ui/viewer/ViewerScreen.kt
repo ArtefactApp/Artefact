@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.lens
 import androidx.compose.ui.geometry.Rect
@@ -472,11 +473,14 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
             }
         }
         // the Read Aloud player takes the bottom bar's place
-        // while typing on the page, the bar (with its formatting) rides above the keyboard
-        if (vm.readAloud == null && vm.fieldActions == null) Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(if (vm.editing != null || vm.wordEditing == doc) Modifier.imePadding() else Modifier)) {
+        // while typing on the page, in a Word document, or in a text placed on a page, the bar rides
+        // above the keyboard, so it can be reached and never covers what is being typed (#197)
+        val typing = vm.editing != null || vm.wordEditing == doc || vm.addTextPrompt != null || vm.textPrompt != null || vm.fillTextPrompt != null
+        if (vm.readAloud == null && vm.fieldActions == null) Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(if (typing) Modifier.imePadding() else Modifier)) {
             vm.success?.let { SuccessBannerView(it, onClose = { vm.success = null }) }
             GlassBars(ctl.barsVisible && !ctl.searching && !vm.readingMode, fromTop = false) {
-                Column(barSides) {
+                // measured as drawn (a formatting panel makes it taller): the boxes typed in keep clear of it
+                Column(barSides.then(Modifier.onSizeChanged { ctl.toolBarPx = it.height.toFloat() })) {
                     if (vm.wordEditing == doc) {
                         WordEditDock(vm, doc)
                     } else if (ctl.tool == ViewerTool.None) {

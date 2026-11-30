@@ -1770,4 +1770,27 @@
     <string name="qr_scan_prompt">将相机对准二维码</string>
     <string name="qr_scanner">二维码扫描</string>
     <string name="settings_app_appearance">应用外观</string>
+    <string name="msg_page_moved">第 %1$d 页已移至第 %2$d 页</string>
+    <string name="common_move">移动</string>
+    <string name="common_rotate">旋转</string>
+    <string name="confirm_move_title">将第 %1$d 页移到第 %2$d 位？</string>
+    <string name="confirm_rotate_page">旋转此页？</string>
+    <string name="confirm_delete_page">删除此页？</string>
+    <string name="confirm_delete_text">删除这段文字？</string>
+    <string name="confirm_delete_image">删除此图？</string>
+    <string name="confirm_crop_page">裁剪此页？</string>
+    <string name="confirm_crop_all">裁剪所有页面？</string>
+    <string name="msg_page_added">已添加页面</string>
+    <string name="photo_discard_title">放弃更改？</string>
+    <string name="photo_discard_body">对此照片的更改将会丢失。</string>
+    <string name="photo_keep_editing">继续编辑</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="other">旋转 %d 页？</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="other">删除 %d 页？</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="other">已删除 %d 页</item>
+    </plurals>
 </resources>

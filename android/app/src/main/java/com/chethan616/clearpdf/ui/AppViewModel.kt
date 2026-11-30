@@ -294,6 +294,32 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var readOnlyPrompt by mutableStateOf<OpenDocument?>(null)
         private set
 
+    /** The question waiting for its answer: a page about to move, turn, be deleted or be cropped. */
+    var confirmRequest by mutableStateOf<ConfirmRequest?>(null)
+        private set
+
+    /** What yes does, kept beside the question it answers. */
+    private var confirmAction: (() -> Unit)? = null
+
+    /**
+     * Ask [request] before doing [onYes]. One question at a time: a second asked while one is open is
+     * dropped rather than stacking a dialog over it.
+     */
+    fun ask(request: ConfirmRequest, onYes: () -> Unit) {
+        if (confirmRequest != null) return
+        confirmRequest = request
+        confirmAction = onYes
+    }
+
+    /** The question's answer: yes runs its action, once the dialog has closed. */
+    fun answerConfirm(yes: Boolean) {
+        confirmRequest ?: return
+        val action = confirmAction
+        confirmRequest = null
+        confirmAction = null
+        if (yes) action?.invoke()
+    }
+
     /** Leave the viewer: changes are saved first, as the reference does (no prompt). */
     fun closeDocument() {
         val doc = document ?: return
@@ -375,7 +401,27 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun onPause() {
         val doc = document ?: return
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
-        viewModelScope.launch { save(doc) }
+        val word = wordEditing
+        viewModelScope.launch {
+            // typing on the page, and in a Word document, is part of the document: Android may kill
+            // the process after this pause, and a paragraph still only in a draft would go with it
+            // (F11). Both are written before the save, which is what makes them safe here.
+            writeEditingParagraph(doc)
+            if (word != null) commitWordPara(word)
+            save(doc)
+        }
+    }
+
+    /** The paragraph being typed in, written into the page and waited for (unlike [commitInlineEdit]). */
+    private suspend fun writeEditingParagraph(doc: OpenDocument) {
+        val para = editing ?: return
+        val typed = editDraft ?: para.text
+        editing = null
+        editDraft = null
+        if (typed == para.text) return
+        val eng = engine ?: return
+        runCatching { eng.tool("text_edit", paraArgs(para) + ("text" to typed)) }.onFailure { tell(it.userMessage) }
+        refresh(doc)
     }
 
     /**
@@ -435,7 +481,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * Run engine tool [name] on [doc] (its `doc` argument is filled in), then refresh. [onDone]
      * gets the result; a refusal is told in a snackbar.
      */
-    fun runTool(doc: OpenDocument, name: String, args: Map<String, Any?> = emptyMap(), onDone: (JSONObject) -> Unit = {}) {
+    fun runTool(
+        doc: OpenDocument,
+        name: String,
+        args: Map<String, Any?> = emptyMap(),
+        // called instead of onDone when the engine refuses, so a grid that has already moved its
+        // pages can put them back
+        onError: () -> Unit = {},
+        onDone: (JSONObject) -> Unit = {},
+    ) {
         val eng = engine ?: return
         viewModelScope.launch {
             try {
@@ -444,6 +498,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 onDone(r)
             } catch (e: MobileException) {
                 tell(e.userMessage)
+                // a grid that moved its pages in advance puts them back
+                onError()
             }
         }
     }
@@ -1926,10 +1982,19 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         runTool(doc, "text_edit", args)
     }
 
+    /** Delete a whole paragraph: a whole element, so it asks first (deleting its characters does not). */
     fun deleteParagraph(doc: OpenDocument, para: com.chethan616.clearpdf.ui.viewer.Paragraph) {
-        editSelection = null
-        editing = null
-        runTool(doc, "text_edit", paraArgs(para) + ("text" to ""))
+        ask(ConfirmRequest(
+            title = text(R.string.confirm_delete_text),
+            confirm = text(R.string.common_delete),
+            dismiss = text(R.string.common_cancel),
+            destructive = true,
+            icon = LucideIcons.Trash2,
+        )) {
+            editSelection = null
+            editing = null
+            runTool(doc, "text_edit", paraArgs(para) + ("text" to ""))
+        }
     }
 
     /** The page's colour just outside [para], for typing over it. */
@@ -2000,9 +2065,18 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
+    /** Delete a picture: a whole element, so it asks first, as a paragraph does. */
     fun deleteImage(doc: OpenDocument, img: com.chethan616.clearpdf.ui.viewer.EditImage) {
-        editImage = null
-        runTool(doc, "image_edit", mapOf("page" to img.page + 1, "image" to img.number, "action" to "delete"))
+        ask(ConfirmRequest(
+            title = text(R.string.confirm_delete_image),
+            confirm = text(R.string.common_delete),
+            dismiss = text(R.string.common_cancel),
+            destructive = true,
+            icon = LucideIcons.Trash2,
+        )) {
+            editImage = null
+            runTool(doc, "image_edit", mapOf("page" to img.page + 1, "image" to img.number, "action" to "delete"))
+        }
     }
 
     /** New page text being typed in Edit PDF (Add text). */
@@ -2338,7 +2412,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 insertFileAt = null
                 viewModelScope.launch {
                     val f = withContext(Dispatchers.IO) { copyIn(uris.first()) }
-                    runTool(doc, "page_insert_file", mapOf("path" to f.absolutePath, "at" to at))
+                    runTool(doc, "page_insert_file", mapOf("path" to f.absolutePath, "at" to at)) { tell(text(R.string.msg_page_added)) }
                 }
             }
             FilePickKind.Open -> open(uris.first())
@@ -2487,9 +2561,18 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun crop(doc: OpenDocument, page: Int?, rect: FloatArray) {
         val args = mutableMapOf<String, Any?>("rect" to rect.map { it.toDouble() })
         if (page != null) args["pages"] = listOf(page + 1)
-        runTool(doc, "page_set_box", args) {
-            toolScreen = null
-            tell(text(if (page == null) R.string.msg_crop_all else R.string.msg_crop_page))
+        // a page's shape is not something to change without being asked: a mistaken crop has to be
+        // undone from the document's history, which is not where a reader looks (F9)
+        ask(ConfirmRequest(
+            title = text(if (page == null) R.string.confirm_crop_all else R.string.confirm_crop_page),
+            confirm = text(R.string.common_tool_crop),
+            dismiss = text(R.string.common_cancel),
+            icon = LucideIcons.Crop,
+        )) {
+            runTool(doc, "page_set_box", args) {
+                toolScreen = null
+                tell(text(if (page == null) R.string.msg_crop_all else R.string.msg_crop_page))
+            }
         }
     }
 
@@ -2778,7 +2861,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             scanName = ""
             toolScreen = null
             if (target != null) {
-                runTool(target.first, "page_insert_file", mapOf("path" to out.absolutePath, "at" to target.second))
+                runTool(target.first, "page_insert_file", mapOf("path" to out.absolutePath, "at" to target.second)) { tell(text(R.string.msg_page_added)) }
             } else {
                 val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
                 val name = DocumentFiles.safeName(chosen.ifEmpty { "Scan $stamp" })

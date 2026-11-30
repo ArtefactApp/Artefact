@@ -1420,4 +1420,30 @@
     <string name="widget_recent_name">الأخيرة</string>
     <string name="widget_todo_description">أحدث قائمة لك، مع عناصرها لتحديدها مباشرة على الشاشة الرئيسية.</string>
     <string name="widget_todo_name">قائمة المهام</string>
+    <string name="msg_page_moved">تم نقل الصفحة %1$d إلى %2$d</string>
+    <string name="common_move">نقل</string>
+    <string name="common_rotate">تدوير</string>
+    <string name="confirm_move_title">نقل الصفحة %1$d إلى الموضع %2$d؟</string>
+    <string name="confirm_rotate_page">تدوير هذه الصفحة؟</string>
+    <string name="confirm_delete_page">حذف هذه الصفحة؟</string>
+    <string name="confirm_delete_text">حذف هذا النص؟</string>
+    <string name="confirm_delete_image">حذف هذه الصورة؟</string>
+    <string name="confirm_crop_page">قصّ هذه الصفحة؟</string>
+    <string name="confirm_crop_all">قصّ كل الصفحات؟</string>
+    <string name="msg_page_added">تمت إضافة الصفحة</string>
+    <string name="photo_discard_title">تجاهل التغييرات؟</string>
+    <string name="photo_discard_body">ستُفقد التغييرات التي أجريتها على هذه الصورة.</string>
+    <string name="photo_keep_editing">متابعة التحرير</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">تدوير %d صفحة؟</item>
+        <item quantity="other">تدوير %d صفحات؟</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">حذف %d صفحة؟</item>
+        <item quantity="other">حذف %d صفحات؟</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">تم حذف صفحة</item>
+        <item quantity="other">تم حذف %d صفحات</item>
+    </plurals>
 </resources>

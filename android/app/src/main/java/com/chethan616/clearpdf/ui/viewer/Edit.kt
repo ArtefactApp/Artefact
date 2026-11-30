@@ -581,12 +581,12 @@ private fun BoxScope.InlineEditor(vm: AppViewModel, doc: OpenDocument, para: Par
     }
     LaunchedEffect(para) { runCatching { focus.requestFocus() } }
     val ime = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
-    LaunchedEffect(ime) {
-        if (ime <= 0) return@LaunchedEffect
-        val v = doc.viewer
-        // the formatting bar (and a panel) sit on the keyboard: keep the box's bottom clear of them
-        val clear = v.viewH - ime - with(density) { (BottomBarHeight + 64.dp).toPx() }
-        if (b.y > clear) v.setScroll(v.scrollX, v.scrollY + (b.y - clear))
+    val bar = doc.controller.toolBarPx
+    // the formatting bar (and a panel) sit on the keyboard: keep the box's bottom clear of them,
+    // measuring the bar rather than guessing at it, and again when a panel opens and it grows (#197)
+    LaunchedEffect(ime, bar) {
+        if (ime <= 0 && bar <= 0f) return@LaunchedEffect
+        doc.viewer.reveal(b.y, ime.toFloat(), bar)
     }
     LaunchedEffect(value.text) { vm.editDraft = value.text }
     // the paragraph's bold and italic words, drawn as they are on the page and kept on the words as

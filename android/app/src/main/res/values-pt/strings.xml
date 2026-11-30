@@ -1340,4 +1340,30 @@
     <string name="widget_recent_name">Recentes</string>
     <string name="widget_todo_description">A sua lista mais recente, para marcar os itens no ecrã principal.</string>
     <string name="widget_todo_name">Lista de tarefas</string>
+    <string name="msg_page_moved">Página %1$d movida para %2$d</string>
+    <string name="common_move">Mover</string>
+    <string name="common_rotate">Rodar</string>
+    <string name="confirm_move_title">Mover a página %1$d para a posição %2$d?</string>
+    <string name="confirm_rotate_page">Rodar esta página?</string>
+    <string name="confirm_delete_page">Eliminar esta página?</string>
+    <string name="confirm_delete_text">Eliminar este texto?</string>
+    <string name="confirm_delete_image">Eliminar esta imagem?</string>
+    <string name="confirm_crop_page">Recortar esta página?</string>
+    <string name="confirm_crop_all">Recortar todas as páginas?</string>
+    <string name="msg_page_added">Página adicionada</string>
+    <string name="photo_discard_title">Descartar alterações?</string>
+    <string name="photo_discard_body">As alterações a esta foto serão perdidas.</string>
+    <string name="photo_keep_editing">Continuar a editar</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">Rodar %d página?</item>
+        <item quantity="other">Rodar %d páginas?</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">Eliminar %d página?</item>
+        <item quantity="other">Eliminar %d páginas?</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">Página eliminada</item>
+        <item quantity="other">%d páginas eliminadas</item>
+    </plurals>
 </resources>

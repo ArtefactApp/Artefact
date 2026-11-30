@@ -1377,4 +1377,33 @@
     <string name="widget_recent_name">Недавние</string>
     <string name="widget_todo_description">Ваш последний список — отмечайте пункты прямо на главном экране.</string>
     <string name="widget_todo_name">Список дел</string>
+    <string name="msg_page_moved">Страница %1$d перемещена на %2$d</string>
+    <string name="common_move">Переместить</string>
+    <string name="common_rotate">Повернуть</string>
+    <string name="confirm_move_title">Переместить страницу %1$d на позицию %2$d?</string>
+    <string name="confirm_rotate_page">Повернуть эту страницу?</string>
+    <string name="confirm_delete_page">Удалить эту страницу?</string>
+    <string name="confirm_delete_text">Удалить этот текст?</string>
+    <string name="confirm_delete_image">Удалить это изображение?</string>
+    <string name="confirm_crop_page">Обрезать эту страницу?</string>
+    <string name="confirm_crop_all">Обрезать все страницы?</string>
+    <string name="msg_page_added">Страница добавлена</string>
+    <string name="photo_discard_title">Отменить изменения?</string>
+    <string name="photo_discard_body">Изменения этой фотографии будут потеряны.</string>
+    <string name="photo_keep_editing">Продолжить редактирование</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">Повернуть %d страницу?</item>
+        <item quantity="few">Повернуть %d страницы?</item>
+        <item quantity="many">Повернуть %d страниц?</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">Удалить %d страницу?</item>
+        <item quantity="few">Удалить %d страницы?</item>
+        <item quantity="many">Удалить %d страниц?</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">Страница удалена</item>
+        <item quantity="few">Удалено %d страницы</item>
+        <item quantity="many">Удалено %d страниц</item>
+    </plurals>
 </resources>
