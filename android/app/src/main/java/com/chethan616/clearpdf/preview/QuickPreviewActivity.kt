@@ -215,7 +215,12 @@ class QuickPreviewActivity : ComponentActivity() {
             .putExtra(MainActivity.EXTRA_FROM_PREVIEW, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         copy?.let { base.putExtra(MainActivity.EXTRA_LOCAL_COPY, it.absolutePath) }
-        val withSource = Intent(base).setDataAndType(u, mime ?: "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // the caller's write grant goes on too when it gave one, so changes can be saved back to its file
+        val canWrite = runCatching {
+            checkCallingOrSelfUriPermission(u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+        val grant = Intent.FLAG_GRANT_READ_URI_PERMISSION or (if (canWrite) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+        val withSource = Intent(base).setDataAndType(u, mime ?: "application/pdf").addFlags(grant)
         // straight into the app, no stop at a full-screen preview: the viewer rises over the card
         // (which holds still under it) on the sheet curve
         val rise = android.app.ActivityOptions.makeCustomAnimation(this, R.anim.preview_open_enter, R.anim.preview_open_exit).toBundle()

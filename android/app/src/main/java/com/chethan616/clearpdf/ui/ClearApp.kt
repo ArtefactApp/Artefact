@@ -492,6 +492,13 @@ private fun Dialogs(vm: AppViewModel) {
             dismiss = stringResource(R.string.root_discard), onDismissButton = { vm.answerReadOnly(false) },
         ) { Text(stringResource(R.string.root_read_only_body, d.name), style = ClearType.Body, color = c.inkSoft) }
     }
+    vm.markdownReadOnly?.let { (md, _) ->
+        GlassDialog(
+            onDismiss = { vm.answerMarkdownReadOnly(null) }, title = stringResource(R.string.root_read_only_title), icon = LucideIcons.Lock, accent = Candy.Tangerine,
+            confirm = stringResource(R.string.common_save_copy), onConfirm = { vm.answerMarkdownReadOnly(true) },
+            dismiss = stringResource(R.string.root_discard), onDismissButton = { vm.answerMarkdownReadOnly(false) },
+        ) { Text(stringResource(R.string.root_read_only_body, md.name), style = ClearType.Body, color = c.inkSoft) }
+    }
     vm.linkPrompt?.let { url ->
         val shown = runCatching { android.net.Uri.parse(url).let { u -> "${u.scheme}://${u.host}${if (u.port > 0) ":${u.port}" else ""}" } }.getOrDefault(url)
         GlassDialog(

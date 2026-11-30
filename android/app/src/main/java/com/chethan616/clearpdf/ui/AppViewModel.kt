@@ -761,6 +761,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** The place chosen for Save a copy (null: cancelled). The document is saved first, then its file copied. */
     fun copyTo(target: Uri?) {
         if (rowCopyTo(target)) return
+        if (markdownCopyTo(target)) return
         val doc = copyOf ?: return
         copyOf = null
         val then = afterCopy
@@ -3257,42 +3258,78 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** One save at a time: the one as you go and the one on closing write the same file. */
     private val markdownSaves = kotlinx.coroutines.sync.Mutex()
 
-    private fun writeMarkdown(md: OpenedMarkdown, source: String): Boolean =
-        runCatching {
-            val tmp = File(md.file.parentFile, ".${md.file.name}.part")
-            tmp.writeText(source, Charsets.UTF_8)
-            if (!tmp.renameTo(md.file)) {
-                tmp.copyTo(md.file, overwrite = true)
-                tmp.delete()
-            }
-            when (md.uri.scheme) {
-                "content" -> if (md.writable) files.writeBack(md.file, md.uri) else return@runCatching false
-                "file" -> {
-                    val target = File(requireNotNull(md.uri.path))
-                    if (target.canonicalPath != md.file.canonicalPath) md.file.copyTo(target, overwrite = true)
+    /** The working copy written, then copied over where the note came from when the app may write there. */
+    private fun writeMarkdown(md: OpenedMarkdown, source: String): Boolean = runCatching {
+        when (md.uri.scheme) {
+            "content" -> com.chethan616.clearpdf.ui.notes.MarkdownSave.save(md.file, source, md.writable) { files.writeBack(it, md.uri) }
+            "file" -> {
+                val target = File(requireNotNull(md.uri.path))
+                com.chethan616.clearpdf.ui.notes.MarkdownSave.save(md.file, source, writable = true) {
+                    if (target.canonicalPath != it.canonicalPath) it.copyTo(target, overwrite = true)
                 }
             }
-            true
-        }.getOrDefault(false)
+            // nowhere else to write it: the app's own copy is the note
+            else -> com.chethan616.clearpdf.ui.notes.MarkdownSave.save(md.file, source, writable = true) {}
+        }
+    }.getOrDefault(false)
+
+    /** A note whose changes its file can't take, waiting for Save a copy or Discard: the note and its text. */
+    var markdownReadOnly by mutableStateOf<Pair<OpenedMarkdown, String>?>(null)
+        private set
+
+    /** The note whose copy is being saved (Save a copy's place is being picked). */
+    private var copyMarkdown: OpenedMarkdown? = null
 
     /**
-     * The Markdown note closed: its changes saved where it came from, or, where the app can't write
-     * there, into Downloads as a copy (and said so). Back to the app that opened it, if one did.
+     * Close the Markdown note: its changes are saved where it came from first, as documents are.
+     * Where the app can't write there, the note stays open under "save a copy?" instead of losing
+     * them. Then back to the app that opened it, if one did.
      */
     fun closeMarkdown(md: OpenedMarkdown, source: String) {
         if (editingMarkdown != md) return
-        editingMarkdown = null
         viewModelScope.launch {
             if (source != md.text && !saveMarkdown(md, source)) {
-                runCatching {
-                    val name = DocumentFiles.safeName(md.name)
-                    withContext(Dispatchers.IO) { files.saveToDownloads(md.file, name, "text/markdown") }
-                    tell(text(R.string.msg_saved_downloads, name))
-                }.onFailure { tell(it.userMessage) }
+                markdownReadOnly = md to source
+                return@launch
             }
-            refreshRecents()
-            if (md.fromOtherApp) leave.trySend(Unit)
+            leaveMarkdown(md)
         }
+    }
+
+    private fun leaveMarkdown(md: OpenedMarkdown) {
+        if (editingMarkdown == md) editingMarkdown = null
+        refreshRecents()
+        if (md.fromOtherApp) leave.trySend(Unit)
+    }
+
+    /** The read-only prompt's answer for a note: keep the changes in a copy, drop them, or (null) go back to it. */
+    fun answerMarkdownReadOnly(saveCopy: Boolean?) {
+        val (md, _) = markdownReadOnly ?: return
+        markdownReadOnly = null
+        when (saveCopy) {
+            null -> return
+            false -> leaveMarkdown(md)
+            true -> {
+                copyMarkdown = md
+                saveCopyRequests.trySend(DocumentFiles.safeName(md.name))
+            }
+        }
+    }
+
+    /** Save a copy's place for a note (null: cancelled, the note stays open). The working copy has every change. */
+    private fun markdownCopyTo(target: Uri?): Boolean {
+        val md = copyMarkdown ?: return false
+        copyMarkdown = null
+        if (target == null) return true
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { files.writeBack(md.file, target) } }
+                .onSuccess {
+                    tell(text(R.string.msg_saved_copy))
+                    leaveMarkdown(md)
+                }
+                .onFailure { tell(it.userMessage) }
+        }
+        return true
     }
 
     /** The note's file to another app, as it is now. */
