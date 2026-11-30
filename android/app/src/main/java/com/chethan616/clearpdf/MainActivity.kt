@@ -65,7 +65,12 @@ class MainActivity : ComponentActivity() {
     private val pickMany = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.onFilesPicked(pickKind, uris) }
     private val pickOne = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> vm.onFilesPicked(pickKind, listOfNotNull(uri)) }
 
-    private val saveCopy = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> vm.copyTo(uri) }
+    // Save a copy as the file's own type (#185): opened as a PDF save, the picker added ".pdf" to a Word
+    // document's name and stored it as a PDF ("Report.docx.pdf"), which nothing could open
+    private val saveCopy = registerForActivityResult(object : ActivityResultContracts.CreateDocument("application/pdf") {
+        override fun createIntent(context: android.content.Context, input: String): Intent =
+            super.createIntent(context, input).setType(com.chethan616.clearpdf.engine.DocumentTypes.mimeOf(input))
+    }) { uri -> vm.copyTo(uri) }
     private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> vm.onScanPhoto(ok) }
     private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> vm.addImage(uri) }
     private val pickSignature = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> vm.importSignatureImage(uri) }
