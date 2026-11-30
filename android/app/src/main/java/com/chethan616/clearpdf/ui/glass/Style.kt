@@ -205,9 +205,16 @@ fun BackdropEffectScope.glassEffects(
     )
 }
 
-/** A surface wash at the user's tint. */
-fun Color.glassTint(style: GlassStyle): Color =
-    if (style.tint == 1f) this else copy(alpha = (alpha * style.tint).coerceIn(0f, 1f))
+/**
+ * A surface wash at the user's tint. Before Android 12 there's no blur (nor colour controls) to tell
+ * the presets apart, so there the wash also stands in for the preset's frost: Frosted milkier,
+ * Crystal clearer (#154: on Android 11 every preset looked the same).
+ */
+fun Color.glassTint(style: GlassStyle): Color {
+    val frost = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) 1f + 0.45f * style.blur.coerceIn(0f, 3f) else 1f
+    val k = style.tint * frost
+    return if (k == 1f) this else copy(alpha = (alpha * k).coerceIn(0f, 1f))
+}
 
 /** The specular rim at the user's strength. */
 fun glassHighlight(style: GlassStyle, base: Highlight = Highlight.Default): Highlight? =

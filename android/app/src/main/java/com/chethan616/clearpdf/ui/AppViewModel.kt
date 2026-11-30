@@ -118,7 +118,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             recentList = withContext(Dispatchers.IO) {
                 recents.list().also { list ->
                     // copies of documents that left Recent go too (#42)
-                    runCatching { files.pruneCopies(list.map { it.uri }, open) }
+                    runCatching { files.pruneCopies(list.map { it.uri }, open, keepCopies) }
                 }
             }
             // the stars the lists showed at once that the file now agrees with
@@ -368,7 +368,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         doc.images.close()
         doc.search.clear()
         // the working copy isn't kept when the original can be read again (#42)
-        doc.source?.let { src -> withContext(Dispatchers.IO) { runCatching { files.dropCopyIfReachable(src) } } }
+        doc.source?.let { src -> withContext(Dispatchers.IO) { runCatching { files.dropCopyIfReachable(src, keepCopies) } } }
     }
 
     /** The app went to the background: save the open document, as the reference does. */
@@ -800,6 +800,21 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** The viewer's bottom toolbar as the user arranged it (More tools ▸ Customize toolbar). */
     val quickToolbar = com.chethan616.clearpdf.ui.viewer.QuickToolbarPrefs(app)
     private val appPrefs = app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
+
+    /**
+     * Settings > Reading > Keep copies of opened files (#149). Off (the default): a document's copy goes
+     * when it closes, so the app's storage doesn't grow with every file opened. On: files other apps
+     * shared once stay openable from Recent.
+     */
+    var keepCopies by mutableStateOf(appPrefs.getBoolean("keepCopies", false))
+        private set
+
+    fun updateKeepCopies(on: Boolean) {
+        keepCopies = on
+        appPrefs.edit().putBoolean("keepCopies", on).apply()
+        if (!on) refreshRecents()
+    }
+
     private val bookmarkStore = UserBookmarks(File(app.filesDir, "bookmarks.json"))
 
     /** The Search tab's last searches, newest first (kept on the phone, as the reference keeps them). */
@@ -2913,7 +2928,77 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     val notes = com.chethan616.clearpdf.notes.Notes(app, viewModelScope)
 
     /** The note open in the editor. */
-    var openNote by mutableStateOf<String?>(null)
+    private var openNoteState by mutableStateOf<String?>(null)
+
+    /** The note open to edit. A locked one asks who it is first (#187), once until the app locks again. */
+    var openNote: String?
+        get() = openNoteState
+        set(id) {
+            if (id != null && id in lockedNotes && id !in unlockedNotes) {
+                authRequests.trySend(AuthAsk(text(R.string.lock_note_open)) { unlockedNotes.add(id); openNoteState = id })
+                return
+            }
+            openNoteState = id
+        }
+
+    // ---- App lock and locked notes (#187) ------------------------------------------------------
+
+    class AuthAsk(val title: String, val then: () -> Unit)
+
+    /** Asks for the fingerprint, face or phone PIN (MainActivity shows Android's prompt). */
+    val authRequests = Channel<AuthAsk>(Channel.CONFLATED)
+
+    var appLock by mutableStateOf(appPrefs.getBoolean("appLock", false))
+        private set
+
+    /** Covered until it's unlocked: from the start, and after a while away. */
+    var locked by mutableStateOf(appPrefs.getBoolean("appLock", false))
+        private set
+
+    var lockedNotes by mutableStateOf(appPrefs.getStringSet("lockedNotes", emptySet()).orEmpty().toSet())
+        private set
+    private val unlockedNotes = HashSet<String>()
+    private var awaySince = 0L
+
+    fun unlock() {
+        authRequests.trySend(AuthAsk(text(R.string.lock_unlock_title)) { locked = false })
+    }
+
+    fun updateAppLock(on: Boolean) {
+        if (on && !AppLock.canLock(getApplication())) return tell(text(R.string.lock_needs_screen_lock))
+        // turning it on or off is the owner's to do: asked either way
+        authRequests.trySend(AuthAsk(text(R.string.lock_unlock_title)) {
+            appLock = on
+            appPrefs.edit().putBoolean("appLock", on).apply()
+        })
+    }
+
+    fun toggleNoteLock(id: String) {
+        val on = id !in lockedNotes
+        if (on && !AppLock.canLock(getApplication())) return tell(text(R.string.lock_needs_screen_lock))
+        val apply = {
+            lockedNotes = if (on) lockedNotes + id else lockedNotes - id
+            appPrefs.edit().putStringSet("lockedNotes", lockedNotes).apply()
+            if (!on) unlockedNotes.remove(id)
+            com.chethan616.clearpdf.widget.Widgets.refreshAll(getApplication())
+        }
+        // locking needs no proof; taking a lock off does
+        if (on) apply() else authRequests.trySend(AuthAsk(text(R.string.lock_note_open)) { apply() })
+    }
+
+    fun onAppStopped() {
+        awaySince = android.os.SystemClock.elapsedRealtime()
+    }
+
+    /** Back after a minute or more away (not a quick trip to the camera or a file picker): locked again. */
+    fun onAppStarted() {
+        if (awaySince != 0L && android.os.SystemClock.elapsedRealtime() - awaySince > 60_000L) {
+            if (appLock) locked = true
+            unlockedNotes.clear()
+            if (openNoteState in lockedNotes) closeNote()
+        }
+        awaySince = 0L
+    }
 
     /** The Word document being edited (typing and formatting with WordCraft), if one is. */
     var wordEditing by mutableStateOf<OpenDocument?>(null)

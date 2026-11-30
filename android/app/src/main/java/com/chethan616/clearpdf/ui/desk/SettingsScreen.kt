@@ -186,6 +186,7 @@ private fun SettingsRoot(vm: AppViewModel, openLicences: () -> Unit, openGlass: 
             Panel {
                 // the name Today greets (small, above "Good Morning"); empty: none
                 SettingRow(LucideIcons.UserRound, Candy.Tangerine, stringResource(R.string.settings_your_name), { naming = true }, value = vm.ownerName.ifBlank { null }, chevron = true, first = true)
+                ToggleRow(LucideIcons.Lock, Candy.Grape, stringResource(R.string.lock_app), stringResource(R.string.lock_app_body), vm.appLock) { vm.updateAppLock(it) }
                 if (!clear.clean) WallpaperPicker(context)
             }
         }
@@ -196,6 +197,7 @@ private fun SettingsRoot(vm: AppViewModel, openLicences: () -> Unit, openGlass: 
                 SettingRow(LucideIcons.AudioLines, Candy.Grape, stringResource(R.string.settings_read_aloud_language), openReadAloudLanguage, value = speechLanguage, chevron = true, first = true)
                 ToggleRow(LucideIcons.Moon, Candy.Grape, stringResource(R.string.settings_open_in_night_mode), stringResource(R.string.settings_open_in_night_mode_body), nightModeDefault) { vm.setNightModeDefault(it) }
                 ToggleRow(LucideIcons.PanelsTopLeft, Candy.Sky, stringResource(R.string.settings_quick_preview), stringResource(R.string.settings_quick_preview_body), vm.quickPreview, first = true) { vm.updateQuickPreview(it) }
+                ToggleRow(LucideIcons.HardDrive, Candy.Mint, stringResource(R.string.settings_keep_copies), stringResource(R.string.settings_keep_copies_body), vm.keepCopies) { vm.updateKeepCopies(it) }
                 ToggleRow(LucideIcons.Sun, Candy.Tangerine, stringResource(R.string.home_keep_screen_on), stringResource(R.string.home_keep_screen_on_body), vm.keepScreenOn) { vm.updateKeepScreenOn(it) }
                 ToggleRow(LucideIcons.Smartphone, Candy.Sky, stringResource(R.string.home_status_bar_in_documents), stringResource(R.string.home_status_bar_in_documents_body), vm.statusBarInDocuments) { vm.updateStatusBarInDocuments(it) }
                 ToggleRow(LucideIcons.Hash, Candy.Mint, stringResource(R.string.home_search_count), stringResource(R.string.home_search_count_body), vm.searchCount) { vm.updateSearchCount(it) }

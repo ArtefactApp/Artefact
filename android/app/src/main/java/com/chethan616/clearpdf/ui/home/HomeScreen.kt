@@ -276,7 +276,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
                     .carried(drag, item.key, grid)
                     .fillMaxWidth().riseIn(i, active = intro).onGloballyPositioned { bounds[item.key] = it.boundsInWindow() }
                 val long: (Note) -> Unit = { n -> actionsAnchor = bounds[item.key] ?: Rect.Zero; actionsFor = n }
-                when (item) {
+                val lockedLabel = stringResource(R.string.lock_note_locked)
+                when {
+                    // a locked note's card: its title, never what's in it (#187)
+                    (item as? DeskItem.Of)?.note?.id in vm.lockedNotes || (item as? DeskItem.Picture)?.note?.id in vm.lockedNotes -> {
+                        val n = (item as? DeskItem.Of)?.note ?: (item as DeskItem.Picture).note
+                        NoteCard(n.lockedFace(lockedLabel), { vm.openNote = n.id }, { long(n) }, m)
+                    }
+                    else -> when (item) {
                     is DeskItem.Of -> when (item.note.kind) {
                         NoteKind.List -> ListCard(item.note, { vm.openNote = item.note.id }, { long(item.note) }, { vm.notes.toggle(item.note.id, it.id) }, m)
                         NoteKind.Voice -> VoiceCard(
@@ -318,6 +325,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
                         },
                         m,
                     )
+                    }
                 }
             }
             if (items.isEmpty()) {
@@ -552,11 +560,13 @@ internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -
     val photoLabel = stringResource(R.string.photo_edit)
     val deleteLabel = stringResource(R.string.common_delete)
     val exportLabel = stringResource(R.string.voice_export)
+    val lockLabel = stringResource(if (n.id in vm.lockedNotes) R.string.lock_note_unlock else R.string.lock_note_lock)
     GlassMenu(anchor, onDismiss, buildList {
         if (voice) add(GlassMenuItem(renameLabel, LucideIcons.PenLine) { onDismiss(); onRename() })
         if (voice && n.audio != null) add(GlassMenuItem(exportLabel, LucideIcons.SaveAs) { vm.exportVoice(n); onDismiss() })
         add(GlassMenuItem(pinLabel, LucideIcons.Pin) { vm.notes.put(n.copy(pinned = !n.pinned)); onDismiss() })
         if (!voice) add(GlassMenuItem(openLabel, LucideIcons.SquarePen) { vm.openNote = n.id; onDismiss() })
+        if (!voice) add(GlassMenuItem(lockLabel, LucideIcons.Lock) { onDismiss(); vm.toggleNoteLock(n.id) })
         n.images.firstOrNull()?.let { pic -> add(GlassMenuItem(photoLabel, LucideIcons.SlidersHorizontal) { onDismiss(); vm.editingPhoto = n.id to pic }) }
         add(GlassMenuItem(deleteLabel, LucideIcons.Trash2, destructive = true) { feel(com.chethan616.clearpdf.ui.glass.Feel.Reject); vm.notes.delete(n.id); onDismiss() })
     })

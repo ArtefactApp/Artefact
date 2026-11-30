@@ -1440,4 +1440,16 @@
     <string name="fill_pen_ink">حبر يشبه القلم</string>
     <string name="fill_tab_photo">صورة</string>
     <string name="scan_from_gallery">إضافة من المعرض</string>
+    <string name="lock_app">قفل التطبيق</string>
+    <string name="lock_app_body">اطلب بصمتك أو وجهك أو رمز PIN للهاتف عند فتح Artefact</string>
+    <string name="lock_locked">Artefact مقفل</string>
+    <string name="lock_unlock">فتح القفل</string>
+    <string name="lock_unlock_title">فتح قفل Artefact</string>
+    <string name="lock_note_open">فتح ملاحظة مقفلة</string>
+    <string name="lock_note_lock">قفل الملاحظة</string>
+    <string name="lock_note_unlock">إلغاء قفل الملاحظة</string>
+    <string name="lock_note_locked">مقفلة</string>
+    <string name="lock_needs_screen_lock">عيّن قفل شاشة في إعدادات Android أولاً</string>
+    <string name="settings_keep_copies">الاحتفاظ بنسخ من الملفات المفتوحة</string>
+    <string name="settings_keep_copies_body">يتيح لقائمة الأخيرة إعادة فتح ملفات شاركتها تطبيقات أخرى مرة واحدة. عند الإيقاف تُحذف النسخة عند إغلاق الملف</string>
 </resources>

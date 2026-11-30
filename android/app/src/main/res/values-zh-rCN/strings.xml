@@ -1794,4 +1794,16 @@
     <string name="fill_pen_ink">仿钢笔笔迹</string>
     <string name="fill_tab_photo">拍照</string>
     <string name="scan_from_gallery">从图库添加</string>
+    <string name="lock_app">应用锁</string>
+    <string name="lock_app_body">打开 Artefact 时验证指纹、面容或手机 PIN 码</string>
+    <string name="lock_locked">Artefact 已锁定</string>
+    <string name="lock_unlock">解锁</string>
+    <string name="lock_unlock_title">解锁 Artefact</string>
+    <string name="lock_note_open">打开已锁定的笔记</string>
+    <string name="lock_note_lock">锁定笔记</string>
+    <string name="lock_note_unlock">解锁笔记</string>
+    <string name="lock_note_locked">已锁定</string>
+    <string name="lock_needs_screen_lock">请先在 Android 设置中设置屏幕锁</string>
+    <string name="settings_keep_copies">保留已打开文件的副本</string>
+    <string name="settings_keep_copies_body">让“最近”可重新打开其他应用只分享过一次的文件。关闭后，文件关闭时即删除副本</string>
 </resources>

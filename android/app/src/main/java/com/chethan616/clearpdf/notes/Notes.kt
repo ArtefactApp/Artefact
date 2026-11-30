@@ -48,6 +48,9 @@ data class Note(
     val map: String = "",
 ) {
     val isEmpty: Boolean get() = title.isBlank() && body.isBlank() && items.none { it.text.isNotBlank() } && images.isEmpty() && audio == null
+
+    /** What a locked note shows outside itself (#187): its title, and [label] for what's in it. */
+    fun lockedFace(label: String): Note = copy(kind = NoteKind.Text, body = label, items = emptyList(), images = emptyList(), map = "")
 }
 
 /**

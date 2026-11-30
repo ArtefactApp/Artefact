@@ -1399,4 +1399,16 @@
     <string name="fill_pen_ink">Чернила как у ручки</string>
     <string name="fill_tab_photo">Фото</string>
     <string name="scan_from_gallery">Добавить из галереи</string>
+    <string name="lock_app">Блокировка приложения</string>
+    <string name="lock_app_body">Запрашивать отпечаток, лицо или PIN телефона при открытии Artefact</string>
+    <string name="lock_locked">Artefact заблокирован</string>
+    <string name="lock_unlock">Разблокировать</string>
+    <string name="lock_unlock_title">Разблокировать Artefact</string>
+    <string name="lock_note_open">Открыть заблокированную заметку</string>
+    <string name="lock_note_lock">Заблокировать заметку</string>
+    <string name="lock_note_unlock">Разблокировать заметку</string>
+    <string name="lock_note_locked">Заблокировано</string>
+    <string name="lock_needs_screen_lock">Сначала настройте блокировку экрана в настройках Android</string>
+    <string name="settings_keep_copies">Хранить копии открытых файлов</string>
+    <string name="settings_keep_copies_body">Позволяет «Недавним» снова открывать файлы, переданные один раз. Выкл.: копия удаляется при закрытии</string>
 </resources>
