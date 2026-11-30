@@ -1461,4 +1461,28 @@
     <string name="settings_open_button">زر الفتح في المستندات</string>
     <string name="settings_open_button_body">في المستند يصبح زر المشاركة زر فتح لملف آخر. اضغط عليه مطولًا للمشاركة.</string>
     <string name="viewer_open_another">فتح ملف آخر</string>
+    <string name="folder_new">مجلد جديد</string>
+    <string name="folder_new_more">مجلد جديد…</string>
+    <string name="folder_name_hint">اسم المجلد</string>
+    <string name="folder_move">نقل إلى مجلد</string>
+    <string name="folder_add">إضافة إلى مجلد</string>
+    <string name="folder_take_out">إخراج من المجلد</string>
+    <string name="folder_moved">نُقلت الملاحظة إلى %1$s</string>
+    <string name="folder_added">أُضيف الملف إلى %1$s</string>
+    <string name="folder_change_icon">تغيير الأيقونة</string>
+    <string name="folder_icon_title">أيقونة المجلد</string>
+    <string name="folder_icon_picture">اختيار صورة</string>
+    <string name="folder_delete">حذف المجلد</string>
+    <string name="folder_delete_title">حذف هذا المجلد؟</string>
+    <string name="folder_delete_body">سيعود ما في %1$s إلى المكتب. لن تُحذف أي ملاحظة أو ملف.</string>
+    <string name="folder_empty_title">لا شيء هنا بعد</string>
+    <string name="folder_empty_body">اضغط مطولًا على ملاحظة في المكتب واختر «نقل إلى مجلد»، أو اختر «إضافة إلى مجلد» من قائمة الملف.</string>
+    <plurals name="folder_items">
+        <item quantity="zero">لا عناصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
 </resources>

@@ -1790,4 +1790,24 @@
     <string name="settings_open_button">Pulsante Apri nei documenti</string>
     <string name="settings_open_button_body">In un documento, il pulsante Condividi diventa Apri, per un altro file. Tienilo premuto per condividere.</string>
     <string name="viewer_open_another">Apri un altro file</string>
+    <string name="folder_new">Nuova cartella</string>
+    <string name="folder_new_more">Nuova cartella…</string>
+    <string name="folder_name_hint">Nome della cartella</string>
+    <string name="folder_move">Sposta in una cartella</string>
+    <string name="folder_add">Aggiungi a una cartella</string>
+    <string name="folder_take_out">Togli dalla cartella</string>
+    <string name="folder_moved">Nota spostata in %1$s</string>
+    <string name="folder_added">File aggiunto a %1$s</string>
+    <string name="folder_change_icon">Cambia icona</string>
+    <string name="folder_icon_title">Icona della cartella</string>
+    <string name="folder_icon_picture">Scegli un\'immagine</string>
+    <string name="folder_delete">Elimina cartella</string>
+    <string name="folder_delete_title">Eliminare questa cartella?</string>
+    <string name="folder_delete_body">Quello che c\'è in %1$s torna sulla scrivania. Nessuna nota o file viene eliminato.</string>
+    <string name="folder_empty_title">Ancora niente qui</string>
+    <string name="folder_empty_body">Tieni premuta una nota sulla scrivania e scegli Sposta in una cartella, oppure scegli Aggiungi a una cartella nel menu di un file.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
 </resources>

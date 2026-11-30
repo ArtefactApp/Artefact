@@ -1799,4 +1799,24 @@
     <string name="settings_open_button">Öffnen-Taste in Dokumenten</string>
     <string name="settings_open_button_body">In einem Dokument wird die Teilen-Taste zu Öffnen, für eine andere Datei. Gedrückt halten zum Teilen.</string>
     <string name="viewer_open_another">Andere Datei öffnen</string>
+    <string name="folder_new">Neuer Ordner</string>
+    <string name="folder_new_more">Neuer Ordner…</string>
+    <string name="folder_name_hint">Ordnername</string>
+    <string name="folder_move">In Ordner verschieben</string>
+    <string name="folder_add">Zu Ordner hinzufügen</string>
+    <string name="folder_take_out">Aus dem Ordner nehmen</string>
+    <string name="folder_moved">In %1$s verschoben</string>
+    <string name="folder_added">Zu %1$s hinzugefügt</string>
+    <string name="folder_change_icon">Symbol ändern</string>
+    <string name="folder_icon_title">Ordnersymbol</string>
+    <string name="folder_icon_picture">Bild auswählen</string>
+    <string name="folder_delete">Ordner löschen</string>
+    <string name="folder_delete_title">Diesen Ordner löschen?</string>
+    <string name="folder_delete_body">Was in %1$s liegt, kommt zurück auf den Tisch. Keine Notiz und keine Datei wird gelöscht.</string>
+    <string name="folder_empty_title">Hier ist noch nichts</string>
+    <string name="folder_empty_body">Halte eine Notiz auf dem Tisch gedrückt und wähle „In Ordner verschieben“, oder wähle im Menü einer Datei „Zu Ordner hinzufügen“.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d Element</item>
+        <item quantity="other">%1$d Elemente</item>
+    </plurals>
 </resources>
