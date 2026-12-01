@@ -17,8 +17,11 @@ object AppLock {
     fun canLock(context: Context): Boolean =
         context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
-    /** Asks [activity]'s user to prove it's them; [then] runs only when they do. */
-    fun ask(activity: Activity, title: String, then: () -> Unit) {
+    /**
+     * Asks [activity]'s user to prove it's them; [then] runs only when they do, [cancelled] when they
+     * back out of the prompt (or it can't be shown).
+     */
+    fun ask(activity: Activity, title: String, cancelled: () -> Unit = {}, then: () -> Unit) {
         if (!canLock(activity)) return then()
         val prompt = BiometricPrompt.Builder(activity).setTitle(title).apply {
             if (Build.VERSION.SDK_INT >= 30) setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
@@ -28,8 +31,10 @@ object AppLock {
         runCatching {
             prompt.authenticate(CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = then()
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = cancelled()
             })
-        }
+        }.onFailure { cancelled() }
     }
 
     /** The locked notes' ids, also read by the widgets (they show a locked note's title only). */

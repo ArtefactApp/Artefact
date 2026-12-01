@@ -4,6 +4,8 @@
     <color name="window_background">#FFA9BFE2</color>
     <!-- the adaptive icon's field: the logo was drawn on white -->
     <color name="ic_launcher_background">#FFFFFFFF</color>
+    <!-- Quick to-do's shortcut icon (#206): the desk list card's deep sage -->
+    <color name="shortcut_todo_background">#FF1B6E60</color>
 
     <style name="Theme.Artefact" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
