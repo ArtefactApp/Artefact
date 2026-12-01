@@ -1478,4 +1478,11 @@
         <item quantity="many">%1$d элементов</item>
         <item quantity="other">%1$d элемента</item>
     </plurals>
+    <!-- Quick to-do (#206) -->
+    <string name="quick_todo_name">Быстрые задачи</string>
+    <string name="quick_todo_long">Быстрый список дел</string>
+    <string name="quick_todo_tile">Задачи</string>
+    <string name="quick_todo_new_list">Новый список</string>
+    <string name="quick_todo_bucket_list">Список желаний</string>
+    <string name="quick_todo_delete_item">Удалить пункт</string>
 </resources>

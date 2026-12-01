@@ -1843,4 +1843,11 @@
         <item quantity="one">%1$d elemento</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <!-- Quick to-do (#206) -->
+    <string name="quick_todo_name">Da fare rapido</string>
+    <string name="quick_todo_long">Elenco attività rapido</string>
+    <string name="quick_todo_tile">Da fare</string>
+    <string name="quick_todo_new_list">Nuovo elenco</string>
+    <string name="quick_todo_bucket_list">Lista dei desideri</string>
+    <string name="quick_todo_delete_item">Elimina elemento</string>
 </resources>

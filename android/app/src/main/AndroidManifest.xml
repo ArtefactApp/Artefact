@@ -112,6 +112,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- long-press the app icon: Quick to-do (#206) -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <!-- PDFs and Word documents shared to Artefact open in the full app. (Those other apps
                  *open* with Artefact go to Quick Preview below; its Expand comes here with an
                  explicit intent.) -->
@@ -238,6 +242,34 @@
                 <data android:mimeType="text/markdown" />
             </intent-filter>
         </activity>
+
+        <!--
+          Quick to-do (#206): one list in a floating card over whatever is on screen, from the
+          launcher icon's shortcut or the Quick Settings tile below. Translucent and in a task of its
+          own, like Quick Preview: what was on screen stays drawn behind it, and it finishes when
+          left. No overlay permission.
+        -->
+        <activity
+            android:name=".todo.QuickTodoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/quick_todo_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.chethan616.clearpdf.quicktodo"
+            android:theme="@style/Theme.Artefact.Preview"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".todo.QuickTodoTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_todo"
+            android:label="@string/quick_todo_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".ReadAloudService"
