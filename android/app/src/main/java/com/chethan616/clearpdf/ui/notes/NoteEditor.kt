@@ -135,11 +135,23 @@ fun NoteEditor(vm: AppViewModel, id: String) {
     val seed = remember(id) { note.title to note.body }
     val reading = note.thought != 0L && title.text == seed.first && body.text == seed.second && note.images.isEmpty()
 
+    // the items as this editor last wrote them: any other change to the list was made elsewhere
+    val written = remember(id) { arrayOf(note.items) }
+
     fun commit() {
         val n = vm.notes.get(id) ?: return
         if (n.title != title.text || n.body != body.text || n.items != items) vm.notes.put(n.copy(title = title.text, body = body.text, items = items))
+        written[0] = items
     }
     LaunchedEffect(title.text, body.text, items) { commit() }
+    // ticked, added or deleted elsewhere while this was open (Quick to-do #206, a widget): shown here, not written over
+    LaunchedEffect(note.items) {
+        val now = vm.notes.get(id)?.items ?: return@LaunchedEffect
+        if (now != written[0] && now != items) {
+            items = now
+            written[0] = now
+        }
+    }
     LaunchedEffect(id) { if (note.isEmpty) runCatching { titleFocus.requestFocus() } }
 
     Box(Modifier.fillMaxSize()) {

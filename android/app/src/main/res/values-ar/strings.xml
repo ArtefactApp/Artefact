@@ -1511,4 +1511,11 @@
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <!-- Quick to-do (#206) -->
+    <string name="quick_todo_name">مهام سريعة</string>
+    <string name="quick_todo_long">قائمة مهام سريعة</string>
+    <string name="quick_todo_tile">المهام</string>
+    <string name="quick_todo_new_list">قائمة جديدة</string>
+    <string name="quick_todo_bucket_list">قائمة الأمنيات</string>
+    <string name="quick_todo_delete_item">حذف العنصر</string>
 </resources>

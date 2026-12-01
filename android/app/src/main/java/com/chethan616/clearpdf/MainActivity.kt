@@ -146,7 +146,7 @@ open class MainActivity : ComponentActivity() {
         lifecycleScope.launch { for (u in vm.leave) finish() }
         lifecycleScope.launch { for ((file, name) in vm.prints) print(file, name) }
         lifecycleScope.launch { for (name in vm.saveCopyRequests) launchSafely { saveCopy.launch(name) } }
-        lifecycleScope.launch { for (ask in vm.authRequests) com.chethan616.clearpdf.ui.AppLock.ask(this@MainActivity, ask.title, ask.then) }
+        lifecycleScope.launch { for (ask in vm.authRequests) com.chethan616.clearpdf.ui.AppLock.ask(this@MainActivity, ask.title, then = ask.then) }
         lifecycleScope.launch {
             for (kind in vm.filePicks) {
                 pickKind = kind
