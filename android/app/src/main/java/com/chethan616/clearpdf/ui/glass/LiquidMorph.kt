@@ -415,6 +415,8 @@ internal fun LiquidMorphSurface(
                         // turning dark or light under an open menu (night mode) is read the frame it changes
                         val moving = p.isRunning
                         if (rec != null && (!moving || frame[0]++ % 6 == 0)) rec(drawIt) else drawIt()
+                        // a menu's rows read alike over a backdrop that is dark in a band (blurred with it)
+                        luminance?.let { evenOutBands(it, p.value.coerceIn(0f, 1f)) }
                     },
                     onDrawSurface = {
                         val g = geo()

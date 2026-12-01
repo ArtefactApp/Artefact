@@ -194,6 +194,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         otherAppUri = uri.takeIf { fromOtherApp }
         // from Quick Preview the desk never shows: a plain ground until the document rises over it
         if (fromPreview) expandingPreview = true
+        // its page, drawn where the preview's card showed it while the document opens (no blank gap)
+        expandingCopy = if (fromPreview) copy?.absolutePath else null
+        expandingPage = null
         // a file opened from another app comes to the front, not under Settings
         settingsOpen = false
         showLicences = false
@@ -244,6 +247,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** Opening a document from Quick Preview: the desk stays hidden until the document covers it. */
     var expandingPreview by mutableStateOf(false)
+
+    /** The file Quick Preview handed over, whose first page stands in while the document opens. */
+    var expandingCopy: String? = null
+        private set
+
+    /** That first page, once drawn: the hand-off's stand-in, then the viewer's until its own render. */
+    var expandingPage: androidx.compose.ui.graphics.ImageBitmap? = null
 
     /** The password dialog's answer: try again with [password], or give up (null). */
     fun answerPassword(password: String?) {
@@ -307,6 +317,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             document?.let { saveAndClose(eng, it) }
             val info = eng.command { open(file.absolutePath, password) }
             val images = PageImages(eng, info.id, viewModelScope, imageBudget)
+            // from Quick Preview: its page stands in until the viewer's own render arrives
+            expandingPage?.let { images.seedBase(0, it) }
             val source = uri.takeIf { it.scheme == "content" || it.scheme == "file" }
             val doc = OpenDocument(info.id, info, source, file, images, password, eng, viewModelScope)
             doc.fromOtherApp = otherAppUri == uri
