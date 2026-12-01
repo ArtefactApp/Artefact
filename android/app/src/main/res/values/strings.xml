@@ -1852,6 +1852,13 @@
     <string name="settings_open_button">Open button in documents</string>
     <string name="settings_open_button_body">In a document, the Share button becomes Open, for another file. Hold it to share.</string>
     <string name="viewer_open_another">Open another file</string>
+    <string name="md_italic">Italic</string>
+    <string name="md_code">Code</string>
+    <string name="md_add_paragraph">Add a paragraph</string>
+    <string name="md_add_task">Add a task</string>
+    <string name="md_open_as_pages">Open as pages</string>
+    <string name="md_write_hint">Write here…</string>
+    <string name="licences_role_markdown">Markdown files as notes</string>
     <!-- Folders on the desk (#192): notes, pictures, mind maps and files kept together under a name -->
     <string name="folder_new">New folder</string>
     <!-- At the end of the list of folders to put something in: makes a new one for it -->

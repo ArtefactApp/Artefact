@@ -318,7 +318,7 @@ fun NoteEditor(vm: AppViewModel, id: String) {
  * opposite tone to the ink: dark under the dark theme's light words, light under the light theme's
  * dark ones (a black shade made those look heavier and smudged). None in Clean, whose page is solid.
  */
-private fun legibleShadow(c: com.chethan616.clearpdf.ui.theme.ClearColors): Shadow? =
+internal fun legibleShadow(c: com.chethan616.clearpdf.ui.theme.ClearColors): Shadow? =
     if (c.clean) null
     else if (c.dark) Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1.5f), 6f)
     else Shadow(Color.White.copy(alpha = 0.6f), Offset(0f, 1.5f), 8f)
@@ -331,7 +331,7 @@ private fun legibleShadow(c: com.chethan616.clearpdf.ui.theme.ClearColors): Shad
  * Not in the light theme (whose ink is dark) or Clean appearance (already a solid page).
  */
 @Composable
-private fun ReadingVeil() {
+internal fun ReadingVeil() {
     val c = clear
     if (c.clean || !c.dark || com.chethan616.clearpdf.ui.glass.GlassSettings.wallpaper != com.chethan616.clearpdf.ui.glass.Wallpaper.Custom) return
     val top = 0.42f

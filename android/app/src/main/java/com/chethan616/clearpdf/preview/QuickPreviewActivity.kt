@@ -152,6 +152,24 @@ class QuickPreviewActivity : ComponentActivity() {
                 }.getOrElse { PreviewState.Failed(getString(R.string.msg_not_map)) }
                 return@launch
             }
+            // a Markdown file shows as its note (#136), drawn from the engine's blocks
+            if (pictureName != null && (com.chethan616.clearpdf.engine.DocumentTypes.isMarkdownName(pictureName) || mime == "text/markdown" || mime == "text/x-markdown")) {
+                val note = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val f = copy ?: files.workingCopy(u).also { copy = it }
+                        require(f.length() < 8L shl 20)
+                        val text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                            .decode(java.nio.ByteBuffer.wrap(f.readBytes())).toString()
+                        PreviewState.Markdown(com.chethan616.clearpdf.core.markdownOpen(text), pictureName, files.size(u) ?: f.length())
+                    }
+                }.getOrNull()
+                // not UTF-8 text (or too large): shown as pages below, as before
+                if (note != null) {
+                    state = note
+                    return@launch
+                }
+            }
             if (pictureName != null && (com.chethan616.clearpdf.engine.DocumentTypes.isImageName(pictureName) || mime in com.chethan616.clearpdf.engine.DocumentTypes.IMAGES)) {
                 state = runCatching { withContext(Dispatchers.IO) { picture(u, pictureName) } }.getOrElse { PreviewState.Failed(it.userMessage) }
                 return@launch
@@ -197,7 +215,12 @@ class QuickPreviewActivity : ComponentActivity() {
             .putExtra(MainActivity.EXTRA_FROM_PREVIEW, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         copy?.let { base.putExtra(MainActivity.EXTRA_LOCAL_COPY, it.absolutePath) }
-        val withSource = Intent(base).setDataAndType(u, mime ?: "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // the caller's write grant goes on too when it gave one, so changes can be saved back to its file
+        val canWrite = runCatching {
+            checkCallingOrSelfUriPermission(u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+        val grant = Intent.FLAG_GRANT_READ_URI_PERMISSION or (if (canWrite) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+        val withSource = Intent(base).setDataAndType(u, mime ?: "application/pdf").addFlags(grant)
         // straight into the app, no stop at a full-screen preview: the viewer rises over the card
         // (which holds still under it) on the sheet curve
         val rise = android.app.ActivityOptions.makeCustomAnimation(this, R.anim.preview_open_enter, R.anim.preview_open_exit).toBundle()
@@ -284,6 +307,9 @@ internal sealed interface PreviewState {
 
     /** A mind map (.opml): drawn as a map. */
     class Map(val doc: com.chethan616.clearpdf.ui.notes.MindDoc, val name: String, val size: Long) : PreviewState
+
+    /** A Markdown file (.md): its note, to read. */
+    class Markdown(val doc: com.chethan616.clearpdf.core.MdDocument, val name: String, val size: Long) : PreviewState
 
     /** A picture (.jpg, .png): shown as it is, with its size in pixels. */
     class Picture(val image: androidx.compose.ui.graphics.ImageBitmap, val name: String, val size: Long, val width: Int, val height: Int) : PreviewState

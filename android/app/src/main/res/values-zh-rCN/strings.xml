@@ -1838,6 +1838,13 @@
     <string name="settings_open_button">文档中的“打开”按钮</string>
     <string name="settings_open_button_body">在文档中，“分享”按钮变为“打开”，用于打开其他文件。长按即可分享。</string>
     <string name="viewer_open_another">打开其他文件</string>
+    <string name="md_italic">斜体</string>
+    <string name="md_code">代码</string>
+    <string name="md_add_paragraph">添加段落</string>
+    <string name="md_add_task">添加任务</string>
+    <string name="md_open_as_pages">以页面打开</string>
+    <string name="md_write_hint">在此书写…</string>
+    <string name="licences_role_markdown">以笔记打开 Markdown 文件</string>
     <string name="folder_new">新建文件夹</string>
     <string name="folder_new_more">新建文件夹…</string>
     <string name="folder_name_hint">文件夹名称</string>

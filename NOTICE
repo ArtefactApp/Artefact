@@ -17,6 +17,11 @@ network code; engine/vendor/wordcraft-fonts: Android's font folders), keeping th
 Its bundled faces Source Sans 3 and Source Serif 4 (Adobe, SIL Open Font License 1.1) are in
 engine/assets/fonts with their licences.
 
+Markdown files (.md) open as notes through engine/mobile/src/markdown.rs, which reads them with
+pulldown-cmark (https://github.com/pulldown-cmark/pulldown-cmark) by Raph Levien, Marcus Klaas de
+Vries and the pulldown-cmark contributors, MIT, from crates.io with its default features off (no
+HTML writer); it brings unicase (MIT OR Apache-2.0), bitflags and memchr, already in the tree.
+
 Presentations: the slide reader and renderer of DeckCraft (https://github.com/storytold/deckcraft)
 by storytold and the DeckCraft contributors, MIT OR Apache-2.0, pinned by commit; its fonts crate is
 vendored with Artefact's Android patch (engine/vendor/deckcraft-fonts). Its last-resort face is

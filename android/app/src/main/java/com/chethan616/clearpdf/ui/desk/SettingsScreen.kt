@@ -743,6 +743,7 @@ private fun LicencesPage(onBack: () -> Unit) {
         CreditGroup(R.string.licences_engines, listOf(
             Credit("PdfCraft", stringResource(R.string.licences_role_pdf), "$mitApache · storytold, the ArtCraft Team and contributors", "https://github.com/storytold/pdfcraft"),
             Credit("WordCraft", stringResource(R.string.licences_role_word), "$mitApache · storytold and contributors", "https://github.com/storytold/wordcraft"),
+            Credit("pulldown-cmark", stringResource(R.string.licences_role_markdown), "MIT · Raph Levien, Marcus Klaas de Vries and contributors", "https://github.com/pulldown-cmark/pulldown-cmark"),
             Credit("DeckCraft", stringResource(R.string.licences_role_slides), "$mitApache · storytold and contributors", "https://github.com/storytold/deckcraft"),
             Credit("GridCraft", stringResource(R.string.licences_role_sheets), "$mitApache · storytold and contributors", "https://github.com/storytold/gridcraft"),
             Credit("LightCraft", stringResource(R.string.licences_role_photos), "$mitApache · storytold and contributors", "https://github.com/storytold/lightcraft"),

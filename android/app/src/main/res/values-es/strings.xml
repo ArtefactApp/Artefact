@@ -1834,6 +1834,13 @@
     <string name="settings_open_button">Botón Abrir en documentos</string>
     <string name="settings_open_button_body">En un documento, el botón Compartir pasa a ser Abrir, para otro archivo. Mantenlo pulsado para compartir.</string>
     <string name="viewer_open_another">Abrir otro archivo</string>
+    <string name="md_italic">Cursiva</string>
+    <string name="md_code">Código</string>
+    <string name="md_add_paragraph">Añadir un párrafo</string>
+    <string name="md_add_task">Añadir una tarea</string>
+    <string name="md_open_as_pages">Abrir como páginas</string>
+    <string name="md_write_hint">Escribe aquí…</string>
+    <string name="licences_role_markdown">Archivos Markdown como notas</string>
     <string name="folder_new">Nueva carpeta</string>
     <string name="folder_new_more">Nueva carpeta…</string>
     <string name="folder_name_hint">Nombre de la carpeta</string>

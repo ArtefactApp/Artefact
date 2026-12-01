@@ -1449,6 +1449,13 @@
     <string name="settings_open_button">Кнопка «Открыть» в документах</string>
     <string name="settings_open_button_body">В документе кнопка «Поделиться» становится кнопкой «Открыть» для другого файла. Удерживайте её, чтобы поделиться.</string>
     <string name="viewer_open_another">Открыть другой файл</string>
+    <string name="md_italic">Курсив</string>
+    <string name="md_code">Код</string>
+    <string name="md_add_paragraph">Добавить абзац</string>
+    <string name="md_add_task">Добавить задачу</string>
+    <string name="md_open_as_pages">Открыть как страницы</string>
+    <string name="md_write_hint">Пишите здесь…</string>
+    <string name="licences_role_markdown">Файлы Markdown как заметки</string>
     <string name="folder_new">Новая папка</string>
     <string name="folder_new_more">Новая папка…</string>
     <string name="folder_name_hint">Название папки</string>

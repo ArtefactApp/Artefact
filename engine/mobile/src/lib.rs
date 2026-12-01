@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 uniffi::setup_scaffolding!();
 
+mod markdown;
 mod office;
 mod photo;
 mod ppt;
@@ -32,6 +33,7 @@ mod sheets;
 mod slides;
 mod xls_art;
 
+pub use markdown::{MdAlign, MdBlock, MdCell, MdDocument, MdKind, MdSpan};
 pub use photo::PhotoEditor;
 pub use sheets::{CellEdge, CellSpan, CellView, SheetAxes, SheetChart, SheetInfo, SheetPicture, SheetStats};
 pub use word::{WordCaret, WordParagraph};

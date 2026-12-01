@@ -1706,6 +1706,13 @@
     <string name="settings_open_button">Bouton Ouvrir dans les documents</string>
     <string name="settings_open_button_body">Dans un document, le bouton Partager devient Ouvrir, pour un autre fichier. Appuyez longuement pour partager.</string>
     <string name="viewer_open_another">Ouvrir un autre fichier</string>
+    <string name="md_italic">Italique</string>
+    <string name="md_code">Code</string>
+    <string name="md_add_paragraph">Ajouter un paragraphe</string>
+    <string name="md_add_task">Ajouter une tâche</string>
+    <string name="md_open_as_pages">Ouvrir en pages</string>
+    <string name="md_write_hint">Écrivez ici…</string>
+    <string name="licences_role_markdown">Fichiers Markdown en notes</string>
     <string name="folder_new">Nouveau dossier</string>
     <string name="folder_new_more">Nouveau dossier…</string>
     <string name="folder_name_hint">Nom du dossier</string>

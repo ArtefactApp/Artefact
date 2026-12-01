@@ -1816,6 +1816,13 @@
     <string name="settings_open_button">Pulsante Apri nei documenti</string>
     <string name="settings_open_button_body">In un documento, il pulsante Condividi diventa Apri, per un altro file. Tienilo premuto per condividere.</string>
     <string name="viewer_open_another">Apri un altro file</string>
+    <string name="md_italic">Corsivo</string>
+    <string name="md_code">Codice</string>
+    <string name="md_add_paragraph">Aggiungi un paragrafo</string>
+    <string name="md_add_task">Aggiungi un\'attività</string>
+    <string name="md_open_as_pages">Apri come pagine</string>
+    <string name="md_write_hint">Scrivi qui…</string>
+    <string name="licences_role_markdown">File Markdown come note</string>
     <string name="folder_new">Nuova cartella</string>
     <string name="folder_new_more">Nuova cartella…</string>
     <string name="folder_name_hint">Nome della cartella</string>
