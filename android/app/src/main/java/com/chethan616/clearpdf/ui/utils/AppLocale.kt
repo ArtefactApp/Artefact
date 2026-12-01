@@ -96,9 +96,9 @@ object AppLocale {
         locale.language == "zh" && (locale.script == "Hans" ||
             (locale.script.isEmpty() && locale.country in simplifiedChineseRegions))
 
-    /** Map regional variants to the language resource we ship (for example vi-VN to vi). */
+    /** Use an available base-language translation for regional variants such as vi-VN or fr-CA. */
     internal fun normalize(tag: String): String {
-        val normalized = tag.replace('_', '-')
+        val normalized = tag.replace('_', '-').trim()
         if (normalized.isBlank()) return ""
         if (normalized.equals("pt", true)) return "pt"
         if (normalized.startsWith("pt-BR", true)) return "pt-BR"

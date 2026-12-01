@@ -1,25 +1,24 @@
-"""Add translations to the app's strings.xml files.
+"""Add translations to the app's Android strings.xml files.
 
-    python tools/i18n/apply.py translations.py [--replace]
+Usage: python tools/i18n/apply.py translations.py [--replace]
 
 `translations.py` defines T = {"de": {"key": "text" or {"one": ..., "other": ...}}, ...}.
-Keys a language already has are left alone (unless --replace); new ones go in just before
-</resources>. Text is written escaped the way Android wants it (apostrophes, quotes, ampersands),
-so the translation file holds plain text.
+Existing keys are preserved unless --replace is supplied. New keys are inserted before
+</resources>. Translation values are plain text and escaped for Android XML resources.
 """
 import re
 import runpy
 import sys
 from pathlib import Path
 
-# Resolve from the repository root; this project is under android/app, not apps/pdfcraft-android.
+# This repository keeps the Android project at android/app, directly under the repository root.
 RES = Path(__file__).resolve().parents[2] / "android/app/src/main/res"
 
 
 def esc(text: str) -> str:
     t = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     t = t.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"')
-    # a leading @ or ? would be read as a reference
+    # A leading @ or ? would otherwise be interpreted as a resource reference.
     if t[:1] in "@?":
         t = "\\" + t
     return t
@@ -36,7 +35,7 @@ def apply(path: str, replace: bool) -> None:
     table = runpy.run_path(path)["T"]
     for lang, strings in table.items():
         folder = RES / f"values-{lang}"
-        folder.mkdir(exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
         f = folder / "strings.xml"
         if not f.exists():
             f.write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n', encoding="utf-8")
@@ -47,7 +46,7 @@ def apply(path: str, replace: bool) -> None:
             if pattern.search(s):
                 if not replace:
                     continue
-                s = pattern.sub(lambda m: entry(key, value), s, count=1)
+                s = pattern.sub(lambda _: entry(key, value), s, count=1)
             else:
                 s = s.replace("</resources>", entry(key, value) + "</resources>")
             added += 1
