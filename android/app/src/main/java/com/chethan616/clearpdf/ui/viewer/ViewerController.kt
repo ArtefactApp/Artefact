@@ -2,6 +2,7 @@ package com.chethan616.clearpdf.ui.viewer
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -76,6 +77,12 @@ class ViewerController {
 
     /** The Pages screen (thumbnails, and organizing) covers the viewer. */
     var pagesOpen by mutableStateOf(false)
+
+    /**
+     * The docked bottom bar's height in pixels, measured as it is drawn (a formatting panel makes it
+     * taller). A box being typed in keeps clear of it (#197).
+     */
+    var toolBarPx by mutableFloatStateOf(0f)
 
     /** The Go to page dialog. */
     var goToPage by mutableStateOf(false)

@@ -1,9 +1,12 @@
 package com.chethan616.clearpdf.ui.viewer
 
+import com.chethan616.clearpdf.plural
+import com.chethan616.clearpdf.text
 import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.glass.flatWash
 import com.chethan616.clearpdf.ui.safeTopPadding
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,22 +18,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,21 +40,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.fillMaxHeight
-import com.chethan616.clearpdf.ui.glass.glassBar
-import com.chethan616.clearpdf.ui.glass.pressable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,19 +57,31 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.engine.toBitmap
 import com.chethan616.clearpdf.ui.AppViewModel
-import com.chethan616.clearpdf.ui.BarIcon
+import com.chethan616.clearpdf.ui.ConfirmRequest
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.OpenDocument
 import com.chethan616.clearpdf.ui.PdfSheet
 import com.chethan616.clearpdf.ui.SheetRow
 import com.chethan616.clearpdf.ui.SheetTitle
+import com.chethan616.clearpdf.ui.glass.Feel
+import com.chethan616.clearpdf.ui.glass.glassBar
+import com.chethan616.clearpdf.ui.glass.pressable
+import com.chethan616.clearpdf.ui.glass.rememberFeel
 import com.chethan616.clearpdf.ui.pdfColors
 import kotlinx.coroutines.withContext
+
+/**
+ * A rendered page and the document generation it was drawn at. A page keeps showing its last
+ * thumbnail while the new one is being drawn, so a move — which changes the generation without
+ * changing any page — never blanks the grid.
+ */
+private class Thumb(val bitmap: ImageBitmap, val generation: Long)
 
 /**
  * Pages: the document's pages as a grid (two across upright, four sideways). Viewing, a tap goes
@@ -86,17 +92,29 @@ import kotlinx.coroutines.withContext
 fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     val c = pdfColors
     val organizing = vm.organizing
-    val selected = remember { mutableStateMapOf<Int, Boolean>() }
-    val thumbs = remember(doc.info.generation) { mutableStateMapOf<Int, ImageBitmap>() }
+    // a key per page, kept across edits: a moved page glides to its place instead of being rebuilt
+    val keys = remember { PageKeys() }
+    // read through state: a confirmed move changes the keys with nothing else to recompose the grid
+    var ids by remember { mutableStateOf(keys.of(doc.pageCount)) }
+    val selected = remember { mutableStateMapOf<Long, Boolean>() }
+    val thumbs = remember { mutableStateMapOf<Long, Thumb>() }
+    val drag = remember { PageDragState() }
+    val feel = rememberFeel()
+    val density = LocalDensity.current
     var insertMenu by remember { mutableStateOf(false) }
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     // on a larger screen as many as fit at about 200 dp a page (#157), where two or four were stretched across it
     val columns = if (com.chethan616.clearpdf.ui.largeScreen()) (LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(if (landscape) 4 else 2) else if (landscape) 4 else 2
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = doc.viewer.currentPage)
-    // dragging a page: its index and where it would drop
-    var dragFrom by remember { mutableStateOf<Int?>(null) }
-    var dragTo by remember { mutableStateOf<Int?>(null) }
     val exporting = vm.imageExport
+    // the order on screen: the pages' own, or the one a carried page is making as it passes
+    val shown = drag.live ?: ids
+    // a change made anywhere else (an insert, an undo) gets keys for its pages, and pages that have
+    // gone take their thumbnails with them
+    LaunchedEffect(doc.info.generation) {
+        ids = keys.of(doc.pageCount)
+        thumbs.keys.retainAll(ids.toSet())
+    }
     fun close() {
         vm.organizing = false
         vm.imageExport = null
@@ -118,9 +136,50 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     }
     BackHandler(onBack = ::back)
     // organizing starts with the page being read ticked, as the reference's does
-    LaunchedEffect(organizing) { if (organizing && selected.isEmpty()) selected[doc.viewer.currentPage] = true }
-    val picked = selected.filterValues { it }.keys.sorted()
+    LaunchedEffect(organizing) {
+        if (organizing && selected.isEmpty()) ids.getOrNull(doc.viewer.currentPage)?.let { selected[it] = true }
+    }
+    val picked = ids.withIndex().filter { selected[it.value] == true }.map { it.index }.sorted()
     val canDrag = doc.info.allowsAssembly && doc.pageCount > 1
+    /**
+     * A page let go of: the pages keep the order the finger made, the reader's page follows its page,
+     * and the engine is asked once for the move that got there.
+     */
+    fun dropped(page: Long, order: List<Long>) {
+        val from = ids.indexOf(page)
+        val to = order.indexOf(page)
+        if (from < 0 || to < 0 || from == to) return
+        // page order is the document's structure, so it is asked about; the grid keeps its order
+        // until the answer comes (the dialog covers it, so nothing moves behind the question)
+        vm.ask(ConfirmRequest(
+            title = text(R.string.confirm_move_title, from + 1, to + 1),
+            confirm = text(R.string.common_move),
+            dismiss = text(R.string.common_cancel),
+        )) {
+            val before = ids
+            keys.moved(order)
+            ids = keys.of(doc.pageCount)
+            // the page being read follows its page, not its slot
+            val reading = doc.viewer.currentPage
+            val now = pageIndexAfterMove(reading, from, to)
+            if (now != reading) doc.viewer.goToPage(now)
+            vm.runTool(
+                doc, "page_move", mapOf("pages" to listOf(from + 1), "to" to pageMovePosition(to)),
+                onDone = {
+                    vm.tell(text(R.string.msg_page_moved, from + 1, to + 1), text(R.string.common_undo)) { vm.undo(doc) }
+                },
+                // the engine refused: the pages go back where they were, and so does the reader
+                onError = {
+                    keys.moved(before)
+                    ids = keys.of(doc.pageCount)
+                    if (now != reading) doc.viewer.goToPage(pageIndexAfterMove(now, to, from))
+                },
+            )
+        }
+    }
+
+    /** What [count] picked pages are called in a question. */
+    fun pagesQuestion(one: Int, many: Int, count: Int): String = if (count == 1) text(one) else plural(many, count, count)
     // Artefact's own pages: the app's wallpaper, a glass Back, frosted page cards and a glass bar
     com.chethan616.clearpdf.ui.glass.AuroraScreen {
     Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
@@ -151,6 +210,8 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             val side = if (landscape) 54.dp else 24.dp
             val gap = if (landscape) 22.dp else 24.dp
             val cardW = minOf(136.dp, (maxWidth - side * 2 - gap * (columns - 1)) / columns)
+            // near the top or the bottom of the grid a carried page scrolls it along
+            val edge = with(density) { 88.dp.toPx() }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 state = grid,
@@ -159,55 +220,71 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(doc.info.pages, key = { i, _ -> "${doc.info.generation}-$i" }) { i, p ->
-                    LaunchedEffect(i, doc.info.generation) {
-                        if (thumbs[i] == null) {
-                            val eng = vm.engine ?: return@LaunchedEffect
-                            val scale = 300f / maxOf(p.width, p.height).coerceAtLeast(1f)
-                            val img = runCatching { withContext(eng.thumbnails) { eng.session.renderPage(doc.id, i.toUInt(), scale, null).toBitmap().asImageBitmap() } }.getOrNull()
-                            if (img != null) thumbs[i] = img
-                        }
+                items(shown.size, key = { shown[it] }) { slot ->
+                    val id = shown[slot]
+                    val i = ids.indexOf(id)
+                    val p = doc.info.pages.getOrNull(i)
+                    if (i < 0 || p == null) return@items
+                    LaunchedEffect(id, doc.info.generation) {
+                        val drawn = thumbs[id]
+                        if (drawn != null && drawn.generation == doc.info.generation.toLong()) return@LaunchedEffect
+                        val eng = vm.engine ?: return@LaunchedEffect
+                        val at = ids.indexOf(id)
+                        val page = doc.info.pages.getOrNull(at) ?: return@LaunchedEffect
+                        val scale = 300f / maxOf(page.width, page.height).coerceAtLeast(1f)
+                        val img = runCatching { withContext(eng.thumbnails) { eng.session.renderPage(doc.id, at.toUInt(), scale, null).toBitmap().asImageBitmap() } }.getOrNull()
+                        if (img != null) thumbs[id] = Thumb(img, doc.info.generation.toLong())
                     }
-                    val isSel = selected[i] == true
+                    val isSel = selected[id] == true
                     val isCurrent = !organizing && i == doc.viewer.currentPage
-                    val highlighted = isSel || isCurrent || dragTo == i && dragFrom != i
+                    val highlighted = isSel || isCurrent || drag.lastOver == id
                     val pageLabel = stringResource(R.string.pages_page, i + 1)
                     Column(
                         Modifier
-                            .graphicsLayer { alpha = if (dragFrom == i) 0.4f else 1f }
+                            // the pages glide aside as a carried one passes; the carried one follows the finger
+                            .animateItem(
+                                fadeInSpec = null, fadeOutSpec = null,
+                                placementSpec = if (drag.id == id) null else spring<IntOffset>(0.82f, 420f),
+                            )
+                            .carriedPage(drag, id, grid)
+                            .graphicsLayer { alpha = if (drag.id == id) 0.92f else 1f }
                             .then(
                                 // holding a page and dragging it moves it, in either mode
                                 if (canDrag) {
-                                    Modifier.pointerInput(i, doc.info.generation) {
+                                    Modifier.pointerInput(id, doc.info.generation) {
                                         detectDragGesturesAfterLongPress(
-                                            onDragStart = {
-                                                dragFrom = i
-                                                dragTo = i
+                                            onDragStart = { at ->
+                                                val me = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id } ?: return@detectDragGesturesAfterLongPress
+                                                drag.start(id, at, Offset(me.offset.x + at.x, me.offset.y + at.y), shown)
+                                                feel(Feel.Bloom)
                                             },
                                             onDragEnd = {
-                                                val from = dragFrom
-                                                val to = dragTo
-                                                dragFrom = null
-                                                dragTo = null
-                                                if (from != null && to != null && to != from) {
-                                                    // engine positions count before the move: dropping after a later page lands one further on
-                                                    val target = if (to > from) to + 2 else to + 1
-                                                    vm.runTool(doc, "page_move", mapOf("pages" to listOf(from + 1), "to" to target))
-                                                }
+                                                val page = drag.id
+                                                val order = drag.end()
+                                                if (page != null && order != null) dropped(page, order)
                                             },
-                                            onDragCancel = {
-                                                dragFrom = null
-                                                dragTo = null
-                                            },
-                                        ) { change, _ ->
+                                            onDragCancel = { drag.end() },
+                                        ) { change, step ->
                                             change.consume()
-                                            val pos = change.position
-                                            val info = grid.layoutInfo
-                                            val me = info.visibleItemsInfo.firstOrNull { it.index == i } ?: return@detectDragGesturesAfterLongPress
-                                            val x = me.offset.x + pos.x
-                                            val y = me.offset.y + pos.y
-                                            info.visibleItemsInfo.firstOrNull { it.offset.x <= x && x <= it.offset.x + it.size.width && it.offset.y <= y && y <= it.offset.y + it.size.height }
-                                                ?.let { dragTo = it.index }
+                                            // the finger's own position, so the card's lift never moves it
+                                            drag.pointer += step
+                                            // near an edge the grid scrolls along under the finger
+                                            val h = grid.layoutInfo.viewportSize.height.toFloat()
+                                            val y = drag.pointer.y
+                                            val dy = when {
+                                                h <= 0f -> 0f
+                                                y < edge -> -(edge - y) * 0.25f
+                                                y > h - edge -> (y - (h - edge)) * 0.25f
+                                                else -> 0f
+                                            }
+                                            if (dy != 0f) grid.dispatchRawDelta(dy)
+                                            // the page under the finger takes the place (each pair trades once)
+                                            val over = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key != id && it.contains(drag.pointer) }?.key as? Long
+                                            if (over == null) drag.lastOver = null
+                                            else if (over != drag.lastOver) {
+                                                drag.moveTo(over)
+                                                feel(Feel.Tick)
+                                            }
                                         }
                                     }
                                 } else {
@@ -216,7 +293,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             )
                             .clickable {
                                 if (organizing) {
-                                    selected[i] = !isSel
+                                    selected[id] = !isSel
                                 } else {
                                     doc.viewer.goToPage(i)
                                     close()
@@ -234,7 +311,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             // fitted into 100 x 116 dp, keeping the page's shape
                             val w = if (ratio > 100f / 116f) 100.dp else 116.dp * ratio
                             Box(Modifier.size(w, w / ratio).background(Color.White)) {
-                                thumbs[i]?.let { Image(it, null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                                thumbs[id]?.let { Image(it.bitmap, null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                             }
                             if (organizing) com.chethan616.clearpdf.ui.glass.GlassTick(isSel, Modifier.align(Alignment.TopStart).padding(8.dp))
                         }
@@ -260,11 +337,49 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 OrganizeItem(LucideIcons.FilePlus, stringResource(R.string.pages_insert_page), true, stringResource(R.string.pages_insert)) { insertMenu = true }
                 OrganizeItem(LucideIcons.FileOutput, stringResource(R.string.pages_extract), enabled) { vm.extractPages(doc, picked) }
                 OrganizeItem(LucideIcons.Trash2, stringResource(R.string.common_delete), enabled && picked.size < doc.pageCount) {
-                    vm.runTool(doc, "page_delete", mapOf("pages" to picked.map { it + 1 }))
-                    selected.clear()
+                    val pages = picked.toList()
+                    vm.ask(ConfirmRequest(
+                        title = pagesQuestion(R.string.confirm_delete_page, R.plurals.confirm_delete_pages, pages.size),
+                        confirm = text(R.string.common_delete),
+                        dismiss = text(R.string.common_cancel),
+                        destructive = true,
+                        icon = LucideIcons.Trash2,
+                    )) {
+                        // pages that have gone take their thumbnails and their ticks with them
+                        val before = ids
+                        val reading = doc.viewer.currentPage
+                        keys.removed(pages)
+                        ids = keys.of(doc.pageCount)
+                        selected.clear()
+                        vm.runTool(
+                            doc, "page_delete", mapOf("pages" to pages.map { it + 1 }),
+                            onDone = {
+                                vm.tell(plural(R.plurals.msg_pages_deleted, pages.size, pages.size), text(R.string.common_undo)) { vm.undo(doc) }
+                            },
+                            onError = {
+                                keys.moved(before)
+                                ids = keys.of(doc.pageCount)
+                                doc.viewer.goToPage(reading)
+                            },
+                        )
+                    }
                 }
-                OrganizeItem(LucideIcons.RotateCcw, stringResource(R.string.pages_rotate_left), enabled) { vm.runTool(doc, "page_rotate", mapOf("pages" to picked.map { it + 1 }, "degrees" to -90)) }
-                OrganizeItem(LucideIcons.RotateCw, stringResource(R.string.pages_rotate_right), enabled) { vm.runTool(doc, "page_rotate", mapOf("pages" to picked.map { it + 1 }, "degrees" to 90)) }
+                OrganizeItem(LucideIcons.RotateCcw, stringResource(R.string.pages_rotate_left), enabled) {
+                    vm.ask(ConfirmRequest(
+                        title = pagesQuestion(R.string.confirm_rotate_page, R.plurals.confirm_rotate_pages, picked.size),
+                        confirm = text(R.string.common_rotate),
+                        dismiss = text(R.string.common_cancel),
+                        icon = LucideIcons.RotateCcw,
+                    )) { vm.runTool(doc, "page_rotate", mapOf("pages" to picked.map { it + 1 }, "degrees" to -90)) }
+                }
+                OrganizeItem(LucideIcons.RotateCw, stringResource(R.string.pages_rotate_right), enabled) {
+                    vm.ask(ConfirmRequest(
+                        title = pagesQuestion(R.string.confirm_rotate_page, R.plurals.confirm_rotate_pages, picked.size),
+                        confirm = text(R.string.common_rotate),
+                        dismiss = text(R.string.common_cancel),
+                        icon = LucideIcons.RotateCw,
+                    )) { vm.runTool(doc, "page_rotate", mapOf("pages" to picked.map { it + 1 }, "degrees" to 90)) }
+                }
             } else {
                 OrganizeItem(LucideIcons.FilePenLine, stringResource(R.string.common_tool_edit_pdf), true, stringResource(R.string.pages_edit)) {
                     close()
@@ -307,13 +422,20 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 }
             }
             com.chethan616.clearpdf.ui.SheetDivider()
-            SheetRow(LucideIcons.File, stringResource(R.string.pages_blank_page), { insertMenu = false; vm.runTool(doc, "page_insert_blank", mapOf("at" to at)) })
+            SheetRow(LucideIcons.File, stringResource(R.string.pages_blank_page), {
+                insertMenu = false
+                vm.runTool(doc, "page_insert_blank", mapOf("at" to at)) { vm.tell(text(R.string.msg_page_added)) }
+            })
             SheetRow(LucideIcons.FileStack, stringResource(R.string.pages_from_file), { insertMenu = false; vm.pickInsertFile(doc, at) })
             SheetRow(LucideIcons.Camera, stringResource(R.string.pages_from_scan), { insertMenu = false; vm.insertScanAt = doc to at; vm.startScan() })
             Spacer(Modifier.height(12.dp))
         }
     }
 }
+
+/** Whether [position] (in the grid's coordinates) is inside this card. */
+private fun LazyGridItemInfo.contains(position: Offset): Boolean =
+    position.x >= offset.x && position.x <= offset.x + size.width && position.y >= offset.y && position.y <= offset.y + size.height
 
 /**
  * An action of the pages' glass bar: its glyph in the glass's ink, over its one-word name while the
@@ -339,4 +461,3 @@ private fun androidx.compose.foundation.layout.RowScope.OrganizeItem(icon: Image
         )
     }
 }
-
