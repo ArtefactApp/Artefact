@@ -1825,6 +1825,7 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Page deleted</item>
         <item quantity="other">%d pages deleted</item>
+    </plurals>
     <string name="settings_system_font">System font</string>
     <string name="settings_system_font_body">Use your phone\'s font instead of Outfit</string>
     <string name="files_menu_sort">Sort</string>

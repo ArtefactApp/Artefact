@@ -1811,6 +1811,7 @@
     </plurals>
     <plurals name="msg_pages_deleted">
         <item quantity="other">已删除 %d 页</item>
+    </plurals>
     <string name="settings_system_font">系统字体</string>
     <string name="settings_system_font_body">使用手机自带字体代替 Outfit</string>
     <string name="files_menu_sort">排序</string>

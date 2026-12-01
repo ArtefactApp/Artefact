@@ -1460,6 +1460,7 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">تم حذف صفحة</item>
         <item quantity="other">تم حذف %d صفحات</item>
+    </plurals>
     <string name="settings_system_font">خط النظام</string>
     <string name="settings_system_font_body">استخدم خط هاتفك بدلاً من Outfit</string>
     <string name="files_menu_sort">الترتيب</string>

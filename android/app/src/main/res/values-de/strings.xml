@@ -1798,6 +1798,7 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Seite gelöscht</item>
         <item quantity="other">%d Seiten gelöscht</item>
+    </plurals>
     <string name="settings_system_font">Systemschrift</string>
     <string name="settings_system_font_body">Die Schrift deines Telefons statt Outfit verwenden</string>
     <string name="files_menu_sort">Sortieren</string>

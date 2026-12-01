@@ -1384,6 +1384,7 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Página excluída</item>
         <item quantity="other">%d páginas excluídas</item>
+    </plurals>
     <string name="settings_system_font">Fonte do sistema</string>
     <string name="settings_system_font_body">Usar a fonte do celular em vez da Outfit</string>
     <string name="files_menu_sort">Ordenar</string>

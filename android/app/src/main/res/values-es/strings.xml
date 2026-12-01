@@ -1807,6 +1807,7 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Página eliminada</item>
         <item quantity="other">%d páginas eliminadas</item>
+    </plurals>
     <string name="settings_system_font">Fuente del sistema</string>
     <string name="settings_system_font_body">Usa la fuente de tu teléfono en lugar de Outfit</string>
     <string name="files_menu_sort">Ordenar</string>

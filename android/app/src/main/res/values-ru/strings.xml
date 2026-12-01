@@ -1422,6 +1422,7 @@
         <item quantity="one">Страница удалена</item>
         <item quantity="few">Удалено %d страницы</item>
         <item quantity="many">Удалено %d страниц</item>
+    </plurals>
     <string name="settings_system_font">Системный шрифт</string>
     <string name="settings_system_font_body">Использовать шрифт телефона вместо Outfit</string>
     <string name="files_menu_sort">Сортировка</string>

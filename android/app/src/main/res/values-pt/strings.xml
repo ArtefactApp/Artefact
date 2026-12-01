@@ -1384,6 +1384,7 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Página eliminada</item>
         <item quantity="other">%d páginas eliminadas</item>
+    </plurals>
     <string name="settings_system_font">Tipo de letra do sistema</string>
     <string name="settings_system_font_body">Usar o tipo de letra do telemóvel em vez do Outfit</string>
     <string name="files_menu_sort">Ordenar</string>

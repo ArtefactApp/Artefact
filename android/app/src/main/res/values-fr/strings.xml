@@ -1679,6 +1679,7 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Page supprimée</item>
         <item quantity="other">%d pages supprimées</item>
+    </plurals>
     <string name="settings_system_font">Police du système</string>
     <string name="settings_system_font_body">Utiliser la police de ton téléphone au lieu d\'Outfit</string>
     <string name="files_menu_sort">Trier</string>
