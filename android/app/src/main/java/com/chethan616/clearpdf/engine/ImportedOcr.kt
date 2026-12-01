@@ -14,19 +14,19 @@ enum class SerbianModel(val code: String, val label: String, val sha256: String)
     Latin("srp_latn", "Srpski (latinica)", "54b2e001bd8a336bdffc249c1487b8b7cb712f0a031f2551930ba050ebefa2a0"),
 }
 
-class ImportedOcr(context: Context) {
+class ImportedOcr(private val context: Context) {
     private val root = File(context.noBackupFilesDir, "ocr")
     private val data = File(root, "tessdata")
     private fun file(model: SerbianModel) = File(data, model.code + ".traineddata")
     fun installed() = SerbianModel.entries.filter { file(it).isFile }
     fun remove(model: SerbianModel) = file(model).delete()
 
-    fun import(context: Context, uri: Uri): SerbianModel {
+    fun import(uri: Uri): SerbianModel {
         data.mkdirs()
         val temp = File.createTempFile("import", ".tmp", data)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            val input = requireNotNull(context.contentResolver.openInputStream(uri))
+            val input = requireNotNull(context.contentResolver.openInputStream(uri)) { context.getString(com.chethan616.clearpdf.R.string.common_file_unreadable) }
             DigestInputStream(input, digest).use { source ->
                 temp.outputStream().use { out ->
                     val buffer = ByteArray(32768)
@@ -52,7 +52,7 @@ class ImportedOcr(context: Context) {
     suspend fun recognize(engine: Engine, id: ULong, model: SerbianModel) = engine.command {
         val api = TessBaseAPI()
         try {
-            check(api.init(root.path, model.code)) { "Cannot load " + model.label }
+            check(api.init(root.path, model.code)) { context.getString(com.chethan616.clearpdf.R.string.common_file_unreadable) + " (" + model.label + ")" }
             recognizeWithModel(id, object : PageRecognizer {
                 override fun words(rgba: ByteArray, width: UInt, height: UInt): List<RecognizedWord>? {
                     return try {

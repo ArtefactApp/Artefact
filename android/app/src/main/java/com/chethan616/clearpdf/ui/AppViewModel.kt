@@ -1488,7 +1488,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
     fun importOcrModel(uri: Uri) = viewModelScope.launch {
         try {
-            val model = withContext(Dispatchers.IO) { importedOcr.import(getApplication(), uri) }
+            val model = withContext(Dispatchers.IO) { importedOcr.import(uri) }
             ocrModels = importedOcr.installed()
             selectOcrModel(model)
         } catch (e: Exception) { tell(e.userMessage) }

@@ -544,7 +544,7 @@ private fun Dialogs(vm: AppViewModel) {
     }
     vm.ocrLanguagePrompt?.let {
         GlassDialog(onDismiss = vm::dismissOcrLanguage, title = stringResource(R.string.ocr_language)) {
-            SheetRow(LucideIcons.Type, "English", { vm.recognizeWithLanguage(null) })
+            SheetRow(LucideIcons.Type, java.util.Locale.ENGLISH.displayLanguage, { vm.recognizeWithLanguage(null) })
             vm.ocrModels.forEach { model ->
                 SheetRow(LucideIcons.Type, model.label, { vm.recognizeWithLanguage(model) })
             }
