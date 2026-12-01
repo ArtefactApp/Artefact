@@ -200,7 +200,7 @@ fun Onboarding(vm: AppViewModel, pager: PagerState = rememberPagerState { Welcom
  * is laid out or recomposed while it moves.
  */
 @Composable
-private fun Dots(pager: PagerState) {
+internal fun Dots(pager: PagerState, count: Int = WelcomePages) {
     val c = clear
     val dot = 8.dp
     val pill = 26.dp
@@ -208,14 +208,14 @@ private fun Dots(pager: PagerState) {
     Box(
         // its own layer, so a swipe redraws just the dots, not everything they sit in
         Modifier.graphicsLayer {}.frost(Capsule).padding(horizontal = 12.dp, vertical = 9.dp)
-            .size(width = pill + (dot + gap) * (WelcomePages - 1), height = dot)
+            .size(width = pill + (dot + gap) * (count - 1), height = dot)
             .drawBehind {
                 val d = dot.toPx()
                 val p = pill.toPx()
                 val g = gap.toPx()
-                val at = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, (WelcomePages - 1).toFloat())
+                val at = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, (count - 1).toFloat())
                 var x = 0f
-                for (i in 0 until WelcomePages) {
+                for (i in 0 until count) {
                     // how much of the pill this dot holds: 1 when it's the page, easing off as the next takes over
                     val share = (1f - kotlin.math.abs(at - i)).coerceIn(0f, 1f)
                     val w = d + (p - d) * share
@@ -232,7 +232,7 @@ private fun Dots(pager: PagerState) {
 
 /** A title block: white, glowing; [accent] words come out in a pastel gradient. */
 @Composable
-private fun Title(eyebrow: String, title: String, accent: String, body: String, top: Dp = 0.dp) {
+internal fun Title(eyebrow: String, title: String, accent: String, body: String, top: Dp = 0.dp) {
     val c = clear
     // painted once into a texture: the glow is a 22 px blur, too dear to redo on every frame of a swipe
     // (the layer spans the full width, so the glow isn't cut at the text)
@@ -259,7 +259,7 @@ private fun Title(eyebrow: String, title: String, accent: String, body: String, 
  * pass on the phone's GPU, so the cheap cards are left to draw directly.
  */
 @Composable
-private fun Modifier.flyIn(tilt: Float, from: Offset, delayMs: Long, swayWith: () -> Float, cache: Boolean = false): Modifier {
+internal fun Modifier.flyIn(tilt: Float, from: Offset, delayMs: Long, swayWith: () -> Float, cache: Boolean = false): Modifier {
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         // wait until the page is mostly on screen: the cards of the pages beside it stay put, so
@@ -296,7 +296,7 @@ private fun Modifier.flyIn(tilt: Float, from: Offset, delayMs: Long, swayWith: (
 
 /** A mascot that stops redrawing while its page is out of sight ([idle] is read here, so only this recomposes). */
 @Composable
-private fun PagedMascot(type: String, mood: MascotMood, size: Dp, idle: State<Boolean>, modifier: Modifier = Modifier) {
+internal fun PagedMascot(type: String, mood: MascotMood, size: Dp, idle: State<Boolean>, modifier: Modifier = Modifier) {
     Mascot(type, mood, size, modifier, paused = idle.value)
 }
 
@@ -447,7 +447,7 @@ private fun PdfTools(sway: () -> Float) {
  * move with the pager (a real backdrop would re-blur on every frame of a swipe).
  */
 @Composable
-private fun Modifier.frost(shape: androidx.compose.ui.graphics.Shape): Modifier {
+internal fun Modifier.frost(shape: androidx.compose.ui.graphics.Shape): Modifier {
     val c = clear
     if (c.clean) return clip(shape).background(c.solidPanel)
     return clip(shape)
@@ -457,7 +457,7 @@ private fun Modifier.frost(shape: androidx.compose.ui.graphics.Shape): Modifier 
 
 /** A tool as a frosted bubble with its candy glyph. */
 @Composable
-private fun ToolBubble(icon: ImageVector, accent: Color, modifier: Modifier) {
+internal fun ToolBubble(icon: ImageVector, accent: Color, modifier: Modifier) {
     Box(modifier.size(70.dp).frost(CircleShape), contentAlignment = Alignment.Center) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))

@@ -229,7 +229,8 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
         item(key = "about") { Section(stringResource(R.string.settings_about)) }
         item(key = "aboutpanel") {
             Panel {
-                SettingRow(LucideIcons.Compass, Candy.Sky, stringResource(R.string.settings_show_welcome), { vm.showWelcomeAgain() }, first = true)
+                SettingRow(LucideIcons.Sparkles, Candy.Bubblegum, stringResource(R.string.whatsnew_row), { vm.openWhatsNew() }, first = true)
+                SettingRow(LucideIcons.Compass, Candy.Sky, stringResource(R.string.settings_show_welcome), { vm.showWelcomeAgain() })
                 SettingRow(LucideIcons.MessageSquare, Candy.Tomato, stringResource(R.string.home_report_problem), { leaving = "$CLEARPDF_REPO/issues" }, chevron = true)
                 SettingRow(LucideIcons.CodeXml, Candy.Grape, stringResource(R.string.home_source_code), { uri.openUri(CLEARPDF_REPO) }, chevron = true)
                 SettingRow(LucideIcons.ScrollText, Candy.Mint, stringResource(R.string.licences_row), openLicences, chevron = true)
