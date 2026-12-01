@@ -3483,9 +3483,33 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var onboarded by mutableStateOf(appPrefs.getBoolean("onboarded", false))
         private set
 
+    /** This build's version name (3.0.0-beta.12), as What's new names it. */
+    val appVersionName: String = runCatching {
+        app.packageManager.getPackageInfo(app.packageName, 0).versionName
+    }.getOrNull().orEmpty()
+
+    /**
+     * What's new: shown once after an update (never on a fresh install, whose welcome already shows
+     * everything), and again from Settings > About.
+     */
+    var whatsNewOpen by mutableStateOf(
+        appPrefs.getBoolean("onboarded", false) && appVersionName.isNotEmpty() && appPrefs.getString("whatsNewSeen", null) != appVersionName,
+    )
+        private set
+
+    fun openWhatsNew() {
+        settingsOpen = false
+        whatsNewOpen = true
+    }
+
+    fun closeWhatsNew() {
+        whatsNewOpen = false
+        appPrefs.edit().putString("whatsNewSeen", appVersionName).apply()
+    }
+
     fun finishOnboarding() {
         onboarded = true
-        appPrefs.edit().putBoolean("onboarded", true).apply()
+        appPrefs.edit().putBoolean("onboarded", true).putString("whatsNewSeen", appVersionName).apply()
         seedNotes()
     }
 

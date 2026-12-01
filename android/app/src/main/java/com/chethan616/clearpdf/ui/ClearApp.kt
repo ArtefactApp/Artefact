@@ -165,12 +165,14 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
     BackHandler(enabled = doc != null && vm.toolScreen == null) { vm.closeDocument() }
     BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab != HomeTab.Home && vm.toolScreen == null) { vm.homeTab = HomeTab.Home }
     BackHandler(enabled = vm.editingPhoto != null) { vm.editingPhoto = null }
+    BackHandler(enabled = vm.whatsNewOpen) { vm.closeWhatsNew() }
     BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab == HomeTab.Home && vm.deskPages.isNotEmpty() && vm.toolScreen == null) { vm.closeDeskPage() }
     // a folder's page (#192): Back closes it, back to the desk
     BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab == HomeTab.Home && vm.deskPages.isEmpty() && vm.openFolder != null && vm.toolScreen == null) { vm.closeFolder() }
 
     val route = when {
         !vm.onboarded -> "welcome"
+        vm.whatsNewOpen -> "whatsnew"
         vm.settingsOpen -> "settings"
         vm.openNote != null -> "note:" + vm.openNote
         vm.homeTab == HomeTab.Home && vm.deskPages.isNotEmpty() -> "page:" + vm.deskPages.last().name
@@ -183,7 +185,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
     var dockIntoNote by remember { mutableStateOf(false) }
     var dockFromNote by remember { mutableStateOf(false) }
     val mood = when {
-        route == "welcome" -> AuroraMoods.Welcome
+        route == "welcome" || route == "whatsnew" -> AuroraMoods.Welcome
         vm.settingsOpen -> AuroraMoods.Settings
         vm.openNote != null -> AuroraMoods.Note
         route == "page:Thoughts" -> AuroraMoods.Thoughts
@@ -208,6 +210,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                 RouteHost(route) { r ->
                     when {
                         r == "welcome" -> Onboarding(vm)
+                        r == "whatsnew" -> com.chethan616.clearpdf.ui.onboarding.WhatsNew(vm)
                         r == "settings" -> SettingsScreen(vm)
                         r.startsWith("note:") -> NoteEditor(vm, r.removePrefix("note:"))
                         r == HomeTab.Files.name -> FilesScreen(vm, onBrowse)
