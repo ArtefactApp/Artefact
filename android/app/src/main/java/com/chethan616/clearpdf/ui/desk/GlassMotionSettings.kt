@@ -77,6 +77,7 @@ import com.chethan616.clearpdf.ui.glass.GlassToggle
 import com.chethan616.clearpdf.ui.glass.MotionSettings
 import com.chethan616.clearpdf.ui.glass.MotionStyle
 import com.chethan616.clearpdf.ui.LucideIcons
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.theme.Candy
 import com.chethan616.clearpdf.ui.theme.ClearType
 import com.chethan616.clearpdf.ui.theme.clear
@@ -103,7 +104,8 @@ fun GlassMotionPage(onBack: () -> Unit) {
     val m = MotionSettings.style
     fun glass(s: GlassStyle) = GlassSettings.update(context, s)
     fun motion(s: MotionStyle) = MotionSettings.update(context, s)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    // a column in the middle of a larger screen, as every other Settings page (#157)
+    LazyColumn(Modifier.fillMaxSize().largeScreenColumn(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
         item(key = "title") {
             Spacer(Modifier.height(14.dp))

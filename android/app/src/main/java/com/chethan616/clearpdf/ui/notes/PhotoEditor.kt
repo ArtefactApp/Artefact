@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.core.PhotoEditor
 import com.chethan616.clearpdf.engine.toBitmap
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.glass.ChromeCapsule
@@ -848,7 +849,8 @@ private fun PhotoEditScreen(
         CompositionLocalProvider(LocalBackdrop provides backdrop) {
             val ink = rememberGlassInk(Color.White)
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxWidth()) {
+                // the bars a phone's width in the middle of a larger screen (#157), the picture as wide as it likes
+                Column(Modifier.fillMaxWidth().largeScreenColumn()) {
                     Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -887,7 +889,7 @@ private fun PhotoEditScreen(
                 }
 
                 Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().largeScreenColumn().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
