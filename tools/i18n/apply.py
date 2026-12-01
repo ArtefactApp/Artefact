@@ -12,7 +12,8 @@ import runpy
 import sys
 from pathlib import Path
 
-RES = Path(__file__).resolve().parents[2] / "apps/pdfcraft-android/android/app/src/main/res"
+# Resolve from the repository root; this project is under android/app, not apps/pdfcraft-android.
+RES = Path(__file__).resolve().parents[2] / "android/app/src/main/res"
 
 
 def esc(text: str) -> str:
@@ -55,4 +56,6 @@ def apply(path: str, replace: bool) -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        raise SystemExit("usage: python tools/i18n/apply.py translations.py [--replace]")
     apply(sys.argv[1], "--replace" in sys.argv)

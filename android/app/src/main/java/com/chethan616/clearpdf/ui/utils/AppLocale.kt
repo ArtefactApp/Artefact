@@ -13,7 +13,7 @@ import java.util.Locale
 object AppLocale {
     private const val SIMPLIFIED_CHINESE = "zh-CN"
     private val simplifiedChineseRegions = setOf("", "CN", "SG", "MY")
-    val supportedTags = listOf("en", "ar", "de", "es", "fr", "it", "pt", "pt-BR", "ru", SIMPLIFIED_CHINESE)
+    val supportedTags = listOf("en", "ar", "de", "es", "fr", "it", "pt", "pt-BR", "ru", SIMPLIFIED_CHINESE, "vi")
 
     private const val APP_PREFS = "app"
     private const val APP_KEY = "appLanguage"
@@ -96,15 +96,15 @@ object AppLocale {
         locale.language == "zh" && (locale.script == "Hans" ||
             (locale.script.isEmpty() && locale.country in simplifiedChineseRegions))
 
-    private fun normalize(tag: String): String {
+    /** Map regional variants to the language resource we ship (for example vi-VN to vi). */
+    internal fun normalize(tag: String): String {
         val normalized = tag.replace('_', '-')
-        return when {
-            normalized.equals("pt", true) -> "pt"
-            normalized.startsWith("pt-BR", true) -> "pt-BR"
-            supportedTags.any { it.equals(normalized, true) } -> supportedTags.first { it.equals(normalized, true) }
-            normalized.isBlank() -> ""
-            isSimplifiedChinese(Locale.forLanguageTag(normalized)) -> SIMPLIFIED_CHINESE
-            else -> "en"
-        }
+        if (normalized.isBlank()) return ""
+        if (normalized.equals("pt", true)) return "pt"
+        if (normalized.startsWith("pt-BR", true)) return "pt-BR"
+        supportedTags.firstOrNull { it.equals(normalized, true) }?.let { return it }
+        val locale = Locale.forLanguageTag(normalized)
+        if (isSimplifiedChinese(locale)) return SIMPLIFIED_CHINESE
+        return supportedTags.firstOrNull { it.substringBefore('-').equals(locale.language, true) } ?: "en"
     }
 }
