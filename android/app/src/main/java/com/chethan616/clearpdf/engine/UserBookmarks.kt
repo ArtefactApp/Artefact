@@ -15,7 +15,17 @@ data class UserBookmark(val name: String, val page: Int)
  * device as the reference keeps them, not in the PDF. Reads come from memory; writes go to a
  * small JSON file.
  */
-class UserBookmarks(private val file: File) {
+class UserBookmarks private constructor(private val file: File) {
+    companion object {
+        private val shared = HashMap<String, UserBookmarks>()
+
+        /**
+         * The bookmarks kept in [file], one copy for the whole app: a second window (#152) has a view
+         * model of its own, and two copies in memory would each write over the other's bookmarks.
+         */
+        fun of(file: File): UserBookmarks = synchronized(shared) { shared.getOrPut(file.absolutePath) { UserBookmarks(file) } }
+    }
+
     private val lock = Any()
     private val byDoc = mutableStateMapOf<String, List<UserBookmark>>()
 

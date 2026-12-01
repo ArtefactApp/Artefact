@@ -89,7 +89,7 @@ fun FileMenu(vm: AppViewModel, at: FileMenuAt, onGone: () -> Unit) {
     var chosen by remember(at) { mutableStateOf(false) }
     com.chethan616.clearpdf.ui.glass.GlassMenuLayout(at.anchor, onDismiss = onGone, width = 292.dp, maxHeight = 600.dp) {
         Spacer(Modifier.height(6.dp))
-        FileMenuBody(vm, at.row, at.recent, chosen) { action ->
+        FileMenuBody(vm, at.row, at.recent, at.anchor, chosen) { action ->
             if (!chosen) {
                 chosen = true
                 onGone()
@@ -101,8 +101,18 @@ fun FileMenu(vm: AppViewModel, at: FileMenuAt, onGone: () -> Unit) {
     }
 }
 
+/** Split screen (or a freeform window), or a screen a tablet's size: room for a second window. */
 @Composable
-private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boolean, shut: Boolean, choose: (() -> Unit) -> Unit) {
+private fun roomForTwoWindows(): Boolean {
+    // read so a change of size (into split screen and out) asks again
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    var c: android.content.Context? = androidx.compose.ui.platform.LocalContext.current
+    while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+    return (c as? android.app.Activity)?.isInMultiWindowMode == true || config.smallestScreenWidthDp >= 600
+}
+
+@Composable
+private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boolean, anchor: Rect, shut: Boolean, choose: (() -> Unit) -> Unit) {
     val ink = LocalGlassInk.current.takeIf { it.isSpecified } ?: clear.ink
     val starred = vm.isStarred(r)
     // the file: its first page, its name, when and how big, and its star
@@ -133,11 +143,18 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
     fun row(label: String, icon: ImageVector, destructive: Boolean = false, action: () -> Unit) {
         MorphMenuRow(GlassMenuItem(label, icon, destructive = destructive, onClick = action), shut) { choose(action) }
     }
+    // a window of its own beside this one (#152): offered in split screen and on a tablet, where
+    // there is room for two; a phone used full screen keeps its menu as it was
+    if (roomForTwoWindows()) row(stringResource(R.string.home_open_in_new_window), LucideIcons.Columns2) { vm.openInNewWindow(r) }
     row(stringResource(R.string.common_tool_edit_pdf), LucideIcons.FilePenLine) { vm.openFor(r, FileTool.Edit) }
-    row(stringResource(R.string.common_tool_read_aloud), LucideIcons.Volume2) { vm.openFor(r, FileTool.ReadAloud) }
+    row(stringResource(R.string.common_tool_read_aloud), LucideIcons.ReadAloud) { vm.openFor(r, FileTool.ReadAloud) }
     row(stringResource(R.string.home_export_as), LucideIcons.FileOutput) { vm.openFor(r, FileTool.Export) }
     row(stringResource(R.string.common_tool_compress), LucideIcons.FileArchive) { vm.openFor(r, FileTool.Compress) }
     row(stringResource(R.string.common_tool_set_password), LucideIcons.FileLock2) { vm.openFor(r, FileTool.Protect) }
+    // into one of the desk's folders (#192): the picker unfolds where this menu was
+    row(stringResource(R.string.folder_add), LucideIcons.FolderInput) {
+        vm.folderPicking = com.chethan616.clearpdf.ui.home.FolderPick(com.chethan616.clearpdf.ui.home.FolderTarget.OfFile(r), anchor)
+    }
     row(stringResource(R.string.home_duplicate), LucideIcons.Copy) { vm.duplicateFile(r) }
     row(stringResource(R.string.common_save_copy), LucideIcons.FileDown) { vm.saveFileCopy(r) }
     if (recent) row(stringResource(R.string.home_remove_from_recent), LucideIcons.CircleMinus) { vm.removeRecent(r.key) }

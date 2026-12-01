@@ -68,9 +68,10 @@ class DocumentFiles(private val context: Context) {
      * [uri]: it is copied in again the next time it opens. A file another app lent for one visit
      * keeps its copy, which is what Recent opens once Android takes that access back.
      */
-    fun dropCopyIfReachable(uri: Uri) {
+    fun dropCopyIfReachable(uri: Uri, keep: Boolean = true) {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return
-        if (resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }) return
+        // not keeping copies (#149): it goes whatever, and the file is read from its app again next time
+        if (keep && resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }) return
         File(workDir, sha(uri.toString())).deleteRecursively()
     }
 
@@ -79,9 +80,9 @@ class DocumentFiles(private val context: Context) {
      * those in it whose original the app can read again. The [open] document's copy stays, and so
      * does one written in the last few minutes (a document being opened right now).
      */
-    fun pruneCopies(recent: Collection<String>, open: String?) {
+    fun pruneCopies(recent: Collection<String>, open: String?, keep: Boolean = true) {
         val readable = resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(HashSet()) { it.uri.toString() }
-        val wanted = recent.filter { it !in readable }.mapTo(HashSet()) { sha(it) }
+        val wanted = if (!keep) HashSet() else recent.filter { it !in readable }.mapTo(HashSet()) { sha(it) }
         open?.let { wanted += sha(it) }
         val settled = System.currentTimeMillis() - 10 * 60 * 1000L
         workDir.listFiles()?.forEach { dir ->

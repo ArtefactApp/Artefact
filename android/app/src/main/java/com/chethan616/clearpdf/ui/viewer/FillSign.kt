@@ -1,5 +1,6 @@
 package com.chethan616.clearpdf.ui.viewer
 
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.safeTopPadding
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
@@ -49,6 +50,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
@@ -238,20 +244,27 @@ class SignaturePad(val initials: Boolean, val doc: OpenDocument?, val at: PagePo
 @Composable
 fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> Unit) {
     val c = pdfColors
-    val strokes = remember { mutableStateListOf<MutableList<Offset>>() }
+    val strokes = remember { mutableStateListOf<MutableList<SigPoint>>() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("app", android.content.Context.MODE_PRIVATE) }
+    // Pen-like ink (#181): thicker where the pen slows, finer where it flies, as a real pen; off, an even line
+    var pen by remember { mutableStateOf(prefs.getBoolean("signaturePen", true)) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val baseWidth = with(density) { 3.dp.toPx() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var save by remember { mutableStateOf(true) }
     val ink = Color(vm.toolPrefs.fillColor)
     val imported = vm.importedSignature
     val drawFirst = stringResource(if (pad.initials) R.string.fill_draw_initials_first else R.string.fill_draw_signature_first)
-    com.chethan616.clearpdf.ui.glass.AuroraScreen { Column(Modifier.fillMaxSize().safeTopPadding().navigationBarsPadding()) {
+    // a phone's pad in the middle of a larger screen (#157), as the tool pages are
+    com.chethan616.clearpdf.ui.glass.AuroraScreen { Column(Modifier.fillMaxSize().largeScreenColumn().safeTopPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             com.chethan616.clearpdf.ui.glass.GlassTextAction(stringResource(R.string.common_cancel), { vm.signaturePad = null; vm.importedSignature = null })
             Text(stringResource(if (pad.initials) R.string.fill_create_initials else R.string.fill_create_signature), color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             com.chethan616.clearpdf.ui.glass.GlassTextAction(
                 stringResource(R.string.common_done),
                 {
-                    val bmp = imported ?: renderStrokes(strokes, size, ink)
+                    val bmp = imported ?: renderStrokes(strokes, size, ink, baseWidth, pen, density.density)
                     if (bmp == null) {
                         vm.tell(drawFirst)
                     } else {
@@ -264,6 +277,8 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TabChip(stringResource(R.string.fill_tab_draw), imported == null) { vm.importedSignature = null }
             TabChip(stringResource(R.string.fill_tab_image), imported != null) { onPickImage() }
+            // a signature on paper, photographed: its paper taken away (#186)
+            TabChip(stringResource(R.string.fill_tab_photo), false) { vm.takeSignaturePhoto() }
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).padding(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.dp, c.divider, RoundedCornerShape(8.dp))
@@ -274,28 +289,37 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
             } else {
                 Canvas(
                     Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = { strokes.add(mutableStateListOf(it)) },
-                        ) { change, _ ->
-                            change.consume()
-                            strokes.lastOrNull()?.add(change.position)
+                        // every sample the screen reports, from the first touch: a drag gesture waited for
+                        // the touch to travel before it began (the start of each stroke and every dot were
+                        // lost) and kept only the last of the samples a 120 Hz screen batches (#181)
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            down.consume()
+                            val s = mutableStateListOf(SigPoint(down.position, down.uptimeMillis))
+                            strokes.add(s)
+                            while (true) {
+                                val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                ch.historical.forEach { h -> s.add(SigPoint(h.position, h.uptimeMillis)) }
+                                if (ch.position != s.last().p) s.add(SigPoint(ch.position, ch.uptimeMillis))
+                                ch.consume()
+                                if (!ch.pressed) break
+                            }
                         }
                     },
                 ) {
                     // the line to sign on
                     drawLine(Color(0xFFBBBBBB), Offset(32f, size.height * 0.7f), Offset(this.size.width - 32f, this.size.height * 0.7f), 2f)
-                    for (s in strokes) {
-                        if (s.size < 2) continue
-                        val p = Path()
-                        s.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y) }
-                        drawPath(p, ink, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    }
+                    drawIntoCanvas { drawInk(it.nativeCanvas, strokes, 0f, 0f, 1f, ink.toArgb(), baseWidth, pen, density.density) }
                 }
                 if (strokes.isEmpty()) {
                     Text(stringResource(if (pad.initials) R.string.fill_draw_initials_here else R.string.fill_draw_signature_here), color = Color(0xFF8A8A8A), modifier = Modifier.align(Alignment.Center))
                 }
             }
             Text(stringResource(R.string.common_clear), color = c.accent, modifier = Modifier.align(Alignment.TopEnd).clickable { strokes.clear(); vm.importedSignature = null }.padding(12.dp))
+        }
+        if (imported == null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.fill_pen_ink), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            com.chethan616.clearpdf.ui.glass.GlassToggle(pen, { pen = it; prefs.edit().putBoolean("signaturePen", it).apply() })
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.fill_save_to_device), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -317,33 +341,99 @@ private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** The drawn strokes as a transparent PNG-ready bitmap, cropped to the ink; null when nothing was drawn. */
-private fun renderStrokes(strokes: List<List<Offset>>, size: IntSize, color: Color): Bitmap? {
-    val pts = strokes.flatten()
-    if (pts.size < 2 || size.width == 0) return null
-    val pad = 12f
-    val minX = (pts.minOf { it.x } - pad).coerceAtLeast(0f)
-    val minY = (pts.minOf { it.y } - pad).coerceAtLeast(0f)
-    val maxX = (pts.maxOf { it.x } + pad).coerceAtMost(size.width.toFloat())
-    val maxY = (pts.maxOf { it.y } + pad).coerceAtMost(size.height.toFloat())
-    val w = (maxX - minX).toInt().coerceAtLeast(1)
-    val h = (maxY - minY).toInt().coerceAtLeast(1)
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bmp)
-    val paint = android.graphics.Paint().apply {
-        isAntiAlias = true
+/** A point of a signature stroke, with when it was drawn (its speed sets the pen's width). */
+class SigPoint(val p: Offset, val t: Long)
+
+/**
+ * The width at each point of [s]: with [pen], thicker where the pen slowed and finer where it flew,
+ * eased so it never jumps, as a real pen's ink (#181); without, [base] throughout.
+ */
+private fun inkWidths(s: List<SigPoint>, base: Float, pen: Boolean, density: Float): FloatArray {
+    val out = FloatArray(s.size) { base }
+    if (!pen || s.size < 3) return out
+    var w = base * 1.3f
+    for (i in s.indices) {
+        val a = s[(i - 2).coerceAtLeast(0)]
+        val b = s[(i + 2).coerceAtMost(s.lastIndex)]
+        val dt = (b.t - a.t).coerceAtLeast(1L).toFloat()
+        val v = (b.p - a.p).getDistance() / dt / density // dp per ms
+        val target = base * (1.55f - (v / 1.6f).coerceIn(0f, 1f) * 1.05f)
+        w += (target - w) * 0.3f
+        out[i] = w
+    }
+    return out
+}
+
+/**
+ * Draws [strokes] (moved by [dx], [dy], then scaled by [scale]) as smooth curves through the midpoints
+ * of the samples, not straight lines from one to the next; a lone tap is a dot.
+ */
+private fun drawInk(canvas: android.graphics.Canvas, strokes: List<List<SigPoint>>, dx: Float, dy: Float, scale: Float, color: Int, base: Float, pen: Boolean, density: Float) {
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE
-        strokeWidth = 6f
         strokeCap = android.graphics.Paint.Cap.ROUND
         strokeJoin = android.graphics.Paint.Join.ROUND
-        this.color = android.graphics.Color.argb((color.alpha * 255).toInt(), (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
+        this.color = color
     }
+    val path = android.graphics.Path()
     for (s in strokes) {
-        if (s.size < 2) continue
-        val p = android.graphics.Path()
-        s.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x - minX, o.y - minY) else p.lineTo(o.x - minX, o.y - minY) }
-        canvas.drawPath(p, paint)
+        if (s.isEmpty()) continue
+        fun x(i: Int) = (s[i].p.x - dx) * scale
+        fun y(i: Int) = (s[i].p.y - dy) * scale
+        if (s.size == 1) {
+            paint.style = android.graphics.Paint.Style.FILL
+            canvas.drawCircle(x(0), y(0), base * scale * (if (pen) 0.75f else 0.5f), paint)
+            paint.style = android.graphics.Paint.Style.STROKE
+            continue
+        }
+        val w = inkWidths(s, base, pen, density)
+        var sx = x(0)
+        var sy = y(0)
+        if (!pen) path.reset().also { path.moveTo(sx, sy) }
+        for (i in 1 until s.size) {
+            val ex = if (i < s.lastIndex) (x(i) + x(i + 1)) / 2f else x(i)
+            val ey = if (i < s.lastIndex) (y(i) + y(i + 1)) / 2f else y(i)
+            if (pen) {
+                // each piece its own width
+                path.reset()
+                path.moveTo(sx, sy)
+                path.quadTo(x(i), y(i), ex, ey)
+                paint.strokeWidth = w[i] * scale
+                canvas.drawPath(path, paint)
+            } else {
+                path.quadTo(x(i), y(i), ex, ey)
+            }
+            sx = ex
+            sy = ey
+        }
+        if (!pen) {
+            paint.strokeWidth = base * scale
+            canvas.drawPath(path, paint)
+        }
     }
+}
+
+/**
+ * The drawn strokes as a transparent PNG-ready bitmap, cropped to the ink, at twice the screen's
+ * resolution so the curves keep their detail on the page; null when nothing was drawn.
+ */
+private fun renderStrokes(strokes: List<List<SigPoint>>, size: IntSize, color: Color, base: Float, pen: Boolean, density: Float): Bitmap? {
+    val pts = strokes.flatten()
+    if (pts.isEmpty() || size.width == 0) return null
+    // the page fits a signature into a box about 32 pt tall, so one drawn big on the pad shrinks a lot:
+    // its line is set by the drawing's height too, so it lands on the page as a readable stroke (about
+    // 1 pt) rather than a hairline
+    @Suppress("NAME_SHADOWING") val base = maxOf(base, (pts.maxOf { it.p.y } - pts.minOf { it.p.y }) / 32f)
+    val pad = 12f + base * 2f
+    val minX = (pts.minOf { it.p.x } - pad).coerceAtLeast(0f)
+    val minY = (pts.minOf { it.p.y } - pad).coerceAtLeast(0f)
+    val maxX = (pts.maxOf { it.p.x } + pad).coerceAtMost(size.width.toFloat())
+    val maxY = (pts.maxOf { it.p.y } + pad).coerceAtMost(size.height.toFloat())
+    val scale = 2f
+    val w = ((maxX - minX) * scale).toInt().coerceAtLeast(1)
+    val h = ((maxY - minY) * scale).toInt().coerceAtLeast(1)
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    drawInk(android.graphics.Canvas(bmp), strokes, minX, minY, scale, color.toArgb(), base, pen, density)
     return bmp
 }
 

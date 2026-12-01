@@ -922,6 +922,10 @@ fun ScanScreen(vm: AppViewModel) {
             com.chethan616.clearpdf.ui.glass.GlassCircle(onClick = { vm.takeScanPhoto() }, size = 48.dp, label = addPageLabel) {
                 com.chethan616.clearpdf.ui.glass.GlassIcon(LucideIcons.Plus, null, Modifier.size(24.dp))
             }
+            // photos already in the gallery, as pages too (#188)
+            com.chethan616.clearpdf.ui.glass.GlassCircle(onClick = { vm.pickScanPhotos() }, size = 48.dp, label = stringResource(R.string.scan_from_gallery)) {
+                com.chethan616.clearpdf.ui.glass.GlassIcon(LucideIcons.Images, null, Modifier.size(22.dp))
+            }
         }
         // the looks, as the desk's filter chips
         Row(

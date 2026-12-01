@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.chethan616.clearpdf.R
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.glass.Feel
@@ -113,6 +114,7 @@ import com.chethan616.clearpdf.ui.glass.GlassPill
 import com.chethan616.clearpdf.ui.glass.LocalBackdrop
 import com.chethan616.clearpdf.ui.glass.LocalGlassInk
 import com.chethan616.clearpdf.ui.glass.glassBar
+import com.chethan616.clearpdf.ui.glass.typingLayer
 import com.chethan616.clearpdf.ui.glass.pressable
 import com.chethan616.clearpdf.ui.glass.BarGlyphButton
 import androidx.compose.foundation.rememberScrollState
@@ -1509,7 +1511,8 @@ fun MindMapEditor(vm: AppViewModel, id: String) {
                 val searchFocus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
                 Row(
-                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 66.dp, start = 14.dp, end = 14.dp).fillMaxWidth().height(48.dp)
+                    // (a phone's search field in the middle of a larger screen, #157)
+                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 66.dp, start = 14.dp, end = 14.dp).fillMaxWidth().largeScreenColumn().height(48.dp)
                         .then(ink.modifier).glassBar(edge = ink.edge, lift = ink.lift).padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1529,7 +1532,7 @@ fun MindMapEditor(vm: AppViewModel, id: String) {
                             cursorBrush = SolidColor(Candy.Sky),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                            modifier = Modifier.fillMaxWidth().typingLayer().focusRequester(searchFocus),
                         )
                     }
                     if (query.isNotBlank()) {
@@ -1593,7 +1596,8 @@ fun MindMapEditor(vm: AppViewModel, id: String) {
 
             // ---- bottom: what can be done with the picked idea, or typing in it
             if (!outlining) Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                // a phone's width in the middle of a larger screen (#157): the typing field isn't as wide as a tablet
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().largeScreenColumn().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1630,7 +1634,7 @@ fun MindMapEditor(vm: AppViewModel, id: String) {
                                     }
                                     BasicTextField(
                                         state = words,
-                                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                                        modifier = Modifier.fillMaxWidth().typingLayer().focusRequester(focus),
                                         textStyle = ClearType.Body.copy(color = ink.color),
                                         cursorBrush = SolidColor(Candy.Sky),
                                         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(maxHeightInLines = 3),
@@ -2069,7 +2073,8 @@ private fun MindOutline(
                 val row = rows[i]
                 val n = row.node
                 Row(
-                    Modifier.fillMaxWidth().padding(start = (18 + row.depth * 22).dp, end = 18.dp, top = 5.dp, bottom = 5.dp),
+                    // (the outline a phone's width in the middle of a larger screen, #157)
+                    Modifier.fillMaxWidth().largeScreenColumn().padding(start = (18 + row.depth * 22).dp, end = 18.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Box(

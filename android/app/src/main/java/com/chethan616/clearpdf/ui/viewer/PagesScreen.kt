@@ -2,6 +2,7 @@ package com.chethan616.clearpdf.ui.viewer
 
 import com.chethan616.clearpdf.plural
 import com.chethan616.clearpdf.text
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.glass.flatWash
 import com.chethan616.clearpdf.ui.safeTopPadding
 import androidx.activity.compose.BackHandler
@@ -102,7 +103,8 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     val density = LocalDensity.current
     var insertMenu by remember { mutableStateOf(false) }
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val columns = if (landscape) 4 else 2
+    // on a larger screen as many as fit at about 200 dp a page (#157), where two or four were stretched across it
+    val columns = if (com.chethan616.clearpdf.ui.largeScreen()) (LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(if (landscape) 4 else 2) else if (landscape) 4 else 2
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = doc.viewer.currentPage)
     val exporting = vm.imageExport
     // the order on screen: the pages' own, or the one a carried page is making as it passes
@@ -321,9 +323,9 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             }
         }
         val enabled = picked.isNotEmpty()
-        // the actions on one floating glass capsule, as the viewer's toolbar
+        // the actions on one floating glass capsule, as the viewer's toolbar (in its column on a larger screen, #157)
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(60.dp)
+            Modifier.largeScreenColumn().padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(60.dp)
                 .glassBar().padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

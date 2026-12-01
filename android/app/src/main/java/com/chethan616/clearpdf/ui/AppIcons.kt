@@ -30,6 +30,8 @@ object LucideIcons {
     val AlignLeft: ImageVector get() = Icons.AutoMirrored.Rounded.FormatAlignLeft
     val AlignRight: ImageVector get() = Icons.AutoMirrored.Rounded.FormatAlignRight
     val ArrowUpDown: ImageVector get() = Icons.Rounded.SwapVert
+    val HardDrive: ImageVector get() = Icons.Rounded.Storage
+    val Clock: ImageVector get() = Icons.Rounded.Schedule
     val AudioLines: ImageVector get() = Icons.Rounded.GraphicEq
     val Bold: ImageVector get() = Icons.Rounded.FormatBold
     val BookOpenText: ImageVector get() = Icons.AutoMirrored.Rounded.MenuBook
@@ -96,6 +98,11 @@ object LucideIcons {
     val Sheet: ImageVector get() = Icons.Rounded.TableChart
     val FolderOpen: ImageVector get() = Icons.Rounded.FolderOpen
     val FolderPlus: ImageVector get() = Icons.Rounded.CreateNewFolder
+    /** The desk's folders (#192): into one, out of one, deleting one, and its icon. */
+    val FolderInput: ImageVector get() = Icons.AutoMirrored.Rounded.DriveFileMove
+    val FolderOutput: ImageVector get() = Icons.Rounded.DriveFolderUpload
+    val FolderMinus: ImageVector get() = Icons.Rounded.FolderDelete
+    val Smile: ImageVector get() = Icons.Rounded.EmojiEmotions
     val GalleryVerticalEnd: ImageVector get() = Icons.Rounded.ViewDay
     val Glasses: ImageVector get() = Icons.Rounded.AutoStories
     val GripVertical: ImageVector get() = Icons.Rounded.DragIndicator
@@ -176,6 +183,8 @@ object LucideIcons {
     val Undo2: ImageVector get() = Icons.AutoMirrored.Rounded.Undo
     val UserRound: ImageVector get() = Icons.Rounded.Person
     val Volume2: ImageVector get() = Icons.AutoMirrored.Rounded.VolumeUp
+    /** Read aloud: a person speaking, clearer than a speaker (#134). */
+    val ReadAloud: ImageVector get() = Icons.Rounded.RecordVoiceOver
     val Wrench: ImageVector get() = Icons.Rounded.Build
     val X: ImageVector get() = Icons.Rounded.Close
 }

@@ -479,6 +479,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Toolbar labels</string>
     <string name="settings_toolbar_labels_body">Name each tool under its glyph in the bars.</string>
+    <string name="settings_home_categories">Home categories</string>
+    <string name="settings_home_categories_body">Choose which chips the home screen shows, and their order. Turn them all off for a simpler home with no chips.</string>
+    <string name="home_category_move_up">Move up</string>
+    <string name="home_category_move_down">Move down</string>
     <string name="viewer_night_mode_on">Night mode on</string>
     <string name="viewer_night_mode_off">Night mode off</string>
     <!-- Translator note: opens the choice of the language the voice reads in. -->
@@ -1821,5 +1825,56 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Page deleted</item>
         <item quantity="other">%d pages deleted</item>
+    <string name="settings_system_font">System font</string>
+    <string name="settings_system_font_body">Use your phone\'s font instead of Outfit</string>
+    <string name="files_menu_sort">Sort</string>
+    <string name="files_menu_reverse">Reverse order</string>
+    <string name="files_menu_type">File type</string>
+    <string name="files_menu_folders">Folders</string>
+    <string name="fill_pen_ink">Pen-like ink</string>
+    <string name="fill_tab_photo">Photo</string>
+    <string name="scan_from_gallery">Add from gallery</string>
+    <string name="lock_app">App lock</string>
+    <string name="lock_app_body">Ask for your fingerprint, face or phone PIN when Artefact opens</string>
+    <string name="lock_locked">Artefact is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_unlock_title">Unlock Artefact</string>
+    <string name="lock_note_open">Open locked note</string>
+    <string name="lock_note_lock">Lock note</string>
+    <string name="lock_note_unlock">Unlock note</string>
+    <string name="lock_note_locked">Locked</string>
+    <string name="lock_needs_screen_lock">Set a screen lock in Android settings first</string>
+    <string name="settings_keep_copies">Keep copies of opened files</string>
+    <string name="settings_keep_copies_body">Lets Recent reopen files other apps shared once. Off, a file\'s copy is deleted when you close it</string>
+    <string name="home_open_in_new_window">Open in new window</string>
+    <string name="msg_open_in_other_window">This file is already open in another window</string>
+    <string name="settings_open_button">Open button in documents</string>
+    <string name="settings_open_button_body">In a document, the Share button becomes Open, for another file. Hold it to share.</string>
+    <string name="viewer_open_another">Open another file</string>
+    <!-- Folders on the desk (#192): notes, pictures, mind maps and files kept together under a name -->
+    <string name="folder_new">New folder</string>
+    <!-- At the end of the list of folders to put something in: makes a new one for it -->
+    <string name="folder_new_more">New folder…</string>
+    <string name="folder_name_hint">Folder name</string>
+    <string name="folder_move">Move to folder</string>
+    <string name="folder_add">Add to folder</string>
+    <string name="folder_take_out">Take out of folder</string>
+    <!-- A note was moved into a folder; %1$s is the folder's name -->
+    <string name="folder_moved">Moved to %1$s</string>
+    <!-- A file was added to a folder; %1$s is the folder's name -->
+    <string name="folder_added">Added to %1$s</string>
+    <string name="folder_change_icon">Change icon</string>
+    <string name="folder_icon_title">Folder icon</string>
+    <string name="folder_icon_picture">Choose a picture</string>
+    <string name="folder_delete">Delete folder</string>
+    <string name="folder_delete_title">Delete this folder?</string>
+    <!-- %1$s is the folder's name -->
+    <string name="folder_delete_body">What\'s in %1$s goes back to the desk. No note or file is deleted.</string>
+    <string name="folder_empty_title">Nothing in here yet</string>
+    <string name="folder_empty_body">Hold a note on the desk and choose Move to folder, or choose Add to folder in a file\'s menu.</string>
+    <!-- How many notes and files are in a folder -->
+    <plurals name="folder_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
     </plurals>
 </resources>

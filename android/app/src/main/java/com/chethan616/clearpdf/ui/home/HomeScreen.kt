@@ -147,20 +147,32 @@ sealed interface DeskItem {
     data class Snapshots(val scans: List<FileRow>) : DeskItem {
         override val key get() = "snapshots"
     }
+
+    /** A folder (#192), with how many things are in it: what is in it lives there, off the All shelf. */
+    data class Folder(val folder: com.chethan616.clearpdf.notes.Folder, val count: Int) : DeskItem {
+        override val key get() = "f-" + folder.id
+    }
 }
 
-/** The desk's cards for [filter]: notes newest first, with the collections set in among them. */
-fun deskItems(filter: DeskFilter, notes: List<Note>, recents: List<FileRow>): List<DeskItem> {
+/**
+ * The desk's cards for [filter]: notes newest first, with the collections set in among them. On All,
+ * a note in one of the [folders] is in its folder instead (#192); the kinds' shelves still show it.
+ */
+fun deskItems(filter: DeskFilter, notes: List<Note>, recents: List<FileRow>, folders: List<com.chethan616.clearpdf.notes.Folder> = emptyList()): List<DeskItem> {
     val sorted = notes.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.updated })
     return when (filter) {
         DeskFilter.All -> {
-            val out = sorted.map<Note, DeskItem> { DeskItem.Of(it) }.toMutableList()
+            val kept = folders.mapTo(HashSet()) { it.id }
+            val loose = if (kept.isEmpty()) sorted else sorted.filter { it.folder.isEmpty() || it.folder !in kept }
+            val out = loose.map<Note, DeskItem> { DeskItem.Of(it) }.toMutableList()
             if (recents.isNotEmpty()) out.add(minOf(1, out.size), DeskItem.Recent(recents))
             out.add(minOf(3, out.size), DeskItem.Files)
             // the notes' pictures and the scans, as the mock's Highlights and Snapshots
             notePictures(notes).takeIf { it.isNotEmpty() }?.let { out.add(minOf(4, out.size), DeskItem.Highlights(it)) }
             scanRows(recents).takeIf { it.isNotEmpty() }?.let { out.add(minOf(5, out.size), DeskItem.Snapshots(it)) }
             out.add(minOf(6, out.size), DeskItem.Pdfs(recents.size))
+            // the folders near the top: after the newest note and Recent
+            if (folders.isNotEmpty()) out.addAll(minOf(2, out.size), folders.map { DeskItem.Folder(it, folderCount(it, notes)) })
             out
         }
         DeskFilter.Notes -> sorted.filter { it.kind == NoteKind.Text || it.kind == NoteKind.Map }.map { DeskItem.Of(it) }
@@ -173,6 +185,13 @@ fun deskItems(filter: DeskFilter, notes: List<Note>, recents: List<FileRow>): Li
     }
 }
 
+/** A folder's cards (#192): its notes, the pinned first and then the newest, then its documents. */
+fun folderItems(folder: com.chethan616.clearpdf.notes.Folder?, notes: List<Note>, docs: List<FileRow>): List<DeskItem> {
+    if (folder == null) return emptyList()
+    val inside = notes.filter { it.folder == folder.id }.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.updated })
+    return inside.map<Note, DeskItem> { DeskItem.Of(it) } + docs.map { DeskItem.Doc(it) }
+}
+
 /** How much room the floating create capsule takes at the bottom. */
 val DeskDockClearance = 128.dp
 
@@ -180,25 +199,46 @@ val DeskDockClearance = 128.dp
  * The desk (the home screen): the Artefact mark and a menu, a big title that changes with the
  * chosen chip, the chips, then every note, list, voice memo and document as a bento of pastel
  * cards. The create capsule floats over it (see [CreateDock]).
+ *
+ * With [folderId] it is that folder's own page (#192): Back where the mark is, the folder's name for
+ * the title, no chips, and the folder's notes and documents as the cards, in an order of their own.
  */
 @Composable
-fun HomeScreen(vm: AppViewModel, desk: DeskState) {
+fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     var filter by rememberSaveable { mutableStateOf(DeskFilter.All) }
+    val inFolder = folderId != null
+    val folder = folderId?.let { id -> vm.folders.all.firstOrNull { it.id == id } }
     val thoughtTitle = stringResource(R.string.thought_title)
-    // a desk page asked for a shelf (Today's picture: Images)
-    LaunchedEffect(vm.deskShelf) { vm.deskShelf?.let { filter = it; vm.deskShelf = null } }
+    // the chips chosen in Settings ▸ Home categories (#134); with only All left, no chip row at all
+    val chips = vm.homeChips
+    val showChips = !inFolder && chips.size > 1
+    // a category just hidden in Settings: the desk goes back to All
+    LaunchedEffect(vm.homeCategories) { if (filter !in vm.homeChips) filter = DeskFilter.All }
+    // a desk page asked for a shelf (Today's picture: Images): the desk shows it, over any folder open
+    LaunchedEffect(vm.deskShelf) { if (!inFolder) vm.deskShelf?.let { filter = it; vm.deskShelf = null; vm.closeFolder() } }
+    // the folder deleted meanwhile (in another window): back to the desk
+    val gone = inFolder && folder == null && vm.folders.loaded
+    LaunchedEffect(gone) { if (gone && vm.openFolder == folderId) vm.closeFolder() }
     val scope = rememberCoroutineScope()
     val player = remember { VoicePlayer(scope) }
     var playing by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) { onDispose { player.release() } }
     var actionsFor by remember { mutableStateOf<Note?>(null) }
     var actionsAnchor by remember { mutableStateOf(Rect.Zero) }
+    // a folder card's long press: its menu, from the card
+    var folderMenu by remember { mutableStateOf<String?>(null) }
+    var folderAnchor by remember { mutableStateOf(Rect.Zero) }
     // where each card is (window bounds, by its key): a long press's menu grows from its own card
     val bounds = remember { HashMap<String, Rect>() }
     val density = LocalDensity.current
     val notes = vm.notes.all
+    val folders = vm.folders.all
     val recents = vm.recentRows()
-    val fresh = remember(filter, notes, vm.recentList) { deskItems(filter, notes, recents) }
+    val fresh = remember(filter, notes, vm.recentList, folders) {
+        if (inFolder) folderItems(folder, notes, folder?.let(vm::folderRows).orEmpty()) else deskItems(filter, notes, recents, folders)
+    }
+    // in a folder, a document Recent has let go of has no Remove from Recent in its menu
+    val recentKeys = remember(vm.recentList) { vm.recentList.filter { !it.starOnly }.mapTo(HashSet()) { it.uri } }
     // Opening a document moves it to the front of Recent while the page is still rising out of its
     // card; re-sorting the cards then (their tones and tilts follow their places) flashed them behind
     // it. They hold their order while a document moves over the desk and take the new one once it
@@ -207,7 +247,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
     if (vm.deskStill) held[0] = fresh
     // the cards in the order the user dragged them to (per shelf), and, while one is carried, as it goes
     val drag = remember { DeskDrag() }
-    val saved = remember(filter, vm.deskOrderVersion) { vm.deskOrder(filter) }
+    val saved = remember(filter, vm.deskOrderVersion) { if (folderId != null) vm.folderOrder(folderId) else vm.deskOrder(filter) }
     val arranged = remember(held[0], saved) { arrangeDesk(held[0], saved) }
     val items = drag.live?.let { keys -> keys.mapNotNull { k -> arranged.firstOrNull { it.key == k } } } ?: arranged
     val grid = rememberLazyStaggeredGridState()
@@ -248,12 +288,13 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
                     onLift = {
                         // the long press's menu gives way to the card being carried
                         actionsFor = null
+                        folderMenu = null
                         vm.fileMenu = null
                         feel(com.chethan616.clearpdf.ui.glass.Feel.Press)
                     },
                     onDrop = { keys ->
                         feel(com.chethan616.clearpdf.ui.glass.Feel.Confirm)
-                        vm.saveDeskOrder(filter, keys)
+                        if (folderId != null) vm.saveFolderOrder(folderId, keys) else vm.saveDeskOrder(filter, keys)
                     },
                 ),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = DeskDockClearance + 40.dp),
@@ -263,12 +304,13 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
             item(key = "top", span = StaggeredGridItemSpan.FullLine) {
                 Column {
                     Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                    DeskHeader(vm)
+                    if (inFolder) FolderHeader(vm, folder) else DeskHeader(vm)
                 }
             }
-            item(key = "title", span = StaggeredGridItemSpan.FullLine) { DeskTitle(filter) }
+            item(key = "title", span = StaggeredGridItemSpan.FullLine) { if (inFolder) FolderTitle(folder?.name.orEmpty()) else DeskTitle(filter) }
             item(key = "chips", span = StaggeredGridItemSpan.FullLine) {
-                if (clean) Spacer(Modifier.height(FilterRowHeight)) else FilterChips(filter) { filter = it }
+                if (!showChips) Spacer(Modifier.height(12.dp))
+                else if (clean) Spacer(Modifier.height(FilterRowHeight)) else FilterChips(chips, filter) { filter = it }
             }
             itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
                 // the others glide aside as a carried card passes; the carried one follows the finger
@@ -276,7 +318,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
                     .carried(drag, item.key, grid)
                     .fillMaxWidth().riseIn(i, active = intro).onGloballyPositioned { bounds[item.key] = it.boundsInWindow() }
                 val long: (Note) -> Unit = { n -> actionsAnchor = bounds[item.key] ?: Rect.Zero; actionsFor = n }
-                when (item) {
+                val lockedLabel = stringResource(R.string.lock_note_locked)
+                when {
+                    // a locked note's card: its title, never what's in it (#187)
+                    (item as? DeskItem.Of)?.note?.id in vm.lockedNotes || (item as? DeskItem.Picture)?.note?.id in vm.lockedNotes -> {
+                        val n = (item as? DeskItem.Of)?.note ?: (item as DeskItem.Picture).note
+                        NoteCard(n.lockedFace(lockedLabel), { vm.openNote = n.id }, { long(n) }, m)
+                    }
+                    else -> when (item) {
                     is DeskItem.Of -> when (item.note.kind) {
                         NoteKind.List -> ListCard(item.note, { vm.openNote = item.note.id }, { long(item.note) }, { vm.notes.toggle(item.note.id, it.id) }, m)
                         NoteKind.Voice -> VoiceCard(
@@ -314,14 +363,21 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
                         vm, item.row, clear.tone(listOf(Tone.Sky, Tone.Peach, Tone.Sage, Tone.Butter)[i % 4]), listOf(-3f, 4f, -2f, 3f)[i % 4],
                         {
                             val b = bounds[item.key] ?: Rect.Zero
-                            vm.fileMenu = com.chethan616.clearpdf.ui.desk.FileMenuAt(item.row, true, com.chethan616.clearpdf.ui.desk.cardMenuAnchor(b, density), ghost = true)
+                            vm.fileMenu = com.chethan616.clearpdf.ui.desk.FileMenuAt(item.row, !inFolder || item.row.key in recentKeys, com.chethan616.clearpdf.ui.desk.cardMenuAnchor(b, density), ghost = true)
                         },
                         m,
                     )
+                    is DeskItem.Folder -> FolderCard(
+                        item.folder, item.count, { vm.openFolderPage(item.folder.id) },
+                        { folderAnchor = bounds[item.key] ?: Rect.Zero; folderMenu = item.folder.id }, m,
+                    )
+                    }
                 }
             }
             if (items.isEmpty()) {
-                item(key = "empty-$filter", span = StaggeredGridItemSpan.FullLine) { DeskEmpty(vm, filter, desk) }
+                item(key = if (inFolder) "empty-folder" else "empty-$filter", span = StaggeredGridItemSpan.FullLine) {
+                    if (inFolder) FolderEmpty(vm, folder) else DeskEmpty(vm, filter, desk)
+                }
             }
         }
     }
@@ -339,13 +395,13 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
             }
             val pinned by remember(grid, topInset) { derivedStateOf { filterY <= topInset } }
             GlassLayer(Modifier.fillMaxSize(), content = { deskGrid() }, above = {
-                Box(
+                if (showChips) Box(
                     Modifier.offset { IntOffset(0, maxOf(topInset, filterY)) }
                         .fillMaxWidth()
                         .then(if (pinned) Modifier.cleanFloatingSurface(RectangleShape, strongestAtTop = true) else Modifier)
                         .padding(horizontal = 16.dp),
                 ) {
-                    FilterChips(filter) { filter = it }
+                    FilterChips(chips, filter) { filter = it }
                 }
             })
         } else {
@@ -354,7 +410,9 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState) {
     }
 
     actionsFor?.let { n -> NoteActions(vm, n, actionsAnchor, onRename = { desk.naming = n.id }) { actionsFor = null } }
-    desk.naming?.let { id -> vm.notes.get(id)?.let { n -> NameSheet(vm, n) { desk.naming = null } } }
+    // a voice memo's name is asked by the desk, also for one in a folder (the desk is still there, beneath)
+    if (!inFolder) desk.naming?.let { id -> vm.notes.get(id)?.let { n -> NameSheet(vm, n) { desk.naming = null } } }
+    folderMenu?.let { id -> vm.folders.get(id)?.let { f -> FolderActions(vm, f, folderAnchor) { folderMenu = null } } }
 }
 
 /** The mark on the left, the four-dot menu on the right. */
@@ -381,7 +439,7 @@ private fun DeskHeader(vm: AppViewModel) {
             GlassMenuItem(stringResource(R.string.today_title), LucideIcons.Sun) { vm.openDeskPage(DeskPage.Today) },
             GlassMenuItem(stringResource(R.string.thought_title), LucideIcons.Sparkles) { vm.openDeskPage(DeskPage.Thoughts) },
             GlassMenuItem(stringResource(R.string.home_tab_files), LucideIcons.FolderOpen) { vm.homeTab = HomeTab.Files },
-            GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.LayoutGrid) { vm.homeTab = HomeTab.Tools },
+            GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.Wrench) { vm.homeTab = HomeTab.Tools },
             GlassMenuItem(stringResource(R.string.voice_import), LucideIcons.Mic) { vm.pickAudio() },
             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
         ))
@@ -452,7 +510,7 @@ private val FilterRowHeight = 16.dp + 46.dp + 10.dp
  * screen's edges and fades out at both, so a chip scrolled past slips away instead of being cut.
  */
 @Composable
-private fun FilterChips(selected: DeskFilter, onSelect: (DeskFilter) -> Unit) {
+private fun FilterChips(chips: List<DeskFilter>, selected: DeskFilter, onSelect: (DeskFilter) -> Unit) {
     LazyRow(
         Modifier
             // out to the screen's edges, past the grid's 16 dp margins
@@ -470,7 +528,7 @@ private fun FilterChips(selected: DeskFilter, onSelect: (DeskFilter) -> Unit) {
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(DeskFilter.entries, key = { it.name }) { f -> DeskChip(stringResource(f.chip), f == selected) { onSelect(f) } }
+        items(chips, key = { it.name }) { f -> DeskChip(stringResource(f.chip), f == selected) { onSelect(f) } }
     }
 }
 
@@ -552,11 +610,16 @@ internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -
     val photoLabel = stringResource(R.string.photo_edit)
     val deleteLabel = stringResource(R.string.common_delete)
     val exportLabel = stringResource(R.string.voice_export)
+    val lockLabel = stringResource(if (n.id in vm.lockedNotes) R.string.lock_note_unlock else R.string.lock_note_lock)
+    val folderLabel = stringResource(R.string.folder_move)
     GlassMenu(anchor, onDismiss, buildList {
         if (voice) add(GlassMenuItem(renameLabel, LucideIcons.PenLine) { onDismiss(); onRename() })
         if (voice && n.audio != null) add(GlassMenuItem(exportLabel, LucideIcons.SaveAs) { vm.exportVoice(n); onDismiss() })
         add(GlassMenuItem(pinLabel, LucideIcons.Pin) { vm.notes.put(n.copy(pinned = !n.pinned)); onDismiss() })
+        // into a folder (#192): the picker unfolds where this menu was
+        add(GlassMenuItem(folderLabel, LucideIcons.FolderInput) { onDismiss(); vm.folderPicking = FolderPick(FolderTarget.OfNote(n.id), anchor) })
         if (!voice) add(GlassMenuItem(openLabel, LucideIcons.SquarePen) { vm.openNote = n.id; onDismiss() })
+        if (!voice) add(GlassMenuItem(lockLabel, LucideIcons.Lock) { onDismiss(); vm.toggleNoteLock(n.id) })
         n.images.firstOrNull()?.let { pic -> add(GlassMenuItem(photoLabel, LucideIcons.SlidersHorizontal) { onDismiss(); vm.editingPhoto = n.id to pic }) }
         add(GlassMenuItem(deleteLabel, LucideIcons.Trash2, destructive = true) { feel(com.chethan616.clearpdf.ui.glass.Feel.Reject); vm.notes.delete(n.id); onDismiss() })
     })

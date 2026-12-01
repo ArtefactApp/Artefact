@@ -56,6 +56,7 @@ import com.chethan616.clearpdf.ui.screenColumn
 import com.chethan616.clearpdf.ui.glass.GlassCircle
 import com.chethan616.clearpdf.ui.glass.GlassDialog
 import com.chethan616.clearpdf.ui.glass.GlassIcon
+import com.chethan616.clearpdf.ui.glass.typingLayer
 import com.chethan616.clearpdf.ui.glass.GlassMenu
 import com.chethan616.clearpdf.ui.glass.GlassMenuItem
 import com.chethan616.clearpdf.ui.glass.GlassPill
@@ -102,6 +103,8 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
     var sortByName by rememberSaveable { mutableStateOf(false) }
+    // the other way round: oldest first, or Z to A (#180)
+    var reversed by rememberSaveable { mutableStateOf(false) }
     // narrowed to one kind of file from the ⋯ menu
     var kind by rememberSaveable { mutableStateOf(com.chethan616.clearpdf.engine.DocumentTypes.Kind.All) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
@@ -127,8 +130,11 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
         }
     }
     LaunchedEffect(tab) { if (tab == 2) vm.scanLocal() }
-    BackHandler(enabled = vm.selectedFiles.isNotEmpty()) { vm.selectedFiles.clear() }
-    BackHandler(enabled = vm.selectedFiles.isEmpty() && query.isNotEmpty()) { query = "" }
+    // only while Files is what's on screen: it stays composed under a document opened from it, and its
+    // Back (registered after the app's own) cleared the search instead of closing the document (#155)
+    val onTop = vm.document == null && vm.toolScreen == null && !vm.settingsOpen && vm.openNote == null
+    BackHandler(enabled = onTop && vm.selectedFiles.isNotEmpty()) { vm.selectedFiles.clear() }
+    BackHandler(enabled = onTop && vm.selectedFiles.isEmpty() && query.isNotEmpty()) { query = "" }
 
     val rows: List<FileRow> = when {
         query.isNotBlank() -> vm.searchFiles(query).sortedWith(compareBy<FileRow> { !it.name.lowercase().startsWith(query.trim().lowercase()) }.thenByDescending { it.date })
@@ -136,6 +142,7 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
         tab == 1 -> vm.starredRows()
         else -> vm.localRows()
     }.let { if (sortByName && query.isBlank()) it.sortedBy { r -> r.name.lowercase() } else it }
+        .let { if (reversed && query.isBlank()) it.asReversed() else it }
         .let { if (kind == com.chethan616.clearpdf.engine.DocumentTypes.Kind.All) it else it.filter { r -> com.chethan616.clearpdf.engine.DocumentTypes.kindOf(r.name) == kind } }
 
     // a search left alone for a moment counts as one made
@@ -246,16 +253,22 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     if (menuOpen) {
         val anchor = menuAnchor ?: Rect.Zero
         val items = buildList {
-            add(GlassMenuItem(stringResource(if (sortByName) R.string.home_sort_by_date else R.string.home_sort_by_name), LucideIcons.ArrowUpDown) { sortByName = !sortByName })
+            // three boxes, as sketched in #180: how they're sorted, which kind is shown, the folders
+            val sort = stringResource(R.string.files_menu_sort)
+            add(GlassMenuItem(stringResource(R.string.home_sort_by_date), if (!sortByName) LucideIcons.Check else LucideIcons.Clock, section = sort) { sortByName = false })
+            add(GlassMenuItem(stringResource(R.string.home_sort_by_name), if (sortByName) LucideIcons.Check else LucideIcons.ArrowUpDown, section = sort) { sortByName = true })
+            add(GlassMenuItem(stringResource(R.string.files_menu_reverse), LucideIcons.ArrowUpDown, section = sort, trail = com.chethan616.clearpdf.ui.glass.MenuTrail.Switch(reversed)) { reversed = !reversed })
             // show one kind of file: the one shown has a tick
+            val type = stringResource(R.string.files_menu_type)
             for (k in com.chethan616.clearpdf.engine.DocumentTypes.Kind.entries) {
-                add(GlassMenuItem(stringResource(k.label), if (k == kind) LucideIcons.Check else k.icon) { kind = k })
+                add(GlassMenuItem(stringResource(k.label), if (k == kind) LucideIcons.Check else k.icon, section = type) { kind = k })
             }
-            if (tab == 0 && vm.recentList.isNotEmpty()) add(GlassMenuItem(stringResource(R.string.home_clear_recent), LucideIcons.BrushCleaning) { confirmClear = true })
+            val more = stringResource(R.string.files_menu_folders)
+            if (tab == 0 && vm.recentList.isNotEmpty()) add(GlassMenuItem(stringResource(R.string.home_clear_recent), LucideIcons.BrushCleaning, section = more) { confirmClear = true })
             if (tab == 2) {
-                add(GlassMenuItem(stringResource(R.string.home_refresh), LucideIcons.RotateCw) { vm.scanLocal(force = true) })
-                add(GlassMenuItem(stringResource(R.string.home_add_folder), LucideIcons.FolderPlus) { vm.requestFileAccess() })
-                for ((tree, name) in vm.localFolders()) add(GlassMenuItem(stringResource(R.string.home_stop_listing, name), LucideIcons.FolderOpen) { vm.removeLocalFolder(tree) })
+                add(GlassMenuItem(stringResource(R.string.home_add_folder), LucideIcons.FolderPlus, section = more) { vm.requestFileAccess() })
+                add(GlassMenuItem(stringResource(R.string.home_refresh), LucideIcons.RotateCw, section = more) { vm.scanLocal(force = true) })
+                for ((tree, name) in vm.localFolders()) add(GlassMenuItem(stringResource(R.string.home_stop_listing, name), LucideIcons.FolderOpen, section = more) { vm.removeLocalFolder(tree) })
             }
         }
         GlassMenu(anchor = anchor, onDismiss = { menuOpen = false }, items = items)
@@ -326,7 +339,7 @@ private fun SearchCapsule(query: String, onQuery: (String) -> Unit, clean: Boole
             textStyle = ClearType.Body.copy(color = c.ink, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), cursorBrush = SolidColor(Candy.Tomato),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).typingLayer(),
             // the hint near the ink and semibold, not a grey that the wallpaper swallows
             decorationBox = { inner -> Box { if (query.isEmpty()) Text(hint, style = ClearType.BodyStrong, color = if (clean) c.inkSoft else c.ink.copy(alpha = 0.80f)); inner() } },
         )

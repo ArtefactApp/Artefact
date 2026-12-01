@@ -136,6 +136,11 @@ fun ViewerTopBar(
     redoLabel: String? = null,
     /** More has become its menu ([com.chethan616.clearpdf.ui.glass.MorphButtonSurface]): the circle is that glass now. */
     moreHidden: Boolean = false,
+    /**
+     * Preferences ▸ Reading (#29): Share's place holds Open (another file, [onOpen]) instead, and
+     * holding it shares. Null: Share, as the bar comes.
+     */
+    onOpen: (() -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 12.dp),
@@ -182,8 +187,14 @@ fun ViewerTopBar(
                 modifier = Modifier.graphicsLayer { alpha = minOf(contentAlpha, besideMenu).coerceIn(0f, 1f) },
                 enabled = minOf(contentAlpha, besideMenu) > 0.5f,
             )
-            GlassCircle(onClick = { if (minOf(contentAlpha, besideMenu) > 0.5f) onShare() }, modifier = Modifier.graphicsLayer { alpha = minOf(contentAlpha, besideMenu).coerceIn(0f, 1f) }, label = stringResource(R.string.common_share)) {
-                GlassIcon(LucideIcons.Share2, null, Modifier.size(19.dp))
+            val ready = { minOf(contentAlpha, besideMenu) > 0.5f }
+            GlassCircle(
+                onClick = { if (ready()) (onOpen ?: onShare)() },
+                modifier = Modifier.graphicsLayer { alpha = minOf(contentAlpha, besideMenu).coerceIn(0f, 1f) },
+                onLongClick = if (onOpen != null) ({ if (ready()) onShare() }) else null,
+                label = stringResource(if (onOpen != null) R.string.viewer_open_another else R.string.common_share),
+            ) {
+                GlassIcon(if (onOpen != null) LucideIcons.FolderOpen else LucideIcons.Share2, null, Modifier.size(19.dp))
             }
             var moreAnchor by remember { mutableStateOf(Rect.Zero) }
             GlassCircle(

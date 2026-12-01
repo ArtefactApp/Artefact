@@ -429,6 +429,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                                 ctl.sheet = ViewerSheet.None
                             }),
                             onShare = { vm.share(doc) },
+                            onOpen = if (vm.openButtonInViewer) ({ vm.openAnother(doc) }) else null,
                             onMore = { anchor ->
                                 moreMenuAnchor = anchor
                                 if (ctl.sheet == ViewerSheet.More) {

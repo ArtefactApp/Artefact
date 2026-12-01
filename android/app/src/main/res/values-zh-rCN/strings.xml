@@ -468,6 +468,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">工具栏文字</string>
     <string name="settings_toolbar_labels_body">在各栏图标下方显示工具名称。</string>
+    <string name="settings_home_categories">主屏幕分类</string>
+    <string name="settings_home_categories_body">选择主屏幕显示哪些分类及其顺序。全部关闭可获得没有分类标签的简洁主屏幕。</string>
+    <string name="home_category_move_up">上移</string>
+    <string name="home_category_move_down">下移</string>
     <string name="viewer_night_mode_on">已切换到夜间模式</string>
     <string name="viewer_night_mode_off">已退出夜间模式</string>
     <!-- Translator note: opens the choice of the language the voice reads in. -->
@@ -1807,5 +1811,50 @@
     </plurals>
     <plurals name="msg_pages_deleted">
         <item quantity="other">已删除 %d 页</item>
+    <string name="settings_system_font">系统字体</string>
+    <string name="settings_system_font_body">使用手机自带字体代替 Outfit</string>
+    <string name="files_menu_sort">排序</string>
+    <string name="files_menu_reverse">倒序</string>
+    <string name="files_menu_type">文件类型</string>
+    <string name="files_menu_folders">文件夹</string>
+    <string name="fill_pen_ink">仿钢笔笔迹</string>
+    <string name="fill_tab_photo">拍照</string>
+    <string name="scan_from_gallery">从图库添加</string>
+    <string name="lock_app">应用锁</string>
+    <string name="lock_app_body">打开 Artefact 时验证指纹、面容或手机 PIN 码</string>
+    <string name="lock_locked">Artefact 已锁定</string>
+    <string name="lock_unlock">解锁</string>
+    <string name="lock_unlock_title">解锁 Artefact</string>
+    <string name="lock_note_open">打开已锁定的笔记</string>
+    <string name="lock_note_lock">锁定笔记</string>
+    <string name="lock_note_unlock">解锁笔记</string>
+    <string name="lock_note_locked">已锁定</string>
+    <string name="lock_needs_screen_lock">请先在 Android 设置中设置屏幕锁</string>
+    <string name="settings_keep_copies">保留已打开文件的副本</string>
+    <string name="settings_keep_copies_body">让“最近”可重新打开其他应用只分享过一次的文件。关闭后，文件关闭时即删除副本</string>
+    <string name="home_open_in_new_window">在新窗口中打开</string>
+    <string name="msg_open_in_other_window">此文件已在另一个窗口中打开</string>
+    <string name="settings_open_button">文档中的“打开”按钮</string>
+    <string name="settings_open_button_body">在文档中，“分享”按钮变为“打开”，用于打开其他文件。长按即可分享。</string>
+    <string name="viewer_open_another">打开其他文件</string>
+    <string name="folder_new">新建文件夹</string>
+    <string name="folder_new_more">新建文件夹…</string>
+    <string name="folder_name_hint">文件夹名称</string>
+    <string name="folder_move">移到文件夹</string>
+    <string name="folder_add">添加到文件夹</string>
+    <string name="folder_take_out">移出文件夹</string>
+    <string name="folder_moved">已移到“%1$s”</string>
+    <string name="folder_added">已添加到“%1$s”</string>
+    <string name="folder_change_icon">更换图标</string>
+    <string name="folder_icon_title">文件夹图标</string>
+    <string name="folder_icon_picture">选择图片</string>
+    <string name="folder_delete">删除文件夹</string>
+    <string name="folder_delete_title">删除此文件夹？</string>
+    <string name="folder_delete_body">“%1$s”里的内容会回到桌面，不会删除任何笔记或文件。</string>
+    <string name="folder_empty_title">这里还是空的</string>
+    <string name="folder_empty_body">在桌面上长按一条笔记，选择“移到文件夹”；或在文件的菜单中选择“添加到文件夹”。</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d 项</item>
+        <item quantity="other">%1$d 项</item>
     </plurals>
 </resources>

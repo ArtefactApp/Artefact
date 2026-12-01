@@ -127,7 +127,10 @@ fun ClearApp(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: () ->
             ProvideGlassHaptics {
                 // Adaptive luminance: one sampler of the window for every screen's glass
                 com.chethan616.clearpdf.ui.glass.ProvideScreenInk(enabled = com.chethan616.clearpdf.ui.glass.GlassSettings.adaptive) {
-                    CompositionLocalProvider(LocalGlassOverlayHost provides overlays, LocalHomeVm provides vm) { Shell(vm, onBrowse, onPickSignatureImage) }
+                    CompositionLocalProvider(LocalGlassOverlayHost provides overlays, LocalHomeVm provides vm) {
+                        Shell(vm, onBrowse, onPickSignatureImage)
+                        if (vm.locked) LockCover(vm)
+                    }
                 }
             }
         }
@@ -163,12 +166,16 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
     BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab != HomeTab.Home && vm.toolScreen == null) { vm.homeTab = HomeTab.Home }
     BackHandler(enabled = vm.editingPhoto != null) { vm.editingPhoto = null }
     BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab == HomeTab.Home && vm.deskPages.isNotEmpty() && vm.toolScreen == null) { vm.closeDeskPage() }
+    // a folder's page (#192): Back closes it, back to the desk
+    BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab == HomeTab.Home && vm.deskPages.isEmpty() && vm.openFolder != null && vm.toolScreen == null) { vm.closeFolder() }
 
     val route = when {
         !vm.onboarded -> "welcome"
         vm.settingsOpen -> "settings"
         vm.openNote != null -> "note:" + vm.openNote
         vm.homeTab == HomeTab.Home && vm.deskPages.isNotEmpty() -> "page:" + vm.deskPages.last().name
+        // after the notes and the desk's pages: what is opened from a folder comes back to it
+        vm.homeTab == HomeTab.Home && vm.openFolder != null -> "folder:" + vm.openFolder
         else -> vm.homeTab.name
     }
     val onDesk = doc == null && (route == HomeTab.Home.name || route == "page:Today") && vm.toolScreen == null && vm.signaturePad == null && vm.certSign == null && !vm.idCreate && vm.editingPhoto == null && vm.presenting == null
@@ -207,6 +214,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                         r == HomeTab.Tools.name -> ToolsScreen(vm)
                         r == "page:Today" -> com.chethan616.clearpdf.ui.home.TodayScreen(vm)
                         r == "page:Thoughts" -> com.chethan616.clearpdf.ui.home.ThoughtsScreen(vm, desk)
+                        r.startsWith("folder:") -> HomeScreen(vm, desk, folderId = r.removePrefix("folder:"))
                         else -> HomeScreen(vm, desk)
                     }
                 }
@@ -280,6 +288,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
 
     if (doc == null) vm.fileMenu?.let { at -> androidx.compose.runtime.key(at) { com.chethan616.clearpdf.ui.desk.FileMenu(vm, at) { if (vm.fileMenu == at) vm.fileMenu = null } } }
     com.chethan616.clearpdf.ui.desk.FileDialogs(vm)
+    com.chethan616.clearpdf.ui.home.FolderDialogs(vm)
     // the loader only for an open that takes a while: a quick one shouldn't flash a spinner first
     var slowOpen by remember { mutableStateOf(false) }
     LaunchedEffect(vm.opening) {
@@ -562,5 +571,26 @@ private fun PasswordDialog(vm: AppViewModel, req: PasswordRequest) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (pw.isNotEmpty()) vm.answerPassword(pw) }),
         )
+    }
+}
+
+/** App lock (#187): the app covered, asking at once, with a button to ask again. */
+@Composable
+private fun LockCover(vm: AppViewModel) {
+    val c = com.chethan616.clearpdf.ui.theme.clear
+    LaunchedEffect(Unit) { vm.unlock() }
+    BackHandler { }
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxSize().background(c.solidPanel)
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            androidx.compose.material3.Icon(LucideIcons.Lock, null, tint = c.ink, modifier = androidx.compose.ui.Modifier.size(44.dp))
+            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(16.dp))
+            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.lock_locked), style = com.chethan616.clearpdf.ui.theme.ClearType.Title, color = c.ink)
+            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(20.dp))
+            com.chethan616.clearpdf.ui.glass.GlassTextAction(androidx.compose.ui.res.stringResource(R.string.lock_unlock), { vm.unlock() }, primary = true)
+        }
     }
 }

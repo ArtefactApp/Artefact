@@ -11,6 +11,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Beschriftungen der Werkzeugleiste</string>
     <string name="settings_toolbar_labels_body">Jedes Werkzeug unter seinem Symbol benennen.</string>
+    <string name="settings_home_categories">Kategorien der Startseite</string>
+    <string name="settings_home_categories_body">Wähle, welche Chips die Startseite zeigt und in welcher Reihenfolge. Schalte alle aus für eine schlichtere Startseite ohne Chips.</string>
+    <string name="home_category_move_up">Nach oben</string>
+    <string name="home_category_move_down">Nach unten</string>
     <string name="open_with">In Artefact öffnen</string>
 
     <!-- Shared: buttons and words used on many screens -->
@@ -1794,5 +1798,50 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Seite gelöscht</item>
         <item quantity="other">%d Seiten gelöscht</item>
+    <string name="settings_system_font">Systemschrift</string>
+    <string name="settings_system_font_body">Die Schrift deines Telefons statt Outfit verwenden</string>
+    <string name="files_menu_sort">Sortieren</string>
+    <string name="files_menu_reverse">Umgekehrte Reihenfolge</string>
+    <string name="files_menu_type">Dateityp</string>
+    <string name="files_menu_folders">Ordner</string>
+    <string name="fill_pen_ink">Tinte wie ein Füller</string>
+    <string name="fill_tab_photo">Foto</string>
+    <string name="scan_from_gallery">Aus Galerie hinzufügen</string>
+    <string name="lock_app">App-Sperre</string>
+    <string name="lock_app_body">Beim Öffnen von Artefact nach Fingerabdruck, Gesicht oder Telefon-PIN fragen</string>
+    <string name="lock_locked">Artefact ist gesperrt</string>
+    <string name="lock_unlock">Entsperren</string>
+    <string name="lock_unlock_title">Artefact entsperren</string>
+    <string name="lock_note_open">Gesperrte Notiz öffnen</string>
+    <string name="lock_note_lock">Notiz sperren</string>
+    <string name="lock_note_unlock">Notiz entsperren</string>
+    <string name="lock_note_locked">Gesperrt</string>
+    <string name="lock_needs_screen_lock">Richte zuerst eine Displaysperre in den Android-Einstellungen ein</string>
+    <string name="settings_keep_copies">Kopien geöffneter Dateien behalten</string>
+    <string name="settings_keep_copies_body">Damit „Zuletzt“ einmal geteilte Dateien wieder öffnen kann. Aus: Die Kopie wird beim Schließen gelöscht</string>
+    <string name="home_open_in_new_window">In neuem Fenster öffnen</string>
+    <string name="msg_open_in_other_window">Diese Datei ist schon in einem anderen Fenster geöffnet</string>
+    <string name="settings_open_button">Öffnen-Taste in Dokumenten</string>
+    <string name="settings_open_button_body">In einem Dokument wird die Teilen-Taste zu Öffnen, für eine andere Datei. Gedrückt halten zum Teilen.</string>
+    <string name="viewer_open_another">Andere Datei öffnen</string>
+    <string name="folder_new">Neuer Ordner</string>
+    <string name="folder_new_more">Neuer Ordner…</string>
+    <string name="folder_name_hint">Ordnername</string>
+    <string name="folder_move">In Ordner verschieben</string>
+    <string name="folder_add">Zu Ordner hinzufügen</string>
+    <string name="folder_take_out">Aus dem Ordner nehmen</string>
+    <string name="folder_moved">In %1$s verschoben</string>
+    <string name="folder_added">Zu %1$s hinzugefügt</string>
+    <string name="folder_change_icon">Symbol ändern</string>
+    <string name="folder_icon_title">Ordnersymbol</string>
+    <string name="folder_icon_picture">Bild auswählen</string>
+    <string name="folder_delete">Ordner löschen</string>
+    <string name="folder_delete_title">Diesen Ordner löschen?</string>
+    <string name="folder_delete_body">Was in %1$s liegt, kommt zurück auf den Tisch. Keine Notiz und keine Datei wird gelöscht.</string>
+    <string name="folder_empty_title">Hier ist noch nichts</string>
+    <string name="folder_empty_body">Halte eine Notiz auf dem Tisch gedrückt und wähle „In Ordner verschieben“, oder wähle im Menü einer Datei „Zu Ordner hinzufügen“.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d Element</item>
+        <item quantity="other">%1$d Elemente</item>
     </plurals>
 </resources>

@@ -571,6 +571,8 @@ private fun FrontCard(
     val paper = if (c.clean) c.solidPanel else Color.White
     val ink = if (c.clean) c.ink else Color.Black
     val open = { if (n.kind == NoteKind.Voice) onPlay() else vm.openNote = n.id }
+    val lockedLabel = androidx.compose.ui.res.stringResource(R.string.lock_note_locked)
+    @Suppress("NAME_SHADOWING") val n = if (n.id in vm.lockedNotes) n.lockedFace(lockedLabel) else n
     val (lead, rest) = leadAndRest(n)
     Box(modifier.clip(RoundedRectangle(m(28, k))).background(paper).pressable(open, onLong, pressedScale = 0.98f, enabled = active)) {
         val gaps = buildList {
@@ -654,7 +656,7 @@ fun TodayScreen(vm: AppViewModel) {
                         items = listOf(
                             GlassMenuItem(stringResource(R.string.thought_title), LucideIcons.Sparkles) { vm.openDeskPage(DeskPage.Thoughts) },
                             GlassMenuItem(stringResource(R.string.home_tab_files), LucideIcons.FolderOpen) { vm.closeDeskPage(); vm.homeTab = HomeTab.Files },
-                            GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.LayoutGrid) { vm.closeDeskPage(); vm.homeTab = HomeTab.Tools },
+                            GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.Wrench) { vm.closeDeskPage(); vm.homeTab = HomeTab.Tools },
                             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
                         ),
                         label = stringResource(R.string.common_more_options),

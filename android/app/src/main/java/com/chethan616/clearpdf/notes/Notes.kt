@@ -11,6 +11,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,20 +47,36 @@ data class Note(
     val thought: Long = 0,
     /** A mind map's ideas (JSON, see ui/notes/MindMap.kt); its [title] is the centre, its [body] the outline. */
     val map: String = "",
+    /** The folder it is kept in (#192: a [Folder]'s id), or "" when it lies on the desk. */
+    val folder: String = "",
 ) {
     val isEmpty: Boolean get() = title.isBlank() && body.isBlank() && items.none { it.text.isNotBlank() } && images.isEmpty() && audio == null
+
+    /** What a locked note shows outside itself (#187): its title, and [label] for what's in it. */
+    fun lockedFace(label: String): Note = copy(kind = NoteKind.Text, body = label, items = emptyList(), images = emptyList(), map = "")
 }
 
 /**
  * The notes, kept in memory as Compose state and written to `files/notes/notes.json` (a moment
  * after each change, atomically). Media sits beside it in `files/notes/media`.
  */
-class Notes(private val context: Context, private val scope: CoroutineScope) {
+class Notes private constructor(private val context: Context, private val scope: CoroutineScope) {
     companion object {
-        /** The app's notes while its view model lives: widget ticks go through them. */
+        /** The app's notes once loaded: widget ticks go through them. */
         @Volatile
         var live: Notes? = null
             private set
+
+        private var shared: Notes? = null
+
+        /**
+         * The notes, one list for the whole app (#152): every window has a view model of its own, and
+         * two lists in memory would each write over the other's changes. They live with the process,
+         * not a window, so a save still waiting when a window closes is still written.
+         */
+        fun shared(context: Context): Notes = synchronized(this) {
+            shared ?: Notes(context.applicationContext, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)).also { shared = it }
+        }
     }
 
     private val dir = File(context.filesDir, "notes").apply { mkdirs() }
@@ -92,8 +109,8 @@ class Notes(private val context: Context, private val scope: CoroutineScope) {
     /** A new file name in the media folder. */
     fun newMedia(ext: String): File = File(media, "${UUID.randomUUID()}.$ext")
 
-    fun create(kind: NoteKind, title: String = "", body: String = "", items: List<CheckItem> = emptyList(), thought: Long = 0): Note {
-        val n = Note(UUID.randomUUID().toString(), kind, title, body, items, thought = thought)
+    fun create(kind: NoteKind, title: String = "", body: String = "", items: List<CheckItem> = emptyList(), thought: Long = 0, folder: String = ""): Note {
+        val n = Note(UUID.randomUUID().toString(), kind, title, body, items, thought = thought, folder = folder)
         all = listOf(n) + all
         save()
         return n
@@ -124,6 +141,24 @@ class Notes(private val context: Context, private val scope: CoroutineScope) {
             n.images.forEach { file(it).delete() }
             n.audio?.let { file(it).delete() }
         }
+    }
+
+    /**
+     * Puts note [id] in [folder] (a folder's id, or "" for the desk). When it was last changed stays as
+     * it was: moving a note is not writing in it.
+     */
+    fun moveToFolder(id: String, folder: String) {
+        val n = get(id) ?: return
+        if (n.folder == folder) return
+        all = all.map { if (it.id == id) it.copy(folder = folder) else it }
+        save()
+    }
+
+    /** Every note in [folder] back on the desk (the folder is going), each changed when it was before. */
+    fun emptyFolder(folder: String) {
+        if (folder.isEmpty() || all.none { it.folder == folder }) return
+        all = all.map { if (it.folder == folder) it.copy(folder = "") else it }
+        save()
     }
 
     /** Drops notes left empty (a new note closed without a word in it). */
@@ -196,6 +231,7 @@ private fun Note.toJson() = JSONObject().apply {
     put("pinned", pinned)
     if (thought != 0L) put("thought", thought)
     if (map.isNotEmpty()) put("map", map)
+    if (folder.isNotEmpty()) put("folder", folder)
 }
 
 private fun JSONObject.toNote(): Note {
@@ -219,6 +255,7 @@ private fun JSONObject.toNote(): Note {
         pinned = optBoolean("pinned"),
         thought = optLong("thought"),
         map = optString("map"),
+        folder = optString("folder"),
     )
 }
 

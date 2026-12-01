@@ -18,6 +18,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Etiquetas de la barra</string>
     <string name="settings_toolbar_labels_body">Poner el nombre de cada herramienta bajo su icono.</string>
+    <string name="settings_home_categories">Categorías de inicio</string>
+    <string name="settings_home_categories_body">Elige qué chips muestra la pantalla de inicio y en qué orden. Desactívalos todos para un inicio más sencillo, sin chips.</string>
+    <string name="home_category_move_up">Subir</string>
+    <string name="home_category_move_down">Bajar</string>
     <string name="open_with">Abrir con Artefact</string>
 
     <!-- Shared: buttons and words used on many screens -->
@@ -1803,5 +1807,50 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Página eliminada</item>
         <item quantity="other">%d páginas eliminadas</item>
+    <string name="settings_system_font">Fuente del sistema</string>
+    <string name="settings_system_font_body">Usa la fuente de tu teléfono en lugar de Outfit</string>
+    <string name="files_menu_sort">Ordenar</string>
+    <string name="files_menu_reverse">Orden inverso</string>
+    <string name="files_menu_type">Tipo de archivo</string>
+    <string name="files_menu_folders">Carpetas</string>
+    <string name="fill_pen_ink">Tinta como de pluma</string>
+    <string name="fill_tab_photo">Foto</string>
+    <string name="scan_from_gallery">Añadir desde la galería</string>
+    <string name="lock_app">Bloqueo de la app</string>
+    <string name="lock_app_body">Pedir tu huella, cara o PIN del teléfono al abrir Artefact</string>
+    <string name="lock_locked">Artefact está bloqueada</string>
+    <string name="lock_unlock">Desbloquear</string>
+    <string name="lock_unlock_title">Desbloquear Artefact</string>
+    <string name="lock_note_open">Abrir nota bloqueada</string>
+    <string name="lock_note_lock">Bloquear nota</string>
+    <string name="lock_note_unlock">Desbloquear nota</string>
+    <string name="lock_note_locked">Bloqueada</string>
+    <string name="lock_needs_screen_lock">Configura primero un bloqueo de pantalla en los ajustes de Android</string>
+    <string name="settings_keep_copies">Guardar copias de los archivos abiertos</string>
+    <string name="settings_keep_copies_body">Permite que Recientes vuelva a abrir archivos compartidos una vez. Desactivado: la copia se borra al cerrar</string>
+    <string name="home_open_in_new_window">Abrir en una ventana nueva</string>
+    <string name="msg_open_in_other_window">Este archivo ya está abierto en otra ventana</string>
+    <string name="settings_open_button">Botón Abrir en documentos</string>
+    <string name="settings_open_button_body">En un documento, el botón Compartir pasa a ser Abrir, para otro archivo. Mantenlo pulsado para compartir.</string>
+    <string name="viewer_open_another">Abrir otro archivo</string>
+    <string name="folder_new">Nueva carpeta</string>
+    <string name="folder_new_more">Nueva carpeta…</string>
+    <string name="folder_name_hint">Nombre de la carpeta</string>
+    <string name="folder_move">Mover a una carpeta</string>
+    <string name="folder_add">Añadir a una carpeta</string>
+    <string name="folder_take_out">Sacar de la carpeta</string>
+    <string name="folder_moved">Nota movida a %1$s</string>
+    <string name="folder_added">Archivo añadido a %1$s</string>
+    <string name="folder_change_icon">Cambiar icono</string>
+    <string name="folder_icon_title">Icono de la carpeta</string>
+    <string name="folder_icon_picture">Elegir una imagen</string>
+    <string name="folder_delete">Eliminar carpeta</string>
+    <string name="folder_delete_title">¿Eliminar esta carpeta?</string>
+    <string name="folder_delete_body">Lo que hay en %1$s vuelve al escritorio. No se elimina ninguna nota ni ningún archivo.</string>
+    <string name="folder_empty_title">Aquí no hay nada todavía</string>
+    <string name="folder_empty_body">Mantén pulsada una nota en el escritorio y elige Mover a una carpeta, o elige Añadir a una carpeta en el menú de un archivo.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="other">%1$d elementos</item>
     </plurals>
 </resources>

@@ -11,6 +11,10 @@
     <!-- bars: a name under each tool's glyph -->
     <string name="settings_toolbar_labels">Étiquettes de la barre</string>
     <string name="settings_toolbar_labels_body">Nommer chaque outil sous son icône dans les barres.</string>
+    <string name="settings_home_categories">Catégories de l\'accueil</string>
+    <string name="settings_home_categories_body">Choisissez les puces affichées sur l\'accueil et leur ordre. Désactivez-les toutes pour un accueil plus simple, sans puces.</string>
+    <string name="home_category_move_up">Monter</string>
+    <string name="home_category_move_down">Descendre</string>
     <string name="open_with">Ouvrir dans Artefact</string>
 
     <!-- Shared: buttons and words used on many screens -->
@@ -1675,5 +1679,50 @@
     <plurals name="msg_pages_deleted">
         <item quantity="one">Page supprimée</item>
         <item quantity="other">%d pages supprimées</item>
+    <string name="settings_system_font">Police du système</string>
+    <string name="settings_system_font_body">Utiliser la police de ton téléphone au lieu d\'Outfit</string>
+    <string name="files_menu_sort">Trier</string>
+    <string name="files_menu_reverse">Ordre inversé</string>
+    <string name="files_menu_type">Type de fichier</string>
+    <string name="files_menu_folders">Dossiers</string>
+    <string name="fill_pen_ink">Encre façon stylo</string>
+    <string name="fill_tab_photo">Photo</string>
+    <string name="scan_from_gallery">Ajouter depuis la galerie</string>
+    <string name="lock_app">Verrouillage de l\'app</string>
+    <string name="lock_app_body">Demander ton empreinte, ton visage ou le code du téléphone à l\'ouverture d\'Artefact</string>
+    <string name="lock_locked">Artefact est verrouillée</string>
+    <string name="lock_unlock">Déverrouiller</string>
+    <string name="lock_unlock_title">Déverrouiller Artefact</string>
+    <string name="lock_note_open">Ouvrir la note verrouillée</string>
+    <string name="lock_note_lock">Verrouiller la note</string>
+    <string name="lock_note_unlock">Déverrouiller la note</string>
+    <string name="lock_note_locked">Verrouillée</string>
+    <string name="lock_needs_screen_lock">Configure d\'abord un verrouillage de l\'écran dans les paramètres Android</string>
+    <string name="settings_keep_copies">Garder des copies des fichiers ouverts</string>
+    <string name="settings_keep_copies_body">Permet à Récents de rouvrir les fichiers partagés une fois. Désactivé : la copie est supprimée à la fermeture</string>
+    <string name="home_open_in_new_window">Ouvrir dans une nouvelle fenêtre</string>
+    <string name="msg_open_in_other_window">Ce fichier est déjà ouvert dans une autre fenêtre</string>
+    <string name="settings_open_button">Bouton Ouvrir dans les documents</string>
+    <string name="settings_open_button_body">Dans un document, le bouton Partager devient Ouvrir, pour un autre fichier. Appuyez longuement pour partager.</string>
+    <string name="viewer_open_another">Ouvrir un autre fichier</string>
+    <string name="folder_new">Nouveau dossier</string>
+    <string name="folder_new_more">Nouveau dossier…</string>
+    <string name="folder_name_hint">Nom du dossier</string>
+    <string name="folder_move">Déplacer vers un dossier</string>
+    <string name="folder_add">Ajouter à un dossier</string>
+    <string name="folder_take_out">Sortir du dossier</string>
+    <string name="folder_moved">Note déplacée dans %1$s</string>
+    <string name="folder_added">Fichier ajouté à %1$s</string>
+    <string name="folder_change_icon">Changer l\'icône</string>
+    <string name="folder_icon_title">Icône du dossier</string>
+    <string name="folder_icon_picture">Choisir une image</string>
+    <string name="folder_delete">Supprimer le dossier</string>
+    <string name="folder_delete_title">Supprimer ce dossier ?</string>
+    <string name="folder_delete_body">Le contenu de %1$s retourne sur le bureau. Aucune note ni aucun fichier n\'est supprimé.</string>
+    <string name="folder_empty_title">Rien ici pour l\'instant</string>
+    <string name="folder_empty_body">Appuyez longuement sur une note du bureau et choisissez Déplacer vers un dossier, ou choisissez Ajouter à un dossier dans le menu d\'un fichier.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="other">%1$d éléments</item>
     </plurals>
 </resources>

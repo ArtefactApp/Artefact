@@ -88,7 +88,7 @@ object ToolCatalog {
     val Edit = ToolDef("edit", LucideIcons.FilePenLine, R.string.common_tool_edit_pdf, R.string.home_about_edit, Candy.Bubblegum, setOf("Edit")) { it.toolForFile(FileTool.Edit) }
     val FillSign = ToolDef("sign", LucideIcons.Signature, R.string.common_tool_fill_sign, R.string.home_about_fill_sign, Candy.Grape, emptySet()) { it.toolForFile(FileTool.FillSign) }
     val Comment = ToolDef("comment", LucideIcons.MessageSquareText, R.string.home_tool_add_comment, R.string.home_about_comment, Candy.Tangerine, emptySet()) { it.toolForFile(FileTool.Comment) }
-    val ReadAloud = ToolDef("read", LucideIcons.Volume2, R.string.common_tool_read_aloud, R.string.home_about_read_aloud, Candy.Sky, setOf("Read")) { it.toolForFile(FileTool.ReadAloud) }
+    val ReadAloud = ToolDef("read", LucideIcons.ReadAloud, R.string.common_tool_read_aloud, R.string.home_about_read_aloud, Candy.Sky, setOf("Read")) { it.toolForFile(FileTool.ReadAloud) }
     val Create = ToolDef("create", LucideIcons.FilePlus2, R.string.common_tool_create_pdf, R.string.home_about_create, Candy.Tomato, setOf("Create")) { it.openCreate() }
     val Combine = ToolDef("combine", LucideIcons.Combine, R.string.common_tool_combine, R.string.home_about_combine, Candy.Sky, setOf("Create", "Edit")) { it.pickFiles(FilePickKind.Combine) }
     val Organize = ToolDef("organize", LucideIcons.LayoutGrid, R.string.common_tool_organize, R.string.home_about_organize, Candy.Lime, setOf("Edit")) { it.toolForFile(FileTool.Organize) }
@@ -117,7 +117,7 @@ object ToolCatalog {
  * optionally tilted like a sheet dropped on a desk.
  */
 @Composable
-fun PaperThumb(vm: AppViewModel, path: String?, width: Dp, height: Dp, modifier: Modifier = Modifier, tilt: Float = 0f, corner: Dp = 8.dp, name: String? = null) {
+fun PaperThumb(vm: AppViewModel, path: String?, width: Dp, height: Dp, modifier: Modifier = Modifier, tilt: Float = 0f, corner: Dp = 8.dp, name: String? = null, showBadge: Boolean = true) {
     var img by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) {
         if (path != null) img = withContext(Dispatchers.IO) { vm.thumbnails.of(path)?.asImageBitmap() }
@@ -133,16 +133,17 @@ fun PaperThumb(vm: AppViewModel, path: String?, width: Dp, height: Dp, modifier:
         if (i != null) {
             Image(i, null, modifier = Modifier.size(width, height), contentScale = ContentScale.Crop)
         } else {
-            // a blank page: a few grey "lines" and a red PDF corner, drawn instead of an icon
+            // a blank page: a few grey "lines", drawn instead of an icon while the page renders
             Column(Modifier.fillMaxWidth().padding(horizontal = width * 0.16f), verticalArrangement = Arrangement.spacedBy(height * 0.06f)) {
                 Box(Modifier.fillMaxWidth(0.62f).height(height * 0.05f).clip(CircleShape).background(Color(0xFF17141F).copy(alpha = 0.20f)))
                 repeat(4) { k -> Box(Modifier.fillMaxWidth(if (k == 3) 0.5f else 1f).height(height * 0.03f).clip(CircleShape).background(Color(0xFF17141F).copy(alpha = 0.09f))) }
             }
-            // the corner badge says what the file is (a workbook is not a PDF), in its kind's colour
-            val (badge, badgeColor) = kindBadge(name ?: path?.takeIf { !it.startsWith("content:") })
-            Box(Modifier.align(Alignment.BottomEnd).padding(width * 0.08f).clip(RoundedRectangle(4.dp)).background(badgeColor).padding(horizontal = 4.dp, vertical = 1.dp)) {
-                Text(badge, color = Color.White, fontSize = (width.value * 0.11f).coerceIn(7f, 13f).sp, style = ClearType.Eyebrow.copy(letterSpacing = 0.4.sp))
-            }
+        }
+        // the corner badge says what the file is (a workbook is not a PDF), in its kind's colour, on the
+        // rendered page too: it used to go when the page drew, leaving no way to tell a PDF from a DOCX (#200)
+        val (badge, badgeColor) = kindBadge(name ?: path?.takeIf { !it.startsWith("content:") })
+        if (showBadge) Box(Modifier.align(Alignment.BottomEnd).padding(width * 0.08f).clip(RoundedRectangle(4.dp)).background(badgeColor).padding(horizontal = 4.dp, vertical = 1.dp)) {
+            Text(badge, color = Color.White, fontSize = (width.value * 0.11f).coerceIn(7f, 13f).sp, style = ClearType.Eyebrow.copy(letterSpacing = 0.4.sp))
         }
     }
 }
