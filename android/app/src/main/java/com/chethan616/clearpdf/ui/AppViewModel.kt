@@ -3155,7 +3155,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         private set
 
     /** Covered until it's unlocked: from the start, and after a while away. */
-    var locked by mutableStateOf(appPrefs.getBoolean("appLock", false))
+    // (only with a screen lock to check against: without one the cover flashed up and went at once)
+    var locked by mutableStateOf(appPrefs.getBoolean("appLock", false) && AppLock.canLock(app))
         private set
 
     var lockedNotes by mutableStateOf(appPrefs.getStringSet("lockedNotes", emptySet()).orEmpty().toSet())
@@ -3196,7 +3197,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Back after a minute or more away (not a quick trip to the camera or a file picker): locked again. */
     fun onAppStarted() {
         if (awaySince != 0L && android.os.SystemClock.elapsedRealtime() - awaySince > 60_000L) {
-            if (appLock) locked = true
+            if (appLock && AppLock.canLock(getApplication())) locked = true
             unlockedNotes.clear()
             if (openNoteState in lockedNotes) closeNote()
         }
