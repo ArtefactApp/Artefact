@@ -53,7 +53,6 @@ object AppLocale {
         }
     }
 
-    /** Preserve the user's language from ClearPDF when moving to the Android system language API. */
     fun migrateLegacyLocale(context: Context) {
         if (Build.VERSION.SDK_INT < 33) return
         val manager = context.getSystemService(android.app.LocaleManager::class.java)
@@ -72,7 +71,6 @@ object AppLocale {
         return displayName(context, Locale.forLanguageTag(shownTag))
     }
 
-    /** Language the system default option follows, even when the app overrides it. */
     fun systemDisplayName(context: Context): String {
         val locales = if (Build.VERSION.SDK_INT >= 33) {
             context.getSystemService(android.app.LocaleManager::class.java).systemLocales
@@ -82,7 +80,6 @@ object AppLocale {
         return displayName(context, locales[0] ?: Locale.getDefault(), useNativeName = false)
     }
 
-    /** The name shown for an app language, written in the language itself by default. */
     fun displayName(context: Context, locale: Locale, useNativeName: Boolean = true): String {
         if (isSimplifiedChinese(locale)) return context.getString(R.string.app_language_simplified_chinese)
         if (!useNativeName) return locale.displayName
@@ -91,12 +88,10 @@ object AppLocale {
         }
     }
 
-    /** Recognizes Simplified Chinese locales, including script-qualified tags such as zh-Hans-CN. */
     internal fun isSimplifiedChinese(locale: Locale): Boolean =
         locale.language == "zh" && (locale.script == "Hans" ||
             (locale.script.isEmpty() && locale.country in simplifiedChineseRegions))
 
-    /** Use an available base-language translation for regional variants such as vi-VN or fr-CA. */
     internal fun normalize(tag: String): String {
         val normalized = tag.replace('_', '-').trim()
         if (normalized.isBlank()) return ""

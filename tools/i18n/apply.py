@@ -1,24 +1,18 @@
 """Add translations to the app's Android strings.xml files.
 
 Usage: python tools/i18n/apply.py translations.py [--replace]
-
-`translations.py` defines T = {"de": {"key": "text" or {"one": ..., "other": ...}}, ...}.
-Existing keys are preserved unless --replace is supplied. New keys are inserted before
-</resources>. Translation values are plain text and escaped for Android XML resources.
 """
 import re
 import runpy
 import sys
 from pathlib import Path
 
-# This repository keeps the Android project at android/app, directly under the repository root.
 RES = Path(__file__).resolve().parents[2] / "android/app/src/main/res"
 
 
 def esc(text: str) -> str:
     t = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     t = t.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"')
-    # A leading @ or ? would otherwise be interpreted as a resource reference.
     if t[:1] in "@?":
         t = "\\" + t
     return t

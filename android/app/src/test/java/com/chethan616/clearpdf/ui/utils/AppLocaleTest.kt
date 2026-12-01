@@ -7,7 +7,7 @@ import org.junit.Test
 
 class AppLocaleTest {
     @Test
-    fun vietnameseIsSelectableAndRegionalTagsUseItsTranslation() {
+    fun vietnameseAndRegionalTagsResolveToPackagedLocale() {
         assertTrue(AppLocale.supportedTags.contains("vi"))
         assertEquals("vi", AppLocale.normalize("vi"))
         assertEquals("vi", AppLocale.normalize("vi-VN"))
@@ -15,7 +15,7 @@ class AppLocaleTest {
     }
 
     @Test
-    fun regionalVariantsUseAnAvailableBaseLanguage() {
+    fun regionalVariantsUseAvailableBaseLanguage() {
         assertEquals("fr", AppLocale.normalize("fr-CA"))
         assertEquals("pt-BR", AppLocale.normalize("pt-BR"))
         assertEquals("en", AppLocale.normalize("xx-YY"))

@@ -3,13 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-# Allow running this test both from the repository root and with unittest discovery.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import apply as i18n_apply
 
 
 class ApplyTranslationsTest(unittest.TestCase):
-    def test_resource_directory_points_to_this_repository(self):
+    def test_resource_directory(self):
         expected = Path(__file__).resolve().parents[2] / "android/app/src/main/res"
         self.assertEqual(expected, i18n_apply.RES)
 
@@ -18,7 +17,7 @@ class ApplyTranslationsTest(unittest.TestCase):
         self.assertEqual("\\@reference", i18n_apply.esc("@reference"))
         self.assertEqual("\\?reference", i18n_apply.esc("?reference"))
 
-    def test_apply_adds_strings_and_plural_resources(self):
+    def test_apply_adds_strings_and_plural_resources_once(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             translations = root / "translations.py"
@@ -30,10 +29,10 @@ class ApplyTranslationsTest(unittest.TestCase):
             i18n_apply.RES = root / "res"
             try:
                 i18n_apply.apply(str(translations), replace=False)
+                i18n_apply.apply(str(translations), replace=False)
                 output = (root / "res/values-vi/strings.xml").read_text(encoding="utf-8")
                 self.assertIn('<string name="hello">Xin chào &amp; bạn</string>', output)
                 self.assertIn('<plurals name="count">', output)
-                i18n_apply.apply(str(translations), replace=False)
                 self.assertEqual(1, output.count('name="hello"'))
             finally:
                 i18n_apply.RES = original
