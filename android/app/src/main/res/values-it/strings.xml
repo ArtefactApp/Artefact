@@ -1933,4 +1933,8 @@
     <string name="whatsnew_x_more_button">Il pulsante blu degli strumenti mantiene il colore alla chiusura.</string>
     <string name="whatsnew_x_old_android">Gli stili del vetro si distinguono anche su Android 10 e 11.</string>
     <string name="whatsnew_x_signature_line">Le firme inserite hanno un tratto chiaro, non un filo.</string>
+    <string name="ocr_language">Lingua del riconoscimento del testo</string>
+    <string name="ocr_import_model">Importa file di lingua</string>
+    <string name="ocr_remove_model">Rimuovi %1$s</string>
+    <string name="ocr_import_hint">Seleziona srp.traineddata o srp_latn.traineddata dalla raccolta ufficiale tessdata_fast di Tesseract.</string>
 </resources>

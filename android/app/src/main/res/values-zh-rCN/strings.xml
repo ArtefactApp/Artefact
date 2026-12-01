@@ -1955,4 +1955,8 @@
     <string name="whatsnew_x_more_button">蓝色工具按钮在菜单收起时保持颜色。</string>
     <string name="whatsnew_x_old_android">玻璃预设在 Android 10 和 11 上也能区分了。</string>
     <string name="whatsnew_x_signature_line">放置的签名是清晰的线条，而不是细丝。</string>
+    <string name="ocr_language">文字识别语言</string>
+    <string name="ocr_import_model">导入语言文件</string>
+    <string name="ocr_remove_model">移除%1$s</string>
+    <string name="ocr_import_hint">请选择 Tesseract 官方 tessdata_fast 模型库中的 srp.traineddata 或 srp_latn.traineddata。</string>
 </resources>

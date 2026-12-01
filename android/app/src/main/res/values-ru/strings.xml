@@ -1568,4 +1568,8 @@
     <string name="whatsnew_x_more_button">Синяя кнопка инструментов не меняет цвет при закрытии меню.</string>
     <string name="whatsnew_x_old_android">Пресеты стекла различаются и на Android 10 и 11.</string>
     <string name="whatsnew_x_signature_line">Подписи ложатся чёткой линией, а не волоском.</string>
+    <string name="ocr_language">Язык распознавания текста</string>
+    <string name="ocr_import_model">Импортировать языковой файл</string>
+    <string name="ocr_remove_model">Удалить %1$s</string>
+    <string name="ocr_import_hint">Выберите srp.traineddata или srp_latn.traineddata из официальной коллекции tessdata_fast проекта Tesseract.</string>
 </resources>

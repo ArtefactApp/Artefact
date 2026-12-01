@@ -3301,3 +3301,13 @@ source = "https://github.com/zxing/zxing"
 licence = "Apache-2.0"
 kind = "library"
 usage = "On-device QR decoding"
+
+[[build_input]]
+name = "tesseract4android"
+title = "Tesseract4Android 4.9.0 (standard)"
+author = "Tesseract4Android, Tesseract, Leptonica, libpng and Independent JPEG Group contributors"
+source = "https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0"
+licence = "Apache-2.0 AND BSD-2-Clause AND libpng-2.0 AND IJG"
+licence_file = "android/app/src/main/assets/licences/Tesseract4Android.txt"
+kind = "library"
+usage = "Offline OCR using imported Serbian models"

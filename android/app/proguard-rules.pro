@@ -4,3 +4,7 @@
 -keep class * implements com.sun.jna.** { *; }
 -keep class com.chethan616.clearpdf.core.** { *; }
 -dontwarn java.awt.**
+
+# Tesseract and Leptonica access their Java wrappers and fields through JNI.
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }

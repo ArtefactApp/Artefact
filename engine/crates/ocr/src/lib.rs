@@ -236,10 +236,23 @@ pub fn text_layer(words: &[PlacedWord]) -> Vec<u8> {
         let o = [w.origin[0] - em[0] * bottom, w.origin[1] - em[1] * bottom];
         let m = [ax[0], ax[1], em[0], em[1], o[0], o[1]];
         let nums: Vec<String> = m.iter().map(|v| num(*v)).collect();
+        // ActualText preserves the logical word when the invisible standard font lacks a glyph.
+        let replacement = !w.text.chars().all(pdfcraft_fonts::win_ansi_encodable);
+        if replacement {
+            use std::io::Write;
+            out.extend_from_slice(b"/Span <</ActualText <FEFF");
+            for unit in w.text.encode_utf16() {
+                let _ = write!(out, "{unit:04X}");
+            }
+            out.extend_from_slice(b">>> BDC\n");
+        }
         out.extend_from_slice(nums.join(" ").as_bytes());
         out.extend_from_slice(b" Tm ");
         out.extend(pdfcraft_fonts::literal(&pdfcraft_fonts::win_ansi(&w.text)));
         out.extend_from_slice(b" Tj\n");
+        if replacement {
+            out.extend_from_slice(b"EMC\n");
+        }
     }
     out.extend_from_slice(b"ET\nQ\nEMC\n");
     out

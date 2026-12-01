@@ -542,6 +542,14 @@ private fun Dialogs(vm: AppViewModel) {
             confirm = stringResource(R.string.common_ok), onConfirm = { vm.readingModeBlocked = null },
         ) { Text(stringResource(R.string.root_reading_mode_body), style = ClearType.Body, color = c.inkSoft) }
     }
+    vm.ocrLanguagePrompt?.let {
+        GlassDialog(onDismiss = vm::dismissOcrLanguage, title = stringResource(R.string.ocr_language)) {
+            SheetRow(LucideIcons.Type, "English", { vm.recognizeWithLanguage(null) })
+            vm.ocrModels.forEach { model ->
+                SheetRow(LucideIcons.Type, model.label, { vm.recognizeWithLanguage(model) })
+            }
+        }
+    }
     vm.busy?.let { message ->
         GlassDialog(onDismiss = {}, title = null, dismissible = false) {
             Row(verticalAlignment = Alignment.CenterVertically) {

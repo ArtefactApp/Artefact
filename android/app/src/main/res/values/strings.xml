@@ -1975,4 +1975,8 @@
     <string name="whatsnew_x_more_button">The blue More tools button keeps its colour as its menu closes.</string>
     <string name="whatsnew_x_old_android">Glass presets look different on Android 10 and 11 too.</string>
     <string name="whatsnew_x_signature_line">Placed signatures are a clear line, not a hairline.</string>
+    <string name="ocr_language">Text recognition language</string>
+    <string name="ocr_import_model">Import language file</string>
+    <string name="ocr_remove_model">Remove %1$s</string>
+    <string name="ocr_import_hint">Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.</string>
 </resources>

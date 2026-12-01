@@ -1528,4 +1528,8 @@
     <string name="whatsnew_x_more_button">O botão azul de ferramentas mantém a cor ao fechar o menu.</string>
     <string name="whatsnew_x_old_android">Os estilos de vidro também se diferenciam no Android 10 e 11.</string>
     <string name="whatsnew_x_signature_line">As assinaturas colocadas têm um traço nítido, não um fio.</string>
+    <string name="ocr_language">Idioma do reconhecimento de texto</string>
+    <string name="ocr_import_model">Importar arquivo de idioma</string>
+    <string name="ocr_remove_model">Remover %1$s</string>
+    <string name="ocr_import_hint">Selecione srp.traineddata ou srp_latn.traineddata na coleção oficial tessdata_fast do Tesseract.</string>
 </resources>

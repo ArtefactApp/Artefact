@@ -33,6 +33,17 @@ fn scanned_with(words: Vec<PlacedWord>) -> (Session, pdfcraft_engine::DocId) {
     (s, id)
 }
 
+#[test]
+fn serbian_ocr_survives_saving_and_reopening_in_both_scripts() {
+    for expected in ["Љубав", "Ђорђе", "Čačak", "Đurđevdan"] {
+        let (s, id) = scanned_with(vec![PlacedWord { text: expected.into(), origin: [40.0, 40.0], across: [60.0, 0.0], up: [0.0, 20.0] }]);
+        let bytes = s.save_bytes(id).unwrap();
+        let mut renderer = PageRenderer::new(bytes, Default::default());
+        let page = renderer.render(RenderRequest { page: 0, kind: pdfcraft_render::RequestKind::Text, ..Default::default() });
+        assert_eq!(page.text.unwrap().plain_text(), expected);
+    }
+}
+
 fn word_pixels(s: &Session, id: pdfcraft_engine::DocId) -> Vec<[u8; 3]> {
     let doc = s.get(id).unwrap();
     let out = PageRenderer::new(doc.bytes.clone(), Default::default()).render(RenderRequest { page: 0, scale: 1.0, ..Default::default() });

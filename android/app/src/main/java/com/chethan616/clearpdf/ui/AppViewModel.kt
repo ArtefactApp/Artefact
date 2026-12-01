@@ -28,6 +28,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import android.app.Application
+import com.chethan616.clearpdf.engine.ImportedOcr
+import com.chethan616.clearpdf.engine.SerbianModel
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1475,10 +1477,58 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun openCrop(doc: OpenDocument) { toolScreen = ToolScreen.Crop(doc) }
     fun startScan() { toolScreen = ToolScreen.Scan }
 
-    /** Recognize text: make scanned pages searchable and selectable. */
+    val importedOcr = ImportedOcr(getApplication())
+    var ocrModels by mutableStateOf(importedOcr.installed())
+        private set
+    var ocrModel by mutableStateOf(ocrModels.find { it.code == appPrefs.getString("ocrModel", null) })
+        private set
+    fun selectOcrModel(model: SerbianModel?) {
+        ocrModel = model
+        appPrefs.edit().putString("ocrModel", model?.code).apply()
+    }
+    fun importOcrModel(uri: Uri) = viewModelScope.launch {
+        try {
+            val model = withContext(Dispatchers.IO) { importedOcr.import(getApplication(), uri) }
+            ocrModels = importedOcr.installed()
+            selectOcrModel(model)
+        } catch (e: Exception) { tell(e.userMessage) }
+    }
+    fun removeOcrModel(model: SerbianModel) {
+        if (importedOcr.remove(model)) {
+            ocrModels = importedOcr.installed()
+            if (model == ocrModel) selectOcrModel(null)
+        }
+    }
+
+    var ocrLanguagePrompt by mutableStateOf<OpenDocument?>(null)
+        private set
+
     fun recognizeText(doc: OpenDocument) {
+        if (ocrModels.isEmpty()) runRecognition(doc, null) else ocrLanguagePrompt = doc
+    }
+
+    fun dismissOcrLanguage() { ocrLanguagePrompt = null }
+
+    fun recognizeWithLanguage(model: SerbianModel?) {
+        val doc = ocrLanguagePrompt ?: return
+        dismissOcrLanguage()
+        if (document?.id == doc.id) runRecognition(doc, model)
+    }
+
+    private fun runRecognition(doc: OpenDocument, selected: SerbianModel?) {
         val eng = engine ?: return
         viewModelScope.launch {
+            if (selected != null) {
+                busy = text(R.string.msg_busy_recognizing)
+                try {
+                    val count = importedOcr.recognize(eng, doc.id, selected)
+                    refresh(doc)
+                    if (count > 0uL) success = SuccessBanner(text(R.string.msg_ocr_done)) { undo(doc) }
+                    else tell(text(R.string.msg_ocr_nothing))
+                } catch (e: Exception) { tell(e.userMessage) }
+                finally { busy = null }
+                return@launch
+            }
             busy = text(R.string.msg_busy_preparing_ocr)
             withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
             busy = null
@@ -3083,10 +3133,16 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 runCatching { eng.tool("page_enhance_camera", mapOf("doc" to id, "page" to i + 1, "corners" to corners, "mode" to filter.mode, "level" to filter.level)) }
             }
             // the scan's words become text, searchable and selectable, when text recognition is installed
-            withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
-            if (runCatching { eng.tool("ocr_status") }.getOrNull()?.optBoolean("available", false) == true) {
+            val selectedModel = ocrModel
+            if (selectedModel != null) {
                 busy = text(R.string.msg_busy_recognizing)
-                runCatching { eng.tool("ocr_recognize", mapOf("doc" to id)) }
+                importedOcr.recognize(eng, id.toULong(), selectedModel)
+            } else {
+                withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
+                if (runCatching { eng.tool("ocr_status") }.getOrNull()?.optBoolean("available", false) == true) {
+                    busy = text(R.string.msg_busy_recognizing)
+                    runCatching { eng.tool("ocr_recognize", mapOf("doc" to id)) }
+                }
             }
             // the document's own title is its name (not the first photo's file name)
             val title = scanName.trim().ifEmpty { "Scan " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date()) }

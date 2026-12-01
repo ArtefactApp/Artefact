@@ -1942,4 +1942,8 @@
     <string name="whatsnew_x_more_button">Der blaue Werkzeuge-Knopf behält beim Schließen seine Farbe.</string>
     <string name="whatsnew_x_old_android">Glas-Vorgaben unterscheiden sich jetzt auch unter Android 10 und 11.</string>
     <string name="whatsnew_x_signature_line">Platzierte Unterschriften sind eine klare Linie, kein Haarstrich.</string>
+    <string name="ocr_language">Sprache der Texterkennung</string>
+    <string name="ocr_import_model">Sprachdatei importieren</string>
+    <string name="ocr_remove_model">%1$s entfernen</string>
+    <string name="ocr_import_hint">Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.</string>
 </resources>

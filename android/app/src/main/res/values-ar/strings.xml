@@ -1608,4 +1608,8 @@
     <string name="whatsnew_x_more_button">زر الأدوات الأزرق يحتفظ بلونه عند إغلاق قائمته.</string>
     <string name="whatsnew_x_old_android">إعدادات الزجاج تبدو مختلفة على أندرويد 10 و11 أيضًا.</string>
     <string name="whatsnew_x_signature_line">التوقيعات الموضوعة خط واضح وليست خطًا رفيعًا جدًا.</string>
+    <string name="ocr_language">لغة التعرّف على النص</string>
+    <string name="ocr_import_model">استيراد ملف لغة</string>
+    <string name="ocr_remove_model">إزالة %1$s</string>
+    <string name="ocr_import_hint">اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.</string>
 </resources>

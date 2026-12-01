@@ -458,6 +458,20 @@ struct TextCache {
 
 /// The engine's session: the open documents, their edit history and the tools that act on them.
 /// PDFs are the PDF engine's; office documents are kept beside them under ids of their own.
+#[derive(uniffi::Record)]
+pub struct RecognizedWord {
+    pub text: String,
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+#[uniffi::export(callback_interface)]
+pub trait PageRecognizer: Send + Sync {
+    fn words(&self, rgba: Vec<u8>, width: u32, height: u32) -> Option<Vec<RecognizedWord>>;
+}
+
 #[derive(uniffi::Object)]
 pub struct MobileSession {
     auto: Mutex<Automation>,
@@ -706,6 +720,38 @@ impl MobileSession {
             serde_json::from_str(&args_json).map_err(|e| MobileError::Command(format!("`{name}`: the arguments are not valid JSON: {e}")))?
         };
         Ok(self.call(&name, &args)?.to_string())
+    }
+
+    /// Recognize with an imported model. Never hand page pixels to the callback for a read-only PDF.
+    pub fn recognize_with_model(&self, doc: u64, reader: Box<dyn PageRecognizer>) -> Result<u64, MobileError> {
+        use pdfcraft_engine::ocr::{Line, Word};
+        let id = pdfcraft_engine::DocId(doc);
+        let mut auto = self.lock();
+        let document = auto.session().get(id).ok_or_else(|| MobileError::Command("Unknown document".into()))?;
+        if let Some(reason) = &document.read_only_reason {
+            return Err(MobileError::Command(reason.clone()));
+        }
+        if !document.allows_modification() {
+            return Err(MobileError::Command("The document does not allow changes".into()));
+        }
+        let job = auto.session().ocr_job(id, &[], Default::default()).ok_or_else(|| MobileError::Command("Cannot read pages".into()))?;
+        let pages = job.run_with(
+            |pixels, w, h| {
+                let words = reader
+                    .words(pixels.to_vec(), w, h)
+                    .ok_or_else(|| "Text recognition failed".to_owned())?
+                    .into_iter()
+                    .filter(|v| !v.text.trim().is_empty() && v.right > v.left && v.bottom > v.top)
+                    .map(|v| Word { text: v.text, rect: [v.left as f32, v.top as f32, v.right as f32, v.bottom as f32] })
+                    .collect();
+                Ok(vec![Line { words }])
+            },
+            |_, _| true,
+        );
+        if let Some(reason) = pages.iter().filter_map(|p| p.skipped.as_ref()).find(|s| s.as_str() != "the page already contains text") {
+            return Err(MobileError::Command(reason.clone()));
+        }
+        auto.apply_recognized_pages(id, &pages).map(|n| n as u64).map_err(|e| MobileError::Command(e.to_string()))
     }
 
     /// Every tool, with its argument schema.
