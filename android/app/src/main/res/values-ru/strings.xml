@@ -1394,6 +1394,35 @@
     <string name="widget_recent_name">Недавние</string>
     <string name="widget_todo_description">Ваш последний список — отмечайте пункты прямо на главном экране.</string>
     <string name="widget_todo_name">Список дел</string>
+    <string name="msg_page_moved">Страница %1$d перемещена на %2$d</string>
+    <string name="common_move">Переместить</string>
+    <string name="common_rotate">Повернуть</string>
+    <string name="confirm_move_title">Переместить страницу %1$d на позицию %2$d?</string>
+    <string name="confirm_rotate_page">Повернуть эту страницу?</string>
+    <string name="confirm_delete_page">Удалить эту страницу?</string>
+    <string name="confirm_delete_text">Удалить этот текст?</string>
+    <string name="confirm_delete_image">Удалить это изображение?</string>
+    <string name="confirm_crop_page">Обрезать эту страницу?</string>
+    <string name="confirm_crop_all">Обрезать все страницы?</string>
+    <string name="msg_page_added">Страница добавлена</string>
+    <string name="photo_discard_title">Отменить изменения?</string>
+    <string name="photo_discard_body">Изменения этой фотографии будут потеряны.</string>
+    <string name="photo_keep_editing">Продолжить редактирование</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">Повернуть %d страницу?</item>
+        <item quantity="few">Повернуть %d страницы?</item>
+        <item quantity="many">Повернуть %d страниц?</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">Удалить %d страницу?</item>
+        <item quantity="few">Удалить %d страницы?</item>
+        <item quantity="many">Удалить %d страниц?</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">Страница удалена</item>
+        <item quantity="few">Удалено %d страницы</item>
+        <item quantity="many">Удалено %d страниц</item>
+    </plurals>
     <string name="settings_system_font">Системный шрифт</string>
     <string name="settings_system_font_body">Использовать шрифт телефона вместо Outfit</string>
     <string name="files_menu_sort">Сортировка</string>
@@ -1427,4 +1456,26 @@
     <string name="md_open_as_pages">Открыть как страницы</string>
     <string name="md_write_hint">Пишите здесь…</string>
     <string name="licences_role_markdown">Файлы Markdown как заметки</string>
+    <string name="folder_new">Новая папка</string>
+    <string name="folder_new_more">Новая папка…</string>
+    <string name="folder_name_hint">Название папки</string>
+    <string name="folder_move">Переместить в папку</string>
+    <string name="folder_add">Добавить в папку</string>
+    <string name="folder_take_out">Убрать из папки</string>
+    <string name="folder_moved">Заметка перемещена в «%1$s»</string>
+    <string name="folder_added">Файл добавлен в «%1$s»</string>
+    <string name="folder_change_icon">Сменить значок</string>
+    <string name="folder_icon_title">Значок папки</string>
+    <string name="folder_icon_picture">Выбрать картинку</string>
+    <string name="folder_delete">Удалить папку</string>
+    <string name="folder_delete_title">Удалить эту папку?</string>
+    <string name="folder_delete_body">Всё из «%1$s» вернётся на стол. Ни одна заметка и ни один файл не будут удалены.</string>
+    <string name="folder_empty_title">Здесь пока пусто</string>
+    <string name="folder_empty_body">Удерживайте заметку на столе и выберите «Переместить в папку» или выберите «Добавить в папку» в меню файла.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элемента</item>
+    </plurals>
 </resources>

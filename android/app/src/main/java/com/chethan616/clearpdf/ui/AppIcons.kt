@@ -98,6 +98,11 @@ object LucideIcons {
     val Sheet: ImageVector get() = Icons.Rounded.TableChart
     val FolderOpen: ImageVector get() = Icons.Rounded.FolderOpen
     val FolderPlus: ImageVector get() = Icons.Rounded.CreateNewFolder
+    /** The desk's folders (#192): into one, out of one, deleting one, and its icon. */
+    val FolderInput: ImageVector get() = Icons.AutoMirrored.Rounded.DriveFileMove
+    val FolderOutput: ImageVector get() = Icons.Rounded.DriveFolderUpload
+    val FolderMinus: ImageVector get() = Icons.Rounded.FolderDelete
+    val Smile: ImageVector get() = Icons.Rounded.EmojiEmotions
     val GalleryVerticalEnd: ImageVector get() = Icons.Rounded.ViewDay
     val Glasses: ImageVector get() = Icons.Rounded.AutoStories
     val GripVertical: ImageVector get() = Icons.Rounded.DragIndicator

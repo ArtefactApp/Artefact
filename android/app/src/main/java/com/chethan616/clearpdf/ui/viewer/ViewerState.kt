@@ -147,6 +147,40 @@ class ViewerState(pages: List<PageSize>) {
     }
 
     /**
+     * Bring the bottom of a box (screen pixels) clear of the keyboard ([ime] high) and the tool bar
+     * ([bar] high) by scrolling the least that does it. The document's coordinates are untouched: a
+     * box being typed in stays where its text was put.
+     */
+    fun reveal(bottom: Float, ime: Float, bar: Float) {
+        if (viewH <= 0f) return
+        // while the keyboard is up the document may go on past its end by the keyboard and the bar:
+        // a page that fits the screen (a one-page form, #197's) had no room at all to scroll, so a box
+        // near its bottom stayed under the keyboard however the page was asked to move
+        typingLift = if (ime > 0f) ime + bar + REVEAL_GAP else 0f
+        val room = (maxScrollY() - scrollY).coerceAtLeast(0f)
+        val dy = revealScroll(bottom, viewH, ime, bar, room)
+        if (dy > 0f) setScroll(scrollX, scrollY + dy) else clamp()
+    }
+
+    /** The keyboard went down or the typing ended: the room past the document's end goes, the page settles. */
+    fun endTyping() {
+        if (typingLift == 0f) return
+        typingLift = 0f
+        clamp()
+    }
+
+    /** Room past the document's end while typing (see [reveal]); 0 otherwise. */
+    private var typingLift = 0f
+
+    /** The furthest [scrollY] goes, the room for typing included. */
+    private fun maxScrollY(): Float {
+        val l = layout
+        val ch = l.height * zoom
+        if (mode == PageMode.SinglePage && zoom <= 1.001f && l.height <= viewH + 0.5f) return typingLift
+        return if (ch <= viewH) -(viewH - ch) / 2f + typingLift else ch - viewH + typingLift
+    }
+
+    /**
      * Zoom in ([steps] > 0) or out by [ZOOM_STEP] a step about [focus], as the zoom buttons, Ctrl
      * and the wheel, and Ctrl and + or − do; a single page back at fit-width settles on its slot.
      */
@@ -231,9 +265,11 @@ class ViewerState(pages: List<PageSize>) {
         val cw = l.width * zoom
         val ch = l.height * zoom
         scrollX = if (cw <= viewW) -(viewW - cw) / 2f else scrollX.coerceIn(0f, cw - viewW)
-        scrollY = if (ch <= viewH) -(viewH - ch) / 2f else scrollY.coerceIn(0f, ch - viewH)
+        // (while typing, the document may sit up to [typingLift] further on, clear of the keyboard)
+        val lift = typingLift
+        scrollY = if (ch <= viewH) { val c = -(viewH - ch) / 2f; scrollY.coerceIn(c, c + lift) } else scrollY.coerceIn(0f, ch - viewH + lift)
         // a single page that fits stays put; one taller than the screen (a phone on its side) scrolls
-        if (mode == PageMode.SinglePage && zoom <= 1.001f && l.height <= viewH + 0.5f) scrollY = 0f
+        if (mode == PageMode.SinglePage && zoom <= 1.001f && l.height <= viewH + 0.5f) scrollY = scrollY.coerceIn(0f, lift)
     }
 
     /** Page [i]'s rectangle on screen. */

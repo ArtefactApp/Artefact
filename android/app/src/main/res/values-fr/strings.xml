@@ -1654,6 +1654,32 @@
     <string name="widget_recent_name">Récents</string>
     <string name="widget_todo_description">Votre dernière liste, à cocher directement sur l\'écran d\'accueil.</string>
     <string name="widget_todo_name">Liste de tâches</string>
+    <string name="msg_page_moved">Page %1$d déplacée en %2$d</string>
+    <string name="common_move">Déplacer</string>
+    <string name="common_rotate">Pivoter</string>
+    <string name="confirm_move_title">Déplacer la page %1$d vers la position %2$d ?</string>
+    <string name="confirm_rotate_page">Pivoter cette page ?</string>
+    <string name="confirm_delete_page">Supprimer cette page ?</string>
+    <string name="confirm_delete_text">Supprimer ce texte ?</string>
+    <string name="confirm_delete_image">Supprimer cette image ?</string>
+    <string name="confirm_crop_page">Rogner cette page ?</string>
+    <string name="confirm_crop_all">Rogner toutes les pages ?</string>
+    <string name="msg_page_added">Page ajoutée</string>
+    <string name="photo_discard_title">Abandonner les modifications ?</string>
+    <string name="photo_discard_body">Les modifications de cette photo seront perdues.</string>
+    <string name="photo_keep_editing">Continuer la retouche</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">Pivoter %d page ?</item>
+        <item quantity="other">Pivoter %d pages ?</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">Supprimer %d page ?</item>
+        <item quantity="other">Supprimer %d pages ?</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">Page supprimée</item>
+        <item quantity="other">%d pages supprimées</item>
+    </plurals>
     <string name="settings_system_font">Police du système</string>
     <string name="settings_system_font_body">Utiliser la police de ton téléphone au lieu d\'Outfit</string>
     <string name="files_menu_sort">Trier</string>
@@ -1687,4 +1713,24 @@
     <string name="md_open_as_pages">Ouvrir en pages</string>
     <string name="md_write_hint">Écrivez ici…</string>
     <string name="licences_role_markdown">Fichiers Markdown en notes</string>
+    <string name="folder_new">Nouveau dossier</string>
+    <string name="folder_new_more">Nouveau dossier…</string>
+    <string name="folder_name_hint">Nom du dossier</string>
+    <string name="folder_move">Déplacer vers un dossier</string>
+    <string name="folder_add">Ajouter à un dossier</string>
+    <string name="folder_take_out">Sortir du dossier</string>
+    <string name="folder_moved">Note déplacée dans %1$s</string>
+    <string name="folder_added">Fichier ajouté à %1$s</string>
+    <string name="folder_change_icon">Changer l\'icône</string>
+    <string name="folder_icon_title">Icône du dossier</string>
+    <string name="folder_icon_picture">Choisir une image</string>
+    <string name="folder_delete">Supprimer le dossier</string>
+    <string name="folder_delete_title">Supprimer ce dossier ?</string>
+    <string name="folder_delete_body">Le contenu de %1$s retourne sur le bureau. Aucune note ni aucun fichier n\'est supprimé.</string>
+    <string name="folder_empty_title">Rien ici pour l\'instant</string>
+    <string name="folder_empty_body">Appuyez longuement sur une note du bureau et choisissez Déplacer vers un dossier, ou choisissez Ajouter à un dossier dans le menu d\'un fichier.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
 </resources>

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -192,6 +193,7 @@ private fun Preview(
     }
     BackHandler { close() }
 
+    val large = com.chethan616.clearpdf.ui.largeScreen()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fullH = constraints.maxHeight.toFloat()
         val navPx = WindowInsets.navigationBars.getBottom(density).toFloat()
@@ -224,6 +226,8 @@ private fun Preview(
                     scaleY = scaleX
                 }
                 .padding(start = 10.dp, end = 10.dp, bottom = with(density) { (margin + navPx).toDp() })
+                // a phone-width card in the middle of a larger screen (#157), not a page as wide as the tablet
+                .then(if (large) Modifier.widthIn(max = com.chethan616.clearpdf.ui.ReadableWidth) else Modifier)
                 .fillMaxWidth()
                 .height(with(density) { cardH.toDp() })
                 .clip(com.chethan616.clearpdf.ui.glass.Squircle(corner))

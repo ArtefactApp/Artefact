@@ -1359,6 +1359,32 @@
     <string name="widget_recent_name">Recentes</string>
     <string name="widget_todo_description">Sua lista mais recente, para marcar os itens na tela inicial.</string>
     <string name="widget_todo_name">Lista de tarefas</string>
+    <string name="msg_page_moved">Página %1$d movida para %2$d</string>
+    <string name="common_move">Mover</string>
+    <string name="common_rotate">Rodar</string>
+    <string name="confirm_move_title">Mover a página %1$d para a posição %2$d?</string>
+    <string name="confirm_rotate_page">Rodar esta página?</string>
+    <string name="confirm_delete_page">Excluir esta página?</string>
+    <string name="confirm_delete_text">Excluir este texto?</string>
+    <string name="confirm_delete_image">Excluir esta imagem?</string>
+    <string name="confirm_crop_page">Recortar esta página?</string>
+    <string name="confirm_crop_all">Recortar todas as páginas?</string>
+    <string name="msg_page_added">Página adicionada</string>
+    <string name="photo_discard_title">Descartar alterações?</string>
+    <string name="photo_discard_body">As alterações a esta foto serão perdidas.</string>
+    <string name="photo_keep_editing">Continuar a editar</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">Rodar %d página?</item>
+        <item quantity="other">Rodar %d páginas?</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">Excluir %d página?</item>
+        <item quantity="other">Excluir %d páginas?</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">Página excluída</item>
+        <item quantity="other">%d páginas excluídas</item>
+    </plurals>
     <string name="settings_system_font">Fonte do sistema</string>
     <string name="settings_system_font_body">Usar a fonte do celular em vez da Outfit</string>
     <string name="files_menu_sort">Ordenar</string>
@@ -1392,4 +1418,24 @@
     <string name="md_open_as_pages">Abrir como páginas</string>
     <string name="md_write_hint">Escreva aqui…</string>
     <string name="licences_role_markdown">Arquivos Markdown como notas</string>
+    <string name="folder_new">Nova pasta</string>
+    <string name="folder_new_more">Nova pasta…</string>
+    <string name="folder_name_hint">Nome da pasta</string>
+    <string name="folder_move">Mover para uma pasta</string>
+    <string name="folder_add">Adicionar a uma pasta</string>
+    <string name="folder_take_out">Tirar da pasta</string>
+    <string name="folder_moved">Nota movida para %1$s</string>
+    <string name="folder_added">Arquivo adicionado a %1$s</string>
+    <string name="folder_change_icon">Mudar ícone</string>
+    <string name="folder_icon_title">Ícone da pasta</string>
+    <string name="folder_icon_picture">Escolher uma imagem</string>
+    <string name="folder_delete">Excluir pasta</string>
+    <string name="folder_delete_title">Excluir esta pasta?</string>
+    <string name="folder_delete_body">O que está em %1$s volta para a mesa. Nenhuma nota ou arquivo é excluído.</string>
+    <string name="folder_empty_title">Ainda não tem nada aqui</string>
+    <string name="folder_empty_body">Toque e segure uma nota na mesa e escolha Mover para uma pasta, ou escolha Adicionar a uma pasta no menu de um arquivo.</string>
+    <plurals name="folder_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d itens</item>
+    </plurals>
 </resources>

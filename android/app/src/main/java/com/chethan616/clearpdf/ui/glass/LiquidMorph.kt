@@ -229,6 +229,15 @@ internal fun LiquidMorphSurface(
             Unit
         }
         val fade = remember { Animatable(1f) }
+        // the window turned with the menu up (#157): it was laid out from its button's old place, so it
+        // vanishes and closes, never left beside where the button was (or off the screen) or folding there
+        val resized = windowResized()
+        LaunchedEffect(resized) {
+            if (resized) {
+                fade.snapTo(0f)
+                onDismiss()
+            }
+        }
         LaunchedEffect(shut) {
             if (!shut) {
                 // the states and pace the owner liked, now on a spring that bounces at Settings ▸ Motion's
@@ -236,7 +245,7 @@ internal fun LiquidMorphSurface(
                 p.animateTo(1f, GlassMotion.morphOpen())
             } else {
                 // its button gone with its screen: dissolve too, never fold into a place that is no longer there
-                if (!ghost && MorphAnchors.glyphAt(anchor) == null) fade.animateTo(0f, androidx.compose.animation.core.tween(150))
+                if (resized || (!ghost && MorphAnchors.glyphAt(anchor) == null)) fade.animateTo(0f, androidx.compose.animation.core.tween(150))
                 // an option picked: a quicker fold that ends the moment it looks landed (the action waits on
                 // it); dismissed: the unhurried fold
                 else if (chosenAction != null) p.animateTo(0f, GlassMotion.morphChosen())

@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.core.PhotoEditor
 import com.chethan616.clearpdf.engine.toBitmap
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.glass.ChromeCapsule
@@ -518,11 +519,32 @@ private fun PhotoEditScreen(
         }
     })
 
+    // a photo that was worked on and then left with Back loses every mark: it asks first, once the
+    // word being typed (or the label being held) is done with. Done still saves without asking.
+    var discardAsk by remember { mutableStateOf(false) }
     BackHandler(enabled = true) {
         when {
             typing != null -> finishTyping()
             chosen != null -> chosen = null
+            changed -> discardAsk = true
             else -> close()
+        }
+    }
+    if (discardAsk) {
+        com.chethan616.clearpdf.ui.glass.GlassDialog(
+            onDismiss = { discardAsk = false },
+            title = stringResource(R.string.photo_discard_title),
+            confirm = stringResource(R.string.root_discard),
+            onConfirm = { discardAsk = false; close() },
+            dismiss = stringResource(R.string.photo_keep_editing),
+            onDismissButton = { discardAsk = false },
+            destructive = true,
+            icon = LucideIcons.Trash2,
+        ) {
+            Text(
+                stringResource(R.string.photo_discard_body),
+                style = ClearType.Body, color = com.chethan616.clearpdf.ui.theme.clear.inkSoft,
+            )
         }
     }
 
@@ -848,7 +870,8 @@ private fun PhotoEditScreen(
         CompositionLocalProvider(LocalBackdrop provides backdrop) {
             val ink = rememberGlassInk(Color.White)
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxWidth()) {
+                // the bars a phone's width in the middle of a larger screen (#157), the picture as wide as it likes
+                Column(Modifier.fillMaxWidth().largeScreenColumn()) {
                     Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -887,7 +910,7 @@ private fun PhotoEditScreen(
                 }
 
                 Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().largeScreenColumn().padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

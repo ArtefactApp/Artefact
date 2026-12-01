@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.ui.AppViewModel
+import com.chethan616.clearpdf.ui.largeScreen
+import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.glass.pressable
 import com.chethan616.clearpdf.ui.home.HomeTab
 import com.chethan616.clearpdf.ui.home.cardPaint
@@ -69,6 +71,9 @@ private val Rhythm = listOf(196.dp, 144.dp, 168.dp, 144.dp, 196.dp, 144.dp)
 
 private val TileGap = 12.dp
 private val TilePadding = 16.dp
+
+/** On a larger screen the bento has as many columns as fit at tiles this wide or wider (#157). */
+private val WideTile = 220.dp
 
 /** The tile is tall enough to also say what the tool does. */
 private val RoomForAbout = 160.dp
@@ -119,7 +124,8 @@ fun ToolsScreen(vm: AppViewModel) {
             items(tools.size, key = { tools[it].key }) { index ->
                 val tool = tools[index]
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+                    // a phone's list in the middle of a larger screen (#157), not rows across all of it
+                    Modifier.fillMaxWidth().largeScreenColumn().padding(horizontal = 16.dp, vertical = 3.dp)
                         .background(clear.solidPanel, com.chethan616.clearpdf.ui.glass.RoundedRectangle(16.dp))
                         .pressable({ tool.go(vm) }).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -136,8 +142,14 @@ fun ToolsScreen(vm: AppViewModel) {
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
             val names = ToolCatalog.All.map { stringResource(it.label) }
+            val large = largeScreen()
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                val room = (maxWidth - TileGap) / 2 - TilePadding * 2
+                // two columns on a phone, as always; on a larger screen as many as fit at a tile of
+                // [WideTile] or more (#157), where two tiles were stretched across it
+                val columns = if (!large) 2 else ((maxWidth + TileGap) / (WideTile + TileGap)).toInt().coerceAtLeast(2)
+                // each column a step further on in the rhythm (three apart for two, as on a phone)
+                val phase = (Rhythm.size / columns).coerceAtLeast(1)
+                val room = (maxWidth - TileGap * (columns - 1)) / columns - TilePadding * 2
                 // one size for every tile (whatever the filter): the largest at which the longest word of any name fits
                 val wordSize = remember(names, room, density.density, density.fontScale) {
                     val roomPx = with(density) { room.toPx() }
@@ -149,11 +161,11 @@ fun ToolsScreen(vm: AppViewModel) {
                     s.sp
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                    for (col in 0..1) {
+                    for (col in 0 until columns) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TileGap)) {
                             tools.forEachIndexed { i, t ->
-                                if (i % 2 != col) return@forEachIndexed
-                                key(t.key) { ToolTile(t, Rhythm[(i / 2 + col * 3) % Rhythm.size], wordSize, i) { t.go(vm) } }
+                                if (i % columns != col) return@forEachIndexed
+                                key(t.key) { ToolTile(t, Rhythm[(i / columns + col * phase) % Rhythm.size], wordSize, i) { t.go(vm) } }
                             }
                         }
                     }

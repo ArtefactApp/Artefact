@@ -89,7 +89,7 @@ fun FileMenu(vm: AppViewModel, at: FileMenuAt, onGone: () -> Unit) {
     var chosen by remember(at) { mutableStateOf(false) }
     com.chethan616.clearpdf.ui.glass.GlassMenuLayout(at.anchor, onDismiss = onGone, width = 292.dp, maxHeight = 600.dp) {
         Spacer(Modifier.height(6.dp))
-        FileMenuBody(vm, at.row, at.recent, chosen) { action ->
+        FileMenuBody(vm, at.row, at.recent, at.anchor, chosen) { action ->
             if (!chosen) {
                 chosen = true
                 onGone()
@@ -112,7 +112,7 @@ private fun roomForTwoWindows(): Boolean {
 }
 
 @Composable
-private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boolean, shut: Boolean, choose: (() -> Unit) -> Unit) {
+private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boolean, anchor: Rect, shut: Boolean, choose: (() -> Unit) -> Unit) {
     val ink = LocalGlassInk.current.takeIf { it.isSpecified } ?: clear.ink
     val starred = vm.isStarred(r)
     // the file: its first page, its name, when and how big, and its star
@@ -151,6 +151,10 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
     row(stringResource(R.string.home_export_as), LucideIcons.FileOutput) { vm.openFor(r, FileTool.Export) }
     row(stringResource(R.string.common_tool_compress), LucideIcons.FileArchive) { vm.openFor(r, FileTool.Compress) }
     row(stringResource(R.string.common_tool_set_password), LucideIcons.FileLock2) { vm.openFor(r, FileTool.Protect) }
+    // into one of the desk's folders (#192): the picker unfolds where this menu was
+    row(stringResource(R.string.folder_add), LucideIcons.FolderInput) {
+        vm.folderPicking = com.chethan616.clearpdf.ui.home.FolderPick(com.chethan616.clearpdf.ui.home.FolderTarget.OfFile(r), anchor)
+    }
     row(stringResource(R.string.home_duplicate), LucideIcons.Copy) { vm.duplicateFile(r) }
     row(stringResource(R.string.common_save_copy), LucideIcons.FileDown) { vm.saveFileCopy(r) }
     if (recent) row(stringResource(R.string.home_remove_from_recent), LucideIcons.CircleMinus) { vm.removeRecent(r.key) }

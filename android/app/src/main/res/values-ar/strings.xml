@@ -1435,6 +1435,32 @@
     <string name="widget_recent_name">الأخيرة</string>
     <string name="widget_todo_description">أحدث قائمة لك، مع عناصرها لتحديدها مباشرة على الشاشة الرئيسية.</string>
     <string name="widget_todo_name">قائمة المهام</string>
+    <string name="msg_page_moved">تم نقل الصفحة %1$d إلى %2$d</string>
+    <string name="common_move">نقل</string>
+    <string name="common_rotate">تدوير</string>
+    <string name="confirm_move_title">نقل الصفحة %1$d إلى الموضع %2$d؟</string>
+    <string name="confirm_rotate_page">تدوير هذه الصفحة؟</string>
+    <string name="confirm_delete_page">حذف هذه الصفحة؟</string>
+    <string name="confirm_delete_text">حذف هذا النص؟</string>
+    <string name="confirm_delete_image">حذف هذه الصورة؟</string>
+    <string name="confirm_crop_page">قصّ هذه الصفحة؟</string>
+    <string name="confirm_crop_all">قصّ كل الصفحات؟</string>
+    <string name="msg_page_added">تمت إضافة الصفحة</string>
+    <string name="photo_discard_title">تجاهل التغييرات؟</string>
+    <string name="photo_discard_body">ستُفقد التغييرات التي أجريتها على هذه الصورة.</string>
+    <string name="photo_keep_editing">متابعة التحرير</string>
+    <plurals name="confirm_rotate_pages">
+        <item quantity="one">تدوير %d صفحة؟</item>
+        <item quantity="other">تدوير %d صفحات؟</item>
+    </plurals>
+    <plurals name="confirm_delete_pages">
+        <item quantity="one">حذف %d صفحة؟</item>
+        <item quantity="other">حذف %d صفحات؟</item>
+    </plurals>
+    <plurals name="msg_pages_deleted">
+        <item quantity="one">تم حذف صفحة</item>
+        <item quantity="other">تم حذف %d صفحات</item>
+    </plurals>
     <string name="settings_system_font">خط النظام</string>
     <string name="settings_system_font_body">استخدم خط هاتفك بدلاً من Outfit</string>
     <string name="files_menu_sort">الترتيب</string>
@@ -1468,4 +1494,28 @@
     <string name="md_open_as_pages">فتح كصفحات</string>
     <string name="md_write_hint">اكتب هنا…</string>
     <string name="licences_role_markdown">ملفات Markdown كملاحظات</string>
+    <string name="folder_new">مجلد جديد</string>
+    <string name="folder_new_more">مجلد جديد…</string>
+    <string name="folder_name_hint">اسم المجلد</string>
+    <string name="folder_move">نقل إلى مجلد</string>
+    <string name="folder_add">إضافة إلى مجلد</string>
+    <string name="folder_take_out">إخراج من المجلد</string>
+    <string name="folder_moved">نُقلت الملاحظة إلى %1$s</string>
+    <string name="folder_added">أُضيف الملف إلى %1$s</string>
+    <string name="folder_change_icon">تغيير الأيقونة</string>
+    <string name="folder_icon_title">أيقونة المجلد</string>
+    <string name="folder_icon_picture">اختيار صورة</string>
+    <string name="folder_delete">حذف المجلد</string>
+    <string name="folder_delete_title">حذف هذا المجلد؟</string>
+    <string name="folder_delete_body">سيعود ما في %1$s إلى المكتب. لن تُحذف أي ملاحظة أو ملف.</string>
+    <string name="folder_empty_title">لا شيء هنا بعد</string>
+    <string name="folder_empty_body">اضغط مطولًا على ملاحظة في المكتب واختر «نقل إلى مجلد»، أو اختر «إضافة إلى مجلد» من قائمة الملف.</string>
+    <plurals name="folder_items">
+        <item quantity="zero">لا عناصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
 </resources>
