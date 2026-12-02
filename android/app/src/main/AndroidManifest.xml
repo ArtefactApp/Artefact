@@ -260,6 +260,15 @@
             android:theme="@style/Theme.Artefact.Preview"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- the launcher shortcut's way to the quick to-do panel (see QuickTodoRelay) -->
+        <activity
+            android:name=".todo.QuickTodoRelay"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity="com.chethan616.clearpdf.quickrelay"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name=".todo.QuickTodoTile"
             android:exported="true"

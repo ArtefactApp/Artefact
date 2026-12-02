@@ -53,24 +53,17 @@ class QuickTodoActivity : ComponentActivity() {
     internal var locked by mutableStateOf<Set<String>>(emptySet())
         private set
 
-    /**
-     * Opened from the launcher's shortcut: the launcher's opening animation hides the home screen and
-     * the wallpaper, and on some phones (a OnePlus) brings the wallpaper back only well after it has
-     * reported the opening done, so the see-through panel sat over black for a second and a half.
-     * Opened from there, the panel wears the app's own backdrop for the whole visit instead: an app
-     * opening from its icon, with nothing switching under it. The tile's panel stays see-through.
-     */
-    internal var fromLauncher = false
-        private set
-
     /** Android's lock prompt is up: leaving for it (a PIN screen) is not leaving the panel. */
     private var asking = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The wallpaper is drawn behind this see-through card, however it was opened: from the app
-        // icon's shortcut (the launcher's opening animation hides the home screen) and from the Quick
-        // Settings tile alike, a phone left nothing drawn behind it, and the card sat over plain black.
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        // From the Quick Settings tile the wallpaper is drawn behind this see-through card: a phone
+        // left nothing drawn behind it there, and the card sat over plain black. Over the home screen
+        // (the launcher shortcut, through QuickTodoRelay) the home screen itself shows behind the
+        // card: asking for the wallpaper would draw it over the home screen's icons.
+        if (!intent.getBooleanExtra(EXTRA_OVER_HOME, false)) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -78,7 +71,6 @@ class QuickTodoActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         GlassSettings.load(this)
-        fromLauncher = intent.getBooleanExtra(EXTRA_FROM_LAUNCHER, false)
         chosen = prefs.getString(PREF_LIST, null)
         locked = AppLock.lockedNotes(this)
         // a tick made on the widget while the app was away is in the file: read it again
@@ -194,7 +186,7 @@ class QuickTodoActivity : ComponentActivity() {
     companion object {
         private const val PREF_LIST = "quickTodoList"
 
-        /** Set by the launcher shortcut (res/xml/shortcuts.xml). */
-        const val EXTRA_FROM_LAUNCHER = "from_launcher"
+        /** Opened over the home screen, from the launcher shortcut by way of [QuickTodoRelay]. */
+        const val EXTRA_OVER_HOME = "over_home"
     }
 }

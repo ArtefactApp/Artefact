@@ -141,13 +141,6 @@ private fun Panel(a: QuickTodoActivity, onClose: () -> Unit, setBlur: (Int) -> U
     BackHandler { close() }
 
     Box(Modifier.fillMaxSize()) {
-        // from the launcher: the app's backdrop, there from the first frame, leaving with the card
-        // (see QuickTodoActivity.fromLauncher)
-        if (a.fromLauncher) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (leaving) appear.value.coerceIn(0f, 1f) else 1f }) {
-                com.chethan616.clearpdf.ui.glass.Aurora(com.chethan616.clearpdf.ui.glass.AuroraMoods.Today)
-            }
-        }
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer { alpha = appear.value.coerceIn(0f, 1f) }
