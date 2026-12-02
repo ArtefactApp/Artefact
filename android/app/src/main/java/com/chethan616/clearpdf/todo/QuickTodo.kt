@@ -140,12 +140,11 @@ private fun Panel(a: QuickTodoActivity, onClose: () -> Unit, setBlur: (Int) -> U
     }
     BackHandler { close() }
 
-    // the app's backdrop while the launcher's opening hides the wallpaper (see QuickTodoActivity.standIn)
-    val standIn by animateFloatAsState(if (a.standIn) 1f else 0f, androidx.compose.animation.core.tween(360), label = "standIn")
-
     Box(Modifier.fillMaxSize()) {
-        if (standIn > 0f) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = standIn }) {
+        // from the launcher: the app's backdrop, there from the first frame, leaving with the card
+        // (see QuickTodoActivity.fromLauncher)
+        if (a.fromLauncher) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (leaving) appear.value.coerceIn(0f, 1f) else 1f }) {
                 com.chethan616.clearpdf.ui.glass.Aurora(com.chethan616.clearpdf.ui.glass.AuroraMoods.Today)
             }
         }
