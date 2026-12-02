@@ -1823,4 +1823,6 @@
     <string name="whatsnew_x_more_button">Le bouton bleu des outils garde sa couleur à la fermeture du menu.</string>
     <string name="whatsnew_x_old_android">Les styles de verre se distinguent aussi sous Android 10 et 11.</string>
     <string name="whatsnew_x_signature_line">Les signatures placées ont un trait net, pas un fil.</string>
+    <string name="crash_last_time">Artefact s\'est fermée de façon inattendue la dernière fois</string>
+    <string name="crash_share">Partager le rapport</string>
 </resources>

@@ -79,6 +79,11 @@ class GlassLuminance internal constructor(initial: Float, internal val layer: Gr
      */
     val busy: Float get() = if (GlassSettings.adaptive) busyAnim.value else 0f
 
+    /** Each row's luminance behind the glass, top to bottom (null until read). Read while drawing. */
+    @Volatile
+    var rows: FloatArray? = null
+        private set
+
     /** Whether the glass sits over something light, so its ink should be dark. */
     var onLight by mutableStateOf(initial > 0.5f)
         private set
@@ -152,6 +157,8 @@ class GlassLuminance internal constructor(initial: Float, internal val layer: Gr
                 }.getOrNull()
             }
             val lum = stats?.luminance
+            // the rows as the glass's own reading has them (a menu's: its opening one, or the page turning over)
+            if (stats != null && (!once || !measured || (lum != null && kotlin.math.abs(lum - anim.targetValue) > 0.3f))) rows = stats.rows
             // (a menu that is up keeps its frost: only its opening reading sets it, or the page under it
             // turning over)
             val turned = once && measured && lum != null && kotlin.math.abs(lum - anim.targetValue) > 0.3f
@@ -206,7 +213,7 @@ class GlassLuminance internal constructor(initial: Float, internal val layer: Gr
 }
 
 /** What one reading found behind a glass: how light it is, and how busy ([GlassLuminance.busy]). */
-internal class BackdropStats(val luminance: Float, val busy: Float)
+internal class BackdropStats(val luminance: Float, val busy: Float, val rows: FloatArray = FloatArray(0))
 
 /**
  * The mean luminance of [px] (a [side] x [side] sample) and how busy it is. Busy is the mean step
@@ -220,18 +227,26 @@ internal fun backdropStats(px: IntArray, side: Int): BackdropStats? {
     var n = 0
     var step = 0.0
     var pairs = 0
+    // each row's own luminance too: a menu reaching over a dark strip above a white page reads mostly
+    // white, and its rows over the strip need evening out (see evenOutBands)
+    val rowSum = DoubleArray(side)
+    val rowN = IntArray(side)
     for (y in 0 until side) for (x in 0 until side) {
         val c = px[y * side + x]
         if (!drawn(c)) continue
         val l = lum(c)
         sum += l
         n++
+        rowSum[y] += l
+        rowN[y]++
         if (x + 1 < side) px[y * side + x + 1].let { if (drawn(it)) { step += kotlin.math.abs(lum(it) - l); pairs++ } }
         if (y + 1 < side) px[(y + 1) * side + x].let { if (drawn(it)) { step += kotlin.math.abs(lum(it) - l); pairs++ } }
     }
     if (n == 0) return null
     val texture = if (pairs == 0) 0.0 else step / pairs
-    return BackdropStats((sum / n).toFloat(), ((texture - BusyFrom) / (BusyTo - BusyFrom)).toFloat().coerceIn(0f, 1f))
+    val mean = (sum / n).toFloat()
+    val rows = FloatArray(side) { if (rowN[it] == 0) mean else (rowSum[it] / rowN[it]).toFloat() }
+    return BackdropStats(mean, ((texture - BusyFrom) / (BusyTo - BusyFrom)).toFloat().coerceIn(0f, 1f), rows)
 }
 
 
@@ -368,4 +383,29 @@ fun adaptiveEdge(luminance: Float): Color = if (GlassSettings.adaptive) lightEdg
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassEdge(shape: androidx.compose.ui.graphics.Shape, edge: Color) {
     if (edge == Color.Unspecified || edge.alpha <= 0f) return
     drawOutline(shape.createOutline(size, layoutDirection, this), edge, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+}
+
+/**
+ * Evens out the backdrop under a menu, band by band, before it is blurred: where a band is darker than
+ * the menu reads as a whole (a strip of dark ground above a white page), it takes the menu's own light
+ * wash, and where it is lighter under a dark menu, a dark one. Its rows then read alike top to bottom:
+ * "Add a star" over the viewer's dark top strip was dark ink on dark glass. Legibility from what is behind,
+ * measured, not a fixed frost: a menu over an even backdrop gets nothing.
+ */
+internal fun DrawScope.evenOutBands(lm: GlassLuminance, strength: Float = 1f) {
+    val rows = lm.rows ?: return
+    if (rows.isEmpty() || strength <= 0f) return
+    val light = lm.onLight
+    val mean = lm.value
+    val h = size.height / rows.size
+    for (i in rows.indices) {
+        val d = if (light) mean - rows[i] else rows[i] - mean
+        if (d <= 0.12f) continue
+        val a = ((d - 0.12f) * 1.5f * strength).coerceIn(0f, 0.8f)
+        drawRect(
+            if (light) Color.White.copy(alpha = a) else Color.Black.copy(alpha = a),
+            topLeft = Offset(0f, i * h),
+            size = androidx.compose.ui.geometry.Size(size.width, h + 1f),
+        )
+    }
 }

@@ -106,7 +106,21 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private val imageBudget: Int = run {
         val am = app.getSystemService(ActivityManager::class.java)
         val heapMb = (am?.largeMemoryClass ?: 256).coerceAtLeast(64)
-        (heapMb / 4).coerceIn(32, 192) * 1024 * 1024
+        // a phone Android counts as low on memory keeps half as many page pictures (#210)
+        val share = if (am?.isLowRamDevice == true) 8 else 4
+        (heapMb / share).coerceIn(24, 192) * 1024 * 1024
+    }
+
+    /** Offers last time's crash report once, to share (it never leaves the phone otherwise). */
+    fun offerCrashReport(activity: android.app.Activity) {
+        val report = com.chethan616.clearpdf.CrashReport.take(getApplication()) ?: return
+        tell(text(R.string.crash_last_time), text(R.string.crash_share)) {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Artefact crash report")
+                .putExtra(android.content.Intent.EXTRA_TEXT, report)
+            runCatching { activity.startActivity(android.content.Intent.createChooser(send, null)) }
+        }
     }
 
     fun tell(text: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
@@ -194,6 +208,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         otherAppUri = uri.takeIf { fromOtherApp }
         // from Quick Preview the desk never shows: a plain ground until the document rises over it
         if (fromPreview) expandingPreview = true
+        // its page, drawn where the preview's card showed it while the document opens (no blank gap)
+        expandingCopy = if (fromPreview) copy?.absolutePath else null
+        expandingPage = null
         // a file opened from another app comes to the front, not under Settings
         settingsOpen = false
         showLicences = false
@@ -244,6 +261,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** Opening a document from Quick Preview: the desk stays hidden until the document covers it. */
     var expandingPreview by mutableStateOf(false)
+
+    /** The file Quick Preview handed over, whose first page stands in while the document opens. */
+    var expandingCopy: String? = null
+        private set
+
+    /** That first page, once drawn: the hand-off's stand-in, then the viewer's until its own render. */
+    var expandingPage: androidx.compose.ui.graphics.ImageBitmap? = null
 
     /** The password dialog's answer: try again with [password], or give up (null). */
     fun answerPassword(password: String?) {
@@ -307,6 +331,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             document?.let { saveAndClose(eng, it) }
             val info = eng.command { open(file.absolutePath, password) }
             val images = PageImages(eng, info.id, viewModelScope, imageBudget)
+            // from Quick Preview: its page stands in until the viewer's own render arrives
+            expandingPage?.let { images.seedBase(0, it) }
             val source = uri.takeIf { it.scheme == "content" || it.scheme == "file" }
             val doc = OpenDocument(info.id, info, source, file, images, password, eng, viewModelScope)
             doc.fromOtherApp = otherAppUri == uri
@@ -3143,7 +3169,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         private set
 
     /** Covered until it's unlocked: from the start, and after a while away. */
-    var locked by mutableStateOf(appPrefs.getBoolean("appLock", false))
+    // (only with a screen lock to check against: without one the cover flashed up and went at once)
+    var locked by mutableStateOf(appPrefs.getBoolean("appLock", false) && AppLock.canLock(app))
         private set
 
     var lockedNotes by mutableStateOf(appPrefs.getStringSet("lockedNotes", emptySet()).orEmpty().toSet())
@@ -3184,7 +3211,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Back after a minute or more away (not a quick trip to the camera or a file picker): locked again. */
     fun onAppStarted() {
         if (awaySince != 0L && android.os.SystemClock.elapsedRealtime() - awaySince > 60_000L) {
-            if (appLock) locked = true
+            if (appLock && AppLock.canLock(getApplication())) locked = true
             unlockedNotes.clear()
             if (openNoteState in lockedNotes) closeNote()
         }

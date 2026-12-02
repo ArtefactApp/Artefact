@@ -1568,4 +1568,6 @@
     <string name="whatsnew_x_more_button">Синяя кнопка инструментов не меняет цвет при закрытии меню.</string>
     <string name="whatsnew_x_old_android">Пресеты стекла различаются и на Android 10 и 11.</string>
     <string name="whatsnew_x_signature_line">Подписи ложатся чёткой линией, а не волоском.</string>
+    <string name="crash_last_time">В прошлый раз Artefact неожиданно закрылся</string>
+    <string name="crash_share">Поделиться отчётом</string>
 </resources>

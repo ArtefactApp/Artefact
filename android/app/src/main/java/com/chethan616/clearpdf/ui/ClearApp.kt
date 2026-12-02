@@ -48,6 +48,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -180,7 +182,8 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
         vm.homeTab == HomeTab.Home && vm.openFolder != null -> "folder:" + vm.openFolder
         else -> vm.homeTab.name
     }
-    val onDesk = doc == null && (route == HomeTab.Home.name || route == "page:Today") && vm.toolScreen == null && vm.signaturePad == null && vm.certSign == null && !vm.idCreate && vm.editingPhoto == null && vm.presenting == null
+    // (not while a document from Quick Preview opens: the desk's dock flashed over the fading card)
+    val onDesk = doc == null && !vm.expandingPreview && (route == HomeTab.Home.name || route == "page:Today") && vm.toolScreen == null && vm.signaturePad == null && vm.certSign == null && !vm.idCreate && vm.editingPhoto == null && vm.presenting == null
     val desk = remember { DeskState(scope) }
     var dockIntoNote by remember { mutableStateOf(false) }
     var dockFromNote by remember { mutableStateOf(false) }
@@ -225,7 +228,25 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
             // from Quick Preview: the viewer's own ground instead of the desk while the document opens,
             // so the window comes in on one quiet colour and the document rises as it does from the desk
             if (vm.expandingPreview) {
-                Box(Modifier.fillMaxSize().background(pdfColors.desk))
+                Box(Modifier.fillMaxSize().background(pdfColors.desk)) {
+                    // the page the preview's card was showing, in the same place, until the document
+                    // rises over it: the ground was a blank, dark screen for a moment (a flicker)
+                    val copy = vm.expandingCopy
+                    var page by remember(copy) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+                    LaunchedEffect(copy) {
+                        if (copy != null) page = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { vm.thumbnails.of(copy, 1200)?.asImageBitmap() }.getOrNull() }
+                        // the viewer shows it too, until its own render of the page arrives
+                        vm.expandingPage = page
+                        vm.document?.images?.let { imgs -> page?.let { imgs.seedBase(0, it) } }
+                    }
+                    page?.let {
+                        androidx.compose.foundation.Image(
+                            it, null,
+                            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.86f).fillMaxHeight(0.46f),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        )
+                    }
+                }
                 LaunchedEffect(Unit) {
                     // the card sat at the bottom of the screen: the document grows from there
                     LastTouch.x = Float.NaN

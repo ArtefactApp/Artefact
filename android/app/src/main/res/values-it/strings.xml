@@ -1933,4 +1933,6 @@
     <string name="whatsnew_x_more_button">Il pulsante blu degli strumenti mantiene il colore alla chiusura.</string>
     <string name="whatsnew_x_old_android">Gli stili del vetro si distinguono anche su Android 10 e 11.</string>
     <string name="whatsnew_x_signature_line">Le firme inserite hanno un tratto chiaro, non un filo.</string>
+    <string name="crash_last_time">Artefact si è chiusa inaspettatamente l\'ultima volta</string>
+    <string name="crash_share">Condividi rapporto</string>
 </resources>

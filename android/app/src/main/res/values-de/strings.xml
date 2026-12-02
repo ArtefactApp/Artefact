@@ -1942,4 +1942,6 @@
     <string name="whatsnew_x_more_button">Der blaue Werkzeuge-Knopf behält beim Schließen seine Farbe.</string>
     <string name="whatsnew_x_old_android">Glas-Vorgaben unterscheiden sich jetzt auch unter Android 10 und 11.</string>
     <string name="whatsnew_x_signature_line">Platzierte Unterschriften sind eine klare Linie, kein Haarstrich.</string>
+    <string name="crash_last_time">Artefact wurde letztes Mal unerwartet beendet</string>
+    <string name="crash_share">Bericht teilen</string>
 </resources>

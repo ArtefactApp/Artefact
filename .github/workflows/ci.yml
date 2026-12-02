@@ -96,6 +96,19 @@ jobs:
 
       # one ABI is enough to prove the app builds: arm64-v8a, so the APK kept below installs on a
       # phone (an x86_64 one only runs on an emulator)
+      # The runners' plugin downloads fail now and then ("Plugin ... was not found in any of the
+      # following sources"): the plugins are fetched first, with a few tries, so a network hiccup
+      # doesn't fail the build
+      - name: Fetch Gradle plugins
+        working-directory: android
+        run: |
+          for i in 1 2 3 4; do
+            gradle help --no-daemon --no-configuration-cache -q && exit 0
+            echo "Gradle plugin fetch failed (try $i of 4), trying again"
+            sleep $((i * 20))
+          done
+          exit 1
+
       - name: Build and unit-test
         working-directory: android
         run: gradle assembleDebug testDebugUnitTest -Partefact.abis=arm64-v8a --no-daemon --no-configuration-cache
