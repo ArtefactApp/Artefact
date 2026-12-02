@@ -11,6 +11,9 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetClass="com.chethan616.clearpdf.todo.QuickTodoActivity"
-            android:targetPackage="com.chethan616.clearpdf" />
+            android:targetPackage="com.chethan616.clearpdf">
+            <!-- from the launcher: its opening animation hides the home screen, so the panel shows the wallpaper behind it -->
+            <extra android:name="from_launcher" android:value="true" />
+        </intent>
     </shortcut>
 </shortcuts>

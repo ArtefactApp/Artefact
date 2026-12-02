@@ -57,6 +57,10 @@ class QuickTodoActivity : ComponentActivity() {
     private var asking = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The wallpaper is drawn behind this see-through card, however it was opened: from the app
+        // icon's shortcut (the launcher's opening animation hides the home screen) and from the Quick
+        // Settings tile alike, a phone left nothing drawn behind it, and the card sat over plain black.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -103,7 +107,17 @@ class QuickTodoActivity : ComponentActivity() {
     }
 
     /** Asks for the fingerprint or PIN to show locked list [id]. */
-    internal fun unlock(id: String) = ask(getString(R.string.lock_note_open)) { unlocked.add(id) }
+    internal fun unlock(id: String) {
+        declined.remove(id)
+        ask(getString(R.string.lock_note_open), cancelled = { declined.add(id) }) { unlocked.add(id) }
+    }
+
+    /**
+     * Locked lists whose fingerprint or PIN was turned down: only these show their Locked face. While
+     * the check is still out the card keeps its room empty: a list unlocked at once (face unlock) used
+     * to flash Locked for a frame before its items (a flicker).
+     */
+    internal val declined = mutableStateListOf<String>()
 
     private fun ask(title: String, cancelled: () -> Unit = {}, then: () -> Unit) {
         if (asking) return
@@ -168,5 +182,8 @@ class QuickTodoActivity : ComponentActivity() {
 
     companion object {
         private const val PREF_LIST = "quickTodoList"
+
+        /** Set by the launcher shortcut (res/xml/shortcuts.xml). */
+        const val EXTRA_FROM_LAUNCHER = "from_launcher"
     }
 }
