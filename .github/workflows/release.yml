@@ -107,6 +107,23 @@ jobs:
       # older and low-end ones, x86 and x86_64 for emulators and Chromebooks), then
       # Artefact-v<version>-universal.apk holding all four. Cargo keeps each ABI's library, so the
       # universal build compiles nothing again.
+      # The runners' plugin downloads fail now and then ("Plugin ... was not found in any of the
+      # following sources"): the plugins are fetched first, with a few tries, so a network hiccup
+      # doesn't fail the build
+      - name: Fetch Gradle plugins
+        working-directory: android
+        env:
+          CLEARPDF_UPLOAD_STORE_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_STORE_PASSWORD }}
+          CLEARPDF_UPLOAD_KEY_ALIAS: ${{ secrets.CLEARPDF_UPLOAD_KEY_ALIAS }}
+          CLEARPDF_UPLOAD_KEY_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_KEY_PASSWORD }}
+        run: |
+          for i in 1 2 3 4; do
+            gradle help --no-daemon --no-configuration-cache -q && exit 0
+            echo "Gradle plugin fetch failed (try $i of 4), trying again"
+            sleep $((i * 20))
+          done
+          exit 1
+
       - name: Build
         working-directory: android
         env:
