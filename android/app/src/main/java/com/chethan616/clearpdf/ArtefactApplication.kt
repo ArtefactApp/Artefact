@@ -18,6 +18,7 @@ class ArtefactApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashReport.install(this)
         initText(this)
         com.chethan616.clearpdf.ui.theme.AppFont.load(this)
     }
@@ -25,7 +26,9 @@ class ArtefactApplication : Application() {
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && engine.isCompleted) {
+        // the phone running low while Artefact is in use counts too, not only once it's hidden: a
+        // low-memory phone closed it after minutes of work (#210)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && engine.isCompleted) {
             engine.getCompleted().getOrNull()?.trimMemory()
         }
     }

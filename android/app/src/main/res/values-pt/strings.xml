@@ -1528,4 +1528,6 @@
     <string name="whatsnew_x_more_button">O botão azul de ferramentas mantém a cor ao fechar o menu.</string>
     <string name="whatsnew_x_old_android">Os estilos de vidro também se distinguem no Android 10 e 11.</string>
     <string name="whatsnew_x_signature_line">As assinaturas colocadas têm um traço nítido, não um fio.</string>
+    <string name="crash_last_time">O Artefact fechou inesperadamente da última vez</string>
+    <string name="crash_share">Partilhar relatório</string>
 </resources>
