@@ -1935,4 +1935,7 @@
     <string name="whatsnew_x_signature_line">Le firme inserite hanno un tratto chiaro, non un filo.</string>
     <string name="crash_last_time">Artefact si è chiusa inaspettatamente l\'ultima volta</string>
     <string name="crash_share">Condividi rapporto</string>
+    <string name="quick_todo_add_tile">Riquadro Da fare nelle Impostazioni rapide</string>
+    <string name="quick_todo_tile_added">Riquadro Da fare aggiunto. Scorri verso il basso per aprire la tua lista sopra qualsiasi schermata</string>
+    <string name="quick_todo_tile_already">Il riquadro Da fare è già nelle Impostazioni rapide</string>
 </resources>

@@ -1530,4 +1530,7 @@
     <string name="whatsnew_x_signature_line">As assinaturas colocadas têm um traço nítido, não um fio.</string>
     <string name="crash_last_time">O Artefact fechou inesperadamente da última vez</string>
     <string name="crash_share">Partilhar relatório</string>
+    <string name="quick_todo_add_tile">Mosaico Tarefas nas Definições rápidas</string>
+    <string name="quick_todo_tile_added">Mosaico Tarefas adicionado. Deslize para baixo para abrir a sua lista sobre qualquer ecrã</string>
+    <string name="quick_todo_tile_already">O mosaico Tarefas já está nas Definições rápidas</string>
 </resources>

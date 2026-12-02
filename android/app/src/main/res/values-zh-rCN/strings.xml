@@ -1957,4 +1957,7 @@
     <string name="whatsnew_x_signature_line">放置的签名是清晰的线条，而不是细丝。</string>
     <string name="crash_last_time">Artefact 上次意外关闭了</string>
     <string name="crash_share">分享报告</string>
+    <string name="quick_todo_add_tile">快捷设置中的待办图块</string>
+    <string name="quick_todo_tile_added">已添加待办图块。下拉即可在任意界面上打开你的清单</string>
+    <string name="quick_todo_tile_already">待办图块已在快捷设置中</string>
 </resources>

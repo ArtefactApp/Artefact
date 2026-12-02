@@ -1475,4 +1475,7 @@
     <string name="whatsnew_x_signature_line">Chữ ký đã đặt là nét rõ ràng, không còn mảnh như sợi tóc.</string>
     <string name="crash_last_time">Lần trước Artefact đã đóng đột ngột</string>
     <string name="crash_share">Chia sẻ báo cáo</string>
+    <string name="quick_todo_add_tile">Ô Việc cần làm trong Cài đặt nhanh</string>
+    <string name="quick_todo_tile_added">Đã thêm ô Việc cần làm. Vuốt xuống để mở danh sách trên mọi màn hình</string>
+    <string name="quick_todo_tile_already">Ô Việc cần làm đã có trong Cài đặt nhanh</string>
 </resources>

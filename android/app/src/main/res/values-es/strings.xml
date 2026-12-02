@@ -1953,4 +1953,7 @@
     <string name="whatsnew_x_signature_line">Las firmas colocadas son un trazo claro, no un hilo.</string>
     <string name="crash_last_time">Artefact se cerró inesperadamente la última vez</string>
     <string name="crash_share">Compartir informe</string>
+    <string name="quick_todo_add_tile">Icono de Tareas en Ajustes rápidos</string>
+    <string name="quick_todo_tile_added">Icono de Tareas añadido. Desliza hacia abajo para abrir tu lista sobre cualquier pantalla</string>
+    <string name="quick_todo_tile_already">El icono de Tareas ya está en Ajustes rápidos</string>
 </resources>
