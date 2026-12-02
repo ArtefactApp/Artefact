@@ -57,12 +57,10 @@ class QuickTodoActivity : ComponentActivity() {
     private var asking = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Opened from the app icon's shortcut, the launcher's opening animation hides the home screen
-        // behind this see-through card, which left it over plain black: the wallpaper is drawn behind
-        // it instead. (From the Quick Settings tile it stays over whatever app was open.)
-        if (intent?.getBooleanExtra(EXTRA_FROM_LAUNCHER, false) == true) {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        }
+        // The wallpaper is drawn behind this see-through card, however it was opened: from the app
+        // icon's shortcut (the launcher's opening animation hides the home screen) and from the Quick
+        // Settings tile alike, a phone left nothing drawn behind it, and the card sat over plain black.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
