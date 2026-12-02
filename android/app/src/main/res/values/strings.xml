@@ -1975,4 +1975,6 @@
     <string name="whatsnew_x_more_button">The blue More tools button keeps its colour as its menu closes.</string>
     <string name="whatsnew_x_old_android">Glass presets look different on Android 10 and 11 too.</string>
     <string name="whatsnew_x_signature_line">Placed signatures are a clear line, not a hairline.</string>
+    <string name="crash_last_time">Artefact closed unexpectedly last time</string>
+    <string name="crash_share">Share report</string>
 </resources>

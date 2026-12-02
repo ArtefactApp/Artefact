@@ -1951,4 +1951,6 @@
     <string name="whatsnew_x_more_button">El botón azul de herramientas mantiene su color al cerrarse el menú.</string>
     <string name="whatsnew_x_old_android">Los estilos de cristal también se distinguen en Android 10 y 11.</string>
     <string name="whatsnew_x_signature_line">Las firmas colocadas son un trazo claro, no un hilo.</string>
+    <string name="crash_last_time">Artefact se cerró inesperadamente la última vez</string>
+    <string name="crash_share">Compartir informe</string>
 </resources>

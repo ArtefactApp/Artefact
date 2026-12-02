@@ -127,6 +127,7 @@ open class MainActivity : ComponentActivity() {
         com.chethan616.clearpdf.ui.utils.AppLocale.migrateLegacyLocale(this)
         if (savedInstanceState == null) openFromIntent(intent)
         collectRequests()
+        if (savedInstanceState == null) vm.offerCrashReport(this)
         GlassSettings.load(this)
         setContent {
             ClearApp(

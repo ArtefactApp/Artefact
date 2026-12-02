@@ -106,7 +106,21 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private val imageBudget: Int = run {
         val am = app.getSystemService(ActivityManager::class.java)
         val heapMb = (am?.largeMemoryClass ?: 256).coerceAtLeast(64)
-        (heapMb / 4).coerceIn(32, 192) * 1024 * 1024
+        // a phone Android counts as low on memory keeps half as many page pictures (#210)
+        val share = if (am?.isLowRamDevice == true) 8 else 4
+        (heapMb / share).coerceIn(24, 192) * 1024 * 1024
+    }
+
+    /** Offers last time's crash report once, to share (it never leaves the phone otherwise). */
+    fun offerCrashReport(activity: android.app.Activity) {
+        val report = com.chethan616.clearpdf.CrashReport.take(getApplication()) ?: return
+        tell(text(R.string.crash_last_time), text(R.string.crash_share)) {
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Artefact crash report")
+                .putExtra(android.content.Intent.EXTRA_TEXT, report)
+            runCatching { activity.startActivity(android.content.Intent.createChooser(send, null)) }
+        }
     }
 
     fun tell(text: String, actionLabel: String? = null, action: (() -> Unit)? = null) {

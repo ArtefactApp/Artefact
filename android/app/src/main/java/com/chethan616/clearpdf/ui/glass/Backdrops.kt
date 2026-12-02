@@ -127,6 +127,9 @@ fun Aurora(mood: AuroraMood, modifier: Modifier = Modifier) {
             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             filterQuality = FilterQuality.Low,
         )
+        // a bright photo under the dark theme's white words: shaded just enough for them to read (#215)
+        val shade = GlassSettings.customShade(dark)
+        if (shade > 0f) androidx.compose.foundation.layout.Spacer(modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = shade)))
         return
     }
     val colors = clear

@@ -91,7 +91,9 @@ object GlassSettings {
             }
             java.io.File(context.filesDir, CUSTOM_FILE).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
             val image = bitmap.asImageBitmapCompat()
+            val bright = brightness(bitmap)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                customBrightness = bright
                 customWallpaper = image
                 updateWallpaper(context, Wallpaper.Custom)
             }
@@ -103,7 +105,35 @@ object GlassSettings {
 
     private fun loadCustom(context: Context) {
         val f = java.io.File(context.filesDir, CUSTOM_FILE)
-        customWallpaper = if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmapCompat() else null
+        val bitmap = if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path) else null
+        customBrightness = bitmap?.let(::brightness) ?: 0f
+        customWallpaper = bitmap?.asImageBitmapCompat()
+    }
+
+    /**
+     * How bright the wallpaper's bright parts are (0..1): the luminance three quarters of the way up
+     * its spread, on a small copy. Not the mean: text lost on a bright sky over a dark hill is what
+     * matters (#215).
+     */
+    var customBrightness: Float by mutableStateOf(0f)
+        private set
+
+    private fun brightness(b: android.graphics.Bitmap): Float = runCatching {
+        val s = android.graphics.Bitmap.createScaledBitmap(b, 32, 32, true)
+        val px = IntArray(32 * 32)
+        s.getPixels(px, 0, 32, 0, 0, 32, 32)
+        val l = px.map { c -> (0.2126f * ((c shr 16) and 0xFF) + 0.7152f * ((c shr 8) and 0xFF) + 0.0722f * (c and 0xFF)) / 255f }.sorted()
+        l[(l.size * 3) / 4]
+    }.getOrDefault(0f)
+
+    /**
+     * The shade a custom wallpaper takes under the dark theme's white words: as much as brings its
+     * bright parts down to where white reads, none for a photo dark enough already (#215).
+     */
+    fun customShade(dark: Boolean): Float {
+        if (wallpaper != Wallpaper.Custom || customWallpaper == null || !dark) return 0f
+        val b = customBrightness
+        return if (b <= 0.34f) 0f else (1f - 0.34f / b).coerceIn(0f, 0.62f)
     }
 
     var style: GlassStyle by mutableStateOf(GlassStyle.Default)
