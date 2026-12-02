@@ -13,7 +13,7 @@ import java.util.Locale
 object AppLocale {
     private const val SIMPLIFIED_CHINESE = "zh-CN"
     private val simplifiedChineseRegions = setOf("", "CN", "SG", "MY")
-    val supportedTags = listOf("en", "ar", "de", "es", "fr", "it", "pt", "pt-BR", "ru", SIMPLIFIED_CHINESE)
+    val supportedTags = listOf("en", "ar", "de", "es", "fr", "it", "pt", "pt-BR", "ru", "vi", SIMPLIFIED_CHINESE)
 
     private const val APP_PREFS = "app"
     private const val APP_KEY = "appLanguage"
