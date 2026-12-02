@@ -53,6 +53,27 @@ class QuickTodoActivity : ComponentActivity() {
     internal var locked by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /**
+     * Opened from the launcher's shortcut: the launcher's opening animation hides the home screen and
+     * the wallpaper until it ends (a second and a half on a OnePlus), leaving the see-through panel
+     * over black. The app's own backdrop stands in behind the card till then, and fades to the
+     * wallpaper once the opening has finished.
+     */
+    internal var standIn by mutableStateOf(false)
+        private set
+    private val openedAt = android.os.SystemClock.uptimeMillis()
+
+    private fun revealWallpaper(why: String) {
+        if (!standIn) return
+        android.util.Log.i("QuickTodo", "wallpaper shown ($why) ${android.os.SystemClock.uptimeMillis() - openedAt} ms after opening")
+        standIn = false
+    }
+
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        revealWallpaper("opening finished")
+    }
+
     /** Android's lock prompt is up: leaving for it (a PIN screen) is not leaving the panel. */
     private var asking = false
 
@@ -68,6 +89,11 @@ class QuickTodoActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         GlassSettings.load(this)
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_FROM_LAUNCHER, false)) {
+            standIn = true
+            // should the opening never report its end
+            window.decorView.postDelayed({ revealWallpaper("timeout") }, 2600)
+        }
         chosen = prefs.getString(PREF_LIST, null)
         locked = AppLock.lockedNotes(this)
         // a tick made on the widget while the app was away is in the file: read it again
