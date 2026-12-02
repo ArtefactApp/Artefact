@@ -1944,4 +1944,7 @@
     <string name="whatsnew_x_signature_line">Platzierte Unterschriften sind eine klare Linie, kein Haarstrich.</string>
     <string name="crash_last_time">Artefact wurde letztes Mal unerwartet beendet</string>
     <string name="crash_share">Bericht teilen</string>
+    <string name="quick_todo_add_tile">To-do-Kachel in den Schnelleinstellungen</string>
+    <string name="quick_todo_tile_added">To-do-Kachel hinzugefügt. Wische nach unten, um deine Liste über jedem Bildschirm zu öffnen</string>
+    <string name="quick_todo_tile_already">Die To-do-Kachel ist schon in den Schnelleinstellungen</string>
 </resources>

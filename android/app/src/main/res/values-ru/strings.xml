@@ -1570,4 +1570,7 @@
     <string name="whatsnew_x_signature_line">Подписи ложатся чёткой линией, а не волоском.</string>
     <string name="crash_last_time">В прошлый раз Artefact неожиданно закрылся</string>
     <string name="crash_share">Поделиться отчётом</string>
+    <string name="quick_todo_add_tile">Плитка «Задачи» в быстрых настройках</string>
+    <string name="quick_todo_tile_added">Плитка «Задачи» добавлена. Проведите вниз, чтобы открыть список поверх любого экрана</string>
+    <string name="quick_todo_tile_already">Плитка «Задачи» уже есть в быстрых настройках</string>
 </resources>

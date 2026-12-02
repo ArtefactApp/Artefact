@@ -302,8 +302,20 @@ private fun NewsRow(vm: AppViewModel, row: News, modifier: Modifier) {
                         when (row.tryIt) {
                             Try.Settings -> { vm.closeWhatsNew(); vm.settingsOpen = true }
                             Try.MindMap -> { vm.closeWhatsNew(); vm.newMindMap(null) }
-                            Try.QuickTodo -> runCatching {
-                                context.startActivity(android.content.Intent(context, com.chethan616.clearpdf.todo.QuickTodoActivity::class.java))
+                            Try.QuickTodo -> {
+                                val open = {
+                                    runCatching {
+                                        context.startActivity(android.content.Intent(context, com.chethan616.clearpdf.todo.QuickTodoActivity::class.java))
+                                    }
+                                    Unit
+                                }
+                                // the tile is the clean way in: offered first, then the panel shows
+                                if (com.chethan616.clearpdf.todo.QuickTodoTile.canAsk) {
+                                    com.chethan616.clearpdf.todo.QuickTodoTile.requestAdd(context) { added, _ ->
+                                        if (added) vm.tell(context.getString(R.string.quick_todo_tile_added))
+                                        open()
+                                    }
+                                } else open()
                             }
                             else -> Unit
                         }

@@ -178,6 +178,16 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                     LucideIcons.PanelsTopLeft, Candy.Tangerine, stringResource(R.string.settings_home_categories), openHomeCategories,
                     value = vm.homeChips.map { stringResource(it.chip) }.joinToString(" · "), chevron = true,
                 )
+                // the To-do tile: the quick to-do panel over any screen, without the launcher's flash
+                if (com.chethan616.clearpdf.todo.QuickTodoTile.canAsk) SettingRow(
+                    LucideIcons.ListChecks, Candy.Mint, stringResource(R.string.quick_todo_add_tile),
+                    {
+                        com.chethan616.clearpdf.todo.QuickTodoTile.requestAdd(context) { added, already ->
+                            if (added) vm.tell(context.getString(R.string.quick_todo_tile_added))
+                            else if (already) vm.tell(context.getString(R.string.quick_todo_tile_already))
+                        }
+                    },
+                )
                 // a Liquid Glass setting: Clean is solid surfaces already
                 if (!vm.cleanAppearance) ToggleRow(
                     LucideIcons.Contrast, Candy.Sky, stringResource(R.string.settings_reduce_transparency),

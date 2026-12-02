@@ -1825,4 +1825,7 @@
     <string name="whatsnew_x_signature_line">Les signatures placées ont un trait net, pas un fil.</string>
     <string name="crash_last_time">Artefact s\'est fermée de façon inattendue la dernière fois</string>
     <string name="crash_share">Partager le rapport</string>
+    <string name="quick_todo_add_tile">Vignette À faire dans les Réglages rapides</string>
+    <string name="quick_todo_tile_added">Vignette À faire ajoutée. Balayez vers le bas pour ouvrir votre liste par-dessus n\'importe quel écran</string>
+    <string name="quick_todo_tile_already">La vignette À faire est déjà dans les Réglages rapides</string>
 </resources>

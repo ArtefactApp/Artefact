@@ -1610,4 +1610,7 @@
     <string name="whatsnew_x_signature_line">التوقيعات الموضوعة خط واضح وليست خطًا رفيعًا جدًا.</string>
     <string name="crash_last_time">أُغلق Artefact بشكل غير متوقع في المرة الماضية</string>
     <string name="crash_share">مشاركة التقرير</string>
+    <string name="quick_todo_add_tile">مربع المهام في الإعدادات السريعة</string>
+    <string name="quick_todo_tile_added">أُضيف مربع المهام. اسحب للأسفل لفتح قائمتك فوق أي شاشة</string>
+    <string name="quick_todo_tile_already">مربع المهام موجود بالفعل في الإعدادات السريعة</string>
 </resources>

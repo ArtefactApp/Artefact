@@ -1977,4 +1977,7 @@
     <string name="whatsnew_x_signature_line">Placed signatures are a clear line, not a hairline.</string>
     <string name="crash_last_time">Artefact closed unexpectedly last time</string>
     <string name="crash_share">Share report</string>
+    <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
+    <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
+    <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
 </resources>

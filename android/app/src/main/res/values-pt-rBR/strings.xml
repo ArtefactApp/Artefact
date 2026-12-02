@@ -1530,4 +1530,7 @@
     <string name="whatsnew_x_signature_line">As assinaturas colocadas têm um traço nítido, não um fio.</string>
     <string name="crash_last_time">O Artefact fechou inesperadamente da última vez</string>
     <string name="crash_share">Compartilhar relatório</string>
+    <string name="quick_todo_add_tile">Bloco Tarefas nas Configurações rápidas</string>
+    <string name="quick_todo_tile_added">Bloco Tarefas adicionado. Deslize para baixo para abrir sua lista sobre qualquer tela</string>
+    <string name="quick_todo_tile_already">O bloco Tarefas já está nas Configurações rápidas</string>
 </resources>
