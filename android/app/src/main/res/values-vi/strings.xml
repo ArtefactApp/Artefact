@@ -1220,6 +1220,8 @@
     <string name="tool_group_convert">Chuyển đổi và chia sẻ</string>
     <string name="tool_group_security">Bảo mật</string>
     <string name="common_tool_more">Thêm</string>
+    <string name="settings_home_shortcut">Lối tắt trên màn hình chính</string>
+    <string name="home_scan_qr">Quét mã QR</string>
     <string name="settings_customize_dock">Tùy chỉnh thanh dock</string>
     <string name="settings_off_the_dock">Ngoài thanh dock</string>
     <string name="toolbar_tool_off_dock">%1$s, ngoài thanh dock</string>

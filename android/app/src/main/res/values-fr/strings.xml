@@ -1536,6 +1536,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Plus</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Raccourci d’accueil</string>
+    <string name="home_scan_qr">Scanner un QR code</string>
     <string name="settings_customize_dock">Personnaliser le dock</string>
     <string name="settings_off_the_dock">Hors du dock</string>
     <string name="toolbar_tool_off_dock">%1$s, hors du dock</string>

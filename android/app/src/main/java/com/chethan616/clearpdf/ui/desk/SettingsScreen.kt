@@ -144,6 +144,7 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
     var leaving by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
     var authorDialog by remember { mutableStateOf(false) }
+    var choosingShortcut by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var customizingDock by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().screenColumn(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
@@ -172,6 +173,10 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                 SettingRow(
                     LucideIcons.LayoutGrid, Candy.Sky, stringResource(R.string.settings_customize_dock),
                     { customizingDock = true }, chevron = true,
+                )
+                SettingRow(
+                    vm.homeShortcut.icon, Candy.Sky, stringResource(R.string.settings_home_shortcut),
+                    { choosingShortcut = true }, value = stringResource(vm.homeShortcut.label), chevron = true,
                 )
                 // which chips the desk shows, and in what order (#134)
                 SettingRow(
@@ -272,6 +277,17 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
         ) { GlassTextField(name, { name = it }, stringResource(R.string.common_your_name)) }
     }
     // the dock's editor: which tools it holds, and in what order (the More list is derived)
+    if (choosingShortcut) {
+        com.chethan616.clearpdf.ui.PdfSheet(onDismiss = { choosingShortcut = false }) {
+            com.chethan616.clearpdf.ui.SheetTitle(stringResource(R.string.settings_home_shortcut))
+            com.chethan616.clearpdf.ui.home.HomeShortcut.entries.forEach { shortcut ->
+                com.chethan616.clearpdf.ui.SheetRow(shortcut.icon, stringResource(shortcut.label), onClick = {
+                    vm.updateHomeShortcut(shortcut)
+                    choosingShortcut = false
+                }, checked = shortcut == vm.homeShortcut)
+            }
+        }
+    }
     if (customizingDock) {
         com.chethan616.clearpdf.ui.PdfSheet(onDismiss = { customizingDock = false }) {
             com.chethan616.clearpdf.ui.viewer.CustomizeDock(vm) { customizingDock = false }

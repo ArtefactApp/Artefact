@@ -1697,6 +1697,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">更多</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">主页快捷方式</string>
+    <string name="home_scan_qr">扫描二维码</string>
     <string name="settings_customize_dock">自定义程序坞</string>
     <string name="settings_off_the_dock">不在程序坞中</string>
     <string name="toolbar_tool_off_dock">%1$s，不在程序坞中</string>

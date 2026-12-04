@@ -1655,6 +1655,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Mehr</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Startseiten-Verknüpfung</string>
+    <string name="home_scan_qr">QR-Code scannen</string>
     <string name="settings_customize_dock">Dock anpassen</string>
     <string name="settings_off_the_dock">Nicht im Dock</string>
     <string name="toolbar_tool_off_dock">%1$s, nicht im Dock</string>

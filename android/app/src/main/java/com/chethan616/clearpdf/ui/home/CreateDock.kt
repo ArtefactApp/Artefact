@@ -104,6 +104,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** The optional action beside the Home dock's create button. */
+enum class HomeShortcut(@androidx.annotation.StringRes val label: Int) {
+    Voice(R.string.voice_note), ScanQr(R.string.home_scan_qr), NewNote(R.string.create_note), None(R.string.lists_none);
+
+    val icon: ImageVector get() = when (this) {
+        Voice -> LucideIcons.Mic
+        ScanQr -> LucideIcons.QrCodeScanner
+        NewNote -> LucideIcons.SquarePen
+        None -> LucideIcons.Minus
+    }
+}
+
 /** The ink of the + and the microphone: near black, as the mock's +. */
 private val DockInk = Color(0xFF1C2433)
 
@@ -251,10 +263,11 @@ fun BoxScope.CreateDock(
     var qrResult by rememberSaveable { mutableStateOf<String?>(null) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result -> qrResult = result.contents }
     val prompt = stringResource(R.string.qr_scan_prompt)
-    if (fanShown) Fan(vm, desk, desk.fanOpen, onBrowse) {
+    val scanQr = {
         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
     }
+    if (fanShown) Fan(vm, desk, desk.fanOpen, onBrowse, scanQr)
     qrResult?.let { result ->
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         GlassDialog(
@@ -313,10 +326,22 @@ fun BoxScope.CreateDock(
                     desk.fanOpen = !desk.fanOpen
                     desk.haptics?.play(if (desk.fanOpen) Feel.Rise else Feel.Fall)
                 }
-                GlassCircle(
-                    onClick = { if (desk.recorder == null) desk.startRecording(vm) }, tap = null, size = 54.dp, surface = if (c.clean) c.solidPanel else Color.White.copy(alpha = 0.30f),
-                    label = stringResource(R.string.create_voice),
-                ) { GlassIcon(LucideIcons.Mic, null, Modifier.size(22.dp), tint = if (c.clean) c.ink else DockInk) }
+                val shortcut = vm.homeShortcut
+                if (shortcut != HomeShortcut.None) {
+                    GlassCircle(
+                        onClick = {
+                            desk.fanOpen = false
+                            when (shortcut) {
+                                HomeShortcut.Voice -> if (desk.recorder == null) desk.startRecording(vm)
+                                HomeShortcut.ScanQr -> scanQr()
+                                HomeShortcut.NewNote -> vm.newNote(NoteKind.Text)
+                                HomeShortcut.None -> Unit
+                            }
+                        },
+                        tap = null, size = 54.dp, surface = if (c.clean) c.solidPanel else Color.White.copy(alpha = 0.30f),
+                        label = stringResource(if (shortcut == HomeShortcut.Voice) R.string.create_voice else shortcut.label),
+                    ) { GlassIcon(shortcut.icon, null, Modifier.size(22.dp), tint = if (c.clean) c.ink else DockInk) }
+                }
             }
             shown?.let { r ->
                 Box(

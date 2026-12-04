@@ -1715,6 +1715,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">More</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Home shortcut</string>
+    <string name="home_scan_qr">Scan QR code</string>
     <string name="settings_customize_dock">Customize dock</string>
     <string name="settings_off_the_dock">Off the dock</string>
     <string name="toolbar_tool_off_dock">%1$s, off the dock</string>

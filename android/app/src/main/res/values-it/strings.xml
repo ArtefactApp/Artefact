@@ -1646,6 +1646,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Altro</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Scorciatoia nella schermata Home</string>
+    <string name="home_scan_qr">Scansiona codice QR</string>
     <string name="settings_customize_dock">Personalizza dock</string>
     <string name="settings_off_the_dock">Fuori dal dock</string>
     <string name="toolbar_tool_off_dock">%1$s, fuori dal dock</string>
