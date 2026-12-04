@@ -1938,4 +1938,7 @@
     <string name="quick_todo_add_tile">Riquadro Da fare nelle Impostazioni rapide</string>
     <string name="quick_todo_tile_added">Riquadro Da fare aggiunto. Scorri verso il basso per aprire la tua lista sopra qualsiasi schermata</string>
     <string name="quick_todo_tile_already">Il riquadro Da fare è già nelle Impostazioni rapide</string>
+    <string name="pdf_tabs">PDF aperti</string>
+    <string name="pdf_open_tab">Apri un altro PDF</string>
+    <string name="pdf_tab_requires_pdf">Scegli un file PDF.</string>
 </resources>

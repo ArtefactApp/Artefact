@@ -1533,4 +1533,7 @@
     <string name="quick_todo_add_tile">Bloco Tarefas nas Configurações rápidas</string>
     <string name="quick_todo_tile_added">Bloco Tarefas adicionado. Deslize para baixo para abrir sua lista sobre qualquer tela</string>
     <string name="quick_todo_tile_already">O bloco Tarefas já está nas Configurações rápidas</string>
+    <string name="pdf_tabs">PDFs abertos</string>
+    <string name="pdf_open_tab">Abrir outro PDF</string>
+    <string name="pdf_tab_requires_pdf">Escolha um arquivo PDF.</string>
 </resources>

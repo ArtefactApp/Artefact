@@ -1960,4 +1960,7 @@
     <string name="quick_todo_add_tile">快捷设置中的待办图块</string>
     <string name="quick_todo_tile_added">已添加待办图块。下拉即可在任意界面上打开你的清单</string>
     <string name="quick_todo_tile_already">待办图块已在快捷设置中</string>
+    <string name="pdf_tabs">已打开的 PDF</string>
+    <string name="pdf_open_tab">打开另一个 PDF</string>
+    <string name="pdf_tab_requires_pdf">请选择 PDF 文件。</string>
 </resources>

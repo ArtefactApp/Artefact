@@ -255,7 +255,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                 }
             }
             // the document rises over the desk (translation and a cheap fade: no scaling, no layer)
-            Reveal(doc, reveal) { Viewer(vm, it) }
+            Reveal(doc, reveal) { current -> androidx.compose.runtime.key(current.id) { Viewer(vm, current) } }
             // a tool's own screen opens over whatever it was started from: the desk or a document
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 vm.toolScreen?.let { ToolScreenHost(vm, it) }

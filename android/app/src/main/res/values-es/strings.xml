@@ -1956,4 +1956,7 @@
     <string name="quick_todo_add_tile">Icono de Tareas en Ajustes rápidos</string>
     <string name="quick_todo_tile_added">Icono de Tareas añadido. Desliza hacia abajo para abrir tu lista sobre cualquier pantalla</string>
     <string name="quick_todo_tile_already">El icono de Tareas ya está en Ajustes rápidos</string>
+    <string name="pdf_tabs">PDF abiertos</string>
+    <string name="pdf_open_tab">Abrir otro PDF</string>
+    <string name="pdf_tab_requires_pdf">Elige un archivo PDF.</string>
 </resources>

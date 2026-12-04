@@ -40,6 +40,19 @@ class OpenDocument(
         private set
 
     val viewer = ViewerState(info.pages.map { PageSize(it.width, it.height) })
+    /** The page to show once the viewer has laid the document out (reopening where the reader left off). */
+    var pendingPage: Int? = null
+
+    /** With [pendingPage]: the spot (points) at the screen's top-left and the zoom it was left at. */
+    var pendingSpot: Triple<Float, Float, Float>? = null
+
+    /** Each page's paragraphs (0-based page), read when Edit PDF shows the page. */
+    val paragraphs = androidx.compose.runtime.mutableStateMapOf<Int, List<com.chethan616.clearpdf.ui.viewer.Paragraph>>()
+    internal var paragraphsGen = -1L
+
+    var readingMode by mutableStateOf(false)
+    var readingTextSize by androidx.compose.runtime.mutableFloatStateOf(17f)
+
     val controller = ViewerController()
     val search = SearchState(engine, id, scope)
     val selection = TextSelectionState(engine, id, scope)

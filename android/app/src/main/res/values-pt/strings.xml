@@ -1533,4 +1533,7 @@
     <string name="quick_todo_add_tile">Mosaico Tarefas nas Definições rápidas</string>
     <string name="quick_todo_tile_added">Mosaico Tarefas adicionado. Deslize para baixo para abrir a sua lista sobre qualquer ecrã</string>
     <string name="quick_todo_tile_already">O mosaico Tarefas já está nas Definições rápidas</string>
+    <string name="pdf_tabs">PDFs abertos</string>
+    <string name="pdf_open_tab">Abrir outro PDF</string>
+    <string name="pdf_tab_requires_pdf">Escolha um ficheiro PDF.</string>
 </resources>

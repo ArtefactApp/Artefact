@@ -141,6 +141,8 @@ fun ViewerTopBar(
      * holding it shares. Null: Share, as the bar comes.
      */
     onOpen: (() -> Unit)? = null,
+    tabCount: Int,
+    onTabs: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 12.dp),
@@ -204,6 +206,18 @@ fun ViewerTopBar(
                     .graphicsLayer { alpha = if (moreHidden) 0f else contentAlpha.coerceIn(0f, 1f) },
             ) {
                 GlassIcon(LucideIcons.Ellipsis, null, Modifier.size(21.dp))
+            }
+            if (onTabs != null) GlassCircle(
+                onClick = { if (ready()) onTabs() },
+                label = stringResource(R.string.pdf_tabs),
+                modifier = Modifier.graphicsLayer { alpha = minOf(contentAlpha, besideMenu) },
+            ) {
+                val ink = LocalGlassInk.current
+                Box(contentAlignment = Alignment.Center,
+                    modifier = Modifier.border(1.5.dp, ink, RoundedRectangle(5.dp))
+                        .padding(horizontal = 4.dp).height(20.dp).widthIn(min = 14.dp)) {
+                    Text(java.text.NumberFormat.getIntegerInstance().format(tabCount), style = ClearType.Caption, color = ink)
+                }
             }
         }
     }

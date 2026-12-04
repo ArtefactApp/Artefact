@@ -1478,4 +1478,7 @@
     <string name="quick_todo_add_tile">Ô Việc cần làm trong Cài đặt nhanh</string>
     <string name="quick_todo_tile_added">Đã thêm ô Việc cần làm. Vuốt xuống để mở danh sách trên mọi màn hình</string>
     <string name="quick_todo_tile_already">Ô Việc cần làm đã có trong Cài đặt nhanh</string>
+    <string name="pdf_tabs">Các tệp PDF đang mở</string>
+    <string name="pdf_open_tab">Mở tệp PDF khác</string>
+    <string name="pdf_tab_requires_pdf">Hãy chọn một tệp PDF.</string>
 </resources>

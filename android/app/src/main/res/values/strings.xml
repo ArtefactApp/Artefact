@@ -1980,4 +1980,7 @@
     <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
     <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
     <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="pdf_tabs">Open PDFs</string>
+    <string name="pdf_open_tab">Open another PDF</string>
+    <string name="pdf_tab_requires_pdf">Choose a PDF file.</string>
 </resources>

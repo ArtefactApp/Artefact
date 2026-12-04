@@ -100,6 +100,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
     val density = LocalDensity.current
     val view = LocalView.current
     val context = LocalContext.current
+    var showTabs by remember { mutableStateOf(false) }
     var moreMenuAnchor by remember { mutableStateOf(Rect.Zero) }
     // More opened from its circle: the circle itself becomes the menu (MorphButtonSurface), hidden in the bar meanwhile
     var moreFromButton by remember { mutableStateOf(false) }
@@ -163,11 +164,11 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
     // Reopen where the reader left off.
     LaunchedEffect(doc) {
         snapshotFlow { doc.viewer.viewW }.collect { w ->
-            if (w > 0f) vm.pendingPage?.let { p ->
-                val spot = vm.pendingSpot
+            if (w > 0f && !doc.readingMode) doc.pendingPage?.let { p ->
+                val spot = doc.pendingSpot
                 if (spot != null) doc.viewer.showSpot(p, spot.first, spot.second, spot.third) else doc.viewer.goToPage(p)
-                vm.pendingPage = null
-                vm.pendingSpot = null
+                doc.pendingPage = null
+                doc.pendingSpot = null
             }
         }
     }
@@ -428,6 +429,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                                 ctl.searching = true
                                 ctl.sheet = ViewerSheet.None
                             }),
+                            tabCount = vm.openDocuments.size,
+                            onTabs = if (doc.isOffice) null else ({ showTabs = true }),
                             onShare = { vm.share(doc) },
                             onOpen = if (vm.openButtonInViewer) ({ vm.openAnother(doc) }) else null,
                             onMore = { anchor ->
@@ -538,6 +541,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                 ViewerSheet.None -> Unit
             }
         }
+        if (showTabs) PdfTabSheet(vm, doc, onDismiss = { showTabs = false })
         if (ctl.sheet == ViewerSheet.Comments) CommentListScreen(vm, doc)
         vm.pageMenu?.takeIf { it.doc === doc }?.let { PageMenuView(vm, it) }
         if (vm.imageSource?.first === doc) {
