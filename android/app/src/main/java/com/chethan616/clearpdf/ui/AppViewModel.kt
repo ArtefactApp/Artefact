@@ -2859,24 +2859,66 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
+    fun copyPageImages(doc: OpenDocument, pages: List<Int>, share: Boolean = false) {
+        if (busy != null || !doc.info.allowsCopying || pages.isEmpty() || pages.any { it !in 0 until doc.pageCount }) return
+        job(text(R.string.msg_busy_exporting_images)) { eng ->
+            val app = getApplication<Application>()
+            val dir = withContext(Dispatchers.IO) {
+                val root = File(app.cacheDir, "clipboard")
+                val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+                root.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+                File(root, java.util.UUID.randomUUID().toString()).apply { check(mkdirs()) }
+            }
+            try {
+                val uris = pages.sorted().mapIndexed { index, page ->
+                    busy = text(R.string.msg_busy_exporting_page, index + 1, pages.size)
+                    val size = doc.info.pages[page]
+                    val scale = minOf(200f / 72f, 3072f / maxOf(size.width, size.height, 1f))
+                    val out = File(dir, "page-${page + 1}.png")
+                    renderPageImage(eng, doc, page, scale, "png", out)
+                    androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", out)
+                }
+                val send = sendIntent(uris, "image/png")
+                if (share) {
+                    intents.send(Intent.createChooser(send, null))
+                } else {
+                    val clipboard = requireNotNull(app.getSystemService(android.content.ClipboardManager::class.java))
+                    clipboard.setPrimaryClip(requireNotNull(send.clipData))
+                    if (android.os.Build.VERSION.SDK_INT < 33) tell(text(R.string.msg_copied))
+                }
+            } catch (e: Exception) {
+                dir.deleteRecursively()
+                throw e
+            }
+            if (doc.pickingImagesToCopy) {
+                doc.pickingImagesToCopy = false
+                doc.controller.pagesOpen = false
+            }
+        }
+    }
+
+    private suspend fun renderPageImage(eng: Engine, doc: OpenDocument, page: Int, scale: Float, ext: String, out: File) {
+        val img = withContext(eng.renders) { eng.session.renderPage(doc.id, page.toUInt(), scale, null) }
+        withContext(Dispatchers.IO) {
+            val bmp = img.toBitmap()
+            // JPEG has no transparency: put the page on white
+            val flat = if (ext == "png") bmp else android.graphics.Bitmap.createBitmap(bmp.width, bmp.height, android.graphics.Bitmap.Config.ARGB_8888).also {
+                val c = android.graphics.Canvas(it)
+                c.drawColor(android.graphics.Color.WHITE)
+                c.drawBitmap(bmp, 0f, 0f, null)
+            }
+            check(out.outputStream().use { flat.compress(if (ext == "png") android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }) { text(R.string.files_error_save_image) }
+        }
+    }
+
     /** Pictures of [pages] (0-based) at 200 dpi, saved to Pictures/ClearPDF or handed to the share sheet. */
     fun writeImages(doc: OpenDocument, ext: String, pages: List<Int>, share: Boolean) = job(text(R.string.msg_busy_exporting_images)) { eng ->
         val mime = if (ext == "png") "image/png" else "image/jpeg"
         val made = mutableListOf<Pair<File, String>>()
         for ((n, i) in pages.withIndex()) {
             busy = text(R.string.msg_busy_exporting_page, n + 1, pages.size)
-            val img = withContext(eng.renders) { eng.session.renderPage(doc.id, i.toUInt(), 200f / 72f, null) }
             val out = tempFile(ext)
-            withContext(Dispatchers.IO) {
-                val bmp = img.toBitmap()
-                // JPEG has no transparency: put the page on white
-                val flat = if (ext == "png") bmp else android.graphics.Bitmap.createBitmap(bmp.width, bmp.height, android.graphics.Bitmap.Config.ARGB_8888).also {
-                    val c = android.graphics.Canvas(it)
-                    c.drawColor(android.graphics.Color.WHITE)
-                    c.drawBitmap(bmp, 0f, 0f, null)
-                }
-                out.outputStream().use { flat.compress(if (ext == "png") android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
-            }
+            renderPageImage(eng, doc, i, 200f / 72f, ext, out)
             made += out to "${doc.title}_${i + 1}.$ext"
         }
         imageExport = null

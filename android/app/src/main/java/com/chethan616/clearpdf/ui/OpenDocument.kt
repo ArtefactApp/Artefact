@@ -40,6 +40,8 @@ class OpenDocument(
         private set
 
     val viewer = ViewerState(info.pages.map { PageSize(it.width, it.height) })
+    var pickingImagesToCopy by mutableStateOf(false)
+
     val controller = ViewerController()
     val search = SearchState(engine, id, scope)
     val selection = TextSelectionState(engine, id, scope)

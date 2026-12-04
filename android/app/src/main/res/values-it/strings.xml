@@ -1938,4 +1938,8 @@
     <string name="quick_todo_add_tile">Riquadro Da fare nelle Impostazioni rapide</string>
     <string name="quick_todo_tile_added">Riquadro Da fare aggiunto. Scorri verso il basso per aprire la tua lista sopra qualsiasi schermata</string>
     <string name="quick_todo_tile_already">Il riquadro Da fare è già nelle Impostazioni rapide</string>
+    <string name="pages_copy_image">Copia immagine</string>
+    <string name="copy_as_image">Copia come immagine</string>
+    <string name="select_multiple_pages">Selezione multipla</string>
+    <string name="copy_images_count">Copia immagini (%1$d)</string>
 </resources>

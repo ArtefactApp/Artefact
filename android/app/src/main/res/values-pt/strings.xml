@@ -1533,4 +1533,8 @@
     <string name="quick_todo_add_tile">Mosaico Tarefas nas Definições rápidas</string>
     <string name="quick_todo_tile_added">Mosaico Tarefas adicionado. Deslize para baixo para abrir a sua lista sobre qualquer ecrã</string>
     <string name="quick_todo_tile_already">O mosaico Tarefas já está nas Definições rápidas</string>
+    <string name="pages_copy_image">Copiar imagem</string>
+    <string name="copy_as_image">Copiar como imagem</string>
+    <string name="select_multiple_pages">Selecionar várias</string>
+    <string name="copy_images_count">Copiar imagens (%1$d)</string>
 </resources>

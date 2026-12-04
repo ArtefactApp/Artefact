@@ -1478,4 +1478,8 @@
     <string name="quick_todo_add_tile">Ô Việc cần làm trong Cài đặt nhanh</string>
     <string name="quick_todo_tile_added">Đã thêm ô Việc cần làm. Vuốt xuống để mở danh sách trên mọi màn hình</string>
     <string name="quick_todo_tile_already">Ô Việc cần làm đã có trong Cài đặt nhanh</string>
+    <string name="pages_copy_image">Sao chép hình ảnh</string>
+    <string name="copy_as_image">Sao chép dưới dạng ảnh</string>
+    <string name="select_multiple_pages">Chọn nhiều trang</string>
+    <string name="copy_images_count">Sao chép %1$d ảnh</string>
 </resources>

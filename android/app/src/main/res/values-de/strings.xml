@@ -1947,4 +1947,8 @@
     <string name="quick_todo_add_tile">To-do-Kachel in den Schnelleinstellungen</string>
     <string name="quick_todo_tile_added">To-do-Kachel hinzugefügt. Wische nach unten, um deine Liste über jedem Bildschirm zu öffnen</string>
     <string name="quick_todo_tile_already">Die To-do-Kachel ist schon in den Schnelleinstellungen</string>
+    <string name="pages_copy_image">Bild kopieren</string>
+    <string name="copy_as_image">Als Bild kopieren</string>
+    <string name="select_multiple_pages">Mehrere auswählen</string>
+    <string name="copy_images_count">Bilder kopieren (%1$d)</string>
 </resources>

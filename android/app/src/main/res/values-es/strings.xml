@@ -1956,4 +1956,8 @@
     <string name="quick_todo_add_tile">Icono de Tareas en Ajustes rápidos</string>
     <string name="quick_todo_tile_added">Icono de Tareas añadido. Desliza hacia abajo para abrir tu lista sobre cualquier pantalla</string>
     <string name="quick_todo_tile_already">El icono de Tareas ya está en Ajustes rápidos</string>
+    <string name="pages_copy_image">Copiar imagen</string>
+    <string name="copy_as_image">Copiar como imagen</string>
+    <string name="select_multiple_pages">Seleccionar varias</string>
+    <string name="copy_images_count">Copiar imágenes (%1$d)</string>
 </resources>

@@ -1613,4 +1613,8 @@
     <string name="quick_todo_add_tile">مربع المهام في الإعدادات السريعة</string>
     <string name="quick_todo_tile_added">أُضيف مربع المهام. اسحب للأسفل لفتح قائمتك فوق أي شاشة</string>
     <string name="quick_todo_tile_already">مربع المهام موجود بالفعل في الإعدادات السريعة</string>
+    <string name="pages_copy_image">نسخ الصورة</string>
+    <string name="copy_as_image">نسخ كصورة</string>
+    <string name="select_multiple_pages">تحديد عدة صفحات</string>
+    <string name="copy_images_count">نسخ الصور (%1$d)</string>
 </resources>
