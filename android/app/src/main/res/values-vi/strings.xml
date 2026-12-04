@@ -1037,6 +1037,7 @@
     <string name="desk_title_pdfs">PDF của bạn</string>
     <string name="desk_title_images">Hình ảnh của bạn</string>
     <string name="desk_title_audio">Ghi chú giọng nói</string>
+    <string name="desk_title_folders">Thư mục của bạn</string>
     <string name="desk_word_files">Tệp</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Gần đây</string>
@@ -1051,6 +1052,8 @@
     <string name="empty_images_body">Thêm ảnh vào ghi chú và chúng sẽ tập hợp ở đây.</string>
     <string name="empty_audio_title">Nói gì đó đi</string>
     <string name="empty_audio_body">Chạm vào micrô và nói. Ghi chú giọng nói của bạn chỉ nằm trên điện thoại này.</string>
+    <string name="empty_folders_title">Chưa có thư mục nào</string>
+    <string name="empty_folders_body">Nhóm các ghi chú và tài liệu liên quan vào cùng một thư mục.</string>
     <string name="create_note">Ghi chú mới</string>
     <string name="create_list">Danh sách việc cần làm</string>
     <string name="create_photo_note">Ghi chú ảnh</string>

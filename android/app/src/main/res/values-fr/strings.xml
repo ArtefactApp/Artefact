@@ -1068,6 +1068,7 @@
     <string name="desk_title_pdfs">Vos PDF</string>
     <string name="desk_title_images">Vos images</string>
     <string name="desk_title_audio">Notes vocales</string>
+    <string name="desk_title_folders">Vos dossiers</string>
     <string name="desk_word_files">Fichiers</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Récents</string>
@@ -1082,6 +1083,8 @@
     <string name="empty_images_body">Ajoutez des photos à une note, elles se rassemblent ici.</string>
     <string name="empty_audio_title">Dites quelque chose</string>
     <string name="empty_audio_body">Touchez le micro et parlez. Vos notes vocales restent sur ce téléphone.</string>
+    <string name="empty_folders_title">Aucun dossier pour le moment</string>
+    <string name="empty_folders_body">Regroupez les notes et documents liés dans un dossier.</string>
     <string name="create_note">Nouvelle note</string>
     <string name="create_list">Liste à faire</string>
     <string name="create_photo_note">Note photo</string>

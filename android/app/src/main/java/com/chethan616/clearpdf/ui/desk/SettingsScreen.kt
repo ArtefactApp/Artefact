@@ -308,6 +308,7 @@ private fun HomeCategoriesPage(vm: AppViewModel, onBack: () -> Unit) {
                         com.chethan616.clearpdf.ui.home.DeskFilter.Todo -> LucideIcons.ListChecks to Candy.Mint
                         com.chethan616.clearpdf.ui.home.DeskFilter.Pdfs -> LucideIcons.FileText to Candy.Tomato
                         com.chethan616.clearpdf.ui.home.DeskFilter.Images -> LucideIcons.Images to Candy.Sky
+                        com.chethan616.clearpdf.ui.home.DeskFilter.Folders -> LucideIcons.FolderOpen to Candy.Lime
                         else -> LucideIcons.AudioLines to Candy.Grape
                     }
                     Row(

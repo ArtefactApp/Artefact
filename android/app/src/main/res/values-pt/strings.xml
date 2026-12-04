@@ -773,6 +773,7 @@
     <string name="desk_title_pdfs">Os seus PDF</string>
     <string name="desk_title_images">As suas imagens</string>
     <string name="desk_title_audio">Notas de voz</string>
+    <string name="desk_title_folders">As suas pastas</string>
     <string name="desk_word_files">Ficheiros</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Recentes</string>
@@ -787,6 +788,8 @@
     <string name="empty_images_body">Adicione fotos a uma nota e elas juntam-se aqui.</string>
     <string name="empty_audio_title">Diga alguma coisa</string>
     <string name="empty_audio_body">Toque no microfone e fale. As suas notas de voz ficam neste telemóvel.</string>
+    <string name="empty_folders_title">Ainda não há pastas</string>
+    <string name="empty_folders_body">Agrupe notas e documentos relacionados numa pasta.</string>
     <string name="create_note">Nova nota</string>
     <string name="create_list">Lista de tarefas</string>
     <string name="create_photo_note">Nota com foto</string>
