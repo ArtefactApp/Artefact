@@ -1980,4 +1980,9 @@
     <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
     <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
     <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="export_highlights">Export highlights</string>
+    <string name="export_highlight_notes">Include attached notes</string>
+    <string name="export_highlight_md">Markdown (.md)</string>
+    <string name="export_highlight_txt">Plain text (.txt)</string>
+    <string name="export_highlights_empty">No highlighted or underlined text could be extracted.</string>
 </resources>

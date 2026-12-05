@@ -119,6 +119,7 @@ fun MoreSheet(
         add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_bookmarks_contents), LucideIcons.Bookmark, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Bookmarks })
         if (doc.info.attachments > 0u) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_attachments), LucideIcons.Paperclip, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Attachments })
         if (!doc.isOffice) {
+            if (doc.info.allowsCopying) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.export_highlights), LucideIcons.FileText, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.ExportHighlights })
             add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_comment_list), LucideIcons.MessagesSquare, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Comments })
             add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sign_signatures), LucideIcons.ShieldCheck, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Signatures })
         }
@@ -726,6 +727,25 @@ fun SlideNotesSheet(vm: AppViewModel, doc: OpenDocument) {
             else Text(text, color = c.text, fontSize = 16.sp)
         }
         Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+fun ExportHighlightsSheet(vm: AppViewModel, doc: OpenDocument) {
+    var notes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    PdfSheet(onDismiss = { doc.controller.sheet = ViewerSheet.None }) {
+        SheetTitle(stringResource(R.string.export_highlights))
+        SheetSection {
+            SheetRow(null, stringResource(R.string.export_highlight_notes), { notes = !notes }, trailingInteractive = true) {
+                PdfSwitch(notes, { notes = it })
+            }
+            for (markdown in listOf(false, true)) {
+                SheetRow(LucideIcons.FileText, stringResource(if (markdown) R.string.export_highlight_md else R.string.export_highlight_txt), {
+                    doc.controller.sheet = ViewerSheet.None
+                    vm.saveHighlights(doc, markdown, notes)
+                })
+            }
+        }
     }
 }
 

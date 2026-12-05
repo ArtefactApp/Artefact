@@ -2791,6 +2791,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
+    fun saveHighlights(doc: OpenDocument, markdown: Boolean, notes: Boolean) = job(text(R.string.export_highlights)) { eng ->
+        val content = eng.command { exportHighlights(doc.id, markdown, notes) }
+        if (content.isBlank()) error(text(R.string.export_highlights_empty))
+        val ext = if (markdown) "md" else "txt"
+        val out = tempFile(ext)
+        withContext(Dispatchers.IO) { out.writeText(content) }
+        deliver(out, "${doc.title.removeSuffix(".pdf")}-highlights.$ext", if (markdown) "text/markdown" else "text/plain")
+    }
+
     /** Export [doc] as a Word, RTF, Excel or PowerPoint document. */
     fun exportDocument(doc: OpenDocument, ext: String) = job(text(R.string.msg_busy_exporting_to, ext.uppercase())) { eng ->
         val out = tempFile(ext)
