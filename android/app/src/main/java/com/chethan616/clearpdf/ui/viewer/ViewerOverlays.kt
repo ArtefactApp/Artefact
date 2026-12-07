@@ -255,6 +255,9 @@ fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) 
             doc.selection.clear()
             vm.enterTool(doc, ViewerTool.Edit)
         }
+        if (!doc.isOffice && doc.info.allowsCopying) androidx.compose.runtime.key(doc, sel.range) {
+            SelectionLinkAction { doc.selection.text() }
+        }
         if (doc.info.allowsCopying) MenuRow(LucideIcons.Copy, stringResource(R.string.viewer_copy_text)) { vm.copySelection(doc) }
         if (doc.info.allowsCopying) MenuRow(LucideIcons.Languages, stringResource(R.string.viewer_translate)) { vm.translateSelection(doc) }
         // while reading aloud, the reading moves to the selection (the reference's "from here")
@@ -264,6 +267,26 @@ fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) 
         }
         Spacer(Modifier.height(6.dp))
     }
+}
+
+@Composable
+internal fun SelectionLinkAction(selectedText: suspend () -> String?) {
+    var link by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val text = try {
+            selectedText()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A page with unreadable text still has its other selection actions.
+            null
+        }
+        link = text?.trim()?.let { com.chethan616.clearpdf.ui.previewAddress(it) }
+    }
+    val address = link ?: return
+    MenuRow(LucideIcons.Link, stringResource(R.string.web_preview)) { preview = true }
+    if (preview) com.chethan616.clearpdf.ui.WebLinkPreview(address) { preview = false }
 }
 
 /** The ink of the menu being composed: the glass's own when it adapts, else the theme's. */

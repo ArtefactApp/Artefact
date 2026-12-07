@@ -1980,4 +1980,8 @@
     <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
     <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
     <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="web_preview">Preview link</string>
+    <string name="web_open">Open in browser</string>
+    <string name="web_copy">Copy link</string>
+    <string name="web_no_browser">Couldn’t open this link in a browser.</string>
 </resources>
