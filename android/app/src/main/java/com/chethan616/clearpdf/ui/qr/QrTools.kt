@@ -1,0 +1,97 @@
+package com.chethan616.clearpdf.ui.qr
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.chethan616.clearpdf.R
+import com.chethan616.clearpdf.ui.AppViewModel
+import com.chethan616.clearpdf.ui.desk.ScreenHeader
+import com.chethan616.clearpdf.ui.theme.clear
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal fun simpleQr(content: String): Bitmap {
+    val grid = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 640, 640,
+        mapOf(EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.MARGIN to 4))
+    val pixels = IntArray(grid.width * grid.height) { if (grid[it % grid.width, it / grid.width]) -16777216 else -1 }
+    return Bitmap.createBitmap(pixels, grid.width, grid.height, Bitmap.Config.ARGB_8888)
+}
+
+@Composable
+internal fun CodeToolkit(vm: AppViewModel) {
+    val context = LocalContext.current
+    var type by rememberSaveable { mutableStateOf(QrType.Link) }
+    var payload by rememberSaveable { mutableStateOf<String?>(null) }
+    val close = { if (payload != null) payload = null else vm.toolScreen = null }
+    BackHandler(onBack = close)
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader(null, stringResource(R.string.code_title), onBack = close)
+        val content = payload
+        if (content != null) {
+            QrPreview(content)
+            TextButton({ payload = null }) { Text(stringResource(R.string.qr_edit_content)) }
+        } else {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QrType.entries.forEach { item ->
+                    FilterChip(type == item, { type = item }, { Text(stringResource(item.title)) })
+                }
+            }
+        }
+        key(type) {
+            var fields by rememberSaveable {
+                val values = if (type == QrType.Contact) {
+                    val contact = com.chethan616.clearpdf.ui.home.savedContactQr(context)
+                    arrayOf(contact.name, contact.phone, contact.email, contact.link)
+                } else Array(type.fields.size) { "" }
+                mutableStateOf(values)
+            }
+            var security by rememberSaveable { mutableStateOf("WPA") }
+            var error by rememberSaveable { mutableStateOf(false) }
+            if (content == null) {
+                if (type == QrType.Wifi) {
+                    Text(stringResource(R.string.qr_wifi_hint), color = clear.ink)
+                    Row { listOf("WPA", "WEP", "nopass").forEach {
+                        FilterChip(security == it, { security = it }, { Text(if (it == "nopass") stringResource(R.string.qr_open_network) else it) })
+                    } }
+                }
+                type.fields.forEachIndexed { i, label ->
+                    if (!(type == QrType.Wifi && i == 1 && security == "nopass")) {
+                        OutlinedTextField(fields[i], { next ->
+                            fields = fields.copyOf().also { it[i] = next.take(4096) }; error = false
+                        }, Modifier.fillMaxWidth(), label = { Text(stringResource(label)) })
+                    }
+                }
+                if (error) Text(stringResource(R.string.qr_invalid), color = clear.ink)
+                Button({
+                    payload = runCatching { type.encode(fields.toList(), security) }.getOrNull()
+                    error = payload == null
+                }) { Text(stringResource(R.string.qr_generate)) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun QrPreview(content: String) {
+    val image by produceState<Bitmap?>(null, content) {
+        value = withContext(Dispatchers.Default) { runCatching { simpleQr(content) }.getOrNull() }
+    }
+    image?.let { Image(it.asImageBitmap(), stringResource(R.string.qr_preview), Modifier.fillMaxWidth().height(280.dp)) }
+        ?: Text(stringResource(R.string.qr_capacity), color = clear.ink)
+}

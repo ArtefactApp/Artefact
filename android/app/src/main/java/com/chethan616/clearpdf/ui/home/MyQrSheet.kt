@@ -90,13 +90,17 @@ private fun shareIntent(context: Context, image: Bitmap, contact: ContactQr): In
     }
 }
 
+internal fun savedContactQr(context: Context): ContactQr {
+    val prefs = context.getSharedPreferences("my_contact_qr", Context.MODE_PRIVATE)
+    return ContactQr(prefs.getString("name", "").orEmpty(), prefs.getString("phone", "").orEmpty(),
+        prefs.getString("email", "").orEmpty(), prefs.getString("link", "").orEmpty())
+}
+
 @Composable
 internal fun MyQrSheet(close: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("my_contact_qr", Context.MODE_PRIVATE) }
-    var saved by remember { mutableStateOf(ContactQr(
-        prefs.getString("name", "").orEmpty(), prefs.getString("phone", "").orEmpty(),
-        prefs.getString("email", "").orEmpty(), prefs.getString("link", "").orEmpty())) }
+    var saved by remember { mutableStateOf(savedContactQr(context)) }
     var editing by rememberSaveable { mutableStateOf(saved.name.isBlank()) }
     var name by rememberSaveable { mutableStateOf(saved.name) }
     var phone by rememberSaveable { mutableStateOf(saved.phone) }
