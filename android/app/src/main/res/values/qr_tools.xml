@@ -28,4 +28,24 @@
     <string name="qr_preview">QR code preview</string>
     <string name="qr_edit_content">Edit content</string>
     <string name="qr_capacity">If the code does not appear, shorten the content and try again.</string>
+    <string name="qr_pixels">%1$d px</string>
+    <string name="qr_ink">Code color</string>
+    <string name="qr_paper">Background</string>
+    <string name="qr_rounded">Rounded dots</string>
+    <string name="qr_frame">Frame</string>
+    <string name="qr_logo">Choose logo</string>
+    <string name="qr_caption">Caption (optional)</string>
+    <string name="qr_test">Test scan</string>
+    <string name="qr_pass">Reads correctly</string>
+    <string name="qr_retry_style">Could not verify this QR. Try darker ink, a lighter background, a shorter message or removing the logo.</string>
+    <string name="qr_png">Save PNG</string>
+    <string name="qr_share">Share PNG</string>
+    <string name="qr_mm">Printed width in mm (10–180)</string>
+    <string name="qr_pdf">Save printable PDF</string>
+    <string name="qr_copy_only">Choose a new file for the edited copy.</string>
+    <string name="qr_insert">Insert into a PDF copy</string>
+    <string name="qr_x">Horizontal position · %1$d%%</string>
+    <string name="qr_y">Vertical position from top · %1$d%%</string>
+    <string name="qr_export_failed">Could not export the QR code.</string>
+    <string name="qr_saved">Saved</string>
 </resources>

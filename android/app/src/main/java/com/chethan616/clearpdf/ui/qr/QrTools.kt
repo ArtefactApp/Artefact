@@ -1,8 +1,6 @@
 package com.chethan616.clearpdf.ui.qr
 
-import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -19,18 +16,6 @@ import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.desk.ScreenHeader
 import com.chethan616.clearpdf.ui.theme.clear
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-internal fun simpleQr(content: String): Bitmap {
-    val grid = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 640, 640,
-        mapOf(EncodeHintType.CHARACTER_SET to "UTF-8", EncodeHintType.MARGIN to 4))
-    val pixels = IntArray(grid.width * grid.height) { if (grid[it % grid.width, it / grid.width]) -16777216 else -1 }
-    return Bitmap.createBitmap(pixels, grid.width, grid.height, Bitmap.Config.ARGB_8888)
-}
 
 @Composable
 internal fun CodeToolkit(vm: AppViewModel) {
@@ -44,7 +29,7 @@ internal fun CodeToolkit(vm: AppViewModel) {
         ScreenHeader(null, stringResource(R.string.code_title), onBack = close)
         val content = payload
         if (content != null) {
-            QrPreview(content)
+            QrPreview(vm, content)
             TextButton({ payload = null }) { Text(stringResource(R.string.qr_edit_content)) }
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -85,13 +70,4 @@ internal fun CodeToolkit(vm: AppViewModel) {
             }
         }
     }
-}
-
-@Composable
-internal fun QrPreview(content: String) {
-    val image by produceState<Bitmap?>(null, content) {
-        value = withContext(Dispatchers.Default) { runCatching { simpleQr(content) }.getOrNull() }
-    }
-    image?.let { Image(it.asImageBitmap(), stringResource(R.string.qr_preview), Modifier.fillMaxWidth().height(280.dp)) }
-        ?: Text(stringResource(R.string.qr_capacity), color = clear.ink)
 }
