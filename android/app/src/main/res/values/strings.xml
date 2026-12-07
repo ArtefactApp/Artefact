@@ -1980,4 +1980,13 @@
     <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
     <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
     <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="my_qr">My QR code</string>
+    <string name="my_qr_phone">Phone (optional)</string>
+    <string name="my_qr_link">Profile link (optional)</string>
+    <string name="my_qr_show">Show my QR code</string>
+    <string name="my_qr_edit">Edit details</string>
+    <string name="my_qr_share">Share image</string>
+    <string name="my_qr_hint">Choose the contact details to include. They’re saved on this device.</string>
+    <string name="my_qr_scan">Scan to add contact</string>
+    <string name="my_qr_error">Couldn’t share the QR image.</string>
 </resources>
