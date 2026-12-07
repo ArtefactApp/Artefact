@@ -30,10 +30,10 @@ internal val styleSaver = listSaver<QrStyle, Any>(
 )
 
 @Composable
-internal fun QrPreview(vm: AppViewModel, content: String) {
+internal fun QrPreview(vm: AppViewModel, content: String, initialStyle: QrStyle) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var style by rememberSaveable(stateSaver = styleSaver) { mutableStateOf(QrStyle()) }
+    var style by rememberSaveable(stateSaver = styleSaver) { mutableStateOf(initialStyle) }
     var resolution by rememberSaveable { mutableIntStateOf(768) }
     var mm by rememberSaveable { mutableStateOf("40") }
     var page by rememberSaveable { mutableStateOf("1") }
@@ -105,6 +105,16 @@ internal fun QrPreview(vm: AppViewModel, content: String) {
             style = style.copy(logo = uri.toString())
         }
     }
+    var designs by remember { mutableStateOf(emptyList<SavedDesign>()) }
+    var choosing by remember { mutableStateOf(false) }
+    TextButton({ scope.launch {
+        designs = withContext(Dispatchers.IO) { QrLibrary.get(context).designs() }
+        choosing = true
+    } }) { Text(stringResource(R.string.qr_choose_design)) }
+    if (choosing) {
+        if (designs.isEmpty()) Text(stringResource(R.string.qr_no_designs), color = clear.inkSoft)
+        designs.forEach { TextButton({ style = it.style; choosing = false }) { Text(it.name) } }
+    }
     image?.let { Image(it.asImageBitmap(), stringResource(R.string.qr_preview), Modifier.fillMaxWidth().height(240.dp)) }
     if (invalid) Text(stringResource(R.string.qr_retry_style), color = clear.ink)
     Row { listOf("17212B", "17477C", "19523D").forEachIndexed { i, color ->
@@ -137,6 +147,8 @@ internal fun QrPreview(vm: AppViewModel, content: String) {
     }, enabled = current != null && !working) { Text(stringResource(R.string.qr_test)) }
     if (tested && current != null) {
         Text(stringResource(R.string.qr_pass), color = clear.ink)
+        SaveQr(content, style)
+        SaveQr(content, style, design = true)
         fun makePng(share: Boolean) = task {
             val file = withContext(Dispatchers.IO) {
                 val dir = if (share) File(context.cacheDir, "share").apply { mkdirs() } else context.cacheDir

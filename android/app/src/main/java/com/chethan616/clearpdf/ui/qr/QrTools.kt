@@ -22,16 +22,21 @@ internal fun CodeToolkit(vm: AppViewModel) {
     val context = LocalContext.current
     var type by rememberSaveable { mutableStateOf(QrType.Link) }
     var payload by rememberSaveable { mutableStateOf<String?>(null) }
-    val close = { if (payload != null) payload = null else vm.toolScreen = null }
+    var library by rememberSaveable { mutableStateOf(false) }
+    var initialStyle by rememberSaveable(stateSaver = styleSaver) { mutableStateOf(QrStyle()) }
+    val close = { if (payload != null) payload = null else if (library) library = false else vm.toolScreen = null }
     BackHandler(onBack = close)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader(null, stringResource(R.string.code_title), onBack = close)
         val content = payload
         if (content != null) {
-            QrPreview(vm, content)
-            TextButton({ payload = null }) { Text(stringResource(R.string.qr_edit_content)) }
+            QrPreview(vm, content, initialStyle)
+            TextButton({ payload = null }) { Text(stringResource(if (library) R.string.qr_library else R.string.qr_edit_content)) }
+        } else if (library) {
+            QrShelf({ value, style -> initialStyle = style; payload = value }, { vm.tell(it) })
         } else {
+            TextButton({ library = true }) { Text(stringResource(R.string.qr_library)) }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QrType.entries.forEach { item ->
                     FilterChip(type == item, { type = item }, { Text(stringResource(item.title)) })
@@ -48,7 +53,7 @@ internal fun CodeToolkit(vm: AppViewModel) {
             }
             var security by rememberSaveable { mutableStateOf("WPA") }
             var error by rememberSaveable { mutableStateOf(false) }
-            if (content == null) {
+            if (content == null && !library) {
                 if (type == QrType.Wifi) {
                     Text(stringResource(R.string.qr_wifi_hint), color = clear.ink)
                     Row { listOf("WPA", "WEP", "nopass").forEach {
@@ -64,6 +69,7 @@ internal fun CodeToolkit(vm: AppViewModel) {
                 }
                 if (error) Text(stringResource(R.string.qr_invalid), color = clear.ink)
                 Button({
+                    initialStyle = QrStyle()
                     payload = runCatching { type.encode(fields.toList(), security) }.getOrNull()
                     error = payload == null
                 }) { Text(stringResource(R.string.qr_generate)) }

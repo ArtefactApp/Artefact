@@ -102,6 +102,7 @@ import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
 /** The ink of the + and the microphone: near black, as the mock's +. */
@@ -249,7 +250,12 @@ fun BoxScope.CreateDock(
     }
     // composed while the scrim is still fading, so the items can fold back into the +
     var qrResult by rememberSaveable { mutableStateOf<String?>(null) }
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result -> qrResult = result.contents }
+    val qrContext = androidx.compose.ui.platform.LocalContext.current
+    val qrScope = rememberCoroutineScope()
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        qrResult = result.contents
+        result.contents?.let { value -> qrScope.launch { com.chethan616.clearpdf.ui.qr.recordScan(qrContext, value) } }
+    }
     val prompt = stringResource(R.string.qr_scan_prompt)
     var myQr by rememberSaveable { mutableStateOf(false) }
     if (myQr) MyQrSheet { myQr = false }
@@ -268,6 +274,7 @@ fun BoxScope.CreateDock(
             SelectionContainer {
                 Text(result, color = c.ink, style = ClearType.Body)
             }
+            com.chethan616.clearpdf.ui.qr.SaveQr(result)
             remember(result) { scannedWebLink(result) }?.let { address ->
                 Spacer(Modifier.height(12.dp))
                 GlassPill(onClick = {

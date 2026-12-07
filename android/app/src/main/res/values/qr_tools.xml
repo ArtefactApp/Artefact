@@ -48,4 +48,23 @@
     <string name="qr_y">Vertical position from top · %1$d%%</string>
     <string name="qr_export_failed">Could not export the QR code.</string>
     <string name="qr_saved">Saved</string>
+    <string name="qr_library">Saved codes and batch tools</string>
+    <string name="qr_collection">Saved QR codes</string>
+    <string name="qr_save_design">Save design</string>
+    <string name="qr_save_code">Save QR code</string>
+    <string name="qr_name">Name</string>
+    <string name="qr_save">Save</string>
+    <string name="qr_library_empty">Codes you choose to save appear here.</string>
+    <string name="qr_favorite">Favorite</string>
+    <string name="qr_delete_design">Delete design</string>
+    <string name="qr_history">Keep the last 100 scans on this device</string>
+    <string name="qr_clear_history">Clear scan history</string>
+    <string name="qr_batch_hint">Create up to 300 labels from a UTF-8 CSV with columns Label,URL. Each label becomes the caption.</string>
+    <string name="qr_batch_failed">Could not create the batch. Check the CSV headers, links and design.</string>
+    <string name="qr_default_style">Default design</string>
+    <string name="qr_zip">PNG images (ZIP)</string>
+    <string name="qr_sheet">Printable sheets</string>
+    <string name="qr_import">Choose CSV</string>
+    <string name="qr_choose_design">Use a saved design</string>
+    <string name="qr_no_designs">Save a design after testing a code.</string>
 </resources>
