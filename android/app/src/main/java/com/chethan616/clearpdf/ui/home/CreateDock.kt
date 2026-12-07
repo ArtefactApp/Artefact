@@ -252,7 +252,7 @@ fun BoxScope.CreateDock(
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result -> qrResult = result.contents }
     val prompt = stringResource(R.string.qr_scan_prompt)
     if (fanShown) Fan(vm, desk, desk.fanOpen, onBrowse) {
-        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+        scanner.launch(ScanOptions().setCaptureActivity(QrScannerActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
     }
     qrResult?.let { result ->
