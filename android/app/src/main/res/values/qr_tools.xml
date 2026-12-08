@@ -28,4 +28,5 @@
     <string name="qr_preview">QR code preview</string>
     <string name="qr_edit_content">Edit content</string>
     <string name="qr_capacity">If the code does not appear, shorten the content and try again.</string>
+    <string name="qr_details">Code details</string>
 </resources>

@@ -37,21 +37,19 @@ internal fun CodeToolkit(vm: AppViewModel) {
     val context = LocalContext.current
     var type by rememberSaveable { mutableStateOf(QrType.Link) }
     var payload by rememberSaveable { mutableStateOf<String?>(null) }
-    val close = { if (payload != null) payload = null else vm.toolScreen = null }
+    var picking by rememberSaveable { mutableStateOf(true) }
+    val close = { if (payload != null) payload = null else if (!picking) picking = true else vm.toolScreen = null }
     BackHandler(onBack = close)
+    QrDesk {
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader(null, stringResource(R.string.code_title), onBack = close)
+        ScreenHeader(null, stringResource(if (picking || payload != null) R.string.code_title else type.title), onBack = close)
         val content = payload
         if (content != null) {
             QrPreview(content)
             TextButton({ payload = null }) { Text(stringResource(R.string.qr_edit_content)) }
         } else {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QrType.entries.forEach { item ->
-                    FilterChip(type == item, { type = item }, { Text(stringResource(item.title)) })
-                }
-            }
+            if (picking) TypeGrid { type = it; picking = false }
         }
         key(type) {
             var fields by rememberSaveable {
@@ -63,7 +61,8 @@ internal fun CodeToolkit(vm: AppViewModel) {
             }
             var security by rememberSaveable { mutableStateOf("WPA") }
             var error by rememberSaveable { mutableStateOf(false) }
-            if (content == null) {
+            if (!picking && content == null) {
+                DeskPanel(stringResource(R.string.qr_details)) {
                 if (type == QrType.Wifi) {
                     Text(stringResource(R.string.qr_wifi_hint), color = clear.ink)
                     Row { listOf("WPA", "WEP", "nopass").forEach {
@@ -77,6 +76,7 @@ internal fun CodeToolkit(vm: AppViewModel) {
                         }, Modifier.fillMaxWidth(), label = { Text(stringResource(label)) })
                     }
                 }
+                }
                 if (error) Text(stringResource(R.string.qr_invalid), color = clear.ink)
                 Button({
                     payload = runCatching { type.encode(fields.toList(), security) }.getOrNull()
@@ -84,6 +84,7 @@ internal fun CodeToolkit(vm: AppViewModel) {
                 }) { Text(stringResource(R.string.qr_generate)) }
             }
         }
+    }
     }
 }
 
