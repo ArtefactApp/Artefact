@@ -228,8 +228,6 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     // a folder card's long press: its menu, from the card
     var folderMenu by remember { mutableStateOf<String?>(null) }
     var folderAnchor by remember { mutableStateOf(Rect.Zero) }
-    // where each card is (window bounds, by its key): a long press's menu grows from its own card
-    val bounds = remember { HashMap<String, Rect>() }
     val density = LocalDensity.current
     val notes = vm.notes.all
     val folders = vm.folders.all
@@ -313,11 +311,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                 else if (clean) Spacer(Modifier.height(FilterRowHeight)) else FilterChips(chips, filter) { filter = it }
             }
             itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
+                // Resolve the window rectangle when the menu opens. Scrolling moves every
+                // visible card, but only the pressed card needs a menu anchor.
+                val anchor = remember { CardAnchor() }
                 // the others glide aside as a carried card passes; the carried one follows the finger
                 val m = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = if (drag.key == item.key) null else androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.82f, 420f))
                     .carried(drag, item.key, grid)
-                    .fillMaxWidth().riseIn(i, active = intro).onGloballyPositioned { bounds[item.key] = it.boundsInWindow() }
-                val long: (Note) -> Unit = { n -> actionsAnchor = bounds[item.key] ?: Rect.Zero; actionsFor = n }
+                    .fillMaxWidth().riseIn(i, active = intro).onGloballyPositioned { anchor.coordinates = it }
+                val long: (Note) -> Unit = { n -> actionsAnchor = anchor.bounds(); actionsFor = n }
                 val lockedLabel = stringResource(R.string.lock_note_locked)
                 when {
                     // a locked note's card: its title, never what's in it (#187)
@@ -362,14 +363,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                     is DeskItem.Doc -> DocCard(
                         vm, item.row, clear.tone(listOf(Tone.Sky, Tone.Peach, Tone.Sage, Tone.Butter)[i % 4]), listOf(-3f, 4f, -2f, 3f)[i % 4],
                         {
-                            val b = bounds[item.key] ?: Rect.Zero
+                            val b = anchor.bounds()
                             vm.fileMenu = com.chethan616.clearpdf.ui.desk.FileMenuAt(item.row, !inFolder || item.row.key in recentKeys, com.chethan616.clearpdf.ui.desk.cardMenuAnchor(b, density), ghost = true)
                         },
                         m,
                     )
                     is DeskItem.Folder -> FolderCard(
                         item.folder, item.count, { vm.openFolderPage(item.folder.id) },
-                        { folderAnchor = bounds[item.key] ?: Rect.Zero; folderMenu = item.folder.id }, m,
+                        { folderAnchor = anchor.bounds(); folderMenu = item.folder.id }, m,
                     )
                     }
                 }
@@ -413,6 +414,12 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     // a voice memo's name is asked by the desk, also for one in a folder (the desk is still there, beneath)
     if (!inFolder) desk.naming?.let { id -> vm.notes.get(id)?.let { n -> NameSheet(vm, n) { desk.naming = null } } }
     folderMenu?.let { id -> vm.folders.get(id)?.let { f -> FolderActions(vm, f, folderAnchor) { folderMenu = null } } }
+}
+
+private class CardAnchor {
+    var coordinates: androidx.compose.ui.layout.LayoutCoordinates? = null
+
+    fun bounds(): Rect = coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
 }
 
 /** The mark on the left, the four-dot menu on the right. */
