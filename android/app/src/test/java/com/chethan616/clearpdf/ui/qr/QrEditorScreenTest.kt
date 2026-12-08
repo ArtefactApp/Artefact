@@ -33,6 +33,7 @@ class QrEditorScreenTest {
                 GlassStage(wallpaper = { Aurora(AuroraMoods.Note) }, screens = { CodeToolkit(vm) }, chrome = {})
             }
         }
+        ui.onNodeWithText("Link").performScrollTo().performClick()
         ui.onNode(hasSetTextAction()).performTextInput("https://example.org/notes")
         ui.onNodeWithText("Create QR code").performScrollTo().performClick()
         ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("QR code preview").fetchSemanticsNodes().isNotEmpty() }

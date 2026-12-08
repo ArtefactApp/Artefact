@@ -24,11 +24,13 @@ internal fun CodeToolkit(vm: AppViewModel) {
     var payload by rememberSaveable { mutableStateOf<String?>(null) }
     var library by rememberSaveable { mutableStateOf(false) }
     var initialStyle by rememberSaveable(stateSaver = styleSaver) { mutableStateOf(QrStyle()) }
-    val close = { if (payload != null) payload = null else if (library) library = false else vm.toolScreen = null }
+    var picking by rememberSaveable { mutableStateOf(true) }
+    val close = { if (payload != null) payload = null else if (library) library = false else if (!picking) picking = true else vm.toolScreen = null }
     BackHandler(onBack = close)
+    QrDesk {
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScreenHeader(null, stringResource(R.string.code_title), onBack = close)
+        ScreenHeader(null, stringResource(if (picking || payload != null) R.string.code_title else type.title), onBack = close)
         val content = payload
         if (content != null) {
             QrPreview(vm, content, initialStyle)
@@ -36,12 +38,8 @@ internal fun CodeToolkit(vm: AppViewModel) {
         } else if (library) {
             QrShelf({ value, style -> initialStyle = style; payload = value }, { vm.tell(it) })
         } else {
-            TextButton({ library = true }) { Text(stringResource(R.string.qr_library)) }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QrType.entries.forEach { item ->
-                    FilterChip(type == item, { type = item }, { Text(stringResource(item.title)) })
-                }
-            }
+            if (picking) OutlinedButton({ library = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_library)) }
+            if (picking) TypeGrid { type = it; picking = false }
         }
         key(type) {
             var fields by rememberSaveable {
@@ -53,7 +51,8 @@ internal fun CodeToolkit(vm: AppViewModel) {
             }
             var security by rememberSaveable { mutableStateOf("WPA") }
             var error by rememberSaveable { mutableStateOf(false) }
-            if (content == null && !library) {
+            if (!picking && content == null && !library) {
+                DeskPanel(stringResource(R.string.qr_details)) {
                 if (type == QrType.Wifi) {
                     Text(stringResource(R.string.qr_wifi_hint), color = clear.ink)
                     Row { listOf("WPA", "WEP", "nopass").forEach {
@@ -67,6 +66,7 @@ internal fun CodeToolkit(vm: AppViewModel) {
                         }, Modifier.fillMaxWidth(), label = { Text(stringResource(label)) })
                     }
                 }
+                }
                 if (error) Text(stringResource(R.string.qr_invalid), color = clear.ink)
                 Button({
                     initialStyle = QrStyle()
@@ -75,5 +75,6 @@ internal fun CodeToolkit(vm: AppViewModel) {
                 }) { Text(stringResource(R.string.qr_generate)) }
             }
         }
+    }
     }
 }

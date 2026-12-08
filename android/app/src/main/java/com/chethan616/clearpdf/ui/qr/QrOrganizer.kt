@@ -69,7 +69,16 @@ internal fun QrShelf(open: (String, QrStyle) -> Unit, notify: (String) -> Unit) 
         codes = data.first; designs = data.second; history = data.third
     }
     fun update(block: () -> Unit) { scope.launch { withContext(Dispatchers.IO) { block() }; revision++ } }
-    Text(stringResource(R.string.qr_collection), color = clear.ink)
+    var batch by rememberSaveable { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.chethan616.clearpdf.ui.home.DeskChip(stringResource(R.string.qr_collection), !batch) { batch = false }
+        com.chethan616.clearpdf.ui.home.DeskChip(stringResource(R.string.qr_batch), batch) { batch = true }
+    }
+    if (batch) {
+        DeskPanel(stringResource(R.string.qr_batch), com.chethan616.clearpdf.ui.theme.Tone.Butter) { BatchPanel(designs, notify) }
+        return
+    }
+    DeskPanel(stringResource(R.string.qr_collection)) {
     if (codes.isEmpty()) Text(stringResource(R.string.qr_library_empty), color = clear.inkSoft)
     for (item in codes) {
         TextButton({ open(item.content, item.style) }) { Text(item.name) }
@@ -90,7 +99,7 @@ internal fun QrShelf(open: (String, QrStyle) -> Unit, notify: (String) -> Unit) 
         history.forEach { TextButton({ open(it, QrStyle()) }) { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
         TextButton({ update { db.clearHistory() } }) { Text(stringResource(R.string.qr_clear_history)) }
     }
-    BatchPanel(designs, notify)
+    }
 }
 
 @Composable

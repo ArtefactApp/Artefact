@@ -67,4 +67,8 @@
     <string name="qr_import">Choose CSV</string>
     <string name="qr_choose_design">Use a saved design</string>
     <string name="qr_no_designs">Save a design after testing a code.</string>
+    <string name="qr_details">Code details</string>
+    <string name="qr_appearance">Appearance</string>
+    <string name="qr_output">Print and placement</string>
+    <string name="qr_batch">Batch from CSV</string>
 </resources>

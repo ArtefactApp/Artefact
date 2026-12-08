@@ -115,8 +115,11 @@ internal fun QrPreview(vm: AppViewModel, content: String, initialStyle: QrStyle)
         if (designs.isEmpty()) Text(stringResource(R.string.qr_no_designs), color = clear.inkSoft)
         designs.forEach { TextButton({ style = it.style; choosing = false }) { Text(it.name) } }
     }
+    DeskPanel(stringResource(R.string.qr_preview), com.chethan616.clearpdf.ui.theme.Tone.Sky) {
     image?.let { Image(it.asImageBitmap(), stringResource(R.string.qr_preview), Modifier.fillMaxWidth().height(240.dp)) }
+    }
     if (invalid) Text(stringResource(R.string.qr_retry_style), color = clear.ink)
+    DeskPanel(stringResource(R.string.qr_appearance)) {
     Row { listOf("17212B", "17477C", "19523D").forEachIndexed { i, color ->
         TextButton({ style = style.copy(ink = color, paper = "FFFFFF") }) {
             Text(stringResource(listOf(R.string.prefs_color_black, R.string.prefs_color_blue, R.string.prefs_color_green)[i]))
@@ -137,6 +140,7 @@ internal fun QrPreview(vm: AppViewModel, content: String, initialStyle: QrStyle)
     OutlinedTextField(style.caption, { style = style.copy(caption = it.take(100)) }, singleLine = true,
         label = { Text(stringResource(R.string.qr_caption)) })
     Row { listOf(512, 768, 1536).forEach { FilterChip(it == resolution, { resolution = it }, { Text(stringResource(R.string.qr_pixels, it)) }) } }
+    }
     val current = image
     Button({
         if (current != null) task {
@@ -168,6 +172,7 @@ internal fun QrPreview(vm: AppViewModel, content: String, initialStyle: QrStyle)
             TextButton({ makePng(false) }, enabled = !working) { Text(stringResource(R.string.qr_png)) }
             TextButton({ makePng(true) }, enabled = !working) { Text(stringResource(R.string.qr_share)) }
         }
+        DeskPanel(stringResource(R.string.qr_output)) {
         OutlinedTextField(mm, { mm = it.take(5) }, singleLine = true, label = { Text(stringResource(R.string.qr_mm)) })
         val validSize = mm.toFloatOrNull()?.let { it in 10f..180f } == true
         Button({ task { preparePdf(null, current) } }, enabled = validSize && !working) { Text(stringResource(R.string.qr_pdf)) }
@@ -180,6 +185,7 @@ internal fun QrPreview(vm: AppViewModel, content: String, initialStyle: QrStyle)
         OutlinedButton({ pickPdf.launch(arrayOf("application/pdf")) }, enabled = validSize && !working && (page.toIntOrNull() ?: 0) > 0) {
             Text(stringResource(R.string.qr_insert))
         }
+    }
     }
     if (working) LinearProgressIndicator()
 }
