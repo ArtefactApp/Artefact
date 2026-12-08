@@ -48,4 +48,7 @@
     <string name="qr_y">Vertical position from top · %1$d%%</string>
     <string name="qr_export_failed">Could not export the QR code.</string>
     <string name="qr_saved">Saved</string>
+    <string name="qr_details">Code details</string>
+    <string name="qr_appearance">Appearance</string>
+    <string name="qr_output">Print and placement</string>
 </resources>
