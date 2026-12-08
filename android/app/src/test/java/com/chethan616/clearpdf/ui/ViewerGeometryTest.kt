@@ -21,6 +21,21 @@ class ViewerGeometryTest {
     }
 
     @Test
+    fun linkDragBackwardsOnZoomedLandscapePageKeepsItsPageCoordinates() {
+        val viewer = state(listOf(letter, landscape))
+        viewer.goToPage(1)
+        viewer.zoomTo(2f, Offset(540f, 800f))
+        val start = viewer.screenToPage(viewer.pageToScreen(1, 300f, 230f))!!
+        val end = viewer.screenToPageOf(start.page, viewer.pageToScreen(1, 200f, 190f))!!
+        val rect = com.chethan616.clearpdf.ui.viewer.linkBounds(start, end)
+        assertEquals(1, start.page)
+        assertEquals(200f, rect.left, 0.01f)
+        assertEquals(190f, rect.top, 0.01f)
+        assertEquals(300f, rect.right, 0.01f)
+        assertEquals(230f, rect.bottom, 0.01f)
+    }
+
+    @Test
     fun continuousStacksPagesFittedToTheWidestPage() {
         val l = DocLayout(listOf(letter, landscape, letter), PageMode.Continuous, 1080f, 2000f, gap = 20f, margin = 0f, padTop = 100f, padBottom = 50f)
         // the widest page (landscape, 792 pt) fills the width; the others share its scale

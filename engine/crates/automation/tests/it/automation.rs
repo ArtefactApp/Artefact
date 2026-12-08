@@ -9408,3 +9408,32 @@ fn appending_to_a_heading_and_its_lines_keeps_their_rows() {
     assert!(shown.iter().any(|t| t.ends_with("naive. X")), "{shown:?}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn authored_links_preserve_display_rect_and_destination_after_reopen() {
+    let dir = workdir("authored-links");
+    for rotation in [0, 90, 180, 270] {
+        let mut a = auto(&dir);
+        let doc = ok(&mut a, "doc_open", json!({"path":"a.pdf"}))["doc"].as_u64().unwrap();
+        if rotation != 0 {
+            ok(&mut a, "page_rotate", json!({"doc":doc,"pages":[2],"degrees":rotation}));
+        }
+        let url = "https://example.org/lesson?q=1";
+        let first = json!([20, 30, 110, 55]);
+        let second = json!([40, 80, 120, 105]);
+        ok(&mut a, "link_add", json!({"doc":doc,"page":2,"rect":first,"url":url}));
+        ok(&mut a, "link_add", json!({"doc":doc,"page":2,"rect":second,"to_page":3}));
+        let path = format!("links-{rotation}.pdf");
+        ok(&mut a, "doc_save", json!({"doc":doc,"path":path}));
+        let mut fresh = auto(&dir);
+        let id = ok(&mut fresh, "doc_open", json!({"path":path}))["doc"].as_u64().unwrap();
+        let result = ok(&mut fresh, "link_list", json!({"doc":id}));
+        for (key, target, rect) in [("url", json!(url), first), ("to_page", json!(3), second)] {
+            let link = result["links"].as_array().unwrap().iter().find(|l| l[key] == target).unwrap();
+            assert_eq!(link["page"], 2);
+            for i in 0..4 {
+                assert!((link["rect"][i].as_f64().unwrap() - rect[i].as_f64().unwrap()).abs() < 0.01, "{rotation}: {link}");
+            }
+        }
+    }
+}
