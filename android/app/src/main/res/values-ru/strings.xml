@@ -1573,4 +1573,7 @@
     <string name="quick_todo_add_tile">Плитка «Задачи» в быстрых настройках</string>
     <string name="quick_todo_tile_added">Плитка «Задачи» добавлена. Проведите вниз, чтобы открыть список поверх любого экрана</string>
     <string name="quick_todo_tile_already">Плитка «Задачи» уже есть в быстрых настройках</string>
+    <string name="settings_export_library">Экспорт библиотеки</string>
+    <string name="settings_export_library_scope">Сохраните заметки, папки и их медиафайлы в ZIP. Заблокированные заметки, связанные документы и настройки исключаются.</string>
+    <string name="settings_export_library_failed">Не удалось экспортировать библиотеку.</string>
 </resources>

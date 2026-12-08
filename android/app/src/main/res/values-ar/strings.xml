@@ -1613,4 +1613,7 @@
     <string name="quick_todo_add_tile">مربع المهام في الإعدادات السريعة</string>
     <string name="quick_todo_tile_added">أُضيف مربع المهام. اسحب للأسفل لفتح قائمتك فوق أي شاشة</string>
     <string name="quick_todo_tile_already">مربع المهام موجود بالفعل في الإعدادات السريعة</string>
+    <string name="settings_export_library">تصدير المكتبة</string>
+    <string name="settings_export_library_scope">احفظ الملاحظات والمجلدات ووسائطها في ملف ZIP. لا يشمل التصدير الملاحظات المقفلة والمستندات المرتبطة والإعدادات.</string>
+    <string name="settings_export_library_failed">تعذر تصدير المكتبة.</string>
 </resources>

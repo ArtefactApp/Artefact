@@ -1980,4 +1980,7 @@
     <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
     <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
     <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="settings_export_library">Export library</string>
+    <string name="settings_export_library_scope">Save notes, folders and their media as a ZIP. Locked notes, linked documents and settings are excluded.</string>
+    <string name="settings_export_library_failed">Could not export the library.</string>
 </resources>

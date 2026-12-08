@@ -3673,6 +3673,31 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
+    /** Save a snapshot of the current desk library to a document chosen in Settings. */
+    fun exportLibrary(uri: Uri) {
+        if (busy != null) return
+        viewModelScope.launch {
+            busy = text(R.string.settings_export_library)
+            try {
+                check(notes.loaded && folders.loaded)
+                val libraryNotes = notes.all
+                val libraryFolders = folders.all
+                val app = getApplication<Application>()
+                val protectedNotes = AppLock.lockedNotes(app)
+                withContext(Dispatchers.IO) {
+                    com.chethan616.clearpdf.notes.exportLibrary(app, uri, libraryNotes, libraryFolders, protectedNotes)
+                }
+                tell(text(R.string.msg_saved_copy))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                tell(text(R.string.settings_export_library_failed))
+            } finally {
+                busy = null
+            }
+        }
+    }
+
     /** A voice note's recording saved to Downloads under its name, in the format it is kept in. */
     fun exportVoice(note: com.chethan616.clearpdf.notes.Note) {
         val audio = note.audio ?: return

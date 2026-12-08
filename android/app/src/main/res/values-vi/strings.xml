@@ -1478,4 +1478,7 @@
     <string name="quick_todo_add_tile">Ô Việc cần làm trong Cài đặt nhanh</string>
     <string name="quick_todo_tile_added">Đã thêm ô Việc cần làm. Vuốt xuống để mở danh sách trên mọi màn hình</string>
     <string name="quick_todo_tile_already">Ô Việc cần làm đã có trong Cài đặt nhanh</string>
+    <string name="settings_export_library">Xuất thư viện</string>
+    <string name="settings_export_library_scope">Lưu ghi chú, thư mục và tệp đa phương tiện vào tệp ZIP. Ghi chú đã khóa, tài liệu được liên kết và cài đặt sẽ được loại trừ.</string>
+    <string name="settings_export_library_failed">Không thể xuất thư viện.</string>
 </resources>

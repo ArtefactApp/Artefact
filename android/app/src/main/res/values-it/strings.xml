@@ -1938,4 +1938,7 @@
     <string name="quick_todo_add_tile">Riquadro Da fare nelle Impostazioni rapide</string>
     <string name="quick_todo_tile_added">Riquadro Da fare aggiunto. Scorri verso il basso per aprire la tua lista sopra qualsiasi schermata</string>
     <string name="quick_todo_tile_already">Il riquadro Da fare è già nelle Impostazioni rapide</string>
+    <string name="settings_export_library">Esporta libreria</string>
+    <string name="settings_export_library_scope">Salva note, cartelle e relativi contenuti multimediali in uno ZIP. Le note bloccate, i documenti collegati e le impostazioni sono esclusi.</string>
+    <string name="settings_export_library_failed">Impossibile esportare la libreria.</string>
 </resources>

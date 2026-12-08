@@ -1533,4 +1533,7 @@
     <string name="quick_todo_add_tile">Bloco Tarefas nas Configurações rápidas</string>
     <string name="quick_todo_tile_added">Bloco Tarefas adicionado. Deslize para baixo para abrir sua lista sobre qualquer tela</string>
     <string name="quick_todo_tile_already">O bloco Tarefas já está nas Configurações rápidas</string>
+    <string name="settings_export_library">Exportar biblioteca</string>
+    <string name="settings_export_library_scope">Salve as notas, as pastas e suas mídias em um ZIP. Notas bloqueadas, documentos vinculados e configurações ficam de fora.</string>
+    <string name="settings_export_library_failed">Não foi possível exportar a biblioteca.</string>
 </resources>
