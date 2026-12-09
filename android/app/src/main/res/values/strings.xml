@@ -1980,4 +1980,7 @@
     <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
     <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
     <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="preview_preferred_apps">Preferred apps for Quick Preview</string>
+    <string name="preview_choose_apps">Choose apps for Open. Clear all to open directly in Artefact.</string>
+    <string name="preview_no_preferred">None of your preferred apps can open this file.</string>
 </resources>

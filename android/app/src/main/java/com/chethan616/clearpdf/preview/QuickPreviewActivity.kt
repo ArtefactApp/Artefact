@@ -229,6 +229,32 @@ class QuickPreviewActivity : ComponentActivity() {
         finish()
     }
 
+    internal fun openPreferred() {
+        val selected = preferredApps(this)
+        if (selected.isEmpty()) return expand()
+        val file = copy ?: return expand()
+        val type = mime?.takeUnless { it == "*/*" || it == "application/octet-stream" } ?: DocumentTypes.mimeOf(file.name)
+        val targets = preferredTargets(this, selected, type)
+        if (targets.isEmpty()) {
+            android.app.AlertDialog.Builder(this).setMessage(R.string.preview_no_preferred)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.preview_open_in_app) { _, _ -> expand() }.show()
+            return
+        }
+        android.app.AlertDialog.Builder(this).setTitle(R.string.home_open_with)
+            .setItems(targets.values.toTypedArray()) { _, index ->
+                val pkg = targets.keys.elementAt(index)
+                if (pkg == packageName) expand() else lifecycleScope.launch {
+                    try {
+                        val shared = withContext(Dispatchers.IO) { files.shareable(file) }
+                        startActivity(openInPreferredApp(shared, type, pkg))
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(this@QuickPreviewActivity, e.userMessage, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.setNegativeButton(R.string.common_cancel, null).show()
+    }
+
     private fun share() {
         val f = copy ?: return
         val shared = runCatching { files.shareable(f, (state as? PreviewState.Ready)?.name ?: f.name) }.getOrNull() ?: return

@@ -266,6 +266,7 @@ abstract class OcrModels : DefaultTask() {
 }
 
 android {
+    testOptions.unitTests.isIncludeAndroidResources = true
     namespace = "com.chethan616.clearpdf"
     compileSdk = 37
     ndkVersion = "29.0.14206865"
@@ -416,4 +417,5 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.jna) { artifact { type = "aar" } }
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.18")
 }

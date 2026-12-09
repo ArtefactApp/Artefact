@@ -215,6 +215,9 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                 SettingRow(LucideIcons.AudioLines, Candy.Grape, stringResource(R.string.settings_read_aloud_language), openReadAloudLanguage, value = speechLanguage, chevron = true, first = true)
                 ToggleRow(LucideIcons.Moon, Candy.Grape, stringResource(R.string.settings_open_in_night_mode), stringResource(R.string.settings_open_in_night_mode_body), nightModeDefault) { vm.setNightModeDefault(it) }
                 ToggleRow(LucideIcons.PanelsTopLeft, Candy.Sky, stringResource(R.string.settings_quick_preview), stringResource(R.string.settings_quick_preview_body), vm.quickPreview, first = true) { vm.updateQuickPreview(it) }
+                if (vm.quickPreview) SettingRow(LucideIcons.FolderOpen, Candy.Sky,
+                    stringResource(R.string.preview_preferred_apps),
+                    { com.chethan616.clearpdf.preview.configurePreferredApps(context) }, chevron = true)
                 ToggleRow(LucideIcons.HardDrive, Candy.Mint, stringResource(R.string.settings_keep_copies), stringResource(R.string.settings_keep_copies_body), vm.keepCopies) { vm.updateKeepCopies(it) }
                 ToggleRow(LucideIcons.FolderOpen, Candy.Sky, stringResource(R.string.settings_open_button), stringResource(R.string.settings_open_button_body), vm.openButtonInViewer) { vm.updateOpenButtonInViewer(it) }
                 ToggleRow(LucideIcons.Sun, Candy.Tangerine, stringResource(R.string.home_keep_screen_on), stringResource(R.string.home_keep_screen_on_body), vm.keepScreenOn) { vm.updateKeepScreenOn(it) }
