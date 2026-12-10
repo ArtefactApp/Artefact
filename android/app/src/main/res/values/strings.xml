@@ -2015,4 +2015,13 @@
     <string name="settings_export_library">Export library</string>
     <string name="settings_export_library_scope">Save notes, folders and their media as a ZIP. Locked notes, linked documents and settings are excluded.</string>
     <string name="settings_export_library_failed">Could not export the library.</string>
+    <string name="my_qr">My QR code</string>
+    <string name="my_qr_phone">Phone (optional)</string>
+    <string name="my_qr_link">Profile link (optional)</string>
+    <string name="my_qr_show">Show my QR code</string>
+    <string name="my_qr_edit">Edit details</string>
+    <string name="my_qr_share">Share image</string>
+    <string name="my_qr_hint">Choose the contact details to include. They’re saved on this device.</string>
+    <string name="my_qr_scan">Scan to add contact</string>
+    <string name="my_qr_error">Couldn’t share the QR image.</string>
 </resources>

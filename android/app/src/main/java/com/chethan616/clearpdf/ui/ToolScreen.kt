@@ -9,5 +9,6 @@ sealed class ToolScreen {
     class Crop(val doc: OpenDocument) : ToolScreen()
     class Export(val doc: OpenDocument) : ToolScreen()
     class Split(val doc: OpenDocument) : ToolScreen()
+    data object Codes : ToolScreen()
     data object Scan : ToolScreen()
 }
