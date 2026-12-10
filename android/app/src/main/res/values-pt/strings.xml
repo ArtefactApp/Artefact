@@ -1241,6 +1241,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Mais</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Atalho do ecrã inicial</string>
+    <string name="home_scan_qr">Ler código QR</string>
     <string name="settings_customize_dock">Personalizar dock</string>
     <string name="settings_off_the_dock">Fora do dock</string>
     <string name="toolbar_tool_off_dock">%1$s, fora do dock</string>

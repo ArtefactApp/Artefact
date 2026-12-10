@@ -1272,6 +1272,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Ещё</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Ярлык на главном экране</string>
+    <string name="home_scan_qr">Сканировать QR-код</string>
     <string name="settings_customize_dock">Настроить панель</string>
     <string name="settings_off_the_dock">Не на панели</string>
     <string name="toolbar_tool_off_dock">%1$s, не на панели</string>

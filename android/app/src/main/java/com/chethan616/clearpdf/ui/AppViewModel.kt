@@ -1,6 +1,7 @@
 package com.chethan616.clearpdf.ui
 
 import android.app.ActivityManager
+import com.chethan616.clearpdf.ui.home.HomeShortcut
 import com.chethan616.clearpdf.ui.home.FileTool
 import com.chethan616.clearpdf.ui.viewer.FillElement
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -1113,6 +1114,16 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun updateToolbarLabels(on: Boolean) {
         toolbarLabels = on
         appPrefs.edit().putBoolean("toolbarLabels", on).apply()
+    }
+
+    var homeShortcut by mutableStateOf(appPrefs.getString("homeShortcut", null).let { saved ->
+        HomeShortcut.entries.firstOrNull { it.name == saved } ?: HomeShortcut.Voice
+    })
+        private set
+
+    fun updateHomeShortcut(shortcut: HomeShortcut) {
+        homeShortcut = shortcut
+        appPrefs.edit().putString("homeShortcut", shortcut.name).apply()
     }
 
     /**
