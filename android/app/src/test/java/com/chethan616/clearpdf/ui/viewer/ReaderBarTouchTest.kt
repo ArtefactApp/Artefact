@@ -49,7 +49,7 @@ class ReaderBarTouchTest {
 
                     GlassBars(controller.barsVisible, fromTop = true) {
                         ViewerTopBar("Example.pdf", null, null, false, false, false, false,
-                            {}, {}, {}, { titleTaps++ }, null, {}, {})
+                            {}, {}, {}, { titleTaps++ }, null, {}, {}, tabCount = 1, onTabs = null)
                     }
                 }
             }
