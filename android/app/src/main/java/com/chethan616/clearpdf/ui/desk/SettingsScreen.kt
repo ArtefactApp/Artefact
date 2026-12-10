@@ -94,7 +94,7 @@ import com.chethan616.clearpdf.ui.utils.AppLocale
 import java.util.Locale
 
 /** Artefact's repository: help, issues and source. */
-const val CLEARPDF_REPO = "https://github.com/Chethan616/ClearPDF"
+const val CLEARPDF_REPO = "https://github.com/ArtefactApp/Artefact"
 
 /** Settings, and its Licences page. */
 @Composable
