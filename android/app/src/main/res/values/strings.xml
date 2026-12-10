@@ -1980,4 +1980,9 @@
     <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
     <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
     <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="fill_tab_type">Type</string>
+    <string name="fill_type_name">Enter your name</string>
+    <string name="fill_style_script">Script</string>
+    <string name="fill_style_classic">Classic</string>
+    <string name="fill_style_modern">Modern</string>
 </resources>

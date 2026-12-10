@@ -3,6 +3,15 @@ package com.chethan616.clearpdf.ui.viewer
 import com.chethan616.clearpdf.ui.largeScreenColumn
 import com.chethan616.clearpdf.ui.safeTopPadding
 import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.annotation.StringRes
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -255,18 +264,26 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
     var save by remember { mutableStateOf(true) }
     val ink = Color(vm.toolPrefs.fillColor)
     val imported = vm.importedSignature
+    var typing by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var style by rememberSaveable { mutableStateOf(SignatureStyle.Script) }
+    val typeActive = typing && imported == null
+    val typedImage = remember(name, style, ink, typeActive) {
+        if (typeActive) renderTypedSignature(name.trim(), style, ink.toArgb()) else null
+    }
+    val enterName = stringResource(R.string.fill_type_name)
     val drawFirst = stringResource(if (pad.initials) R.string.fill_draw_initials_first else R.string.fill_draw_signature_first)
     // a phone's pad in the middle of a larger screen (#157), as the tool pages are
-    com.chethan616.clearpdf.ui.glass.AuroraScreen { Column(Modifier.fillMaxSize().largeScreenColumn().safeTopPadding().navigationBarsPadding()) {
+    com.chethan616.clearpdf.ui.glass.AuroraScreen { Column(Modifier.fillMaxSize().largeScreenColumn().safeTopPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             com.chethan616.clearpdf.ui.glass.GlassTextAction(stringResource(R.string.common_cancel), { vm.signaturePad = null; vm.importedSignature = null })
             Text(stringResource(if (pad.initials) R.string.fill_create_initials else R.string.fill_create_signature), color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             com.chethan616.clearpdf.ui.glass.GlassTextAction(
                 stringResource(R.string.common_done),
                 {
-                    val bmp = imported ?: renderStrokes(strokes, size, ink, baseWidth, pen, density.density)
+                    val bmp = if (typeActive) typedImage else imported ?: renderStrokes(strokes, size, ink, baseWidth, pen, density.density)
                     if (bmp == null) {
-                        vm.tell(drawFirst)
+                        vm.tell(if (typeActive) enterName else drawFirst)
                     } else {
                         vm.finishSignature(pad, bmp, save)
                     }
@@ -274,17 +291,29 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
                 primary = true,
             )
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TabChip(stringResource(R.string.fill_tab_draw), imported == null) { vm.importedSignature = null }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TabChip(stringResource(R.string.fill_tab_draw), imported == null && !typing) { typing = false; vm.importedSignature = null }
+            TabChip(stringResource(R.string.fill_tab_type), typeActive) { vm.importedSignature = null; typing = true }
             TabChip(stringResource(R.string.fill_tab_image), imported != null) { onPickImage() }
             // a signature on paper, photographed: its paper taken away (#186)
             TabChip(stringResource(R.string.fill_tab_photo), false) { vm.takeSignaturePhoto() }
+        }
+        if (typeActive) {
+            OutlinedTextField(name, { name = it.replace('\n', ' ').replace('\r', ' ') }, singleLine = true,
+                label = { Text(enterName) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                SignatureStyle.entries.forEach { option ->
+                    TabChip(stringResource(option.label), option == style) { style = option }
+                }
+            }
         }
         Box(
             Modifier.fillMaxWidth().weight(1f).padding(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).border(1.dp, c.divider, RoundedCornerShape(8.dp))
                 .onSizeChanged { size = it },
         ) {
-            if (imported != null) {
+            if (typeActive) {
+                typedImage?.let { Image(it.asImageBitmap(), name, Modifier.fillMaxSize().padding(16.dp)) }
+            } else if (imported != null) {
                 Image(imported.asImageBitmap(), null, modifier = Modifier.fillMaxSize().padding(16.dp))
             } else {
                 Canvas(
@@ -315,9 +344,9 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
                     Text(stringResource(if (pad.initials) R.string.fill_draw_initials_here else R.string.fill_draw_signature_here), color = Color(0xFF8A8A8A), modifier = Modifier.align(Alignment.Center))
                 }
             }
-            Text(stringResource(R.string.common_clear), color = c.accent, modifier = Modifier.align(Alignment.TopEnd).clickable { strokes.clear(); vm.importedSignature = null }.padding(12.dp))
+            Text(stringResource(R.string.common_clear), color = c.accent, modifier = Modifier.align(Alignment.TopEnd).clickable { if (typeActive) name = "" else { typing = false; strokes.clear(); vm.importedSignature = null } }.padding(12.dp))
         }
-        if (imported == null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!typing && imported == null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.fill_pen_ink), color = c.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
             com.chethan616.clearpdf.ui.glass.GlassToggle(pen, { pen = it; prefs.edit().putBoolean("signaturePen", it).apply() })
         }
@@ -328,6 +357,32 @@ fun SignaturePadScreen(vm: AppViewModel, pad: SignaturePad, onPickImage: () -> U
         Spacer(Modifier.height(8.dp))
     } }
     SheetDivider(inset = 0.dp)
+}
+
+private enum class SignatureStyle(val label: Int, val family: String, val face: Int) {
+    Script(R.string.fill_style_script, "cursive", Typeface.NORMAL),
+    Classic(R.string.fill_style_classic, "serif", Typeface.ITALIC),
+    Modern(R.string.fill_style_modern, "sans-serif-medium", Typeface.NORMAL),
+}
+
+private fun renderTypedSignature(name: String, style: SignatureStyle, color: Int): Bitmap? {
+    if (name.isBlank()) return null
+    val paint = TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(style.family, style.face)
+        textSize = 144f
+        this.color = color
+    }
+    val width = Layout.getDesiredWidth(name, paint).coerceAtLeast(1f)
+    if (width > 2048f) paint.textSize *= 2048f / width
+    val lineWidth = kotlin.math.ceil(Layout.getDesiredWidth(name, paint)).toInt().coerceAtLeast(1)
+    val layout = StaticLayout.Builder.obtain(name, 0, name.length, paint, lineWidth)
+        .setIncludePad(true).build()
+    val padding = kotlin.math.ceil(paint.textSize / 4).toInt()
+    val bitmap = Bitmap.createBitmap(lineWidth + 2 * padding, layout.height + 2 * padding, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bitmap)
+    canvas.translate(padding.toFloat(), padding.toFloat())
+    layout.draw(canvas)
+    return bitmap
 }
 
 @Composable
