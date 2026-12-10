@@ -1840,4 +1840,7 @@
     <string name="settings_export_library">Exporter la bibliothèque</string>
     <string name="settings_export_library_scope">Enregistrez les notes, les dossiers et leurs médias dans un ZIP. Les notes verrouillées, les documents liés et les paramètres sont exclus.</string>
     <string name="settings_export_library_failed">Impossible d’exporter la bibliothèque.</string>
+    <string name="pdf_tabs">PDF ouverts</string>
+    <string name="pdf_open_tab">Ouvrir un autre PDF</string>
+    <string name="pdf_tab_requires_pdf">Choisissez un fichier PDF.</string>
 </resources>

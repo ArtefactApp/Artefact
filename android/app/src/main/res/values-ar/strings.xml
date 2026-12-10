@@ -1625,4 +1625,7 @@
     <string name="settings_export_library">تصدير المكتبة</string>
     <string name="settings_export_library_scope">احفظ الملاحظات والمجلدات ووسائطها في ملف ZIP. لا يشمل التصدير الملاحظات المقفلة والمستندات المرتبطة والإعدادات.</string>
     <string name="settings_export_library_failed">تعذر تصدير المكتبة.</string>
+    <string name="pdf_tabs">ملفات PDF المفتوحة</string>
+    <string name="pdf_open_tab">فتح ملف PDF آخر</string>
+    <string name="pdf_tab_requires_pdf">اختر ملف PDF.</string>
 </resources>

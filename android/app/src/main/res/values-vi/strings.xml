@@ -1490,4 +1490,7 @@
     <string name="settings_export_library">Xuất thư viện</string>
     <string name="settings_export_library_scope">Lưu ghi chú, thư mục và tệp đa phương tiện vào tệp ZIP. Ghi chú đã khóa, tài liệu được liên kết và cài đặt sẽ được loại trừ.</string>
     <string name="settings_export_library_failed">Không thể xuất thư viện.</string>
+    <string name="pdf_tabs">Các tệp PDF đang mở</string>
+    <string name="pdf_open_tab">Mở tệp PDF khác</string>
+    <string name="pdf_tab_requires_pdf">Hãy chọn một tệp PDF.</string>
 </resources>

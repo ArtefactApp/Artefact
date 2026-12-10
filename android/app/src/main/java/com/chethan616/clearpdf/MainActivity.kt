@@ -97,6 +97,12 @@ open class MainActivity : ComponentActivity() {
         }
     }
 
+    private var launchingPdfTabPicker = false
+    private val pickTab = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        launchingPdfTabPicker = false
+        vm.onFilesPicked(FilePickKind.PdfTab, listOfNotNull(uri))
+    }
+
     private fun requestPhoto(uri: Uri, note: Boolean) {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             launchSafely { (if (note) takeNotePhoto else takePhoto).launch(uri) }
@@ -156,6 +162,10 @@ open class MainActivity : ComponentActivity() {
                         FilePickKind.Combine -> pickMany.launch(arrayOf("application/pdf", "image/*", "text/plain") + OFFICE_TYPES)
                         FilePickKind.Create -> pickMany.launch(arrayOf("image/*", "text/plain", "application/pdf") + OFFICE_TYPES)
                         FilePickKind.Insert -> pickOne.launch(arrayOf(DocumentTypes.PDF))
+                        FilePickKind.PdfTab -> {
+                            pickTab.launch(arrayOf(DocumentTypes.PDF))
+                            launchingPdfTabPicker = true
+                        }
                         FilePickKind.Open -> pickOne.launch(DocumentTypes.PICKABLE)
                         // .p12 / .pfx: providers type them as PKCS #12, or not at all
                         FilePickKind.DigitalId -> pickOne.launch(arrayOf("application/x-pkcs12", "application/pkcs12", "application/octet-stream"))
@@ -229,7 +239,8 @@ open class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        vm.onPause()
+        if (!launchingPdfTabPicker) vm.onPause()
+        launchingPdfTabPicker = false
     }
 
     override fun onResume() {
