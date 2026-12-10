@@ -98,6 +98,7 @@ enum class QuickTool(
     Draw("draw", R.string.common_tool_draw, R.string.common_tool_draw, LucideIcons.PenLine, ToolHues.sign, group = ToolGroup.EditAndMarkUp),
     FillSign("fillsign", R.string.common_tool_fill_sign, R.string.common_tool_fill_sign, LucideIcons.Signature, ToolHues.sign, subTools = true, group = ToolGroup.EditAndMarkUp),
     Export("export", R.string.common_tool_export, R.string.common_tool_export, LucideIcons.FileOutput, ToolHues.export, group = ToolGroup.Convert),
+    CopyImage("copyImage", R.string.copy_as_image, R.string.copy_as_image, LucideIcons.Copy, ToolHues.export, group = ToolGroup.Convert),
     Combine("combine", R.string.toolbar_label_combine, R.string.common_tool_combine, LucideIcons.Combine, ToolHues.combine, group = ToolGroup.Pages),
     Compress("compress", R.string.toolbar_label_compress, R.string.common_tool_compress, LucideIcons.FileArchive, ToolHues.compress, group = ToolGroup.Convert),
     Protect("protect", R.string.tool_encryption, R.string.tool_encryption, LucideIcons.FileLock2, ToolHues.protect, group = ToolGroup.Security),
@@ -245,6 +246,13 @@ fun AppViewModel.runQuickTool(doc: OpenDocument, tool: QuickTool) {
         QuickTool.Draw -> enterTool(doc, ViewerTool.Draw)
         QuickTool.FillSign -> enterTool(doc, ViewerTool.FillSign)
         QuickTool.Text -> enterTool(doc, ViewerTool.Text)
+        QuickTool.CopyImage -> {
+            if (!doc.info.allowsCopying) return tell(com.chethan616.clearpdf.text(R.string.msg_copy_not_allowed))
+            organizing = false
+            imageExport = null
+            doc.pickingImagesToCopy = true
+            doc.controller.pagesOpen = true
+        }
         QuickTool.Export -> openExport(doc)
         QuickTool.Combine -> openCombine(doc)
         QuickTool.Compress -> openCompress(doc)

@@ -106,6 +106,8 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
     // on a larger screen as many as fit at about 200 dp a page (#157), where two or four were stretched across it
     val columns = if (com.chethan616.clearpdf.ui.largeScreen()) (LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(if (landscape) 4 else 2) else if (landscape) 4 else 2
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = doc.viewer.currentPage)
+    val copying = doc.pickingImagesToCopy
+    var multiple by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val exporting = vm.imageExport
     // the order on screen: the pages' own, or the one a carried page is making as it passes
     val shown = drag.live ?: ids
@@ -116,6 +118,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         thumbs.keys.retainAll(ids.toSet())
     }
     fun close() {
+        doc.pickingImagesToCopy = false
         vm.organizing = false
         vm.imageExport = null
         selected.clear()
@@ -140,7 +143,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
         if (organizing && selected.isEmpty()) ids.getOrNull(doc.viewer.currentPage)?.let { selected[it] = true }
     }
     val picked = ids.withIndex().filter { selected[it.value] == true }.map { it.index }.sorted()
-    val canDrag = doc.info.allowsAssembly && doc.pageCount > 1
+    val canDrag = !copying && doc.info.allowsAssembly && doc.pageCount > 1
     /**
      * A page let go of: the pages keep the order the finger made, the reader's page follows its page,
      * and the engine is asked once for the move that got there.
@@ -196,7 +199,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
             }
             Spacer(Modifier.width(14.dp))
             Text(
-                if (organizing && picked.isNotEmpty()) pluralStringResource(R.plurals.pages_selected_count, picked.size, picked.size) else if (organizing) stringResource(R.string.toolbar_label_organize) else stringResource(R.string.pages_title),
+                if ((organizing || multiple) && picked.isNotEmpty()) pluralStringResource(R.plurals.pages_selected_count, picked.size, picked.size) else if (copying) stringResource(R.string.copy_as_image) else if (organizing) stringResource(R.string.toolbar_label_organize) else stringResource(R.string.pages_title),
                 style = com.chethan616.clearpdf.ui.theme.ClearType.Title, color = com.chethan616.clearpdf.ui.theme.clear.ink, maxLines = 1, modifier = Modifier.weight(1f),
             )
             if (organizing && exporting == null) {
@@ -236,7 +239,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                         if (img != null) thumbs[id] = Thumb(img, doc.info.generation.toLong())
                     }
                     val isSel = selected[id] == true
-                    val isCurrent = !organizing && i == doc.viewer.currentPage
+                    val isCurrent = !copying && !organizing && i == doc.viewer.currentPage
                     val highlighted = isSel || isCurrent || drag.lastOver == id
                     val pageLabel = stringResource(R.string.pages_page, i + 1)
                     Column(
@@ -292,7 +295,9 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                                 },
                             )
                             .clickable {
-                                if (organizing) {
+                                if (copying && !multiple) {
+                                    vm.copyPageImages(doc, listOf(i))
+                                } else if (organizing || multiple) {
                                     selected[id] = !isSel
                                 } else {
                                     doc.viewer.goToPage(i)
@@ -313,7 +318,7 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                             Box(Modifier.size(w, w / ratio).background(Color.White)) {
                                 thumbs[id]?.let { Image(it.bitmap, null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                             }
-                            if (organizing) com.chethan616.clearpdf.ui.glass.GlassTick(isSel, Modifier.align(Alignment.TopStart).padding(8.dp))
+                            if (organizing || multiple) com.chethan616.clearpdf.ui.glass.GlassTick(isSel, Modifier.align(Alignment.TopStart).padding(8.dp))
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("${i + 1}", style = com.chethan616.clearpdf.ui.theme.ClearType.Label, color = com.chethan616.clearpdf.ui.theme.clear.inkSoft)
@@ -329,9 +334,24 @@ fun PagesScreen(vm: AppViewModel, doc: OpenDocument, onClose: () -> Unit) {
                 .glassBar().padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (exporting != null) {
+            if (copying) {
+                if (!multiple) {
+                    OrganizeItem(LucideIcons.Copy, stringResource(R.string.select_multiple_pages), true) { multiple = true }
+                } else {
+                    val label = if (picked.size == 1) stringResource(R.string.pages_copy_image)
+                        else stringResource(R.string.copy_images_count, picked.size)
+                    OrganizeItem(LucideIcons.Copy, label, enabled) { vm.copyPageImages(doc, picked) }
+                    OrganizeItem(LucideIcons.Share2, stringResource(R.string.common_share), enabled) {
+                        vm.copyPageImages(doc, picked, share = true)
+                    }
+                }
+            } else if (exporting != null) {
                 // picking the pages to export: save them to the phone's pictures, or share them
                 OrganizeItem(LucideIcons.Save, stringResource(R.string.common_save), enabled) { vm.writeImages(doc, exporting, picked, share = false) }
+                val page = picked.singleOrNull()
+                if (page != null && doc.info.allowsCopying) {
+                    OrganizeItem(LucideIcons.Copy, stringResource(R.string.pages_copy_image), true) { vm.copyPageImages(doc, listOf(page)) }
+                }
                 OrganizeItem(LucideIcons.Share2, stringResource(R.string.common_share), enabled) { vm.writeImages(doc, exporting, picked, share = true) }
             } else if (organizing) {
                 OrganizeItem(LucideIcons.FilePlus, stringResource(R.string.pages_insert_page), true, stringResource(R.string.pages_insert)) { insertMenu = true }
