@@ -101,7 +101,7 @@ fun MoreSheet(
     // what the bottom bar already shows is not offered again here: one action, one place. The
     // rows come from the same layout both menus are built from, so they cannot drift.
     val layout = toolLayout(
-        docKind(doc), vm.quickToolbar.bar,
+        docKind(doc), if (vm.quickToolbar.readerDockVisible || doc.isOffice) vm.quickToolbar.bar else emptyList(),
         toolbarSlots(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, clear.clean),
     )
     val page = stringResource(R.string.menu_section_page)

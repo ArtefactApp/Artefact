@@ -485,7 +485,11 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
         val typing = vm.editing != null || vm.wordEditing == doc || vm.addTextPrompt != null || vm.textPrompt != null || vm.fillTextPrompt != null
         if (vm.readAloud == null && vm.fieldActions == null) Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).then(if (typing) Modifier.imePadding() else Modifier)) {
             vm.success?.let { SuccessBannerView(it, onClose = { vm.success = null }) }
-            GlassBars(ctl.barsVisible && !ctl.searching && !vm.readingMode, fromTop = false) {
+            val showBottomTools = vm.quickToolbar.readerDockVisible || doc.isOffice || ctl.tool != ViewerTool.None
+            androidx.compose.runtime.LaunchedEffect(showBottomTools) {
+                if (!showBottomTools) ctl.toolBarPx = 0f
+            }
+            if (showBottomTools) GlassBars(ctl.barsVisible && !ctl.searching && !vm.readingMode, fromTop = false) {
                 // measured as drawn (a formatting panel makes it taller): the boxes typed in keep clear of it
                 Column(barSides.then(Modifier.onSizeChanged { ctl.toolBarPx = it.height.toFloat() })) {
                     if (vm.wordEditing == doc) {
