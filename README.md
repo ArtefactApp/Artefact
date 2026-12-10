@@ -147,6 +147,8 @@ Open the release page and download the APK that matches your device:
 
 The APK installs over ClearPDF and keeps your data.
 
+> **Note:** the list of app languages grew with Artefact 3.0. Releases before it are ClearPDF builds — `v5.2.1`, for example, reports version 2.2.1 and offers no Simplified Chinese or Vietnamese. Install the newest release (`3.0.0-beta.12` or later) to get every language; Settings → About shows the version you are on.
+
 ### Install via Obtainium
 
 [Obtainium](https://github.com/ImranR98/Obtainium) tracks this repository's releases and installs updates automatically.
@@ -201,7 +203,7 @@ Artefact has **no internet permission** — the Android `INTERNET` permission is
 - **Engine:** Rust — PDF via [PdfCraft](https://github.com/storytold/pdfcraft), Word via [WordCraft](https://github.com/storytold/wordcraft), PowerPoint via [DeckCraft](https://github.com/storytold/deckcraft), Excel via [GridCraft](https://github.com/storytold/gridcraft), images via [LightCraft](https://github.com/storytold/lightcraft). One native library, `libartefact.so`, joined to the app with [UniFFI](https://github.com/mozilla/uniffi-rs).
 - **App:** Kotlin and Jetpack Compose, with liquid-glass surfaces from [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) and Material 3 Expressive motion.
 - **Text recognition:** bundled on-device ML Kit OCR.
-- **Languages:** English, Arabic, German, Spanish, French, Italian, Portuguese (Brazil and Portugal) and Russian.
+- **Languages:** English, Arabic, German, Spanish, French, Italian, Portuguese (Brazil and Portugal), Russian, Simplified Chinese and Vietnamese.
 
 ## Build and run from source
 
