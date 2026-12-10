@@ -1990,4 +1990,10 @@
     <string name="fill_style_script">Script</string>
     <string name="fill_style_classic">Classic</string>
     <string name="fill_style_modern">Modern</string>
+    <string name="edit_add_link">Add link</string>
+    <string name="edit_link_hint">Drag over the text or image to make it clickable.</string>
+    <string name="edit_link_web">Web link</string>
+    <string name="edit_link_page">Page in this PDF</string>
+    <string name="edit_link_address">Web address (https://…)</string>
+    <string name="edit_link_number">Page number (1–%1$d)</string>
 </resources>
