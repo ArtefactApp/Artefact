@@ -2012,4 +2012,7 @@
     <string name="copy_as_image">Copy as image</string>
     <string name="select_multiple_pages">Select multiple</string>
     <string name="copy_images_count">Copy %1$d images</string>
+    <string name="settings_export_library">Export library</string>
+    <string name="settings_export_library_scope">Save notes, folders and their media as a ZIP. Locked notes, linked documents and settings are excluded.</string>
+    <string name="settings_export_library_failed">Could not export the library.</string>
 </resources>

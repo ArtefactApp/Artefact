@@ -1487,4 +1487,7 @@
     <string name="copy_as_image">Sao chép dưới dạng ảnh</string>
     <string name="select_multiple_pages">Chọn nhiều trang</string>
     <string name="copy_images_count">Sao chép %1$d ảnh</string>
+    <string name="settings_export_library">Xuất thư viện</string>
+    <string name="settings_export_library_scope">Lưu ghi chú, thư mục và tệp đa phương tiện vào tệp ZIP. Ghi chú đã khóa, tài liệu được liên kết và cài đặt sẽ được loại trừ.</string>
+    <string name="settings_export_library_failed">Không thể xuất thư viện.</string>
 </resources>

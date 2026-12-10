@@ -216,7 +216,7 @@ class Notes private constructor(private val context: Context, private val scope:
     }
 }
 
-private fun Note.toJson() = JSONObject().apply {
+internal fun Note.toJson() = JSONObject().apply {
     put("id", id)
     put("kind", kind.name)
     put("title", title)

@@ -1582,4 +1582,7 @@
     <string name="copy_as_image">Копировать как изображение</string>
     <string name="select_multiple_pages">Выбрать несколько</string>
     <string name="copy_images_count">Копировать изображения (%1$d)</string>
+    <string name="settings_export_library">Экспорт библиотеки</string>
+    <string name="settings_export_library_scope">Сохраните заметки, папки и их медиафайлы в ZIP. Заблокированные заметки, связанные документы и настройки исключаются.</string>
+    <string name="settings_export_library_failed">Не удалось экспортировать библиотеку.</string>
 </resources>

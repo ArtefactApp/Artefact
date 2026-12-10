@@ -1947,4 +1947,7 @@
     <string name="copy_as_image">Copia come immagine</string>
     <string name="select_multiple_pages">Selezione multipla</string>
     <string name="copy_images_count">Copia immagini (%1$d)</string>
+    <string name="settings_export_library">Esporta libreria</string>
+    <string name="settings_export_library_scope">Salva note, cartelle e relativi contenuti multimediali in uno ZIP. Le note bloccate, i documenti collegati e le impostazioni sono esclusi.</string>
+    <string name="settings_export_library_failed">Impossibile esportare la libreria.</string>
 </resources>

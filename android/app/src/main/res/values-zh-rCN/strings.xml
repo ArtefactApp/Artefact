@@ -1969,4 +1969,7 @@
     <string name="copy_as_image">复制为图片</string>
     <string name="select_multiple_pages">多选</string>
     <string name="copy_images_count">复制 %1$d 张图片</string>
+    <string name="settings_export_library">导出资料库</string>
+    <string name="settings_export_library_scope">将笔记、文件夹及其媒体保存为 ZIP 文件。不包含已锁定的笔记、链接的文档和设置。</string>
+    <string name="settings_export_library_failed">无法导出资料库。</string>
 </resources>

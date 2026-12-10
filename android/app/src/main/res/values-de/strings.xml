@@ -1956,4 +1956,7 @@
     <string name="copy_as_image">Als Bild kopieren</string>
     <string name="select_multiple_pages">Mehrere auswählen</string>
     <string name="copy_images_count">Bilder kopieren (%1$d)</string>
+    <string name="settings_export_library">Bibliothek exportieren</string>
+    <string name="settings_export_library_scope">Notizen, Ordner und ihre Medien als ZIP speichern. Gesperrte Notizen, verknüpfte Dokumente und Einstellungen sind ausgenommen.</string>
+    <string name="settings_export_library_failed">Die Bibliothek konnte nicht exportiert werden.</string>
 </resources>

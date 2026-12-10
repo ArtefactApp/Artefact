@@ -1965,4 +1965,7 @@
     <string name="copy_as_image">Copiar como imagen</string>
     <string name="select_multiple_pages">Seleccionar varias</string>
     <string name="copy_images_count">Copiar imágenes (%1$d)</string>
+    <string name="settings_export_library">Exportar biblioteca</string>
+    <string name="settings_export_library_scope">Guarda las notas, las carpetas y sus archivos multimedia en un ZIP. Se excluyen las notas bloqueadas, los documentos vinculados y los ajustes.</string>
+    <string name="settings_export_library_failed">No se pudo exportar la biblioteca.</string>
 </resources>

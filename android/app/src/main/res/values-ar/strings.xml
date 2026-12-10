@@ -1622,4 +1622,7 @@
     <string name="copy_as_image">نسخ كصورة</string>
     <string name="select_multiple_pages">تحديد عدة صفحات</string>
     <string name="copy_images_count">نسخ الصور (%1$d)</string>
+    <string name="settings_export_library">تصدير المكتبة</string>
+    <string name="settings_export_library_scope">احفظ الملاحظات والمجلدات ووسائطها في ملف ZIP. لا يشمل التصدير الملاحظات المقفلة والمستندات المرتبطة والإعدادات.</string>
+    <string name="settings_export_library_failed">تعذر تصدير المكتبة.</string>
 </resources>
