@@ -2001,4 +2001,7 @@
     <string name="export_highlight_md">Markdown (.md)</string>
     <string name="export_highlight_txt">Plain text (.txt)</string>
     <string name="export_highlights_empty">No highlighted or underlined text could be extracted.</string>
+    <string name="preview_preferred_apps">Preferred apps for Quick Preview</string>
+    <string name="preview_choose_apps">Choose apps for Open. Clear all to open directly in Artefact.</string>
+    <string name="preview_no_preferred">None of your preferred apps can open this file.</string>
 </resources>
