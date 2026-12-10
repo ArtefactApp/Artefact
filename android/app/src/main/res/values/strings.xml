@@ -2004,4 +2004,8 @@
     <string name="preview_preferred_apps">Preferred apps for Quick Preview</string>
     <string name="preview_choose_apps">Choose apps for Open. Clear all to open directly in Artefact.</string>
     <string name="preview_no_preferred">None of your preferred apps can open this file.</string>
+    <string name="web_preview">Preview link</string>
+    <string name="web_open">Open in browser</string>
+    <string name="web_copy">Copy link</string>
+    <string name="web_no_browser">Couldn’t open this link in a browser.</string>
 </resources>
