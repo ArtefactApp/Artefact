@@ -629,10 +629,7 @@ fn resized_sheet_headers_survive_save_and_reopen() {
     let path = book_file("Name,Score\nAlice,9", "scores.xlsx");
     let id = session.open(path.clone(), None).unwrap().id;
     let original = session.sheet_axes(id, 0, 0, 2, 0, 2).unwrap();
-    for (command, params) in [
-        ("home.columnWidth", json!({"cols": "A:A", "width": 144})),
-        ("home.rowHeight", json!({"rows": "2:2", "height": 56})),
-    ] {
+    for (command, params) in [("home.columnWidth", json!({"cols": "A:A", "width": 144})), ("home.rowHeight", json!({"rows": "2:2", "height": 56}))] {
         let area = CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 };
         session.sheet_command(id, 0, area, command.into(), params.to_string()).unwrap();
     }
