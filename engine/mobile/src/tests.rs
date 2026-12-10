@@ -1065,3 +1065,53 @@ Jam,2.5
     let both = s.sheet_stats(book.id, 0, CellSpan { row0: 1, col0: 0, row1: 4, col1: 1 }).unwrap();
     assert_eq!((both.filled, both.numbers), (7, 3));
 }
+
+#[test]
+fn export_highlights_from_external_and_artefact_markup() {
+    // PyMuPDF wrote the multi-line highlight and rotated-page underline.
+    // Evince then highlighted “Another selected phrase” and saved the file.
+    let s = MobileSession::new();
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/highlights-evince.pdf");
+    let doc = s.open(source.into(), None).unwrap().id;
+    let verify = |id, added| {
+        for markdown in [false, true] {
+            for notes in [false, true] {
+                let heading = if markdown { "## " } else { "" };
+                let mut expected = format!("{heading}Page 1\n- Memory improves after sleep.\n");
+                if notes {
+                    expected.push_str("  - Note: exam #1\n");
+                }
+                expected.push_str("- Another selected phrase\n");
+                if added {
+                    expected.push_str("- Another\n");
+                    if notes {
+                        expected.push_str("  - Note: Artefact note\n");
+                    }
+                }
+                expected.push_str(&format!("\n{heading}Page 2\n- selected phrase\n"));
+                assert_eq!(s.export_highlights(id, markdown, notes).unwrap(), expected);
+            }
+        }
+    };
+    verify(doc, false);
+    // Use the selection rectangles just as AppViewModel.addMarkup does.
+    let hit = s.find_in_page(doc, 0, "Another".into(), true, true).unwrap().remove(0);
+    let quads: Vec<_> = hit.rects.as_chunks::<4>().0.iter().map(|&[l, t, r, b]| [l, t, r, t, l, b, r, b]).collect();
+    s.execute("comment_add".into(), json!({"doc":doc,"page":1,"type":"underline","quads":quads,"contents":"Artefact note"}).to_string()).unwrap();
+    let path = scratch().join("annotated.pdf");
+    s.execute("doc_save".into(), json!({"doc":doc,"path":path}).to_string()).unwrap();
+    let reopened = s.open(path.to_string_lossy().into_owned(), None).unwrap().id;
+    verify(reopened, true);
+}
+
+#[test]
+fn export_highlights_respects_copy_permissions_and_empty_documents() {
+    let s = MobileSession::new();
+    let doc = s.open(blank_pdf(1), None).unwrap().id;
+    assert!(s.export_highlights(doc, true, true).unwrap().is_empty());
+    s.execute("doc_protect".into(), json!({"doc":doc,"permissions_password":"owner","copy":false}).to_string()).unwrap();
+    let path = scratch().join("restricted.pdf");
+    s.execute("doc_save".into(), json!({"doc":doc,"path":path}).to_string()).unwrap();
+    let restricted = s.open(path.to_string_lossy().into_owned(), None).unwrap().id;
+    assert!(s.export_highlights(restricted, false, false).is_err());
+}

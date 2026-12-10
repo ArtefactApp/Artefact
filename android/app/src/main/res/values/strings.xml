@@ -1996,4 +1996,9 @@
     <string name="edit_link_page">Page in this PDF</string>
     <string name="edit_link_address">Web address (https://…)</string>
     <string name="edit_link_number">Page number (1–%1$d)</string>
+    <string name="export_highlights">Export highlights</string>
+    <string name="export_highlight_notes">Include attached notes</string>
+    <string name="export_highlight_md">Markdown (.md)</string>
+    <string name="export_highlight_txt">Plain text (.txt)</string>
+    <string name="export_highlights_empty">No highlighted or underlined text could be extracted.</string>
 </resources>
