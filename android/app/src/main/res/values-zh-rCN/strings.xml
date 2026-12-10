@@ -1441,6 +1441,7 @@
     <string name="desk_title_pdfs">我的 PDF</string>
     <string name="desk_title_images">我的图片</string>
     <string name="desk_title_audio">语音笔记</string>
+    <string name="desk_title_folders">我的文件夹</string>
     <!-- One word, set large in a serif on a card: keep it short -->
     <string name="desk_word_files">Files</string>
     <string name="desk_word_pdf">PDF</string>
@@ -1458,6 +1459,8 @@
     <string name="empty_images_body">给笔记加几张照片，就能在这里一起看。</string>
     <string name="empty_audio_title">录下想说的话</string>
     <string name="empty_audio_body">轻点麦克风就能开录。录好的语音笔记只保存在手机里。</string>
+    <string name="empty_folders_title">还没有文件夹</string>
+    <string name="empty_folders_body">将相关的笔记和文档放在同一个文件夹中。</string>
 
     <!-- Making things (the + capsule) -->
     <string name="create_note">新建笔记</string>

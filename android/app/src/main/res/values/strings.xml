@@ -1452,6 +1452,7 @@
     <string name="desk_title_pdfs">Your PDFs</string>
     <string name="desk_title_images">Your Images</string>
     <string name="desk_title_audio">Voice Notes</string>
+    <string name="desk_title_folders">Your Folders</string>
     <!-- One word, set large in a serif on a card: keep it short -->
     <string name="desk_word_files">Files</string>
     <string name="desk_word_pdf">Pdf</string>
@@ -1469,6 +1470,8 @@
     <string name="empty_images_body">Add photos to a note and they gather here.</string>
     <string name="empty_audio_title">Say something</string>
     <string name="empty_audio_body">Tap the microphone and talk. Your voice notes stay on this phone.</string>
+    <string name="empty_folders_title">No folders yet</string>
+    <string name="empty_folders_body">Keep related notes and documents together in a folder.</string>
 
     <!-- Making things (the + capsule) -->
     <string name="create_note">New note</string>

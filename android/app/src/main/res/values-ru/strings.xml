@@ -795,6 +795,7 @@
     <string name="desk_title_pdfs">Ваши PDF</string>
     <string name="desk_title_images">Ваши фото</string>
     <string name="desk_title_audio">Голосовые заметки</string>
+    <string name="desk_title_folders">Ваши папки</string>
     <string name="desk_word_files">Файлы</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Недавние</string>
@@ -809,6 +810,8 @@
     <string name="empty_images_body">Добавьте фото в заметку, и они соберутся здесь.</string>
     <string name="empty_audio_title">Скажите что-нибудь</string>
     <string name="empty_audio_body">Нажмите на микрофон и говорите. Голосовые заметки остаются на этом телефоне.</string>
+    <string name="empty_folders_title">Папок пока нет</string>
+    <string name="empty_folders_body">Собирайте связанные заметки и документы в одной папке.</string>
     <string name="create_note">Новая заметка</string>
     <string name="create_list">Список задач</string>
     <string name="create_photo_note">Заметка с фото</string>

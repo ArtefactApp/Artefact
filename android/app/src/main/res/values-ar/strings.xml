@@ -822,6 +822,7 @@
     <string name="desk_title_pdfs">ملفات PDF لديك</string>
     <string name="desk_title_images">صورك</string>
     <string name="desk_title_audio">الملاحظات الصوتية</string>
+    <string name="desk_title_folders">مجلداتك</string>
     <string name="desk_word_files">ملفات</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">الأخيرة</string>
@@ -836,6 +837,8 @@
     <string name="empty_images_body">أضف صورًا إلى ملاحظة وستتجمع هنا.</string>
     <string name="empty_audio_title">قل شيئًا</string>
     <string name="empty_audio_body">انقر على الميكروفون وتحدث. تبقى ملاحظاتك الصوتية على هذا الهاتف.</string>
+    <string name="empty_folders_title">لا توجد مجلدات بعد</string>
+    <string name="empty_folders_body">اجمع الملاحظات والمستندات ذات الصلة في مجلد واحد.</string>
     <string name="create_note">ملاحظة جديدة</string>
     <string name="create_list">قائمة مهام</string>
     <string name="create_photo_note">ملاحظة بصورة</string>

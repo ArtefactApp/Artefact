@@ -1188,6 +1188,7 @@
     <string name="desk_title_pdfs">Deine PDFs</string>
     <string name="desk_title_images">Deine Bilder</string>
     <string name="desk_title_audio">Sprachnotizen</string>
+    <string name="desk_title_folders">Deine Ordner</string>
     <string name="desk_word_files">Dateien</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Zuletzt</string>
@@ -1202,6 +1203,8 @@
     <string name="empty_images_body">Füge einer Notiz Fotos hinzu, und sie sammeln sich hier.</string>
     <string name="empty_audio_title">Sag etwas</string>
     <string name="empty_audio_body">Tippe auf das Mikrofon und sprich. Deine Sprachnotizen bleiben auf diesem Telefon.</string>
+    <string name="empty_folders_title">Noch keine Ordner</string>
+    <string name="empty_folders_body">Sammle zusammengehörige Notizen und Dokumente in einem Ordner.</string>
     <string name="create_note">Neue Notiz</string>
     <string name="create_list">To-do-Liste</string>
     <string name="create_photo_note">Fotonotiz</string>

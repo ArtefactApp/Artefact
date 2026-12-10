@@ -99,10 +99,6 @@ private val FolderTones = listOf(Tone.Sky, Tone.Peach, Tone.Sage, Tone.Blush, To
 
 internal fun folderTone(id: String): Tone = FolderTones[Math.floorMod(id.hashCode(), FolderTones.size)]
 
-/** How many things are in [folder]: its notes and its documents. */
-internal fun folderCount(folder: Folder, notes: List<com.chethan616.clearpdf.notes.Note>): Int =
-    notes.count { it.folder == folder.id } + folder.files.size
-
 /**
  * A folder's icon at [size]: its emoji, or its picture cropped square with rounded corners. The emoji
  * is sized in dp, not sp, so a large system font doesn't spill it out of its place.
