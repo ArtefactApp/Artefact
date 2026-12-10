@@ -5,8 +5,12 @@
 # GitHub and publish the draft as a normal (not pre-release) release: it becomes the latest release
 # (the app is in beta, so every release is a -beta.N).
 #
-# A manual run (Actions › Release › Run workflow) is a dry run: it builds the APKs at the version in
-# gradle.properties and keeps them as the run's artifact, and releases nothing.
+# A manual run (Actions › Release › Run workflow, on main) is a dry run: it builds the APKs at the
+# version in gradle.properties and keeps them as the run's artifact, and releases nothing.
+#
+# The release key is held in the "release" environment (Settings › Environments), not in the
+# repository's secrets. That environment only runs for v* tags and main, and waits for the owner to
+# approve each run, so a branch someone pushes cannot read the key. Approve only a run you started.
 name: Release
 
 on:
@@ -30,6 +34,8 @@ jobs:
   apk:
     name: APK
     runs-on: ubuntu-24.04
+    # The only job that reads the signing key; it comes from this environment's secrets.
+    environment: release
     steps:
       - uses: actions/checkout@v7
 
