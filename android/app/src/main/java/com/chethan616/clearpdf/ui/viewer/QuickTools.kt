@@ -208,6 +208,9 @@ fun toolbarSlots(widthDp: Int, clean: Boolean): Int =
 class QuickToolbarPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("quick_toolbar", Context.MODE_PRIVATE)
 
+    var readerDockVisible by mutableStateOf(prefs.getBoolean("reader_dock_visible", true))
+        private set
+
     var bar by mutableStateOf(validBar(read()))
         private set
 
@@ -216,11 +219,12 @@ class QuickToolbarPrefs(context: Context) {
             csv.split(',').filter { it.isNotBlank() }.mapNotNull(QuickTool::of)
         }.orEmpty()
 
-    fun save(newBar: List<QuickTool>) {
+    fun save(newBar: List<QuickTool>, visible: Boolean) {
+        readerDockVisible = visible
         bar = validBar(newBar)
         // a layout saved before the More list was derived kept a "grid" order: it is never read
         // again, so drop it once rather than leaving it to confuse a later version
-        prefs.edit().putString("bar", bar.joinToString(",") { it.id }).remove("grid").apply()
+        prefs.edit().putBoolean("reader_dock_visible", visible).putString("bar", bar.joinToString(",") { it.id }).remove("grid").apply()
     }
 
     companion object {
@@ -287,7 +291,9 @@ fun CustomizeDock(vm: AppViewModel, onDone: () -> Unit) {
     val c = pdfColors
     val prefs = vm.quickToolbar
     val slots = toolbarSlots(LocalConfiguration.current.screenWidthDp, com.chethan616.clearpdf.ui.theme.clear.clean)
-    val bar = remember { prefs.bar.take(slots).toMutableStateList() }
+    val initialBar = remember { prefs.bar.take(slots) }
+    val bar = remember { initialBar.toMutableStateList() }
+    var visible by remember { mutableStateOf(prefs.readerDockVisible) }
     // every tool that could sit on the dock, in the app's own order: never arranged here
     val rest = QuickTool.entries.filter { it.appliesTo(ToolDocKind.Pdf) && it !in bar }
     val rects = remember { mutableStateMapOf<QuickTool, Rect>() }
@@ -353,11 +359,16 @@ fun CustomizeDock(vm: AppViewModel, onDone: () -> Unit) {
                 }
                 Spacer(Modifier.width(8.dp))
                 com.chethan616.clearpdf.ui.glass.GlassCircle({
-                    prefs.save(bar.toList())
+                    prefs.save(if (bar.toList() == initialBar) prefs.bar else bar.toList(), visible)
                     onDone()
                 }, size = 36.dp, tint = com.chethan616.clearpdf.ui.theme.Candy.Sky, label = stringResource(R.string.toolbar_save)) {
                     com.chethan616.clearpdf.ui.glass.GlassIcon(LucideIcons.Check, null, Modifier.size(18.dp))
                 }
+            }
+            val visibilityLabel = stringResource(R.string.reader_show_dock)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(visibilityLabel, modifier = Modifier.weight(1f), color = ink)
+                com.chethan616.clearpdf.ui.PdfSwitch(visible, { visible = it }, Modifier.semantics { contentDescription = visibilityLabel })
             }
             Text(
                 pluralStringResource(R.plurals.toolbar_customize_hint, slots, slots),
