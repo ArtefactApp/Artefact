@@ -2030,4 +2030,8 @@
     <string name="qr_picker_unavailable">No image picker is available.</string>
     <string name="qr_image_error">Couldn’t read this image. Try another image.</string>
     <string name="qr_camera_unavailable">Camera unavailable. You can still scan an image.</string>
+    <string name="notes_archive_count">Archived (%1$d)</string>
+    <string name="notes_tasks_archived">Completed tasks archived</string>
+    <string name="notes_completion_unknown">Completion time unavailable</string>
+    <string name="notes_completed_at">Completed %1$s</string>
 </resources>

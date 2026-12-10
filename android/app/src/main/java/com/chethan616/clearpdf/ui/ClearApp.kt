@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -302,10 +303,12 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                 }
             }
             toast?.let { m ->
+                val overNote = route.startsWith("note:") && doc == null
                 Box(
                     Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                        // over a document it rides above the viewer's bottom bar, not on top of its buttons
-                        .padding(start = 16.dp, end = 16.dp, bottom = if (onDesk) 100.dp else if (doc != null) 92.dp else 20.dp),
+                        .then(if (overNote) Modifier.imePadding() else Modifier)
+                        // keep the action above the editor or reader toolbar
+                        .padding(start = 16.dp, end = 16.dp, bottom = if (onDesk) 100.dp else if (doc != null || overNote) 92.dp else 20.dp),
                 ) { key(m) { GlassToast(m.text, m.actionLabel, { m.action?.invoke(); toast = null }) } }
             }
         },
