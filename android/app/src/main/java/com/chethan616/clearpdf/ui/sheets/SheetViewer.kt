@@ -438,6 +438,7 @@ fun SheetGrid(
     onCell: ((CellSpan?) -> Unit)? = null,
     /** A range was chosen or changed (a drag, a long press, a column or row heading). */
     onRange: (() -> Unit)? = null,
+    onResize: ((Boolean, Int, Float) -> Unit)? = null,
 ) {
     val c = pdfColors
     val sheetSurface = if (c.dark) Color(0xFF1F1F1F) else Color.White
@@ -544,10 +545,29 @@ fun SheetGrid(
                 else -> null
             }
         }
+        val resize = androidx.compose.runtime.rememberUpdatedState(onResize)
+        var guide by remember(l) { mutableStateOf<Pair<Boolean, Float>?>(null) }
+        fun divider(p: Offset): HeaderDivider? {
+            if (resize.value == null) return null
+            val k = px * state.scale
+            val headerScale = minOf(k, px * 1.5f)
+            val x = p.x - HEAD_W * headerScale
+            val y = p.y - room.value - HEAD_H * headerScale
+            return when {
+                x >= 0 && y < 0 && p.y >= room.value ->
+                    dividerAt(true, x, l.colX, minOf(l.info.frozenCols.toInt(), l.cols), state.pan.x, k, 6f * px)
+                x < 0 && y >= 0 ->
+                    dividerAt(false, y, l.rowY, minOf(l.info.frozenRows.toInt(), l.rows), state.pan.y, k, 6f * px)
+                else -> null
+            }
+        }
         val flinger = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         Canvas(
             Modifier
                 .fillMaxSize()
+                .resizeHeaders(l, ::divider, { px * state.scale }, { edge, delta ->
+                    guide = edge?.let { it.column to (it.edge + delta) }
+                }, { edge, extent -> resize.value?.invoke(edge.column, edge.index, extent) })
                 .panZoomFling(state, l, px, flinger)
                 .pointerInput(l) {
                     // no double tap is waited for: a tap chooses at once (a second tap on the chosen
@@ -576,6 +596,7 @@ fun SheetGrid(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val k = px * state.scale
+                        if (divider(down.position) != null) return@awaitEachGesture
                         val sel = state.selected
                         var anchor: Pair<Int, Int>? = null
                         if (sel != null) {
@@ -661,6 +682,13 @@ fun SheetGrid(
         ) {
             translate(top = top) {
                 drawSheet(l, state, px * state.scale, texts, sheetSurface, if (c.dark) Color(0xFFE3E3E3) else c.text, c.dark)
+                guide?.let { (column, edge) ->
+                    val headerScale = minOf(px * state.scale, px * 1.5f)
+                    val at = edge + (if (column) HEAD_W else HEAD_H) * headerScale
+                    val a = if (column) Offset(at, 0f) else Offset(0f, at)
+                    val b = if (column) Offset(at, size.height) else Offset(size.width, at)
+                    drawLine(c.toolAccent, a, b, 2f * px)
+                }
             }
         }
     }
@@ -727,8 +755,9 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
     }
     fun run(command: String, params: Map<String, Any?> = emptyMap()) {
         val area = grid.selected ?: CellSpan(0u, 0u, 0u, 0u)
+        val sheet = grid.current.toUInt()
         scope.launch {
-            runCatching { eng.command { sheetCommand(doc.id, grid.current.toUInt(), area, command, Engine.toJson(params).toString()) } }
+            runCatching { eng.command { sheetCommand(doc.id, sheet, area, command, Engine.toJson(params).toString()) } }
                 .onSuccess { after() }
                 .onFailure { vm.tell(it.userMessage) }
         }
@@ -781,6 +810,11 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             SheetGrid(
                 grid, top = topPx,
+                onResize = if (!doc.name.endsWith(".xlsx", ignoreCase = true)) null else { column, index, points ->
+                    val label = if (column) columnName(index) else (index + 1).toString()
+                    if (column) run("home.columnWidth", mapOf("cols" to "$label:$label", "width" to points / 0.75f))
+                    else run("home.rowHeight", mapOf("rows" to "$label:$label", "height" to points / 0.75f))
+                },
                 onCell = onCell@{ cell ->
                     // the bars away (full screen): a tap brings them back, and chooses nothing
                     if (!barsShown) {

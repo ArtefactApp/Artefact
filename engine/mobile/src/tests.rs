@@ -624,6 +624,29 @@ fn opens_a_workbook_and_serves_its_cells() {
 }
 
 #[test]
+fn resized_sheet_headers_survive_save_and_reopen() {
+    let session = MobileSession::new();
+    let path = book_file("Name,Score\nAlice,9", "scores.xlsx");
+    let id = session.open(path.clone(), None).unwrap().id;
+    let original = session.sheet_axes(id, 0, 0, 2, 0, 2).unwrap();
+    for (command, params) in [
+        ("home.columnWidth", json!({"cols": "A:A", "width": 144})),
+        ("home.rowHeight", json!({"rows": "2:2", "height": 56})),
+    ] {
+        let area = CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 };
+        session.sheet_command(id, 0, area, command.into(), params.to_string()).unwrap();
+    }
+    session.save_office(id, path.clone()).unwrap();
+    let reopened = MobileSession::new();
+    let id = reopened.open(path, None).unwrap().id;
+    let axes = reopened.sheet_axes(id, 0, 0, 2, 0, 2).unwrap();
+    assert!((axes.col_widths[0] - 108.0).abs() < 1.0);
+    assert!((axes.row_heights[1] - 42.0).abs() < 0.1);
+    assert_eq!(axes.col_widths[1], original.col_widths[1]);
+    assert_eq!(axes.row_heights[0], original.row_heights[0]);
+}
+
+#[test]
 fn develops_a_photo_and_saves_it() {
     let (w, h) = (64usize, 48usize);
     let img = lightcraft_raster::Rgba8 { width: w, height: h, data: vec![[90u8, 110, 130, 255]; w * h] };
