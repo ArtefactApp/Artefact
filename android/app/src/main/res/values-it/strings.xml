@@ -1950,4 +1950,7 @@
     <string name="settings_export_library">Esporta libreria</string>
     <string name="settings_export_library_scope">Salva note, cartelle e relativi contenuti multimediali in uno ZIP. Le note bloccate, i documenti collegati e le impostazioni sono esclusi.</string>
     <string name="settings_export_library_failed">Impossibile esportare la libreria.</string>
+    <string name="pdf_tabs">PDF aperti</string>
+    <string name="pdf_open_tab">Apri un altro PDF</string>
+    <string name="pdf_tab_requires_pdf">Scegli un file PDF.</string>
 </resources>

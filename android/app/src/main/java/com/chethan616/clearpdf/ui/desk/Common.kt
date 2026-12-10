@@ -109,7 +109,8 @@ object ToolCatalog {
 
     // Text to PDF is a way of Create PDF, and finding a form's fields a part of Fill & Sign: neither
     // is a tile of its own
-    val All = listOf(Edit, FillSign, Scan, Combine, Split, Comment, ReadAloud, Organize, Compress, Export, Crop, Protect, Create, EditPhoto)
+    val Codes = ToolDef("codes", LucideIcons.QrCodeScanner, R.string.code_title, R.string.code_about, Candy.Sky, setOf("Create", "Read")) { it.toolScreen = com.chethan616.clearpdf.ui.ToolScreen.Codes }
+    val All = listOf(Edit, FillSign, Codes, Scan, Combine, Split, Comment, ReadAloud, Organize, Compress, Export, Crop, Protect, Create, EditPhoto)
 }
 
 /**

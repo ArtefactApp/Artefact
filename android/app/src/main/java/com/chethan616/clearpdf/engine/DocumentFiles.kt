@@ -80,10 +80,10 @@ class DocumentFiles(private val context: Context) {
      * those in it whose original the app can read again. The [open] document's copy stays, and so
      * does one written in the last few minutes (a document being opened right now).
      */
-    fun pruneCopies(recent: Collection<String>, open: String?, keep: Boolean = true) {
+    fun pruneCopies(recent: Collection<String>, open: Collection<String>, keep: Boolean = true) {
         val readable = resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(HashSet()) { it.uri.toString() }
         val wanted = if (!keep) HashSet() else recent.filter { it !in readable }.mapTo(HashSet()) { sha(it) }
-        open?.let { wanted += sha(it) }
+        open.mapTo(wanted) { sha(it) }
         val settled = System.currentTimeMillis() - 10 * 60 * 1000L
         workDir.listFiles()?.forEach { dir ->
             if (dir.name !in wanted && dir.lastModified() < settled) dir.deleteRecursively()

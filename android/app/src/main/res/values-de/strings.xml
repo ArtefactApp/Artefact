@@ -1959,4 +1959,7 @@
     <string name="settings_export_library">Bibliothek exportieren</string>
     <string name="settings_export_library_scope">Notizen, Ordner und ihre Medien als ZIP speichern. Gesperrte Notizen, verknüpfte Dokumente und Einstellungen sind ausgenommen.</string>
     <string name="settings_export_library_failed">Die Bibliothek konnte nicht exportiert werden.</string>
+    <string name="pdf_tabs">Geöffnete PDFs</string>
+    <string name="pdf_open_tab">Weitere PDF öffnen</string>
+    <string name="pdf_tab_requires_pdf">Wähle eine PDF-Datei aus.</string>
 </resources>

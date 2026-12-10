@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,7 +132,14 @@ fun NoteEditor(vm: AppViewModel, id: String) {
     // the note drawn as a mind map, over the whole screen
     var mindMap by remember(id) { mutableStateOf(false) }
     if (mindMap) com.chethan616.clearpdf.ui.glass.GlassOverlay { MindMapScreen(vm, title.text, body.text) { mindMap = false } }
-    var items by remember(id) { mutableStateOf(note.items) }
+    val archivedByTime = remember(note.archived) { note.archived.sortedByDescending { it.completedAt } }
+    val items = note.items
+    fun updateItems(change: (List<CheckItem>) -> List<CheckItem>) {
+        vm.notes.get(id)?.let { vm.notes.put(it.copy(items = change(it.items))) }
+    }
+    var expanded by rememberSaveable(id) { mutableStateOf(false) }
+    val archivedMessage = stringResource(R.string.notes_tasks_archived)
+    val undoLabel = stringResource(R.string.common_undo)
     var focusItem by remember { mutableStateOf<String?>(null) }
     val titleFocus = remember { FocusRequester() }
     var bodyFocused by remember(id) { mutableStateOf(false) }
@@ -144,23 +153,11 @@ fun NoteEditor(vm: AppViewModel, id: String) {
     val seed = remember(id) { note.title to note.body }
     val reading = note.thought != 0L && title.text == seed.first && body.text == seed.second && note.images.isEmpty()
 
-    // the items as this editor last wrote them: any other change to the list was made elsewhere
-    val written = remember(id) { arrayOf(note.items) }
-
     fun commit() {
         val n = vm.notes.get(id) ?: return
-        if (n.title != title.text || n.body != body.text || n.items != items) vm.notes.put(n.copy(title = title.text, body = body.text, items = items))
-        written[0] = items
+        if (n.title != title.text || n.body != body.text) vm.notes.put(n.copy(title = title.text, body = body.text))
     }
-    LaunchedEffect(title.text, body.text, items) { commit() }
-    // ticked, added or deleted elsewhere while this was open (Quick to-do #206, a widget): shown here, not written over
-    LaunchedEffect(note.items) {
-        val now = vm.notes.get(id)?.items ?: return@LaunchedEffect
-        if (now != written[0] && now != items) {
-            items = now
-            written[0] = now
-        }
-    }
+    LaunchedEffect(title.text, body.text) { commit() }
     LaunchedEffect(id) { if (note.isEmpty) runCatching { titleFocus.requestFocus() } }
 
     Box(Modifier.fillMaxSize()) {
@@ -190,7 +187,7 @@ fun NoteEditor(vm: AppViewModel, id: String) {
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = {
                         if (isList) {
-                            val first = items.firstOrNull() ?: checkItem("").also { items = items + it }
+                            val first = items.firstOrNull() ?: checkItem("").also { added -> updateItems { it + added } }
                             focusItem = first.id
                         } else {
                             runCatching { bodyFocus.requestFocus() }
@@ -216,30 +213,44 @@ fun NoteEditor(vm: AppViewModel, id: String) {
                 itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                     ItemRow(
                         item, focus = focusItem == item.id,
-                        onChange = { t -> items = items.map { if (it.id == item.id) it.copy(text = t) else it } },
-                        onToggle = { items = items.map { if (it.id == item.id) it.copy(done = !it.done) else it } },
+                        onChange = { t -> updateItems { rows -> rows.map { if (it.id == item.id) it.copy(text = t) else it } } },
+                        onToggle = { vm.notes.toggle(id, item.id) },
                         onNext = {
                             val n = checkItem("")
-                            items = items.toMutableList().apply { add(i + 1, n) }
+                            updateItems { rows ->
+                                val index = rows.indexOfFirst { it.id == item.id }
+                                if (index < 0) rows else rows.toMutableList().apply { add(index + 1, n) }
+                            }
                             focusItem = n.id
                         },
                         onRemove = {
                             if (items.size > 1) {
                                 val prev = items.getOrNull(i - 1)
-                                items = items.filter { it.id != item.id }
+                                updateItems { rows -> rows.filter { it.id != item.id } }
                                 focusItem = prev?.id
                             }
                         },
                     )
+                    if (item.done) CompletionTime(item)
                 }
                 item(key = "add") {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp).pressable({ val n = checkItem(""); items = items + n; focusItem = n.id }).padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(top = 6.dp).pressable({ val n = checkItem(""); updateItems { it + n }; focusItem = n.id }).padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(LucideIcons.Plus, null, tint = c.ink.copy(alpha = 0.75f), modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(12.dp))
                         Text(stringResource(R.string.notes_add_item), style = ClearType.Body.copy(fontSize = 17.sp, shadow = legibleShadow(c)), color = c.ink.copy(alpha = 0.75f))
+                    }
+                }
+                if (note.archived.isNotEmpty()) {
+                    item(key = "archive") {
+                        ArchiveHeader(note.archived.size, expanded) { expanded = !expanded }
+                    }
+                    if (expanded) {
+                        items(archivedByTime, key = { it.id }) { task ->
+                            ArchivedTask(task)
+                        }
                     }
                 }
             } else {
@@ -322,8 +333,16 @@ fun NoteEditor(vm: AppViewModel, id: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isList) {
-                ToolButton(LucideIcons.Plus, stringResource(R.string.notes_add_item), primary = true) { val n = checkItem(""); items = items + n; focusItem = n.id }
-                ToolButton(LucideIcons.BrushCleaning, stringResource(R.string.notes_clear_done)) { items = items.filter { !it.done }.ifEmpty { listOf(checkItem("")) } }
+                ToolButton(LucideIcons.Plus, stringResource(R.string.notes_add_item), primary = true) { val n = checkItem(""); updateItems { it + n }; focusItem = n.id }
+                ToolButton(LucideIcons.BrushCleaning, stringResource(R.string.notes_clear_done)) {
+                    val current = vm.notes.get(id)
+                    if (current != null && current.items.any { it.done }) {
+                        vm.notes.put(current.archiveCompleted())
+                        vm.tell(archivedMessage, undoLabel) {
+                            vm.notes.get(id)?.let { vm.notes.put(it.undoArchive(current.items)) }
+                        }
+                    }
+                }
             } else {
                 ToolButton(LucideIcons.Bold, stringResource(R.string.notes_bold), primary = true) { body = toggleBold(body) }
                 ToolButton(LucideIcons.Heading, stringResource(R.string.notes_heading)) { body = toggleHeading(body) }
@@ -344,6 +363,40 @@ fun NoteEditor(vm: AppViewModel, id: String) {
             ),
         )
     }
+}
+
+@Composable
+private fun ArchiveHeader(count: Int, expanded: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(
+            onClickLabel = stringResource(if (expanded) R.string.comments_collapse else R.string.comments_expand),
+            role = androidx.compose.ui.semantics.Role.Button,
+            onClick = onClick,
+        ).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.notes_archive_count, count), Modifier.weight(1f), color = clear.ink, style = ClearType.Body)
+        Icon(if (expanded) LucideIcons.ChevronUp else LucideIcons.ChevronDown, null, tint = clear.ink)
+    }
+}
+
+@Composable
+private fun ArchivedTask(task: CheckItem) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(task.text, color = clear.ink, style = ClearType.Body)
+        CompletionTime(task)
+    }
+}
+
+@Composable
+private fun CompletionTime(task: CheckItem) {
+    val time = task.completedAt?.let {
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+    }
+    Text(
+        if (time == null) stringResource(R.string.notes_completion_unknown) else stringResource(R.string.notes_completed_at, time),
+        color = clear.ink, style = ClearType.Caption,
+    )
 }
 
 /**

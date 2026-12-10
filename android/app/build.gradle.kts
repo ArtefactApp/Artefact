@@ -273,6 +273,7 @@ android {
 
     defaultConfig {
         applicationId = "com.chethan616.clearpdf"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = minApi
         targetSdk = 37
         versionCode = appVersionCode
@@ -416,7 +417,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.exifinterface)
     implementation(libs.jna) { artifact { type = "aar" } }
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(libs.junit)
     testImplementation(libs.junit)
     testImplementation("org.robolectric:robolectric:4.18")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

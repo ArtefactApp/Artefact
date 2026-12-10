@@ -1968,4 +1968,7 @@
     <string name="settings_export_library">Exportar biblioteca</string>
     <string name="settings_export_library_scope">Guarda las notas, las carpetas y sus archivos multimedia en un ZIP. Se excluyen las notas bloqueadas, los documentos vinculados y los ajustes.</string>
     <string name="settings_export_library_failed">No se pudo exportar la biblioteca.</string>
+    <string name="pdf_tabs">PDF abiertos</string>
+    <string name="pdf_open_tab">Abrir otro PDF</string>
+    <string name="pdf_tab_requires_pdf">Elige un archivo PDF.</string>
 </resources>

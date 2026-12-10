@@ -22,7 +22,10 @@ import org.json.JSONObject
 enum class NoteKind { Text, List, Voice, Map }
 
 @Immutable
-data class CheckItem(val id: String, val text: String, val done: Boolean)
+data class CheckItem(val id: String, val text: String, val done: Boolean, val completedAt: Long? = null) {
+    fun toggled(now: Long = System.currentTimeMillis()) =
+        copy(done = !done, completedAt = if (done) null else now)
+}
 
 /**
  * A note on the desk. Text notes have a [title] and a [body] (light Markdown: `**bold**`, `# `),
@@ -49,11 +52,42 @@ data class Note(
     val map: String = "",
     /** The folder it is kept in (#192: a [Folder]'s id), or "" when it lies on the desk. */
     val folder: String = "",
+    val archived: List<CheckItem> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = title.isBlank() && body.isBlank() && items.none { it.text.isNotBlank() } && images.isEmpty() && audio == null
+    fun archiveCompleted(): Note = copy(
+        items = items.filterNot { it.done },
+        archived = items.filter { it.done } + archived,
+    )
+
+    /** Restore only this clear, keeping edits and additions made since. */
+    fun undoArchive(previousItems: List<CheckItem>): Note {
+        val active = items.mapTo(HashSet()) { it.id }
+        val byId = archived.associateBy { it.id }
+        val after = mutableMapOf<String?, MutableList<CheckItem>>()
+        val restored = mutableSetOf<String>()
+        var anchor: String? = null
+        for (item in previousItems) {
+            if (item.id in active) anchor = item.id
+            else if (item.done) byId[item.id]?.let {
+                after.getOrPut(anchor) { mutableListOf() }.add(it)
+                restored.add(it.id)
+            }
+        }
+        if (restored.isEmpty()) return this
+        val merged = buildList {
+            addAll(after[null].orEmpty())
+            for (item in items) {
+                add(item)
+                addAll(after[item.id].orEmpty())
+            }
+        }
+        return copy(items = merged, archived = archived.filterNot { it.id in restored })
+    }
+
+    val isEmpty: Boolean get() = archived.isEmpty() && title.isBlank() && body.isBlank() && items.none { it.text.isNotBlank() } && images.isEmpty() && audio == null
 
     /** What a locked note shows outside itself (#187): its title, and [label] for what's in it. */
-    fun lockedFace(label: String): Note = copy(kind = NoteKind.Text, body = label, items = emptyList(), images = emptyList(), map = "")
+    fun lockedFace(label: String): Note = copy(kind = NoteKind.Text, body = label, items = emptyList(), archived = emptyList(), images = emptyList(), map = "")
 }
 
 /**
@@ -128,7 +162,7 @@ class Notes private constructor(private val context: Context, private val scope:
 
     fun toggle(noteId: String, itemId: String) {
         val n = get(noteId) ?: return
-        put(n.copy(items = n.items.map { if (it.id == itemId) it.copy(done = !it.done) else it }))
+        put(n.copy(items = n.items.map { if (it.id == itemId) it.toggled() else it }))
         // the home screen's list widgets tick it too, at once (their pill flipped, nothing redrawn)
         runCatching { com.chethan616.clearpdf.widget.TodoWidget.flipNow(context, noteId, itemId) }
     }
@@ -221,7 +255,8 @@ internal fun Note.toJson() = JSONObject().apply {
     put("kind", kind.name)
     put("title", title)
     put("body", body)
-    put("items", JSONArray().apply { items.forEach { put(JSONObject().put("id", it.id).put("text", it.text).put("done", it.done)) } })
+    put("items", items.toItemArray())
+    if (archived.isNotEmpty()) put("archived", archived.toItemArray())
     put("images", JSONArray(images))
     audio?.let { put("audio", it) }
     put("duration", durationMs)
@@ -234,10 +269,25 @@ internal fun Note.toJson() = JSONObject().apply {
     if (folder.isNotEmpty()) put("folder", folder)
 }
 
-private fun JSONObject.toNote(): Note {
-    val items = optJSONArray("items")?.let { a ->
-        (0 until a.length()).map { i -> a.getJSONObject(i).let { CheckItem(it.optString("id", UUID.randomUUID().toString()), it.optString("text"), it.optBoolean("done")) } }
-    }.orEmpty()
+private fun List<CheckItem>.toItemArray() = JSONArray().also { array ->
+    for (item in this) array.put(JSONObject().apply {
+        put("id", item.id)
+        put("text", item.text)
+        put("done", item.done)
+        item.completedAt?.let { put("completedAt", it) }
+    })
+}
+
+private fun JSONObject.readItems(key: String): List<CheckItem> {
+    val array = optJSONArray(key) ?: return emptyList()
+    return (0 until array.length()).map { index ->
+        val row = array.getJSONObject(index)
+        CheckItem(row.optString("id", UUID.randomUUID().toString()), row.optString("text"),
+            row.optBoolean("done"), row.optLong("completedAt").takeIf { it > 0 })
+    }
+}
+
+internal fun JSONObject.toNote(): Note {
     val images = optJSONArray("images")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
     val wave = optJSONArray("wave")?.let { a -> (0 until a.length()).map { a.getDouble(it).toFloat() } }.orEmpty()
     return Note(
@@ -245,7 +295,8 @@ private fun JSONObject.toNote(): Note {
         kind = runCatching { NoteKind.valueOf(optString("kind")) }.getOrDefault(NoteKind.Text),
         title = optString("title"),
         body = optString("body"),
-        items = items,
+        items = readItems("items"),
+        archived = readItems("archived"),
         images = images,
         audio = optString("audio").takeIf { it.isNotEmpty() },
         durationMs = optLong("duration"),
@@ -260,7 +311,7 @@ private fun JSONObject.toNote(): Note {
 }
 
 /** A new checklist item. */
-fun checkItem(text: String, done: Boolean = false) = CheckItem(UUID.randomUUID().toString(), text, done)
+fun checkItem(text: String, done: Boolean = false) = CheckItem(UUID.randomUUID().toString(), text, done, if (done) System.currentTimeMillis() else null)
 
 /** [levels] (one per 50 ms) squeezed to [bars] for a card's waveform, each 0.12..1. */
 fun waveOf(levels: List<Float>, bars: Int = 48): List<Float> {
@@ -298,15 +349,12 @@ object NoteFile {
     }
 
     /** Tick or untick [itemId] of [noteId]; false when either is gone. */
-    fun toggle(c: Context, noteId: String, itemId: String): Boolean = change(c, noteId, itemId) { !it }
-
     @Synchronized
-    private fun change(c: Context, noteId: String, itemId: String, done: (Boolean) -> Boolean): Boolean {
+    fun toggle(c: Context, noteId: String, itemId: String): Boolean {
         val all = read(c)
         val n = all.firstOrNull { it.id == noteId } ?: return false
-        val item = n.items.firstOrNull { it.id == itemId } ?: return false
-        if (item.done == done(item.done)) return true
-        val changed = n.copy(items = n.items.map { if (it.id == itemId) it.copy(done = done(it.done)) else it }, updated = System.currentTimeMillis())
+        if (n.items.none { it.id == itemId }) return false
+        val changed = n.copy(items = n.items.map { if (it.id == itemId) it.toggled() else it }, updated = System.currentTimeMillis())
         val arr = JSONArray()
         (all.map { if (it.id == noteId) changed else it }).forEach { arr.put(it.toJson()) }
         val dir = File(c.filesDir, "notes")

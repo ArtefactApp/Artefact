@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,8 +59,7 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
     val ink = if (night) Color(0xFFE6E6E6) else Color(0xFF1B1B1B)
     // a file reopened in Reading Mode has its page pending (the page canvas never lays out here)
     val onScrollState = androidx.compose.runtime.rememberUpdatedState(onScroll)
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = (vm.pendingPage ?: doc.viewer.currentPage).coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)))
-    var size by remember { mutableFloatStateOf(17f) }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (doc.pendingPage ?: doc.viewer.currentPage).coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)))
     var hint by remember { mutableStateOf<String?>(null) }
     val pinchHint = stringResource(R.string.viewer_reading_hint)
     LaunchedEffect(doc) {
@@ -85,7 +83,7 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
     // the page being read is kept pending for the canvas (and for reopening) and shown on it now if it can be
     LaunchedEffect(list, settled) {
         if (settled) snapshotFlow { list.firstVisibleItemIndex }.collect {
-            vm.pendingPage = it
+            doc.pendingPage = it
             doc.viewer.goToPage(it)
         }
     }
@@ -112,7 +110,7 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
                             if (pressed.isEmpty()) break
                             if (pressed.size > 1) {
                                 val zoom = event.calculateZoom()
-                                if (zoom != 1f) size = (size * zoom).coerceIn(10f, 40f)
+                                if (zoom != 1f) doc.readingTextSize = (doc.readingTextSize * zoom).coerceIn(10f, 40f)
                                 event.changes.forEach { it.consume() }
                             }
                         }
@@ -121,7 +119,7 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { onTap() },
-                        onDoubleTap = { size = if (size * 4f / 3f > 40f) 13f else size * 4f / 3f },
+                        onDoubleTap = { doc.readingTextSize = if (doc.readingTextSize * 4f / 3f > 40f) 13f else doc.readingTextSize * 4f / 3f },
                     )
                 },
             contentPadding = PaddingValues(top = top, bottom = bottom),
@@ -133,7 +131,7 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
                     vm.loadParagraphs(doc, page)
                     // the editable paragraphs when the engine finds them, else the text layer's
                     // lines joined into paragraphs (what most PDFs from browsers need)
-                    val found = vm.paragraphs[page].orEmpty().ifEmpty { vm.reflowParagraphs(doc, page) }
+                    val found = doc.paragraphs[page].orEmpty().ifEmpty { vm.reflowParagraphs(doc, page) }
                     // a page scrolled away mid-load was cancelled (the engine calls swallow that):
                     // keep nothing, so it loads again when it comes back
                     if (!isActive) return@LaunchedEffect
@@ -144,18 +142,18 @@ fun ReadingModeContent(vm: AppViewModel, doc: OpenDocument, top: Dp, bottom: Dp,
                 Column(Modifier.fillMaxWidth().then(if (ps == null) Modifier.fillParentMaxHeight() else Modifier.heightIn(min = 120.dp)).background(paper).padding(horizontal = 20.dp, vertical = 16.dp)) {
                     when {
                         ps == null -> Unit
-                        ps.isEmpty() -> Text(stringResource(R.string.viewer_reading_no_text), color = ink.copy(alpha = 0.6f), fontSize = size.sp)
+                        ps.isEmpty() -> Text(stringResource(R.string.viewer_reading_no_text), color = ink.copy(alpha = 0.6f), fontSize = doc.readingTextSize.sp)
                         else -> {
                             val body = ps.map { it.size }.sorted().let { it[it.size / 2] }.coerceAtLeast(1f)
                             for ((i, p) in ps.withIndex()) {
                                 // headings keep their weight over the body text
                                 val heading = p.size > body * 1.25f
-                                if (i > 0) Spacer(Modifier.height((size * 0.8f).dp))
+                                if (i > 0) Spacer(Modifier.height((doc.readingTextSize * 0.8f).dp))
                                 Text(
                                     p.text.replace('\n', ' '),
                                     color = ink,
-                                    fontSize = (size * if (heading) (p.size / body).coerceAtMost(1.8f) else 1f).sp,
-                                    lineHeight = (size * 1.5f * if (heading) 1.3f else 1f).sp,
+                                    fontSize = (doc.readingTextSize * if (heading) (p.size / body).coerceAtMost(1.8f) else 1f).sp,
+                                    lineHeight = (doc.readingTextSize * 1.5f * if (heading) 1.3f else 1f).sp,
                                     fontWeight = if (heading || p.bold) FontWeight.SemiBold else FontWeight.Normal,
                                 )
                             }
