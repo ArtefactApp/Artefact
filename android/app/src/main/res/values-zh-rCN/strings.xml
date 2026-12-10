@@ -1965,4 +1965,11 @@
     <string name="quick_todo_add_tile">快捷设置中的待办图块</string>
     <string name="quick_todo_tile_added">已添加待办图块。下拉即可在任意界面上打开你的清单</string>
     <string name="quick_todo_tile_already">待办图块已在快捷设置中</string>
+    <string name="pages_copy_image">复制图片</string>
+    <string name="copy_as_image">复制为图片</string>
+    <string name="select_multiple_pages">多选</string>
+    <string name="copy_images_count">复制 %1$d 张图片</string>
+    <string name="settings_export_library">导出资料库</string>
+    <string name="settings_export_library_scope">将笔记、文件夹及其媒体保存为 ZIP 文件。不包含已锁定的笔记、链接的文档和设置。</string>
+    <string name="settings_export_library_failed">无法导出资料库。</string>
 </resources>

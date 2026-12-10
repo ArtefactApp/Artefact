@@ -624,6 +624,26 @@ fn opens_a_workbook_and_serves_its_cells() {
 }
 
 #[test]
+fn resized_sheet_headers_survive_save_and_reopen() {
+    let session = MobileSession::new();
+    let path = book_file("Name,Score\nAlice,9", "scores.xlsx");
+    let id = session.open(path.clone(), None).unwrap().id;
+    let original = session.sheet_axes(id, 0, 0, 2, 0, 2).unwrap();
+    for (command, params) in [("home.columnWidth", json!({"cols": "A:A", "width": 144})), ("home.rowHeight", json!({"rows": "2:2", "height": 56}))] {
+        let area = CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 };
+        session.sheet_command(id, 0, area, command.into(), params.to_string()).unwrap();
+    }
+    session.save_office(id, path.clone()).unwrap();
+    let reopened = MobileSession::new();
+    let id = reopened.open(path, None).unwrap().id;
+    let axes = reopened.sheet_axes(id, 0, 0, 2, 0, 2).unwrap();
+    assert!((axes.col_widths[0] - 108.0).abs() < 1.0);
+    assert!((axes.row_heights[1] - 42.0).abs() < 0.1);
+    assert_eq!(axes.col_widths[1], original.col_widths[1]);
+    assert_eq!(axes.row_heights[0], original.row_heights[0]);
+}
+
+#[test]
 fn develops_a_photo_and_saves_it() {
     let (w, h) = (64usize, 48usize);
     let img = lightcraft_raster::Rgba8 { width: w, height: h, data: vec![[90u8, 110, 130, 255]; w * h] };
@@ -1064,4 +1084,54 @@ Jam,2.5
     assert!((col.sum - 10.0).abs() < 1e-9 && col.min == 2.5 && col.max == 4.0, "{col:?}");
     let both = s.sheet_stats(book.id, 0, CellSpan { row0: 1, col0: 0, row1: 4, col1: 1 }).unwrap();
     assert_eq!((both.filled, both.numbers), (7, 3));
+}
+
+#[test]
+fn export_highlights_from_external_and_artefact_markup() {
+    // PyMuPDF wrote the multi-line highlight and rotated-page underline.
+    // Evince then highlighted “Another selected phrase” and saved the file.
+    let s = MobileSession::new();
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/highlights-evince.pdf");
+    let doc = s.open(source.into(), None).unwrap().id;
+    let verify = |id, added| {
+        for markdown in [false, true] {
+            for notes in [false, true] {
+                let heading = if markdown { "## " } else { "" };
+                let mut expected = format!("{heading}Page 1\n- Memory improves after sleep.\n");
+                if notes {
+                    expected.push_str("  - Note: exam #1\n");
+                }
+                expected.push_str("- Another selected phrase\n");
+                if added {
+                    expected.push_str("- Another\n");
+                    if notes {
+                        expected.push_str("  - Note: Artefact note\n");
+                    }
+                }
+                expected.push_str(&format!("\n{heading}Page 2\n- selected phrase\n"));
+                assert_eq!(s.export_highlights(id, markdown, notes).unwrap(), expected);
+            }
+        }
+    };
+    verify(doc, false);
+    // Use the selection rectangles just as AppViewModel.addMarkup does.
+    let hit = s.find_in_page(doc, 0, "Another".into(), true, true).unwrap().remove(0);
+    let quads: Vec<_> = hit.rects.as_chunks::<4>().0.iter().map(|&[l, t, r, b]| [l, t, r, t, l, b, r, b]).collect();
+    s.execute("comment_add".into(), json!({"doc":doc,"page":1,"type":"underline","quads":quads,"contents":"Artefact note"}).to_string()).unwrap();
+    let path = scratch().join("annotated.pdf");
+    s.execute("doc_save".into(), json!({"doc":doc,"path":path}).to_string()).unwrap();
+    let reopened = s.open(path.to_string_lossy().into_owned(), None).unwrap().id;
+    verify(reopened, true);
+}
+
+#[test]
+fn export_highlights_respects_copy_permissions_and_empty_documents() {
+    let s = MobileSession::new();
+    let doc = s.open(blank_pdf(1), None).unwrap().id;
+    assert!(s.export_highlights(doc, true, true).unwrap().is_empty());
+    s.execute("doc_protect".into(), json!({"doc":doc,"permissions_password":"owner","copy":false}).to_string()).unwrap();
+    let path = scratch().join("restricted.pdf");
+    s.execute("doc_save".into(), json!({"doc":doc,"path":path}).to_string()).unwrap();
+    let restricted = s.open(path.to_string_lossy().into_owned(), None).unwrap().id;
+    assert!(s.export_highlights(restricted, false, false).is_err());
 }

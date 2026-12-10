@@ -132,7 +132,7 @@ internal fun QuickPreviewScreen(
                     // as in the viewer, the glass buttons read the screen behind them: white icons over a
                     // dark page or picture, dark over a light one (and adaptive glass while it is on)
                     com.chethan616.clearpdf.ui.glass.ProvideScreenInk {
-                        Preview(state, onClose, onExpand, onShare, onOpenWith, onSaveCopy, onPassword, setBlur)
+                        Preview(state, activity::openPreferred, onClose, onExpand, onShare, onOpenWith, onSaveCopy, onPassword, setBlur)
                     }
                 }
             }
@@ -143,6 +143,7 @@ internal fun QuickPreviewScreen(
 @Composable
 private fun Preview(
     state: PreviewState,
+    openPreferred: () -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
     onShare: () -> Unit,
@@ -276,7 +277,7 @@ private fun Preview(
                 if (state is PreviewState.Ready || state is PreviewState.Picture || state is PreviewState.Map || state is PreviewState.Markdown) {
                     val picture = state is PreviewState.Picture
                     GlassPill(
-                        onClick = ::open, tint = Candy.Sky, height = 50.dp, horizontalPadding = 30.dp,
+                        onClick = if (picture) ::open else openPreferred, tint = Candy.Sky, height = 50.dp, horizontalPadding = 30.dp,
                         label = stringResource(if (picture) R.string.preview_edit_picture else R.string.preview_expand),
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
                     ) {

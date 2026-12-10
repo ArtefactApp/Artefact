@@ -3,6 +3,8 @@ package com.chethan616.clearpdf.ui.desk
 import android.content.Intent
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -146,6 +148,9 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
     var authorDialog by remember { mutableStateOf(false) }
     var choosingShortcut by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var customizingDock by remember { mutableStateOf(false) }
+    val exportLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destination ->
+        if (destination != null) vm.exportLibrary(destination)
+    }
     LazyColumn(Modifier.fillMaxSize().screenColumn(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
         item(key = "title") {
@@ -220,6 +225,9 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                 SettingRow(LucideIcons.AudioLines, Candy.Grape, stringResource(R.string.settings_read_aloud_language), openReadAloudLanguage, value = speechLanguage, chevron = true, first = true)
                 ToggleRow(LucideIcons.Moon, Candy.Grape, stringResource(R.string.settings_open_in_night_mode), stringResource(R.string.settings_open_in_night_mode_body), nightModeDefault) { vm.setNightModeDefault(it) }
                 ToggleRow(LucideIcons.PanelsTopLeft, Candy.Sky, stringResource(R.string.settings_quick_preview), stringResource(R.string.settings_quick_preview_body), vm.quickPreview, first = true) { vm.updateQuickPreview(it) }
+                if (vm.quickPreview) SettingRow(LucideIcons.FolderOpen, Candy.Sky,
+                    stringResource(R.string.preview_preferred_apps),
+                    { com.chethan616.clearpdf.preview.configurePreferredApps(context) }, chevron = true)
                 ToggleRow(LucideIcons.HardDrive, Candy.Mint, stringResource(R.string.settings_keep_copies), stringResource(R.string.settings_keep_copies_body), vm.keepCopies) { vm.updateKeepCopies(it) }
                 ToggleRow(LucideIcons.FolderOpen, Candy.Sky, stringResource(R.string.settings_open_button), stringResource(R.string.settings_open_button_body), vm.openButtonInViewer) { vm.updateOpenButtonInViewer(it) }
                 ToggleRow(LucideIcons.Sun, Candy.Tangerine, stringResource(R.string.home_keep_screen_on), stringResource(R.string.home_keep_screen_on_body), vm.keepScreenOn) { vm.updateKeepScreenOn(it) }
@@ -238,6 +246,22 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                 )
                 ToggleRow(LucideIcons.TextCursorInput, Candy.Tangerine, stringResource(R.string.home_offer_suggestions), null, vm.formSuggestions) { vm.updateFormSuggestions(it) }
                 SettingRow(LucideIcons.BrushCleaning, Candy.Tomato, stringResource(R.string.home_clear_suggestions), { vm.clearFormSuggestions() })
+            }
+        }
+
+        item(key = "library_export") {
+            Panel {
+                SettingRow(
+                    LucideIcons.SaveAs, Candy.Sky, stringResource(R.string.settings_export_library),
+                    { if (vm.busy == null && vm.notes.loaded && vm.folders.loaded) exportLibrary.launch("Artefact-library.zip") },
+                    first = true,
+                )
+                Text(
+                    stringResource(R.string.settings_export_library_scope),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = c.inkSoft,
+                    style = ClearType.Caption,
+                )
             }
         }
 

@@ -178,11 +178,7 @@ class Folders private constructor(context: Context, private val scope: Coroutine
 
     private fun write(list: List<Folder>) {
         val arr = JSONArray()
-        list.forEach { f ->
-            val files = JSONArray()
-            f.files.forEach { d -> files.put(JSONObject().put("uri", d.uri).put("name", d.name).put("size", d.size).put("added", d.added)) }
-            arr.put(JSONObject().put("id", f.id).put("name", f.name).put("icon", f.icon).put("created", f.created).put("files", files))
-        }
+        list.forEach { arr.put(it.toJson()) }
         val tmp = File(dir, "folders.json.tmp")
         tmp.writeText(arr.toString())
         if (!tmp.renameTo(store)) {
@@ -208,4 +204,15 @@ class Folders private constructor(context: Context, private val scope: Coroutine
             }.getOrNull()
         }
     }
+}
+
+/** The folder record shared by disk storage and library export. */
+internal fun Folder.toJson(): JSONObject {
+    val documents = JSONArray()
+    files.forEach { file ->
+        documents.put(JSONObject().put("uri", file.uri).put("name", file.name)
+            .put("size", file.size).put("added", file.added))
+    }
+    return JSONObject().put("id", id).put("name", name).put("icon", icon)
+        .put("created", created).put("files", documents)
 }

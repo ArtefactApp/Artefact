@@ -152,7 +152,7 @@ data class StyleRun(val start: Int, val end: Int, val bold: Boolean, val italic:
 data class EditImage(val page: Int, val number: Int, val rect: FloatArray)
 
 /** What Edit PDF is doing: picking a paragraph, or placing new text or an image. */
-enum class EditMode { Select, AddText, AddImage }
+enum class EditMode { Select, AddText, AddImage, AddLink }
 
 /** The selection outline and its handles, as the reference draws them. */
 private val SelectionBlue = Color(0xFF448AFF)
@@ -197,6 +197,13 @@ private fun EditToolsBar(vm: AppViewModel, doc: OpenDocument) {
             vm.editMode = if (vm.editMode == EditMode.AddImage) EditMode.Select else EditMode.AddImage
             if (vm.editMode == EditMode.AddImage) vm.tell(imageHint)
         })
+        if (!doc.isOffice) {
+            val linkHint = stringResource(R.string.edit_link_hint)
+            SubTool(LucideIcons.Link, stringResource(R.string.edit_add_link), vm.editMode == EditMode.AddLink, {
+                vm.editMode = if (vm.editMode == EditMode.AddLink) EditMode.Select else EditMode.AddLink
+                if (vm.editMode == EditMode.AddLink) vm.tell(linkHint)
+            })
+        }
     }
 }
 

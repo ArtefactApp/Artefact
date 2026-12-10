@@ -42,10 +42,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -65,7 +67,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -85,20 +89,22 @@ import com.chethan616.clearpdf.notes.NoteKind
 import com.chethan616.clearpdf.notes.checkItem
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
-import com.chethan616.clearpdf.ui.screenColumn
+import com.chethan616.clearpdf.ui.WebLinkPreview
+import com.chethan616.clearpdf.ui.glass.Capsule
 import com.chethan616.clearpdf.ui.glass.GlassCircle
 import com.chethan616.clearpdf.ui.glass.GlassIcon
 import com.chethan616.clearpdf.ui.glass.GlassMenu
 import com.chethan616.clearpdf.ui.glass.GlassMenuItem
 import com.chethan616.clearpdf.ui.glass.GlassMotion
+import com.chethan616.clearpdf.ui.glass.RoundedRectangle
 import com.chethan616.clearpdf.ui.glass.glass
 import com.chethan616.clearpdf.ui.glass.pressable
 import com.chethan616.clearpdf.ui.home.NoteImage
+import com.chethan616.clearpdf.ui.noteWebLinks
+import com.chethan616.clearpdf.ui.screenColumn
 import com.chethan616.clearpdf.ui.theme.Candy
 import com.chethan616.clearpdf.ui.theme.ClearType
 import com.chethan616.clearpdf.ui.theme.clear
-import com.chethan616.clearpdf.ui.glass.Capsule
-import com.chethan616.clearpdf.ui.glass.RoundedRectangle
 import java.text.DateFormat
 import java.util.Date
 
@@ -127,6 +133,9 @@ fun NoteEditor(vm: AppViewModel, id: String) {
     var items by remember(id) { mutableStateOf(note.items) }
     var focusItem by remember { mutableStateOf<String?>(null) }
     val titleFocus = remember { FocusRequester() }
+    var bodyFocused by remember(id) { mutableStateOf(false) }
+    var preview by remember(id) { mutableStateOf<String?>(null) }
+    preview?.let { WebLinkPreview(it) { preview = null } }
     val bodyFocus = remember { FocusRequester() }
     var menu by remember { mutableStateOf(false) }
     var anchor by remember { mutableStateOf(Rect.Zero) }
@@ -235,18 +244,31 @@ fun NoteEditor(vm: AppViewModel, id: String) {
                 }
             } else {
                 item(key = "body") {
+                    val style = ClearType.Body.copy(fontSize = 18.sp, lineHeight = 30.sp, color = c.ink.copy(alpha = 0.94f), shadow = legibleShadow(c))
+                    val linked = remember(id, body.text, bodyFocused, c.ink) {
+                        val links = if (bodyFocused) emptyList() else noteWebLinks(body.text)
+                        if (links.isEmpty()) null else buildAnnotatedString {
+                            append(MarkdownLite(c.ink).filter(AnnotatedString(body.text)).text)
+                            for ((range, url) in links) {
+                                addLink(LinkAnnotation.Clickable(url, TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))) {
+                                    preview = url
+                                }, range.first, range.last + 1)
+                            }
+                        }
+                    }
                     BasicTextField(
                         body, { body = it },
-                        textStyle = ClearType.Body.copy(fontSize = 18.sp, lineHeight = 30.sp, color = c.ink.copy(alpha = 0.94f), shadow = legibleShadow(c)),
+                        textStyle = style,
                         cursorBrush = SolidColor(Candy.Sky),
                         visualTransformation = MarkdownLite(c.ink),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).focusRequester(bodyFocus),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).onFocusChanged { bodyFocused = it.isFocused }.focusRequester(bodyFocus),
                         decorationBox = { inner ->
                             Column {
                                 Box {
                                     if (body.text.isEmpty()) Text(stringResource(R.string.notes_body_hint), style = ClearType.Body.copy(fontSize = 18.sp, lineHeight = 30.sp, shadow = legibleShadow(c)), color = c.ink.copy(alpha = 0.66f))
-                                    inner()
+                                    Box(if (linked == null) Modifier else Modifier.alpha(0f)) { inner() }
+                                    if (linked != null) Text(linked, style = style)
                                 }
                                 if (reading) {
                                     Text(
