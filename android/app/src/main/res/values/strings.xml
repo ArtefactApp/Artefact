@@ -2024,4 +2024,10 @@
     <string name="my_qr_hint">Choose the contact details to include. They’re saved on this device.</string>
     <string name="my_qr_scan">Scan to add contact</string>
     <string name="my_qr_error">Couldn’t share the QR image.</string>
+    <string name="qr_from_image">Scan from image</string>
+    <string name="qr_reading_image">Scanning image…</string>
+    <string name="qr_image_empty">No QR code found. Try another image.</string>
+    <string name="qr_picker_unavailable">No image picker is available.</string>
+    <string name="qr_image_error">Couldn’t read this image. Try another image.</string>
+    <string name="qr_camera_unavailable">Camera unavailable. You can still scan an image.</string>
 </resources>

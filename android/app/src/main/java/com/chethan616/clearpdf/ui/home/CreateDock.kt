@@ -270,7 +270,7 @@ fun BoxScope.CreateDock(
     }
     val prompt = stringResource(R.string.qr_scan_prompt)
     val scanQr = {
-        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+        scanner.launch(ScanOptions().setCaptureActivity(QrScannerActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
     }
     // My QR code (from the QR work) sits beside the scanner in the create menu
