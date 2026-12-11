@@ -34,7 +34,7 @@ class DocumentFiles(private val context: Context) {
     fun workingCopy(uri: Uri): File {
         if (uri.scheme == ContentResolver.SCHEME_FILE) {
             val f = File(requireNotNull(uri.path) { context.getString(R.string.files_error_no_path) })
-            if (f.canonicalPath.startsWith(context.filesDir.canonicalPath)) return f
+            if (f.canonicalPath.startsWith(context.filesDir.canonicalPath + File.separator) && !f.extension.equals("pdf", ignoreCase = true)) return f
         }
         val name = displayName(uri)
         val dir = File(workDir, sha(uri.toString())).apply { mkdirs() }
@@ -69,6 +69,10 @@ class DocumentFiles(private val context: Context) {
      * keeps its copy, which is what Recent opens once Android takes that access back.
      */
     fun dropCopyIfReachable(uri: Uri, keep: Boolean = true) {
+        if (uri.scheme == ContentResolver.SCHEME_FILE && uri.path?.let { File(it).canRead() } == true) {
+            File(workDir, sha(uri.toString())).deleteRecursively()
+            return
+        }
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return
         // not keeping copies (#149): it goes whatever, and the file is read from its app again next time
         if (keep && resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }) return

@@ -237,6 +237,7 @@ fun StarToggle(starred: Boolean, modifier: Modifier = Modifier, enabled: Boolean
 /** Renaming and deleting a file, asked once its menu has folded away (they outlive the menu). */
 @Composable
 fun FileDialogs(vm: AppViewModel) {
+    if (vm.trashOpen) RecentlyDeletedDialog(vm)
     vm.fileRenaming?.let { r ->
         var name by remember(r.key) { mutableStateOf(com.chethan616.clearpdf.engine.DocumentTypes.title(r.name)) }
         GlassDialog(
@@ -247,10 +248,11 @@ fun FileDialogs(vm: AppViewModel) {
         ) { GlassTextField(name, { name = it }, stringResource(R.string.home_enter_name)) }
     }
     vm.fileDeleting?.let { r ->
+        val recoverable = vm.trash.manages(android.net.Uri.parse(r.key))
         GlassDialog(
-            onDismiss = { vm.fileDeleting = null }, title = stringResource(R.string.home_delete_file_title), icon = LucideIcons.Trash2, destructive = true,
-            confirm = stringResource(R.string.common_delete), onConfirm = { vm.fileDeleting = null; vm.deleteFile(r) },
+            onDismiss = { vm.fileDeleting = null }, title = stringResource(if (recoverable) R.string.trash_move else R.string.home_delete_file_title), icon = LucideIcons.Trash2, destructive = true,
+            confirm = stringResource(if (recoverable) R.string.trash_move else R.string.common_delete), onConfirm = { vm.fileDeleting = null; vm.deleteFile(r) },
             dismiss = stringResource(R.string.common_cancel),
-        ) { Text(stringResource(R.string.home_delete_file_body, r.name), style = ClearType.Body, color = clear.inkSoft) }
+        ) { Text(stringResource(if (recoverable) R.string.trash_body else R.string.home_delete_file_body, r.name), style = ClearType.Body, color = clear.inkSoft) }
     }
 }

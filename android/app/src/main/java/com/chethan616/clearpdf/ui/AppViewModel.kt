@@ -279,7 +279,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val file = withContext(Dispatchers.IO) {
                     files.keepAccess(uri)
                     // Quick Preview has just copied it in: no second copy of the same bytes
-                    copy ?: files.workingCopy(uri)
+                    val sharesOriginal = copy != null && uri.scheme == "file" &&
+                        copy.extension.equals("pdf", ignoreCase = true) && copy.canonicalFile == uri.path?.let { File(it).canonicalFile }
+                    if (copy == null || sharesOriginal) files.workingCopy(uri) else copy
                 }
                 openFile(eng, uri, file, password, asTab = asTab)
             } catch (e: java.io.FileNotFoundException) {
@@ -552,13 +554,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
         val inactive = parked.toList()
         val word = wordEditing
+        val choosingCopy = copyOf === doc
         viewModelScope.launch {
             // typing on the page, and in a Word document, is part of the document: Android may kill
             // the process after this pause, and a paragraph still only in a draft would go with it
             // (F11). Both are written before the save, which is what makes them safe here.
             writeEditingParagraph(doc)
             if (word != null) commitWordPara(word)
-            save(doc)
+            if (!choosingCopy) save(doc)
             inactive.forEach { save(it) }
         }
     }
@@ -912,6 +915,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val then = afterCopy
         afterCopy = null
         if (target == null) return
+        if (target == doc.source) return tell(text(R.string.copy_choose_different_file))
         viewModelScope.launch {
             try {
                 // a read-only source can't take the changes, but the working copy has them all
@@ -4463,9 +4467,69 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         return true
     }
 
+    val trash = com.chethan616.clearpdf.engine.RecentlyDeleted(files.createdDir, File(app.noBackupFilesDir, "trash"), app.contentResolver)
+    var trashOpen by mutableStateOf(false)
+    var trashEntries by mutableStateOf(emptyList<com.chethan616.clearpdf.engine.RecentlyDeleted.Entry>())
+        private set
+
+    fun refreshTrash() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { trash.entries() } }
+                .onSuccess { trashEntries = it }.onFailure { tell(it.userMessage) }
+        }
+    }
+
+    init {
+        refreshTrash()
+        com.chethan616.clearpdf.engine.TrashCleanup.schedule(app)
+    }
+
+    fun restoreTrash(entry: com.chethan616.clearpdf.engine.RecentlyDeleted.Entry) {
+        viewModelScope.launch {
+            runCatching {
+                val target = withContext(Dispatchers.IO) { trash.restore(entry) }
+                val key = target.toString()
+                val name = files.displayNameRaw(target)
+                val size = files.size(target) ?: 0L
+                if (folders.get(entry.folder) != null) folders.add(entry.folder, com.chethan616.clearpdf.notes.FolderFile(key, name, size))
+                withContext(Dispatchers.IO) {
+                    recents.touch(RecentFile(key, name, System.currentTimeMillis(), 0, size, starred = entry.starred))
+                }
+                refreshRecents()
+                scanLocal(force = true)
+                tell(text(R.string.trash_restored, name))
+            }.onFailure { tell(it.userMessage) }
+            refreshTrash()
+        }
+    }
+
+    fun eraseTrash(entry: com.chethan616.clearpdf.engine.RecentlyDeleted.Entry) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { trash.delete(entry) } }.onFailure { tell(it.userMessage) }
+            refreshTrash()
+        }
+    }
+
     fun deleteFile(row: com.chethan616.clearpdf.ui.home.FileRow) {
         viewModelScope.launch {
             val u = Uri.parse(row.key)
+            if (trash.manages(u)) {
+                if (windows.any { window -> window.openDocuments.any { it.source == u } }) {
+                    tell(text(R.string.trash_close_first))
+                    return@launch
+                }
+                val folder = folders.holding(row.key)?.id
+                runCatching {
+                    val entry = withContext(Dispatchers.IO) { trash.move(u, folder, row.starred, if (u.scheme == "file") null else row.name) }
+                    withContext(Dispatchers.IO) { recents.remove(setOf(row.key)) }
+                    folders.remove(row.key)
+                    tell(text(R.string.trash_moved, row.name), text(R.string.common_undo)) { restoreTrash(entry) }
+                }.onFailure { tell(it.userMessage) }
+                refreshTrash()
+                refreshRecents()
+                scanLocal(force = true)
+                return@launch
+            }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     when {
