@@ -279,7 +279,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val file = withContext(Dispatchers.IO) {
                     files.keepAccess(uri)
                     // Quick Preview has just copied it in: no second copy of the same bytes
-                    copy ?: files.workingCopy(uri)
+                    val sharesOriginal = copy != null && uri.scheme == "file" &&
+                        copy.extension.equals("pdf", ignoreCase = true) && copy.canonicalFile == uri.path?.let { File(it).canonicalFile }
+                    if (copy == null || sharesOriginal) files.workingCopy(uri) else copy
                 }
                 openFile(eng, uri, file, password, asTab = asTab)
             } catch (e: java.io.FileNotFoundException) {
@@ -552,13 +554,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
         val inactive = parked.toList()
         val word = wordEditing
+        val choosingCopy = copyOf === doc
         viewModelScope.launch {
             // typing on the page, and in a Word document, is part of the document: Android may kill
             // the process after this pause, and a paragraph still only in a draft would go with it
             // (F11). Both are written before the save, which is what makes them safe here.
             writeEditingParagraph(doc)
             if (word != null) commitWordPara(word)
-            save(doc)
+            if (!choosingCopy) save(doc)
             inactive.forEach { save(it) }
         }
     }
@@ -912,6 +915,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val then = afterCopy
         afterCopy = null
         if (target == null) return
+        if (target == doc.source) return tell(text(R.string.copy_choose_different_file))
         viewModelScope.launch {
             try {
                 // a read-only source can't take the changes, but the working copy has them all
