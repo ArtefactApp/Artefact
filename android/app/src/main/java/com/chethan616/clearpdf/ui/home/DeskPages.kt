@@ -284,6 +284,7 @@ fun ThoughtsScreen(vm: AppViewModel, desk: DeskState) {
                             GlassMenuItem(stringResource(R.string.create_voice), LucideIcons.Mic) { desk.startRecording(vm) },
                             GlassMenuItem(stringResource(R.string.today_title), LucideIcons.Sun) { vm.openDeskPage(DeskPage.Today) },
                             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
+                            GlassMenuItem(if (vm.trashEntries.isEmpty()) stringResource(R.string.trash_title) else stringResource(R.string.trash_title_count, vm.trashEntries.size), LucideIcons.Trash2) { vm.refreshTrash(); vm.trashOpen = true },
                         ),
                         label = stringResource(R.string.common_more_options),
                     ) { GlassIcon(LucideIcons.Ellipsis, null, Modifier.size(20.dp)) }
@@ -658,6 +659,7 @@ fun TodayScreen(vm: AppViewModel) {
                             GlassMenuItem(stringResource(R.string.home_tab_files), LucideIcons.FolderOpen) { vm.closeDeskPage(); vm.homeTab = HomeTab.Files },
                             GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.Wrench) { vm.closeDeskPage(); vm.homeTab = HomeTab.Tools },
                             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
+                            GlassMenuItem(if (vm.trashEntries.isEmpty()) stringResource(R.string.trash_title) else stringResource(R.string.trash_title_count, vm.trashEntries.size), LucideIcons.Trash2) { vm.refreshTrash(); vm.trashOpen = true },
                         ),
                         label = stringResource(R.string.common_more_options),
                     ) { FourDots(Color.Unspecified) }

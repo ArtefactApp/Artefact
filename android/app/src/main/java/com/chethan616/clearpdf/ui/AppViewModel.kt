@@ -4467,9 +4467,69 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         return true
     }
 
+    val trash = com.chethan616.clearpdf.engine.RecentlyDeleted(files.createdDir, File(app.noBackupFilesDir, "trash"), app.contentResolver)
+    var trashOpen by mutableStateOf(false)
+    var trashEntries by mutableStateOf(emptyList<com.chethan616.clearpdf.engine.RecentlyDeleted.Entry>())
+        private set
+
+    fun refreshTrash() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { trash.entries() } }
+                .onSuccess { trashEntries = it }.onFailure { tell(it.userMessage) }
+        }
+    }
+
+    init {
+        refreshTrash()
+        com.chethan616.clearpdf.engine.TrashCleanup.schedule(app)
+    }
+
+    fun restoreTrash(entry: com.chethan616.clearpdf.engine.RecentlyDeleted.Entry) {
+        viewModelScope.launch {
+            runCatching {
+                val target = withContext(Dispatchers.IO) { trash.restore(entry) }
+                val key = target.toString()
+                val name = files.displayNameRaw(target)
+                val size = files.size(target) ?: 0L
+                if (folders.get(entry.folder) != null) folders.add(entry.folder, com.chethan616.clearpdf.notes.FolderFile(key, name, size))
+                withContext(Dispatchers.IO) {
+                    recents.touch(RecentFile(key, name, System.currentTimeMillis(), 0, size, starred = entry.starred))
+                }
+                refreshRecents()
+                scanLocal(force = true)
+                tell(text(R.string.trash_restored, name))
+            }.onFailure { tell(it.userMessage) }
+            refreshTrash()
+        }
+    }
+
+    fun eraseTrash(entry: com.chethan616.clearpdf.engine.RecentlyDeleted.Entry) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { trash.delete(entry) } }.onFailure { tell(it.userMessage) }
+            refreshTrash()
+        }
+    }
+
     fun deleteFile(row: com.chethan616.clearpdf.ui.home.FileRow) {
         viewModelScope.launch {
             val u = Uri.parse(row.key)
+            if (trash.manages(u)) {
+                if (windows.any { window -> window.openDocuments.any { it.source == u } }) {
+                    tell(text(R.string.trash_close_first))
+                    return@launch
+                }
+                val folder = folders.holding(row.key)?.id
+                runCatching {
+                    val entry = withContext(Dispatchers.IO) { trash.move(u, folder, row.starred, if (u.scheme == "file") null else row.name) }
+                    withContext(Dispatchers.IO) { recents.remove(setOf(row.key)) }
+                    folders.remove(row.key)
+                    tell(text(R.string.trash_moved, row.name), text(R.string.common_undo)) { restoreTrash(entry) }
+                }.onFailure { tell(it.userMessage) }
+                refreshTrash()
+                refreshRecents()
+                scanLocal(force = true)
+                return@launch
+            }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     when {

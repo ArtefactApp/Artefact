@@ -456,6 +456,7 @@ private fun DeskHeader(vm: AppViewModel) {
             GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.Wrench) { vm.homeTab = HomeTab.Tools },
             GlassMenuItem(stringResource(R.string.voice_import), LucideIcons.Mic) { vm.pickAudio() },
             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
+            GlassMenuItem(if (vm.trashEntries.isEmpty()) stringResource(R.string.trash_title) else stringResource(R.string.trash_title_count, vm.trashEntries.size), LucideIcons.Trash2) { vm.refreshTrash(); vm.trashOpen = true },
         ))
     }
 }

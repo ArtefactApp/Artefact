@@ -2037,5 +2037,16 @@
     <string name="pdf_tabs">Open PDFs</string>
     <string name="pdf_open_tab">Open another PDF</string>
     <string name="pdf_tab_requires_pdf">Choose a PDF file.</string>
+    <string name="trash_title">Recently Deleted</string>
+    <string name="trash_move">Move to Recently Deleted</string>
+    <string name="trash_body">You can restore %1$s for 30 days.</string>
+    <string name="trash_moved">Moved %1$s to Recently Deleted</string>
+    <string name="trash_restored">Restored %1$s</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_empty">No recently deleted files</string>
+    <string name="trash_close_first">Close this file before moving it to Recently Deleted.</string>
+    <string name="trash_erase">Delete permanently</string>
+    <string name="trash_expires">Recoverable until %1$s</string>
+    <string name="trash_title_count">Recently Deleted (%1$d)</string>
     <string name="copy_choose_different_file">Choose a different file to save the copy.</string>
 </resources>
