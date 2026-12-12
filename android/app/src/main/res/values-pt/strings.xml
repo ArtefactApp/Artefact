@@ -1548,4 +1548,8 @@
     <string name="pdf_tabs">PDFs abertos</string>
     <string name="pdf_open_tab">Abrir outro PDF</string>
     <string name="pdf_tab_requires_pdf">Escolha um ficheiro PDF.</string>
+    <string name="ocr_language">Idioma do reconhecimento de texto</string>
+    <string name="ocr_import_model">Importar ficheiro de idioma</string>
+    <string name="ocr_remove_model">Remover %1$s</string>
+    <string name="ocr_import_hint">Selecione srp.traineddata ou srp_latn.traineddata na coleção oficial tessdata_fast do Tesseract.</string>
 </resources>

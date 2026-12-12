@@ -180,6 +180,10 @@ impl Automation {
         self
     }
 
+    pub fn apply_recognized_pages(&mut self, id: pdfcraft_engine::DocId, pages: &[pdfcraft_engine::ocr::OcrPage]) -> Result<usize> {
+        self.session.apply_ocr(id, pages).map_err(failed)
+    }
+
     pub fn session(&self) -> &Session {
         &self.session
     }

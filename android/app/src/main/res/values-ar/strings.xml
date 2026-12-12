@@ -1628,4 +1628,8 @@
     <string name="pdf_tabs">ملفات PDF المفتوحة</string>
     <string name="pdf_open_tab">فتح ملف PDF آخر</string>
     <string name="pdf_tab_requires_pdf">اختر ملف PDF.</string>
+    <string name="ocr_language">لغة التعرّف على النص</string>
+    <string name="ocr_import_model">استيراد ملف لغة</string>
+    <string name="ocr_remove_model">إزالة %1$s</string>
+    <string name="ocr_import_hint">اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.</string>
 </resources>

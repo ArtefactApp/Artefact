@@ -2037,4 +2037,8 @@
     <string name="pdf_tabs">Open PDFs</string>
     <string name="pdf_open_tab">Open another PDF</string>
     <string name="pdf_tab_requires_pdf">Choose a PDF file.</string>
+    <string name="ocr_language">Text recognition language</string>
+    <string name="ocr_import_model">Import language file</string>
+    <string name="ocr_remove_model">Remove %1$s</string>
+    <string name="ocr_import_hint">Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.</string>
 </resources>
