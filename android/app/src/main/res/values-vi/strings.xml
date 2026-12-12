@@ -1059,6 +1059,9 @@
     <string name="create_photo_note">Ghi chú ảnh</string>
     <string name="create_voice">Ghi âm ghi chú giọng nói</string>
     <string name="voice_saved">Đã lưu ghi chú giọng nói</string>
+    <string name="audio_playback_failed">Không thể phát tệp âm thanh này</string>
+    <string name="audio_enable_loop">Lặp lại bản nhạc này</string>
+    <string name="audio_disable_loop">Tắt lặp lại</string>
     <string name="voice_import">Nhập âm thanh</string>
     <string name="mindmap_title">Sơ đồ tư duy</string>
     <string name="mindmap_empty">Viết ghi chú dưới dạng dàn ý: mỗi dòng một ý, thụt lề dưới ý mà nó thuộc về. Nó sẽ được vẽ thành sơ đồ ở đây.</string>

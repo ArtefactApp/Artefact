@@ -1479,6 +1479,9 @@
     <string name="create_photo_note">Photo note</string>
     <string name="create_voice">Record a voice note</string>
     <string name="voice_saved">Voice note saved</string>
+    <string name="audio_playback_failed">Couldn’t play this audio file</string>
+    <string name="audio_enable_loop">Repeat this track</string>
+    <string name="audio_disable_loop">Turn off repeat</string>
     <string name="voice_import">Import audio</string>
     <string name="mindmap_title">Mind map</string>
     <string name="mindmap_empty">Write the note as an outline: one idea a line, indented under the idea it belongs to. It is drawn here as a map.</string>

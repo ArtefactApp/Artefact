@@ -1444,6 +1444,9 @@
     <string name="licences_role_pdf_fonts">Polices pour les PDF qui n\'intègrent pas les leurs</string>
     <string name="licences_role_cmaps">Le texte chinois, japonais et coréen des PDF</string>
     <string name="licences_role_rust">Le langage et les bibliothèques des moteurs</string>
+    <string name="audio_playback_failed">Impossible de lire ce fichier audio</string>
+    <string name="audio_enable_loop">Répéter cette piste</string>
+    <string name="audio_disable_loop">Désactiver la répétition</string>
     <string name="voice_import">Importer un audio</string>
     <string name="mindmap_title">Carte mentale</string>
     <string name="mindmap_empty">Écrivez la note sous forme de plan : une idée par ligne, en retrait sous l\'idée à laquelle elle appartient. Elle est dessinée ici sous forme de carte.</string>

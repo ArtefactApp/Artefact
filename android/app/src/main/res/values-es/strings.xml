@@ -1572,6 +1572,9 @@
     <string name="licences_role_pdf_fonts">Fuentes para PDF que no incluyen las suyas</string>
     <string name="licences_role_cmaps">Texto chino, japonés y coreano en PDF</string>
     <string name="licences_role_rust">El lenguaje y las bibliotecas de los motores</string>
+    <string name="audio_playback_failed">No se pudo reproducir este archivo de audio</string>
+    <string name="audio_enable_loop">Repetir esta pista</string>
+    <string name="audio_disable_loop">Desactivar la repetición</string>
     <string name="voice_import">Importar audio</string>
     <string name="mindmap_title">Mapa mental</string>
     <string name="mindmap_empty">Escribe la nota como un esquema: una idea por línea, con sangría bajo la idea a la que pertenece. Aquí se dibuja como un mapa.</string>

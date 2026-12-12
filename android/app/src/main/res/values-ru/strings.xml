@@ -1177,6 +1177,9 @@
     <string name="licences_role_pdf_fonts">Шрифты для PDF, в которые не встроены свои</string>
     <string name="licences_role_cmaps">Китайский, японский и корейский текст в PDF</string>
     <string name="licences_role_rust">Язык и библиотеки движков</string>
+    <string name="audio_playback_failed">Не удалось воспроизвести аудиофайл</string>
+    <string name="audio_enable_loop">Повторять эту дорожку</string>
+    <string name="audio_disable_loop">Отключить повтор</string>
     <string name="voice_import">Импортировать аудио</string>
     <string name="mindmap_title">Ментальная карта</string>
     <string name="mindmap_empty">Напишите заметку в виде плана: одна мысль в строке, с отступом под мыслью, к которой она относится. Здесь она рисуется картой.</string>
