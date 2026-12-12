@@ -1468,6 +1468,9 @@
     <string name="create_photo_note">照片笔记</string>
     <string name="create_voice">录制语音笔记</string>
     <string name="voice_saved">已保存语音笔记</string>
+    <string name="audio_playback_failed">无法播放此音频文件</string>
+    <string name="audio_enable_loop">重复播放此曲目</string>
+    <string name="audio_disable_loop">关闭重复播放</string>
     <string name="voice_import">导入音频</string>
     <string name="mindmap_title">思维导图</string>
     <string name="mindmap_empty">把想法一行一行写下来。属于同一主题的想法可以缩进，应用会按这个层级画出导图。</string>

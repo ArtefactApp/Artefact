@@ -1210,6 +1210,9 @@
     <string name="licences_role_pdf_fonts">خطوط لملفات PDF التي لا تضمّن خطوطها</string>
     <string name="licences_role_cmaps">النص الصيني والياباني والكوري في ملفات PDF</string>
     <string name="licences_role_rust">لغة المحركات ومكتباتها</string>
+    <string name="audio_playback_failed">تعذّر تشغيل هذا الملف الصوتي</string>
+    <string name="audio_enable_loop">تكرار هذا المقطع</string>
+    <string name="audio_disable_loop">إيقاف التكرار</string>
     <string name="voice_import">استيراد صوت</string>
     <string name="mindmap_title">خريطة ذهنية</string>
     <string name="mindmap_empty">اكتب الملاحظة كمخطط: فكرة في كل سطر، بإزاحة تحت الفكرة التي تتبعها. تُرسم هنا كخريطة.</string>

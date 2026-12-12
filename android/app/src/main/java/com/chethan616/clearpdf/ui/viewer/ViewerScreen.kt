@@ -478,6 +478,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                     }
                 }
             }
+            if (ctl.barsVisible && !ctl.searching && !moreMorphUp && ctl.tool == ViewerTool.None && !doc.isOffice) {
+                ReaderAudioControls()
+            }
         }
         // the Read Aloud player takes the bottom bar's place
         // while typing on the page, in a Word document, or in a text placed on a page, the bar rides

@@ -1564,6 +1564,9 @@
     <string name="licences_role_pdf_fonts">Schriften für PDFs, die ihre eigenen nicht einbetten</string>
     <string name="licences_role_cmaps">Chinesischer, japanischer und koreanischer Text in PDFs</string>
     <string name="licences_role_rust">Die Sprache und Bibliotheken der Engines</string>
+    <string name="audio_playback_failed">Diese Audiodatei konnte nicht abgespielt werden</string>
+    <string name="audio_enable_loop">Diesen Titel wiederholen</string>
+    <string name="audio_disable_loop">Wiederholung ausschalten</string>
     <string name="voice_import">Audio importieren</string>
     <string name="mindmap_title">Mindmap</string>
     <string name="mindmap_empty">Schreib die Notiz als Gliederung: eine Idee pro Zeile, eingerückt unter der Idee, zu der sie gehört. Hier wird sie als Karte gezeichnet.</string>

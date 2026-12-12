@@ -49,12 +49,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,7 +94,6 @@ import com.chethan616.clearpdf.ui.theme.Tone
 import com.chethan616.clearpdf.ui.theme.clear
 import com.chethan616.clearpdf.ui.theme.glowing
 import com.chethan616.clearpdf.ui.utils.AppLocale
-import com.chethan616.clearpdf.ui.viewer.VoicePlayer
 import kotlinx.coroutines.launch
 import com.kyant.backdrop.throttleBackdrops
 
@@ -226,10 +223,9 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     // the folder deleted meanwhile (in another window): back to the desk
     val gone = inFolder && folder == null && vm.folders.loaded
     LaunchedEffect(gone) { if (gone && vm.openFolder == folderId) vm.closeFolder() }
-    val scope = rememberCoroutineScope()
-    val player = remember { VoicePlayer(scope) }
-    var playing by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = com.chethan616.clearpdf.LocalAudio
+    val playing = player.track?.id
     var actionsFor by remember { mutableStateOf<Note?>(null) }
     var actionsAnchor by remember { mutableStateOf(Rect.Zero) }
     // a folder card's long press: its menu, from the card
@@ -268,15 +264,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
         intro = false
     }
 
-    fun play(n: Note) {
-        val f = n.audio?.let(vm.notes::file) ?: return
-        if (playing == n.id) {
-            player.toggle()
-        } else if (player.load(f)) {
-            playing = n.id
-            player.toggle()
-        }
-    }
+    fun play(n: Note) = playDeskAudio(context, vm, n)
 
     val clean = clear.clean
     val deskGrid: @Composable () -> Unit = {
