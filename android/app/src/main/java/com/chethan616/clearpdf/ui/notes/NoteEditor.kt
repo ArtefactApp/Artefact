@@ -490,17 +490,12 @@ private fun ToolButton(icon: ImageVector, label: String, primary: Boolean = fals
     }
 }
 
-/** `**word**` drawn bold (its stars faint), a `# ` line drawn large. The text itself is unchanged. */
+/** Format note text while keeping every character at its original cursor offset. */
 private class MarkdownLite(private val ink: Color) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val s = text.text
         val out = buildAnnotatedString {
-            append(s)
-            Regex("""\*\*(.+?)\*\*""").findAll(s).forEach { m ->
-                addStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ink), m.range.first + 2, m.range.last - 1)
-                addStyle(SpanStyle(color = ink.copy(alpha = 0.22f)), m.range.first, m.range.first + 2)
-                addStyle(SpanStyle(color = ink.copy(alpha = 0.22f)), m.range.last - 1, m.range.last + 1)
-            }
+            appendMarkdownInline(s, SpanStyle(color = ink.copy(alpha = 0.22f)))
             var at = 0
             s.split('\n').forEach { line ->
                 if (line.startsWith("# ")) {
