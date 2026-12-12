@@ -113,10 +113,8 @@ fun PageCanvas(
     val wheelZoom by rememberUpdatedState(onWheelZoom)
 
     // keep the renderers working on what is in view
-    LaunchedEffect(state, images, generation) {
-        snapshotFlow { Triple(state.zoom, state.scrollX to state.scrollY, state.layout) }.collect {
-            images.want(state.requests(generation, maxScale * 4f))
-        }
+    LaunchedEffect(state, images, generation, maxScale) {
+        snapshotFlow { state.requests(generation, maxScale * 4f) }.collect(images::want)
     }
 
     Box(
@@ -319,7 +317,9 @@ private fun DrawScope.drawPages(state: ViewerState, images: PageImages, gen: Lon
         // a thin shadow line around the paper, as a printed page on a grey desk
         drawRect(look.pageShadow, topLeft = Offset(r.left - 1f, r.top - 1f), size = Size(r.width + 2f, r.height + 2f))
         drawRect(if (look.invert) Color.Black else Color.White, topLeft = r.topLeft, size = r.size)
-        val base = images.get(ImageKey(i, gen, state.baseLevel())) ?: images.get(ImageKey(i, gen, 0)) ?: images.latestBase(i)
+        val base = images.get(state.baseKey(i, gen, state.baseLevel(), maxScale))
+            ?: images.get(state.baseKey(i, gen, 0, maxScale))
+            ?: images.latestBase(i)
         if (base != null) drawImageIn(base, r, look.invert)
         if (level > 0) {
             val s = state.levelScale(i, level, maxScale)
@@ -333,7 +333,7 @@ private fun DrawScope.drawPages(state: ViewerState, images: PageImages, gen: Lon
             val vx1 = ((size.width - r.left) / k).toInt() / ViewerState.TILE
             val vy1 = ((size.height - r.top) / k).toInt() / ViewerState.TILE
             for (ty in vy0..minOf(vy1, rows - 1)) for (tx in vx0..minOf(vx1, cols - 1)) {
-                val t = images.get(ImageKey(i, gen, level, ty * cols + tx)) ?: continue
+                val t = images.get(ImageKey(i, gen, level, s, ty * cols + tx)) ?: continue
                 val dst = Rect(r.left + t.x * k, r.top + t.y * k, r.left + (t.x + t.bitmap.width) * k, r.top + (t.y + t.bitmap.height) * k)
                 drawImageIn(t, dst, look.invert)
             }
