@@ -69,8 +69,9 @@ class ImportedOcr(private val context: Context) {
                                     val box = iterator.getBoundingRect(level)
                                     if (!word.isNullOrBlank() && box != null) {
                                         val previous = lastOrNull()
-                                        // Overlapping word boxes leave PDF readers no gap from which to infer a space.
-                                        if (previous != null && box.left <= previous.right + 1 &&
+                                        // Preserve the recognizer’s word boundaries even when PDF gap heuristics
+                                        // would treat tightly spaced words as one.
+                                        if (previous != null &&
                                             !iterator.isAtBeginningOf(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)) {
                                             this[lastIndex] = previous.copy(text = previous.text + " ")
                                         }
