@@ -340,9 +340,12 @@ class ViewerState(pages: List<PageSize>) {
     fun baseLevel(): Int = if (zoom < LOWRES_BELOW) LOWRES_LEVEL else 0
 
     private fun baseRequest(i: Int, gen: Long, maxScale: Float): ImageRequest {
-        val level = baseLevel()
+        return ImageRequest(baseKey(i, gen, baseLevel(), maxScale), null)
+    }
+
+    fun baseKey(i: Int, gen: Long, level: Int, maxScale: Float): ImageKey {
         val factor = if (level == LOWRES_LEVEL) 0.5f else 1f
-        return ImageRequest(ImageKey(i, gen, level), min(layout.scaleOf(i) * factor, maxScale), null)
+        return ImageKey(i, gen, level, min(layout.scaleOf(i) * factor, maxScale))
     }
 
     /** 0 at about zoom 1; then one level per half octave of zoom. */
@@ -372,7 +375,7 @@ class ViewerState(pages: List<PageSize>) {
                 val w = min(TILE, pw - x)
                 val h = min(TILE, ph - y)
                 if (w <= 0 || h <= 0) continue
-                out.add(ImageRequest(ImageKey(i, gen, level, ty * cols + tx), s, TileRect(x.toUInt(), y.toUInt(), w.toUInt(), h.toUInt())))
+                out.add(ImageRequest(ImageKey(i, gen, level, s, ty * cols + tx), TileRect(x.toUInt(), y.toUInt(), w.toUInt(), h.toUInt())))
             }
         }
     }
