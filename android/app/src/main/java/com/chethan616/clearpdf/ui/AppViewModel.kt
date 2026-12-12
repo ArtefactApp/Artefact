@@ -305,7 +305,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     openFile(eng, uri, copy, password, asTab = asTab)
                     tell(text(R.string.msg_opened_own_copy))
                 } else {
-                    tell(text(R.string.msg_file_access_lost))
+                    tell(text(R.string.msg_file_access_lost), text(R.string.home_open_file)) {
+                        pickFiles(if (asTab) FilePickKind.PdfTab else FilePickKind.Open)
+                    }
                 }
             } catch (e: Exception) {
                 tell(e.userMessage)
