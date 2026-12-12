@@ -1068,6 +1068,7 @@
     <string name="desk_title_pdfs">Vos PDF</string>
     <string name="desk_title_images">Vos images</string>
     <string name="desk_title_audio">Notes vocales</string>
+    <string name="desk_title_folders">Vos dossiers</string>
     <string name="desk_word_files">Fichiers</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Récents</string>
@@ -1082,6 +1083,8 @@
     <string name="empty_images_body">Ajoutez des photos à une note, elles se rassemblent ici.</string>
     <string name="empty_audio_title">Dites quelque chose</string>
     <string name="empty_audio_body">Touchez le micro et parlez. Vos notes vocales restent sur ce téléphone.</string>
+    <string name="empty_folders_title">Aucun dossier pour le moment</string>
+    <string name="empty_folders_body">Regroupez les notes et documents liés dans un dossier.</string>
     <string name="create_note">Nouvelle note</string>
     <string name="create_list">Liste à faire</string>
     <string name="create_photo_note">Note photo</string>
@@ -1536,6 +1539,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Plus</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Raccourci d’accueil</string>
+    <string name="home_scan_qr">Scanner un QR code</string>
     <string name="settings_customize_dock">Personnaliser le dock</string>
     <string name="settings_off_the_dock">Hors du dock</string>
     <string name="toolbar_tool_off_dock">%1$s, hors du dock</string>
@@ -1823,6 +1828,21 @@
     <string name="whatsnew_x_more_button">Le bouton bleu des outils garde sa couleur à la fermeture du menu.</string>
     <string name="whatsnew_x_old_android">Les styles de verre se distinguent aussi sous Android 10 et 11.</string>
     <string name="whatsnew_x_signature_line">Les signatures placées ont un trait net, pas un fil.</string>
+    <string name="crash_last_time">Artefact s\'est fermée de façon inattendue la dernière fois</string>
+    <string name="crash_share">Partager le rapport</string>
+    <string name="quick_todo_add_tile">Vignette À faire dans les Réglages rapides</string>
+    <string name="quick_todo_tile_added">Vignette À faire ajoutée. Balayez vers le bas pour ouvrir votre liste par-dessus n\'importe quel écran</string>
+    <string name="quick_todo_tile_already">La vignette À faire est déjà dans les Réglages rapides</string>
+    <string name="pages_copy_image">Copier l’image</string>
+    <string name="copy_as_image">Copier comme image</string>
+    <string name="select_multiple_pages">Sélection multiple</string>
+    <string name="copy_images_count">Copier les images (%1$d)</string>
+    <string name="settings_export_library">Exporter la bibliothèque</string>
+    <string name="settings_export_library_scope">Enregistrez les notes, les dossiers et leurs médias dans un ZIP. Les notes verrouillées, les documents liés et les paramètres sont exclus.</string>
+    <string name="settings_export_library_failed">Impossible d’exporter la bibliothèque.</string>
+    <string name="pdf_tabs">PDF ouverts</string>
+    <string name="pdf_open_tab">Ouvrir un autre PDF</string>
+    <string name="pdf_tab_requires_pdf">Choisissez un fichier PDF.</string>
     <string name="ocr_language">Langue de reconnaissance du texte</string>
     <string name="ocr_import_model">Importer un fichier de langue</string>
     <string name="ocr_remove_model">Supprimer %1$s</string>

@@ -795,6 +795,7 @@
     <string name="desk_title_pdfs">Ваши PDF</string>
     <string name="desk_title_images">Ваши фото</string>
     <string name="desk_title_audio">Голосовые заметки</string>
+    <string name="desk_title_folders">Ваши папки</string>
     <string name="desk_word_files">Файлы</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Недавние</string>
@@ -809,6 +810,8 @@
     <string name="empty_images_body">Добавьте фото в заметку, и они соберутся здесь.</string>
     <string name="empty_audio_title">Скажите что-нибудь</string>
     <string name="empty_audio_body">Нажмите на микрофон и говорите. Голосовые заметки остаются на этом телефоне.</string>
+    <string name="empty_folders_title">Папок пока нет</string>
+    <string name="empty_folders_body">Собирайте связанные заметки и документы в одной папке.</string>
     <string name="create_note">Новая заметка</string>
     <string name="create_list">Список задач</string>
     <string name="create_photo_note">Заметка с фото</string>
@@ -1272,6 +1275,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Ещё</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Ярлык на главном экране</string>
+    <string name="home_scan_qr">Сканировать QR-код</string>
     <string name="settings_customize_dock">Настроить панель</string>
     <string name="settings_off_the_dock">Не на панели</string>
     <string name="toolbar_tool_off_dock">%1$s, не на панели</string>
@@ -1568,6 +1573,21 @@
     <string name="whatsnew_x_more_button">Синяя кнопка инструментов не меняет цвет при закрытии меню.</string>
     <string name="whatsnew_x_old_android">Пресеты стекла различаются и на Android 10 и 11.</string>
     <string name="whatsnew_x_signature_line">Подписи ложатся чёткой линией, а не волоском.</string>
+    <string name="crash_last_time">В прошлый раз Artefact неожиданно закрылся</string>
+    <string name="crash_share">Поделиться отчётом</string>
+    <string name="quick_todo_add_tile">Плитка «Задачи» в быстрых настройках</string>
+    <string name="quick_todo_tile_added">Плитка «Задачи» добавлена. Проведите вниз, чтобы открыть список поверх любого экрана</string>
+    <string name="quick_todo_tile_already">Плитка «Задачи» уже есть в быстрых настройках</string>
+    <string name="pages_copy_image">Копировать изображение</string>
+    <string name="copy_as_image">Копировать как изображение</string>
+    <string name="select_multiple_pages">Выбрать несколько</string>
+    <string name="copy_images_count">Копировать изображения (%1$d)</string>
+    <string name="settings_export_library">Экспорт библиотеки</string>
+    <string name="settings_export_library_scope">Сохраните заметки, папки и их медиафайлы в ZIP. Заблокированные заметки, связанные документы и настройки исключаются.</string>
+    <string name="settings_export_library_failed">Не удалось экспортировать библиотеку.</string>
+    <string name="pdf_tabs">Открытые PDF</string>
+    <string name="pdf_open_tab">Открыть другой PDF</string>
+    <string name="pdf_tab_requires_pdf">Выберите файл PDF.</string>
     <string name="ocr_language">Язык распознавания текста</string>
     <string name="ocr_import_model">Импортировать языковой файл</string>
     <string name="ocr_remove_model">Удалить %1$s</string>

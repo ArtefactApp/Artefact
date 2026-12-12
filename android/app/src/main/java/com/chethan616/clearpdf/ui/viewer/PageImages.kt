@@ -83,6 +83,14 @@ class PageImages(
     /** The newest whole-page image of [page], whatever its generation. */
     fun latestBase(page: Int): PageImage? = synchronized(lock) { fallback[page] }
 
+    /**
+     * A picture of [page] already in hand (Quick Preview's), shown until its own render arrives: the
+     * page came in blank white for a moment between the preview and the viewer (a flicker).
+     */
+    fun seedBase(page: Int, bitmap: androidx.compose.ui.graphics.ImageBitmap) = synchronized(lock) {
+        if (fallback[page] == null) fallback[page] = PageImage(ImageKey(page, -1L, 0), bitmap, 1f, 0, 0)
+    }
+
     /** Forget everything (the document was replaced). */
     fun clear() = synchronized(lock) {
         cache.clear()

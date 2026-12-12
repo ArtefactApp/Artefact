@@ -773,6 +773,7 @@
     <string name="desk_title_pdfs">Os seus PDF</string>
     <string name="desk_title_images">As suas imagens</string>
     <string name="desk_title_audio">Notas de voz</string>
+    <string name="desk_title_folders">As suas pastas</string>
     <string name="desk_word_files">Ficheiros</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Recentes</string>
@@ -787,6 +788,8 @@
     <string name="empty_images_body">Adicione fotos a uma nota e elas juntam-se aqui.</string>
     <string name="empty_audio_title">Diga alguma coisa</string>
     <string name="empty_audio_body">Toque no microfone e fale. As suas notas de voz ficam neste telemóvel.</string>
+    <string name="empty_folders_title">Ainda não há pastas</string>
+    <string name="empty_folders_body">Agrupe notas e documentos relacionados numa pasta.</string>
     <string name="create_note">Nova nota</string>
     <string name="create_list">Lista de tarefas</string>
     <string name="create_photo_note">Nota com foto</string>
@@ -1241,6 +1244,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Mais</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Atalho do ecrã inicial</string>
+    <string name="home_scan_qr">Ler código QR</string>
     <string name="settings_customize_dock">Personalizar dock</string>
     <string name="settings_off_the_dock">Fora do dock</string>
     <string name="toolbar_tool_off_dock">%1$s, fora do dock</string>
@@ -1528,6 +1533,21 @@
     <string name="whatsnew_x_more_button">O botão azul de ferramentas mantém a cor ao fechar o menu.</string>
     <string name="whatsnew_x_old_android">Os estilos de vidro também se distinguem no Android 10 e 11.</string>
     <string name="whatsnew_x_signature_line">As assinaturas colocadas têm um traço nítido, não um fio.</string>
+    <string name="crash_last_time">O Artefact fechou inesperadamente da última vez</string>
+    <string name="crash_share">Partilhar relatório</string>
+    <string name="quick_todo_add_tile">Mosaico Tarefas nas Definições rápidas</string>
+    <string name="quick_todo_tile_added">Mosaico Tarefas adicionado. Deslize para baixo para abrir a sua lista sobre qualquer ecrã</string>
+    <string name="quick_todo_tile_already">O mosaico Tarefas já está nas Definições rápidas</string>
+    <string name="pages_copy_image">Copiar imagem</string>
+    <string name="copy_as_image">Copiar como imagem</string>
+    <string name="select_multiple_pages">Selecionar várias</string>
+    <string name="copy_images_count">Copiar imagens (%1$d)</string>
+    <string name="settings_export_library">Exportar biblioteca</string>
+    <string name="settings_export_library_scope">Guarde as notas, as pastas e os respetivos ficheiros multimédia num ZIP. As notas bloqueadas, os documentos associados e as definições são excluídos.</string>
+    <string name="settings_export_library_failed">Não foi possível exportar a biblioteca.</string>
+    <string name="pdf_tabs">PDFs abertos</string>
+    <string name="pdf_open_tab">Abrir outro PDF</string>
+    <string name="pdf_tab_requires_pdf">Escolha um ficheiro PDF.</string>
     <string name="ocr_language">Idioma do reconhecimento de texto</string>
     <string name="ocr_import_model">Importar ficheiro de idioma</string>
     <string name="ocr_remove_model">Remover %1$s</string>

@@ -3,6 +3,8 @@ package com.chethan616.clearpdf.ui.desk
 import android.content.Intent
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -94,7 +96,7 @@ import com.chethan616.clearpdf.ui.utils.AppLocale
 import java.util.Locale
 
 /** Artefact's repository: help, issues and source. */
-const val CLEARPDF_REPO = "https://github.com/Chethan616/ClearPDF"
+const val CLEARPDF_REPO = "https://github.com/ArtefactApp/Artefact"
 
 /** Settings, and its Licences page. */
 @Composable
@@ -157,7 +159,11 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
     var leaving by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
     var authorDialog by remember { mutableStateOf(false) }
+    var choosingShortcut by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var customizingDock by remember { mutableStateOf(false) }
+    val exportLibrary = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { destination ->
+        if (destination != null) vm.exportLibrary(destination)
+    }
     LazyColumn(Modifier.fillMaxSize().screenColumn(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars)) }
         item(key = "title") {
@@ -186,10 +192,24 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                     LucideIcons.LayoutGrid, Candy.Sky, stringResource(R.string.settings_customize_dock),
                     { customizingDock = true }, chevron = true,
                 )
+                SettingRow(
+                    vm.homeShortcut.icon, Candy.Sky, stringResource(R.string.settings_home_shortcut),
+                    { choosingShortcut = true }, value = stringResource(vm.homeShortcut.label), chevron = true,
+                )
                 // which chips the desk shows, and in what order (#134)
                 SettingRow(
                     LucideIcons.PanelsTopLeft, Candy.Tangerine, stringResource(R.string.settings_home_categories), openHomeCategories,
                     value = vm.homeChips.map { stringResource(it.chip) }.joinToString(" · "), chevron = true,
+                )
+                // the To-do tile: the quick to-do panel over any screen, without the launcher's flash
+                if (com.chethan616.clearpdf.todo.QuickTodoTile.canAsk) SettingRow(
+                    LucideIcons.ListChecks, Candy.Mint, stringResource(R.string.quick_todo_add_tile),
+                    {
+                        com.chethan616.clearpdf.todo.QuickTodoTile.requestAdd(context) { added, already ->
+                            if (added) vm.tell(context.getString(R.string.quick_todo_tile_added))
+                            else if (already) vm.tell(context.getString(R.string.quick_todo_tile_already))
+                        }
+                    },
                 )
                 // a Liquid Glass setting: Clean is solid surfaces already
                 if (!vm.cleanAppearance) ToggleRow(
@@ -219,6 +239,9 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                 SettingRow(LucideIcons.AudioLines, Candy.Grape, stringResource(R.string.settings_read_aloud_language), openReadAloudLanguage, value = speechLanguage, chevron = true, first = true)
                 ToggleRow(LucideIcons.Moon, Candy.Grape, stringResource(R.string.settings_open_in_night_mode), stringResource(R.string.settings_open_in_night_mode_body), nightModeDefault) { vm.setNightModeDefault(it) }
                 ToggleRow(LucideIcons.PanelsTopLeft, Candy.Sky, stringResource(R.string.settings_quick_preview), stringResource(R.string.settings_quick_preview_body), vm.quickPreview, first = true) { vm.updateQuickPreview(it) }
+                if (vm.quickPreview) SettingRow(LucideIcons.FolderOpen, Candy.Sky,
+                    stringResource(R.string.preview_preferred_apps),
+                    { com.chethan616.clearpdf.preview.configurePreferredApps(context) }, chevron = true)
                 ToggleRow(LucideIcons.HardDrive, Candy.Mint, stringResource(R.string.settings_keep_copies), stringResource(R.string.settings_keep_copies_body), vm.keepCopies) { vm.updateKeepCopies(it) }
                 ToggleRow(LucideIcons.FolderOpen, Candy.Sky, stringResource(R.string.settings_open_button), stringResource(R.string.settings_open_button_body), vm.openButtonInViewer) { vm.updateOpenButtonInViewer(it) }
                 ToggleRow(LucideIcons.Sun, Candy.Tangerine, stringResource(R.string.home_keep_screen_on), stringResource(R.string.home_keep_screen_on_body), vm.keepScreenOn) { vm.updateKeepScreenOn(it) }
@@ -237,6 +260,22 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
                 )
                 ToggleRow(LucideIcons.TextCursorInput, Candy.Tangerine, stringResource(R.string.home_offer_suggestions), null, vm.formSuggestions) { vm.updateFormSuggestions(it) }
                 SettingRow(LucideIcons.BrushCleaning, Candy.Tomato, stringResource(R.string.home_clear_suggestions), { vm.clearFormSuggestions() })
+            }
+        }
+
+        item(key = "library_export") {
+            Panel {
+                SettingRow(
+                    LucideIcons.SaveAs, Candy.Sky, stringResource(R.string.settings_export_library),
+                    { if (vm.busy == null && vm.notes.loaded && vm.folders.loaded) exportLibrary.launch("Artefact-library.zip") },
+                    first = true,
+                )
+                Text(
+                    stringResource(R.string.settings_export_library_scope),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = c.inkSoft,
+                    style = ClearType.Caption,
+                )
             }
         }
 
@@ -276,6 +315,17 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
         ) { GlassTextField(name, { name = it }, stringResource(R.string.common_your_name)) }
     }
     // the dock's editor: which tools it holds, and in what order (the More list is derived)
+    if (choosingShortcut) {
+        com.chethan616.clearpdf.ui.PdfSheet(onDismiss = { choosingShortcut = false }) {
+            com.chethan616.clearpdf.ui.SheetTitle(stringResource(R.string.settings_home_shortcut))
+            com.chethan616.clearpdf.ui.home.HomeShortcut.entries.forEach { shortcut ->
+                com.chethan616.clearpdf.ui.SheetRow(shortcut.icon, stringResource(shortcut.label), onClick = {
+                    vm.updateHomeShortcut(shortcut)
+                    choosingShortcut = false
+                }, checked = shortcut == vm.homeShortcut)
+            }
+        }
+    }
     if (customizingDock) {
         com.chethan616.clearpdf.ui.PdfSheet(onDismiss = { customizingDock = false }) {
             com.chethan616.clearpdf.ui.viewer.CustomizeDock(vm) { customizingDock = false }
@@ -312,6 +362,7 @@ private fun HomeCategoriesPage(vm: AppViewModel, onBack: () -> Unit) {
                         com.chethan616.clearpdf.ui.home.DeskFilter.Todo -> LucideIcons.ListChecks to Candy.Mint
                         com.chethan616.clearpdf.ui.home.DeskFilter.Pdfs -> LucideIcons.FileText to Candy.Tomato
                         com.chethan616.clearpdf.ui.home.DeskFilter.Images -> LucideIcons.Images to Candy.Sky
+                        com.chethan616.clearpdf.ui.home.DeskFilter.Folders -> LucideIcons.FolderOpen to Candy.Lime
                         else -> LucideIcons.AudioLines to Candy.Grape
                     }
                     Row(

@@ -13,28 +13,28 @@ Read, sign and edit PDFs, open and edit Word, Excel and PowerPoint files, and ke
 </p>
 
 <p>
-  <a href="https://github.com/Chethan616/ClearPDF/releases/latest"><img src="https://img.shields.io/badge/Download-Artefact-0A84FF?style=for-the-badge&logo=android&logoColor=white" alt="Download the latest Artefact"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Chethan616/ClearPDF"><img src="https://img.shields.io/badge/Add%20to-Obtainium-1B5E20?style=for-the-badge&logo=f-droid&logoColor=white" alt="Add to Obtainium"></a>
-  <a href="https://github.com/Chethan616/ClearPDF/issues/new/choose"><img src="https://img.shields.io/badge/Report-an%20issue-FF375F?style=for-the-badge&logo=github&logoColor=white" alt="Report a problem or request a feature"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/releases/latest"><img src="https://img.shields.io/badge/Download-Artefact-0A84FF?style=for-the-badge&logo=android&logoColor=white" alt="Download the latest Artefact"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/ArtefactApp/Artefact"><img src="https://img.shields.io/badge/Add%20to-Obtainium-1B5E20?style=for-the-badge&logo=f-droid&logoColor=white" alt="Add to Obtainium"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/issues/new/choose"><img src="https://img.shields.io/badge/Report-an%20issue-FF375F?style=for-the-badge&logo=github&logoColor=white" alt="Report a problem or request a feature"></a>
 </p>
 
 <p>
-  <a href="https://github.com/Chethan616/ClearPDF/releases">All releases</a>
-  · <a href="https://github.com/Chethan616/ClearPDF/discussions">Discussions</a>
+  <a href="https://github.com/ArtefactApp/Artefact/releases">All releases</a>
+  · <a href="https://github.com/ArtefactApp/Artefact/discussions">Discussions</a>
   · <a href="CONTRIBUTING.md">Contribute</a>
   · <a href="https://github.com/sponsors/Chethan616">Sponsor</a>
 </p>
 
 <p>
-  <a href="https://github.com/Chethan616/ClearPDF/stargazers"><img src="https://img.shields.io/github/stars/Chethan616/ClearPDF?style=flat-square&color=FF9F0A" alt="GitHub stars"></a>
-  <a href="https://github.com/Chethan616/ClearPDF/network/members"><img src="https://img.shields.io/github/forks/Chethan616/ClearPDF?style=flat-square&color=64D2FF" alt="GitHub forks"></a>
-  <a href="https://github.com/Chethan616/ClearPDF/releases/latest"><img src="https://img.shields.io/github/v/release/Chethan616/ClearPDF?style=flat-square&color=0A84FF&label=latest%20release" alt="Latest release"></a>
-  <a href="https://github.com/Chethan616/ClearPDF/releases"><img src="https://img.shields.io/github/downloads/Chethan616/ClearPDF/total?style=flat-square&color=BF5AF2&label=installs" alt="Total installs from GitHub releases"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/stargazers"><img src="https://img.shields.io/github/stars/ArtefactApp/Artefact?style=flat-square&color=FF9F0A" alt="GitHub stars"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/network/members"><img src="https://img.shields.io/github/forks/ArtefactApp/Artefact?style=flat-square&color=64D2FF" alt="GitHub forks"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/releases/latest"><img src="https://img.shields.io/github/v/release/ArtefactApp/Artefact?style=flat-square&color=0A84FF&label=latest%20release" alt="Latest release"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/releases"><img src="https://img.shields.io/github/downloads/ArtefactApp/Artefact/total?style=flat-square&color=BF5AF2&label=installs" alt="Total installs from GitHub releases"></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-30D158?style=flat-square" alt="MIT or Apache-2.0 license"></a>
   <img src="https://img.shields.io/badge/status-beta-FF9F0A?style=flat-square" alt="Beta">
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 10 or newer">
   <img src="https://img.shields.io/badge/engine-Rust-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust engine">
-  <a href="https://github.com/Chethan616/ClearPDF/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Chethan616/ClearPDF/release.yml?branch=artefact&style=flat-square&label=build" alt="Build status"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/ArtefactApp/Artefact/release.yml?branch=artefact&style=flat-square&label=build" alt="Build status"></a>
 </p>
 
 <h3>Watch the trailer</h3>
@@ -47,11 +47,11 @@ Read, sign and edit PDFs, open and edit Word, Excel and PowerPoint files, and ke
 
 <h3>Star history</h3>
 
-<a href="https://star-history.com/#Chethan616/Artefact&Date">
+<a href="https://star-history.com/#ArtefactApp/Artefact&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Chethan616/Artefact&type=Date&theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Chethan616/Artefact&type=Date">
-    <img alt="Star history of Artefact" src="https://api.star-history.com/svg?repos=Chethan616/Artefact&type=Date" width="480">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=ArtefactApp/Artefact&type=Date&theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=ArtefactApp/Artefact&type=Date">
+    <img alt="Star history of Artefact" src="https://api.star-history.com/svg?repos=ArtefactApp/Artefact&type=Date" width="480">
   </picture>
 </a>
 
@@ -132,7 +132,7 @@ Rendering is done by Artefact's own Rust engine — no other app or online servi
 ## Download
 
 <p>
-  <a href="https://github.com/Chethan616/ClearPDF/releases/latest"><img src="https://img.shields.io/badge/Go%20to-Latest%20Release-0A84FF?style=for-the-badge&logo=github&logoColor=white" alt="Go to the latest release page"></a>
+  <a href="https://github.com/ArtefactApp/Artefact/releases/latest"><img src="https://img.shields.io/badge/Go%20to-Latest%20Release-0A84FF?style=for-the-badge&logo=github&logoColor=white" alt="Go to the latest release page"></a>
 </p>
 
 Open the release page and download the APK that matches your device:
@@ -147,12 +147,14 @@ Open the release page and download the APK that matches your device:
 
 The APK installs over ClearPDF and keeps your data.
 
+> **Note:** the list of app languages grew with Artefact 3.0. Releases before it are ClearPDF builds — `v5.2.1`, for example, reports version 2.2.1 and offers no Simplified Chinese or Vietnamese. Install the newest release (`3.0.0-beta.12` or later) to get every language; Settings → About shows the version you are on.
+
 ### Install via Obtainium
 
 [Obtainium](https://github.com/ImranR98/Obtainium) tracks this repository's releases and installs updates automatically.
 
 <p>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Chethan616/ClearPDF"><img src="https://img.shields.io/badge/Add%20to-Obtainium-1B5E20?style=for-the-badge&logo=f-droid&logoColor=white" alt="Add to Obtainium"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/ArtefactApp/Artefact"><img src="https://img.shields.io/badge/Add%20to-Obtainium-1B5E20?style=for-the-badge&logo=f-droid&logoColor=white" alt="Add to Obtainium"></a>
 </p>
 
 Tap the badge on your phone with Obtainium installed — it opens the add-app screen pre-filled. GitHub strips raw `obtainium://` links from README buttons, so the badge goes through Obtainium's redirect page instead of linking directly.
@@ -160,7 +162,7 @@ Tap the badge on your phone with Obtainium installed — it opens the add-app sc
 If the badge doesn't open the app, add it manually:
 
 1. Open Obtainium → **Add App**.
-2. Paste `https://github.com/Chethan616/ClearPDF`.
+2. Paste `https://github.com/ArtefactApp/Artefact`.
 3. Pick the APK suffix for your device from the table above when prompted.
 
 ### Install the latest APK via ADB
@@ -170,7 +172,7 @@ Useful for quick sideloading from a PC or emulator testing:
 ```bash
 # 1 — download the arm64 APK from the latest release
 curl -L -o artefact.apk \
-  "$(curl -s https://api.github.com/repos/Chethan616/ClearPDF/releases/latest \
+  "$(curl -s https://api.github.com/repos/ArtefactApp/Artefact/releases/latest \
      | grep browser_download_url | grep arm64-v8a | cut -d '"' -f 4)"
 
 # 2 — install over USB (or use -s <device-serial> to target a specific device)
@@ -181,7 +183,7 @@ On Windows (PowerShell):
 
 ```powershell
 # 1 — download
-$url = (Invoke-RestMethod "https://api.github.com/repos/Chethan616/ClearPDF/releases/latest").assets |
+$url = (Invoke-RestMethod "https://api.github.com/repos/ArtefactApp/Artefact/releases/latest").assets |
        Where-Object { $_.name -like "*arm64*" } |
        Select-Object -ExpandProperty browser_download_url
 Invoke-WebRequest $url -OutFile artefact.apk
@@ -201,7 +203,7 @@ Artefact has **no internet permission** — the Android `INTERNET` permission is
 - **Engine:** Rust — PDF via [PdfCraft](https://github.com/storytold/pdfcraft), Word via [WordCraft](https://github.com/storytold/wordcraft), PowerPoint via [DeckCraft](https://github.com/storytold/deckcraft), Excel via [GridCraft](https://github.com/storytold/gridcraft), images via [LightCraft](https://github.com/storytold/lightcraft). One native library, `libartefact.so`, joined to the app with [UniFFI](https://github.com/mozilla/uniffi-rs).
 - **App:** Kotlin and Jetpack Compose, with liquid-glass surfaces from [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) and Material 3 Expressive motion.
 - **Text recognition:** bundled on-device ML Kit OCR.
-- **Languages:** English, Arabic, German, Spanish, French, Italian, Portuguese (Brazil and Portugal) and Russian.
+- **Languages:** English, Arabic, German, Spanish, French, Italian, Portuguese (Brazil and Portugal), Russian, Simplified Chinese and Vietnamese.
 
 ## Build and run from source
 
@@ -216,8 +218,8 @@ Artefact has **no internet permission** — the Android `INTERNET` permission is
 ### Build a debug APK
 
 ```bash
-git clone https://github.com/Chethan616/ClearPDF.git
-cd ClearPDF/android
+git clone https://github.com/ArtefactApp/Artefact.git
+cd Artefact/android
 ./gradlew installDebug -Partefact.abis=arm64-v8a   # use x86_64 for an emulator
 ```
 
@@ -248,18 +250,19 @@ cargo test -p artefact-mobile
 | `fastlane/` | Store listings in nine languages |
 | `tools/` | Developer utilities (i18n helper, etc.) |
 
-To run from Android Studio, open the repository root, sync Gradle, and run the `app` module. ClearPDF's code and history are on the [`clearPDF`](https://github.com/Chethan616/ClearPDF/tree/clearPDF) branch.
+To run from Android Studio, open the repository root, sync Gradle, and run the `app` module. ClearPDF's code and history are on the [`clearPDF`](https://github.com/ArtefactApp/Artefact/tree/clearPDF) branch.
 
 ## Contributing and support
 
 Issues, ideas and focused pull requests are welcome.
 
-- [Report a bug](https://github.com/Chethan616/ClearPDF/issues/new?template=bug_report.yml).
-- [Request a feature](https://github.com/Chethan616/ClearPDF/issues/new?template=feature_request.yml).
-- Join the conversation in [Discussions](https://github.com/Chethan616/ClearPDF/discussions).
+- [Report a bug](https://github.com/ArtefactApp/Artefact/issues/new?template=bug_report.yml).
+- [Request a feature](https://github.com/ArtefactApp/Artefact/issues/new?template=feature_request.yml).
+- Join the conversation in [Discussions](https://github.com/ArtefactApp/Artefact/discussions).
 - Read the [contribution guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md).
+- Find help and what to include in a report in [SUPPORT.md](SUPPORT.md).
 - Report a security concern through [SECURITY.md](SECURITY.md).
-- Review known requests and reports in [all issues](https://github.com/Chethan616/ClearPDF/issues).
+- Review known requests and reports in [all issues](https://github.com/ArtefactApp/Artefact/issues).
 
 If Artefact is useful to you, starring the repository helps others discover it.
 
@@ -274,7 +277,7 @@ Yes. Artefact is free and open source (MIT OR Apache-2.0), with no ads, no in-ap
 <details>
 <summary><strong>Is ClearPDF the same app?</strong></summary>
 
-Artefact is ClearPDF's next version, by the same developer. It updates ClearPDF in place, keeping your files and settings. ClearPDF's code stays on the [`clearPDF`](https://github.com/Chethan616/ClearPDF/tree/clearPDF) branch.
+Artefact is ClearPDF's next version, by the same developer. It updates ClearPDF in place, keeping your files and settings. ClearPDF's code stays on the [`clearPDF`](https://github.com/ArtefactApp/Artefact/tree/clearPDF) branch.
 </details>
 
 <details>

@@ -1452,6 +1452,7 @@
     <string name="desk_title_pdfs">Your PDFs</string>
     <string name="desk_title_images">Your Images</string>
     <string name="desk_title_audio">Voice Notes</string>
+    <string name="desk_title_folders">Your Folders</string>
     <!-- One word, set large in a serif on a card: keep it short -->
     <string name="desk_word_files">Files</string>
     <string name="desk_word_pdf">Pdf</string>
@@ -1469,6 +1470,8 @@
     <string name="empty_images_body">Add photos to a note and they gather here.</string>
     <string name="empty_audio_title">Say something</string>
     <string name="empty_audio_body">Tap the microphone and talk. Your voice notes stay on this phone.</string>
+    <string name="empty_folders_title">No folders yet</string>
+    <string name="empty_folders_body">Keep related notes and documents together in a folder.</string>
 
     <!-- Making things (the + capsule) -->
     <string name="create_note">New note</string>
@@ -1715,6 +1718,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">More</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Home shortcut</string>
+    <string name="home_scan_qr">Scan QR code</string>
     <string name="settings_customize_dock">Customize dock</string>
     <string name="settings_off_the_dock">Off the dock</string>
     <string name="toolbar_tool_off_dock">%1$s, off the dock</string>
@@ -1975,6 +1980,63 @@
     <string name="whatsnew_x_more_button">The blue More tools button keeps its colour as its menu closes.</string>
     <string name="whatsnew_x_old_android">Glass presets look different on Android 10 and 11 too.</string>
     <string name="whatsnew_x_signature_line">Placed signatures are a clear line, not a hairline.</string>
+    <string name="crash_last_time">Artefact closed unexpectedly last time</string>
+    <string name="crash_share">Share report</string>
+    <string name="quick_todo_add_tile">To-do tile in Quick Settings</string>
+    <string name="quick_todo_tile_added">To-do tile added. Swipe down to open your list over any screen</string>
+    <string name="quick_todo_tile_already">The To-do tile is already in Quick Settings</string>
+    <string name="fill_tab_type">Type</string>
+    <string name="fill_type_name">Enter your name</string>
+    <string name="fill_style_script">Script</string>
+    <string name="fill_style_classic">Classic</string>
+    <string name="fill_style_modern">Modern</string>
+    <string name="edit_add_link">Add link</string>
+    <string name="edit_link_hint">Drag over the text or image to make it clickable.</string>
+    <string name="edit_link_web">Web link</string>
+    <string name="edit_link_page">Page in this PDF</string>
+    <string name="edit_link_address">Web address (https://…)</string>
+    <string name="edit_link_number">Page number (1–%1$d)</string>
+    <string name="export_highlights">Export highlights</string>
+    <string name="export_highlight_notes">Include attached notes</string>
+    <string name="export_highlight_md">Markdown (.md)</string>
+    <string name="export_highlight_txt">Plain text (.txt)</string>
+    <string name="export_highlights_empty">No highlighted or underlined text could be extracted.</string>
+    <string name="preview_preferred_apps">Preferred apps for Quick Preview</string>
+    <string name="preview_choose_apps">Choose apps for Open. Clear all to open directly in Artefact.</string>
+    <string name="preview_no_preferred">None of your preferred apps can open this file.</string>
+    <string name="web_preview">Preview link</string>
+    <string name="web_open">Open in browser</string>
+    <string name="web_copy">Copy link</string>
+    <string name="web_no_browser">Couldn’t open this link in a browser.</string>
+    <string name="pages_copy_image">Copy image</string>
+    <string name="copy_as_image">Copy as image</string>
+    <string name="select_multiple_pages">Select multiple</string>
+    <string name="copy_images_count">Copy %1$d images</string>
+    <string name="settings_export_library">Export library</string>
+    <string name="settings_export_library_scope">Save notes, folders and their media as a ZIP. Locked notes, linked documents and settings are excluded.</string>
+    <string name="settings_export_library_failed">Could not export the library.</string>
+    <string name="my_qr">My QR code</string>
+    <string name="my_qr_phone">Phone (optional)</string>
+    <string name="my_qr_link">Profile link (optional)</string>
+    <string name="my_qr_show">Show my QR code</string>
+    <string name="my_qr_edit">Edit details</string>
+    <string name="my_qr_share">Share image</string>
+    <string name="my_qr_hint">Choose the contact details to include. They’re saved on this device.</string>
+    <string name="my_qr_scan">Scan to add contact</string>
+    <string name="my_qr_error">Couldn’t share the QR image.</string>
+    <string name="qr_from_image">Scan from image</string>
+    <string name="qr_reading_image">Scanning image…</string>
+    <string name="qr_image_empty">No QR code found. Try another image.</string>
+    <string name="qr_picker_unavailable">No image picker is available.</string>
+    <string name="qr_image_error">Couldn’t read this image. Try another image.</string>
+    <string name="qr_camera_unavailable">Camera unavailable. You can still scan an image.</string>
+    <string name="notes_archive_count">Archived (%1$d)</string>
+    <string name="notes_tasks_archived">Completed tasks archived</string>
+    <string name="notes_completion_unknown">Completion time unavailable</string>
+    <string name="notes_completed_at">Completed %1$s</string>
+    <string name="pdf_tabs">Open PDFs</string>
+    <string name="pdf_open_tab">Open another PDF</string>
+    <string name="pdf_tab_requires_pdf">Choose a PDF file.</string>
     <string name="ocr_language">Text recognition language</string>
     <string name="ocr_import_model">Import language file</string>
     <string name="ocr_remove_model">Remove %1$s</string>

@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="*/*" />
+        </intent>
+    </queries>
+
     <!-- No network permission, ever: Artefact works wholly on the device.
 
          No storage permission: files come through the system's pickers (On this device lists the
@@ -41,10 +48,10 @@
         android:theme="@style/Theme.Artefact">
 
         <activity
-            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:name=".ui.home.QrScannerActivity"
             android:exported="false"
             android:screenOrientation="fullSensor"
-            tools:replace="android:screenOrientation" />
+            android:theme="@style/zxing_CaptureTheme" />
 
         <activity
             android:name=".widget.WidgetPickActivity"
@@ -259,6 +266,15 @@
             android:taskAffinity="com.chethan616.clearpdf.quicktodo"
             android:theme="@style/Theme.Artefact.Preview"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- the launcher shortcut's way to the quick to-do panel (see QuickTodoRelay) -->
+        <activity
+            android:name=".todo.QuickTodoRelay"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity="com.chethan616.clearpdf.quickrelay"
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <service
             android:name=".todo.QuickTodoTile"

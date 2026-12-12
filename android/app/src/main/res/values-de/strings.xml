@@ -1188,6 +1188,7 @@
     <string name="desk_title_pdfs">Deine PDFs</string>
     <string name="desk_title_images">Deine Bilder</string>
     <string name="desk_title_audio">Sprachnotizen</string>
+    <string name="desk_title_folders">Deine Ordner</string>
     <string name="desk_word_files">Dateien</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">Zuletzt</string>
@@ -1202,6 +1203,8 @@
     <string name="empty_images_body">Füge einer Notiz Fotos hinzu, und sie sammeln sich hier.</string>
     <string name="empty_audio_title">Sag etwas</string>
     <string name="empty_audio_body">Tippe auf das Mikrofon und sprich. Deine Sprachnotizen bleiben auf diesem Telefon.</string>
+    <string name="empty_folders_title">Noch keine Ordner</string>
+    <string name="empty_folders_body">Sammle zusammengehörige Notizen und Dokumente in einem Ordner.</string>
     <string name="create_note">Neue Notiz</string>
     <string name="create_list">To-do-Liste</string>
     <string name="create_photo_note">Fotonotiz</string>
@@ -1655,6 +1658,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">Mehr</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">Startseiten-Verknüpfung</string>
+    <string name="home_scan_qr">QR-Code scannen</string>
     <string name="settings_customize_dock">Dock anpassen</string>
     <string name="settings_off_the_dock">Nicht im Dock</string>
     <string name="toolbar_tool_off_dock">%1$s, nicht im Dock</string>
@@ -1942,6 +1947,21 @@
     <string name="whatsnew_x_more_button">Der blaue Werkzeuge-Knopf behält beim Schließen seine Farbe.</string>
     <string name="whatsnew_x_old_android">Glas-Vorgaben unterscheiden sich jetzt auch unter Android 10 und 11.</string>
     <string name="whatsnew_x_signature_line">Platzierte Unterschriften sind eine klare Linie, kein Haarstrich.</string>
+    <string name="crash_last_time">Artefact wurde letztes Mal unerwartet beendet</string>
+    <string name="crash_share">Bericht teilen</string>
+    <string name="quick_todo_add_tile">To-do-Kachel in den Schnelleinstellungen</string>
+    <string name="quick_todo_tile_added">To-do-Kachel hinzugefügt. Wische nach unten, um deine Liste über jedem Bildschirm zu öffnen</string>
+    <string name="quick_todo_tile_already">Die To-do-Kachel ist schon in den Schnelleinstellungen</string>
+    <string name="pages_copy_image">Bild kopieren</string>
+    <string name="copy_as_image">Als Bild kopieren</string>
+    <string name="select_multiple_pages">Mehrere auswählen</string>
+    <string name="copy_images_count">Bilder kopieren (%1$d)</string>
+    <string name="settings_export_library">Bibliothek exportieren</string>
+    <string name="settings_export_library_scope">Notizen, Ordner und ihre Medien als ZIP speichern. Gesperrte Notizen, verknüpfte Dokumente und Einstellungen sind ausgenommen.</string>
+    <string name="settings_export_library_failed">Die Bibliothek konnte nicht exportiert werden.</string>
+    <string name="pdf_tabs">Geöffnete PDFs</string>
+    <string name="pdf_open_tab">Weitere PDF öffnen</string>
+    <string name="pdf_tab_requires_pdf">Wähle eine PDF-Datei aus.</string>
     <string name="ocr_language">Sprache der Texterkennung</string>
     <string name="ocr_import_model">Sprachdatei importieren</string>
     <string name="ocr_remove_model">%1$s entfernen</string>

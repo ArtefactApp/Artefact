@@ -822,6 +822,7 @@
     <string name="desk_title_pdfs">ملفات PDF لديك</string>
     <string name="desk_title_images">صورك</string>
     <string name="desk_title_audio">الملاحظات الصوتية</string>
+    <string name="desk_title_folders">مجلداتك</string>
     <string name="desk_word_files">ملفات</string>
     <string name="desk_word_pdf">Pdf</string>
     <string name="desk_recent">الأخيرة</string>
@@ -836,6 +837,8 @@
     <string name="empty_images_body">أضف صورًا إلى ملاحظة وستتجمع هنا.</string>
     <string name="empty_audio_title">قل شيئًا</string>
     <string name="empty_audio_body">انقر على الميكروفون وتحدث. تبقى ملاحظاتك الصوتية على هذا الهاتف.</string>
+    <string name="empty_folders_title">لا توجد مجلدات بعد</string>
+    <string name="empty_folders_body">اجمع الملاحظات والمستندات ذات الصلة في مجلد واحد.</string>
     <string name="create_note">ملاحظة جديدة</string>
     <string name="create_list">قائمة مهام</string>
     <string name="create_photo_note">ملاحظة بصورة</string>
@@ -1309,6 +1312,8 @@
     <!-- The dock's round button: the tools the dock has no room for -->
     <string name="common_tool_more">المزيد</string>
     <!-- The dock's editor in Settings, and the tools it does not hold -->
+    <string name="settings_home_shortcut">اختصار الشاشة الرئيسية</string>
+    <string name="home_scan_qr">مسح رمز QR</string>
     <string name="settings_customize_dock">تخصيص الشريط</string>
     <string name="settings_off_the_dock">خارج الشريط</string>
     <string name="toolbar_tool_off_dock">%1$s، خارج الشريط</string>
@@ -1608,6 +1613,21 @@
     <string name="whatsnew_x_more_button">زر الأدوات الأزرق يحتفظ بلونه عند إغلاق قائمته.</string>
     <string name="whatsnew_x_old_android">إعدادات الزجاج تبدو مختلفة على أندرويد 10 و11 أيضًا.</string>
     <string name="whatsnew_x_signature_line">التوقيعات الموضوعة خط واضح وليست خطًا رفيعًا جدًا.</string>
+    <string name="crash_last_time">أُغلق Artefact بشكل غير متوقع في المرة الماضية</string>
+    <string name="crash_share">مشاركة التقرير</string>
+    <string name="quick_todo_add_tile">مربع المهام في الإعدادات السريعة</string>
+    <string name="quick_todo_tile_added">أُضيف مربع المهام. اسحب للأسفل لفتح قائمتك فوق أي شاشة</string>
+    <string name="quick_todo_tile_already">مربع المهام موجود بالفعل في الإعدادات السريعة</string>
+    <string name="pages_copy_image">نسخ الصورة</string>
+    <string name="copy_as_image">نسخ كصورة</string>
+    <string name="select_multiple_pages">تحديد عدة صفحات</string>
+    <string name="copy_images_count">نسخ الصور (%1$d)</string>
+    <string name="settings_export_library">تصدير المكتبة</string>
+    <string name="settings_export_library_scope">احفظ الملاحظات والمجلدات ووسائطها في ملف ZIP. لا يشمل التصدير الملاحظات المقفلة والمستندات المرتبطة والإعدادات.</string>
+    <string name="settings_export_library_failed">تعذر تصدير المكتبة.</string>
+    <string name="pdf_tabs">ملفات PDF المفتوحة</string>
+    <string name="pdf_open_tab">فتح ملف PDF آخر</string>
+    <string name="pdf_tab_requires_pdf">اختر ملف PDF.</string>
     <string name="ocr_language">لغة التعرّف على النص</string>
     <string name="ocr_import_model">استيراد ملف لغة</string>
     <string name="ocr_remove_model">إزالة %1$s</string>

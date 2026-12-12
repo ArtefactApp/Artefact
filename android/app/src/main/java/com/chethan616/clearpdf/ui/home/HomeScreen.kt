@@ -108,6 +108,7 @@ enum class DeskFilter(@StringRes val chip: Int, @StringRes val title: Int) {
     Pdfs(R.string.desk_filter_pdfs, R.string.desk_title_pdfs),
     Images(R.string.desk_filter_images, R.string.desk_title_images),
     Audio(R.string.desk_filter_audio, R.string.desk_title_audio),
+    Folders(R.string.files_menu_folders, R.string.desk_title_folders),
 }
 
 /** One card on the desk. */
@@ -159,11 +160,16 @@ sealed interface DeskItem {
  * a note in one of the [folders] is in its folder instead (#192); the kinds' shelves still show it.
  */
 fun deskItems(filter: DeskFilter, notes: List<Note>, recents: List<FileRow>, folders: List<com.chethan616.clearpdf.notes.Folder> = emptyList()): List<DeskItem> {
-    val sorted = notes.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.updated })
+    fun folderCards(): List<DeskItem.Folder> {
+        if (folders.isEmpty()) return emptyList()
+        val noteCounts = notes.groupingBy { it.folder }.eachCount()
+        return folders.map { DeskItem.Folder(it, it.files.size + noteCounts.getOrDefault(it.id, 0)) }
+    }
+    fun sortedNotes() = notes.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.updated })
     return when (filter) {
         DeskFilter.All -> {
             val kept = folders.mapTo(HashSet()) { it.id }
-            val loose = if (kept.isEmpty()) sorted else sorted.filter { it.folder.isEmpty() || it.folder !in kept }
+            val loose = if (kept.isEmpty()) sortedNotes() else sortedNotes().filter { it.folder.isEmpty() || it.folder !in kept }
             val out = loose.map<Note, DeskItem> { DeskItem.Of(it) }.toMutableList()
             if (recents.isNotEmpty()) out.add(minOf(1, out.size), DeskItem.Recent(recents))
             out.add(minOf(3, out.size), DeskItem.Files)
@@ -172,13 +178,14 @@ fun deskItems(filter: DeskFilter, notes: List<Note>, recents: List<FileRow>, fol
             scanRows(recents).takeIf { it.isNotEmpty() }?.let { out.add(minOf(5, out.size), DeskItem.Snapshots(it)) }
             out.add(minOf(6, out.size), DeskItem.Pdfs(recents.size))
             // the folders near the top: after the newest note and Recent
-            if (folders.isNotEmpty()) out.addAll(minOf(2, out.size), folders.map { DeskItem.Folder(it, folderCount(it, notes)) })
+            out.addAll(minOf(2, out.size), folderCards())
             out
         }
-        DeskFilter.Notes -> sorted.filter { it.kind == NoteKind.Text || it.kind == NoteKind.Map }.map { DeskItem.Of(it) }
-        DeskFilter.Todo -> sorted.filter { it.kind == NoteKind.List }.map { DeskItem.Of(it) }
-        DeskFilter.Audio -> sorted.filter { it.kind == NoteKind.Voice }.map { DeskItem.Of(it) }
-        DeskFilter.Images -> sorted.filter { it.images.isNotEmpty() }.map { DeskItem.Picture(it) }
+        DeskFilter.Folders -> folderCards()
+        DeskFilter.Notes -> sortedNotes().filter { it.kind == NoteKind.Text || it.kind == NoteKind.Map }.map { DeskItem.Of(it) }
+        DeskFilter.Todo -> sortedNotes().filter { it.kind == NoteKind.List }.map { DeskItem.Of(it) }
+        DeskFilter.Audio -> sortedNotes().filter { it.kind == NoteKind.Voice }.map { DeskItem.Of(it) }
+        DeskFilter.Images -> sortedNotes().filter { it.images.isNotEmpty() }.map { DeskItem.Picture(it) }
         // the PDFs shelf holds PDFs only (Word, slides and sheets live in Files)
         DeskFilter.Pdfs -> recents.filter { com.chethan616.clearpdf.engine.DocumentTypes.kindOf(it.name) == com.chethan616.clearpdf.engine.DocumentTypes.Kind.Pdf }
             .let { pdfs -> if (pdfs.isEmpty()) emptyList() else listOf(DeskItem.Files, DeskItem.Pdfs(pdfs.size)) + pdfs.map { DeskItem.Doc(it) } }
@@ -228,8 +235,6 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     // a folder card's long press: its menu, from the card
     var folderMenu by remember { mutableStateOf<String?>(null) }
     var folderAnchor by remember { mutableStateOf(Rect.Zero) }
-    // where each card is (window bounds, by its key): a long press's menu grows from its own card
-    val bounds = remember { HashMap<String, Rect>() }
     val density = LocalDensity.current
     val notes = vm.notes.all
     val folders = vm.folders.all
@@ -313,11 +318,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                 else if (clean) Spacer(Modifier.height(FilterRowHeight)) else FilterChips(chips, filter) { filter = it }
             }
             itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
+                // Resolve the window rectangle when the menu opens. Scrolling moves every
+                // visible card, but only the pressed card needs a menu anchor.
+                val anchor = remember { CardAnchor() }
                 // the others glide aside as a carried card passes; the carried one follows the finger
                 val m = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = if (drag.key == item.key) null else androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.82f, 420f))
                     .carried(drag, item.key, grid)
-                    .fillMaxWidth().riseIn(i, active = intro).onGloballyPositioned { bounds[item.key] = it.boundsInWindow() }
-                val long: (Note) -> Unit = { n -> actionsAnchor = bounds[item.key] ?: Rect.Zero; actionsFor = n }
+                    .fillMaxWidth().riseIn(i, active = intro).onGloballyPositioned { anchor.coordinates = it }
+                val long: (Note) -> Unit = { n -> actionsAnchor = anchor.bounds(); actionsFor = n }
                 val lockedLabel = stringResource(R.string.lock_note_locked)
                 when {
                     // a locked note's card: its title, never what's in it (#187)
@@ -362,14 +370,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                     is DeskItem.Doc -> DocCard(
                         vm, item.row, clear.tone(listOf(Tone.Sky, Tone.Peach, Tone.Sage, Tone.Butter)[i % 4]), listOf(-3f, 4f, -2f, 3f)[i % 4],
                         {
-                            val b = bounds[item.key] ?: Rect.Zero
+                            val b = anchor.bounds()
                             vm.fileMenu = com.chethan616.clearpdf.ui.desk.FileMenuAt(item.row, !inFolder || item.row.key in recentKeys, com.chethan616.clearpdf.ui.desk.cardMenuAnchor(b, density), ghost = true)
                         },
                         m,
                     )
                     is DeskItem.Folder -> FolderCard(
                         item.folder, item.count, { vm.openFolderPage(item.folder.id) },
-                        { folderAnchor = bounds[item.key] ?: Rect.Zero; folderMenu = item.folder.id }, m,
+                        { folderAnchor = anchor.bounds(); folderMenu = item.folder.id }, m,
                     )
                     }
                 }
@@ -415,6 +423,12 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     folderMenu?.let { id -> vm.folders.get(id)?.let { f -> FolderActions(vm, f, folderAnchor) { folderMenu = null } } }
 }
 
+private class CardAnchor {
+    var coordinates: androidx.compose.ui.layout.LayoutCoordinates? = null
+
+    fun bounds(): Rect = coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+}
+
 /** The mark on the left, the four-dot menu on the right. */
 @Composable
 private fun DeskHeader(vm: AppViewModel) {
@@ -447,7 +461,7 @@ private fun DeskHeader(vm: AppViewModel) {
 }
 
 private fun deskFace(f: DeskFilter, simplifiedChinese: Boolean): TextStyle = when (f) {
-    DeskFilter.All -> ClearType.DeskAll
+    DeskFilter.All, DeskFilter.Folders -> ClearType.DeskAll
     DeskFilter.Notes -> ClearType.DeskNotes
     DeskFilter.Todo -> ClearType.DeskTodo
     DeskFilter.Pdfs -> if (simplifiedChinese) ClearType.DeskNotes else ClearType.DeskPdfs
@@ -458,7 +472,7 @@ private fun deskFace(f: DeskFilter, simplifiedChinese: Boolean): TextStyle = whe
 /**
  * The big white title; a new chip slides a new one up in its place. Every title is set at the same
  * size and in a box of the same height, so nothing below it moves when the chip changes. The size is
- * the largest (up to [ClearType.DeskTitleSize]) at which the widest of all six titles fits the width.
+ * the largest (up to [ClearType.DeskTitleSize]) at which the widest of the titles fits the width.
  */
 @Composable
 private fun DeskTitle(filter: DeskFilter) {
@@ -586,6 +600,7 @@ private fun DeskEmpty(vm: AppViewModel, filter: DeskFilter, desk: DeskState) {
         DeskFilter.Pdfs -> E("ghost", MascotMood.Thinking, R.string.empty_pdfs_title, R.string.empty_pdfs_body, R.string.home_open_file) { vm.pickFiles(com.chethan616.clearpdf.ui.FilePickKind.Open) }
         DeskFilter.Images -> E("cloud", MascotMood.Sleeping, R.string.empty_images_title, R.string.empty_images_body, R.string.create_photo_note) { vm.newNote(NoteKind.Text); vm.pickNotePhoto() }
         DeskFilter.Audio -> E("pill", MascotMood.Happy, R.string.empty_audio_title, R.string.empty_audio_body, R.string.create_voice) { desk.startRecording(vm) }
+        DeskFilter.Folders -> E("square", MascotMood.Sleeping, R.string.empty_folders_title, R.string.empty_folders_body, R.string.folder_new) { vm.folderNaming = FolderNaming() }
         DeskFilter.All -> E("star", MascotMood.NeedsYou, R.string.empty_notes_title, R.string.empty_notes_body, R.string.create_note) { vm.newNote(NoteKind.Text) }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {

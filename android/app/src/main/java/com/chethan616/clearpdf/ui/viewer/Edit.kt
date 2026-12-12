@@ -152,7 +152,7 @@ data class StyleRun(val start: Int, val end: Int, val bold: Boolean, val italic:
 data class EditImage(val page: Int, val number: Int, val rect: FloatArray)
 
 /** What Edit PDF is doing: picking a paragraph, or placing new text or an image. */
-enum class EditMode { Select, AddText, AddImage }
+enum class EditMode { Select, AddText, AddImage, AddLink }
 
 /** The selection outline and its handles, as the reference draws them. */
 private val SelectionBlue = Color(0xFF448AFF)
@@ -197,6 +197,13 @@ private fun EditToolsBar(vm: AppViewModel, doc: OpenDocument) {
             vm.editMode = if (vm.editMode == EditMode.AddImage) EditMode.Select else EditMode.AddImage
             if (vm.editMode == EditMode.AddImage) vm.tell(imageHint)
         })
+        if (!doc.isOffice) {
+            val linkHint = stringResource(R.string.edit_link_hint)
+            SubTool(LucideIcons.Link, stringResource(R.string.edit_add_link), vm.editMode == EditMode.AddLink, {
+                vm.editMode = if (vm.editMode == EditMode.AddLink) EditMode.Select else EditMode.AddLink
+                if (vm.editMode == EditMode.AddLink) vm.tell(linkHint)
+            })
+        }
     }
 }
 
@@ -439,7 +446,7 @@ fun BoxScope.EditOverlay(vm: AppViewModel, doc: OpenDocument) {
         val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
         // with a paragraph or picture selected, the reference shows only that one's outline
         if (selected == null && vm.editImage == null) for (p in pages) {
-            for (para in vm.paragraphs[p].orEmpty()) {
+            for (para in doc.paragraphs[p].orEmpty()) {
                 val a = doc.viewer.pageToScreen(p, para.box[0], para.box[1])
                 val b = doc.viewer.pageToScreen(p, para.box[2], para.box[3])
                 drawRect(accent.copy(alpha = 0.6f), topLeft = Offset(a.x - 3f, a.y - 3f), size = Size(b.x - a.x + 6f, b.y - a.y + 6f), style = Stroke(width = 1.dp.toPx(), pathEffect = dash))

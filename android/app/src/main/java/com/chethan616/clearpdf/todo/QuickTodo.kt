@@ -231,7 +231,9 @@ private fun Card(a: QuickTodoActivity, onClose: () -> Unit) {
             when {
                 makingList -> Unit
                 list == null -> Unit
-                lockedNow -> Locked(tone) { a.unlock(list.id) }
+                lockedNow && list.id in a.declined -> Locked(tone) { a.unlock(list.id) }
+                // the check is out: its room kept, nothing shown yet (no Locked flash before the items)
+                lockedNow -> Spacer(Modifier.height(132.dp))
                 else -> Items(
                     list, tone, Modifier.weight(1f, fill = false),
                     onToggle = { a.toggle(list.id, it.id) },

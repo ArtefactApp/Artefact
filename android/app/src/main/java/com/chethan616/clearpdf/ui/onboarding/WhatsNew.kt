@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -251,7 +252,16 @@ private fun NewsList(
         Title(stringResource(eyebrow), stringResource(title), stringResource(accent), stringResource(body), top = 4.dp)
         Spacer(Modifier.height(14.dp))
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
+            // the rows fade out at the bottom, over the dots, instead of being cut off
+            Modifier.fillMaxWidth().weight(1f)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(0f to Color.Black, 0.80f to Color.Black, 1f to Color.Transparent),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -292,8 +302,20 @@ private fun NewsRow(vm: AppViewModel, row: News, modifier: Modifier) {
                         when (row.tryIt) {
                             Try.Settings -> { vm.closeWhatsNew(); vm.settingsOpen = true }
                             Try.MindMap -> { vm.closeWhatsNew(); vm.newMindMap(null) }
-                            Try.QuickTodo -> runCatching {
-                                context.startActivity(android.content.Intent(context, com.chethan616.clearpdf.todo.QuickTodoActivity::class.java))
+                            Try.QuickTodo -> {
+                                val open = {
+                                    runCatching {
+                                        context.startActivity(android.content.Intent(context, com.chethan616.clearpdf.todo.QuickTodoActivity::class.java))
+                                    }
+                                    Unit
+                                }
+                                // the tile is the clean way in: offered first, then the panel shows
+                                if (com.chethan616.clearpdf.todo.QuickTodoTile.canAsk) {
+                                    com.chethan616.clearpdf.todo.QuickTodoTile.requestAdd(context) { added, _ ->
+                                        if (added) vm.tell(context.getString(R.string.quick_todo_tile_added))
+                                        open()
+                                    }
+                                } else open()
                             }
                             else -> Unit
                         }

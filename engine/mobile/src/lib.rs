@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 uniffi::setup_scaffolding!();
 
+mod highlights;
 mod markdown;
 mod office;
 mod photo;

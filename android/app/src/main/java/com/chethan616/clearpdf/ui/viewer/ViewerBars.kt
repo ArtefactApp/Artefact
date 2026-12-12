@@ -88,7 +88,6 @@ import com.chethan616.clearpdf.ui.theme.clear
 import com.chethan616.clearpdf.ui.glass.Capsule
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import com.kyant.backdrop.floatingLayer
 
 /** The room the floating top row takes: a 48 dp capsule and its margins. */
 val TopBarHeight = 64.dp
@@ -141,6 +140,8 @@ fun ViewerTopBar(
      * holding it shares. Null: Share, as the bar comes.
      */
     onOpen: (() -> Unit)? = null,
+    tabCount: Int,
+    onTabs: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().height(TopBarHeight).padding(horizontal = 12.dp),
@@ -205,6 +206,18 @@ fun ViewerTopBar(
             ) {
                 GlassIcon(LucideIcons.Ellipsis, null, Modifier.size(21.dp))
             }
+            if (onTabs != null) GlassCircle(
+                onClick = { if (ready()) onTabs() },
+                label = stringResource(R.string.pdf_tabs),
+                modifier = Modifier.graphicsLayer { alpha = minOf(contentAlpha, besideMenu) },
+            ) {
+                val ink = LocalGlassInk.current
+                Box(contentAlignment = Alignment.Center,
+                    modifier = Modifier.border(1.5.dp, ink, RoundedRectangle(5.dp))
+                        .padding(horizontal = 4.dp).height(20.dp).widthIn(min = 14.dp)) {
+                    Text(java.text.NumberFormat.getIntegerInstance().format(tabCount), style = ClearType.Caption, color = ink)
+                }
+            }
         }
     }
 }
@@ -220,10 +233,11 @@ fun GlassBars(visible: Boolean, fromTop: Boolean, content: @Composable () -> Uni
     LaunchedEffect(visible) {
         p.animateTo(if (visible) 1f else 0f, if (visible) com.chethan616.clearpdf.ui.glass.GlassMotion.unfold() else com.chethan616.clearpdf.ui.glass.Fluid.dismiss())
     }
-    val shown by remember { androidx.compose.runtime.derivedStateOf { visible || p.value > 0.002f } }
+    val shown by remember(visible) { androidx.compose.runtime.derivedStateOf { visible || p.value > 0.002f } }
     if (!shown) return
     Box(
-        Modifier.floatingLayer {
+        // Move the touch targets along with the toolbar during the transition.
+        Modifier.graphicsLayer {
             val v = p.value
             val away = (1f - v).coerceAtLeast(0f)
             // past rest only a little, and only toward the middle of the screen

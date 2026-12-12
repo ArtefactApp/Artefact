@@ -102,7 +102,20 @@ import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+
+/** The optional action beside the Home dock's create button. */
+enum class HomeShortcut(@androidx.annotation.StringRes val label: Int) {
+    Voice(R.string.voice_note), ScanQr(R.string.home_scan_qr), NewNote(R.string.create_note), None(R.string.lists_none);
+
+    val icon: ImageVector get() = when (this) {
+        Voice -> LucideIcons.Mic
+        ScanQr -> LucideIcons.QrCodeScanner
+        NewNote -> LucideIcons.SquarePen
+        None -> LucideIcons.Minus
+    }
+}
 
 /** The ink of the + and the microphone: near black, as the mock's +. */
 private val DockInk = Color(0xFF1C2433)
@@ -249,12 +262,21 @@ fun BoxScope.CreateDock(
     }
     // composed while the scrim is still fading, so the items can fold back into the +
     var qrResult by rememberSaveable { mutableStateOf<String?>(null) }
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result -> qrResult = result.contents }
+    val qrContext = androidx.compose.ui.platform.LocalContext.current
+    val qrScope = rememberCoroutineScope()
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        qrResult = result.contents
+        result.contents?.let { value -> qrScope.launch { com.chethan616.clearpdf.ui.qr.recordScan(qrContext, value) } }
+    }
     val prompt = stringResource(R.string.qr_scan_prompt)
-    if (fanShown) Fan(vm, desk, desk.fanOpen, onBrowse) {
-        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+    val scanQr = {
+        scanner.launch(ScanOptions().setCaptureActivity(QrScannerActivity::class.java).setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             .setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false))
     }
+    // My QR code (from the QR work) sits beside the scanner in the create menu
+    var myQr by rememberSaveable { mutableStateOf(false) }
+    if (myQr) MyQrSheet { myQr = false }
+    if (fanShown) Fan(vm, desk, desk.fanOpen, onBrowse, { myQr = true }, scanQr)
     qrResult?.let { result ->
         val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
         GlassDialog(
@@ -266,6 +288,7 @@ fun BoxScope.CreateDock(
             SelectionContainer {
                 Text(result, color = c.ink, style = ClearType.Body)
             }
+            com.chethan616.clearpdf.ui.qr.SaveQr(result)
             remember(result) { scannedWebLink(result) }?.let { address ->
                 Spacer(Modifier.height(12.dp))
                 GlassPill(onClick = {
@@ -313,10 +336,22 @@ fun BoxScope.CreateDock(
                     desk.fanOpen = !desk.fanOpen
                     desk.haptics?.play(if (desk.fanOpen) Feel.Rise else Feel.Fall)
                 }
-                GlassCircle(
-                    onClick = { if (desk.recorder == null) desk.startRecording(vm) }, tap = null, size = 54.dp, surface = if (c.clean) c.solidPanel else Color.White.copy(alpha = 0.30f),
-                    label = stringResource(R.string.create_voice),
-                ) { GlassIcon(LucideIcons.Mic, null, Modifier.size(22.dp), tint = if (c.clean) c.ink else DockInk) }
+                val shortcut = vm.homeShortcut
+                if (shortcut != HomeShortcut.None) {
+                    GlassCircle(
+                        onClick = {
+                            desk.fanOpen = false
+                            when (shortcut) {
+                                HomeShortcut.Voice -> if (desk.recorder == null) desk.startRecording(vm)
+                                HomeShortcut.ScanQr -> scanQr()
+                                HomeShortcut.NewNote -> vm.newNote(NoteKind.Text)
+                                HomeShortcut.None -> Unit
+                            }
+                        },
+                        tap = null, size = 54.dp, surface = if (c.clean) c.solidPanel else Color.White.copy(alpha = 0.30f),
+                        label = stringResource(if (shortcut == HomeShortcut.Voice) R.string.create_voice else shortcut.label),
+                    ) { GlassIcon(shortcut.icon, null, Modifier.size(22.dp), tint = if (c.clean) c.ink else DockInk) }
+                }
             }
             shown?.let { r ->
                 Box(
@@ -417,7 +452,7 @@ private val FanSwingRoom = 32.dp
 
 /** The fan: the ways to make something, rising from the + one after another. */
 @Composable
-private fun BoxScope.Fan(vm: AppViewModel, desk: DeskState, open: Boolean, onBrowse: () -> Unit, onScanQr: () -> Unit) {
+private fun BoxScope.Fan(vm: AppViewModel, desk: DeskState, open: Boolean, onBrowse: () -> Unit, onMyQr: () -> Unit, onScanQr: () -> Unit) {
     val c = clear
     // glass bodies: the Back button's glass, with enough body that the label reads over the desk
     val body = c.frost.copy(alpha = c.frost.alpha * if (c.dark) 0.40f else 0.32f)
@@ -432,6 +467,7 @@ private fun BoxScope.Fan(vm: AppViewModel, desk: DeskState, open: Boolean, onBro
         // a folder for them (#192): named, then it opens
         FanItem(LucideIcons.FolderPlus, stringResource(R.string.folder_new), Candy.Lime, go { vm.folderNaming = FolderNaming() }),
         FanItem(LucideIcons.QrCodeScanner, stringResource(R.string.qr_scanner), Candy.Sky, go(onScanQr)),
+        FanItem(LucideIcons.UserRound, stringResource(R.string.my_qr), Candy.Mint, go(onMyQr)),
         FanItem(ToolCatalog.Scan.icon, stringResource(ToolCatalog.Scan.label), Candy.Tomato, go { ToolCatalog.Scan.go(vm) }),
         FanItem(LucideIcons.FolderOpen, stringResource(R.string.home_open_file), Candy.Grape, go(onBrowse)),
         FanItem(LucideIcons.Images, stringResource(R.string.desk_photos_to_pdf), Candy.Tangerine, go { vm.pickPhotosToPdf() }),
