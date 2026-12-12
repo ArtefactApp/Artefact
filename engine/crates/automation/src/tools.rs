@@ -943,7 +943,7 @@ pub fn tools() -> Vec<ToolDef> {
         t(
             "page_set_box",
             "Set page boxes / crop",
-            "Set a page box (crop by default; also trim, bleed, art, media) on pages: either margins in points from the media box [left, bottom, right, top], or an absolute rect in points from the top-left of the displayed page. Omit both to reset the box to its default. Undoable.",
+            "Set a page box (crop by default; also trim, bleed, art, media) on pages. Pass one of: margins in points from the media box [left, bottom, right, top], rect in points from the top-left of one displayed page, or rect_fractions [left, top, right, bottom] in 0..1 of each displayed page. Omit all three to reset the box. Undoable.",
         )
         .cmd("page.boxes")
         .with(schema(
@@ -953,6 +953,7 @@ pub fn tools() -> Vec<ToolDef> {
                 "box": { "type": "string", "enum": ["crop", "trim", "bleed", "art", "media"] },
                 "margins": { "type": "array", "items": { "type": "number", "minimum": 0 }, "minItems": 4, "maxItems": 4 },
                 "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                "rect_fractions": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 4, "maxItems": 4 },
             }),
             &["doc"],
         )),

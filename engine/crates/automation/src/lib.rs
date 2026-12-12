@@ -1688,24 +1688,44 @@ impl Automation {
         let nums = |key: &str| -> Result<Option<[f64; 4]>> {
             a.get(key)
                 .map(|v| {
-                    let v: Vec<f64> = v.as_array().map(|x| x.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
-                    <[f64; 4]>::try_from(v).map_err(|_| ToolError::InvalidArgs(format!("{key} must be 4 numbers")))
+                    if let Some([l, t, r, b]) = v.as_array().map(Vec::as_slice)
+                        && let [Some(l), Some(t), Some(r), Some(b)] = [l, t, r, b].map(Value::as_f64)
+                    {
+                        return Ok([l, t, r, b]);
+                    }
+                    Err(Args::wrong(key, "4 numbers"))
                 })
                 .transpose()
         };
-        let spec = match (nums("margins")?, nums("rect")?) {
-            (Some(_), Some(_)) => return Err(ToolError::InvalidArgs("pass margins or rect, not both".into())),
-            (Some(m), None) => BoxSpec::Margins(m),
-            (None, Some(r)) => {
-                // Top-left-origin points on the displayed page → user space (one page at a time).
-                if pages.len() != 1 {
-                    return Err(ToolError::InvalidArgs("rect applies to a single page; use margins for several".into()));
-                }
-                let p = &doc.info.pages[pages[0]];
-                let (u0, u1) = (p.view_to_user(r[0] as f32, r[1] as f32), p.view_to_user(r[2] as f32, r[3] as f32));
-                BoxSpec::Rect([u0[0].min(u1[0]) as f64, u0[1].min(u1[1]) as f64, u0[0].max(u1[0]) as f64, u0[1].max(u1[1]) as f64])
+        // Top-left-origin points on a displayed page → PDF user space.
+        let user_rect = |p: &pdfcraft_render::PageInfo, [l, t, r, b]: [f32; 4]| {
+            let (u0, u1) = (p.view_to_user(l, t), p.view_to_user(r, b));
+            [u0[0].min(u1[0]), u0[1].min(u1[1]), u0[0].max(u1[0]), u0[1].max(u1[1])].map(f64::from)
+        };
+        let spec = match (nums("margins")?, nums("rect")?, nums("rect_fractions")?) {
+            (Some(m), None, None) => BoxSpec::Margins(m),
+            (None, Some(r), None) => {
+                let [i] = pages.as_slice() else {
+                    return Err(ToolError::InvalidArgs("rect applies to a single page; use rect_fractions or margins for several".into()));
+                };
+                BoxSpec::Rect(user_rect(&doc.info.pages[*i], r.map(|v| v as f32)))
             }
-            (None, None) => BoxSpec::Remove,
+            (None, None, Some([l, t, r, b])) => {
+                if ![l, t, r, b].iter().all(|v| (0.0..=1.0).contains(v)) || l >= r || t >= b {
+                    return Err(Args::wrong("rect_fractions", "[left, top, right, bottom] in 0..1 with positive width and height"));
+                }
+                BoxSpec::Rects(
+                    pages
+                        .iter()
+                        .map(|&i| {
+                            let p = &doc.info.pages[i];
+                            user_rect(p, [l as f32 * p.width, t as f32 * p.height, r as f32 * p.width, b as f32 * p.height])
+                        })
+                        .collect(),
+                )
+            }
+            (None, None, None) => BoxSpec::Remove,
+            _ => return Err(ToolError::InvalidArgs("pass only one of margins, rect, or rect_fractions".into())),
         };
         let mut out = self.apply(a, Edit::SetPageBox { pages, which, spec })?;
         out["page_sizes"] = json!(self.doc(a)?.info.pages.iter().map(|p| [p.width, p.height]).collect::<Vec<_>>());

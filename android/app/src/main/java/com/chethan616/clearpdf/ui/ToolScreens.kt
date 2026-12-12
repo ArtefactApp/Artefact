@@ -688,8 +688,8 @@ fun CropScreen(vm: AppViewModel, doc: OpenDocument) {
         viewerBands = true,
         trailing = {
             ActionPill(stringResource(R.string.common_save), changed, {
-                val info = p ?: return@ActionPill
-                vm.crop(doc, if (allPages) null else page, floatArrayOf(rect[0] * info.width, rect[1] * info.height, rect[2] * info.width, rect[3] * info.height))
+                if (p == null) return@ActionPill
+                vm.crop(doc, if (allPages) null else page, rect)
             })
         }) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(com.chethan616.clearpdf.ui.glass.washPanel()), contentAlignment = Alignment.Center) {
