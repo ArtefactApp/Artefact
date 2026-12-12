@@ -2843,9 +2843,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         viewModelScope.launch { runCatching { deliver(file, name, mime) }.onFailure { tell(it.userMessage) } }
     }
 
-    /** Crop [page] (or every page) to [rect] (points from the page's top-left). */
+    /** Crop [page] (or every page) to [rect] as fractions of each displayed page. */
     fun crop(doc: OpenDocument, page: Int?, rect: FloatArray) {
-        val args = mutableMapOf<String, Any?>("rect" to rect.map { it.toDouble() })
+        val args = mutableMapOf<String, Any?>("rect_fractions" to rect.map { it.toDouble() })
         if (page != null) args["pages"] = listOf(page + 1)
         // a page's shape is not something to change without being asked: a mistaken crop has to be
         // undone from the document's history, which is not where a reader looks (F9)
