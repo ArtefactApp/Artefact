@@ -9,6 +9,12 @@ import androidx.compose.ui.text.style.TextDecoration
 
 private val inlineMarks = Regex("""(`)([^`\n]+?)\1|(\*\*|~~)([^\n]+?)\3|(?<![*\w])(\*)(?!\*)([^*\n]+?)\5(?!\*)""")
 
+/** A note with no explicit title uses the first nonblank line, without Markdown delimiters. */
+internal fun noteCardTitle(title: String, body: String): String = title.ifBlank {
+    val first = body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("# ").orEmpty()
+    AnnotatedString.Builder().apply { appendMarkdownInline(first) }.toAnnotatedString().text
+}
+
 /** Draw inline marks faint while editing, or leave the delimiters out of a read-only preview. */
 internal fun AnnotatedString.Builder.appendMarkdownInline(text: String, delimiters: SpanStyle? = null) {
     var end = 0

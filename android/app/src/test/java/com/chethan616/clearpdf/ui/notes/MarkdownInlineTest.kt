@@ -11,6 +11,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MarkdownInlineTest {
+    @Test fun untitledCardsShowTheFirstNonblankLineWithoutDelimiters() {
+        assertEquals("Important", noteCardTitle("", "**Important**\nMore text"))
+        assertEquals("Important example", noteCardTitle(" ", "\n # *Important* `example`"))
+        assertEquals("**Explicit**", noteCardTitle("**Explicit**", "**Ignored**"))
+        assertEquals("", noteCardTitle("", "\n "))
+    }
+
     @Test fun previewFormatsInlineMarksWithoutDisplayingThem() {
         val result = buildAnnotatedString { appendMarkdownInline("**bold** *italics* ~~gone~~ `*literal*` and *unfinished") }
         assertEquals("bold italics gone *literal* and *unfinished", result.text)

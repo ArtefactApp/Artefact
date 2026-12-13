@@ -75,6 +75,7 @@ import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.desk.PaperThumb
 import com.chethan616.clearpdf.ui.notes.appendMarkdownInline
+import com.chethan616.clearpdf.ui.notes.noteCardTitle
 import com.chethan616.clearpdf.ui.glass.GlassChip
 import com.chethan616.clearpdf.ui.glass.GlassHost
 import com.chethan616.clearpdf.ui.glass.GlassMotion
@@ -260,7 +261,7 @@ fun NoteCard(
     fitHeight: Boolean = false,
 ) {
     val tone = clear.tone(Tone.Paper)
-    val title = note.title.ifBlank { note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("# ").orEmpty() }
+    val title = remember(note.title, note.body) { noteCardTitle(note.title, note.body) }
     val body = remember(note.title, note.body) {
         androidx.compose.ui.text.buildAnnotatedString {
             if (note.title.isNotBlank()) {
