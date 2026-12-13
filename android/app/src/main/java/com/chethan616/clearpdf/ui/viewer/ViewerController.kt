@@ -39,6 +39,9 @@ enum class TextMarkup { Highlight, Underline, Strikethrough }
 /** The Comment tool's sub-tools: a typed note or a voice recording where the page is tapped. */
 enum class CommentMode { Text, Voice }
 
+/** Pen or freehand eraser while Draw is active. */
+enum class DrawMode { Pen, Eraser }
+
 /** What the bottom sheet over the viewer shows. */
 enum class ViewerSheet { None, More, ViewSettings, Attachments, Bookmarks, Comments, ExportHighlights, Signatures, SaveAs, SlideNotes, Info }
 
@@ -55,6 +58,7 @@ class ViewerController {
     var tool by mutableStateOf(ViewerTool.None)
     var markup by mutableStateOf(TextMarkup.Highlight)
     var commentMode by mutableStateOf(CommentMode.Text)
+    var drawMode by mutableStateOf(DrawMode.Pen)
 
     /** What the Measure tool takes, and the points it has so far. */
     var measureMode by mutableStateOf(MeasureMode.Distance)

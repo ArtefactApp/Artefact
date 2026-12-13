@@ -890,6 +890,12 @@ pub fn tools() -> Vec<ToolDef> {
         t("comment_image_preview", "Preview image signature layers", "Return a PNG of the page without the selected image signature/initials (layer=background, default), or its embedded image with alpha (layer=image). Includes the displayed rectangle, document rotation, image_rotation (how far clockwise the image is shown turned) and annotation opacity. Cache these layers for live placement/resizing; commit once with comment_edit. Does not change the document or undo history.")
             .ro().with(schema(comment_ref(json!({ "layer": { "type": "string", "enum": ["background", "image"], "default": "background" }, "dpi": { "type": "number", "minimum": 1, "maximum": 600, "default": 96 } })), &["doc"])),
         t("comment_delete", "Delete a comment", "Delete a comment with its pop-up and replies. Undoable.").destructive().with(schema(comment_ref(json!({})), &["doc"])),
+        t("comment_erase", "Erase drawings", "Erase ink drawings along a freehand path on one page. Other annotations and locked drawings stay unchanged. Undoable.")
+            .destructive()
+            .with(schema(
+                json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 }, "path": { "type": "array", "items": point(), "minItems": 1, "maxItems": 4096 }, "radius": { "type": "number", "minimum": 0.1, "maximum": 100, "default": 8 } }),
+                &["doc", "page", "path"],
+            )),
         t(
             "doc_protect",
             "Protect with passwords",

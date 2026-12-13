@@ -698,6 +698,58 @@ impl Automation {
         let (page, index) = self.comment_target(a)?;
         self.apply(a, Edit::DeleteAnnotation { page, index })
     }
+
+    pub(crate) fn comment_erase(&mut self, a: &Args) -> Result<Value> {
+        let page = self.page(a)?;
+        let radius = a.opt_num("radius")?.unwrap_or(8.0);
+        if !(0.1..=100.0).contains(&radius) {
+            return Err(ToolError::InvalidArgs("radius must be between 0.1 and 100 points".into()));
+        }
+        let path_value =
+            a.get("path").and_then(Value::as_array).ok_or_else(|| ToolError::InvalidArgs("path must be an array of [x, y] points".into()))?;
+        if path_value.is_empty() || path_value.len() > 4096 {
+            return Err(ToolError::InvalidArgs("path must contain 1–4096 points".into()));
+        }
+        let path = path_value
+            .iter()
+            .map(|point| match point.as_array().map(|p| p.iter().map(Value::as_f64).collect::<Vec<_>>()).as_deref() {
+                Some([Some(x), Some(y)]) if x.is_finite() && y.is_finite() => Ok([*x, *y]),
+                _ => Err(ToolError::InvalidArgs("path must contain only finite [x, y] points".into())),
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        let doc = self.doc(a)?;
+        let info = doc.info.pages.get(page).ok_or_else(|| failed("no such page"))?;
+        let path: Vec<[f64; 2]> = path.into_iter().map(|[x, y]| to_user(info, x, y)).collect();
+        if !path.iter().all(|p| p.iter().all(|v| v.is_finite())) {
+            return Err(ToolError::InvalidArgs("path coordinates are outside the page's supported range".into()));
+        }
+        let (min_x, max_x) = path.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
+        let (min_y, max_y) = path.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
+        let mut edits: Vec<(usize, Edit)> = doc
+            .info
+            .annotations
+            .iter()
+            .filter(|c| {
+                c.page == page
+                    && c.subtype == "Ink"
+                    && !c.locked
+                    && f64::from(c.rect[0]) <= max_x + radius
+                    && f64::from(c.rect[2]) >= min_x - radius
+                    && f64::from(c.rect[1]) <= max_y + radius
+                    && f64::from(c.rect[3]) >= min_y - radius
+            })
+            .map(|c| (c.index, Edit::EraseInk { page, index: c.index, path: path.clone(), radius }))
+            .collect();
+        if edits.is_empty() {
+            return Ok(json!({ "erased": 0 }));
+        }
+        // Erasing can remove a whole drawing; work backwards so lower annotation indices stay valid.
+        edits.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
+        let mut edits: Vec<Edit> = edits.into_iter().map(|(_, edit)| edit).collect();
+        let edit = if edits.len() == 1 { edits.remove(0) } else { Edit::Batch { label: "Erase".into(), edits } };
+        self.apply(a, edit)
+    }
 }
 
 impl Automation {

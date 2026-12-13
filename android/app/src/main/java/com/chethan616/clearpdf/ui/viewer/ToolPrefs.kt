@@ -49,6 +49,8 @@ class ToolPrefs(context: Context) {
 
     var inkWidth by mutableFloatStateOf(prefs.getFloat("ink.width", 1f))
         private set
+    var eraserRadius by mutableFloatStateOf(prefs.getFloat("ink.eraserRadius", 8f).coerceIn(2f, 24f))
+        private set
     var textSize by mutableFloatStateOf(prefs.getFloat("freetext.size", 16f))
         private set
 
@@ -101,6 +103,11 @@ class ToolPrefs(context: Context) {
     fun updateInkWidth(w: Float) {
         inkWidth = w
         prefs.edit().putFloat("ink.width", w).apply()
+    }
+
+    fun updateEraserRadius(radius: Float) {
+        eraserRadius = radius.coerceIn(2f, 24f)
+        prefs.edit().putFloat("ink.eraserRadius", eraserRadius).apply()
     }
 
     fun updateTextSize(s: Float) {
