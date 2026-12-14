@@ -261,7 +261,7 @@ fun NoteEditor(vm: AppViewModel, id: String) {
                         if (links.isEmpty()) null else buildAnnotatedString {
                             append(MarkdownLite(c.ink).filter(AnnotatedString(body.text)).text)
                             for ((range, url) in links) {
-                                addLink(LinkAnnotation.Clickable(url, TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline))) {
+                                addLink(LinkAnnotation.Clickable(url, TextLinkStyles(style = SpanStyle(color = Candy.Sky, textDecoration = TextDecoration.Underline))) {
                                     preview = url
                                 }, range.first, range.last + 1)
                             }
