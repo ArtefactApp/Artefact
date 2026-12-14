@@ -86,13 +86,6 @@ class InkStroke(val page: Int, val color: Color, val opacity: Float, val width: 
     var preview by mutableStateOf<List<Offset>?>(null)
 }
 
-private data class DraftInkEdit(
-    val added: InkStroke? = null,
-    val before: List<InkStroke>? = null,
-    val after: List<InkStroke>? = null,
-    val documentEdit: Boolean = false,
-)
-
 /** How long the finger stays still to snap a stroke to a shape, and how far it may wander. */
 private const val SNAP_HOLD_MS = 500L
 private val SNAP_SLOP = 8.dp
@@ -185,8 +178,8 @@ private fun TapLayer(doc: OpenDocument, onTap: (PagePoint) -> Unit) {
 private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     val prefs = vm.toolPrefs
     val strokes = remember { mutableStateListOf<InkStroke>() }
-    val undone = remember { mutableStateListOf<DraftInkEdit>() }
-    val redone = remember { mutableStateListOf<DraftInkEdit>() }
+    var historyRevision by remember { mutableIntStateOf(0) }
+    val history = remember { DrawInkHistory<InkStroke> { historyRevision++ } }
     var pendingErase by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf<InkStroke?>(null) }
     var erasing by remember { mutableStateOf(false) }
@@ -211,28 +204,13 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 )
             }
             strokes.clear()
-            undone.clear()
-            redone.clear()
+            history.clear()
         }
         doc.localUndo = LocalUndo(
-            canUndo = { !pendingErase && undone.isNotEmpty() },
-            canRedo = { !pendingErase && redone.isNotEmpty() },
-            undo = {
-                undone.removeLastOrNull()?.let { edit ->
-                    if (edit.added != null) strokes.remove(edit.added)
-                    else edit.before?.let { before -> strokes.clear(); strokes.addAll(before) }
-                    if (edit.documentEdit) vm.undoDrawErase(doc)
-                    redone.add(edit)
-                }
-            },
-            redo = {
-                redone.removeLastOrNull()?.let { edit ->
-                    if (edit.added != null) strokes.add(edit.added)
-                    else edit.after?.let { after -> strokes.clear(); strokes.addAll(after) }
-                    if (edit.documentEdit) vm.redoDrawErase(doc)
-                    undone.add(edit)
-                }
-            },
+            canUndo = { historyRevision; !pendingErase && history.canUndo },
+            canRedo = { historyRevision; !pendingErase && history.canRedo },
+            undo = { history.undo(strokes) { vm.undoDrawErase(doc) } },
+            redo = { history.redo(strokes) { vm.redoDrawErase(doc) } },
         )
         onDispose {
             doc.localUndo = null
@@ -277,19 +255,20 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     val at = doc.viewer.screenToPage(p, nearest = true) ?: return@toolGestures
                     if (at.page == eraserPage) {
                         val point = Offset(at.x, at.y)
-                        if ((point - eraserPath.last()).getDistance() >= 0.75f) {
+                        val previous = eraserPath.last()
+                        if ((point - previous).getDistance() >= 0.75f) {
                             if (eraserPath.size >= MAX_ERASER_POINTS) {
-                                val reduced = eraserPath.filterIndexed { index, _ -> index % 2 == 0 }
+                                val reduced = eraserPath.filterIndexed { index, _ -> index % 2 == 0 }.toMutableList()
+                                if (reduced.last() != eraserPath.last()) reduced.add(eraserPath.last())
                                 eraserPath.clear()
                                 eraserPath.addAll(reduced)
                             }
                             eraserPath.add(point)
                         }
                         eraserCursor = at.page to point
-                        val before = eraseBefore
-                        val page = eraserPage
-                        if (before != null && page != null) {
-                            val after = eraseDraftInk(before, page, eraserPath.toList(), activeEraserRadius)
+                        // Keep live previews linear in gesture length; the full path is reapplied on release.
+                        val after = eraseDraftInk(strokes.toList(), at.page, listOf(previous, point), activeEraserRadius)
+                        if (after != strokes) {
                             strokes.clear()
                             strokes.addAll(after)
                         }
@@ -319,7 +298,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     eraserCursor = null
                     eraserPath.clear()
                     if (page != null && path.isNotEmpty()) {
-                        val after = if (path.size == 1) eraseDraftInk(before, page, path, radius) else strokes.toList()
+                        val after = eraseDraftInk(before, page, path, radius)
                         strokes.clear()
                         strokes.addAll(after)
                         pendingErase = true
@@ -332,8 +311,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                                 pendingErase = false
                                 if (doc.controller.tool == ViewerTool.Draw && doc.localUndo != null) {
                                     if (after != before || erasedSavedInk) {
-                                        undone.add(DraftInkEdit(before = before, after = after, documentEdit = erasedSavedInk))
-                                        redone.clear()
+                                        history.recordErase(before, after, erasedSavedInk)
                                     }
                                 }
                             },
@@ -345,8 +323,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         )
                     }
                 } else if (s != null) {
-                    undone.add(DraftInkEdit(added = s))
-                    redone.clear()
+                    history.recordAdded(s)
                     // a held shape always snaps; with Snap to shape on, any stroke that is one does
                     val shape = s.preview ?: if (prefs.snapToShape) ShapeSnap.recognise(s.points.toList())?.outline() else null
                     s.preview = null
@@ -420,6 +397,10 @@ private const val MAX_ERASER_POINTS = 4096
 
 private fun eraseDraftInk(strokes: List<InkStroke>, page: Int, path: List<Offset>, radius: Float): List<InkStroke> {
     if (path.isEmpty()) return strokes
+    val pathMinX = path.minOf { it.x } - radius
+    val pathMaxX = path.maxOf { it.x } + radius
+    val pathMinY = path.minOf { it.y } - radius
+    val pathMaxY = path.maxOf { it.y } + radius
     val result = mutableListOf<InkStroke>()
     for (stroke in strokes) {
         if (stroke.page != page) {
@@ -427,6 +408,15 @@ private fun eraseDraftInk(strokes: List<InkStroke>, page: Int, path: List<Offset
             continue
         }
         val source = stroke.points.toList()
+        if (source.isEmpty()) continue
+        val strokeMinX = source.minOf { it.x }
+        val strokeMaxX = source.maxOf { it.x }
+        val strokeMinY = source.minOf { it.y }
+        val strokeMaxY = source.maxOf { it.y }
+        if (strokeMaxX < pathMinX || strokeMinX > pathMaxX || strokeMaxY < pathMinY || strokeMinY > pathMaxY) {
+            result.add(stroke)
+            continue
+        }
         val sampled = mutableListOf<Offset>()
         for ((a, b) in source.zipWithNext()) {
             val steps = ((b - a).getDistance() / (radius / 2f)).toInt().coerceIn(1, 2000)
