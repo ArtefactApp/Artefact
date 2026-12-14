@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="toolbar_eraser_size">Размер ластика</string>
+    <string name="toolbar_eraser_radius_pt">Радиус: %1$d пт</string>
     <string name="settings_language">Язык приложения</string>
     <string name="settings_language_body">Выберите язык Artefact.</string>
     <string name="settings_language_system">Язык системы (%1$s)</string>

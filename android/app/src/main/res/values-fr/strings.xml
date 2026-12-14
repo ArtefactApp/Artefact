@@ -3,6 +3,8 @@
   Textes de Artefact, en français (France).
 -->
 <resources>
+    <string name="toolbar_eraser_size">Taille de la gomme</string>
+    <string name="toolbar_eraser_radius_pt">Rayon : %1$d pt</string>
     <string name="settings_language">Langue de l’application</string>
     <string name="settings_language_body">Choisissez la langue d’Artefact.</string>
     <string name="settings_language_system">Langue du système (%1$s)</string>

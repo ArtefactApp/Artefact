@@ -724,6 +724,15 @@ impl Automation {
         if !path.iter().all(|p| p.iter().all(|v| v.is_finite())) {
             return Err(ToolError::InvalidArgs("path coordinates are outside the page's supported range".into()));
         }
+        let user_units_per_view_point = if info.rotation.is_multiple_of(180) {
+            f64::from(info.crop[2] - info.crop[0]) / f64::from(info.width)
+        } else {
+            f64::from(info.crop[3] - info.crop[1]) / f64::from(info.width)
+        };
+        let radius = radius * user_units_per_view_point;
+        if !radius.is_finite() || radius <= 0.0 {
+            return Err(ToolError::InvalidArgs("radius is outside the page's supported range".into()));
+        }
         let (min_x, max_x) = path.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
         let (min_y, max_y) = path.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
         let mut edits: Vec<(usize, Edit)> = doc

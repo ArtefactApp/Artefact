@@ -90,6 +90,7 @@ private data class DraftInkEdit(
     val added: InkStroke? = null,
     val before: List<InkStroke>? = null,
     val after: List<InkStroke>? = null,
+    val documentEdit: Boolean = false,
 )
 
 /** How long the finger stays still to snap a stroke to a shape, and how far it may wander. */
@@ -186,6 +187,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     val strokes = remember { mutableStateListOf<InkStroke>() }
     val undone = remember { mutableStateListOf<DraftInkEdit>() }
     val redone = remember { mutableStateListOf<DraftInkEdit>() }
+    var pendingErase by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf<InkStroke?>(null) }
     var erasing by remember { mutableStateOf(false) }
     var eraserPage by remember { mutableStateOf<Int?>(null) }
@@ -213,12 +215,13 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             redone.clear()
         }
         doc.localUndo = LocalUndo(
-            canUndo = { undone.isNotEmpty() },
-            canRedo = { redone.isNotEmpty() },
+            canUndo = { !pendingErase && undone.isNotEmpty() },
+            canRedo = { !pendingErase && redone.isNotEmpty() },
             undo = {
                 undone.removeLastOrNull()?.let { edit ->
                     if (edit.added != null) strokes.remove(edit.added)
                     else edit.before?.let { before -> strokes.clear(); strokes.addAll(before) }
+                    if (edit.documentEdit) vm.undoDrawErase(doc)
                     redone.add(edit)
                 }
             },
@@ -226,6 +229,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 redone.removeLastOrNull()?.let { edit ->
                     if (edit.added != null) strokes.add(edit.added)
                     else edit.after?.let { after -> strokes.clear(); strokes.addAll(after) }
+                    if (edit.documentEdit) vm.redoDrawErase(doc)
                     undone.add(edit)
                 }
             },
@@ -251,6 +255,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         Modifier.fillMaxSize().toolGestures(
             doc,
             onDown = { p ->
+                if (pendingErase) return@toolGestures
                 val at = doc.viewer.screenToPage(p) ?: return@toolGestures
                 if (doc.controller.drawMode == DrawMode.Eraser) {
                     erasing = true
@@ -315,13 +320,29 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     eraserPath.clear()
                     if (page != null && path.isNotEmpty()) {
                         val after = if (path.size == 1) eraseDraftInk(before, page, path, radius) else strokes.toList()
-                        if (after != before) {
-                            strokes.clear()
-                            strokes.addAll(after)
-                            undone.add(DraftInkEdit(before = before, after = after))
-                            redone.clear()
-                        }
-                        vm.eraseInk(doc, page, path, radius)
+                        strokes.clear()
+                        strokes.addAll(after)
+                        pendingErase = true
+                        vm.eraseInk(
+                            doc,
+                            page,
+                            path,
+                            radius,
+                            onDone = { erasedSavedInk ->
+                                pendingErase = false
+                                if (doc.controller.tool == ViewerTool.Draw && doc.localUndo != null) {
+                                    if (after != before || erasedSavedInk) {
+                                        undone.add(DraftInkEdit(before = before, after = after, documentEdit = erasedSavedInk))
+                                        redone.clear()
+                                    }
+                                }
+                            },
+                            onError = {
+                                pendingErase = false
+                                strokes.clear()
+                                strokes.addAll(before)
+                            },
+                        )
                     }
                 } else if (s != null) {
                     undone.add(DraftInkEdit(added = s))

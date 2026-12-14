@@ -9,12 +9,19 @@ use serde_json::{Value, json};
 
 /// A PDF with `n` 200×300 pt pages reading "Page 1", "Page 2", …
 fn fixture(n: usize) -> Vec<u8> {
+    fixture_with_page_attributes(n, "")
+}
+
+fn fixture_with_page_attributes(n: usize, page_attributes: &str) -> Vec<u8> {
     let mut objs: Vec<Vec<u8>> = vec![b"<< /Type /Catalog /Pages 2 0 R >>".to_vec()];
     let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
     objs.push(format!("<< /Type /Pages /Kids [{}] /Count {n} /MediaBox [0 0 200 300] >>", kids.join(" ")).into_bytes());
     objs.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec());
     for i in 0..n {
-        objs.push(format!("<< /Type /Page /Parent 2 0 R /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> >>", 5 + 2 * i).into_bytes());
+        objs.push(
+            format!("<< /Type /Page /Parent 2 0 R /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> {page_attributes} >>", 5 + 2 * i)
+                .into_bytes(),
+        );
         let body = format!("BT /F1 24 Tf 20 150 Td (Page {}) Tj ET", i + 1);
         objs.push(format!("<< /Length {} >>\nstream\n{body}\nendstream", body.len()).into_bytes());
     }
@@ -2099,6 +2106,45 @@ fn comments_through_tools() {
     let mut b = auto(&dir);
     let re = ok(&mut b, "doc_open", json!({ "path": "commented.pdf" }))["doc"].as_u64().unwrap();
     assert_eq!(ok(&mut b, "comment_list", json!({ "doc": re }))["count"], 5);
+}
+
+#[test]
+fn comment_erase_radius_uses_view_points_with_user_unit() {
+    let dir = workdir("comment-erase-user-unit");
+    std::fs::write(dir.join("user-unit.pdf"), fixture_with_page_attributes(1, "/UserUnit 2")).unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "user-unit.pdf" }))["doc"].as_u64().unwrap();
+
+    // At /UserUnit 2, ten displayed points are only five PDF user units. The 8 pt eraser
+    // should remove the stroke 7 pt away, but leave the one 10 pt away.
+    ok(
+        &mut a,
+        "comment_add",
+        json!({
+            "doc": doc, "page": 1, "type": "ink", "strokes": [[[20, 293], [180, 293]]]
+        }),
+    );
+    ok(
+        &mut a,
+        "comment_add",
+        json!({
+            "doc": doc, "page": 1, "type": "ink", "strokes": [[[20, 290], [180, 290]]]
+        }),
+    );
+    ok(
+        &mut a,
+        "comment_erase",
+        json!({
+            "doc": doc, "page": 1, "path": [[0, 300], [200, 300]], "radius": 8
+        }),
+    );
+
+    let comments = ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }));
+    assert_eq!(comments["count"], 1, "{comments}");
+    let stroke = &comments["comments"][0];
+    let rect = stroke["rect"].as_array().unwrap();
+    let center_y = (rect[1].as_f64().unwrap() + rect[3].as_f64().unwrap()) / 2.0;
+    assert!((center_y - 290.0).abs() < 1.0, "the stroke outside the 8 pt radius should be untouched: {rect:?}");
 }
 
 /// #806: a reply to another reply stays in the listing, at any depth.
