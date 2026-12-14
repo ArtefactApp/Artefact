@@ -56,6 +56,7 @@
     <string name="common_tool_sign_digital_id">Assinar com uma ID digital</string>
     <string name="common_file_unreadable">Não foi possível ler o arquivo.</string>
     <string name="common_wrong_password">A senha está incorreta.</string>
+    <string name="home_copy_filename">Copiar nome do arquivo</string>
     <string name="home_tab_files">Arquivos</string>
     <string name="home_tab_tools">Ferramentas</string>
     <string name="home_settings">Configurações</string>

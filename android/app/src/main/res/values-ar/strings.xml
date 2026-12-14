@@ -61,6 +61,7 @@
     <string name="common_tool_sign_digital_id">التوقيع باستخدام هوية رقمية</string>
     <string name="common_file_unreadable">تعذّرت قراءة الملف.</string>
     <string name="common_wrong_password">كلمة المرور غير صحيحة.</string>
+    <string name="home_copy_filename">نسخ اسم الملف</string>
     <string name="home_tab_files">الملفات</string>
     <string name="home_tab_tools">الأدوات</string>
     <string name="home_settings">الإعدادات</string>

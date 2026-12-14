@@ -83,6 +83,7 @@
 
     <!-- Schede della barra inferiore -->
 
+    <string name="home_copy_filename">Copia nome file</string>
     <string name="home_tab_files">File</string>
     <string name="home_tab_tools">Strumenti</string>
 

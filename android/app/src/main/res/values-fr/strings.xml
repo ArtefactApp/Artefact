@@ -70,6 +70,7 @@
     <!-- Home, Files, Tools and Search, the tool screens, settings and shared dialogs -->
     <!-- ================================================================== -->
     <!-- Home: the bottom bar's tabs (also the Files and Tools screens' titles) -->
+    <string name="home_copy_filename">Copier le nom du fichier</string>
     <string name="home_tab_files">Fichiers</string>
     <string name="home_tab_tools">Outils</string>
 
