@@ -1588,4 +1588,15 @@
     <string name="pdf_tabs">Открытые PDF</string>
     <string name="pdf_open_tab">Открыть другой PDF</string>
     <string name="pdf_tab_requires_pdf">Выберите файл PDF.</string>
+    <string name="saved_links">Сохранённые ссылки</string>
+    <string name="saved_links_empty">Здесь пока нет ссылок. Нажмите «Добавить ссылку», чтобы сохранить её.</string>
+    <string name="saved_links_title_hint">Название (необязательно)</string>
+    <string name="saved_links_invalid">Введите действительный веб-адрес, начинающийся с http:// или https://.</string>
+    <string name="saved_links_edit">Изменить ссылку</string>
+    <string name="saved_links_no_folder">Без папки</string>
+    <string name="saved_links_delete">Удалить эту ссылку?</string>
+    <string name="saved_links_delete_folder_body">Ссылки из этой папки вернутся в раздел «Сохранённые ссылки».</string>
+    <string name="saved_links_load_error">Не удалось загрузить сохранённые ссылки.</string>
+    <string name="saved_links_save_error">Не удалось сохранить изменения ссылок.</string>
+    <string name="saved_links_retry">Повторить</string>
 </resources>

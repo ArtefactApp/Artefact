@@ -3,6 +3,7 @@ package com.chethan616.clearpdf.ui
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -30,6 +31,22 @@ internal fun noteWebLinks(text: String): List<Pair<IntRange, String>> =
         previewAddress(candidate)?.let { (match.range.first until match.range.first + candidate.length) to it }
     }.toList()
 
+/** Open a previously validated web address through Android. */
+internal fun openWebLink(context: Context, url: String, chooseApp: Boolean = false): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+    return try {
+        context.startActivity(if (chooseApp) Intent.createChooser(intent, null) else intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.web_no_browser, Toast.LENGTH_SHORT).show()
+        false
+    }
+}
+
+internal fun copyWebLink(context: Context, url: String) {
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("URL", url))
+}
+
 @Composable
 internal fun WebLinkPreview(url: String, close: () -> Unit) {
     val context = LocalContext.current
@@ -37,16 +54,11 @@ internal fun WebLinkPreview(url: String, close: () -> Unit) {
         onDismiss = close, title = URI(url).host,
         confirm = stringResource(R.string.web_open),
         onConfirm = {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
-                close()
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, R.string.web_no_browser, Toast.LENGTH_SHORT).show()
-            }
+            if (openWebLink(context, url)) close()
         },
         dismiss = stringResource(R.string.web_copy),
         onDismissButton = {
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("URL", url))
+            copyWebLink(context, url)
             close()
         },
     ) {

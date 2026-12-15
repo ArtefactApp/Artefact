@@ -1628,4 +1628,15 @@
     <string name="pdf_tabs">ملفات PDF المفتوحة</string>
     <string name="pdf_open_tab">فتح ملف PDF آخر</string>
     <string name="pdf_tab_requires_pdf">اختر ملف PDF.</string>
+    <string name="saved_links">الروابط المحفوظة</string>
+    <string name="saved_links_empty">لا توجد روابط هنا بعد. اضغط على «إضافة رابط» لحفظ رابط.</string>
+    <string name="saved_links_title_hint">العنوان (اختياري)</string>
+    <string name="saved_links_invalid">أدخل عنوان ويب صالحًا يبدأ بـ http:// أو https://.</string>
+    <string name="saved_links_edit">تعديل الرابط</string>
+    <string name="saved_links_no_folder">بلا مجلد</string>
+    <string name="saved_links_delete">هل تريد حذف هذا الرابط؟</string>
+    <string name="saved_links_delete_folder_body">ستعود روابط هذا المجلد إلى الروابط المحفوظة.</string>
+    <string name="saved_links_load_error">تعذّر تحميل الروابط المحفوظة.</string>
+    <string name="saved_links_save_error">تعذّر حفظ تعديلات الروابط.</string>
+    <string name="saved_links_retry">إعادة المحاولة</string>
 </resources>

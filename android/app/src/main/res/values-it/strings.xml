@@ -1953,4 +1953,15 @@
     <string name="pdf_tabs">PDF aperti</string>
     <string name="pdf_open_tab">Apri un altro PDF</string>
     <string name="pdf_tab_requires_pdf">Scegli un file PDF.</string>
+    <string name="saved_links">Link salvati</string>
+    <string name="saved_links_empty">Qui non ci sono ancora link. Tocca «Aggiungi link» per salvarne uno.</string>
+    <string name="saved_links_title_hint">Titolo (facoltativo)</string>
+    <string name="saved_links_invalid">Inserisci un indirizzo web valido che inizi con http:// o https://.</string>
+    <string name="saved_links_edit">Modifica link</string>
+    <string name="saved_links_no_folder">Nessuna cartella</string>
+    <string name="saved_links_delete">Eliminare questo link?</string>
+    <string name="saved_links_delete_folder_body">I link di questa cartella torneranno in Link salvati.</string>
+    <string name="saved_links_load_error">Impossibile caricare i link salvati.</string>
+    <string name="saved_links_save_error">Impossibile salvare le modifiche ai link.</string>
+    <string name="saved_links_retry">Riprova</string>
 </resources>
