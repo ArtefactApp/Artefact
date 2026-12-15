@@ -1114,6 +1114,7 @@
     <string name="photo_rotate">تدوير</string>
     <string name="photo_edit">تعديل الصورة</string>
     <string name="msg_ppt_text_only">يعرض ملف PowerPoint 97–2003 هذا نص شرائحه. عند حفظه بصيغة .pptx يُفتح بصوره وتخطيطه.</string>
+    <string name="photo_preview">معاينة</string>
     <string name="photo_original">الأصل</string>
     <string name="photo_reset">إعادة تعيين</string>
     <string name="photo_adjust">ضبط</string>

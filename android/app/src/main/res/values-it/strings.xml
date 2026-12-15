@@ -1458,6 +1458,7 @@
     <string name="photo_rotate">Ruota</string>
     <string name="photo_edit">Modifica immagine</string>
     <string name="msg_ppt_text_only">Questo file PowerPoint 97–2003 mostra il testo delle sue diapositive. Salvato come .pptx, si apre con immagini e impaginazione.</string>
+    <string name="photo_preview">Anteprima</string>
     <string name="photo_original">Originale</string>
     <string name="photo_reset">Ripristina</string>
     <string name="photo_adjust">Regola</string>

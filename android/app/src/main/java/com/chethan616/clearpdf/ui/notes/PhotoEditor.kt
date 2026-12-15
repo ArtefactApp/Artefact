@@ -351,6 +351,7 @@ private fun PhotoEditScreen(
     var frameSize by remember(name) { mutableStateOf<Size?>(null) }
     var comparing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var previewOpen by remember(name) { mutableStateOf(false) }
     var area by remember { mutableStateOf(IntSize.Zero) }
 
     val changed = values.values.any { it != 0f } || frame != upright || marks.isNotEmpty()
@@ -524,6 +525,7 @@ private fun PhotoEditScreen(
     var discardAsk by remember { mutableStateOf(false) }
     BackHandler(enabled = true) {
         when {
+            previewOpen -> previewOpen = false
             typing != null -> finishTyping()
             chosen != null -> chosen = null
             changed -> discardAsk = true
@@ -546,6 +548,38 @@ private fun PhotoEditScreen(
                 style = ClearType.Body, color = com.chethan616.clearpdf.ui.theme.clear.inkSoft,
             )
         }
+    }
+
+    if (previewOpen) {
+        var inspected by remember { mutableStateOf<ImageBitmap?>(null) }
+        val unreadable = stringResource(R.string.common_file_unreadable)
+        LaunchedEffect(source) {
+            val json = settings()
+            val laid = marks.toList()
+            val geometry = frame
+            val fs = frameSize
+            try {
+                inspected = withContext(Dispatchers.Default) {
+                    val picture = editor.render(source.absolutePath, json, 2560u).toBitmap()
+                    if (laid.isEmpty() || fs == null) {
+                        picture.asImageBitmap()
+                    } else {
+                        val output = picture.copy(Bitmap.Config.ARGB_8888, true)
+                        picture.recycle()
+                        val place = Placement(fs.width, fs.height, geometry.angle, geometry.crop, output.width.toFloat(), output.height.toFloat())
+                        paintMarks(android.graphics.Canvas(output), place, laid, if (laid.any { it is Smudge }) fxOf(output) else null)
+                        output.asImageBitmap()
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                previewOpen = false
+                vm.tell(unreadable)
+            }
+        }
+        PhotoPreview(inspected) { previewOpen = false }
+        return
     }
 
     // ---- where things are on screen
@@ -897,14 +931,20 @@ private fun PhotoEditScreen(
                             GlassIcon(LucideIcons.Check, null, Modifier.size(20.dp))
                         }
                     }
-                    AnimatedVisibility(
-                        visible = changed,
-                        enter = fadeIn(Fluid.quick()),
-                        exit = fadeOut(Fluid.quick()),
-                        modifier = Modifier.align(Alignment.End).padding(end = 14.dp),
+                    Row(
+                        Modifier.align(Alignment.End).padding(end = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        GlassPill(onClick = { reset() }, height = 32.dp, horizontalPadding = 12.dp, label = stringResource(R.string.photo_reset)) {
-                            Text(stringResource(R.string.photo_reset), style = ClearType.Label.copy(fontSize = 12.sp), color = Candy.Lemon)
+                        if (previewImage != null && !saving && typing == null) {
+                            val label = stringResource(R.string.photo_preview)
+                            GlassPill(onClick = { previewOpen = true }, height = 32.dp, horizontalPadding = 12.dp, label = label) {
+                                Text(label, style = ClearType.Label.copy(fontSize = 12.sp), color = Color.White)
+                            }
+                        }
+                        AnimatedVisibility(visible = changed, enter = fadeIn(Fluid.quick()), exit = fadeOut(Fluid.quick())) {
+                            GlassPill(onClick = { reset() }, height = 32.dp, horizontalPadding = 12.dp, label = stringResource(R.string.photo_reset)) {
+                                Text(stringResource(R.string.photo_reset), style = ClearType.Label.copy(fontSize = 12.sp), color = Candy.Lemon)
+                            }
                         }
                     }
                 }

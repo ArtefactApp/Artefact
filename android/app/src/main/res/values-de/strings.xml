@@ -1468,6 +1468,7 @@
     <string name="photo_rotate">Drehen</string>
     <string name="photo_edit">Bild bearbeiten</string>
     <string name="msg_ppt_text_only">Diese PowerPoint-97–2003-Datei zeigt den Text ihrer Folien. Als .pptx gespeichert öffnet sie sich mit Bildern und Layout.</string>
+    <string name="photo_preview">Vorschau</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Zurücksetzen</string>
     <string name="photo_adjust">Anpassen</string>

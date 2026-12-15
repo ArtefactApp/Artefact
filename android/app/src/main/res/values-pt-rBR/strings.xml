@@ -1053,6 +1053,7 @@
     <string name="photo_rotate">Girar</string>
     <string name="photo_edit">Editar imagem</string>
     <string name="msg_ppt_text_only">Este arquivo do PowerPoint 97–2003 mostra o texto dos slides. Salvo como .pptx, ele abre com as imagens e o layout.</string>
+    <string name="photo_preview">Visualizar</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Redefinir</string>
     <string name="photo_adjust">Ajustar</string>
