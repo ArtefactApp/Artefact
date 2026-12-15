@@ -1757,6 +1757,8 @@
     <string name="files_none_device_body">你添加的文件夹中的 PDF、文档、演示文稿、表格和图片会显示在这里。</string>
     <string name="files_looking">正在查找文件…</string>
     <string name="files_device_body">选择要列出文件的文件夹，例如 Documents 或 Download 中的某个文件夹（Android 不允许应用列出整个 Download 文件夹）。Artefact 只能看到你选择的文件夹，从任何地方打开的文件都会保留在“最近”中。</string>
+    <string name="files_allow_all_files">允许访问所有文件</string>
+    <string name="files_device_body_all">允许 Artefact 列出手机上的所有文档，这样“在此设备上”无需选择文件夹即可显示全部文件。Android 会打开设置页面：请开启“允许访问所有文件”。Artefact 没有网络权限，你的文件不会离开手机。</string>
     <string name="tool_split">拆分</string>
     <string name="home_about_split">将一个 PDF 拆成多个文件</string>
     <string name="tools_split_action">拆分</string>

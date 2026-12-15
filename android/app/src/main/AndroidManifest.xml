@@ -11,8 +11,11 @@
 
     <!-- No network permission, ever: Artefact works wholly on the device.
 
-         No storage permission: files come through the system's pickers (On this device lists the
-         folders the user picks), and what the app saves goes to Downloads through the media store -->
+         Files come through the system's pickers, and what the app saves goes to Downloads through
+         the media store. On this device lists the folders the user picks, or, when the user turns on
+         "Allow access to all files" for Artefact (Android 11 and later), every document on the phone.
+         That access is never asked for on its own: the user opens it from On this device. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- A library with no target SDK in its manifest (com.kyant.shapes) makes the build add these
          three on its own, as it does for apps written before Android 1.6. Artefact uses none of

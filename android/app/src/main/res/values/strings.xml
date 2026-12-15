@@ -1775,6 +1775,8 @@
     <string name="files_none_device_body">PDFs, documents, slides, sheets and images in the folders you added will appear here.</string>
     <string name="files_looking">Looking for files…</string>
     <string name="files_device_body">Choose folders to list your files from, such as Documents or a folder inside Download (Android doesn\'t let apps list the whole Download folder). Artefact sees only the folders you choose, and files you open from anywhere stay in Recent.</string>
+    <string name="files_allow_all_files">Allow access to all files</string>
+    <string name="files_device_body_all">Let Artefact list every document on your phone, so On this device shows them all and you don\'t have to pick folders. Android opens a settings page: turn on “Allow access to all files”. Artefact has no internet access, so your files never leave the phone.</string>
     <string name="tool_split">Split</string>
     <string name="home_about_split">One PDF into several files</string>
     <string name="tools_split_action">Split</string>
