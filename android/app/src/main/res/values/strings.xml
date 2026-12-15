@@ -2043,6 +2043,17 @@
     <string name="pdf_tabs">Open PDFs</string>
     <string name="pdf_open_tab">Open another PDF</string>
     <string name="pdf_tab_requires_pdf">Choose a PDF file.</string>
+    <string name="saved_links">Saved links</string>
+    <string name="saved_links_empty">No links here yet. Tap Add link to save one.</string>
+    <string name="saved_links_title_hint">Title (optional)</string>
+    <string name="saved_links_invalid">Enter a valid web address starting with http:// or https://.</string>
+    <string name="saved_links_edit">Edit link</string>
+    <string name="saved_links_no_folder">No folder</string>
+    <string name="saved_links_delete">Delete this link?</string>
+    <string name="saved_links_delete_folder_body">The links in this folder will move back to Saved links.</string>
+    <string name="saved_links_load_error">Could not load saved links.</string>
+    <string name="saved_links_save_error">Could not save changes to your links.</string>
+    <string name="saved_links_retry">Retry</string>
     <string name="trash_title">Recently Deleted</string>
     <string name="trash_move">Move to Recently Deleted</string>
     <string name="trash_body">You can restore %1$s for 30 days.</string>
@@ -2055,15 +2066,4 @@
     <string name="trash_expires">Recoverable until %1$s</string>
     <string name="trash_title_count">Recently Deleted (%1$d)</string>
     <string name="copy_choose_different_file">Choose a different file to save the copy.</string>
-    <string name="saved_links">Saved links</string>
-    <string name="saved_links_empty">No links here yet. Tap Add link to save one.</string>
-    <string name="saved_links_title_hint">Title (optional)</string>
-    <string name="saved_links_invalid">Enter a valid web address starting with http:// or https://.</string>
-    <string name="saved_links_edit">Edit link</string>
-    <string name="saved_links_no_folder">No folder</string>
-    <string name="saved_links_delete">Delete this link?</string>
-    <string name="saved_links_delete_folder_body">The links in this folder will move back to Saved links.</string>
-    <string name="saved_links_load_error">Could not load saved links.</string>
-    <string name="saved_links_save_error">Could not save changes to your links.</string>
-    <string name="saved_links_retry">Retry</string>
 </resources>
