@@ -30,6 +30,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -395,7 +396,7 @@ private data class InkBatch(val page: Int, val color: Color, val opacity: Float,
 
 private const val MAX_ERASER_POINTS = 4096
 
-private fun eraseDraftInk(strokes: List<InkStroke>, page: Int, path: List<Offset>, radius: Float): List<InkStroke> {
+internal fun eraseDraftInk(strokes: List<InkStroke>, page: Int, path: List<Offset>, radius: Float): List<InkStroke> {
     if (path.isEmpty()) return strokes
     val pathMinX = path.minOf { it.x } - radius
     val pathMaxX = path.maxOf { it.x } + radius
