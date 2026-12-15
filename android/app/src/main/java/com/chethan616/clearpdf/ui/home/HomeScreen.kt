@@ -257,6 +257,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     val items = drag.live?.let { keys -> keys.mapNotNull { k -> arranged.firstOrNull { it.key == k } } } ?: arranged
     val grid = rememberLazyStaggeredGridState()
     val feel = com.chethan616.clearpdf.ui.glass.rememberFeel()
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val swipeCategory by androidx.compose.runtime.rememberUpdatedState<(Float) -> Unit> { dx ->
+        val next = deskCategoryAfterSwipe(chips, filter, dx, direction)
+        if (drag.key == null && next != filter) {
+            filter = next
+            feel(com.chethan616.clearpdf.ui.glass.Feel.Tick)
+        }
+    }
     // the gesture runs from the first frame on: it reads the cards as they are now, not as they were then
     val itemsNow by androidx.compose.runtime.rememberUpdatedState(items)
     LaunchedEffect(filter) { grid.animateScrollToItem(0) }
@@ -285,6 +293,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
             state = grid,
             // glass in the scrolling desk samples the soft wallpaper: while it scrolls, ten times a second is plenty
             modifier = Modifier.fillMaxSize().throttleBackdrops { grid.isScrollInProgress }
+                .then(if (showChips) Modifier.deskCategorySwipe { swipeCategory(it) } else Modifier)
                 // a card held and moved goes where it is put, as icons on a home screen
                 .deskDragging(
                     grid, drag,
