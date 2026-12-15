@@ -586,6 +586,7 @@
     <string name="sheet_single_page">Page unique</string>
     <string name="sheet_reading_mode">Mode lecture</string>
     <string name="sheet_night_mode">Mode nuit</string>
+    <string name="sheet_lock_brightness">Verrouiller la luminosité</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Page</string>

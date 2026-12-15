@@ -678,6 +678,7 @@
     <string name="sheet_two_pages">双页</string>
     <string name="sheet_reading_mode">阅读模式</string>
     <string name="sheet_night_mode">夜间模式</string>
+    <string name="sheet_lock_brightness">锁定亮度</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">页面</string>

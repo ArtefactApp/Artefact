@@ -100,6 +100,12 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
     val density = LocalDensity.current
     val view = LocalView.current
     val context = LocalContext.current
+    val window = (context as? Activity)?.window
+    val brightness = vm.readerBrightness
+    DisposableEffect(window, brightness) {
+        val restore = if (window != null && brightness != null) overrideReaderBrightness(window, brightness) else null
+        onDispose { restore?.invoke() }
+    }
     var showTabs by remember { mutableStateOf(false) }
     var moreMenuAnchor by remember { mutableStateOf(Rect.Zero) }
     // More opened from its circle: the circle itself becomes the menu (MorphButtonSurface), hidden in the bar meanwhile

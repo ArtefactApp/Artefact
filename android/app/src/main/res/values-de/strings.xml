@@ -636,6 +636,7 @@
     <string name="sheet_single_page">Einzelseite</string>
     <string name="sheet_reading_mode">Lesemodus</string>
     <string name="sheet_night_mode">Nachtmodus</string>
+    <string name="sheet_lock_brightness">Helligkeit fixieren</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Seite</string>

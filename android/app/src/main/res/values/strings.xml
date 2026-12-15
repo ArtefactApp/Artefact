@@ -689,6 +689,7 @@
     <string name="sheet_two_pages">Two pages</string>
     <string name="sheet_reading_mode">Reading Mode</string>
     <string name="sheet_night_mode">Night Mode</string>
+    <string name="sheet_lock_brightness">Lock brightness</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Page</string>

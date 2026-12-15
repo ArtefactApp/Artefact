@@ -473,6 +473,7 @@
     <string name="sheet_two_pages">Hai trang</string>
     <string name="sheet_reading_mode">Chế độ đọc</string>
     <string name="sheet_night_mode">Chế độ ban đêm</string>
+    <string name="sheet_lock_brightness">Khóa độ sáng</string>
     <string name="menu_section_page">Trang</string>
     <string name="menu_section_file">Tệp</string>
     <string name="sheet_tab_contents">Mục lục</string>

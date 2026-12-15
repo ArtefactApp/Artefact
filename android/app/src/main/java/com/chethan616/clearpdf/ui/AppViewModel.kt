@@ -1248,6 +1248,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         appPrefs.edit().putBoolean("keepScreenOn", on).apply()
     }
 
+    /** Fixed window brightness in the reader, or null to let Android control it. */
+    var readerBrightness by mutableStateOf(appPrefs.getFloat("readerBrightness", -1f).takeIf { it in 0.05f..1f })
+        private set
+
+    fun updateReaderBrightness(level: Float?) {
+        readerBrightness = level?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f)
+        appPrefs.edit().putFloat("readerBrightness", readerBrightness ?: -1f).apply()
+    }
+
     /**
      * Preferences ▸ Reading (#29): the button beside More opens another file, and holding it shares.
      * Off, as it comes: that button is Share.

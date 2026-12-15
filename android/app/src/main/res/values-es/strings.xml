@@ -643,6 +643,7 @@
     <string name="sheet_single_page">Página única</string>
     <string name="sheet_reading_mode">Modo lectura</string>
     <string name="sheet_night_mode">Modo nocturno</string>
+    <string name="sheet_lock_brightness">Fijar brillo</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Página</string>
