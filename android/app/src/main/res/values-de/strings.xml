@@ -1984,4 +1984,16 @@
     <string name="saved_links_save_error">Änderungen an deinen Links konnten nicht gespeichert werden.</string>
     <string name="saved_links_retry">Erneut versuchen</string>
     <string name="reader_show_dock">Leser-Dock anzeigen</string>
+    <string name="trash_title">Kürzlich gelöscht</string>
+    <string name="trash_move">Nach „Kürzlich gelöscht“ verschieben</string>
+    <string name="trash_body">Du kannst %1$s 30 Tage lang wiederherstellen.</string>
+    <string name="trash_moved">%1$s nach „Kürzlich gelöscht“ verschoben</string>
+    <string name="trash_restored">%1$s wiederhergestellt</string>
+    <string name="trash_restore">Wiederherstellen</string>
+    <string name="trash_empty">Keine kürzlich gelöschten Dateien</string>
+    <string name="trash_close_first">Schließe diese Datei, bevor du sie nach „Kürzlich gelöscht“ verschiebst.</string>
+    <string name="trash_erase">Endgültig löschen</string>
+    <string name="trash_expires">Wiederherstellbar bis %1$s</string>
+    <string name="trash_title_count">Kürzlich gelöscht (%1$d)</string>
+    <string name="copy_choose_different_file">Wähle eine andere Datei, um die Kopie zu speichern.</string>
 </resources>

@@ -2030,4 +2030,16 @@
     <string name="pdf_open_tab">Başka bir PDF aç</string>
     <string name="pdf_tab_requires_pdf">Bir PDF dosyası seçin.</string>
     <string name="reader_show_dock">Okuyucu dock\'unu göster</string>
+    <string name="trash_title">Son Silinenler</string>
+    <string name="trash_move">Son Silinenler’e taşı</string>
+    <string name="trash_body">%1$s dosyasını 30 gün boyunca geri yükleyebilirsiniz.</string>
+    <string name="trash_moved">%1$s, Son Silinenler’e taşındı</string>
+    <string name="trash_restored">%1$s geri yüklendi</string>
+    <string name="trash_restore">Geri yükle</string>
+    <string name="trash_empty">Yakın zamanda silinen dosya yok</string>
+    <string name="trash_close_first">Bu dosyayı Son Silinenler’e taşımadan önce kapatın.</string>
+    <string name="trash_erase">Kalıcı olarak sil</string>
+    <string name="trash_expires">%1$s tarihine kadar geri yüklenebilir</string>
+    <string name="trash_title_count">Son Silinenler (%1$d)</string>
+    <string name="copy_choose_different_file">Kopyayı kaydetmek için farklı bir dosya seçin.</string>
 </resources>

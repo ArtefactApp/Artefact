@@ -1650,4 +1650,16 @@
     <string name="saved_links_save_error">تعذّر حفظ تعديلات الروابط.</string>
     <string name="saved_links_retry">إعادة المحاولة</string>
     <string name="reader_show_dock">إظهار شريط القارئ</string>
+    <string name="trash_title">المحذوفة مؤخرًا</string>
+    <string name="trash_move">نقل إلى المحذوفة مؤخرًا</string>
+    <string name="trash_body">يمكنك استعادة %1$s خلال 30 يومًا.</string>
+    <string name="trash_moved">تم نقل %1$s إلى المحذوفة مؤخرًا</string>
+    <string name="trash_restored">تمت استعادة %1$s</string>
+    <string name="trash_restore">استعادة</string>
+    <string name="trash_empty">لا توجد ملفات محذوفة مؤخرًا</string>
+    <string name="trash_close_first">أغلق هذا الملف قبل نقله إلى المحذوفة مؤخرًا.</string>
+    <string name="trash_erase">حذف نهائي</string>
+    <string name="trash_expires">يمكن استعادته حتى %1$s</string>
+    <string name="trash_title_count">المحذوفة مؤخرًا (%1$d)</string>
+    <string name="copy_choose_different_file">اختر ملفًا آخر لحفظ النسخة.</string>
 </resources>

@@ -1993,4 +1993,16 @@
     <string name="saved_links_save_error">No se pudieron guardar los cambios en tus enlaces.</string>
     <string name="saved_links_retry">Reintentar</string>
     <string name="reader_show_dock">Mostrar el dock del lector</string>
+    <string name="trash_title">Eliminados recientemente</string>
+    <string name="trash_move">Mover a Eliminados recientemente</string>
+    <string name="trash_body">Puedes recuperar %1$s durante 30 días.</string>
+    <string name="trash_moved">Se movió %1$s a Eliminados recientemente</string>
+    <string name="trash_restored">Se restauró %1$s</string>
+    <string name="trash_restore">Restaurar</string>
+    <string name="trash_empty">No hay archivos eliminados recientemente</string>
+    <string name="trash_close_first">Cierra este archivo antes de moverlo a Eliminados recientemente.</string>
+    <string name="trash_erase">Eliminar definitivamente</string>
+    <string name="trash_expires">Se puede recuperar hasta el %1$s</string>
+    <string name="trash_title_count">Eliminados recientemente (%1$d)</string>
+    <string name="copy_choose_different_file">Elige otro archivo para guardar la copia.</string>
 </resources>

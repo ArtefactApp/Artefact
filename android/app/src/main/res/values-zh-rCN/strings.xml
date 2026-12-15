@@ -1997,4 +1997,16 @@
     <string name="saved_links_save_error">无法保存对链接的更改。</string>
     <string name="saved_links_retry">重试</string>
     <string name="reader_show_dock">显示阅读器程序坞</string>
+    <string name="trash_title">最近删除</string>
+    <string name="trash_move">移至最近删除</string>
+    <string name="trash_body">您可以在 30 天内恢复 %1$s。</string>
+    <string name="trash_moved">已将 %1$s 移至最近删除</string>
+    <string name="trash_restored">已恢复 %1$s</string>
+    <string name="trash_restore">恢复</string>
+    <string name="trash_empty">没有最近删除的文件</string>
+    <string name="trash_close_first">请先关闭此文件，再将其移至最近删除。</string>
+    <string name="trash_erase">永久删除</string>
+    <string name="trash_expires">可恢复至 %1$s</string>
+    <string name="trash_title_count">最近删除（%1$d）</string>
+    <string name="copy_choose_different_file">请选择其他文件来保存副本。</string>
 </resources>

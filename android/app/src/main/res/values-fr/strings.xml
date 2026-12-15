@@ -1865,4 +1865,16 @@
     <string name="saved_links_save_error">Impossible d’enregistrer les modifications de vos liens.</string>
     <string name="saved_links_retry">Réessayer</string>
     <string name="reader_show_dock">Afficher le dock du lecteur</string>
+    <string name="trash_title">Suppressions récentes</string>
+    <string name="trash_move">Déplacer vers Suppressions récentes</string>
+    <string name="trash_body">Vous pouvez restaurer %1$s pendant 30 jours.</string>
+    <string name="trash_moved">%1$s a été déplacé vers Suppressions récentes</string>
+    <string name="trash_restored">%1$s a été restauré</string>
+    <string name="trash_restore">Restaurer</string>
+    <string name="trash_empty">Aucun fichier supprimé récemment</string>
+    <string name="trash_close_first">Fermez ce fichier avant de le déplacer vers Suppressions récentes.</string>
+    <string name="trash_erase">Supprimer définitivement</string>
+    <string name="trash_expires">Récupérable jusqu’au %1$s</string>
+    <string name="trash_title_count">Suppressions récentes (%1$d)</string>
+    <string name="copy_choose_different_file">Choisissez un autre fichier pour enregistrer la copie.</string>
 </resources>

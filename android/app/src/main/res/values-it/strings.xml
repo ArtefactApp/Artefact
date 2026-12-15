@@ -1975,4 +1975,16 @@
     <string name="saved_links_save_error">Impossibile salvare le modifiche ai link.</string>
     <string name="saved_links_retry">Riprova</string>
     <string name="reader_show_dock">Mostra dock del lettore</string>
+    <string name="trash_title">Eliminati di recente</string>
+    <string name="trash_move">Sposta in Eliminati di recente</string>
+    <string name="trash_body">Puoi ripristinare %1$s per 30 giorni.</string>
+    <string name="trash_moved">%1$s è stato spostato in Eliminati di recente</string>
+    <string name="trash_restored">%1$s è stato ripristinato</string>
+    <string name="trash_restore">Ripristina</string>
+    <string name="trash_empty">Nessun file eliminato di recente</string>
+    <string name="trash_close_first">Chiudi questo file prima di spostarlo in Eliminati di recente.</string>
+    <string name="trash_erase">Elimina definitivamente</string>
+    <string name="trash_expires">Recuperabile fino al %1$s</string>
+    <string name="trash_title_count">Eliminati di recente (%1$d)</string>
+    <string name="copy_choose_different_file">Scegli un altro file in cui salvare la copia.</string>
 </resources>

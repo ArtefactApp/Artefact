@@ -1515,4 +1515,16 @@
     <string name="saved_links_save_error">Không thể lưu thay đổi đối với các liên kết.</string>
     <string name="saved_links_retry">Thử lại</string>
     <string name="reader_show_dock">Hiện thanh dock khi đọc</string>
+    <string name="trash_title">Đã xóa gần đây</string>
+    <string name="trash_move">Chuyển vào Đã xóa gần đây</string>
+    <string name="trash_body">Bạn có thể khôi phục %1$s trong vòng 30 ngày.</string>
+    <string name="trash_moved">Đã chuyển %1$s vào Đã xóa gần đây</string>
+    <string name="trash_restored">Đã khôi phục %1$s</string>
+    <string name="trash_restore">Khôi phục</string>
+    <string name="trash_empty">Không có tệp nào bị xóa gần đây</string>
+    <string name="trash_close_first">Hãy đóng tệp này trước khi chuyển vào Đã xóa gần đây.</string>
+    <string name="trash_erase">Xóa vĩnh viễn</string>
+    <string name="trash_expires">Có thể khôi phục đến %1$s</string>
+    <string name="trash_title_count">Đã xóa gần đây (%1$d)</string>
+    <string name="copy_choose_different_file">Chọn một tệp khác để lưu bản sao.</string>
 </resources>

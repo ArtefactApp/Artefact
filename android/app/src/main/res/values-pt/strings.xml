@@ -1570,4 +1570,16 @@
     <string name="saved_links_save_error">Não foi possível guardar as alterações às ligações.</string>
     <string name="saved_links_retry">Tentar novamente</string>
     <string name="reader_show_dock">Mostrar dock do leitor</string>
+    <string name="trash_title">Apagados recentemente</string>
+    <string name="trash_move">Mover para Apagados recentemente</string>
+    <string name="trash_body">Pode restaurar %1$s durante 30 dias.</string>
+    <string name="trash_moved">%1$s foi movido para Apagados recentemente</string>
+    <string name="trash_restored">%1$s foi restaurado</string>
+    <string name="trash_restore">Restaurar</string>
+    <string name="trash_empty">Nenhum ficheiro apagado recentemente</string>
+    <string name="trash_close_first">Feche este ficheiro antes de o mover para Apagados recentemente.</string>
+    <string name="trash_erase">Apagar definitivamente</string>
+    <string name="trash_expires">Recuperável até %1$s</string>
+    <string name="trash_title_count">Apagados recentemente (%1$d)</string>
+    <string name="copy_choose_different_file">Escolha outro ficheiro para guardar a cópia.</string>
 </resources>
