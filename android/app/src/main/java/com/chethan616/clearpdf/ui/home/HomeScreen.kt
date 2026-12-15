@@ -614,7 +614,7 @@ private fun DeskEmpty(vm: AppViewModel, filter: DeskFilter, desk: DeskState) {
     }
 }
 
-/** A long press on a note: name it (a voice memo), pin it, open it, or delete it. */
+/** A long press on a note shows its quick actions. */
 @Composable
 internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -> Unit, onDismiss: () -> Unit) {
     val voice = n.kind == NoteKind.Voice
@@ -622,6 +622,7 @@ internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -
     val renameLabel = stringResource(R.string.notes_rename)
     val pinLabel = stringResource(if (n.pinned) R.string.notes_unpin else R.string.notes_pin)
     val openLabel = stringResource(R.string.notes_open)
+    val copyLabel = stringResource(R.string.viewer_copy_text)
     val photoLabel = stringResource(R.string.photo_edit)
     val deleteLabel = stringResource(R.string.common_delete)
     val exportLabel = stringResource(R.string.voice_export)
@@ -634,6 +635,10 @@ internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -
         // into a folder (#192): the picker unfolds where this menu was
         add(GlassMenuItem(folderLabel, LucideIcons.FolderInput) { onDismiss(); vm.folderPicking = FolderPick(FolderTarget.OfNote(n.id), anchor) })
         if (!voice) add(GlassMenuItem(openLabel, LucideIcons.SquarePen) { vm.openNote = n.id; onDismiss() })
+        if (n.clipboardText(n.id in vm.lockedNotes) != null) add(GlassMenuItem(copyLabel, LucideIcons.Copy) {
+            vm.notes.get(n.id)?.clipboardText(n.id in vm.lockedNotes)?.let(vm::copyText)
+            onDismiss()
+        })
         if (!voice) add(GlassMenuItem(lockLabel, LucideIcons.Lock) { onDismiss(); vm.toggleNoteLock(n.id) })
         n.images.firstOrNull()?.let { pic -> add(GlassMenuItem(photoLabel, LucideIcons.SlidersHorizontal) { onDismiss(); vm.editingPhoto = n.id to pic }) }
         add(GlassMenuItem(deleteLabel, LucideIcons.Trash2, destructive = true) { feel(com.chethan616.clearpdf.ui.glass.Feel.Reject); vm.notes.delete(n.id); onDismiss() })
