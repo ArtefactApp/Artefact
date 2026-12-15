@@ -80,7 +80,7 @@ fun cardMenuAnchor(bounds: Rect, density: androidx.compose.ui.unit.Density, side
 /**
  * A file's menu on the app's frosted menu glass, unfolding beside the file's ⋯ (or the corner of a
  * long-pressed card). The file at the top with its star, one tap to star or unstar right there (the menu
- * stays open and the star pops); four quick actions; then its tools. A row closes the menu, which
+ * stays open and the star pops); quick actions; then its tools. A row closes the menu, which
  * folds back into the ⋯ before the row's action runs.
  */
 @Composable
@@ -129,10 +129,9 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
         Spacer(Modifier.width(6.dp))
         StarToggle(starred, enabled = !shut, size = 44.dp, filled = true) { vm.setStarred(r, !starred) }
     }
-    // the four things done most, a tap each
+    // sharing and opening actions, a tap each
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         QuickAction(LucideIcons.Share2, stringResource(R.string.common_share), Candy.Sky, ink, !shut) { choose { vm.shareFile(r) } }
-        QuickAction(LucideIcons.Pencil, stringResource(R.string.common_rename), Candy.Grape, ink, !shut) { choose { vm.fileRenaming = r } }
         QuickAction(LucideIcons.Printer, stringResource(R.string.home_print), Candy.Mint, ink, !shut) { choose { vm.printFile(r) } }
         QuickAction(LucideIcons.ExternalLink, stringResource(R.string.home_open_with), Candy.Tangerine, ink, !shut) { choose { vm.openWith(r) } }
     }
@@ -143,6 +142,8 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
     fun row(label: String, icon: ImageVector, destructive: Boolean = false, action: () -> Unit) {
         MorphMenuRow(GlassMenuItem(label, icon, destructive = destructive, onClick = action), shut) { choose(action) }
     }
+    row(stringResource(R.string.common_rename), LucideIcons.Pencil) { vm.fileRenaming = r }
+    row(stringResource(R.string.home_copy_filename), LucideIcons.Copy) { vm.copyText(r.name, R.string.home_copy_filename) }
     // a window of its own beside this one (#152): offered in split screen and on a tablet, where
     // there is room for two; a phone used full screen keeps its menu as it was
     if (roomForTwoWindows()) row(stringResource(R.string.home_open_in_new_window), LucideIcons.Columns2) { vm.openInNewWindow(r) }

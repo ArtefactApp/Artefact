@@ -77,6 +77,7 @@
     <!-- Home, Files, Tools and Search, the tool screens, settings and shared dialogs -->
     <!-- ================================================================== -->
     <!-- Home: the bottom bar's tabs (also the Files and Tools screens' titles) -->
+    <string name="home_copy_filename">Copiar nombre del archivo</string>
     <string name="home_tab_files">Archivos</string>
     <string name="home_tab_tools">Herramientas</string>
 
@@ -643,6 +644,7 @@
     <string name="sheet_single_page">Página única</string>
     <string name="sheet_reading_mode">Modo lectura</string>
     <string name="sheet_night_mode">Modo nocturno</string>
+    <string name="sheet_lock_brightness">Fijar brillo</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Página</string>
@@ -1476,6 +1478,7 @@
     <string name="photo_rotate">Girar</string>
     <string name="photo_edit">Editar imagen</string>
     <string name="msg_ppt_text_only">Este archivo de PowerPoint 97–2003 muestra el texto de sus diapositivas. Guardado como .pptx, se abre con sus imágenes y su diseño.</string>
+    <string name="photo_preview">Vista previa</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Restablecer</string>
     <string name="photo_adjust">Ajustar</string>
@@ -1572,6 +1575,9 @@
     <string name="licences_role_pdf_fonts">Fuentes para PDF que no incluyen las suyas</string>
     <string name="licences_role_cmaps">Texto chino, japonés y coreano en PDF</string>
     <string name="licences_role_rust">El lenguaje y las bibliotecas de los motores</string>
+    <string name="audio_playback_failed">No se pudo reproducir este archivo de audio</string>
+    <string name="audio_enable_loop">Repetir esta pista</string>
+    <string name="audio_disable_loop">Desactivar la repetición</string>
     <string name="voice_import">Importar audio</string>
     <string name="mindmap_title">Mapa mental</string>
     <string name="mindmap_empty">Escribe la nota como un esquema: una idea por línea, con sangría bajo la idea a la que pertenece. Aquí se dibuja como un mapa.</string>
@@ -1971,4 +1977,15 @@
     <string name="pdf_tabs">PDF abiertos</string>
     <string name="pdf_open_tab">Abrir otro PDF</string>
     <string name="pdf_tab_requires_pdf">Elige un archivo PDF.</string>
+    <string name="saved_links">Enlaces guardados</string>
+    <string name="saved_links_empty">Aún no hay enlaces aquí. Toca «Añadir enlace» para guardar uno.</string>
+    <string name="saved_links_title_hint">Título (opcional)</string>
+    <string name="saved_links_invalid">Introduce una dirección web válida que empiece por http:// o https://.</string>
+    <string name="saved_links_edit">Editar enlace</string>
+    <string name="saved_links_no_folder">Sin carpeta</string>
+    <string name="saved_links_delete">¿Eliminar este enlace?</string>
+    <string name="saved_links_delete_folder_body">Los enlaces de esta carpeta volverán a Enlaces guardados.</string>
+    <string name="saved_links_load_error">No se pudieron cargar los enlaces guardados.</string>
+    <string name="saved_links_save_error">No se pudieron guardar los cambios en tus enlaces.</string>
+    <string name="saved_links_retry">Reintentar</string>
 </resources>

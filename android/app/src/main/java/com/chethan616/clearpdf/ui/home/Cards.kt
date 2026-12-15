@@ -74,6 +74,8 @@ import com.chethan616.clearpdf.notes.Note
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.desk.PaperThumb
+import com.chethan616.clearpdf.ui.notes.appendMarkdownInline
+import com.chethan616.clearpdf.ui.notes.noteCardTitle
 import com.chethan616.clearpdf.ui.glass.GlassChip
 import com.chethan616.clearpdf.ui.glass.GlassHost
 import com.chethan616.clearpdf.ui.glass.GlassMotion
@@ -259,8 +261,17 @@ fun NoteCard(
     fitHeight: Boolean = false,
 ) {
     val tone = clear.tone(Tone.Paper)
-    val title = note.title.ifBlank { note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("# ").orEmpty() }
-    val body = if (note.title.isBlank()) "" else note.body.lineSequence().filter { it.isNotBlank() }.joinToString(" ") { it.trim().removePrefix("# ").replace("**", "") }
+    val title = remember(note.title, note.body) { noteCardTitle(note.title, note.body) }
+    val body = remember(note.title, note.body) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            if (note.title.isNotBlank()) {
+                note.body.lineSequence().filter { it.isNotBlank() }.forEachIndexed { index, line ->
+                    if (index > 0) append(' ')
+                    appendMarkdownInline(line.trim().removePrefix("# "))
+                }
+            }
+        }
+    }
     // at night, over a picture of the user's own, the card is smoked glass: its pale title blue sits on
     // a dark face, not on pale glass; on the app's own wallpapers the card is as it was
     val smoked = clear.dark && com.chethan616.clearpdf.ui.glass.GlassSettings.wallpaper == com.chethan616.clearpdf.ui.glass.Wallpaper.Custom

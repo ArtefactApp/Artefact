@@ -61,6 +61,7 @@
     <string name="common_tool_sign_digital_id">التوقيع باستخدام هوية رقمية</string>
     <string name="common_file_unreadable">تعذّرت قراءة الملف.</string>
     <string name="common_wrong_password">كلمة المرور غير صحيحة.</string>
+    <string name="home_copy_filename">نسخ اسم الملف</string>
     <string name="home_tab_files">الملفات</string>
     <string name="home_tab_tools">الأدوات</string>
     <string name="home_settings">الإعدادات</string>
@@ -438,6 +439,7 @@
     <string name="sheet_single_page">صفحة واحدة</string>
     <string name="sheet_reading_mode">وضع القراءة</string>
     <string name="sheet_night_mode">الوضع الليلي</string>
+    <string name="sheet_lock_brightness">تثبيت السطوع</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">صفحة</string>
@@ -1114,6 +1116,7 @@
     <string name="photo_rotate">تدوير</string>
     <string name="photo_edit">تعديل الصورة</string>
     <string name="msg_ppt_text_only">يعرض ملف PowerPoint 97–2003 هذا نص شرائحه. عند حفظه بصيغة .pptx يُفتح بصوره وتخطيطه.</string>
+    <string name="photo_preview">معاينة</string>
     <string name="photo_original">الأصل</string>
     <string name="photo_reset">إعادة تعيين</string>
     <string name="photo_adjust">ضبط</string>
@@ -1210,6 +1213,9 @@
     <string name="licences_role_pdf_fonts">خطوط لملفات PDF التي لا تضمّن خطوطها</string>
     <string name="licences_role_cmaps">النص الصيني والياباني والكوري في ملفات PDF</string>
     <string name="licences_role_rust">لغة المحركات ومكتباتها</string>
+    <string name="audio_playback_failed">تعذّر تشغيل هذا الملف الصوتي</string>
+    <string name="audio_enable_loop">تكرار هذا المقطع</string>
+    <string name="audio_disable_loop">إيقاف التكرار</string>
     <string name="voice_import">استيراد صوت</string>
     <string name="mindmap_title">خريطة ذهنية</string>
     <string name="mindmap_empty">اكتب الملاحظة كمخطط: فكرة في كل سطر، بإزاحة تحت الفكرة التي تتبعها. تُرسم هنا كخريطة.</string>
@@ -1628,4 +1634,15 @@
     <string name="pdf_tabs">ملفات PDF المفتوحة</string>
     <string name="pdf_open_tab">فتح ملف PDF آخر</string>
     <string name="pdf_tab_requires_pdf">اختر ملف PDF.</string>
+    <string name="saved_links">الروابط المحفوظة</string>
+    <string name="saved_links_empty">لا توجد روابط هنا بعد. اضغط على «إضافة رابط» لحفظ رابط.</string>
+    <string name="saved_links_title_hint">العنوان (اختياري)</string>
+    <string name="saved_links_invalid">أدخل عنوان ويب صالحًا يبدأ بـ http:// أو https://.</string>
+    <string name="saved_links_edit">تعديل الرابط</string>
+    <string name="saved_links_no_folder">بلا مجلد</string>
+    <string name="saved_links_delete">هل تريد حذف هذا الرابط؟</string>
+    <string name="saved_links_delete_folder_body">ستعود روابط هذا المجلد إلى الروابط المحفوظة.</string>
+    <string name="saved_links_load_error">تعذّر تحميل الروابط المحفوظة.</string>
+    <string name="saved_links_save_error">تعذّر حفظ تعديلات الروابط.</string>
+    <string name="saved_links_retry">إعادة المحاولة</string>
 </resources>

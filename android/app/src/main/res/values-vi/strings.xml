@@ -53,6 +53,7 @@
     <string name="common_wrong_password">Mật khẩu không chính xác.</string>
 
     <!-- Home, Files, Tools and Search -->
+    <string name="home_copy_filename">Sao chép tên tệp</string>
     <string name="home_tab_files">Tệp</string>
     <string name="home_tab_tools">Công cụ</string>
     <string name="home_settings">Cài đặt</string>
@@ -473,6 +474,7 @@
     <string name="sheet_two_pages">Hai trang</string>
     <string name="sheet_reading_mode">Chế độ đọc</string>
     <string name="sheet_night_mode">Chế độ ban đêm</string>
+    <string name="sheet_lock_brightness">Khóa độ sáng</string>
     <string name="menu_section_page">Trang</string>
     <string name="menu_section_file">Tệp</string>
     <string name="sheet_tab_contents">Mục lục</string>
@@ -782,6 +784,7 @@
     <string name="photo_rotate">Xoay</string>
     <string name="photo_edit">Sửa ảnh</string>
     <string name="msg_ppt_text_only">Tệp PowerPoint 97–2003 này chỉ hiện văn bản của các trang chiếu. Khi lưu thành .pptx, nó sẽ mở với đủ hình ảnh và bố cục.</string>
+    <string name="photo_preview">Xem trước</string>
     <string name="photo_original">Gốc</string>
     <string name="photo_reset">Đặt lại</string>
     <string name="photo_adjust">Điều chỉnh</string>
@@ -1059,6 +1062,9 @@
     <string name="create_photo_note">Ghi chú ảnh</string>
     <string name="create_voice">Ghi âm ghi chú giọng nói</string>
     <string name="voice_saved">Đã lưu ghi chú giọng nói</string>
+    <string name="audio_playback_failed">Không thể phát tệp âm thanh này</string>
+    <string name="audio_enable_loop">Lặp lại bản nhạc này</string>
+    <string name="audio_disable_loop">Tắt lặp lại</string>
     <string name="voice_import">Nhập âm thanh</string>
     <string name="mindmap_title">Sơ đồ tư duy</string>
     <string name="mindmap_empty">Viết ghi chú dưới dạng dàn ý: mỗi dòng một ý, thụt lề dưới ý mà nó thuộc về. Nó sẽ được vẽ thành sơ đồ ở đây.</string>
@@ -1493,4 +1499,15 @@
     <string name="pdf_tabs">Các tệp PDF đang mở</string>
     <string name="pdf_open_tab">Mở tệp PDF khác</string>
     <string name="pdf_tab_requires_pdf">Hãy chọn một tệp PDF.</string>
+    <string name="saved_links">Liên kết đã lưu</string>
+    <string name="saved_links_empty">Chưa có liên kết nào ở đây. Nhấn «Thêm liên kết» để lưu một liên kết.</string>
+    <string name="saved_links_title_hint">Tiêu đề (không bắt buộc)</string>
+    <string name="saved_links_invalid">Nhập địa chỉ web hợp lệ bắt đầu bằng http:// hoặc https://.</string>
+    <string name="saved_links_edit">Sửa liên kết</string>
+    <string name="saved_links_no_folder">Không có thư mục</string>
+    <string name="saved_links_delete">Xóa liên kết này?</string>
+    <string name="saved_links_delete_folder_body">Các liên kết trong thư mục này sẽ trở về mục Liên kết đã lưu.</string>
+    <string name="saved_links_load_error">Không thể tải các liên kết đã lưu.</string>
+    <string name="saved_links_save_error">Không thể lưu thay đổi đối với các liên kết.</string>
+    <string name="saved_links_retry">Thử lại</string>
 </resources>

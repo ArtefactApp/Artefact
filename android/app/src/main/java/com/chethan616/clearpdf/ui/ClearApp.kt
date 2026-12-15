@@ -177,6 +177,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
         !vm.onboarded -> "welcome"
         vm.whatsNewOpen -> "whatsnew"
         vm.settingsOpen -> "settings"
+        vm.savedLinksOpen -> "saved-links"
         vm.openNote != null -> "note:" + vm.openNote
         vm.homeTab == HomeTab.Home && vm.deskPages.isNotEmpty() -> "page:" + vm.deskPages.last().name
         // after the notes and the desk's pages: what is opened from a folder comes back to it
@@ -216,6 +217,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                         r == "welcome" -> Onboarding(vm)
                         r == "whatsnew" -> com.chethan616.clearpdf.ui.onboarding.WhatsNew(vm)
                         r == "settings" -> SettingsScreen(vm)
+                        r == "saved-links" -> com.chethan616.clearpdf.ui.desk.SavedLinksScreen(vm)
                         r.startsWith("note:") -> NoteEditor(vm, r.removePrefix("note:"))
                         r == HomeTab.Files.name -> FilesScreen(vm, onBrowse)
                         r == HomeTab.Tools.name -> ToolsScreen(vm)
