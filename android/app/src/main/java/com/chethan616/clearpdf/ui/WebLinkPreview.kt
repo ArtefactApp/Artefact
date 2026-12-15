@@ -22,13 +22,77 @@ internal fun previewAddress(text: String): String? = scannedWebLink(text)?.takeI
 
 private val webAddress = Regex("""\bhttps?://[^\s<>"“”]+""", RegexOption.IGNORE_CASE)
 
-internal fun noteWebLinks(text: String): List<Pair<IntRange, String>> =
-    webAddress.findAll(text).mapNotNull { match ->
+private data class MarkdownWebLink(val label: IntRange, val source: IntRange, val url: String)
+
+internal fun noteWebLinks(text: String): List<Pair<IntRange, String>> {
+    val markdownLinks = mutableListOf<MarkdownWebLink>()
+    var at = 0
+    // shortcut: plain single-line labels and unescaped destinations only; use a Markdown parser for richer syntax.
+    while (at < text.length) {
+        if (text[at] != '[') {
+            at++
+            continue
+        }
+
+        val start = at
+        var closeLabel = at + 1
+        while (closeLabel < text.length && text[closeLabel] != ']' &&
+            text[closeLabel] != '[' && text[closeLabel] != '\n' && text[closeLabel] != '\r'
+        ) closeLabel++
+        if (closeLabel == text.length || text[closeLabel] == '[') {
+            at = if (closeLabel < text.length) closeLabel else text.length
+            continue
+        }
+        if (closeLabel == start + 1 || closeLabel + 2 >= text.length || text[closeLabel + 1] != '(') {
+            at = closeLabel + 1
+            continue
+        }
+
+        val destinationStart = closeLabel + 2
+        if (!text.regionMatches(destinationStart, "http://", 0, 7, ignoreCase = true) &&
+            !text.regionMatches(destinationStart, "https://", 0, 8, ignoreCase = true)
+        ) {
+            at = closeLabel + 1
+            continue
+        }
+
+        var end = destinationStart
+        var depth = 0
+        while (end < text.length) {
+            when (text[end]) {
+                '(' -> depth++
+                ')' -> if (depth == 0) break else depth--
+                '[', '\n', '\r', '<', '>', ' ', '\t' -> break
+            }
+            end++
+        }
+        if (end == text.length || text[end] != ')' || depth != 0) {
+            at = end
+            continue
+        }
+
+        val candidate = text.substring(destinationStart, end)
+        markdownLinks += MarkdownWebLink(
+            label = (start + 1 until closeLabel),
+            source = (start until end + 1),
+            url = previewAddress(candidate).orEmpty(),
+        )
+        at = end + 1
+    }
+
+    val links = markdownLinks.filter { it.url.isNotEmpty() && (it.source.first == 0 || text[it.source.first - 1] != '!') }
+        .map { it.label to it.url }.toMutableList()
+    var markdownAt = 0
+    webAddress.findAll(text).forEach { match ->
+        while (markdownAt < markdownLinks.size && markdownLinks[markdownAt].source.last < match.range.first) markdownAt++
+        if (markdownAt < markdownLinks.size && markdownLinks[markdownAt].source.first <= match.range.first) return@forEach
         var candidate = match.value.trimEnd('.', ',', ';', ':', '!', '?', '\'', '’')
         val unmatched = (candidate.count { it == ')' } - candidate.count { it == '(' }).coerceAtLeast(0)
         candidate = candidate.dropLast(minOf(unmatched, candidate.takeLastWhile { it == ')' }.length))
-        previewAddress(candidate)?.let { (match.range.first until match.range.first + candidate.length) to it }
-    }.toList()
+        previewAddress(candidate)?.let { links += (match.range.first until match.range.first + candidate.length) to it }
+    }
+    return links.sortedBy { it.first.first }
+}
 
 @Composable
 internal fun WebLinkPreview(url: String, close: () -> Unit) {
