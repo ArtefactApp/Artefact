@@ -1965,4 +1965,15 @@
     <string name="pdf_tabs">Geöffnete PDFs</string>
     <string name="pdf_open_tab">Weitere PDF öffnen</string>
     <string name="pdf_tab_requires_pdf">Wähle eine PDF-Datei aus.</string>
+    <string name="saved_links">Gespeicherte Links</string>
+    <string name="saved_links_empty">Hier sind noch keine Links. Tippe auf „Link hinzufügen“, um einen zu speichern.</string>
+    <string name="saved_links_title_hint">Titel (optional)</string>
+    <string name="saved_links_invalid">Gib eine gültige Webadresse ein, die mit http:// oder https:// beginnt.</string>
+    <string name="saved_links_edit">Link bearbeiten</string>
+    <string name="saved_links_no_folder">Kein Ordner</string>
+    <string name="saved_links_delete">Diesen Link löschen?</string>
+    <string name="saved_links_delete_folder_body">Die Links in diesem Ordner werden zurück zu „Gespeicherte Links“ verschoben.</string>
+    <string name="saved_links_load_error">Gespeicherte Links konnten nicht geladen werden.</string>
+    <string name="saved_links_save_error">Änderungen an deinen Links konnten nicht gespeichert werden.</string>
+    <string name="saved_links_retry">Erneut versuchen</string>
 </resources>

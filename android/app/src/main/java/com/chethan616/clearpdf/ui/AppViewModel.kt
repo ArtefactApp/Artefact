@@ -3935,6 +3935,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     var homeTab by mutableStateOf(com.chethan616.clearpdf.ui.home.HomeTab.Home)
     var settingsOpen by mutableStateOf(false)
+    internal var savedLinksOpen by mutableStateOf(false)
+    internal val savedLinks by lazy { com.chethan616.clearpdf.notes.SavedLinks.shared(app) }
 
     /** The file whose menu is open (from its ⋯ or a long press), and where its glass grows from. */
     var fileMenu by mutableStateOf<com.chethan616.clearpdf.ui.desk.FileMenuAt?>(null)
