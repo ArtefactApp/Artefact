@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.net.Uri
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -44,27 +45,45 @@ class RecentlyDeleted(private val created: File, private val root: File, private
 
     fun entries(): List<Entry> = synchronized(lock) {
         root.listFiles().orEmpty().mapNotNull { dir ->
-            val metadata = File(dir, "entry.json")
-            if (!metadata.exists()) {
-                if (!File(dir, "payload").exists()) dir.deleteRecursively()
-                return@mapNotNull null
+            try {
+                readEntry(dir)
+            } catch (_: SecurityException) {
+                // Access can change while a Downloads item is trashed. Keep its recovery metadata.
+                null
+            } catch (_: IOException) {
+                null
+            } catch (_: JSONException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IllegalStateException) {
+                null
             }
-            // Keep an unreadable entry intact without blocking recovery of other files.
-            val json = try { JSONObject(metadata.readText()) } catch (_: org.json.JSONException) { return@mapNotNull null }
-            val media = json.optString("media").takeIf { it.isNotEmpty() }?.let(Uri::parse)
-            val recoverable = media?.let(::mediaTrashed) ?: File(dir, "payload").isFile
-            if (!recoverable) {
-                dir.deleteRecursively()
-                return@mapNotNull null
-            }
-            val expires = json.getLong("expires")
-            if (expires <= now()) {
-                if (media != null) deleteMedia(media)
-                purge(dir)
-                return@mapNotNull null
-            }
-            Entry(dir.name, json.getString("name"), json.getString("folder"), json.getBoolean("starred"), expires, media)
         }.sortedByDescending { it.expires }
+    }
+
+    private fun readEntry(dir: File): Entry? {
+        val metadata = File(dir, "entry.json")
+        val payload = File(dir, "payload")
+        if (!metadata.exists()) {
+            if (!payload.exists()) dir.deleteRecursively()
+            return null
+        }
+
+        val json = JSONObject(metadata.readText())
+        val media = json.optString("media").takeIf { it.isNotEmpty() }?.let(Uri::parse)
+        val entry = Entry(dir.name, json.getString("name"), json.getString("folder"), json.getBoolean("starred"), json.getLong("expires"), media)
+        val recoverable = if (media == null) payload.isFile else mediaTrashed(media) ?: return null
+        if (!recoverable) {
+            dir.deleteRecursively()
+            return null
+        }
+        if (entry.expires <= now()) {
+            if (media != null) deleteMedia(media)
+            purge(dir)
+            return null
+        }
+        return entry
     }
 
     fun restore(entry: Entry): Uri = synchronized(lock) {
@@ -108,16 +127,17 @@ class RecentlyDeleted(private val created: File, private val root: File, private
         putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
     }
 
-    private fun mediaTrashed(uri: Uri): Boolean =
-        requireNotNull(requireNotNull(resolver).query(uri, arrayOf(MediaStore.MediaColumns.IS_TRASHED), mediaArgs(), null)).use {
-            it.moveToFirst() && it.getInt(0) == 1
+    // An absent row may be hidden by the provider. Leave its manifest available to retry later.
+    private fun mediaTrashed(uri: Uri): Boolean? =
+        requireNotNull(resolver).query(uri, arrayOf(MediaStore.MediaColumns.IS_TRASHED), mediaArgs(), null)?.use {
+            if (it.moveToFirst()) it.getInt(0) == 1 else null
         }
 
     private fun deleteMedia(uri: Uri) {
         val args = mediaArgs().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, MediaStore.MediaColumns.IS_TRASHED + " = 1")
         }
-        check(requireNotNull(resolver).delete(uri, args) == 1 || !mediaTrashed(uri))
+        check(requireNotNull(resolver).delete(uri, args) == 1 || mediaTrashed(uri) == false)
     }
 
     private fun purge(dir: File) {

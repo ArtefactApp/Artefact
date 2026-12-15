@@ -1,6 +1,12 @@
 package com.chethan616.clearpdf.ui
 
+import android.content.ContentProvider
+import android.content.ContentResolver
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -64,6 +70,58 @@ class TrashTest {
         } finally {
             activity.contentResolver.delete(uri, null, null)
             temp.delete()
+        }
+    }
+
+    @Test fun unavailableDownloadDoesNotBlockOtherRestores() {
+        val dir = File(ui.activity.cacheDir, java.util.UUID.randomUUID().toString())
+        try {
+            val created = File(dir, "Created").apply { mkdirs() }
+            val root = File(dir, "trash")
+            val download = Uri.parse("content://media/external/downloads/12")
+            var denied = true
+            var visible = true
+            var trashed = false
+            val provider = object : ContentProvider() {
+                override fun onCreate() = true
+                override fun getType(uri: Uri) = "application/pdf"
+                override fun insert(uri: Uri, values: ContentValues?) = error("Unexpected insert")
+                override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = error("Unexpected delete")
+
+                override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int {
+                    assertEquals(download, uri)
+                    trashed = values?.getAsInteger(MediaStore.MediaColumns.IS_TRASHED) == 1
+                    return 1
+                }
+
+                override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
+                    assertEquals(download, uri)
+                    if (denied) throw SecurityException("Temporary loss of access")
+                    return MatrixCursor(arrayOf(MediaStore.MediaColumns.IS_TRASHED)).apply {
+                        if (visible) addRow(arrayOf(if (trashed) 1 else 0))
+                    }
+                }
+            }
+            val store = RecentlyDeleted(created, root, ContentResolver.wrap(provider))
+            val blocked = store.move(download, null, false, "download.pdf")
+            val original = File(created, "private.pdf").apply { writeText("private bytes") }
+            val local = store.move(Uri.fromFile(original), null, false)
+
+            assertEquals(listOf(local), store.entries())
+            assertTrue(File(root, blocked.id).isDirectory)
+            assertEquals(Uri.fromFile(original), store.restore(local))
+            assertEquals("private bytes", original.readText())
+
+            denied = false
+            visible = false
+            assertTrue(store.entries().isEmpty())
+            assertTrue(File(root, blocked.id).isDirectory)
+            visible = true
+            assertEquals(listOf(blocked), store.entries())
+            assertEquals(download, store.restore(blocked))
+            assertFalse(trashed)
+        } finally {
+            dir.deleteRecursively()
         }
     }
 
