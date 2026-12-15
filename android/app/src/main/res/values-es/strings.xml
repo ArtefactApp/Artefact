@@ -1992,4 +1992,5 @@
     <string name="saved_links_load_error">No se pudieron cargar los enlaces guardados.</string>
     <string name="saved_links_save_error">No se pudieron guardar los cambios en tus enlaces.</string>
     <string name="saved_links_retry">Reintentar</string>
+    <string name="reader_show_dock">Mostrar el dock del lector</string>
 </resources>

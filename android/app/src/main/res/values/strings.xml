@@ -1727,6 +1727,7 @@
     <string name="settings_home_shortcut">Home shortcut</string>
     <string name="home_scan_qr">Scan QR code</string>
     <string name="settings_customize_dock">Customize dock</string>
+    <string name="reader_show_dock">Show reader dock</string>
     <string name="settings_off_the_dock">Off the dock</string>
     <string name="toolbar_tool_off_dock">%1$s, off the dock</string>
     <string name="mindmap_style">Style</string>

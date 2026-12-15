@@ -1983,4 +1983,5 @@
     <string name="saved_links_load_error">Gespeicherte Links konnten nicht geladen werden.</string>
     <string name="saved_links_save_error">Änderungen an deinen Links konnten nicht gespeichert werden.</string>
     <string name="saved_links_retry">Erneut versuchen</string>
+    <string name="reader_show_dock">Leser-Dock anzeigen</string>
 </resources>

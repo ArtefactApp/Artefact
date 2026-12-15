@@ -1609,4 +1609,5 @@
     <string name="saved_links_load_error">Не удалось загрузить сохранённые ссылки.</string>
     <string name="saved_links_save_error">Не удалось сохранить изменения ссылок.</string>
     <string name="saved_links_retry">Повторить</string>
+    <string name="reader_show_dock">Показывать панель чтения</string>
 </resources>

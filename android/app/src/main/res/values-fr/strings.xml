@@ -1864,4 +1864,5 @@
     <string name="saved_links_load_error">Impossible de charger les liens enregistrés.</string>
     <string name="saved_links_save_error">Impossible d’enregistrer les modifications de vos liens.</string>
     <string name="saved_links_retry">Réessayer</string>
+    <string name="reader_show_dock">Afficher le dock du lecteur</string>
 </resources>

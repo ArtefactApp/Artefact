@@ -1514,4 +1514,5 @@
     <string name="saved_links_load_error">Không thể tải các liên kết đã lưu.</string>
     <string name="saved_links_save_error">Không thể lưu thay đổi đối với các liên kết.</string>
     <string name="saved_links_retry">Thử lại</string>
+    <string name="reader_show_dock">Hiện thanh dock khi đọc</string>
 </resources>

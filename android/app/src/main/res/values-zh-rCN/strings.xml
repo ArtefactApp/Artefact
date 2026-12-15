@@ -1996,4 +1996,5 @@
     <string name="saved_links_load_error">无法加载已保存的链接。</string>
     <string name="saved_links_save_error">无法保存对链接的更改。</string>
     <string name="saved_links_retry">重试</string>
+    <string name="reader_show_dock">显示阅读器程序坞</string>
 </resources>
