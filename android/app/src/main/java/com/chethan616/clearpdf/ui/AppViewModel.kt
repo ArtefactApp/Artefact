@@ -1508,10 +1508,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** Put [text] on the clipboard (Android 13 and later confirm it themselves). */
-    fun copyText(text: String) {
+    fun copyText(text: String) = copyText(text, R.string.msg_clip_comment)
+
+    fun copyText(text: String, @androidx.annotation.StringRes label: Int) {
         val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
         // the parameter `text` hides the text() function here: called by its full name
-        cm?.setPrimaryClip(android.content.ClipData.newPlainText(com.chethan616.clearpdf.text(R.string.msg_clip_comment), text))
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(com.chethan616.clearpdf.text(label), text))
         if (android.os.Build.VERSION.SDK_INT < 33) tell(com.chethan616.clearpdf.text(R.string.msg_copied))
     }
 

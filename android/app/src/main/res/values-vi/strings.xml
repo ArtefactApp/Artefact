@@ -53,6 +53,7 @@
     <string name="common_wrong_password">Mật khẩu không chính xác.</string>
 
     <!-- Home, Files, Tools and Search -->
+    <string name="home_copy_filename">Sao chép tên tệp</string>
     <string name="home_tab_files">Tệp</string>
     <string name="home_tab_tools">Công cụ</string>
     <string name="home_settings">Cài đặt</string>
