@@ -2147,6 +2147,19 @@ fn comment_erase_radius_uses_view_points_with_user_unit() {
     assert!((center_y - 290.0).abs() < 1.0, "the stroke outside the 8 pt radius should be untouched: {rect:?}");
 }
 
+#[test]
+fn comment_erase_miss_does_not_create_an_undo_step() {
+    let dir = workdir("comment-erase-miss");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "a.pdf" }))["doc"].as_u64().unwrap();
+    ok(&mut a, "comment_add", json!({ "doc": doc, "page": 1, "type": "ink", "strokes": [[[10, 10], [100, 100]]] }));
+
+    let result = ok(&mut a, "comment_erase", json!({ "doc": doc, "page": 1, "path": [[10, 90], [20, 90]], "radius": 2 }));
+    assert_eq!(result["erased"], 0, "{result}");
+    assert_eq!(ok(&mut a, "edit_undo", json!({ "doc": doc }))["undone"], "Add drawing");
+    assert_eq!(ok(&mut a, "comment_list", json!({ "doc": doc }))["count"], 0);
+}
+
 /// #806: a reply to another reply stays in the listing, at any depth.
 #[test]
 fn nested_replies_stay_in_the_listing() {

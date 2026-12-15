@@ -719,6 +719,7 @@ impl Automation {
             .collect::<Result<Vec<_>>>()?;
 
         let doc = self.doc(a)?;
+        let generation = doc.edit_generation();
         let info = doc.info.pages.get(page).ok_or_else(|| failed("no such page"))?;
         let path: Vec<[f64; 2]> = path.into_iter().map(|[x, y]| to_user(info, x, y)).collect();
         if !path.iter().all(|p| p.iter().all(|v| v.is_finite())) {
@@ -757,7 +758,8 @@ impl Automation {
         edits.sort_by_key(|(index, _)| std::cmp::Reverse(*index));
         let mut edits: Vec<Edit> = edits.into_iter().map(|(_, edit)| edit).collect();
         let edit = if edits.len() == 1 { edits.remove(0) } else { Edit::Batch { label: "Erase".into(), edits } };
-        self.apply(a, edit)
+        let result = self.apply(a, edit)?;
+        if self.doc(a)?.edit_generation() == generation { Ok(json!({ "erased": 0 })) } else { Ok(result) }
     }
 }
 
