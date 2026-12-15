@@ -1968,6 +1968,10 @@
     <string name="pdf_tabs">Geöffnete PDFs</string>
     <string name="pdf_open_tab">Weitere PDF öffnen</string>
     <string name="pdf_tab_requires_pdf">Wähle eine PDF-Datei aus.</string>
+    <string name="ocr_language">Sprache der Texterkennung</string>
+    <string name="ocr_import_model">Sprachdatei importieren</string>
+    <string name="ocr_remove_model">%1$s entfernen</string>
+    <string name="ocr_import_hint">Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.</string>
     <string name="saved_links">Gespeicherte Links</string>
     <string name="saved_links_empty">Hier sind noch keine Links. Tippe auf „Link hinzufügen“, um einen zu speichern.</string>
     <string name="saved_links_title_hint">Titel (optional)</string>
@@ -1979,4 +1983,5 @@
     <string name="saved_links_load_error">Gespeicherte Links konnten nicht geladen werden.</string>
     <string name="saved_links_save_error">Änderungen an deinen Links konnten nicht gespeichert werden.</string>
     <string name="saved_links_retry">Erneut versuchen</string>
+    <string name="reader_show_dock">Leser-Dock anzeigen</string>
 </resources>

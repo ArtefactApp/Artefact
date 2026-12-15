@@ -275,6 +275,7 @@ android {
         applicationId = "com.chethan616.clearpdf"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = minApi
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion
@@ -401,6 +402,7 @@ tasks.configureEach {
 }
 
 dependencies {
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
