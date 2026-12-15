@@ -268,7 +268,7 @@ fun NoteEditor(vm: AppViewModel, id: String) {
                         }
                     }
                     BasicTextField(
-                        body, { body = it },
+                        body, { body = continueNoteList(body, it) },
                         textStyle = style,
                         cursorBrush = SolidColor(Candy.Sky),
                         visualTransformation = MarkdownLite(c.ink),
