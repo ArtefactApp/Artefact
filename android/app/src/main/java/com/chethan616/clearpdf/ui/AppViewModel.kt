@@ -3616,11 +3616,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * it was) as "<name> edited.jpg".
      */
     suspend fun saveEditedImage(image: OpenedImage, file: File) {
-        runCatching {
-            val name = DocumentFiles.safeName("${image.file.name.substringBeforeLast('.')} edited.jpg")
-            withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
-            tell(text(R.string.msg_saved_downloads, name))
-        }.onFailure { tell(it.userMessage) }
+        val name = DocumentFiles.safeName("${image.file.name.substringBeforeLast('.')} edited.jpg")
+        withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
+        tell(text(R.string.msg_saved_downloads, name))
     }
 
     /** The desk's dock is turning into the open note's toolbar: the toolbar waits, unseen, until it has. */
@@ -3892,24 +3890,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** A copy of the picture just edited, saved to Downloads (only after [pickPhotoToEdit]). */
-    fun savePhotoCopy(file: File) {
+    suspend fun savePhotoCopy(file: File) {
         if (!photoSaveCopy) return
+        val name = "Artefact photo ${java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date())}.jpg"
+        withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
         photoSaveCopy = false
-        viewModelScope.launch {
-            runCatching {
-                val name = "Artefact photo ${java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date())}.jpg"
-                withContext(Dispatchers.IO) {
-                    val copy = tempFile("jpg")
-                    file.copyTo(copy, overwrite = true)
-                    try {
-                        files.saveToDownloads(copy, name, "image/jpeg")
-                    } finally {
-                        copy.delete()
-                    }
-                }
-                tell(text(R.string.msg_saved_downloads, name))
-            }.onFailure { tell(it.userMessage) }
-        }
+        tell(text(R.string.msg_saved_downloads, name))
     }
 
     fun onNotePhoto(uri: Uri?) {
