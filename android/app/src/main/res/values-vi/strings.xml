@@ -784,6 +784,7 @@
     <string name="photo_rotate">Xoay</string>
     <string name="photo_edit">Sửa ảnh</string>
     <string name="msg_ppt_text_only">Tệp PowerPoint 97–2003 này chỉ hiện văn bản của các trang chiếu. Khi lưu thành .pptx, nó sẽ mở với đủ hình ảnh và bố cục.</string>
+    <string name="photo_preview">Xem trước</string>
     <string name="photo_original">Gốc</string>
     <string name="photo_reset">Đặt lại</string>
     <string name="photo_adjust">Điều chỉnh</string>

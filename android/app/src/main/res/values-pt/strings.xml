@@ -1055,6 +1055,7 @@
     <string name="photo_rotate">Rodar</string>
     <string name="photo_edit">Editar imagem</string>
     <string name="msg_ppt_text_only">Este ficheiro do PowerPoint 97–2003 mostra o texto dos seus diapositivos. Guardado como .pptx, abre com as imagens e o esquema.</string>
+    <string name="photo_preview">Pré-visualizar</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Repor</string>
     <string name="photo_adjust">Ajustar</string>

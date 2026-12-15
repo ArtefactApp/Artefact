@@ -1107,6 +1107,7 @@
     <string name="photo_rotate">旋转</string>
     <string name="photo_edit">编辑图片</string>
     <string name="msg_ppt_text_only">这个旧版 PowerPoint 文件目前只能预览文字。另存为 .pptx 后，就可以打开带图片和排版的版本。</string>
+    <string name="photo_preview">预览</string>
     <string name="photo_original">原图</string>
     <string name="photo_reset">重置</string>
     <string name="photo_adjust">调整</string>

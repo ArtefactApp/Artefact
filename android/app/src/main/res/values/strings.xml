@@ -1118,6 +1118,7 @@
     <string name="photo_rotate">Rotate</string>
     <string name="photo_edit">Edit picture</string>
     <string name="msg_ppt_text_only">This PowerPoint 97–2003 file shows its slides\' text. Saved as .pptx, it opens with its pictures and layout.</string>
+    <string name="photo_preview">Preview</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Reset</string>
     <string name="photo_adjust">Adjust</string>

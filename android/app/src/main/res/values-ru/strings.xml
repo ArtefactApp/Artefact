@@ -1083,6 +1083,7 @@
     <string name="photo_rotate">Повернуть</string>
     <string name="photo_edit">Изменить изображение</string>
     <string name="msg_ppt_text_only">Этот файл PowerPoint 97–2003 показывает текст своих слайдов. Сохранённый как .pptx, он открывается с изображениями и макетом.</string>
+    <string name="photo_preview">Предпросмотр</string>
     <string name="photo_original">Оригинал</string>
     <string name="photo_reset">Сбросить</string>
     <string name="photo_adjust">Настройка</string>
