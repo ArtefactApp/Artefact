@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -178,6 +179,17 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             }
         }
         item(key = "search") { SearchCapsule(query, { query = it }, clean, onSearch = { vm.addRecentSearch(query) }) }
+        // the file types as chips under the search, so one kind can be picked without opening ⋯
+        item(key = "kinds") {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(com.chethan616.clearpdf.engine.DocumentTypes.Kind.entries, key = { it.name }) { k ->
+                    com.chethan616.clearpdf.ui.home.DeskChip(stringResource(k.short), k == kind) { kind = k }
+                }
+            }
+        }
         if (query.isBlank()) {
             item(key = "tabs") {
                 GlassTabs(
