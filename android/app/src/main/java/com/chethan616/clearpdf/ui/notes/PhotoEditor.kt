@@ -259,19 +259,24 @@ private fun decodeMutable(file: File): Bitmap {
 fun PhotoEditScreen(vm: AppViewModel, noteId: String, name: String, onClose: () -> Unit) {
     val source = remember(noteId, name) { vm.notes.file(name) }
     PhotoEditScreen(vm, source, name, onSaved = { output ->
+        // For Tools → Edit photo, finish the download before replacing the note attachment.
+        vm.savePhotoCopy(output)
         vm.notes.get(noteId)?.let { note ->
             vm.notes.put(note.copy(images = note.images.map { if (it == name) output.name else it }))
         }
-        // opened as a tool: the edited picture is also put in Downloads
-        vm.savePhotoCopy(output)
     }, onClose = onClose)
 }
 
 /** A picture file opened from Files, Recent or another app: the edited copy goes to Downloads. */
 @Composable
-fun PhotoEditScreen(vm: AppViewModel, image: com.chethan616.clearpdf.ui.OpenedImage, onClose: () -> Unit) {
+internal fun PhotoEditScreen(
+    vm: AppViewModel,
+    image: com.chethan616.clearpdf.ui.OpenedImage,
+    save: suspend (File) -> Unit = { vm.saveEditedImage(image, it) },
+    onClose: () -> Unit,
+) {
     PhotoEditScreen(vm, image.file, image.uri.toString(), outputDir = vm.getApplication<android.app.Application>().cacheDir, onSaved = { output ->
-        vm.saveEditedImage(image, output)
+        save(output)
         output.delete()
     }, onClose = onClose)
 }
@@ -475,7 +480,7 @@ private fun PhotoEditScreen(
         marksVersion++
     }
 
-    val close = rememberBeat(onClose)
+    val close = rememberBeat(action = { if (!saving) onClose() })
     val done = rememberBeat(action = {
         if (saving) return@rememberBeat
         if (!changed) {
@@ -490,8 +495,9 @@ private fun PhotoEditScreen(
         scope.launch {
             val stamp = System.currentTimeMillis()
             val output = File(outputDir, "edited-$stamp.jpg")
-            val saved = withContext(Dispatchers.Default) {
-                runCatching {
+            var saved = false
+            try {
+                withContext(Dispatchers.Default) {
                     if (laid.isEmpty() || fs == null) {
                         editor.exportJpeg(source.absolutePath, json, output.absolutePath, 92u)
                     } else {
@@ -499,23 +505,29 @@ private fun PhotoEditScreen(
                         try {
                             editor.exportJpeg(source.absolutePath, json, developed.absolutePath, 100u)
                             val bmp = decodeMutable(developed)
-                            val place = Placement(fs.width, fs.height, geometry.angle, geometry.crop, bmp.width.toFloat(), bmp.height.toFloat())
-                            paintMarks(android.graphics.Canvas(bmp), place, laid, if (laid.any { it is Smudge }) fxOf(bmp) else null)
-                            output.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-                            bmp.recycle()
+                            try {
+                                val place = Placement(fs.width, fs.height, geometry.angle, geometry.crop, bmp.width.toFloat(), bmp.height.toFloat())
+                                paintMarks(android.graphics.Canvas(bmp), place, laid, if (laid.any { it is Smudge }) fxOf(bmp) else null)
+                                output.outputStream().use { check(bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
+                            } finally {
+                                bmp.recycle()
+                            }
                         } finally {
                             developed.delete()
                         }
                     }
-                }.isSuccess
-            }
-            if (saved) {
+                }
                 onSaved(output)
-            } else {
+                saved = true
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
                 vm.tell(com.chethan616.clearpdf.text(R.string.photo_not_saved))
+            } finally {
+                if (!saved) output.delete()
+                saving = false
             }
-            saving = false
-            onClose()
+            if (saved) onClose()
         }
     })
 
@@ -523,6 +535,7 @@ private fun PhotoEditScreen(
     // word being typed (or the label being held) is done with. Done still saves without asking.
     var discardAsk by remember { mutableStateOf(false) }
     BackHandler(enabled = true) {
+        if (saving) return@BackHandler
         when {
             typing != null -> finishTyping()
             chosen != null -> chosen = null
