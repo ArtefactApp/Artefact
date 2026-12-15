@@ -135,6 +135,19 @@ fun SettingsScreen(vm: AppViewModel) {
 
 @Composable
 private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openLicences: () -> Unit, openGlass: () -> Unit, openReadAloudLanguage: () -> Unit, openAppLanguage: () -> Unit) {
+    var languages by remember { mutableStateOf(false) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
+        it?.let(vm::importOcrModel)
+    }
+    if (languages) GlassDialog(onDismiss = { languages = false }, title = stringResource(R.string.ocr_language)) {
+        Text(stringResource(R.string.ocr_import_hint), color = clear.inkSoft)
+        SettingRow(LucideIcons.Type, Candy.Sky, java.util.Locale.ENGLISH.displayLanguage, { vm.selectOcrModel(null); languages = false })
+        for (model in vm.ocrModels) {
+            SettingRow(LucideIcons.Type, Candy.Sky, model.label, { vm.selectOcrModel(model); languages = false })
+            SettingRow(LucideIcons.Trash2, Candy.Tomato, stringResource(R.string.ocr_remove_model, model.label), { vm.removeOcrModel(model) })
+        }
+        SettingRow(LucideIcons.FolderOpen, Candy.Sky, stringResource(R.string.ocr_import_model), { picker.launch(arrayOf("*/*")) })
+    }
     val c = clear
     val context = LocalContext.current
     val nightModeDefault = remember(vm.prefsChanged) { vm.savedNightMode }
@@ -222,6 +235,7 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
         item(key = "reading") { Section(stringResource(R.string.settings_reading)) }
         item(key = "readingpanel") {
             Panel {
+                SettingRow(LucideIcons.Type, Candy.Sky, stringResource(R.string.ocr_language), { languages = true }, value = vm.ocrModel?.label ?: java.util.Locale.ENGLISH.displayLanguage)
                 SettingRow(LucideIcons.AudioLines, Candy.Grape, stringResource(R.string.settings_read_aloud_language), openReadAloudLanguage, value = speechLanguage, chevron = true, first = true)
                 ToggleRow(LucideIcons.Moon, Candy.Grape, stringResource(R.string.settings_open_in_night_mode), stringResource(R.string.settings_open_in_night_mode_body), nightModeDefault) { vm.setNightModeDefault(it) }
                 ToggleRow(LucideIcons.PanelsTopLeft, Candy.Sky, stringResource(R.string.settings_quick_preview), stringResource(R.string.settings_quick_preview_body), vm.quickPreview, first = true) { vm.updateQuickPreview(it) }
@@ -799,6 +813,7 @@ private fun LicencesPage(onBack: () -> Unit) {
             Credit("DeckCraft", stringResource(R.string.licences_role_slides), "$mitApache · storytold and contributors", "https://github.com/storytold/deckcraft"),
             Credit("GridCraft", stringResource(R.string.licences_role_sheets), "$mitApache · storytold and contributors", "https://github.com/storytold/gridcraft"),
             Credit("LightCraft", stringResource(R.string.licences_role_photos), "$mitApache · storytold and contributors", "https://github.com/storytold/lightcraft"),
+            Credit("Tesseract4Android", stringResource(R.string.licences_role_ocr), "Tesseract, Leptonica, libpng, Independent JPEG Group", "https://github.com/adaptech-cz/Tesseract4Android", "Tesseract4Android.txt"),
             Credit("Ocrs", stringResource(R.string.licences_role_ocr), "$mitApache · Robert Knight; models CC-BY-SA-4.0", "https://github.com/robertknight/ocrs"),
         )),
         CreditGroup(R.string.licences_interface, listOf(

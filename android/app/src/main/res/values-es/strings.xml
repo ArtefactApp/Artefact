@@ -1977,6 +1977,10 @@
     <string name="pdf_tabs">PDF abiertos</string>
     <string name="pdf_open_tab">Abrir otro PDF</string>
     <string name="pdf_tab_requires_pdf">Elige un archivo PDF.</string>
+    <string name="ocr_language">Idioma del reconocimiento de texto</string>
+    <string name="ocr_import_model">Importar archivo de idioma</string>
+    <string name="ocr_remove_model">Eliminar %1$s</string>
+    <string name="ocr_import_hint">Selecciona srp.traineddata o srp_latn.traineddata de la colección oficial tessdata_fast de Tesseract.</string>
     <string name="saved_links">Enlaces guardados</string>
     <string name="saved_links_empty">Aún no hay enlaces aquí. Toca «Añadir enlace» para guardar uno.</string>
     <string name="saved_links_title_hint">Título (opcional)</string>
