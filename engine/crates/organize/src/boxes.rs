@@ -41,12 +41,14 @@ impl PageBox {
 }
 
 /// What to set a box to.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum BoxSpec {
     /// Back to its default (the parent box).
     Remove,
     /// An absolute rectangle in default user space.
     Rect([f64; 4]),
+    /// An absolute rectangle for each selected page, in selection order.
+    Rects(Vec<[f64; 4]>),
     /// Margins inward from the media box: left, bottom, right, top (points).
     Margins([f64; 4]),
 }
@@ -86,19 +88,26 @@ pub fn set_page_box(doc: &mut Document, pages: &[usize], which: PageBox, spec: B
     if which == PageBox::Media && spec == BoxSpec::Remove {
         return Err(bad("the media box can't be removed"));
     }
+    if let BoxSpec::Rects(rects) = &spec
+        && rects.len() != pages.len()
+    {
+        return Err(bad("expected one rectangle per selected page"));
+    }
+    let checked_rect = |r: [f64; 4], media| {
+        if !r.iter().all(|x| x.is_finite()) {
+            return Err(bad("the rectangle is not a number"));
+        }
+        let r = [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])];
+        Ok(if which == PageBox::Media { r } else { intersect(r, media) })
+    };
     // Validate every page first so a failure changes nothing.
     let mut plan = Vec::new();
-    for &i in pages {
+    for (index, &i) in pages.iter().enumerate() {
         let media = boxes[i][0];
-        let rect = match spec {
+        let rect = match &spec {
             BoxSpec::Remove => None,
-            BoxSpec::Rect(r) => {
-                if !r.iter().all(|x| x.is_finite()) {
-                    return Err(bad("the rectangle is not a number"));
-                }
-                let r = [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])];
-                Some(if which == PageBox::Media { r } else { intersect(r, media) })
-            }
+            BoxSpec::Rect(r) => Some(checked_rect(*r, media)?),
+            BoxSpec::Rects(rects) => Some(checked_rect(rects[index], media)?),
             BoxSpec::Margins(m) => {
                 if !m.iter().all(|x| x.is_finite() && *x >= 0.0) {
                     return Err(bad("margins must be zero or more"));
@@ -106,10 +115,14 @@ pub fn set_page_box(doc: &mut Document, pages: &[usize], which: PageBox, spec: B
                 Some([media[0] + m[0], media[1] + m[1], media[2] - m[2], media[3] - m[3]])
             }
         };
-        if let Some(r) = rect
-            && (r[2] - r[0] < 1.0 || r[3] - r[1] < 1.0)
-        {
-            return Err(bad(&format!("page {} would be smaller than a point", i + 1)));
+        if let Some(r) = rect {
+            // UserUnit is not inherited; use the same range the page renderer honours.
+            let page = doc.get(all[i].0);
+            let unit = page.as_dict().and_then(|d| d.get(b"UserUnit")).and_then(|o| doc.resolve(o).as_f64());
+            let min = 1.0 / unit.filter(|u| *u >= 1.0).map_or(1.0, |u| u.min(75_000.0));
+            if r[2] - r[0] < min || r[3] - r[1] < min {
+                return Err(bad(&format!("page {} would be smaller than a point", i + 1)));
+            }
         }
         plan.push((all[i].0, all[i].1.contains(which.key()), rect, media));
     }

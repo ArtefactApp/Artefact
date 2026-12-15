@@ -307,7 +307,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     openFile(eng, uri, copy, password, asTab = asTab)
                     tell(text(R.string.msg_opened_own_copy))
                 } else {
-                    tell(text(R.string.msg_file_access_lost))
+                    tell(text(R.string.msg_file_access_lost), text(R.string.home_open_file)) {
+                        pickFiles(if (asTab) FilePickKind.PdfTab else FilePickKind.Open)
+                    }
                 }
             } catch (e: Exception) {
                 tell(e.userMessage)
@@ -1248,6 +1250,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         appPrefs.edit().putBoolean("keepScreenOn", on).apply()
     }
 
+    /** Fixed window brightness in the reader, or null to let Android control it. */
+    var readerBrightness by mutableStateOf(appPrefs.getFloat("readerBrightness", -1f).takeIf { it in 0.05f..1f })
+        private set
+
+    fun updateReaderBrightness(level: Float?) {
+        readerBrightness = level?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f)
+        appPrefs.edit().putFloat("readerBrightness", readerBrightness ?: -1f).apply()
+    }
+
     /**
      * Preferences ▸ Reading (#29): the button beside More opens another file, and holding it shares.
      * Off, as it comes: that button is Share.
@@ -1499,10 +1510,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** Put [text] on the clipboard (Android 13 and later confirm it themselves). */
-    fun copyText(text: String) {
+    fun copyText(text: String) = copyText(text, R.string.msg_clip_comment)
+
+    fun copyText(text: String, @androidx.annotation.StringRes label: Int) {
         val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
         // the parameter `text` hides the text() function here: called by its full name
-        cm?.setPrimaryClip(android.content.ClipData.newPlainText(com.chethan616.clearpdf.text(R.string.msg_clip_comment), text))
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(com.chethan616.clearpdf.text(label), text))
         if (android.os.Build.VERSION.SDK_INT < 33) tell(com.chethan616.clearpdf.text(R.string.msg_copied))
     }
 
@@ -2893,9 +2906,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         viewModelScope.launch { runCatching { deliver(file, name, mime) }.onFailure { tell(it.userMessage) } }
     }
 
-    /** Crop [page] (or every page) to [rect] (points from the page's top-left). */
+    /** Crop [page] (or every page) to [rect] as fractions of each displayed page. */
     fun crop(doc: OpenDocument, page: Int?, rect: FloatArray) {
-        val args = mutableMapOf<String, Any?>("rect" to rect.map { it.toDouble() })
+        val args = mutableMapOf<String, Any?>("rect_fractions" to rect.map { it.toDouble() })
         if (page != null) args["pages"] = listOf(page + 1)
         // a page's shape is not something to change without being asked: a mistaken crop has to be
         // undone from the document's history, which is not where a reader looks (F9)
@@ -3659,11 +3672,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * it was) as "<name> edited.jpg".
      */
     suspend fun saveEditedImage(image: OpenedImage, file: File) {
-        runCatching {
-            val name = DocumentFiles.safeName("${image.file.name.substringBeforeLast('.')} edited.jpg")
-            withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
-            tell(text(R.string.msg_saved_downloads, name))
-        }.onFailure { tell(it.userMessage) }
+        val name = DocumentFiles.safeName("${image.file.name.substringBeforeLast('.')} edited.jpg")
+        withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
+        tell(text(R.string.msg_saved_downloads, name))
     }
 
     /** The desk's dock is turning into the open note's toolbar: the toolbar waits, unseen, until it has. */
@@ -3935,24 +3946,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** A copy of the picture just edited, saved to Downloads (only after [pickPhotoToEdit]). */
-    fun savePhotoCopy(file: File) {
+    suspend fun savePhotoCopy(file: File) {
         if (!photoSaveCopy) return
+        val name = "Artefact photo ${java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date())}.jpg"
+        withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
         photoSaveCopy = false
-        viewModelScope.launch {
-            runCatching {
-                val name = "Artefact photo ${java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date())}.jpg"
-                withContext(Dispatchers.IO) {
-                    val copy = tempFile("jpg")
-                    file.copyTo(copy, overwrite = true)
-                    try {
-                        files.saveToDownloads(copy, name, "image/jpeg")
-                    } finally {
-                        copy.delete()
-                    }
-                }
-                tell(text(R.string.msg_saved_downloads, name))
-            }.onFailure { tell(it.userMessage) }
-        }
+        tell(text(R.string.msg_saved_downloads, name))
     }
 
     fun onNotePhoto(uri: Uri?) {
@@ -3992,6 +3991,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     var homeTab by mutableStateOf(com.chethan616.clearpdf.ui.home.HomeTab.Home)
     var settingsOpen by mutableStateOf(false)
+    internal var savedLinksOpen by mutableStateOf(false)
+    internal val savedLinks by lazy { com.chethan616.clearpdf.notes.SavedLinks.shared(app) }
 
     /** The file whose menu is open (from its ⋯ or a long press), and where its glass grows from. */
     var fileMenu by mutableStateOf<com.chethan616.clearpdf.ui.desk.FileMenuAt?>(null)

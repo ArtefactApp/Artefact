@@ -86,6 +86,12 @@ data class Note(
 
     val isEmpty: Boolean get() = archived.isEmpty() && title.isBlank() && body.isBlank() && items.none { it.text.isNotBlank() } && images.isEmpty() && audio == null
 
+    /** Plain-text clipboard contents, keeping the note's Markdown intact. */
+    internal fun clipboardText(locked: Boolean): String? {
+        if (locked || kind != NoteKind.Text) return null
+        return listOf(title, body).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { null }
+    }
+
     /** What a locked note shows outside itself (#187): its title, and [label] for what's in it. */
     fun lockedFace(label: String): Note = copy(kind = NoteKind.Text, body = label, items = emptyList(), archived = emptyList(), images = emptyList(), map = "")
 }
