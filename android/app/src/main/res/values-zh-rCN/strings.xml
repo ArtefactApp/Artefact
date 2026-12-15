@@ -56,6 +56,7 @@
     <!-- Home, Files, Tools and Search, the tool screens, settings and shared dialogs -->
     <!-- ================================================================== -->
     <!-- Home: the bottom bar's tabs (also the Files and Tools screens' titles) -->
+    <string name="home_copy_filename">复制文件名</string>
     <string name="home_tab_files">文件</string>
     <string name="home_tab_tools">工具</string>
 
@@ -678,6 +679,7 @@
     <string name="sheet_two_pages">双页</string>
     <string name="sheet_reading_mode">阅读模式</string>
     <string name="sheet_night_mode">夜间模式</string>
+    <string name="sheet_lock_brightness">锁定亮度</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">页面</string>
@@ -1105,6 +1107,7 @@
     <string name="photo_rotate">旋转</string>
     <string name="photo_edit">编辑图片</string>
     <string name="msg_ppt_text_only">这个旧版 PowerPoint 文件目前只能预览文字。另存为 .pptx 后，就可以打开带图片和排版的版本。</string>
+    <string name="photo_preview">预览</string>
     <string name="photo_original">原图</string>
     <string name="photo_reset">重置</string>
     <string name="photo_adjust">调整</string>
@@ -1468,6 +1471,9 @@
     <string name="create_photo_note">照片笔记</string>
     <string name="create_voice">录制语音笔记</string>
     <string name="voice_saved">已保存语音笔记</string>
+    <string name="audio_playback_failed">无法播放此音频文件</string>
+    <string name="audio_enable_loop">重复播放此曲目</string>
+    <string name="audio_disable_loop">关闭重复播放</string>
     <string name="voice_import">导入音频</string>
     <string name="mindmap_title">思维导图</string>
     <string name="mindmap_empty">把想法一行一行写下来。属于同一主题的想法可以缩进，应用会按这个层级画出导图。</string>
@@ -1975,4 +1981,16 @@
     <string name="pdf_tabs">已打开的 PDF</string>
     <string name="pdf_open_tab">打开另一个 PDF</string>
     <string name="pdf_tab_requires_pdf">请选择 PDF 文件。</string>
+    <string name="saved_links">已保存的链接</string>
+    <string name="saved_links_empty">此处还没有链接。点按“添加链接”保存链接。</string>
+    <string name="saved_links_title_hint">标题（可选）</string>
+    <string name="saved_links_invalid">请输入以 http:// 或 https:// 开头的有效网址。</string>
+    <string name="saved_links_edit">编辑链接</string>
+    <string name="saved_links_no_folder">无文件夹</string>
+    <string name="saved_links_delete">删除此链接？</string>
+    <string name="saved_links_delete_folder_body">此文件夹中的链接将移回“已保存的链接”。</string>
+    <string name="saved_links_load_error">无法加载已保存的链接。</string>
+    <string name="saved_links_save_error">无法保存对链接的更改。</string>
+    <string name="saved_links_retry">重试</string>
+    <string name="reader_show_dock">显示阅读器程序坞</string>
 </resources>

@@ -41,6 +41,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -200,53 +203,73 @@ fun ViewSettingsSheet(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }) {
         SheetBackHeader(stringResource(R.string.sheet_view_settings), onBack = { ctl.sheet = ViewerSheet.None })
-        // how the pages run, as three cards to choose from (the chosen one lit in blue)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LayoutChoice(LucideIcons.GalleryVerticalEnd, stringResource(R.string.sheet_continuous), doc.viewer.mode == PageMode.Continuous && !vm.twoPages && !vm.readingMode) {
-                vm.setPageMode(doc, PageMode.Continuous)
-                vm.setTwoPages(doc, false)
-                ctl.sheet = ViewerSheet.None
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            // how the pages run, as three cards to choose from (the chosen one lit in blue)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LayoutChoice(LucideIcons.GalleryVerticalEnd, stringResource(R.string.sheet_continuous), doc.viewer.mode == PageMode.Continuous && !vm.twoPages && !vm.readingMode) {
+                    vm.setPageMode(doc, PageMode.Continuous)
+                    vm.setTwoPages(doc, false)
+                    ctl.sheet = ViewerSheet.None
+                }
+                LayoutChoice(LucideIcons.File, stringResource(R.string.sheet_single_page), doc.viewer.mode == PageMode.SinglePage && !vm.readingMode) {
+                    vm.setPageMode(doc, PageMode.SinglePage)
+                    ctl.sheet = ViewerSheet.None
+                }
+                LayoutChoice(LucideIcons.Columns2, stringResource(R.string.sheet_two_pages), doc.viewer.mode == PageMode.Continuous && vm.twoPages && !vm.readingMode) {
+                    // two pages side by side, scrolled together like an open book; chosen again, one column
+                    val on = !(vm.twoPages && doc.viewer.mode == PageMode.Continuous)
+                    vm.setPageMode(doc, PageMode.Continuous)
+                    vm.setTwoPages(doc, on)
+                    ctl.sheet = ViewerSheet.None
+                }
+                LayoutChoice(LucideIcons.BookOpenText, stringResource(R.string.sheet_reading_mode), vm.readingMode) {
+                    ctl.sheet = ViewerSheet.None
+                    vm.openReadingMode(doc)
+                }
             }
-            LayoutChoice(LucideIcons.File, stringResource(R.string.sheet_single_page), doc.viewer.mode == PageMode.SinglePage && !vm.readingMode) {
-                vm.setPageMode(doc, PageMode.SinglePage)
-                ctl.sheet = ViewerSheet.None
+            // where the bars sit: beside the page, never over it, or floating over it
+            Text(
+                stringResource(R.string.sheet_toolbars), style = ClearType.Label, color = clear.inkSoft,
+                modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 6.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LayoutChoice(LucideIcons.BarsBesidePage, stringResource(R.string.sheet_bars_beside), !vm.barsOverPage) { vm.updateBarsOverPage(false) }
+                LayoutChoice(LucideIcons.Layers, stringResource(R.string.sheet_bars_over), vm.barsOverPage) { vm.updateBarsOverPage(true) }
             }
-            LayoutChoice(LucideIcons.Columns2, stringResource(R.string.sheet_two_pages), doc.viewer.mode == PageMode.Continuous && vm.twoPages && !vm.readingMode) {
-                // two pages side by side, scrolled together like an open book; chosen again, one column
-                val on = !(vm.twoPages && doc.viewer.mode == PageMode.Continuous)
-                vm.setPageMode(doc, PageMode.Continuous)
-                vm.setTwoPages(doc, on)
-                ctl.sheet = ViewerSheet.None
+            Spacer(Modifier.height(6.dp))
+            SheetSection {
+                // Keep this sheet mounted while the page inversion changes so the switch's touch
+                // sequence cannot race a disappearing parent surface.
+                SheetRow(
+                    LucideIcons.Moon,
+                    stringResource(R.string.sheet_night_mode),
+                    { vm.setNightMode(doc, !ctl.nightMode) },
+                    tint = Candy.Grape,
+                    trailingInteractive = true,
+                ) {
+                    PdfSwitch(ctl.nightMode, { vm.setNightMode(doc, it) })
+                }
+                val brightness = vm.readerBrightness
+                val label = stringResource(R.string.sheet_lock_brightness)
+                val toggle = { vm.updateReaderBrightness(if (brightness == null) 0.5f else null) }
+                SheetRow(LucideIcons.Sun, label, toggle, tint = Candy.Tangerine, trailingInteractive = true) {
+                    PdfSwitch(brightness != null, { toggle() })
+                }
+                if (brightness != null) {
+                    val brightnessLabel = stringResource(R.string.gm_brightness)
+                    com.chethan616.clearpdf.ui.glass.GlassSlider(
+                        brightness, vm::updateReaderBrightness,
+                        Modifier.padding(horizontal = 24.dp, vertical = 6.dp).heightIn(min = 44.dp).semantics {
+                            contentDescription = brightnessLabel
+                            progressBarRangeInfo = ProgressBarRangeInfo(brightness, 0.05f..1f)
+                            setProgress { vm.updateReaderBrightness(it); true }
+                        },
+                        range = 0.05f..1f,
+                    )
+                }
             }
-            LayoutChoice(LucideIcons.BookOpenText, stringResource(R.string.sheet_reading_mode), vm.readingMode) {
-                ctl.sheet = ViewerSheet.None
-                vm.openReadingMode(doc)
-            }
+            Spacer(Modifier.height(14.dp))
         }
-        // where the bars sit: beside the page, never over it, or floating over it
-        Text(
-            stringResource(R.string.sheet_toolbars), style = ClearType.Label, color = clear.inkSoft,
-            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 6.dp),
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LayoutChoice(LucideIcons.BarsBesidePage, stringResource(R.string.sheet_bars_beside), !vm.barsOverPage) { vm.updateBarsOverPage(false) }
-            LayoutChoice(LucideIcons.Layers, stringResource(R.string.sheet_bars_over), vm.barsOverPage) { vm.updateBarsOverPage(true) }
-        }
-        Spacer(Modifier.height(6.dp))
-        SheetSection {
-            // Keep this sheet mounted while the page inversion changes so the switch's touch
-            // sequence cannot race a disappearing parent surface.
-            SheetRow(
-                LucideIcons.Moon,
-                stringResource(R.string.sheet_night_mode),
-                { vm.setNightMode(doc, !ctl.nightMode) },
-                tint = Candy.Grape,
-                trailingInteractive = true,
-            ) {
-                PdfSwitch(ctl.nightMode, { vm.setNightMode(doc, it) })
-            }
-        }
-        Spacer(Modifier.height(14.dp))
     }
 }
 

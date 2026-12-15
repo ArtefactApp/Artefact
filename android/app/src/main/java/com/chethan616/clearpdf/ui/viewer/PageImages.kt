@@ -17,10 +17,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * What to draw: a whole page at the zoom-1 scale ([tile] null), or one tile of it at a deeper
- * zoom level. [gen] is the document's edit generation, so an edit asks for new pixels.
+ * What to draw: a whole page at the zoom-1 scale ([tile] negative), or one tile of it at a deeper
+ * zoom level. [gen] changes after edits, and [scale] distinguishes rasters produced for different layouts.
  */
-data class ImageKey(val page: Int, val gen: Long, val level: Int, val tile: Int = -1) {
+data class ImageKey(val page: Int, val gen: Long, val level: Int, val scale: Float, val tile: Int = -1) {
     val isBase get() = tile < 0
 }
 
@@ -30,7 +30,7 @@ class PageImage(val key: ImageKey, val bitmap: ImageBitmap, val scale: Float, va
 }
 
 /** A request: the key, and how to render it (page, scale, tile). */
-data class ImageRequest(val key: ImageKey, val scale: Float, val tile: TileRect?)
+data class ImageRequest(val key: ImageKey, val tile: TileRect?)
 
 /**
  * The rendered pages and tiles of one document, and the workers that render what the view asks
@@ -88,7 +88,7 @@ class PageImages(
      * page came in blank white for a moment between the preview and the viewer (a flicker).
      */
     fun seedBase(page: Int, bitmap: androidx.compose.ui.graphics.ImageBitmap) = synchronized(lock) {
-        if (fallback[page] == null) fallback[page] = PageImage(ImageKey(page, -1L, 0), bitmap, 1f, 0, 0)
+        if (fallback[page] == null) fallback[page] = PageImage(ImageKey(page, -1L, 0, 1f), bitmap, 1f, 0, 0)
     }
 
     /** Forget everything (the document was replaced). */
@@ -127,8 +127,8 @@ class PageImages(
             }
             val image = try {
                 withContext(engine.renders) {
-                    val img = engine.session.renderPage(doc, r.key.page.toUInt(), r.scale, r.tile)
-                    PageImage(r.key, img.toBitmap().asImageBitmap(), r.scale, r.tile?.x?.toInt() ?: 0, r.tile?.y?.toInt() ?: 0)
+                    val img = engine.session.renderPage(doc, r.key.page.toUInt(), r.key.scale, r.tile)
+                    PageImage(r.key, img.toBitmap().asImageBitmap(), r.key.scale, r.tile?.x?.toInt() ?: 0, r.tile?.y?.toInt() ?: 0)
                 }
             } catch (e: Exception) {
                 Log.w("Artefact", "render of ${r.key} failed: ${e.message}")

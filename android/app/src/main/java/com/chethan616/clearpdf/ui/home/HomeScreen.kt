@@ -49,12 +49,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,7 +94,6 @@ import com.chethan616.clearpdf.ui.theme.Tone
 import com.chethan616.clearpdf.ui.theme.clear
 import com.chethan616.clearpdf.ui.theme.glowing
 import com.chethan616.clearpdf.ui.utils.AppLocale
-import com.chethan616.clearpdf.ui.viewer.VoicePlayer
 import kotlinx.coroutines.launch
 import com.kyant.backdrop.throttleBackdrops
 
@@ -226,10 +223,9 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     // the folder deleted meanwhile (in another window): back to the desk
     val gone = inFolder && folder == null && vm.folders.loaded
     LaunchedEffect(gone) { if (gone && vm.openFolder == folderId) vm.closeFolder() }
-    val scope = rememberCoroutineScope()
-    val player = remember { VoicePlayer(scope) }
-    var playing by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = com.chethan616.clearpdf.LocalAudio
+    val playing = player.track?.id
     var actionsFor by remember { mutableStateOf<Note?>(null) }
     var actionsAnchor by remember { mutableStateOf(Rect.Zero) }
     // a folder card's long press: its menu, from the card
@@ -257,6 +253,14 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     val items = drag.live?.let { keys -> keys.mapNotNull { k -> arranged.firstOrNull { it.key == k } } } ?: arranged
     val grid = rememberLazyStaggeredGridState()
     val feel = com.chethan616.clearpdf.ui.glass.rememberFeel()
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val swipeCategory by androidx.compose.runtime.rememberUpdatedState<(Float) -> Unit> { dx ->
+        val next = deskCategoryAfterSwipe(chips, filter, dx, direction)
+        if (drag.key == null && next != filter) {
+            filter = next
+            feel(com.chethan616.clearpdf.ui.glass.Feel.Tick)
+        }
+    }
     // the gesture runs from the first frame on: it reads the cards as they are now, not as they were then
     val itemsNow by androidx.compose.runtime.rememberUpdatedState(items)
     LaunchedEffect(filter) { grid.animateScrollToItem(0) }
@@ -268,15 +272,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
         intro = false
     }
 
-    fun play(n: Note) {
-        val f = n.audio?.let(vm.notes::file) ?: return
-        if (playing == n.id) {
-            player.toggle()
-        } else if (player.load(f)) {
-            playing = n.id
-            player.toggle()
-        }
-    }
+    fun play(n: Note) = playDeskAudio(context, vm, n)
 
     val clean = clear.clean
     val deskGrid: @Composable () -> Unit = {
@@ -285,6 +281,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
             state = grid,
             // glass in the scrolling desk samples the soft wallpaper: while it scrolls, ten times a second is plenty
             modifier = Modifier.fillMaxSize().throttleBackdrops { grid.isScrollInProgress }
+                .then(if (showChips) Modifier.deskCategorySwipe { swipeCategory(it) } else Modifier)
                 // a card held and moved goes where it is put, as icons on a home screen
                 .deskDragging(
                     grid, drag,
@@ -453,6 +450,7 @@ private fun DeskHeader(vm: AppViewModel) {
             GlassMenuItem(stringResource(R.string.today_title), LucideIcons.Sun) { vm.openDeskPage(DeskPage.Today) },
             GlassMenuItem(stringResource(R.string.thought_title), LucideIcons.Sparkles) { vm.openDeskPage(DeskPage.Thoughts) },
             GlassMenuItem(stringResource(R.string.home_tab_files), LucideIcons.FolderOpen) { vm.homeTab = HomeTab.Files },
+            GlassMenuItem(stringResource(R.string.saved_links), LucideIcons.Link) { vm.savedLinksOpen = true },
             GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.Wrench) { vm.homeTab = HomeTab.Tools },
             GlassMenuItem(stringResource(R.string.voice_import), LucideIcons.Mic) { vm.pickAudio() },
             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
@@ -614,7 +612,7 @@ private fun DeskEmpty(vm: AppViewModel, filter: DeskFilter, desk: DeskState) {
     }
 }
 
-/** A long press on a note: name it (a voice memo), pin it, open it, or delete it. */
+/** A long press on a note shows its quick actions. */
 @Composable
 internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -> Unit, onDismiss: () -> Unit) {
     val voice = n.kind == NoteKind.Voice
@@ -622,6 +620,7 @@ internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -
     val renameLabel = stringResource(R.string.notes_rename)
     val pinLabel = stringResource(if (n.pinned) R.string.notes_unpin else R.string.notes_pin)
     val openLabel = stringResource(R.string.notes_open)
+    val copyLabel = stringResource(R.string.viewer_copy_text)
     val photoLabel = stringResource(R.string.photo_edit)
     val deleteLabel = stringResource(R.string.common_delete)
     val exportLabel = stringResource(R.string.voice_export)
@@ -634,6 +633,10 @@ internal fun NoteActions(vm: AppViewModel, n: Note, anchor: Rect, onRename: () -
         // into a folder (#192): the picker unfolds where this menu was
         add(GlassMenuItem(folderLabel, LucideIcons.FolderInput) { onDismiss(); vm.folderPicking = FolderPick(FolderTarget.OfNote(n.id), anchor) })
         if (!voice) add(GlassMenuItem(openLabel, LucideIcons.SquarePen) { vm.openNote = n.id; onDismiss() })
+        if (n.clipboardText(n.id in vm.lockedNotes) != null) add(GlassMenuItem(copyLabel, LucideIcons.Copy) {
+            vm.notes.get(n.id)?.clipboardText(n.id in vm.lockedNotes)?.let(vm::copyText)
+            onDismiss()
+        })
         if (!voice) add(GlassMenuItem(lockLabel, LucideIcons.Lock) { onDismiss(); vm.toggleNoteLock(n.id) })
         n.images.firstOrNull()?.let { pic -> add(GlassMenuItem(photoLabel, LucideIcons.SlidersHorizontal) { onDismiss(); vm.editingPhoto = n.id to pic }) }
         add(GlassMenuItem(deleteLabel, LucideIcons.Trash2, destructive = true) { feel(com.chethan616.clearpdf.ui.glass.Feel.Reject); vm.notes.delete(n.id); onDismiss() })

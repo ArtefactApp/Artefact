@@ -56,6 +56,7 @@
     <string name="common_tool_sign_digital_id">Подписать цифровым удостоверением</string>
     <string name="common_file_unreadable">Не удалось прочитать файл.</string>
     <string name="common_wrong_password">Неверный пароль.</string>
+    <string name="home_copy_filename">Копировать имя файла</string>
     <string name="home_tab_files">Файлы</string>
     <string name="home_tab_tools">Инструменты</string>
     <string name="home_settings">Настройки</string>
@@ -425,6 +426,7 @@
     <string name="sheet_single_page">Одна страница</string>
     <string name="sheet_reading_mode">Режим чтения</string>
     <string name="sheet_night_mode">Ночной режим</string>
+    <string name="sheet_lock_brightness">Зафиксировать яркость</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Страница</string>
@@ -1081,6 +1083,7 @@
     <string name="photo_rotate">Повернуть</string>
     <string name="photo_edit">Изменить изображение</string>
     <string name="msg_ppt_text_only">Этот файл PowerPoint 97–2003 показывает текст своих слайдов. Сохранённый как .pptx, он открывается с изображениями и макетом.</string>
+    <string name="photo_preview">Предпросмотр</string>
     <string name="photo_original">Оригинал</string>
     <string name="photo_reset">Сбросить</string>
     <string name="photo_adjust">Настройка</string>
@@ -1177,6 +1180,9 @@
     <string name="licences_role_pdf_fonts">Шрифты для PDF, в которые не встроены свои</string>
     <string name="licences_role_cmaps">Китайский, японский и корейский текст в PDF</string>
     <string name="licences_role_rust">Язык и библиотеки движков</string>
+    <string name="audio_playback_failed">Не удалось воспроизвести аудиофайл</string>
+    <string name="audio_enable_loop">Повторять эту дорожку</string>
+    <string name="audio_disable_loop">Отключить повтор</string>
     <string name="voice_import">Импортировать аудио</string>
     <string name="mindmap_title">Ментальная карта</string>
     <string name="mindmap_empty">Напишите заметку в виде плана: одна мысль в строке, с отступом под мыслью, к которой она относится. Здесь она рисуется картой.</string>
@@ -1588,4 +1594,16 @@
     <string name="pdf_tabs">Открытые PDF</string>
     <string name="pdf_open_tab">Открыть другой PDF</string>
     <string name="pdf_tab_requires_pdf">Выберите файл PDF.</string>
+    <string name="saved_links">Сохранённые ссылки</string>
+    <string name="saved_links_empty">Здесь пока нет ссылок. Нажмите «Добавить ссылку», чтобы сохранить её.</string>
+    <string name="saved_links_title_hint">Название (необязательно)</string>
+    <string name="saved_links_invalid">Введите действительный веб-адрес, начинающийся с http:// или https://.</string>
+    <string name="saved_links_edit">Изменить ссылку</string>
+    <string name="saved_links_no_folder">Без папки</string>
+    <string name="saved_links_delete">Удалить эту ссылку?</string>
+    <string name="saved_links_delete_folder_body">Ссылки из этой папки вернутся в раздел «Сохранённые ссылки».</string>
+    <string name="saved_links_load_error">Не удалось загрузить сохранённые ссылки.</string>
+    <string name="saved_links_save_error">Не удалось сохранить изменения ссылок.</string>
+    <string name="saved_links_retry">Повторить</string>
+    <string name="reader_show_dock">Показывать панель чтения</string>
 </resources>

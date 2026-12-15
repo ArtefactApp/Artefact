@@ -2585,6 +2585,51 @@ fn duplicating_and_cropping_through_tools() {
 }
 
 #[test]
+fn cropping_all_pages_uses_each_displayed_page_and_undoes_together() {
+    let dir = workdir("crop-all");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "a.pdf" }))["doc"].as_u64().unwrap();
+    ok(&mut a, "page_set_box", json!({ "doc": doc, "pages": [2], "rect": [20, 10, 180, 250] }));
+    ok(&mut a, "page_rotate", json!({ "doc": doc, "pages": [2], "degrees": 90 }));
+    let args = json!({ "doc": doc, "rect_fractions": [0.25, 0.125, 1, 0.625] });
+    let result = ok(&mut a, "page_set_box", args);
+    assert_eq!(result["page_sizes"], json!([[150.0, 150.0], [180.0, 80.0], [150.0, 150.0]]));
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "cropped.pdf" }));
+    let saved = pdfcraft_cos::Document::open(std::sync::Arc::new(std::fs::read(dir.join("cropped.pdf")).unwrap())).unwrap();
+    let pages = pdfcraft_model::pages(&saved);
+    assert_eq!(pages[0].crop(&saved), [50.0, 112.5, 200.0, 262.5]);
+    assert_eq!(pages[1].crop(&saved), [40.0, 110.0, 120.0, 290.0]);
+    ok(&mut a, "edit_undo", json!({ "doc": doc }));
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "restored.pdf" }));
+    let restored = pdfcraft_cos::Document::open(std::sync::Arc::new(std::fs::read(dir.join("restored.pdf")).unwrap())).unwrap();
+    let pages = pdfcraft_model::pages(&restored);
+    assert_eq!(pages[0].crop(&restored), [0.0, 0.0, 200.0, 300.0]);
+    assert_eq!(pages[1].crop(&restored), [20.0, 50.0, 180.0, 290.0]);
+    assert_eq!(pages[2].crop(&restored), [0.0, 0.0, 200.0, 300.0]);
+}
+
+#[test]
+fn cropping_all_pages_measures_the_minimum_in_displayed_points() {
+    use pdfcraft_cos::{Document, Object, SaveOptions, write_full};
+    let dir = workdir("crop-all-user-unit");
+    let mut pdf = Document::open(std::sync::Arc::new(fixture(2))).unwrap();
+    let scaled_page = pdfcraft_model::pages(&pdf)[1].obj;
+    pdf.update_dict(scaled_page, |page| {
+        page.set(b"MediaBox".to_vec(), Object::Array([0.0, 0.0, 0.5, 1.0].map(Object::Real).into()));
+        page.set(b"UserUnit".to_vec(), Object::Int(256));
+    })
+    .unwrap();
+    std::fs::write(dir.join("scaled.pdf"), write_full(&pdf, &SaveOptions::default()).unwrap()).unwrap();
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "scaled.pdf" }))["doc"].as_u64().unwrap();
+    let before = ok(&mut a, "doc_info", json!({ "doc": doc }));
+    assert!(matches!(a.call("page_set_box", &json!({ "doc": doc, "rect_fractions": [0, 0, 0.006, 1] })), Err(ToolError::Failed(_))));
+    assert_eq!(ok(&mut a, "doc_info", json!({ "doc": doc })), before, "no page or history change on failure");
+    let result = ok(&mut a, "page_set_box", json!({ "doc": doc, "rect_fractions": [0.25, 0.25, 0.75, 0.75] }));
+    assert_eq!(result["page_sizes"], json!([[100.0, 150.0], [64.0, 128.0]]));
+}
+
+#[test]
 fn headers_watermarks_and_backgrounds_through_tools() {
     let dir = workdir("marks");
     let mut a = auto(&dir);
