@@ -432,6 +432,53 @@ fn untouched_rows(block: &TextBlock, draft: &str, rows: &[std::ops::Range<usize>
         .collect()
 }
 
+/// The `q` that opens the innermost graphics state around operator `at`, and the path and clip
+/// operators that state sets, when it sets nothing else outside text objects: what is drawn there
+/// is cut by that clip. Text objects (`BT` … `ET`) inside it are not looked into.
+pub(super) fn enclosing_clip_group(ops: &[Op], at: usize) -> Option<(usize, Vec<Op>)> {
+    let mut depth = 0usize;
+    let mut open = None;
+    for i in (0..at.min(ops.len())).rev() {
+        match ops[i].op.as_slice() {
+            b"Q" => depth += 1,
+            b"q" if depth == 0 => {
+                open = Some(i);
+                break;
+            }
+            b"q" => depth -= 1,
+            _ => {}
+        }
+    }
+    let open = open?;
+    let mut clip = Vec::new();
+    let mut in_text = false;
+    for op in ops.get(open + 1..at)? {
+        match op.op.as_slice() {
+            b"BT" => in_text = true,
+            b"ET" => in_text = false,
+            _ if in_text => {}
+            b"re" | b"m" | b"l" | b"c" | b"v" | b"y" | b"h" | b"W" | b"W*" | b"n" => clip.push(op.clone()),
+            _ => return None,
+        }
+    }
+    clip.iter().any(|op| matches!(op.op.as_slice(), b"W" | b"W*")).then_some((open, clip))
+}
+
+/// The operators that take a rewritten paragraph out of the clip of the group it sits in, and put
+/// that clip back for what follows: `Q` before it, and `q` with the same clip after it. Rows that
+/// are each drawn inside their own clip (`q x y w h re W n BT … ET Q`, as some exporters write
+/// them) put a rewrite at its last row, inside a clip that cuts away new text starting on the
+/// first row. `None` when the paragraph's first row is in that same clip, or no clip is in the way.
+pub(super) fn leave_clip(ops: &[Op], at: usize, first_row: Option<usize>) -> Option<(Vec<Op>, Vec<Op>)> {
+    let (open, clip) = enclosing_clip_group(ops, at)?;
+    if first_row.and_then(|f| enclosing_clip_group(ops, f)).is_some_and(|(o, _)| o == open) {
+        return None;
+    }
+    let mut after = vec![ops[open].clone()];
+    after.extend(clip);
+    Some((vec![Op::new("Q", vec![])], after))
+}
+
 /// Rewrite visual rows while keeping the source style on each surviving character. Resource
 /// names may differ between Unicode subsets of the same face; encoding searches those subsets.
 pub(super) fn rewrite_styled_block(
@@ -1321,7 +1368,12 @@ pub(super) fn rewrite_styled_block(
         block_ops.push(Op::new("Tm", o.tlm.iter().map(|v| n(*v)).collect()));
     }
     let at = if split { start } else { o.bt_op };
-    let data = splice(&pieces, &ops, |i| (if i == at { std::mem::take(&mut block_ops) } else { Vec::new() }, !drop.contains(&i)));
+    // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
+    let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
+    let data = splice(&pieces, &ops, |i| {
+        let insert = if i == at { [clip_out.clone(), std::mem::take(&mut block_ops), clip_back.clone()].concat() } else { Vec::new() };
+        (insert, !drop.contains(&i))
+    });
     let contents = rewritten_contents(doc, &streams, data);
     res.set(b"Font".to_vec(), Object::Dict(fonts));
     doc.update_dict(p.obj, |d| {

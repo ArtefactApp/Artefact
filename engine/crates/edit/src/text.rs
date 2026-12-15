@@ -31,7 +31,7 @@ mod regions;
 #[path = "text_session.rs"]
 mod session;
 pub use reading::remove_all_text;
-use regions::{group_blocks, is_centred, rewrite_styled_block};
+use regions::{group_blocks, is_centred, leave_clip, rewrite_styled_block};
 pub use session::TextSession;
 
 /// One line of existing text.
@@ -3472,8 +3472,10 @@ fn rewrite_block_from(
         block_ops.push(Op::new("Tm", emit.tlm.iter().map(|v| n(*v)).collect()));
     }
     let at = if split { start } else { emit.bt_op };
+    // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
+    let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
     let new_data = splice(&pieces, &ops, |i| {
-        let insert = if i == at { std::mem::take(&mut block_ops) } else { Vec::new() };
+        let insert = if i == at { [clip_out.clone(), std::mem::take(&mut block_ops), clip_back.clone()].concat() } else { Vec::new() };
         (insert, !drop.contains(&i))
     });
     let contents = rewritten_contents(doc, &streams, new_data);

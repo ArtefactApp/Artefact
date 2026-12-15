@@ -838,6 +838,65 @@ fn added_text_editor_background_hides_only_the_item_without_editing() {
     assert!(a.call("page_render", &json!({"doc":doc,"page":1,"hide_added_text":1,"hide_text_block":1})).is_err());
 }
 
+/// A paragraph whose rows are each drawn inside their own clip (`q … re W n BT … ET Q`) keeps its
+/// new text visible: the rewrite used to land inside the last row's clip and be cut away.
+#[test]
+fn retyped_paragraph_is_not_clipped_by_the_last_rows_clip() {
+    fn pdf(clipped: bool) -> Vec<u8> {
+        let draw = |y: f64, text: &str| format!("BT /F1 12 Tf 20 {} Td ({text}) Tj ET\n", y + 2.0);
+        // the first row in a clip of its own, the other rows sharing one: as the real file draws them
+        let body = if clipped {
+            format!(
+                "q 10 250 180 14 re W n {}Q\nq 10 222 180 28 re W n {}{}Q\n",
+                draw(250.0, "Dear Someone"),
+                draw(236.0, "second row of the paragraph"),
+                draw(222.0, "third row")
+            )
+        } else {
+            draw(250.0, "Dear Someone") + &draw(236.0, "second row of the paragraph") + &draw(222.0, "third row")
+        };
+        let objs: Vec<Vec<u8>> = vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 300] >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+            format!("<< /Length {} >>\nstream\n{body}endstream", body.len()).into_bytes(),
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        ];
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+            out.extend_from_slice(o);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for o in offsets {
+            out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out
+    }
+    let dir = workdir("clipped-rows");
+    std::fs::write(dir.join("clipped.pdf"), pdf(true)).unwrap();
+    std::fs::write(dir.join("plain.pdf"), pdf(false)).unwrap();
+    let mut a = auto(&dir);
+    let mut render = |name: &str| {
+        let doc = ok(&mut a, "doc_open", json!({ "path": name }))["doc"].as_u64().unwrap();
+        let text = ok(&mut a, "text_paragraphs", json!({ "doc": doc, "page": 1 }))["paragraphs"][0]["edit_text"]
+            .as_str()
+            .unwrap()
+            .replace("Someone", "Abhishek Roy");
+        ok(&mut a, "text_edit", json!({ "doc": doc, "page": 1, "paragraph": 1, "text": text }));
+        a.call("page_render", &json!({ "doc": doc, "page": 1, "dpi": 72 })).unwrap()
+    };
+    let clipped = render("clipped.pdf");
+    let plain = render("plain.pdf");
+    assert_eq!(clipped, plain, "the clip of the last row must not hide the first row's new text");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn edit_undo_redo_and_save_round_trip() {
     let dir = workdir("edit");
