@@ -72,6 +72,7 @@
     <!-- Home, Files, Tools and Search, the tool screens, settings and shared dialogs -->
     <!-- ================================================================== -->
     <!-- Home: the bottom bar's tabs (also the Files and Tools screens' titles) -->
+    <string name="home_copy_filename">Copier le nom du fichier</string>
     <string name="home_tab_files">Fichiers</string>
     <string name="home_tab_tools">Outils</string>
 
@@ -588,6 +589,7 @@
     <string name="sheet_single_page">Page unique</string>
     <string name="sheet_reading_mode">Mode lecture</string>
     <string name="sheet_night_mode">Mode nuit</string>
+    <string name="sheet_lock_brightness">Verrouiller la luminosité</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Page</string>
@@ -1350,6 +1352,7 @@
     <string name="photo_rotate">Pivoter</string>
     <string name="photo_edit">Modifier l\'image</string>
     <string name="msg_ppt_text_only">Ce fichier PowerPoint 97–2003 affiche le texte de ses diapositives. Enregistré en .pptx, il s\'ouvre avec ses images et sa mise en page.</string>
+    <string name="photo_preview">Aperçu</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Réinitialiser</string>
     <string name="photo_adjust">Régler</string>
@@ -1446,6 +1449,9 @@
     <string name="licences_role_pdf_fonts">Polices pour les PDF qui n\'intègrent pas les leurs</string>
     <string name="licences_role_cmaps">Le texte chinois, japonais et coréen des PDF</string>
     <string name="licences_role_rust">Le langage et les bibliothèques des moteurs</string>
+    <string name="audio_playback_failed">Impossible de lire ce fichier audio</string>
+    <string name="audio_enable_loop">Répéter cette piste</string>
+    <string name="audio_disable_loop">Désactiver la répétition</string>
     <string name="voice_import">Importer un audio</string>
     <string name="mindmap_title">Carte mentale</string>
     <string name="mindmap_empty">Écrivez la note sous forme de plan : une idée par ligne, en retrait sous l\'idée à laquelle elle appartient. Elle est dessinée ici sous forme de carte.</string>
@@ -1845,4 +1851,32 @@
     <string name="pdf_tabs">PDF ouverts</string>
     <string name="pdf_open_tab">Ouvrir un autre PDF</string>
     <string name="pdf_tab_requires_pdf">Choisissez un fichier PDF.</string>
+    <string name="ocr_language">Langue de reconnaissance du texte</string>
+    <string name="ocr_import_model">Importer un fichier de langue</string>
+    <string name="ocr_remove_model">Supprimer %1$s</string>
+    <string name="ocr_import_hint">Choisissez srp.traineddata ou srp_latn.traineddata dans la collection officielle tessdata_fast de Tesseract.</string>
+    <string name="saved_links">Liens enregistrés</string>
+    <string name="saved_links_empty">Aucun lien ici pour le moment. Touchez « Ajouter un lien » pour en enregistrer un.</string>
+    <string name="saved_links_title_hint">Titre (facultatif)</string>
+    <string name="saved_links_invalid">Saisissez une adresse web valide commençant par http:// ou https://.</string>
+    <string name="saved_links_edit">Modifier le lien</string>
+    <string name="saved_links_no_folder">Sans dossier</string>
+    <string name="saved_links_delete">Supprimer ce lien ?</string>
+    <string name="saved_links_delete_folder_body">Les liens de ce dossier retourneront dans les liens enregistrés.</string>
+    <string name="saved_links_load_error">Impossible de charger les liens enregistrés.</string>
+    <string name="saved_links_save_error">Impossible d’enregistrer les modifications de vos liens.</string>
+    <string name="saved_links_retry">Réessayer</string>
+    <string name="reader_show_dock">Afficher le dock du lecteur</string>
+    <string name="trash_title">Suppressions récentes</string>
+    <string name="trash_move">Déplacer vers Suppressions récentes</string>
+    <string name="trash_body">Vous pouvez restaurer %1$s pendant 30 jours.</string>
+    <string name="trash_moved">%1$s a été déplacé vers Suppressions récentes</string>
+    <string name="trash_restored">%1$s a été restauré</string>
+    <string name="trash_restore">Restaurer</string>
+    <string name="trash_empty">Aucun fichier supprimé récemment</string>
+    <string name="trash_close_first">Fermez ce fichier avant de le déplacer vers Suppressions récentes.</string>
+    <string name="trash_erase">Supprimer définitivement</string>
+    <string name="trash_expires">Récupérable jusqu’au %1$s</string>
+    <string name="trash_title_count">Suppressions récentes (%1$d)</string>
+    <string name="copy_choose_different_file">Choisissez un autre fichier pour enregistrer la copie.</string>
 </resources>

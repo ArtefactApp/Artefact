@@ -80,7 +80,7 @@ fun cardMenuAnchor(bounds: Rect, density: androidx.compose.ui.unit.Density, side
 /**
  * A file's menu on the app's frosted menu glass, unfolding beside the file's ⋯ (or the corner of a
  * long-pressed card). The file at the top with its star, one tap to star or unstar right there (the menu
- * stays open and the star pops); four quick actions; then its tools. A row closes the menu, which
+ * stays open and the star pops); quick actions; then its tools. A row closes the menu, which
  * folds back into the ⋯ before the row's action runs.
  */
 @Composable
@@ -129,10 +129,9 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
         Spacer(Modifier.width(6.dp))
         StarToggle(starred, enabled = !shut, size = 44.dp, filled = true) { vm.setStarred(r, !starred) }
     }
-    // the four things done most, a tap each
+    // sharing and opening actions, a tap each
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         QuickAction(LucideIcons.Share2, stringResource(R.string.common_share), Candy.Sky, ink, !shut) { choose { vm.shareFile(r) } }
-        QuickAction(LucideIcons.Pencil, stringResource(R.string.common_rename), Candy.Grape, ink, !shut) { choose { vm.fileRenaming = r } }
         QuickAction(LucideIcons.Printer, stringResource(R.string.home_print), Candy.Mint, ink, !shut) { choose { vm.printFile(r) } }
         QuickAction(LucideIcons.ExternalLink, stringResource(R.string.home_open_with), Candy.Tangerine, ink, !shut) { choose { vm.openWith(r) } }
     }
@@ -143,6 +142,8 @@ private fun ColumnScope.FileMenuBody(vm: AppViewModel, r: FileRow, recent: Boole
     fun row(label: String, icon: ImageVector, destructive: Boolean = false, action: () -> Unit) {
         MorphMenuRow(GlassMenuItem(label, icon, destructive = destructive, onClick = action), shut) { choose(action) }
     }
+    row(stringResource(R.string.common_rename), LucideIcons.Pencil) { vm.fileRenaming = r }
+    row(stringResource(R.string.home_copy_filename), LucideIcons.Copy) { vm.copyText(r.name, R.string.home_copy_filename) }
     // a window of its own beside this one (#152): offered in split screen and on a tablet, where
     // there is room for two; a phone used full screen keeps its menu as it was
     if (roomForTwoWindows()) row(stringResource(R.string.home_open_in_new_window), LucideIcons.Columns2) { vm.openInNewWindow(r) }
@@ -237,6 +238,7 @@ fun StarToggle(starred: Boolean, modifier: Modifier = Modifier, enabled: Boolean
 /** Renaming and deleting a file, asked once its menu has folded away (they outlive the menu). */
 @Composable
 fun FileDialogs(vm: AppViewModel) {
+    if (vm.trashOpen) RecentlyDeletedDialog(vm)
     vm.fileRenaming?.let { r ->
         var name by remember(r.key) { mutableStateOf(com.chethan616.clearpdf.engine.DocumentTypes.title(r.name)) }
         GlassDialog(
@@ -247,10 +249,11 @@ fun FileDialogs(vm: AppViewModel) {
         ) { GlassTextField(name, { name = it }, stringResource(R.string.home_enter_name)) }
     }
     vm.fileDeleting?.let { r ->
+        val recoverable = vm.trash.manages(android.net.Uri.parse(r.key))
         GlassDialog(
-            onDismiss = { vm.fileDeleting = null }, title = stringResource(R.string.home_delete_file_title), icon = LucideIcons.Trash2, destructive = true,
-            confirm = stringResource(R.string.common_delete), onConfirm = { vm.fileDeleting = null; vm.deleteFile(r) },
+            onDismiss = { vm.fileDeleting = null }, title = stringResource(if (recoverable) R.string.trash_move else R.string.home_delete_file_title), icon = LucideIcons.Trash2, destructive = true,
+            confirm = stringResource(if (recoverable) R.string.trash_move else R.string.common_delete), onConfirm = { vm.fileDeleting = null; vm.deleteFile(r) },
             dismiss = stringResource(R.string.common_cancel),
-        ) { Text(stringResource(R.string.home_delete_file_body, r.name), style = ClearType.Body, color = clear.inkSoft) }
+        ) { Text(stringResource(if (recoverable) R.string.trash_body else R.string.home_delete_file_body, r.name), style = ClearType.Body, color = clear.inkSoft) }
     }
 }

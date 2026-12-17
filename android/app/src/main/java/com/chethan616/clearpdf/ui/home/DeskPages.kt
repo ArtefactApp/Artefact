@@ -261,14 +261,10 @@ fun ThoughtsScreen(vm: AppViewModel, desk: DeskState) {
     }
     var front by rememberSaveable(shelf) { mutableIntStateOf(0) }
     // voice memos play right on the card, as on the desk
-    val scope = rememberCoroutineScope()
-    val player = remember { com.chethan616.clearpdf.ui.viewer.VoicePlayer(scope) }
-    var playing by remember { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { player.release() } }
-    fun play(n: Note) {
-        val f = n.audio?.let(vm.notes::file) ?: return
-        if (playing == n.id) player.toggle() else if (player.load(f)) { playing = n.id; player.toggle() }
-    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = com.chethan616.clearpdf.LocalAudio
+    val playing = player.track?.id
+    fun play(n: Note) = playDeskAudio(context, vm, n)
     // a long press on the card: the desk's own note menu
     var actionsFor by remember { mutableStateOf<Note?>(null) }
     var actionsAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -284,6 +280,7 @@ fun ThoughtsScreen(vm: AppViewModel, desk: DeskState) {
                             GlassMenuItem(stringResource(R.string.create_voice), LucideIcons.Mic) { desk.startRecording(vm) },
                             GlassMenuItem(stringResource(R.string.today_title), LucideIcons.Sun) { vm.openDeskPage(DeskPage.Today) },
                             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
+                            GlassMenuItem(if (vm.trashEntries.isEmpty()) stringResource(R.string.trash_title) else stringResource(R.string.trash_title_count, vm.trashEntries.size), LucideIcons.Trash2) { vm.refreshTrash(); vm.trashOpen = true },
                         ),
                         label = stringResource(R.string.common_more_options),
                     ) { GlassIcon(LucideIcons.Ellipsis, null, Modifier.size(20.dp)) }
@@ -658,6 +655,7 @@ fun TodayScreen(vm: AppViewModel) {
                             GlassMenuItem(stringResource(R.string.home_tab_files), LucideIcons.FolderOpen) { vm.closeDeskPage(); vm.homeTab = HomeTab.Files },
                             GlassMenuItem(stringResource(R.string.home_tab_tools), LucideIcons.Wrench) { vm.closeDeskPage(); vm.homeTab = HomeTab.Tools },
                             GlassMenuItem(stringResource(R.string.home_settings), LucideIcons.Settings) { vm.settingsOpen = true },
+                            GlassMenuItem(if (vm.trashEntries.isEmpty()) stringResource(R.string.trash_title) else stringResource(R.string.trash_title_count, vm.trashEntries.size), LucideIcons.Trash2) { vm.refreshTrash(); vm.trashOpen = true },
                         ),
                         label = stringResource(R.string.common_more_options),
                     ) { FourDots(Color.Unspecified) }

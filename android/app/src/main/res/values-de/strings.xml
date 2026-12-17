@@ -72,6 +72,7 @@
     <!-- Home, Files, Tools and Search, the tool screens, settings and shared dialogs -->
     <!-- ================================================================== -->
     <!-- Home: the bottom bar's tabs (also the Files and Tools screens' titles) -->
+    <string name="home_copy_filename">Dateinamen kopieren</string>
     <string name="home_tab_files">Dateien</string>
     <string name="home_tab_tools">Tools</string>
 
@@ -638,6 +639,7 @@
     <string name="sheet_single_page">Einzelseite</string>
     <string name="sheet_reading_mode">Lesemodus</string>
     <string name="sheet_night_mode">Nachtmodus</string>
+    <string name="sheet_lock_brightness">Helligkeit fixieren</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Seite</string>
@@ -1470,6 +1472,7 @@
     <string name="photo_rotate">Drehen</string>
     <string name="photo_edit">Bild bearbeiten</string>
     <string name="msg_ppt_text_only">Diese PowerPoint-97–2003-Datei zeigt den Text ihrer Folien. Als .pptx gespeichert öffnet sie sich mit Bildern und Layout.</string>
+    <string name="photo_preview">Vorschau</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Zurücksetzen</string>
     <string name="photo_adjust">Anpassen</string>
@@ -1566,6 +1569,9 @@
     <string name="licences_role_pdf_fonts">Schriften für PDFs, die ihre eigenen nicht einbetten</string>
     <string name="licences_role_cmaps">Chinesischer, japanischer und koreanischer Text in PDFs</string>
     <string name="licences_role_rust">Die Sprache und Bibliotheken der Engines</string>
+    <string name="audio_playback_failed">Diese Audiodatei konnte nicht abgespielt werden</string>
+    <string name="audio_enable_loop">Diesen Titel wiederholen</string>
+    <string name="audio_disable_loop">Wiederholung ausschalten</string>
     <string name="voice_import">Audio importieren</string>
     <string name="mindmap_title">Mindmap</string>
     <string name="mindmap_empty">Schreib die Notiz als Gliederung: eine Idee pro Zeile, eingerückt unter der Idee, zu der sie gehört. Hier wird sie als Karte gezeichnet.</string>
@@ -1964,4 +1970,32 @@
     <string name="pdf_tabs">Geöffnete PDFs</string>
     <string name="pdf_open_tab">Weitere PDF öffnen</string>
     <string name="pdf_tab_requires_pdf">Wähle eine PDF-Datei aus.</string>
+    <string name="ocr_language">Sprache der Texterkennung</string>
+    <string name="ocr_import_model">Sprachdatei importieren</string>
+    <string name="ocr_remove_model">%1$s entfernen</string>
+    <string name="ocr_import_hint">Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.</string>
+    <string name="saved_links">Gespeicherte Links</string>
+    <string name="saved_links_empty">Hier sind noch keine Links. Tippe auf „Link hinzufügen“, um einen zu speichern.</string>
+    <string name="saved_links_title_hint">Titel (optional)</string>
+    <string name="saved_links_invalid">Gib eine gültige Webadresse ein, die mit http:// oder https:// beginnt.</string>
+    <string name="saved_links_edit">Link bearbeiten</string>
+    <string name="saved_links_no_folder">Kein Ordner</string>
+    <string name="saved_links_delete">Diesen Link löschen?</string>
+    <string name="saved_links_delete_folder_body">Die Links in diesem Ordner werden zurück zu „Gespeicherte Links“ verschoben.</string>
+    <string name="saved_links_load_error">Gespeicherte Links konnten nicht geladen werden.</string>
+    <string name="saved_links_save_error">Änderungen an deinen Links konnten nicht gespeichert werden.</string>
+    <string name="saved_links_retry">Erneut versuchen</string>
+    <string name="reader_show_dock">Leser-Dock anzeigen</string>
+    <string name="trash_title">Kürzlich gelöscht</string>
+    <string name="trash_move">Nach „Kürzlich gelöscht“ verschieben</string>
+    <string name="trash_body">Du kannst %1$s 30 Tage lang wiederherstellen.</string>
+    <string name="trash_moved">%1$s nach „Kürzlich gelöscht“ verschoben</string>
+    <string name="trash_restored">%1$s wiederhergestellt</string>
+    <string name="trash_restore">Wiederherstellen</string>
+    <string name="trash_empty">Keine kürzlich gelöschten Dateien</string>
+    <string name="trash_close_first">Schließe diese Datei, bevor du sie nach „Kürzlich gelöscht“ verschiebst.</string>
+    <string name="trash_erase">Endgültig löschen</string>
+    <string name="trash_expires">Wiederherstellbar bis %1$s</string>
+    <string name="trash_title_count">Kürzlich gelöscht (%1$d)</string>
+    <string name="copy_choose_different_file">Wähle eine andere Datei, um die Kopie zu speichern.</string>
 </resources>

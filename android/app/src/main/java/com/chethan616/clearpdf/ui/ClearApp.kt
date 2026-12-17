@@ -177,6 +177,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
         !vm.onboarded -> "welcome"
         vm.whatsNewOpen -> "whatsnew"
         vm.settingsOpen -> "settings"
+        vm.savedLinksOpen -> "saved-links"
         vm.openNote != null -> "note:" + vm.openNote
         vm.homeTab == HomeTab.Home && vm.deskPages.isNotEmpty() -> "page:" + vm.deskPages.last().name
         // after the notes and the desk's pages: what is opened from a folder comes back to it
@@ -216,6 +217,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                         r == "welcome" -> Onboarding(vm)
                         r == "whatsnew" -> com.chethan616.clearpdf.ui.onboarding.WhatsNew(vm)
                         r == "settings" -> SettingsScreen(vm)
+                        r == "saved-links" -> com.chethan616.clearpdf.ui.desk.SavedLinksScreen(vm)
                         r.startsWith("note:") -> NoteEditor(vm, r.removePrefix("note:"))
                         r == HomeTab.Files.name -> FilesScreen(vm, onBrowse)
                         r == HomeTab.Tools.name -> ToolsScreen(vm)
@@ -565,6 +567,14 @@ private fun Dialogs(vm: AppViewModel) {
             onDismiss = { vm.readingModeBlocked = null }, title = stringResource(R.string.root_reading_mode_title), icon = LucideIcons.BookOpenText, accent = Candy.Sky,
             confirm = stringResource(R.string.common_ok), onConfirm = { vm.readingModeBlocked = null },
         ) { Text(stringResource(R.string.root_reading_mode_body), style = ClearType.Body, color = c.inkSoft) }
+    }
+    vm.ocrLanguagePrompt?.let {
+        GlassDialog(onDismiss = vm::dismissOcrLanguage, title = stringResource(R.string.ocr_language)) {
+            SheetRow(LucideIcons.Type, java.util.Locale.ENGLISH.displayLanguage, { vm.recognizeWithLanguage(null) })
+            vm.ocrModels.forEach { model ->
+                SheetRow(LucideIcons.Type, model.label, { vm.recognizeWithLanguage(model) })
+            }
+        }
     }
     vm.busy?.let { message ->
         GlassDialog(onDismiss = {}, title = null, dismissible = false) {

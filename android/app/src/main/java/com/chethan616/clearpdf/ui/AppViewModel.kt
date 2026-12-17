@@ -29,6 +29,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import android.app.Application
+import com.chethan616.clearpdf.engine.ImportedOcr
+import com.chethan616.clearpdf.engine.SerbianModel
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -279,7 +281,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val file = withContext(Dispatchers.IO) {
                     files.keepAccess(uri)
                     // Quick Preview has just copied it in: no second copy of the same bytes
-                    copy ?: files.workingCopy(uri)
+                    val sharesOriginal = copy != null && uri.scheme == "file" &&
+                        copy.extension.equals("pdf", ignoreCase = true) && copy.canonicalFile == uri.path?.let { File(it).canonicalFile }
+                    if (copy == null || sharesOriginal) files.workingCopy(uri) else copy
                 }
                 openFile(eng, uri, file, password, asTab = asTab)
             } catch (e: java.io.FileNotFoundException) {
@@ -305,7 +309,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     openFile(eng, uri, copy, password, asTab = asTab)
                     tell(text(R.string.msg_opened_own_copy))
                 } else {
-                    tell(text(R.string.msg_file_access_lost))
+                    tell(text(R.string.msg_file_access_lost), text(R.string.home_open_file)) {
+                        pickFiles(if (asTab) FilePickKind.PdfTab else FilePickKind.Open)
+                    }
                 }
             } catch (e: Exception) {
                 tell(e.userMessage)
@@ -552,13 +558,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
         val inactive = parked.toList()
         val word = wordEditing
+        val choosingCopy = copyOf === doc
         viewModelScope.launch {
             // typing on the page, and in a Word document, is part of the document: Android may kill
             // the process after this pause, and a paragraph still only in a draft would go with it
             // (F11). Both are written before the save, which is what makes them safe here.
             writeEditingParagraph(doc)
             if (word != null) commitWordPara(word)
-            save(doc)
+            if (!choosingCopy) save(doc)
             inactive.forEach { save(it) }
         }
     }
@@ -912,6 +919,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val then = afterCopy
         afterCopy = null
         if (target == null) return
+        if (target == doc.source) return tell(text(R.string.copy_choose_different_file))
         viewModelScope.launch {
             try {
                 // a read-only source can't take the changes, but the working copy has them all
@@ -1246,6 +1254,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         appPrefs.edit().putBoolean("keepScreenOn", on).apply()
     }
 
+    /** Fixed window brightness in the reader, or null to let Android control it. */
+    var readerBrightness by mutableStateOf(appPrefs.getFloat("readerBrightness", -1f).takeIf { it in 0.05f..1f })
+        private set
+
+    fun updateReaderBrightness(level: Float?) {
+        readerBrightness = level?.takeIf { it.isFinite() }?.coerceIn(0.05f, 1f)
+        appPrefs.edit().putFloat("readerBrightness", readerBrightness ?: -1f).apply()
+    }
+
     /**
      * Preferences ▸ Reading (#29): the button beside More opens another file, and holding it shares.
      * Off, as it comes: that button is Share.
@@ -1497,10 +1514,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** Put [text] on the clipboard (Android 13 and later confirm it themselves). */
-    fun copyText(text: String) {
+    fun copyText(text: String) = copyText(text, R.string.msg_clip_comment)
+
+    fun copyText(text: String, @androidx.annotation.StringRes label: Int) {
         val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
         // the parameter `text` hides the text() function here: called by its full name
-        cm?.setPrimaryClip(android.content.ClipData.newPlainText(com.chethan616.clearpdf.text(R.string.msg_clip_comment), text))
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(com.chethan616.clearpdf.text(label), text))
         if (android.os.Build.VERSION.SDK_INT < 33) tell(com.chethan616.clearpdf.text(R.string.msg_copied))
     }
 
@@ -1573,10 +1592,58 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun openCrop(doc: OpenDocument) { toolScreen = ToolScreen.Crop(doc) }
     fun startScan() { toolScreen = ToolScreen.Scan }
 
-    /** Recognize text: make scanned pages searchable and selectable. */
+    val importedOcr = ImportedOcr(getApplication())
+    var ocrModels by mutableStateOf(importedOcr.installed())
+        private set
+    var ocrModel by mutableStateOf(ocrModels.find { it.code == appPrefs.getString("ocrModel", null) })
+        private set
+    fun selectOcrModel(model: SerbianModel?) {
+        ocrModel = model
+        appPrefs.edit().putString("ocrModel", model?.code).apply()
+    }
+    fun importOcrModel(uri: Uri) = viewModelScope.launch {
+        try {
+            val model = withContext(Dispatchers.IO) { importedOcr.import(uri) }
+            ocrModels = importedOcr.installed()
+            selectOcrModel(model)
+        } catch (e: Exception) { tell(e.userMessage) }
+    }
+    fun removeOcrModel(model: SerbianModel) {
+        if (importedOcr.remove(model)) {
+            ocrModels = importedOcr.installed()
+            if (model == ocrModel) selectOcrModel(null)
+        }
+    }
+
+    var ocrLanguagePrompt by mutableStateOf<OpenDocument?>(null)
+        private set
+
     fun recognizeText(doc: OpenDocument) {
+        if (ocrModels.isEmpty()) runRecognition(doc, null) else ocrLanguagePrompt = doc
+    }
+
+    fun dismissOcrLanguage() { ocrLanguagePrompt = null }
+
+    fun recognizeWithLanguage(model: SerbianModel?) {
+        val doc = ocrLanguagePrompt ?: return
+        dismissOcrLanguage()
+        if (document?.id == doc.id) runRecognition(doc, model)
+    }
+
+    private fun runRecognition(doc: OpenDocument, selected: SerbianModel?) {
         val eng = engine ?: return
         viewModelScope.launch {
+            if (selected != null) {
+                busy = text(R.string.msg_busy_recognizing)
+                try {
+                    val count = importedOcr.recognize(eng, doc.id, selected)
+                    refresh(doc)
+                    if (count > 0uL) success = SuccessBanner(text(R.string.msg_ocr_done)) { undo(doc) }
+                    else tell(text(R.string.msg_ocr_nothing))
+                } catch (e: Exception) { tell(e.userMessage) }
+                finally { busy = null }
+                return@launch
+            }
             busy = text(R.string.msg_busy_preparing_ocr)
             withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
             busy = null
@@ -2843,9 +2910,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         viewModelScope.launch { runCatching { deliver(file, name, mime) }.onFailure { tell(it.userMessage) } }
     }
 
-    /** Crop [page] (or every page) to [rect] (points from the page's top-left). */
+    /** Crop [page] (or every page) to [rect] as fractions of each displayed page. */
     fun crop(doc: OpenDocument, page: Int?, rect: FloatArray) {
-        val args = mutableMapOf<String, Any?>("rect" to rect.map { it.toDouble() })
+        val args = mutableMapOf<String, Any?>("rect_fractions" to rect.map { it.toDouble() })
         if (page != null) args["pages"] = listOf(page + 1)
         // a page's shape is not something to change without being asked: a mistaken crop has to be
         // undone from the document's history, which is not where a reader looks (F9)
@@ -3231,10 +3298,16 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 runCatching { eng.tool("page_enhance_camera", mapOf("doc" to id, "page" to i + 1, "corners" to corners, "mode" to filter.mode, "level" to filter.level)) }
             }
             // the scan's words become text, searchable and selectable, when text recognition is installed
-            withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
-            if (runCatching { eng.tool("ocr_status") }.getOrNull()?.optBoolean("available", false) == true) {
+            val selectedModel = ocrModel
+            if (selectedModel != null) {
                 busy = text(R.string.msg_busy_recognizing)
-                runCatching { eng.tool("ocr_recognize", mapOf("doc" to id)) }
+                importedOcr.recognize(eng, id.toULong(), selectedModel)
+            } else {
+                withContext(Dispatchers.IO) { runCatching { eng.prepareOcrModels(getApplication()) } }
+                if (runCatching { eng.tool("ocr_status") }.getOrNull()?.optBoolean("available", false) == true) {
+                    busy = text(R.string.msg_busy_recognizing)
+                    runCatching { eng.tool("ocr_recognize", mapOf("doc" to id)) }
+                }
             }
             // the document's own title is its name (not the first photo's file name)
             val title = scanName.trim().ifEmpty { "Scan " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date()) }
@@ -3603,11 +3676,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
      * it was) as "<name> edited.jpg".
      */
     suspend fun saveEditedImage(image: OpenedImage, file: File) {
-        runCatching {
-            val name = DocumentFiles.safeName("${image.file.name.substringBeforeLast('.')} edited.jpg")
-            withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
-            tell(text(R.string.msg_saved_downloads, name))
-        }.onFailure { tell(it.userMessage) }
+        val name = DocumentFiles.safeName("${image.file.name.substringBeforeLast('.')} edited.jpg")
+        withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
+        tell(text(R.string.msg_saved_downloads, name))
     }
 
     /** The desk's dock is turning into the open note's toolbar: the toolbar waits, unseen, until it has. */
@@ -3879,24 +3950,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** A copy of the picture just edited, saved to Downloads (only after [pickPhotoToEdit]). */
-    fun savePhotoCopy(file: File) {
+    suspend fun savePhotoCopy(file: File) {
         if (!photoSaveCopy) return
+        val name = "Artefact photo ${java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date())}.jpg"
+        withContext(Dispatchers.IO) { files.saveToDownloads(file, name, "image/jpeg") }
         photoSaveCopy = false
-        viewModelScope.launch {
-            runCatching {
-                val name = "Artefact photo ${java.text.SimpleDateFormat("yyyy-MM-dd HH-mm-ss", java.util.Locale.ROOT).format(java.util.Date())}.jpg"
-                withContext(Dispatchers.IO) {
-                    val copy = tempFile("jpg")
-                    file.copyTo(copy, overwrite = true)
-                    try {
-                        files.saveToDownloads(copy, name, "image/jpeg")
-                    } finally {
-                        copy.delete()
-                    }
-                }
-                tell(text(R.string.msg_saved_downloads, name))
-            }.onFailure { tell(it.userMessage) }
-        }
+        tell(text(R.string.msg_saved_downloads, name))
     }
 
     fun onNotePhoto(uri: Uri?) {
@@ -3936,6 +3995,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     var homeTab by mutableStateOf(com.chethan616.clearpdf.ui.home.HomeTab.Home)
     var settingsOpen by mutableStateOf(false)
+    internal var savedLinksOpen by mutableStateOf(false)
+    internal val savedLinks by lazy { com.chethan616.clearpdf.notes.SavedLinks.shared(app) }
 
     /** The file whose menu is open (from its ⋯ or a long press), and where its glass grows from. */
     var fileMenu by mutableStateOf<com.chethan616.clearpdf.ui.desk.FileMenuAt?>(null)
@@ -4463,9 +4524,69 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         return true
     }
 
+    val trash = com.chethan616.clearpdf.engine.RecentlyDeleted(files.createdDir, File(app.noBackupFilesDir, "trash"), app.contentResolver)
+    var trashOpen by mutableStateOf(false)
+    var trashEntries by mutableStateOf(emptyList<com.chethan616.clearpdf.engine.RecentlyDeleted.Entry>())
+        private set
+
+    fun refreshTrash() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { trash.entries() } }
+                .onSuccess { trashEntries = it }.onFailure { tell(it.userMessage) }
+        }
+    }
+
+    init {
+        refreshTrash()
+        com.chethan616.clearpdf.engine.TrashCleanup.schedule(app)
+    }
+
+    fun restoreTrash(entry: com.chethan616.clearpdf.engine.RecentlyDeleted.Entry) {
+        viewModelScope.launch {
+            runCatching {
+                val target = withContext(Dispatchers.IO) { trash.restore(entry) }
+                val key = target.toString()
+                val name = files.displayNameRaw(target)
+                val size = files.size(target) ?: 0L
+                if (folders.get(entry.folder) != null) folders.add(entry.folder, com.chethan616.clearpdf.notes.FolderFile(key, name, size))
+                withContext(Dispatchers.IO) {
+                    recents.touch(RecentFile(key, name, System.currentTimeMillis(), 0, size, starred = entry.starred))
+                }
+                refreshRecents()
+                scanLocal(force = true)
+                tell(text(R.string.trash_restored, name))
+            }.onFailure { tell(it.userMessage) }
+            refreshTrash()
+        }
+    }
+
+    fun eraseTrash(entry: com.chethan616.clearpdf.engine.RecentlyDeleted.Entry) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { trash.delete(entry) } }.onFailure { tell(it.userMessage) }
+            refreshTrash()
+        }
+    }
+
     fun deleteFile(row: com.chethan616.clearpdf.ui.home.FileRow) {
         viewModelScope.launch {
             val u = Uri.parse(row.key)
+            if (trash.manages(u)) {
+                if (windows.any { window -> window.openDocuments.any { it.source == u } }) {
+                    tell(text(R.string.trash_close_first))
+                    return@launch
+                }
+                val folder = folders.holding(row.key)?.id
+                runCatching {
+                    val entry = withContext(Dispatchers.IO) { trash.move(u, folder, row.starred, if (u.scheme == "file") null else row.name) }
+                    withContext(Dispatchers.IO) { recents.remove(setOf(row.key)) }
+                    folders.remove(row.key)
+                    tell(text(R.string.trash_moved, row.name), text(R.string.common_undo)) { restoreTrash(entry) }
+                }.onFailure { tell(it.userMessage) }
+                refreshTrash()
+                refreshRecents()
+                scanLocal(force = true)
+                return@launch
+            }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     when {

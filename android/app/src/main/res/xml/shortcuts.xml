@@ -15,4 +15,16 @@
             <!-- by way of a relay: opened by the launcher itself, the panel sat over black (see QuickTodoRelay) -->
         </intent>
     </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_files"
+        android:shortcutId="open_files"
+        android:shortcutShortLabel="@string/home_tab_files">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.chethan616.clearpdf.MainActivity"
+            android:targetPackage="com.chethan616.clearpdf">
+            <extra android:name="com.chethan616.clearpdf.OPEN_FILES" android:value="true" />
+        </intent>
+    </shortcut>
 </shortcuts>

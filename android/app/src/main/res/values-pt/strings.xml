@@ -58,6 +58,7 @@
     <string name="common_tool_sign_digital_id">Assinar com um ID digital</string>
     <string name="common_file_unreadable">Não foi possível ler o ficheiro.</string>
     <string name="common_wrong_password">A palavra-passe está incorreta.</string>
+    <string name="home_copy_filename">Copiar nome do ficheiro</string>
     <string name="home_tab_files">Ficheiros</string>
     <string name="home_tab_tools">Ferramentas</string>
     <string name="home_settings">Definições</string>
@@ -417,6 +418,7 @@
     <string name="sheet_single_page">Página única</string>
     <string name="sheet_reading_mode">Modo de leitura</string>
     <string name="sheet_night_mode">Modo noturno</string>
+    <string name="sheet_lock_brightness">Fixar luminosidade</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Página</string>
@@ -1055,6 +1057,7 @@
     <string name="photo_rotate">Rodar</string>
     <string name="photo_edit">Editar imagem</string>
     <string name="msg_ppt_text_only">Este ficheiro do PowerPoint 97–2003 mostra o texto dos seus diapositivos. Guardado como .pptx, abre com as imagens e o esquema.</string>
+    <string name="photo_preview">Pré-visualizar</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Repor</string>
     <string name="photo_adjust">Ajustar</string>
@@ -1151,6 +1154,9 @@
     <string name="licences_role_pdf_fonts">Tipos de letra para PDFs que não incorporam os seus</string>
     <string name="licences_role_cmaps">Texto chinês, japonês e coreano em PDFs</string>
     <string name="licences_role_rust">A linguagem e as bibliotecas dos motores</string>
+    <string name="audio_playback_failed">Não foi possível reproduzir este ficheiro de áudio</string>
+    <string name="audio_enable_loop">Repetir esta faixa</string>
+    <string name="audio_disable_loop">Desativar a repetição</string>
     <string name="voice_import">Importar áudio</string>
     <string name="mindmap_title">Mapa mental</string>
     <string name="mindmap_empty">Escreva a nota como um esquema: uma ideia por linha, recuada sob a ideia a que pertence. Aqui é desenhada como um mapa.</string>
@@ -1550,4 +1556,32 @@
     <string name="pdf_tabs">PDFs abertos</string>
     <string name="pdf_open_tab">Abrir outro PDF</string>
     <string name="pdf_tab_requires_pdf">Escolha um ficheiro PDF.</string>
+    <string name="ocr_language">Idioma do reconhecimento de texto</string>
+    <string name="ocr_import_model">Importar ficheiro de idioma</string>
+    <string name="ocr_remove_model">Remover %1$s</string>
+    <string name="ocr_import_hint">Selecione srp.traineddata ou srp_latn.traineddata na coleção oficial tessdata_fast do Tesseract.</string>
+    <string name="saved_links">Ligações guardadas</string>
+    <string name="saved_links_empty">Ainda não há ligações aqui. Toque em «Adicionar ligação» para guardar uma.</string>
+    <string name="saved_links_title_hint">Título (opcional)</string>
+    <string name="saved_links_invalid">Introduza um endereço Web válido que comece por http:// ou https://.</string>
+    <string name="saved_links_edit">Editar ligação</string>
+    <string name="saved_links_no_folder">Sem pasta</string>
+    <string name="saved_links_delete">Eliminar esta ligação?</string>
+    <string name="saved_links_delete_folder_body">As ligações desta pasta voltam para Ligações guardadas.</string>
+    <string name="saved_links_load_error">Não foi possível carregar as ligações guardadas.</string>
+    <string name="saved_links_save_error">Não foi possível guardar as alterações às ligações.</string>
+    <string name="saved_links_retry">Tentar novamente</string>
+    <string name="reader_show_dock">Mostrar dock do leitor</string>
+    <string name="trash_title">Apagados recentemente</string>
+    <string name="trash_move">Mover para Apagados recentemente</string>
+    <string name="trash_body">Pode restaurar %1$s durante 30 dias.</string>
+    <string name="trash_moved">%1$s foi movido para Apagados recentemente</string>
+    <string name="trash_restored">%1$s foi restaurado</string>
+    <string name="trash_restore">Restaurar</string>
+    <string name="trash_empty">Nenhum ficheiro apagado recentemente</string>
+    <string name="trash_close_first">Feche este ficheiro antes de o mover para Apagados recentemente.</string>
+    <string name="trash_erase">Apagar definitivamente</string>
+    <string name="trash_expires">Recuperável até %1$s</string>
+    <string name="trash_title_count">Apagados recentemente (%1$d)</string>
+    <string name="copy_choose_different_file">Escolha outro ficheiro para guardar a cópia.</string>
 </resources>

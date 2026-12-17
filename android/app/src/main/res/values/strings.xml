@@ -66,6 +66,7 @@
     <!-- Home, Files, Tools and Search, the tool screens, settings and shared dialogs -->
     <!-- ================================================================== -->
     <!-- Home: the bottom bar's tabs (also the Files and Tools screens' titles) -->
+    <string name="home_copy_filename">Copy filename</string>
     <string name="home_tab_files">Files</string>
     <string name="home_tab_tools">Tools</string>
 
@@ -689,6 +690,7 @@
     <string name="sheet_two_pages">Two pages</string>
     <string name="sheet_reading_mode">Reading Mode</string>
     <string name="sheet_night_mode">Night Mode</string>
+    <string name="sheet_lock_brightness">Lock brightness</string>
 
     <!-- More menu: the small headings that group its rows -->
     <string name="menu_section_page">Page</string>
@@ -1118,6 +1120,7 @@
     <string name="photo_rotate">Rotate</string>
     <string name="photo_edit">Edit picture</string>
     <string name="msg_ppt_text_only">This PowerPoint 97–2003 file shows its slides\' text. Saved as .pptx, it opens with its pictures and layout.</string>
+    <string name="photo_preview">Preview</string>
     <string name="photo_original">Original</string>
     <string name="photo_reset">Reset</string>
     <string name="photo_adjust">Adjust</string>
@@ -1481,6 +1484,9 @@
     <string name="create_photo_note">Photo note</string>
     <string name="create_voice">Record a voice note</string>
     <string name="voice_saved">Voice note saved</string>
+    <string name="audio_playback_failed">Couldn’t play this audio file</string>
+    <string name="audio_enable_loop">Repeat this track</string>
+    <string name="audio_disable_loop">Turn off repeat</string>
     <string name="voice_import">Import audio</string>
     <string name="mindmap_title">Mind map</string>
     <string name="mindmap_empty">Write the note as an outline: one idea a line, indented under the idea it belongs to. It is drawn here as a map.</string>
@@ -1723,6 +1729,7 @@
     <string name="settings_home_shortcut">Home shortcut</string>
     <string name="home_scan_qr">Scan QR code</string>
     <string name="settings_customize_dock">Customize dock</string>
+    <string name="reader_show_dock">Show reader dock</string>
     <string name="settings_off_the_dock">Off the dock</string>
     <string name="toolbar_tool_off_dock">%1$s, off the dock</string>
     <string name="mindmap_style">Style</string>
@@ -2039,4 +2046,31 @@
     <string name="pdf_tabs">Open PDFs</string>
     <string name="pdf_open_tab">Open another PDF</string>
     <string name="pdf_tab_requires_pdf">Choose a PDF file.</string>
+    <string name="ocr_language">Text recognition language</string>
+    <string name="ocr_import_model">Import language file</string>
+    <string name="ocr_remove_model">Remove %1$s</string>
+    <string name="ocr_import_hint">Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.</string>
+    <string name="saved_links">Saved links</string>
+    <string name="saved_links_empty">No links here yet. Tap Add link to save one.</string>
+    <string name="saved_links_title_hint">Title (optional)</string>
+    <string name="saved_links_invalid">Enter a valid web address starting with http:// or https://.</string>
+    <string name="saved_links_edit">Edit link</string>
+    <string name="saved_links_no_folder">No folder</string>
+    <string name="saved_links_delete">Delete this link?</string>
+    <string name="saved_links_delete_folder_body">The links in this folder will move back to Saved links.</string>
+    <string name="saved_links_load_error">Could not load saved links.</string>
+    <string name="saved_links_save_error">Could not save changes to your links.</string>
+    <string name="saved_links_retry">Retry</string>
+    <string name="trash_title">Recently Deleted</string>
+    <string name="trash_move">Move to Recently Deleted</string>
+    <string name="trash_body">You can restore %1$s for 30 days.</string>
+    <string name="trash_moved">Moved %1$s to Recently Deleted</string>
+    <string name="trash_restored">Restored %1$s</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_empty">No recently deleted files</string>
+    <string name="trash_close_first">Close this file before moving it to Recently Deleted.</string>
+    <string name="trash_erase">Delete permanently</string>
+    <string name="trash_expires">Recoverable until %1$s</string>
+    <string name="trash_title_count">Recently Deleted (%1$d)</string>
+    <string name="copy_choose_different_file">Choose a different file to save the copy.</string>
 </resources>

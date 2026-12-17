@@ -21,6 +21,21 @@ class ViewerGeometryTest {
     }
 
     @Test
+    fun rotationRequestsNewBaseAndTileRastersAtTheSameZoom() {
+        val viewer = state(listOf(letter))
+        viewer.zoomTo(2f, Offset.Zero)
+        val portrait = viewer.requests(0, 16f)
+        viewer.setViewport(2000f, 1080f)
+        val landscape = viewer.requests(0, 16f)
+
+        assertEquals(2f, viewer.zoom, 0f)
+        assertTrue(portrait.first().key.scale < landscape.first().key.scale)
+        assertTrue(portrait.any { !it.key.isBase })
+        assertTrue(landscape.any { !it.key.isBase })
+        assertTrue(portrait.map { it.key }.intersect(landscape.map { it.key }.toSet()).isEmpty())
+    }
+
+    @Test
     fun linkDragBackwardsOnZoomedLandscapePageKeepsItsPageCoordinates() {
         val viewer = state(listOf(letter, landscape))
         viewer.goToPage(1)
@@ -144,7 +159,7 @@ class ViewerGeometryTest {
         val out = s.requests(1, 100f)
         assertTrue(out.isNotEmpty())
         assertTrue(out.all { it.key.level == ViewerState.LOWRES_LEVEL && it.tile == null })
-        assertEquals(full.scale * 0.5f, out.first().scale, 0.001f)
+        assertEquals(full.key.scale * 0.5f, out.first().key.scale, 0.001f)
     }
 
     @Test
