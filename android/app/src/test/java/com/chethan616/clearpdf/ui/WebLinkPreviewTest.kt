@@ -5,6 +5,12 @@ import android.content.Intent
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.lifecycle.SavedStateHandle
@@ -68,9 +74,29 @@ class WebLinkPreviewTest {
         }
         if (note) {
             // Hit the actual link in the note with a finger, including the editor's gesture handling.
-            val text = ui.onAllNodesWithText(hitText, substring = body != hitText, useUnmergedTree = true).fetchSemanticsNodes()
-                .first { it.boundsInRoot.width > 0 }
-            val point = text.boundsInRoot.topLeft + androidx.compose.ui.geometry.Offset(15f, 15f)
+            val linkNode = ui.onAllNodesWithText(hitText, substring = body != hitText, useUnmergedTree = true)
+                .fetchSemanticsNodes().first { node ->
+                    node.boundsInRoot.width > 0 &&
+                        node.config.getOrNull(SemanticsProperties.Text)?.any {
+                            it.getLinkAnnotations(0, it.length).isNotEmpty()
+                        } == true
+                }
+            val annotated = linkNode.config[SemanticsProperties.Text].first {
+                it.getLinkAnnotations(0, it.length).isNotEmpty()
+            }
+            val point = linkNode.boundsInRoot.topLeft + androidx.compose.ui.geometry.Offset(15f, 15f)
+            if (clean) {
+                val style = requireNotNull(
+                    annotated.getLinkAnnotations(0, annotated.length).single().item.styles?.style
+                )
+                assertEquals(TextDecoration.Underline, style.textDecoration)
+                assertTrue("Link color must be specified", style.color.isSpecified)
+                val linkLuminance = style.color.luminance()
+                val canvasLuminance = Color(0xFFF2F4F7).luminance()
+                val contrast = (maxOf(linkLuminance, canvasLuminance) + 0.05f) /
+                    (minOf(linkLuminance, canvasLuminance) + 0.05f)
+                assertTrue("Link contrast was $contrast, expected at least 4.5", contrast >= 4.5f)
+            }
             ui.onRoot().performTouchInput { click(point) }
         } else ui.onNodeWithText("Preview link").performClick()
         ui.onNodeWithText("example.org").assertExists()
