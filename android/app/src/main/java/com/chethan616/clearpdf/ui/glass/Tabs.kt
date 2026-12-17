@@ -77,6 +77,9 @@ import kotlin.math.sign
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+/** How much the labels swell under the held lens. */
+private const val PressSwell = 1.18f
+
 /** The chosen tab's pill: solid enough that its dark label reads whatever is behind (#158). */
 private val SelectedPill = Color.White.copy(alpha = 0.92f)
 
@@ -115,7 +118,7 @@ fun GlassTabs(
                 ) {
                     tab.icon?.let { Icon(it, null, Modifier.size(20.dp), tint = c.ink) }
                     // the chosen one is told by its weight too, not by colour alone
-                    if (tab.label.isNotEmpty()) Text(tab.label, style = if (active) textStyle.copy(fontWeight = FontWeight.SemiBold) else textStyle, color = c.ink, textAlign = TextAlign.Center, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
+                    if (tab.label.isNotEmpty()) Text(tab.label, Modifier.padding(horizontal = 8.dp), style = if (active) textStyle.copy(fontWeight = FontWeight.SemiBold) else textStyle, color = c.ink, textAlign = TextAlign.Center, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -181,7 +184,10 @@ fun GlassTabs(
                 )
             })
         }
-        val pressScale = { lerp(1f, 1.18f, drag.pressProgress) }
+        val pressScale = { lerp(1f, PressSwell, drag.pressProgress) }
+        // a long name (a sheet called "Associate, Data & Research") ends in an ellipsis inside its own cell: inset
+        // so that, swollen under the lens, it still fits, and kept off the bar's rounded ends
+        val labelInset = with(density) { maxOf(8.dp, (tabWidth * (1f - 1f / PressSwell) / 2f).toDp()) }
 
         @Composable
         fun RowScope.Cells(tinted: Boolean) {
@@ -201,7 +207,7 @@ fun GlassTabs(
                     val ink = if (tinted) InkOnLight else c.ink
                     if (t.icon != null) Icon(t.icon, null, tint = if (tinted) accent else ink, modifier = Modifier.size(if (t.label.isEmpty()) 24.dp else 22.dp))
                     if (t.icon != null && t.label.isNotEmpty()) Spacer(Modifier.height(3.dp))
-                    if (t.label.isNotEmpty()) Text(t.label, style = textStyle.copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = labelLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    if (t.label.isNotEmpty()) Text(t.label, Modifier.padding(horizontal = labelInset), style = textStyle.copy(fontWeight = FontWeight.SemiBold), color = ink, maxLines = labelLines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
         }
