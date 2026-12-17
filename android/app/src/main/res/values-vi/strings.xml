@@ -1362,7 +1362,7 @@
     <string name="lock_note_locked">Đã khóa</string>
     <string name="lock_needs_screen_lock">Hãy đặt khóa màn hình trong cài đặt Android trước</string>
     <string name="settings_keep_copies">Giữ bản sao của tệp đã mở</string>
-    <string name="settings_keep_copies_body">Cho phép Gần đây mở lại các tệp mà ứng dụng khác đã chia sẻ một lần. Khi tắt, bản sao của tệp sẽ bị xóa khi bạn đóng nó</string>
+    <string name="settings_keep_copies_body">Gần đây mở lại mọi tệp ứng dụng khác đã chia sẻ. Khi tắt, chỉ giữ các tệp mới nhất, tối đa 200 MB</string>
     <string name="home_open_in_new_window">Mở trong cửa sổ mới</string>
     <string name="msg_open_in_other_window">Tệp này đang mở ở cửa sổ khác</string>
     <string name="settings_open_button">Nút Mở trong tài liệu</string>

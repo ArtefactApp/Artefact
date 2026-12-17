@@ -1492,7 +1492,7 @@
     <string name="lock_note_locked">مقفلة</string>
     <string name="lock_needs_screen_lock">عيّن قفل شاشة في إعدادات Android أولاً</string>
     <string name="settings_keep_copies">الاحتفاظ بنسخ من الملفات المفتوحة</string>
-    <string name="settings_keep_copies_body">يتيح لقائمة الأخيرة إعادة فتح ملفات شاركتها تطبيقات أخرى مرة واحدة. عند الإيقاف تُحذف النسخة عند إغلاق الملف</string>
+    <string name="settings_keep_copies_body">تعيد قائمة الأخيرة فتح كل ملف شاركته تطبيقات أخرى. عند الإيقاف تحتفظ بأحدثها فقط، حتى 200 ميغابايت</string>
     <string name="home_open_in_new_window">فتح في نافذة جديدة</string>
     <string name="msg_open_in_other_window">هذا الملف مفتوح بالفعل في نافذة أخرى</string>
     <string name="settings_open_button">زر الفتح في المستندات</string>
