@@ -21,14 +21,6 @@ dependencyResolutionManagement {
             filter { includeGroup("cz.adaptech.tesseract4android") }
         }
         google()
-        maven {
-            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
-            content {
-                excludeGroupByRegex("com\\.android.*")
-                excludeGroupByRegex("com\\.google.*")
-                excludeGroupByRegex("androidx.*")
-            }
-        }
         mavenCentral()
     }
 }

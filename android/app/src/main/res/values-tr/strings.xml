@@ -2042,4 +2042,6 @@
     <string name="trash_expires">%1$s tarihine kadar geri yüklenebilir</string>
     <string name="trash_title_count">Son Silinenler (%1$d)</string>
     <string name="copy_choose_different_file">Kopyayı kaydetmek için farklı bir dosya seçin.</string>
+    <string name="toolbar_eraser_size">Silgi boyutu</string>
+    <string name="toolbar_eraser_radius_pt">Yarıçap: %1$d pt</string>
 </resources>
