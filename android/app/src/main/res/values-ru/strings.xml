@@ -1610,4 +1610,16 @@
     <string name="saved_links_save_error">Не удалось сохранить изменения ссылок.</string>
     <string name="saved_links_retry">Повторить</string>
     <string name="reader_show_dock">Показывать панель чтения</string>
+    <string name="trash_title">Недавно удалённые</string>
+    <string name="trash_move">Переместить в «Недавно удалённые»</string>
+    <string name="trash_body">Файл %1$s можно восстановить в течение 30 дней.</string>
+    <string name="trash_moved">Файл %1$s перемещён в «Недавно удалённые»</string>
+    <string name="trash_restored">Файл %1$s восстановлен</string>
+    <string name="trash_restore">Восстановить</string>
+    <string name="trash_empty">Нет недавно удалённых файлов</string>
+    <string name="trash_close_first">Закройте этот файл, прежде чем перемещать его в «Недавно удалённые».</string>
+    <string name="trash_erase">Удалить навсегда</string>
+    <string name="trash_expires">Можно восстановить до %1$s</string>
+    <string name="trash_title_count">Недавно удалённые (%1$d)</string>
+    <string name="copy_choose_different_file">Выберите другой файл для сохранения копии.</string>
 </resources>
