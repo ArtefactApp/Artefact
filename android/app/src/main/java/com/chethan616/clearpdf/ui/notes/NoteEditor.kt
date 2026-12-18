@@ -106,6 +106,7 @@ import com.chethan616.clearpdf.ui.noteWebLinks
 import com.chethan616.clearpdf.ui.screenColumn
 import com.chethan616.clearpdf.ui.theme.Candy
 import com.chethan616.clearpdf.ui.theme.ClearType
+import com.chethan616.clearpdf.ui.theme.Tone
 import com.chethan616.clearpdf.ui.theme.clear
 import java.text.DateFormat
 import java.util.Date
@@ -256,12 +257,13 @@ fun NoteEditor(vm: AppViewModel, id: String) {
             } else {
                 item(key = "body") {
                     val style = ClearType.Body.copy(fontSize = 18.sp, lineHeight = 30.sp, color = c.ink.copy(alpha = 0.94f), shadow = legibleShadow(c))
-                    val linked = remember(id, body.text, bodyFocused, c.ink) {
+                    val linkColor = if (c.clean) c.tone(Tone.Paper).accent else Candy.Sky
+                    val linked = remember(id, body.text, bodyFocused, c.ink, linkColor) {
                         val links = if (bodyFocused) emptyList() else noteWebLinks(body.text)
                         if (links.isEmpty()) null else buildAnnotatedString {
                             append(MarkdownLite(c.ink).filter(AnnotatedString(body.text)).text)
                             for ((range, url) in links) {
-                                addLink(LinkAnnotation.Clickable(url, TextLinkStyles(style = SpanStyle(color = Candy.Sky, textDecoration = TextDecoration.Underline))) {
+                                addLink(LinkAnnotation.Clickable(url, TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))) {
                                     preview = url
                                 }, range.first, range.last + 1)
                             }
