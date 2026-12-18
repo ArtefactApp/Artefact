@@ -1843,7 +1843,7 @@
     <string name="lock_note_locked">Kilitli</string>
     <string name="lock_needs_screen_lock">Önce Android ayarlarından bir ekran kilidi belirleyin</string>
     <string name="settings_keep_copies">Açılan dosyaların kopyalarını sakla</string>
-    <string name="settings_keep_copies_body">Son kullanılanlar, diğer uygulamaların paylaştığı her dosyayı yeniden açar. Kapalıyken yalnızca en yenileri, 200 MB'a kadar</string>
+    <string name="settings_keep_copies_body">Son kullanılanlar, diğer uygulamaların paylaştığı her dosyayı yeniden açar. Kapalıyken yalnızca en yenileri, 200 MB\'a kadar</string>
     <string name="home_open_in_new_window">Yeni pencerede aç</string>
     <string name="msg_open_in_other_window">Bu dosya zaten başka bir pencerede açık</string>
     <string name="settings_open_button">Belgelerde Aç düğmesi</string>
