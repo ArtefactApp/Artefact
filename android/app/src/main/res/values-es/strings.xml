@@ -10,6 +10,8 @@
   few, many). A string left out shows in English.
 -->
 <resources>
+    <string name="toolbar_eraser_size">Tamaño del borrador</string>
+    <string name="toolbar_eraser_radius_pt">Radio: %1$d pt</string>
     <string name="settings_language">Idioma de la aplicación</string>
     <string name="settings_language_body">Elige el idioma de Artefact.</string>
     <string name="settings_language_system">Idioma del sistema (%1$s)</string>

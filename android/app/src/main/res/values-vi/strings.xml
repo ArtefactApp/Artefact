@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Artefact strings in Vietnamese. Untranslated strings fall back to US English. -->
 <resources>
+    <string name="toolbar_eraser_size">Kích thước tẩy</string>
+    <string name="toolbar_eraser_radius_pt">Bán kính: %1$d pt</string>
     <string name="open_with">Mở bằng Artefact</string>
 
     <!-- Shared: buttons and words used on many screens -->

@@ -5,6 +5,8 @@
   Arabic plurals include zero, one, two, few, many and other.
 -->
 <resources>
+    <string name="toolbar_eraser_size">حجم الممحاة</string>
+    <string name="toolbar_eraser_radius_pt">نصف القطر: %1$d نقطة</string>
     <string name="settings_language">لغة التطبيق</string>
     <string name="settings_language_body">اختر اللغة المستخدمة في Artefact.</string>
     <string name="settings_language_system">لغة النظام (%1$s)</string>

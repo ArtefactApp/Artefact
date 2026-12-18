@@ -24,14 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +52,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -75,9 +77,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
-/** A stroke being drawn: its page and points (in the page's points). */
-class InkStroke(val page: Int) {
+/** A stroke being drawn: its page, points (in points) and the style it started with. */
+class InkStroke(val page: Int, val color: Color, val opacity: Float, val width: Float) {
     val points = mutableStateListOf<Offset>()
 
     /** The clean shape shown while the finger is held still (press and hold to snap). */
@@ -174,41 +177,41 @@ private fun TapLayer(doc: OpenDocument, onTap: (PagePoint) -> Unit) {
 
 @Composable
 private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
-    val strokes = remember { mutableStateListOf<InkStroke>() }
-    // strokes taken back, for redo; a new stroke clears them
-    val undone = remember { mutableStateListOf<InkStroke>() }
-    var current by remember { mutableStateOf<InkStroke?>(null) }
     val prefs = vm.toolPrefs
-    val color = prefs.color(StyledTool.Ink)
-    val opacity = prefs.opacity(StyledTool.Ink)
-    val width = prefs.inkWidth
-    // what is drawn is added as one ink comment per page when the tool is left, in the
-    // colour and width set then
+    val strokes = remember { mutableStateListOf<InkStroke>() }
+    var historyRevision by remember { mutableIntStateOf(0) }
+    val history = remember { DrawInkHistory<InkStroke> { historyRevision++ } }
+    var pendingErase by remember { mutableStateOf(false) }
+    var current by remember { mutableStateOf<InkStroke?>(null) }
+    var erasing by remember { mutableStateOf(false) }
+    var eraserPage by remember { mutableStateOf<Int?>(null) }
+    var eraserCursor by remember { mutableStateOf<Pair<Int, Offset>?>(null) }
+    var activeEraserRadius by remember { mutableStateOf(prefs.eraserRadius) }
+    var eraseBefore by remember { mutableStateOf<List<InkStroke>?>(null) }
+    val eraserPath = remember { mutableStateListOf<Offset>() }
+    // Each new stroke captures its style, so changing a picker never recolours existing ink.
     DisposableEffect(doc) {
         doc.commitTool = {
-            val color = prefs.color(StyledTool.Ink)
-            val opacity = prefs.opacity(StyledTool.Ink)
-            val width = prefs.inkWidth
-            val byPage = strokes.filter { it.points.size >= 2 }.groupBy { it.page }
-            for ((page, list) in byPage) {
+            val batches = strokes.filter { it.points.size >= 2 }.groupBy { InkBatch(it.page, it.color, it.opacity, it.width) }
+            for ((batch, list) in batches) {
                 vm.runTool(
                     doc, "comment_add",
                     mapOf(
-                        "page" to page + 1, "type" to "ink",
+                        "page" to batch.page + 1, "type" to "ink",
                         "strokes" to list.map { s -> s.points.map { listOf(it.x.toDouble(), it.y.toDouble()) } },
-                        "color" to color.hex(), "opacity" to opacity.toDouble(), "width" to width.toDouble(),
+                        "color" to batch.color.hex(), "opacity" to batch.opacity.toDouble(), "width" to batch.width.toDouble(),
                         "author" to prefs.author.ifBlank { null },
                     ),
                 )
             }
             strokes.clear()
-            undone.clear()
+            history.clear()
         }
         doc.localUndo = LocalUndo(
-            canUndo = { strokes.isNotEmpty() },
-            canRedo = { undone.isNotEmpty() },
-            undo = { if (strokes.isNotEmpty()) undone.add(strokes.removeAt(strokes.lastIndex)) },
-            redo = { if (undone.isNotEmpty()) strokes.add(undone.removeAt(undone.lastIndex)) },
+            canUndo = { historyRevision; !pendingErase && history.canUndo },
+            canRedo = { historyRevision; !pendingErase && history.canRedo },
+            undo = { history.undo(strokes) { vm.undoDrawErase(doc) } },
+            redo = { history.redo(strokes) { vm.redoDrawErase(doc) } },
         )
         onDispose {
             doc.localUndo = null
@@ -231,13 +234,48 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         Modifier.fillMaxSize().toolGestures(
             doc,
             onDown = { p ->
+                if (pendingErase) return@toolGestures
                 val at = doc.viewer.screenToPage(p) ?: return@toolGestures
-                stillAt = p
-                movedAt = System.currentTimeMillis()
-                current = InkStroke(at.page).also { it.points.add(Offset(at.x, at.y)); strokes.add(it) }
-                undone.clear()
+                if (doc.controller.drawMode == DrawMode.Eraser) {
+                    erasing = true
+                    eraserPage = at.page
+                    activeEraserRadius = prefs.eraserRadius
+                    eraserCursor = at.page to Offset(at.x, at.y)
+                    eraseBefore = strokes.toList()
+                    eraserPath.clear()
+                    eraserPath.add(Offset(at.x, at.y))
+                } else {
+                    stillAt = p
+                    movedAt = System.currentTimeMillis()
+                    current = InkStroke(at.page, prefs.color(StyledTool.Ink), prefs.opacity(StyledTool.Ink), prefs.inkWidth)
+                        .also { it.points.add(Offset(at.x, at.y)); strokes.add(it) }
+                }
             },
             onMove = { p ->
+                if (erasing) {
+                    val at = doc.viewer.screenToPage(p, nearest = true) ?: return@toolGestures
+                    if (at.page == eraserPage) {
+                        val point = Offset(at.x, at.y)
+                        val previous = eraserPath.last()
+                        if ((point - previous).getDistance() >= 0.75f) {
+                            if (eraserPath.size >= MAX_ERASER_POINTS) {
+                                val reduced = eraserPath.filterIndexed { index, _ -> index % 2 == 0 }.toMutableList()
+                                if (reduced.last() != eraserPath.last()) reduced.add(eraserPath.last())
+                                eraserPath.clear()
+                                eraserPath.addAll(reduced)
+                            }
+                            eraserPath.add(point)
+                        }
+                        eraserCursor = at.page to point
+                        // Keep live previews linear in gesture length; the full path is reapplied on release.
+                        val after = eraseDraftInk(strokes.toList(), at.page, listOf(previous, point), activeEraserRadius)
+                        if (after != strokes) {
+                            strokes.clear()
+                            strokes.addAll(after)
+                        }
+                    }
+                    return@toolGestures
+                }
                 val s = current ?: return@toolGestures
                 if ((p - stillAt).getDistance() > slop) {
                     stillAt = p
@@ -250,7 +288,43 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             onUp = { _, _ ->
                 val s = current
                 current = null
-                if (s != null) {
+                if (erasing) {
+                    val radius = activeEraserRadius
+                    erasing = false
+                    val page = eraserPage
+                    val path = eraserPath.toList()
+                    val before = eraseBefore ?: strokes.toList()
+                    eraseBefore = null
+                    eraserPage = null
+                    eraserCursor = null
+                    eraserPath.clear()
+                    if (page != null && path.isNotEmpty()) {
+                        val after = eraseDraftInk(before, page, path, radius)
+                        strokes.clear()
+                        strokes.addAll(after)
+                        pendingErase = true
+                        vm.eraseInk(
+                            doc,
+                            page,
+                            path,
+                            radius,
+                            onDone = { erasedSavedInk ->
+                                pendingErase = false
+                                if (doc.controller.tool == ViewerTool.Draw && doc.localUndo != null) {
+                                    if (after != before || erasedSavedInk) {
+                                        history.recordErase(before, after, erasedSavedInk)
+                                    }
+                                }
+                            },
+                            onError = {
+                                pendingErase = false
+                                strokes.clear()
+                                strokes.addAll(before)
+                            },
+                        )
+                    }
+                } else if (s != null) {
+                    history.recordAdded(s)
                     // a held shape always snaps; with Snap to shape on, any stroke that is one does
                     val shape = s.preview ?: if (prefs.snapToShape) ShapeSnap.recognise(s.points.toList())?.outline() else null
                     s.preview = null
@@ -263,8 +337,34 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             onCancel = {
                 current?.let { strokes.remove(it) }
                 current = null
+                eraseBefore?.let { before -> strokes.clear(); strokes.addAll(before) }
+                eraseBefore = null
+                erasing = false
+                eraserPage = null
+                eraserCursor = null
+                eraserPath.clear()
             },
-        ),
+        ).pointerInput(doc, doc.controller.drawMode) {
+            eraserCursor = null
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Final)
+                    val change = event.changes.firstOrNull() ?: continue
+                    if (change.type != PointerType.Mouse || change.pressed) continue
+                    when (event.type) {
+                        PointerEventType.Move -> {
+                            val at = doc.viewer.screenToPage(change.position)
+                            activeEraserRadius = prefs.eraserRadius
+                            eraserCursor = if (doc.controller.drawMode == DrawMode.Eraser && at != null) {
+                                at.page to Offset(at.x, at.y)
+                            } else null
+                        }
+                        PointerEventType.Exit -> eraserCursor = null
+                        else -> Unit
+                    }
+                }
+            }
+        },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             for (s in strokes) {
@@ -276,11 +376,86 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
                 }
                 drawPath(
-                    path, color.copy(alpha = opacity),
-                    style = Stroke(width = width * doc.viewer.pixelsPerPoint(s.page), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    path, s.color.copy(alpha = s.opacity),
+                    style = Stroke(width = s.width * doc.viewer.pixelsPerPoint(s.page), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
+            eraserCursor?.let { (page, point) ->
+                if (doc.controller.drawMode == DrawMode.Eraser) {
+                    val center = doc.viewer.pageToScreen(page, point.x, point.y)
+                    val radius = activeEraserRadius * doc.viewer.pixelsPerPoint(page)
+                    drawCircle(Color(0x22FFFFFF), radius, center)
+                    drawCircle(Color(0xFFE52237), radius, center, style = Stroke(width = 1.5.dp.toPx()))
+                }
+            }
         }
+    }
+}
+
+private data class InkBatch(val page: Int, val color: Color, val opacity: Float, val width: Float)
+
+private const val MAX_ERASER_POINTS = 4096
+
+internal fun eraseDraftInk(strokes: List<InkStroke>, page: Int, path: List<Offset>, radius: Float): List<InkStroke> {
+    if (path.isEmpty()) return strokes
+    val pathMinX = path.minOf { it.x } - radius
+    val pathMaxX = path.maxOf { it.x } + radius
+    val pathMinY = path.minOf { it.y } - radius
+    val pathMaxY = path.maxOf { it.y } + radius
+    val result = mutableListOf<InkStroke>()
+    for (stroke in strokes) {
+        if (stroke.page != page) {
+            result.add(stroke)
+            continue
+        }
+        val source = stroke.points.toList()
+        if (source.isEmpty()) continue
+        val strokeMinX = source.minOf { it.x }
+        val strokeMaxX = source.maxOf { it.x }
+        val strokeMinY = source.minOf { it.y }
+        val strokeMaxY = source.maxOf { it.y }
+        if (strokeMaxX < pathMinX || strokeMinX > pathMaxX || strokeMaxY < pathMinY || strokeMinY > pathMaxY) {
+            result.add(stroke)
+            continue
+        }
+        val sampled = mutableListOf<Offset>()
+        for ((a, b) in source.zipWithNext()) {
+            val steps = ((b - a).getDistance() / (radius / 2f)).toInt().coerceIn(1, 2000)
+            for (step in 0 until steps) sampled.add(a + (b - a) * (step.toFloat() / steps))
+        }
+        source.lastOrNull()?.let(sampled::add)
+        if (sampled.isEmpty()) continue
+        val pieces = mutableListOf<MutableList<Offset>>()
+        var run = mutableListOf<Offset>()
+        var erased = false
+        for (point in sampled) {
+            if (nearEraserPath(point, path, radius)) {
+                erased = true
+                if (run.size >= 2) pieces.add(run)
+                run = mutableListOf()
+            } else {
+                run.add(point)
+            }
+        }
+        if (run.size >= 2) pieces.add(run)
+        if (!erased) {
+            result.add(stroke)
+        } else {
+            pieces.forEach { points ->
+                result.add(InkStroke(stroke.page, stroke.color, stroke.opacity, stroke.width).also { it.points.addAll(points) })
+            }
+        }
+    }
+    return result
+}
+
+private fun nearEraserPath(point: Offset, path: List<Offset>, radius: Float): Boolean {
+    if (path.size == 1) return (point - path[0]).getDistance() <= radius
+    return path.zipWithNext().any { (a, b) ->
+        val segment = b - a
+        val lengthSquared = segment.x * segment.x + segment.y * segment.y
+        val t = if (lengthSquared > 0f) (((point - a).x * segment.x + (point - a).y * segment.y) / lengthSquared).coerceIn(0f, 1f) else 0f
+        (point - (a + segment * t)).getDistance() <= radius
     }
 }
 
@@ -359,7 +534,7 @@ private fun MarkupLayer(vm: AppViewModel, doc: OpenDocument) {
 }
 
 /** Which property picker a sub-toolbar has open. */
-enum class Picker { None, Color, Width, TextSize }
+enum class Picker { None, Color, Width, EraserSize, TextSize }
 
 /** The active tool's sub-toolbar. */
 @Composable
@@ -382,15 +557,27 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
         ViewerTool.Draw -> SubToolbar {
             val snapOn = stringResource(R.string.toolbar_snap_on)
             val snapOff = stringResource(R.string.toolbar_snap_off)
-            SubTool(LucideIcons.PenLine, stringResource(R.string.toolbar_draw_freeform), true, {})
-            SubDivider()
-            SubProperty(LucideIcons.Menu, stringResource(R.string.toolbar_line_thickness), picker == Picker.Width, { toggle(Picker.Width) })
-            ColorDot(prefs.color(StyledTool.Ink), picker == Picker.Color) { toggle(Picker.Color) }
-            SubDivider()
-            SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, {
-                prefs.updateSnapToShape(!prefs.snapToShape)
-                vm.tell(if (prefs.snapToShape) snapOn else snapOff)
+            SubTool(LucideIcons.PenLine, stringResource(R.string.toolbar_draw_freeform), ctl.drawMode == DrawMode.Pen, {
+                ctl.drawMode = DrawMode.Pen
+                ctl.picker = Picker.None
             })
+            SubTool(LucideIcons.BrushCleaning, stringResource(R.string.photo_erase), ctl.drawMode == DrawMode.Eraser, {
+                ctl.drawMode = DrawMode.Eraser
+                ctl.picker = Picker.None
+            })
+            if (ctl.drawMode == DrawMode.Pen) {
+                SubDivider()
+                SubProperty(LucideIcons.Menu, stringResource(R.string.toolbar_line_thickness), picker == Picker.Width, { toggle(Picker.Width) })
+                ColorDot(prefs.color(StyledTool.Ink), picker == Picker.Color) { toggle(Picker.Color) }
+                SubDivider()
+                SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, {
+                    prefs.updateSnapToShape(!prefs.snapToShape)
+                    vm.tell(if (prefs.snapToShape) snapOn else snapOff)
+                })
+            } else {
+                SubDivider()
+                SubProperty(LucideIcons.Circle, stringResource(R.string.toolbar_eraser_size), picker == Picker.EraserSize, { toggle(Picker.EraserSize) })
+            }
         }
         ViewerTool.Measure -> SubToolbar {
             val m = ctl.measure
@@ -473,6 +660,28 @@ fun PropertyPicker(vm: AppViewModel, tool: StyledTool, picker: Picker, markup: T
             Picker.Width -> {
                 Text(stringResource(R.string.toolbar_line_thickness), color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, bottom = 12.dp))
                 InkWidthRow(prefs.color(StyledTool.Ink), prefs.inkWidth) { prefs.updateInkWidth(it) }
+            }
+            Picker.EraserSize -> {
+                Text(stringResource(R.string.toolbar_eraser_size), color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+                Text(
+                    stringResource(R.string.toolbar_eraser_radius_pt, prefs.eraserRadius.toInt()),
+                    color = c.textSecondary,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
+                )
+                com.chethan616.clearpdf.ui.glass.GlassSlider(
+                    prefs.eraserRadius,
+                    { prefs.updateEraserRadius(it.roundToInt().toFloat()) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    range = 2f..24f,
+                )
+                Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size((prefs.eraserRadius * 2f).dp.coerceIn(8.dp, 48.dp))
+                            .background(Color(0x22FFFFFF), CircleShape)
+                            .border(1.5.dp, Color(0xFFE52237), CircleShape),
+                    )
+                }
             }
             Picker.TextSize -> {
                 Text(stringResource(R.string.toolbar_text_size), color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp))

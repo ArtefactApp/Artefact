@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="toolbar_eraser_size">Tamanho da borracha</string>
+    <string name="toolbar_eraser_radius_pt">Raio: %1$d pt</string>
     <string name="settings_language">Idioma da aplicação</string>
     <string name="settings_language_body">Escolha o idioma do Artefact.</string>
     <string name="settings_language_system">Idioma do sistema (%1$s)</string>

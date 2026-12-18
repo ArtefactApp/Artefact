@@ -3,6 +3,8 @@
   Artefact's text, in German. The English original is values/strings.xml.
 -->
 <resources>
+    <string name="toolbar_eraser_size">Radierergröße</string>
+    <string name="toolbar_eraser_radius_pt">Radius: %1$d Pt</string>
     <string name="settings_language">App-Sprache</string>
     <string name="settings_language_body">Wähle die Sprache für Artefact.</string>
     <string name="settings_language_system">Systemstandard (%1$s)</string>

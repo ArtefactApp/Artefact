@@ -4671,6 +4671,33 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         runTool(doc, "comment_delete", commentArgs(c))
     }
 
+    fun eraseInk(
+        doc: OpenDocument,
+        page: Int,
+        path: List<androidx.compose.ui.geometry.Offset>,
+        radius: Float,
+        onDone: (Boolean) -> Unit,
+        onError: () -> Unit,
+    ) {
+        runTool(
+            doc, "comment_erase",
+            mapOf(
+                "page" to page + 1,
+                "path" to path.map { listOf(it.x.toDouble(), it.y.toDouble()) },
+                "radius" to radius.toDouble(),
+            ),
+            onError = onError,
+        ) { result -> onDone(!result.has("erased")) }
+    }
+
+    fun undoDrawErase(doc: OpenDocument) {
+        runTool(doc, "edit_undo")
+    }
+
+    fun redoDrawErase(doc: OpenDocument) {
+        runTool(doc, "edit_redo")
+    }
+
     fun recolorComment(doc: OpenDocument, c: com.chethan616.clearpdf.core.CommentInfo, color: androidx.compose.ui.graphics.Color) {
         runTool(doc, "comment_edit", commentArgs(c) + ("color" to color.hex())) { reselect(doc, c) }
     }
