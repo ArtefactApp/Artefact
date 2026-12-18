@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -107,6 +108,11 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
     var reversed by rememberSaveable { mutableStateOf(false) }
     // narrowed to one kind of file from the ⋯ menu
     var kind by rememberSaveable { mutableStateOf(com.chethan616.clearpdf.engine.DocumentTypes.Kind.All) }
+    // another file type hides files that may be selected: the selection goes, as when the tab changes
+    fun pickKind(k: com.chethan616.clearpdf.engine.DocumentTypes.Kind) {
+        if (k != kind) vm.selectedFiles.clear()
+        kind = k
+    }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -178,6 +184,17 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             }
         }
         item(key = "search") { SearchCapsule(query, { query = it }, clean, onSearch = { vm.addRecentSearch(query) }) }
+        // the file types as chips under the search, so one kind can be picked without opening ⋯
+        item(key = "kinds") {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(com.chethan616.clearpdf.engine.DocumentTypes.Kind.entries, key = { it.name }) { k ->
+                    com.chethan616.clearpdf.ui.home.DeskChip(stringResource(k.short), k == kind) { pickKind(k) }
+                }
+            }
+        }
         if (query.isBlank()) {
             item(key = "tabs") {
                 GlassTabs(
@@ -211,7 +228,7 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
                             },
                         ),
                         stringResource(R.string.files_show_all_types), Candy.Sky,
-                    ) { kind = com.chethan616.clearpdf.engine.DocumentTypes.Kind.All }
+                    ) { pickKind(com.chethan616.clearpdf.engine.DocumentTypes.Kind.All) }
                 }
                 // Recent keeps its other places, as it does with files in it
                 if (tab == 0) item(key = "places") { Places(vm, onBrowse) { tab = 2 } }
@@ -261,7 +278,7 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             // show one kind of file: the one shown has a tick
             val type = stringResource(R.string.files_menu_type)
             for (k in com.chethan616.clearpdf.engine.DocumentTypes.Kind.entries) {
-                add(GlassMenuItem(stringResource(k.label), if (k == kind) LucideIcons.Check else k.icon, section = type) { kind = k })
+                add(GlassMenuItem(stringResource(k.label), if (k == kind) LucideIcons.Check else k.icon, section = type) { pickKind(k) })
             }
             val more = stringResource(R.string.files_menu_folders)
             if (tab == 0 && vm.recentList.isNotEmpty()) add(GlassMenuItem(stringResource(R.string.home_clear_recent), LucideIcons.BrushCleaning, section = more) { confirmClear = true })
