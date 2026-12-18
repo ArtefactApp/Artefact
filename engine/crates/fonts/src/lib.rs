@@ -26,7 +26,7 @@ pub use craft::{
 };
 pub use script::{
     GlyphError, GlyphOutline, INTER_REGULAR, MAX_SIGNATURE_CHARS, ScriptOutline, inter_has, inter_path, japanese_glyph, japanese_glyph_from,
-    script_missing, script_outline,
+    open_cjk_face, outline_has, script_missing, script_outline,
 };
 pub use shaping::{
     ShapedCluster, ShapedScript, arabic_glyph, arabic_has, hebrew_has, shape_arabic, shape_hebrew, shape_inter, shape_thai, shaped_glyph, thai_has,
@@ -54,20 +54,10 @@ pub fn cjk_width(s: &str, size: f64) -> f64 {
         .sum()
 }
 
-/// Approximate advance of `s` in Inter Regular at `size` points. A tab counts as a space, as
-/// [`inter_path`] draws it.
+/// Approximate advance of `s` in Inter Regular at `size` points, characters Inter lacks measured
+/// in the CJK face [`inter_path`] draws them in. A tab counts as a space, as [`inter_path`] draws it.
 pub fn inter_width(s: &str, size: f64) -> f64 {
-    use skrifa::MetadataProvider as _;
-    let Ok(font) = skrifa::FontRef::new(INTER_REGULAR) else { return helvetica_width(s, size) };
-    let loc = skrifa::instance::LocationRef::default();
-    let upem = font.metrics(skrifa::instance::Size::unscaled(), loc).units_per_em.max(1) as f64;
-    let scale = size / upem;
-    let charmap = font.charmap();
-    let advances = font.glyph_metrics(skrifa::instance::Size::unscaled(), loc);
-    s.chars()
-        .map(|c| if c == '\t' { ' ' } else { c })
-        .map(|c| charmap.map(c).and_then(|gid| advances.advance_width(gid)).unwrap_or(0.0) as f64 * scale)
-        .sum()
+    s.chars().map(|c| if c == '\t' { ' ' } else { c }).map(|c| script::outline_advance(c, size)).sum()
 }
 
 /// East Asian wide and full-width characters (Unicode UAX #11 W and F, by block).
@@ -247,11 +237,12 @@ pub fn first_undrawable(s: &str) -> Option<char> {
 
 /// Whether PdfCraft draws `s` in Inter instead of the standard fonts: they can't draw one of its
 /// characters (Turkish ş, Polish ł, Greek, Cyrillic, …) and Inter, which every build has, can draw
-/// every one of those. Line breaks don't count.
+/// every one of those, or a CJK face can where Inter can't (Chinese on a phone that has such a
+/// face, [`outline_has`]). Line breaks don't count.
 pub fn needs_inter(s: &str) -> bool {
     let mut any = false;
     for c in s.chars().filter(|c| !matches!(c, '\n' | '\r') && !win_ansi_encodable(*c)) {
-        if !inter_has(c) {
+        if !outline_has(c) {
             return false;
         }
         any = true;
@@ -377,10 +368,16 @@ mod tests {
         // Western European text stays in the standard fonts.
         assert!(!needs_inter("Café — 5€\r\n™"));
         assert_eq!(first_undrawable_inter("Café"), None);
-        // Inter can't draw 中, so the text stays in Helvetica, where ş is the first `?`.
-        assert!(!needs_inter("ş 中"));
-        assert_eq!(first_undrawable_inter("ş 中"), Some('ş'));
-        assert_eq!(first_undrawable_inter("签名"), Some('签'));
+        if outline_has('中') {
+            // a build with a CJK face draws Chinese too (#227)
+            assert!(needs_inter("ş 中"));
+            assert_eq!(first_undrawable_inter("签名"), None);
+        } else {
+            // Inter can't draw 中, so the text stays in Helvetica, where ş is the first `?`.
+            assert!(!needs_inter("ş 中"));
+            assert_eq!(first_undrawable_inter("ş 中"), Some('ş'));
+            assert_eq!(first_undrawable_inter("签名"), Some('签'));
+        }
         // A line as paths: curves, closed, at the given place and size.
         let path = inter_path("ş", 10.0, 5.0, 7.0);
         assert!(path.contains(" m\n") && path.contains(" c\n") && path.ends_with("h\n"), "{path}");

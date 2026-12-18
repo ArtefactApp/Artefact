@@ -23,22 +23,100 @@ pub fn inter_has(c: char) -> bool {
     inter().is_some_and(|f| f.charmap().map(c).is_some())
 }
 
+/// The faces that draw what Inter lacks (Chinese, Japanese, Korean; #227): the craft-fonts CJK
+/// faces when the build has them, then the phone's own CJK face. Looked for only the first time
+/// a character Inter lacks comes up.
+fn cjk_faces() -> &'static [FontRef<'static>] {
+    static FACES: OnceLock<Vec<FontRef<'static>>> = OnceLock::new();
+    FACES.get_or_init(|| {
+        let mut faces: Vec<FontRef<'static>> = crate::ui_cjk_fonts(true).into_iter().filter_map(|f| FontRef::new(f.bytes).ok()).collect();
+        faces.extend(system_cjk_face());
+        faces
+    })
+}
+
+/// Where Android keeps its CJK face: the Noto Sans CJK collection since Android 7, the single
+/// Simplified Chinese face some builds carry instead, and Droid Sans Fallback on older ones.
+#[cfg(target_os = "android")]
+const SYSTEM_CJK: [&str; 4] = [
+    "/system/fonts/NotoSansCJK-Regular.ttc",
+    "/system/fonts/NotoSansSC-Regular.otf",
+    "/system/fonts/NotoSansCJKsc-Regular.otf",
+    "/system/fonts/DroidSansFallbackFull.ttf",
+];
+
+#[cfg(target_os = "android")]
+fn system_cjk_face() -> Option<FontRef<'static>> {
+    SYSTEM_CJK.iter().find_map(|path| {
+        let bytes = std::fs::read(path).ok()?;
+        // read once, kept for the app's life (only when such text comes up)
+        open_cjk_face(&bytes)?;
+        open_cjk_face(Box::leak(bytes.into_boxed_slice()))
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn system_cjk_face() -> Option<FontRef<'static>> {
+    None
+}
+
+/// The face in `bytes` (a font or a collection) that draws Chinese, preferring the Simplified
+/// Chinese member of a collection, if its name table declares an open licence (OFL or Apache, as
+/// Android's Noto Sans CJK and Droid Sans Fallback do) and its embedding permissions allow
+/// outlines in a document. A proprietary face a phone maker ships is never drawn into a PDF.
+pub fn open_cjk_face(bytes: &[u8]) -> Option<FontRef<'_>> {
+    use skrifa::raw::{FileRef, TableProvider as _};
+    use skrifa::string::StringId;
+    let faces: Vec<FontRef<'_>> = match FileRef::new(bytes).ok()? {
+        FileRef::Font(f) => vec![f],
+        FileRef::Collection(c) => c.iter().filter_map(Result::ok).collect(),
+    };
+    let family = |f: &FontRef<'_>| f.localized_strings(StringId::FAMILY_NAME).next().map(|s| s.to_string()).unwrap_or_default();
+    let face = faces.iter().find(|f| family(f).ends_with(" SC")).or(faces.first())?.clone();
+    let licence: String = face.localized_strings(StringId::LICENSE_DESCRIPTION).map(|s| s.to_string()).collect();
+    let open = ["SIL Open Font", "SIL OPEN FONT", "Apache License"].iter().any(|l| licence.contains(l));
+    let restricted = face.os2().is_ok_and(|t| t.fs_type() & 0x0002 != 0);
+    (open && !restricted && face.charmap().map('中').is_some()).then_some(face)
+}
+
+/// The face generated appearances draw `c` in: Inter, else a CJK face that has it ([`cjk_faces`]).
+fn outline_face(c: char) -> Option<&'static FontRef<'static>> {
+    if let Some(f) = inter().filter(|f| f.charmap().map(c).is_some()) {
+        return Some(f);
+    }
+    cjk_faces().iter().find(|f| f.charmap().map(c).is_some())
+}
+
+/// Whether a generated appearance can draw `c` as outlines: Inter has it, or a CJK face does
+/// (Chinese, Japanese, Korean on a phone that has one; #227).
+pub fn outline_has(c: char) -> bool {
+    outline_face(c).is_some()
+}
+
+/// Advance of `c` at `size` points in the face [`outline_path`] draws it in (0 when none has it).
+pub(crate) fn outline_advance(c: char, size: f64) -> f64 {
+    let Some(font) = outline_face(c) else { return 0.0 };
+    let loc = LocationRef::default();
+    let upem = f64::from(font.metrics(Size::unscaled(), loc).units_per_em.max(1));
+    font.charmap().map(c).and_then(|gid| font.glyph_metrics(Size::unscaled(), loc).advance_width(gid)).map_or(0.0, |w| f64::from(w) * size / upem)
+}
+
 /// PDF path operators (`m`, `l`, `c`, `h`) that draw one line of `s` in Inter at `size` points with
 /// its baseline starting at (`x`, `y`); fill them (`f`) to show the text. Generated appearances
-/// draw text the standard fonts can't hold this way, so they need no font resource. A tab is a
-/// space; characters Inter lacks are skipped, so check [`crate::needs_inter`] first.
+/// draw text the standard fonts can't hold this way, so they need no font resource. Characters
+/// Inter lacks are drawn from a CJK face ([`outline_has`]). A tab is a space; characters no face
+/// has are skipped, so check [`crate::needs_inter`] first.
 pub fn inter_path(s: &str, size: f64, x: f64, y: f64) -> String {
-    let Some(font) = inter() else { return String::new() };
     let loc = LocationRef::default();
-    let scale = size / f64::from(font.metrics(Size::unscaled(), loc).units_per_em.max(1));
-    let (charmap, glyphs, advances) = (font.charmap(), font.outline_glyphs(), font.glyph_metrics(Size::unscaled(), loc));
-    let mut pen = PathPen { out: String::new(), scale, x, y, last: (0.0, 0.0) };
+    let mut pen = PathPen { out: String::new(), scale: 1.0, x, y, last: (0.0, 0.0) };
     for c in s.chars().map(|c| if c == '\t' { ' ' } else { c }) {
-        let Some(gid) = charmap.map(c) else { continue };
-        if let Some(g) = glyphs.get(gid) {
+        let Some(font) = outline_face(c) else { continue };
+        let Some(gid) = font.charmap().map(c) else { continue };
+        pen.scale = size / f64::from(font.metrics(Size::unscaled(), loc).units_per_em.max(1));
+        if let Some(g) = font.outline_glyphs().get(gid) {
             let _ = g.draw(DrawSettings::unhinted(Size::unscaled(), loc), &mut pen);
         }
-        pen.x += f64::from(advances.advance_width(gid).unwrap_or(0.0)) * scale;
+        pen.x += f64::from(font.glyph_metrics(Size::unscaled(), loc).advance_width(gid).unwrap_or(0.0)) * pen.scale;
     }
     pen.out
 }
