@@ -39,8 +39,12 @@ object LocalFiles {
             .filter { it.isReadPermission && runCatching { DocumentsContract.isTreeUri(it.uri) }.getOrDefault(false) }
             .map { it.uri }
 
-    /** Whether the user has let Artefact see all files (Android 11 and later: the "all files access" setting). */
-    fun hasAllFilesAccess(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
+    /**
+     * Whether the user has let Artefact see all files (Android 11 and later: the "all files access" setting).
+     * Without shared storage (a test, a phone with none mounted) the system's check throws: no access then.
+     */
+    fun hasAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
 
     /** Whether the phone's files can be listed: all files access, or at least one folder added. */
     fun hasAccess(context: Context): Boolean = hasAllFilesAccess() || folders(context).isNotEmpty()
