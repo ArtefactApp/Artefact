@@ -840,6 +840,124 @@ fn added_text_editor_background_hides_only_the_item_without_editing() {
 
 /// A paragraph whose rows are each drawn inside their own clip (`q … re W n BT … ET Q`) keeps its
 /// new text visible: the rewrite used to land inside the last row's clip and be cut away.
+/// Retyping a red paragraph whose rows each have their own clip keeps the red to the paragraph: a
+/// shape drawn after it in the page's own colour (black) stays black.
+#[test]
+fn retyped_red_paragraph_leaves_the_colour_after_it_alone() {
+    // red is set in the first text object of each clip; the third row takes it from the second's
+    let draw = |y: f64, colour: &str, text: &str| {
+        format!(
+            "BT {colour}/F1 12 Tf 20 {} Td ({text}) Tj ET
+",
+            y + 2.0
+        )
+    };
+    let body = format!(
+        "q 10 250 180 14 re W n {}Q
+q 10 222 180 28 re W n {}{}Q
+150 10 40 30 re f
+",
+        draw(250.0, "1 0 0 rg ", "Dear Someone"),
+        draw(236.0, "1 0 0 rg ", "second row of the paragraph"),
+        draw(222.0, "", "third row")
+    );
+    let objs: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 300] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+        format!(
+            "<< /Length {} >>
+stream
+{body}endstream",
+            body.len()
+        )
+        .into_bytes(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+    ];
+    let mut pdf = b"%PDF-1.7
+"
+    .to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(
+            format!(
+                "{} 0 obj
+",
+                i + 1
+            )
+            .as_bytes(),
+        );
+        pdf.extend_from_slice(o);
+        pdf.extend_from_slice(
+            b"
+endobj
+",
+        );
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(
+        format!(
+            "xref
+0 {}
+0000000000 65535 f 
+",
+            objs.len() + 1
+        )
+        .as_bytes(),
+    );
+    for o in offsets {
+        pdf.extend_from_slice(
+            format!(
+                "{o:010} 00000 n 
+"
+            )
+            .as_bytes(),
+        );
+    }
+    pdf.extend_from_slice(
+        format!(
+            "trailer
+<< /Size {} /Root 1 0 R >>
+startxref
+{xref}
+%%EOF
+",
+            objs.len() + 1
+        )
+        .as_bytes(),
+    );
+
+    let dir = workdir("red-clipped-rows");
+    std::fs::write(dir.join("red.pdf"), pdf).unwrap();
+    let mut a = auto(&dir);
+    // the shape's middle, at 72 dpi on the 300 pt tall page: (170, 275)
+    let shape = |a: &mut Automation, doc: u64| -> [u8; 3] {
+        let out = a.call("page_render", &json!({ "doc": doc, "page": 1, "dpi": 72 })).unwrap();
+        let Content::Png { data, .. } = &out[0] else { panic!("expected PNG") };
+        let mut reader = png::Decoder::new(std::io::Cursor::new(data)).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        let px = info.color_type.samples();
+        let i = (275 * info.width as usize + 170) * px;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let doc = ok(&mut a, "doc_open", json!({ "path": "red.pdf" }))["doc"].as_u64().unwrap();
+    let before = shape(&mut a, doc);
+    assert!(before.iter().all(|c| *c < 60), "the shape starts black: {before:?}");
+    let text = ok(&mut a, "text_paragraphs", json!({ "doc": doc, "page": 1 }))["paragraphs"][0]["edit_text"]
+        .as_str()
+        .unwrap()
+        .replace("Someone", "Abhishek Roy")
+        .replace("third row", "the third row");
+    ok(&mut a, "text_edit", json!({ "doc": doc, "page": 1, "paragraph": 1, "text": text }));
+    assert_eq!(shape(&mut a, doc), before, "the shape after the retyped red paragraph stays black");
+    ok(&mut a, "doc_save", json!({ "doc": doc, "path": "saved.pdf" }));
+    let saved = ok(&mut a, "doc_open", json!({ "path": "saved.pdf" }))["doc"].as_u64().unwrap();
+    assert_eq!(shape(&mut a, saved), before, "and in the saved PDF");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn retyped_paragraph_is_not_clipped_by_the_last_rows_clip() {
     fn pdf(clipped: bool) -> Vec<u8> {

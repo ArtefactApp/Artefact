@@ -465,7 +465,10 @@ pub(super) fn enclosing_clip_group(ops: &[Op], at: usize) -> Option<(usize, Vec<
 }
 
 /// The operators that take a rewritten paragraph out of the clip of the group it sits in, and put
-/// that clip back for what follows: `Q` before it, and `q` with the same clip after it. Rows that
+/// that clip back for what follows: `Q` before it, and `q` with the same clip after it. The state
+/// the replaced rows left in force (a colour set in an earlier row's text object) goes after that
+/// `q`, inside the group again: outside it, the group's `Q` wouldn't end it and a shape drawn after
+/// the group would take it. Rows that
 /// are each drawn inside their own clip (`q x y w h re W n BT … ET Q`, as some exporters write
 /// them) put a rewrite at its last row, inside a clip that cuts away new text starting on the
 /// first row. `None` when the paragraph's first row is in that same clip, or no clip is in the way.
@@ -1361,6 +1364,8 @@ pub(super) fn rewrite_styled_block(
         };
     }
     block_ops.push(Op::new("Q", vec![]));
+    // the rewrite itself; then the state the rows left in force, which what follows them expects
+    let drawn = block_ops.len();
     block_ops.extend(after.ops());
     if split {
         block_ops.insert(0, Op::new("ET", vec![]));
@@ -1371,7 +1376,12 @@ pub(super) fn rewrite_styled_block(
     // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
     let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
     let data = splice(&pieces, &ops, |i| {
-        let insert = if i == at { [clip_out.clone(), std::mem::take(&mut block_ops), clip_back.clone()].concat() } else { Vec::new() };
+        // what the rows left in force goes back inside the clip, so the group's own `Q` still ends it
+        let insert = if i == at {
+            [clip_out.clone(), block_ops[..drawn].to_vec(), clip_back.clone(), block_ops[drawn..].to_vec()].concat()
+        } else {
+            Vec::new()
+        };
         (insert, !drop.contains(&i))
     });
     let contents = rewritten_contents(doc, &streams, data);
