@@ -84,40 +84,36 @@ private enum class Try { None, Settings, QuickTodo, MindMap, SystemFont, AppLock
 private class News(val icon: ImageVector, val accent: Color, @StringRes val title: Int, @StringRes val body: Int?, val tryIt: Try = Try.None)
 
 private val NewFeatures = listOf(
-    News(LucideIcons.FolderOpen, Candy.Tangerine, R.string.whatsnew_f_folders, R.string.whatsnew_f_folders_body),
-    News(LucideIcons.ListChecks, Candy.Mint, R.string.whatsnew_f_quick_todo, R.string.whatsnew_f_quick_todo_body, Try.QuickTodo),
-    News(LucideIcons.FileText, Candy.Sky, R.string.whatsnew_f_markdown, R.string.whatsnew_f_markdown_body),
-    News(LucideIcons.Network, Candy.Grape, R.string.whatsnew_f_mind_maps, R.string.whatsnew_f_mind_maps_body, Try.MindMap),
-    News(LucideIcons.Lock, Candy.Grape, R.string.whatsnew_f_app_lock, R.string.whatsnew_f_app_lock_body, Try.AppLock),
-    News(LucideIcons.Ruler, Candy.Tangerine, R.string.whatsnew_f_measure, R.string.whatsnew_f_measure_body),
-    News(LucideIcons.Scissors, Candy.Bubblegum, R.string.whatsnew_f_split, R.string.whatsnew_f_split_body),
     News(LucideIcons.QrCodeScanner, Candy.Sky, R.string.whatsnew_f_qr, R.string.whatsnew_f_qr_body),
-    News(LucideIcons.Contrast, Candy.Mint, R.string.whatsnew_f_clean, R.string.whatsnew_f_clean_body, Try.Settings),
-    News(LucideIcons.Columns2, Candy.Grape, R.string.whatsnew_f_window, R.string.whatsnew_f_window_body),
-    News(LucideIcons.Signature, Candy.Bubblegum, R.string.whatsnew_f_signature, R.string.whatsnew_f_signature_body),
-    News(LucideIcons.Images, Candy.Lemon, R.string.whatsnew_f_gallery, R.string.whatsnew_f_gallery_body),
-    News(LucideIcons.LayoutGrid, Candy.Sky, R.string.whatsnew_f_widgets, R.string.whatsnew_f_widgets_body),
+    News(LucideIcons.Columns2, Candy.Grape, R.string.whatsnew_f_tabs, R.string.whatsnew_f_tabs_body),
+    News(LucideIcons.Signature, Candy.Bubblegum, R.string.whatsnew_f_typed_sign, R.string.whatsnew_f_typed_sign_body),
+    News(LucideIcons.Highlighter, Candy.Lemon, R.string.whatsnew_f_highlights, R.string.whatsnew_f_highlights_body),
+    News(LucideIcons.Link, Candy.Sky, R.string.whatsnew_f_links, R.string.whatsnew_f_links_body),
+    News(LucideIcons.Trash2, Candy.Tomato, R.string.whatsnew_f_deleted, R.string.whatsnew_f_deleted_body),
+    News(LucideIcons.Globe, Candy.Mint, R.string.whatsnew_f_saved_links, R.string.whatsnew_f_saved_links_body),
+    News(LucideIcons.ListChecks, Candy.Lime, R.string.whatsnew_f_archive, R.string.whatsnew_f_archive_body),
+    News(LucideIcons.BrushCleaning, Candy.Tangerine, R.string.whatsnew_f_eraser, R.string.whatsnew_f_eraser_body),
+    News(LucideIcons.FileArchive, Candy.Grape, R.string.whatsnew_f_library, R.string.whatsnew_f_library_body, Try.Settings),
+    News(LucideIcons.AudioLines, Candy.Bubblegum, R.string.whatsnew_f_audio, R.string.whatsnew_f_audio_body),
 )
 
 private val Enhancements = listOf(
-    News(LucideIcons.Sparkles, Candy.Sky, R.string.whatsnew_e_glass, R.string.whatsnew_e_glass_body, Try.Settings),
-    News(LucideIcons.LayoutGrid, Candy.Grape, R.string.whatsnew_e_menus, R.string.whatsnew_e_menus_body),
-    News(LucideIcons.Smartphone, Candy.Mint, R.string.whatsnew_e_tablets, R.string.whatsnew_e_tablets_body),
-    News(LucideIcons.Palette, Candy.Tangerine, R.string.whatsnew_e_categories, R.string.whatsnew_e_categories_body, Try.Settings),
-    News(LucideIcons.Type, Candy.Grape, R.string.whatsnew_e_font, R.string.whatsnew_e_font_body, Try.SystemFont),
-    News(LucideIcons.Signature, Candy.Bubblegum, R.string.whatsnew_e_signatures, R.string.whatsnew_e_signatures_body),
-    News(LucideIcons.FolderOpen, Candy.Tangerine, R.string.whatsnew_e_sort, R.string.whatsnew_e_sort_body),
-    News(LucideIcons.FileText, Candy.Tomato, R.string.whatsnew_e_types, R.string.whatsnew_e_types_body),
-    News(LucideIcons.LayoutGrid, Candy.Lime, R.string.whatsnew_e_organize, R.string.whatsnew_e_organize_body),
-    News(LucideIcons.Type, Candy.Sky, R.string.whatsnew_e_typing, R.string.whatsnew_e_typing_body),
-    News(LucideIcons.HardDrive, Candy.Mint, R.string.whatsnew_e_storage, R.string.whatsnew_e_storage_body, Try.Settings),
+    News(LucideIcons.LayoutGrid, Candy.Grape, R.string.whatsnew_e_home, R.string.whatsnew_e_home_body, Try.Settings),
+    News(LucideIcons.FolderOpen, Candy.Tangerine, R.string.whatsnew_e_files, R.string.whatsnew_e_files_body),
+    News(LucideIcons.BookOpenText, Candy.Sky, R.string.whatsnew_e_reader, R.string.whatsnew_e_reader_body),
+    News(LucideIcons.FileText, Candy.Mint, R.string.whatsnew_e_notes, R.string.whatsnew_e_notes_body),
+    News(LucideIcons.Sheet, Candy.Lime, R.string.whatsnew_e_sheets, R.string.whatsnew_e_sheets_body),
+    News(LucideIcons.Eye, Candy.Sky, R.string.whatsnew_e_preview, R.string.whatsnew_e_preview_body),
+    News(LucideIcons.Images, Candy.Bubblegum, R.string.whatsnew_e_photo, R.string.whatsnew_e_photo_body),
+    News(LucideIcons.ScanText, Candy.Grape, R.string.whatsnew_e_ocr, R.string.whatsnew_e_ocr_body),
+    News(LucideIcons.Sparkles, Candy.Sky, R.string.whatsnew_e_smooth, R.string.whatsnew_e_smooth_body),
     News(LucideIcons.Languages, Candy.Grape, R.string.whatsnew_e_languages, R.string.whatsnew_e_languages_body),
 )
 
 private val Fixes = listOf(
-    R.string.whatsnew_x_word_copy, R.string.whatsnew_x_back_search, R.string.whatsnew_x_buttons, R.string.whatsnew_x_bold,
-    R.string.whatsnew_x_sheet_search, R.string.whatsnew_x_cursor, R.string.whatsnew_x_night_menu, R.string.whatsnew_x_more_button,
-    R.string.whatsnew_x_old_android, R.string.whatsnew_x_signature_line,
+    R.string.whatsnew_x_crop, R.string.whatsnew_x_rotate, R.string.whatsnew_x_retyped, R.string.whatsnew_x_chinese,
+    R.string.whatsnew_x_recent, R.string.whatsnew_x_tabs, R.string.whatsnew_x_hidden, R.string.whatsnew_x_photo_save,
+    R.string.whatsnew_x_wallpaper, R.string.whatsnew_x_quick_todo,
 ).map { News(LucideIcons.Check, Candy.Mint, it, null) }
 
 /**
