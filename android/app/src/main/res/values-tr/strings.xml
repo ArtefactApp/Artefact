@@ -1761,6 +1761,8 @@
     <string name="files_none_device_body">Eklediğiniz klasörlerdeki PDF\'ler, belgeler, slaytlar, tablolar ve görüntüler burada görünür.</string>
     <string name="files_looking">Dosyalar aranıyor…</string>
     <string name="files_device_body">Dosyalarınızın listeleneceği klasörleri seçin; örneğin Belgeler ya da İndirilenler içindeki bir klasör (Android, uygulamaların İndirilenler klasörünün tamamını listelemesine izin vermez). Artefact yalnızca seçtiğiniz klasörleri görür; başka bir yerden açtığınız dosyalar da Son kullanılanlar\'da kalır.</string>
+    <string name="files_allow_all_files">Tüm dosyalara erişime izin ver</string>
+    <string name="files_device_body_all">Artefact\'ın telefondaki tüm belgeleri listelemesine izin verin; böylece «Bu cihazda» klasör seçmeden hepsini gösterir. Android bir ayar sayfası açar: «Tüm dosyalara erişime izin ver» seçeneğini açın. Artefact\'ın internet erişimi yoktur, dosyalarınız telefondan asla çıkmaz.</string>
     <string name="tool_split">Böl</string>
     <string name="home_about_split">Bir PDF\'i birden çok dosyaya ayırın</string>
     <string name="tools_split_action">Böl</string>

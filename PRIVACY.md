@@ -16,7 +16,7 @@ Artefact does not request Android's `INTERNET` permission, so it cannot reach th
 
 ## Files and permissions
 
-Artefact reads only the files you open or the folders you choose to list, and keeps working copies in its own private storage so it can save your changes. The microphone is used only while you record a voice memo, and the camera only while you scan or take a photo. Files you share or print are handed to the app you choose through Android.
+Artefact reads only the files you open or the folders you choose to list. If you turn on Android's "Allow access to all files" for Artefact (it is never turned on for you), On this device lists every document on the phone; the files are still only read on the device. Artefact keeps working copies in its own private storage so it can save your changes. The microphone is used only while you record a voice memo, and the camera only while you scan or take a photo. Files you share or print are handed to the app you choose through Android.
 
 ## Children
 

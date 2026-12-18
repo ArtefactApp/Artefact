@@ -1371,6 +1371,8 @@
     <string name="files_none_device_body">ستظهر هنا ملفات PDF والمستندات والعروض والجداول والصور الموجودة في المجلدات التي أضفتها.</string>
     <string name="files_looking">جارٍ البحث عن الملفات…</string>
     <string name="files_device_body">اختر مجلدات لعرض ملفاتك منها، مثل Documents أو مجلد داخل Download (لا يسمح Android للتطبيقات بعرض مجلد Download كاملًا). لا يرى Artefact إلا المجلدات التي تختارها، وتبقى الملفات التي تفتحها من أي مكان في «الأخيرة».</string>
+    <string name="files_allow_all_files">السماح بالوصول إلى كل الملفات</string>
+    <string name="files_device_body_all">اسمح لـ Artefact بعرض كل المستندات على هاتفك، فيعرضها «على هذا الجهاز» جميعًا دون اختيار مجلدات. سيفتح Android صفحة إعدادات: فعّل «السماح بالوصول إلى كل الملفات». لا يملك Artefact وصولًا إلى الإنترنت، لذا لا تغادر ملفاتك الهاتف.</string>
     <string name="tool_split">تقسيم</string>
     <string name="home_about_split">ملف PDF واحد إلى عدة ملفات</string>
     <string name="tools_split_action">تقسيم</string>

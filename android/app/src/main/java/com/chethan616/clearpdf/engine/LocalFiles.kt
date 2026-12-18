@@ -6,6 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.content.ContentUris
+import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -19,11 +21,12 @@ import java.security.MessageDigest
 data class LocalPdf(val uri: Uri, val path: String?, val name: String, val folder: String, val size: Long, val modified: Long)
 
 /**
- * The PDFs in the folders the user has chosen for "On this device", and the ones PdfCraft saved
- * itself (copies, scans, combined files in Downloads, which the media store shows an app without
- * any permission), newest first. Folders are picked with the system's folder picker (no access to
- * all files): the app keeps a lasting grant for each one and reads, saves, renames and deletes its
- * files through the document provider.
+ * The PDFs for "On this device", newest first: every document on the phone when the user has turned
+ * on all files access for the app, otherwise the ones in the folders the user has chosen, and the
+ * ones PdfCraft saved itself (copies, scans, combined files in Downloads, which the media store
+ * shows an app without any permission). Folders are picked with the system's folder picker: the app
+ * keeps a lasting grant for each one and reads, saves, renames and deletes its files through the
+ * document provider.
  */
 object LocalFiles {
     /** At most this many entries are looked at in all, and folders this deep, so a huge tree can't stall the list. */
@@ -36,8 +39,44 @@ object LocalFiles {
             .filter { it.isReadPermission && runCatching { DocumentsContract.isTreeUri(it.uri) }.getOrDefault(false) }
             .map { it.uri }
 
-    /** Whether any folder has been added. */
-    fun hasAccess(context: Context): Boolean = folders(context).isNotEmpty()
+    /**
+     * Whether the user has let Artefact see all files (Android 11 and later: the "all files access" setting).
+     * Without shared storage (a test, a phone with none mounted) the system's check throws: no access then.
+     */
+    fun hasAllFilesAccess(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+
+    /** Whether the phone's files can be listed: all files access, or at least one folder added. */
+    fun hasAccess(context: Context): Boolean = hasAllFilesAccess() || folders(context).isNotEmpty()
+
+    /**
+     * The openable files anywhere in shared storage, as paths, when all files access is on. Folders
+     * that start with a dot, and other apps' private folders (`Android/data`, `Android/obb`), are left out.
+     */
+    private fun allFiles(): List<LocalPdf> {
+        if (!hasAllFilesAccess()) return emptyList()
+        val root = Environment.getExternalStorageDirectory()
+        val out = ArrayList<LocalPdf>()
+        var looked = 0
+        val queue = ArrayDeque<Pair<File, Int>>()
+        queue.add(root to 0)
+        while (queue.isNotEmpty() && looked < MAX_ENTRIES) {
+            val (dir, depth) = queue.removeFirst()
+            val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            for (f in children) {
+                if (++looked >= MAX_ENTRIES) break
+                val name = f.name
+                if (name.startsWith(".")) continue
+                if (f.isDirectory) {
+                    val private = dir == File(root, "Android") && (name == "data" || name == "obb")
+                    if (!private && depth + 1 <= MAX_DEPTH) queue.add(f to depth + 1)
+                } else if (DocumentTypes.isOpenable(null, name)) {
+                    out.add(LocalPdf(Uri.fromFile(f), f.absolutePath, name, dir.name, f.length(), f.lastModified()))
+                }
+            }
+        }
+        return out
+    }
 
     /** Keep [tree] (from the folder picker) for good: with writing when the provider allows it. */
     fun addFolder(context: Context, tree: Uri) {
@@ -105,7 +144,13 @@ object LocalFiles {
                 }
             }
         }
-        out.addAll(ownFiles(context))
+        if (hasAllFilesAccess()) {
+            // every file is listed by its path, which includes the ones the media store shows
+            val paths = out.mapNotNull { it.path }.toHashSet()
+            out.addAll(allFiles().filter { it.path !in paths })
+        } else {
+            out.addAll(ownFiles(context))
+        }
         out.sortByDescending { it.modified }
         return out
     }
