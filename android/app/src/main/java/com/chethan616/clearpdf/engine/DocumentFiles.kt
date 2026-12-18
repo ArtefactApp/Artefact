@@ -68,14 +68,15 @@ class DocumentFiles(private val context: Context) {
      * [uri]: it is copied in again the next time it opens. A file another app lent for one visit
      * keeps its copy, which is what Recent opens once Android takes that access back.
      */
-    fun dropCopyIfReachable(uri: Uri, keep: Boolean = true) {
+    fun dropCopyIfReachable(uri: Uri) {
         if (uri.scheme == ContentResolver.SCHEME_FILE && uri.path?.let { File(it).canRead() } == true) {
             File(workDir, sha(uri.toString())).deleteRecursively()
             return
         }
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return
-        // not keeping copies (#149): it goes whatever, and the file is read from its app again next time
-        if (keep && resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }) return
+        // a file another app lent for one visit keeps its copy, with Keep copies off too (#239):
+        // pruneCopies trims those to the newest ones then
+        if (resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }) return
         File(workDir, sha(uri.toString())).deleteRecursively()
     }
 
@@ -83,10 +84,25 @@ class DocumentFiles(private val context: Context) {
      * Remove the working copies no longer needed: those of documents that left [recent], and of
      * those in it whose original the app can read again. The [open] document's copy stays, and so
      * does one written in the last few minutes (a document being opened right now).
+     *
+     * With [keep] off (Settings > Reading > Keep copies of opened files, #149) the copies of files
+     * other apps lent for one visit stay only for the newest of them in [recent] (newest first),
+     * up to [SHARED_COPIES_BUDGET] in all: Recent still reopens what was shared lately (#239), and
+     * storage doesn't grow with every file opened.
      */
-    fun pruneCopies(recent: Collection<String>, open: Collection<String>, keep: Boolean = true) {
+    fun pruneCopies(recent: List<String>, open: Collection<String>, keep: Boolean = true) {
         val readable = resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(HashSet()) { it.uri.toString() }
-        val wanted = if (!keep) HashSet() else recent.filter { it !in readable }.mapTo(HashSet()) { sha(it) }
+        val wanted = HashSet<String>()
+        var used = 0L
+        for (uri in recent.distinct().filter { it !in readable }) {
+            val dir = File(workDir, sha(uri))
+            if (!keep) {
+                val size = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+                if (used + size > SHARED_COPIES_BUDGET) continue
+                used += size
+            }
+            wanted += dir.name
+        }
         open.mapTo(wanted) { sha(it) }
         val settled = System.currentTimeMillis() - 10 * 60 * 1000L
         workDir.listFiles()?.forEach { dir ->
@@ -242,6 +258,9 @@ class DocumentFiles(private val context: Context) {
     }
 
     companion object {
+        /** The most the copies of shared files take with Keep copies off (#239). */
+        const val SHARED_COPIES_BUDGET = 200L * 1024 * 1024
+
         /**
          * A file name without path separators or control characters, ending in `.pdf` unless it
          * is a Word document's, which keeps its own extension (the engine reads it by it).

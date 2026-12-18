@@ -549,7 +549,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         doc.images.close()
         doc.search.clear()
         // the working copy isn't kept when the original can be read again (#42)
-        doc.source?.let { src -> withContext(Dispatchers.IO) { runCatching { files.dropCopyIfReachable(src, keepCopies) } } }
+        doc.source?.let { src -> withContext(Dispatchers.IO) { runCatching { files.dropCopyIfReachable(src) } } }
     }
 
     /** The app went to the background: save the open document, as the reference does. */
@@ -1018,9 +1018,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private val appPrefs = app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
 
     /**
-     * Settings > Reading > Keep copies of opened files (#149). Off (the default): a document's copy goes
-     * when it closes, so the app's storage doesn't grow with every file opened. On: files other apps
-     * shared once stay openable from Recent.
+     * Settings > Reading > Keep copies of opened files (#149). Off (the default): only the newest
+     * shared files keep their copies, up to 200 MB (#239), so the app's storage doesn't grow with
+     * every file opened. On: every file other apps shared once stays openable from Recent.
      */
     var keepCopies by mutableStateOf(appPrefs.getBoolean("keepCopies", false))
         private set

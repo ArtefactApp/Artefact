@@ -1418,7 +1418,7 @@
     <string name="lock_note_locked">Bloqueada</string>
     <string name="lock_needs_screen_lock">Defina primeiro um bloqueio de tela nas configurações do Android</string>
     <string name="settings_keep_copies">Manter cópias dos arquivos abertos</string>
-    <string name="settings_keep_copies_body">Permite que Recentes reabra arquivos compartilhados uma vez. Desligado: a cópia é apagada ao fechar</string>
+    <string name="settings_keep_copies_body">Recentes reabre qualquer arquivo compartilhado por outros apps. Desligado: só os mais recentes, até 200 MB</string>
     <string name="home_open_in_new_window">Abrir em nova janela</string>
     <string name="msg_open_in_other_window">Este arquivo já está aberto em outra janela</string>
     <string name="settings_open_button">Botão Abrir nos documentos</string>

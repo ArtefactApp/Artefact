@@ -1456,7 +1456,7 @@
     <string name="lock_note_locked">Заблокировано</string>
     <string name="lock_needs_screen_lock">Сначала настройте блокировку экрана в настройках Android</string>
     <string name="settings_keep_copies">Хранить копии открытых файлов</string>
-    <string name="settings_keep_copies_body">Позволяет «Недавним» снова открывать файлы, переданные один раз. Выкл.: копия удаляется при закрытии</string>
+    <string name="settings_keep_copies_body">«Недавние» снова открывают любой файл из других приложений. Выкл.: только последние, до 200 МБ</string>
     <string name="home_open_in_new_window">Открыть в новом окне</string>
     <string name="msg_open_in_other_window">Этот файл уже открыт в другом окне</string>
     <string name="settings_open_button">Кнопка «Открыть» в документах</string>

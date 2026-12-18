@@ -1845,7 +1845,7 @@
     <string name="lock_note_locked">已锁定</string>
     <string name="lock_needs_screen_lock">请先在 Android 设置中设置屏幕锁</string>
     <string name="settings_keep_copies">保留已打开文件的副本</string>
-    <string name="settings_keep_copies_body">让“最近”可重新打开其他应用只分享过一次的文件。关闭后，文件关闭时即删除副本</string>
+    <string name="settings_keep_copies_body">“最近”可重新打开其他应用分享的任何文件。关闭后仅保留最新的文件，最多 200 MB</string>
     <string name="home_open_in_new_window">在新窗口中打开</string>
     <string name="msg_open_in_other_window">此文件已在另一个窗口中打开</string>
     <string name="settings_open_button">文档中的“打开”按钮</string>

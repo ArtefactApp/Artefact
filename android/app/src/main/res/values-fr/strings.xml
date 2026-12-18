@@ -1713,7 +1713,7 @@
     <string name="lock_note_locked">Verrouillée</string>
     <string name="lock_needs_screen_lock">Configure d\'abord un verrouillage de l\'écran dans les paramètres Android</string>
     <string name="settings_keep_copies">Garder des copies des fichiers ouverts</string>
-    <string name="settings_keep_copies_body">Permet à Récents de rouvrir les fichiers partagés une fois. Désactivé : la copie est supprimée à la fermeture</string>
+    <string name="settings_keep_copies_body">Récents rouvre tout fichier partagé par d\'autres apps. Désactivé : seulement les plus récents, jusqu\'à 200 Mo</string>
     <string name="home_open_in_new_window">Ouvrir dans une nouvelle fenêtre</string>
     <string name="msg_open_in_other_window">Ce fichier est déjà ouvert dans une autre fenêtre</string>
     <string name="settings_open_button">Bouton Ouvrir dans les documents</string>
