@@ -114,7 +114,7 @@ fun Modifier.deskDragging(
             while (true) {
                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                 val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
-                if (!c.pressed || (c.position - down.position).getDistance() > slop) return@withTimeoutOrNull true
+                if (!c.pressed || c.isConsumed || (c.position - down.position).getDistance() > slop) return@withTimeoutOrNull true
             }
             @Suppress("UNREACHABLE_CODE")
             true
@@ -125,7 +125,7 @@ fun Modifier.deskDragging(
         while (true) {
             val ev = awaitPointerEvent(PointerEventPass.Initial)
             val c = ev.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-            if (!c.pressed) return@awaitEachGesture
+            if (!c.pressed || c.isConsumed) return@awaitEachGesture
             finger = c.position
             if ((finger - down.position).getDistance() > slop) break
         }

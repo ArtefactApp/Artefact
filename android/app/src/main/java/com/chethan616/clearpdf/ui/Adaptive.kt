@@ -48,3 +48,10 @@ fun Modifier.largeScreenColumn(max: Dp = ReadableWidth): Modifier = if (largeScr
 @Composable
 fun deskColumns(): StaggeredGridCells =
     if (LocalConfiguration.current.screenWidthDp < PhoneMaxWidthDp) StaggeredGridCells.Fixed(2) else StaggeredGridCells.Adaptive(260.dp)
+
+/** One desk lane's width (dp) on a screen [widthDp] wide, by [deskColumns]' own sums (16 dp sides, 12 dp gaps). */
+fun deskLaneWidthDp(widthDp: Int): Float {
+    val room = widthDp - 32
+    val lanes = if (widthDp < PhoneMaxWidthDp) 2 else maxOf(1, (room + 12) / (260 + 12))
+    return (room - 12f * (lanes - 1)) / lanes
+}

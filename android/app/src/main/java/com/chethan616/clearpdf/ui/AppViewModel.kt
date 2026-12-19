@@ -1218,6 +1218,22 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         appPrefs.edit().putString("homeCategories", categories.joinToString(",") { (k, on) -> if (on) k.name else "-" + k.name }).apply()
     }
 
+    /** Each desk card's own size, as the user resized it (by the card's key); a card not here has its own. */
+    var cardSizes by mutableStateOf(loadCardSizes())
+        private set
+
+    private fun loadCardSizes(): Map<String, com.chethan616.clearpdf.ui.home.CardSize> = runCatching {
+        val o = org.json.JSONObject(appPrefs.getString("cardSizes", null) ?: return emptyMap())
+        o.keys().asSequence().associateWith { k -> o.getJSONObject(k).let { com.chethan616.clearpdf.ui.home.CardSize(it.optBoolean("wide"), it.optInt("h")) } }
+    }.getOrDefault(emptyMap())
+
+    fun setCardSize(key: String, size: com.chethan616.clearpdf.ui.home.CardSize?) {
+        cardSizes = if (size == null) cardSizes - key else cardSizes + (key to size)
+        val o = org.json.JSONObject()
+        cardSizes.forEach { (k, s) -> o.put(k, org.json.JSONObject().put("wide", s.wide).put("h", s.minHeightDp)) }
+        appPrefs.edit().putString("cardSizes", o.toString()).apply()
+    }
+
     /** The chips the desk shows: All, then the shown categories in their order. */
     val homeChips: List<com.chethan616.clearpdf.ui.home.DeskFilter>
         get() = listOf(com.chethan616.clearpdf.ui.home.DeskFilter.All) + homeCategories.filter { it.second }.map { it.first }
