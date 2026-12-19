@@ -1,5 +1,6 @@
 package com.chethan616.clearpdf
 
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -15,12 +16,13 @@ import android.print.PrintManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
@@ -35,8 +37,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The app's window. There is one main window (single task: the launcher, widgets and files other
- * apps open all come back to it); [WindowActivity] is the same window opened again beside it (#152).
+ * The main window is a single task for the launcher, widgets and external opens. [WindowActivity]
+ * also uses this viewer for split screen and for PDFs with their own card in Android Recents.
  */
 open class MainActivity : ComponentActivity() {
 
@@ -63,7 +65,7 @@ open class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
     /** Browse: any PDF a document provider offers, opened with write access when it allows. */
-    private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::open) }
+    private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.openForReading(it) } }
 
     private var pickKind = FilePickKind.Open
     private val pickMany = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.onFilesPicked(pickKind, uris) }
@@ -131,11 +133,17 @@ open class MainActivity : ComponentActivity() {
         pendingCameraUri = savedInstanceState?.getString("pendingCameraUri")?.let(Uri::parse)
         pendingNoteCamera = savedInstanceState?.getBoolean("pendingNoteCamera") == true
         com.chethan616.clearpdf.ui.utils.AppLocale.migrateLegacyLocale(this)
-        if (savedInstanceState == null) openFromIntent(intent)
+        if (savedInstanceState == null || (this is WindowActivity && vm.document == null && vm.passwordRequest == null)) {
+            openFromIntent(intent)
+        }
         collectRequests()
         if (savedInstanceState == null) vm.offerCrashReport(this)
         GlassSettings.load(this)
         setContent {
+            if (this is WindowActivity) {
+                val name = vm.document?.info?.name
+                LaunchedEffect(name) { if (name != null) labelDocumentTask(name) }
+            }
             ClearApp(
                 vm,
                 onBrowse = { launchSafely { pickPdf.launch(DocumentTypes.PICKABLE) } },
@@ -149,8 +157,12 @@ open class MainActivity : ComponentActivity() {
     /** The view model's requests that need the activity: other apps, pickers, the camera, printing. */
     private fun collectRequests() {
         lifecycleScope.launch { for (i in vm.intents) launchSafely { startActivity(i) } }
-        // a document another app opened was closed: back to that app, not Home (#47)
-        lifecycleScope.launch { for (u in vm.leave) finish() }
+        // Close the document's window, or return to the app that handed it to the main viewer.
+        lifecycleScope.launch {
+            for (u in vm.leave) {
+                if (this@MainActivity is WindowActivity) finishAndRemoveTask() else finish()
+            }
+        }
         lifecycleScope.launch { for ((file, name) in vm.prints) print(file, name) }
         lifecycleScope.launch { for (name in vm.saveCopyRequests) launchSafely { saveCopy.launch(name) } }
         lifecycleScope.launch { for (ask in vm.authRequests) com.chethan616.clearpdf.ui.AppLock.ask(this@MainActivity, ask.title, then = ask.then) }
@@ -277,7 +289,7 @@ open class MainActivity : ComponentActivity() {
         val local = intent?.getStringExtra(EXTRA_LOCAL_COPY)?.let(::File)?.takeIf { it.isFile && it.canonicalPath.startsWith(filesDir.canonicalPath) }
         val fromPreview = intent?.getBooleanExtra(EXTRA_FROM_PREVIEW, false) == true
         intent?.getStringExtra(com.chethan616.clearpdf.widget.EXTRA_OPEN_NOTE)?.let(vm::openNoteFromWidget)
-        intent?.getStringExtra(com.chethan616.clearpdf.widget.EXTRA_OPEN_RECENT)?.let { vm.open(Uri.parse(it)) }
+        intent?.getStringExtra(com.chethan616.clearpdf.widget.EXTRA_OPEN_RECENT)?.let { vm.openForReading(Uri.parse(it)) }
         if (intent?.getBooleanExtra(com.chethan616.clearpdf.widget.EXTRA_OPEN_FILES, false) == true) {
             vm.filesShowRecent = true
             vm.homeTab = com.chethan616.clearpdf.ui.home.HomeTab.Files
@@ -286,10 +298,18 @@ open class MainActivity : ComponentActivity() {
             vm.filesShowStarred = true
             vm.homeTab = com.chethan616.clearpdf.ui.home.HomeTab.Files
         }
-        when {
-            uri != null -> vm.open(uri, fromOtherApp = true, copy = local, fromPreview = fromPreview)
-            local != null -> vm.open(Uri.fromFile(local), fromOtherApp = true, fromPreview = fromPreview)
-        }
+        val source = uri ?: local?.let(Uri::fromFile) ?: return
+        val previewCopy = local.takeIf { uri != null }
+        if (this is WindowActivity) vm.openDocumentWindow(source, previewCopy, fromPreview)
+        else vm.openForReading(source, fromOtherApp = true, copy = previewCopy, fromPreview = fromPreview)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun labelDocumentTask(name: String) {
+        setTaskDescription(
+            if (Build.VERSION.SDK_INT >= 33) ActivityManager.TaskDescription.Builder().setLabel(name).build()
+            else ActivityManager.TaskDescription(name),
+        )
     }
 
     /** Hand [file] to Android's print framework. */

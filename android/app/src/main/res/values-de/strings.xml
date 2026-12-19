@@ -1837,6 +1837,8 @@
     <string name="msg_open_in_other_window">Diese Datei ist schon in einem anderen Fenster geöffnet</string>
     <string name="settings_open_button">Öffnen-Taste in Dokumenten</string>
     <string name="settings_open_button_body">In einem Dokument wird die Teilen-Taste zu Öffnen, für eine andere Datei. Gedrückt halten zum Teilen.</string>
+    <string name="settings_pdf_recents_cards">Eigene Karten für PDFs in der Android-Übersicht</string>
+    <string name="settings_pdf_recents_cards_body">Jedes PDF erhält eine eigene Karte in der Übersicht der zuletzt verwendeten Apps.</string>
     <string name="viewer_open_another">Andere Datei öffnen</string>
     <string name="md_italic">Kursiv</string>
     <string name="md_code">Code</string>

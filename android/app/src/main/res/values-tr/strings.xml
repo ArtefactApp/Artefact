@@ -1848,6 +1848,8 @@
     <string name="msg_open_in_other_window">Bu dosya zaten başka bir pencerede açık</string>
     <string name="settings_open_button">Belgelerde Aç düğmesi</string>
     <string name="settings_open_button_body">Belge içindeyken Paylaş düğmesi, başka bir dosya açmak için Aç düğmesine dönüşür. Paylaşmak için basılı tutun.</string>
+    <string name="settings_pdf_recents_cards">Son uygulamalarda ayrı PDF kartları</string>
+    <string name="settings_pdf_recents_cards_body">Her PDF dosyasını Android son uygulamalar ekranında ayrı bir kartta açın.</string>
     <string name="viewer_open_another">Başka bir dosya aç</string>
     <string name="md_italic">İtalik</string>
     <string name="md_code">Kod</string>

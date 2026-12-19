@@ -1461,6 +1461,8 @@
     <string name="msg_open_in_other_window">Этот файл уже открыт в другом окне</string>
     <string name="settings_open_button">Кнопка «Открыть» в документах</string>
     <string name="settings_open_button_body">В документе кнопка «Поделиться» становится кнопкой «Открыть» для другого файла. Удерживайте её, чтобы поделиться.</string>
+    <string name="settings_pdf_recents_cards">Отдельные карточки PDF в списке недавних приложений</string>
+    <string name="settings_pdf_recents_cards_body">Открывайте каждый PDF в отдельной карточке на экране недавних приложений Android.</string>
     <string name="viewer_open_another">Открыть другой файл</string>
     <string name="md_italic">Курсив</string>
     <string name="md_code">Код</string>

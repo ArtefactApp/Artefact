@@ -1423,6 +1423,8 @@
     <string name="msg_open_in_other_window">Este ficheiro já está aberto noutra janela</string>
     <string name="settings_open_button">Botão Abrir nos documentos</string>
     <string name="settings_open_button_body">Num documento, o botão Partilhar passa a Abrir, para outro ficheiro. Mantenha premido para partilhar.</string>
+    <string name="settings_pdf_recents_cards">Cartões separados para PDFs nas aplicações recentes</string>
+    <string name="settings_pdf_recents_cards_body">Abra cada PDF num cartão próprio no ecrã de aplicações recentes do Android.</string>
     <string name="viewer_open_another">Abrir outro ficheiro</string>
     <string name="md_italic">Itálico</string>
     <string name="md_code">Código</string>

@@ -39,6 +39,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.chethan616.clearpdf.ArtefactApplication
+import com.chethan616.clearpdf.MainActivity
+import com.chethan616.clearpdf.WindowActivity
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.plural
 import com.chethan616.clearpdf.text
@@ -68,6 +70,7 @@ private const val MAX_SCRIPT_ALERTS = 20
 
 /** The saved-state key of the scan in progress. */
 private const val SCAN_STATE = "scan"
+private const val PDF_RECENTS_CARDS = "pdfRecentsCards"
 
 /**
  * The app's state: the engine, the open document, Home's lists, and the messages. [saved] keeps
@@ -238,6 +241,60 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT,
                 ),
         )
+    }
+
+    private var windowSource: Uri? = null
+
+    /** Open the root document of a separate task without sending it through task routing again. */
+    fun openDocumentWindow(uri: Uri, copy: File?, fromPreview: Boolean) {
+        windowSource = uri
+        open(uri, fromOtherApp = true, copy = copy, fromPreview = fromPreview)
+    }
+
+    /** Route ordinary PDF opens to a document task when the reader setting is enabled. */
+    fun openForReading(
+        uri: Uri,
+        fromOtherApp: Boolean = false,
+        copy: File? = null,
+        fromPreview: Boolean = false,
+        asTab: Boolean = false,
+    ) {
+        if (!appPrefs.getBoolean(PDF_RECENTS_CARDS, false) || pendingTool != null || openDocuments.any { it.source == uri }) {
+            open(uri, fromOtherApp = fromOtherApp, copy = copy, fromPreview = fromPreview, asTab = asTab)
+            return
+        }
+        viewModelScope.launch {
+            val isPdf = withContext(Dispatchers.IO) {
+                val mime = runCatching { application.contentResolver.getType(uri) }.getOrNull()
+                mime == DocumentTypes.PDF ||
+                    (copy?.name ?: files.displayNameRaw(uri)).endsWith(".pdf", ignoreCase = true) ||
+                    files.existingCopy(uri)?.extension.equals("pdf", ignoreCase = true)
+            }
+            if (!isPdf) {
+                open(uri, fromOtherApp = fromOtherApp, copy = copy, fromPreview = fromPreview, asTab = asTab)
+                return@launch
+            }
+            // The same URI can return to a document task. A PDF already in a regular reader
+            // session must not be opened a second time against the same working copy.
+            if (openElsewhere(uri) && windows.none { it.windowSource == uri }) {
+                tell(text(R.string.msg_open_in_other_window))
+                return@launch
+            }
+            val intent = Intent(application, WindowActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .setData(uri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+                .putExtra(MainActivity.EXTRA_FROM_PREVIEW, fromPreview)
+            if (uri.scheme == "content") {
+                for (flag in listOf(Intent.FLAG_GRANT_READ_URI_PERMISSION, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
+                    if (application.checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(), flag)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) intent.addFlags(flag)
+                }
+            }
+            copy?.let { intent.putExtra(MainActivity.EXTRA_LOCAL_COPY, it.absolutePath) }
+            intents.send(intent)
+        }
     }
 
     /** Recent read again, nothing else: another window may have opened or starred a file meanwhile. */
@@ -1254,6 +1311,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         appPrefs.edit().putBoolean("keepScreenOn", on).apply()
     }
 
+    var pdfRecentsCards by mutableStateOf(appPrefs.getBoolean(PDF_RECENTS_CARDS, false))
+        private set
+
+    /** Apply the document task preference to future opens in all windows. */
+    fun updatePdfRecentsCards(on: Boolean) {
+        pdfRecentsCards = on
+        appPrefs.edit().putBoolean(PDF_RECENTS_CARDS, on).apply()
+    }
+
     /** Fixed window brightness in the reader, or null to let Android control it. */
     var readerBrightness by mutableStateOf(appPrefs.getFloat("readerBrightness", -1f).takeIf { it in 0.05f..1f })
         private set
@@ -1275,7 +1341,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         appPrefs.edit().putBoolean("openButtonInViewer", on).apply()
     }
 
-    /** The viewer's Open button: another file from the system's picker, opened in place of [doc]. */
+    /** The viewer's Open button: pick another file from Android. */
     fun openAnother(doc: OpenDocument) {
         if (doc.controller.tool != ViewerTool.None) leaveTool(doc)
         pickFiles(FilePickKind.Open)
@@ -2767,8 +2833,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     runTool(doc, "page_insert_file", mapOf("path" to f.absolutePath, "at" to at)) { tell(text(R.string.msg_page_added)) }
                 }
             }
-            FilePickKind.PdfTab -> open(uris.first(), asTab = true)
-            FilePickKind.Open -> open(uris.first())
+            FilePickKind.PdfTab -> openForReading(uris.first(), asTab = true)
+            FilePickKind.Open -> openForReading(uris.first())
             FilePickKind.DigitalId -> viewModelScope.launch {
                 val uri = uris.first()
                 val picked = withContext(Dispatchers.IO) { runCatching { copyIn(uri) }.getOrNull() }
@@ -2814,7 +2880,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val uri = withContext(Dispatchers.IO) { files.saveToDownloads(file, name, mime).also { file.delete() } }
         val size = withContext(Dispatchers.IO) { files.size(uri) }
         val saved = size?.let { text(R.string.msg_saved_downloads_size, name, com.chethan616.clearpdf.ui.viewer.formatSize(it)) } ?: text(R.string.msg_saved_downloads, name)
-        if (mime == "application/pdf") tell(saved, text(R.string.common_open)) { open(uri) }
+        if (mime == "application/pdf") tell(saved, text(R.string.common_open)) { openForReading(uri) }
         else tell(saved, text(R.string.common_open)) {
             intents.trySend(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
         }
@@ -3100,7 +3166,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val name = files.displayNameRaw(uris.first()).substringBeforeLast('.') + ".pdf"
         val uri = withContext(Dispatchers.IO) { files.saveToDownloads(out, DocumentFiles.safeName(name)).also { out.delete() } }
         tell(text(R.string.msg_saved_downloads, name))
-        open(uri)
+        openForReading(uri)
     }
 
     /**
@@ -3125,7 +3191,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val file = DocumentFiles.safeName("$title.pdf")
             val uri = withContext(Dispatchers.IO) { files.saveToDownloads(out, file) }
             tell(text(R.string.msg_saved_downloads, file))
-            open(uri)
+            openForReading(uri)
         } finally {
             out.delete()
             dir.deleteRecursively()
@@ -3328,7 +3394,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 val name = DocumentFiles.safeName(chosen.ifEmpty { "Scan $stamp" })
                 val uri = withContext(Dispatchers.IO) { files.saveToDownloads(out, name).also { out.delete() } }
                 tell(text(R.string.msg_saved_downloads, name))
-                open(uri)
+                openForReading(uri)
             }
         } finally {
             runCatching { eng.tool("doc_close", mapOf("doc" to id, "discard_changes" to true)) }
@@ -4169,7 +4235,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun folderRows(f: com.chethan616.clearpdf.notes.Folder): List<com.chethan616.clearpdf.ui.home.FileRow> {
         val known = knownRows().associateBy { it.key }
         return f.files.map { d ->
-            known[d.uri] ?: com.chethan616.clearpdf.ui.home.FileRow(d.uri, d.name, thumbPathFor(d.uri), locationOf(d.uri), d.added, d.size, false) { open(Uri.parse(d.uri)) }
+            known[d.uri] ?: com.chethan616.clearpdf.ui.home.FileRow(d.uri, d.name, thumbPathFor(d.uri), locationOf(d.uri), d.added, d.size, false) { openForReading(Uri.parse(d.uri)) }
         }
     }
 
@@ -4260,6 +4326,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     fun onResumed() {
+        pdfRecentsCards = appPrefs.getBoolean(PDF_RECENTS_CARDS, false)
         notes.reload()
         val had = hasFileAccess
         hasFileAccess = com.chethan616.clearpdf.engine.LocalFiles.hasAccess(getApplication())
@@ -4296,7 +4363,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val list = recentList
         recentRowsMemo?.let { (from, rows) -> if (from === list) return rows }
         val rows = list.map { r ->
-            com.chethan616.clearpdf.ui.home.FileRow(r.uri, r.name, thumbPathFor(r.uri), locationOf(r.uri), r.opened, r.size, r.starred) { open(Uri.parse(r.uri)) }
+            com.chethan616.clearpdf.ui.home.FileRow(r.uri, r.name, thumbPathFor(r.uri), locationOf(r.uri), r.opened, r.size, r.starred) { openForReading(Uri.parse(r.uri)) }
         }
         recentRowsMemo = list to rows
         return rows
@@ -4314,7 +4381,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val stars = recentList.filter { it.starred }.flatMap { listOf(it.uri, sameFile(it.name, it.size)) }.toSet()
         return localFiles.map { f ->
             val key = f.uri.toString()
-            com.chethan616.clearpdf.ui.home.FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, key in stars || sameFile(f.name, f.size) in stars) { open(f.uri) }
+            com.chethan616.clearpdf.ui.home.FileRow(key, f.name, f.path ?: key, f.folder, f.modified, f.size, key in stars || sameFile(f.name, f.size) in stars) { openForReading(f.uri) }
         }
     }
 
@@ -4499,7 +4566,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val name = row.name.substringBeforeLast('.') + " copy." + ext
             val copy = withContext(Dispatchers.IO) { File(getApplication<Application>().cacheDir, "dup-${System.nanoTime()}.$ext").also { f.copyTo(it, overwrite = true) } }
             val uri = withContext(Dispatchers.IO) { files.saveToDownloads(copy, name, com.chethan616.clearpdf.engine.DocumentTypes.mimeOf(name)).also { copy.delete() } }
-            tell(text(R.string.msg_duplicated, name), text(R.string.common_open)) { open(uri) }
+            tell(text(R.string.msg_duplicated, name), text(R.string.common_open)) { openForReading(uri) }
             scanLocal(force = true)
         }
     }

@@ -1846,6 +1846,8 @@
     <string name="msg_open_in_other_window">Este archivo ya está abierto en otra ventana</string>
     <string name="settings_open_button">Botón Abrir en documentos</string>
     <string name="settings_open_button_body">En un documento, el botón Compartir pasa a ser Abrir, para otro archivo. Mantenlo pulsado para compartir.</string>
+    <string name="settings_pdf_recents_cards">Tarjetas separadas para PDF en Recientes</string>
+    <string name="settings_pdf_recents_cards_body">Abre cada PDF en su propia tarjeta en la pantalla de aplicaciones recientes de Android.</string>
     <string name="viewer_open_another">Abrir otro archivo</string>
     <string name="md_italic">Cursiva</string>
     <string name="md_code">Código</string>

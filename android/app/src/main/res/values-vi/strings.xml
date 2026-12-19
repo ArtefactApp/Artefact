@@ -1369,6 +1369,8 @@
     <string name="msg_open_in_other_window">Tệp này đang mở ở cửa sổ khác</string>
     <string name="settings_open_button">Nút Mở trong tài liệu</string>
     <string name="settings_open_button_body">Trong tài liệu, nút Chia sẻ trở thành nút Mở, để mở tệp khác. Nhấn giữ để chia sẻ.</string>
+    <string name="settings_pdf_recents_cards">Thẻ PDF riêng trong ứng dụng gần đây</string>
+    <string name="settings_pdf_recents_cards_body">Mở mỗi tệp PDF trong một thẻ riêng trên màn hình ứng dụng gần đây của Android.</string>
     <string name="viewer_open_another">Mở tệp khác</string>
     <string name="md_italic">Nghiêng</string>
     <string name="md_code">Mã</string>
