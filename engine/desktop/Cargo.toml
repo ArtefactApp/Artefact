@@ -1,0 +1,24 @@
+[package]
+name = "artefact-mac"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Artefact for the Mac: a pure-Rust window (iced) on the same engine as the Android app"
+
+[[bin]]
+name = "artefact-mac"
+path = "src/main.rs"
+
+[dependencies]
+# the same engine the phone app loads (src lib name `artefact`): documents, tools, renders
+artefact = { package = "artefact-mobile", path = "../mobile" }
+iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "canvas", "tokio", "crisp", "image-without-codecs", "advanced-shaping", "svg"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+png = "0.18"
+cpal = "0.16"
+muda = "0.15"
