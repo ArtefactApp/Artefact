@@ -1718,6 +1718,8 @@
     <string name="msg_open_in_other_window">Ce fichier est déjà ouvert dans une autre fenêtre</string>
     <string name="settings_open_button">Bouton Ouvrir dans les documents</string>
     <string name="settings_open_button_body">Dans un document, le bouton Partager devient Ouvrir, pour un autre fichier. Appuyez longuement pour partager.</string>
+    <string name="settings_pdf_recents_cards">Cartes PDF séparées dans les applications récentes</string>
+    <string name="settings_pdf_recents_cards_body">Ouvrez chaque PDF dans sa propre carte sur l’écran des applications récentes d’Android.</string>
     <string name="viewer_open_another">Ouvrir un autre fichier</string>
     <string name="md_italic">Italique</string>
     <string name="md_code">Code</string>

@@ -1499,6 +1499,8 @@
     <string name="msg_open_in_other_window">هذا الملف مفتوح بالفعل في نافذة أخرى</string>
     <string name="settings_open_button">زر الفتح في المستندات</string>
     <string name="settings_open_button_body">في المستند يصبح زر المشاركة زر فتح لملف آخر. اضغط عليه مطولًا للمشاركة.</string>
+    <string name="settings_pdf_recents_cards">بطاقة منفصلة لكل ملف PDF في تطبيقات Android الأخيرة</string>
+    <string name="settings_pdf_recents_cards_body">افتح كل ملف PDF في بطاقة خاصة به على شاشة التطبيقات الأخيرة في Android.</string>
     <string name="viewer_open_another">فتح ملف آخر</string>
     <string name="md_italic">مائل</string>
     <string name="md_code">رمز</string>

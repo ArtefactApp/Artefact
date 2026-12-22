@@ -1865,6 +1865,8 @@
     <string name="msg_open_in_other_window">This file is already open in another window</string>
     <string name="settings_open_button">Open button in documents</string>
     <string name="settings_open_button_body">In a document, the Share button becomes Open, for another file. Hold it to share.</string>
+    <string name="settings_pdf_recents_cards">Separate PDF cards in Android Recents</string>
+    <string name="settings_pdf_recents_cards_body">Open each PDF in its own card on Android’s recent apps screen.</string>
     <string name="viewer_open_another">Open another file</string>
     <string name="md_italic">Italic</string>
     <string name="md_code">Code</string>
