@@ -205,6 +205,8 @@ internal fun Modifier.deskResizing(
             val spread = Offset(abs(a.x - b.x), abs(a.y - b.y))
             val mid = (a + b) / 2f
             if (spread0 == null) {
+                // the first finger carries the card by now: it is moved, not resized
+                if (edges == 0 && card.key !in resizable()) return@awaitEachGesture
                 spread0 = spread
                 mid0 = mid
                 // from an edge drag it is already under way, at the size that left it

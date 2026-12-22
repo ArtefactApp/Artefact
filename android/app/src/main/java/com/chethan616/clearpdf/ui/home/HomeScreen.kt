@@ -293,7 +293,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                 // a card resized as a widget: a framed card's edges dragged, or any card stretched with two fingers
                 .deskResizing(
                     grid, resize,
-                    resizable = { itemsNow.map { it.key }.toSet() },
+                    resizable = { if (drag.key != null) emptySet() else itemsNow.map { it.key }.toSet() },
                     bounds = {
                         val lane = com.chethan616.clearpdf.ui.deskLaneWidthDp(screenWidthDp) * density.density
                         val view = grid.layoutInfo.viewportSize
