@@ -95,6 +95,8 @@ import com.chethan616.clearpdf.ui.theme.clear
 import com.chethan616.clearpdf.ui.theme.glowing
 import com.chethan616.clearpdf.ui.utils.AppLocale
 import kotlinx.coroutines.launch
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.layout.heightIn
 import com.kyant.backdrop.throttleBackdrops
 
 /** What the desk shows: everything, or one kind. */
@@ -248,6 +250,11 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     if (vm.deskStill) held[0] = fresh
     // the cards in the order the user dragged them to (per shelf), and, while one is carried, as it goes
     val drag = remember { DeskDrag() }
+    // one card resized as a widget is: its size under the fingers, its frame after a stretch
+    val resize = remember { DeskResize() }
+    val resizeScope = androidx.compose.runtime.rememberCoroutineScope()
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val lanePx = com.chethan616.clearpdf.ui.deskLaneWidthDp(screenWidthDp) * density.density
     val saved = remember(filter, vm.deskOrderVersion) { if (folderId != null) vm.folderOrder(folderId) else vm.deskOrder(filter) }
     val arranged = remember(held[0], saved) { arrangeDesk(held[0], saved) }
     val items = drag.live?.let { keys -> keys.mapNotNull { k -> arranged.firstOrNull { it.key == k } } } ?: arranged
@@ -263,7 +270,8 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     }
     // the gesture runs from the first frame on: it reads the cards as they are now, not as they were then
     val itemsNow by androidx.compose.runtime.rememberUpdatedState(items)
-    LaunchedEffect(filter) { grid.animateScrollToItem(0) }
+    LaunchedEffect(filter) { resize.framed = null; grid.animateScrollToItem(0) }
+    LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) resize.framed = null }
     // the cards rise in when the desk (or a chip) first shows them, never while scrolling
     var intro by remember { mutableStateOf(true) }
     LaunchedEffect(filter) {
@@ -282,6 +290,37 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
             // glass in the scrolling desk samples the soft wallpaper: while it scrolls, ten times a second is plenty
             modifier = Modifier.fillMaxSize().throttleBackdrops { grid.isScrollInProgress }
                 .then(if (showChips) Modifier.deskCategorySwipe { swipeCategory(it) } else Modifier)
+                // a card resized as a widget: a framed card's edges dragged, or any card stretched with two fingers
+                .deskResizing(
+                    grid, resize,
+                    resizable = { if (drag.key != null) emptySet() else itemsNow.map { it.key }.toSet() },
+                    bounds = {
+                        val lane = com.chethan616.clearpdf.ui.deskLaneWidthDp(screenWidthDp) * density.density
+                        val view = grid.layoutInfo.viewportSize
+                        Size(lane * 0.85f, 96 * density.density) to Size(view.width - 32 * density.density, view.height * 0.85f)
+                    },
+                    onStart = {
+                        actionsFor = null
+                        folderMenu = null
+                        vm.fileMenu = null
+                        feel(com.chethan616.clearpdf.ui.glass.Feel.Press)
+                    },
+                    onCommit = { key, rect ->
+                        val lane = com.chethan616.clearpdf.ui.deskLaneWidthDp(screenWidthDp) * density.density
+                        val size = cardSizeAfterResize(rect.width, rect.height, lane, density.density)
+                        resizeScope.launch {
+                            // it glides from where the fingers left it into its new place
+                            resize.from = rect
+                            resize.settle.snapTo(0f)
+                            resize.settlingKey = key
+                            resize.end()
+                            vm.setCardSize(key, size)
+                            feel(com.chethan616.clearpdf.ui.glass.Feel.Confirm)
+                            resize.settle.animateTo(1f, androidx.compose.animation.core.spring(0.85f, 400f))
+                            if (resize.settlingKey == key) resize.settlingKey = null
+                        }
+                    },
+                )
                 // a card held and moved goes where it is put, as icons on a home screen
                 .deskDragging(
                     grid, drag,
@@ -289,6 +328,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                     order = { itemsNow.map { it.key } },
                     onLift = {
                         // the long press's menu gives way to the card being carried
+                        resize.framed = null
                         actionsFor = null
                         folderMenu = null
                         vm.fileMenu = null
@@ -314,14 +354,24 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                 if (!showChips) Spacer(Modifier.height(12.dp))
                 else if (clean) Spacer(Modifier.height(FilterRowHeight)) else FilterChips(chips, filter) { filter = it }
             }
-            itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
+            itemsIndexed(
+                items, key = { _, it -> it.key },
+                // the card under the fingers takes a whole row as soon as it is a quarter wider than a lane
+                span = { _, it ->
+                    val wide = if (resize.liveKey == it.key) resize.live.width > lanePx * WideAt else vm.cardSizes[it.key]?.wide == true
+                    if (wide) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane
+                },
+            ) { i, item ->
                 // Resolve the window rectangle when the menu opens. Scrolling moves every
                 // visible card, but only the pressed card needs a menu anchor.
                 val anchor = remember { CardAnchor() }
                 // the others glide aside as a carried card passes; the carried one follows the finger
-                val m = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = if (drag.key == item.key) null else androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.82f, 420f))
+                val m = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = if (drag.key == item.key || resize.settlingKey == item.key || resize.liveKey == item.key) null else androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.82f, 420f))
                     .carried(drag, item.key, grid)
-                    .fillMaxWidth().riseIn(i, active = intro).onGloballyPositioned { anchor.coordinates = it }
+                    .resized(resize, item.key, grid, clear.tone(Tone.Paper).accent)
+                    .fillMaxWidth()
+                    .then(vm.cardSizes[item.key]?.let { Modifier.heightIn(min = it.minHeightDp.dp) } ?: Modifier)
+                    .riseIn(i, active = intro).onGloballyPositioned { anchor.coordinates = it }
                 val long: (Note) -> Unit = { n -> actionsAnchor = anchor.bounds(); actionsFor = n }
                 val lockedLabel = stringResource(R.string.lock_note_locked)
                 when {
