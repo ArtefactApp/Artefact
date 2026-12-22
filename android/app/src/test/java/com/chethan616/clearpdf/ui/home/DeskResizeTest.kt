@@ -47,4 +47,13 @@ class DeskResizeTest {
         assertEquals(Rect(16f, 40f, 316f, 190f), r.drawnAt(Rect(16f, 40f, 266f, 140f), 540f))
         assertEquals(Rect(764f, 40f, 1064f, 190f), r.drawnAt(Rect(814f, 40f, 1064f, 140f), 540f))
     }
+
+    @Test fun onlyTheSizesOfDeletedCardsAreDropped() {
+        val size = CardSize(wide = true, minHeightDp = 200)
+        val sizes = listOf("n-a", "p-a", "n-gone", "p-gone", "f-a", "f-gone", "d-content://a", "d-content://gone", "files", "recent").associateWith { size }
+        assertEquals(
+            setOf("n-a", "p-a", "f-a", "d-content://a", "files", "recent"),
+            keptCardSizes(sizes, notes = setOf("a"), folders = setOf("a"), docs = setOf("content://a")).keys,
+        )
+    }
 }

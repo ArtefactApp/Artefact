@@ -47,6 +47,17 @@ internal fun cardSizeAfterResize(width: Float, height: Float, lane: Float, densi
 
 private const val MinCardDp = 96
 
+/** [sizes] without those of cards that are gone: a note's, a folder's or a document's, by what still exists. */
+internal fun keptCardSizes(sizes: Map<String, CardSize>, notes: Set<String>, folders: Set<String>, docs: Set<String>): Map<String, CardSize> =
+    sizes.filterKeys { k ->
+        when {
+            k.startsWith("n-") || k.startsWith("p-") -> k.drop(2) in notes
+            k.startsWith("f-") -> k.drop(2) in folders
+            k.startsWith("d-") -> k.drop(2) in docs
+            else -> true // the desk's own cards (Files, Recent…) are never deleted
+        }
+    }
+
 /** How much wider than a lane a card is stretched before it takes the whole row (live and once let go). */
 const val WideAt = 1.25f
 
@@ -78,8 +89,8 @@ internal fun dragEdges(r: Rect, edges: Int, d: Offset, min: Size, max: Size): Re
 
 /**
  * One card being resized, as a widget on a phone's home screen: [framed] is the card showing its
- * resize frame (after a long press); [liveKey] the card under the fingers right now, laid out live at
- * [live] while every other card stays exactly where it is; once let go, [settlingKey] moves from
+ * resize frame (after a two-finger stretch); [liveKey] the card under the fingers right now, laid out live
+ * at [live] while the other cards make room; once let go, [settlingKey] moves from
  * where the fingers left it ([from]) into its new place.
  */
 @Stable
@@ -127,7 +138,7 @@ private fun LazyStaggeredGridItemInfo.rect() =
 /**
  * The desk's resizing touches, seen before the cards': a framed card's edge or corner dragged with one
  * finger, or any card stretched or pinched with two (each axis follows the fingers' own spread). The
- * card follows live; on letting go [onCommit] gets its key and the size it was left at. A touch away
+ * card follows live; on letting go [onCommit] gets its key and the size it was left at, and it is framed. A touch away
  * from the framed card takes the frame away and is otherwise left alone, as is every one-finger touch
  * that is not on a frame's edge: scrolling, tapping, long press and carrying cards work as before.
  */
@@ -155,20 +166,30 @@ internal fun Modifier.deskResizing(
             r.begin(framed!!.key as String, framed.rect())
             onStart()
             var last = down.position
+            var second = false
             while (true) {
                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                 if (!c.pressed) break
+                // a second finger: a stretch that began on the frame, not an edge dragged
+                second = ev.changes.count { it.pressed } > 1
+                if (second) {
+                    ev.changes.forEach { it.consume() }
+                    break
+                }
                 val (min, max) = bounds()
                 r.live = keepAcross(dragEdges(r.live, edges, c.position - last, min, max), side, right, edges)
                 last = c.position
                 ev.changes.forEach { it.consume() }
             }
-            commit(grid, r, framed.key as String, onCommit)
-            return@awaitEachGesture
+            if (!second) {
+                commit(grid, r, framed.key as String, onCommit)
+                return@awaitEachGesture
+            }
         }
         // two fingers on a card: it stretches and shrinks between them
-        val card = items.firstOrNull { it.rect().contains(down.position) && it.key in resizable() } ?: return@awaitEachGesture
+        val card = (if (edges != 0) framed else items.firstOrNull { it.rect().contains(down.position) && it.key in resizable() })
+            ?: return@awaitEachGesture
         var spread0: Offset? = null
         var mid0 = Offset.Zero
         while (true) {
@@ -186,8 +207,9 @@ internal fun Modifier.deskResizing(
             if (spread0 == null) {
                 spread0 = spread
                 mid0 = mid
-                r.begin(card.key as String, card.rect())
-                onStart()
+                // from an edge drag it is already under way, at the size that left it
+                r.begin(card.key as String, if (edges != 0) r.live else card.rect())
+                if (edges == 0) onStart()
             }
             val s0 = spread0
             // fingers side by side stretch the width only, one above the other the height; diagonal: both
@@ -203,13 +225,14 @@ internal fun Modifier.deskResizing(
             r.live = keepAcross(Rect(Offset(mid.x - fx * w, mid.y - fy * h), Size(w, h)), side, right, 0)
             ev.changes.forEach { it.consume() }
         }
-        if (spread0 != null) commit(grid, r, card.key as String, onCommit)
+        if (spread0 != null || edges != 0) commit(grid, r, card.key as String, onCommit)
     }
 }
 
 /** Let go: the card's size, and where it shows now, so it glides from there into its new place. */
 private fun commit(grid: LazyStaggeredGridState, r: DeskResize, key: String, onCommit: (String, Rect) -> Unit) {
     val slot = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.rect()
+    r.framed = key
     onCommit(key, slot?.let { r.drawnAt(it, grid.layoutInfo.viewportSize.width / 2f) } ?: r.live)
 }
 

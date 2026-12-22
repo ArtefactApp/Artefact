@@ -1228,7 +1228,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }.getOrDefault(emptyMap())
 
     fun setCardSize(key: String, size: com.chethan616.clearpdf.ui.home.CardSize?) {
-        cardSizes = if (size == null) cardSizes - key else cardSizes + (key to size)
+        saveCardSizes(if (size == null) cardSizes - key else cardSizes + (key to size))
+    }
+
+    private fun saveCardSizes(sizes: Map<String, com.chethan616.clearpdf.ui.home.CardSize>) {
+        cardSizes = sizes
         val o = org.json.JSONObject()
         cardSizes.forEach { (k, s) -> o.put(k, org.json.JSONObject().put("wide", s.wide).put("h", s.minHeightDp)) }
         appPrefs.edit().putString("cardSizes", o.toString()).apply()
@@ -4555,6 +4559,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     init {
         refreshTrash()
         com.chethan616.clearpdf.engine.TrashCleanup.schedule(app)
+        // the sizes of cards deleted since: at the next start, so a delete undone keeps its card's size
+        if (cardSizes.isNotEmpty()) viewModelScope.launch {
+            snapshotFlow { notes.loaded && folders.loaded }.first { it }
+            val docs = withContext(Dispatchers.IO) { recents.list().mapTo(HashSet()) { it.uri } } + folders.keptUris()
+            val kept = com.chethan616.clearpdf.ui.home.keptCardSizes(cardSizes, notes.all.mapTo(HashSet()) { it.id }, folders.all.mapTo(HashSet()) { it.id }, docs)
+            if (kept.size != cardSizes.size) saveCardSizes(kept)
+        }
     }
 
     fun restoreTrash(entry: com.chethan616.clearpdf.engine.RecentlyDeleted.Entry) {

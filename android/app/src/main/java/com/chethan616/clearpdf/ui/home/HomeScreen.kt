@@ -250,7 +250,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
     if (vm.deskStill) held[0] = fresh
     // the cards in the order the user dragged them to (per shelf), and, while one is carried, as it goes
     val drag = remember { DeskDrag() }
-    // one card resized as a widget is: its frame after a long press, its size under the fingers
+    // one card resized as a widget is: its size under the fingers, its frame after a stretch
     val resize = remember { DeskResize() }
     val resizeScope = androidx.compose.runtime.rememberCoroutineScope()
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
@@ -368,13 +368,11 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                 // the others glide aside as a carried card passes; the carried one follows the finger
                 val m = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = if (drag.key == item.key || resize.settlingKey == item.key || resize.liveKey == item.key) null else androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(0.82f, 420f))
                     .carried(drag, item.key, grid)
-                    .resized(resize, item.key, grid, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f))
+                    .resized(resize, item.key, grid, clear.tone(Tone.Paper).accent)
                     .fillMaxWidth()
                     .then(vm.cardSizes[item.key]?.let { Modifier.heightIn(min = it.minHeightDp.dp) } ?: Modifier)
                     .riseIn(i, active = intro).onGloballyPositioned { anchor.coordinates = it }
-                // a long press also shows the card's resize frame: its edges can then be dragged
-                val frame = { resize.framed = item.key }
-                val long: (Note) -> Unit = { n -> frame(); actionsAnchor = anchor.bounds(); actionsFor = n }
+                val long: (Note) -> Unit = { n -> actionsAnchor = anchor.bounds(); actionsFor = n }
                 val lockedLabel = stringResource(R.string.lock_note_locked)
                 when {
                     // a locked note's card: its title, never what's in it (#187)
@@ -414,12 +412,11 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                     is DeskItem.Snapshots -> SnapshotsCard(vm, item.scans, { vm.filesShowRecent = true; vm.homeTab = HomeTab.Files }, m)
                     is DeskItem.Recent -> RecentCard(
                         vm, item.rows, { vm.filesShowRecent = true; vm.homeTab = HomeTab.Files }, m,
-                        onLong = { b -> frame(); vm.fileMenu = com.chethan616.clearpdf.ui.desk.FileMenuAt(item.rows.first(), true, com.chethan616.clearpdf.ui.desk.cardMenuAnchor(b, density), ghost = true) },
+                        onLong = { b -> vm.fileMenu = com.chethan616.clearpdf.ui.desk.FileMenuAt(item.rows.first(), true, com.chethan616.clearpdf.ui.desk.cardMenuAnchor(b, density), ghost = true) },
                     )
                     is DeskItem.Doc -> DocCard(
                         vm, item.row, clear.tone(listOf(Tone.Sky, Tone.Peach, Tone.Sage, Tone.Butter)[i % 4]), listOf(-3f, 4f, -2f, 3f)[i % 4],
                         {
-                            frame()
                             val b = anchor.bounds()
                             vm.fileMenu = com.chethan616.clearpdf.ui.desk.FileMenuAt(item.row, !inFolder || item.row.key in recentKeys, com.chethan616.clearpdf.ui.desk.cardMenuAnchor(b, density), ghost = true)
                         },
@@ -427,7 +424,7 @@ fun HomeScreen(vm: AppViewModel, desk: DeskState, folderId: String? = null) {
                     )
                     is DeskItem.Folder -> FolderCard(
                         item.folder, item.count, { vm.openFolderPage(item.folder.id) },
-                        { frame(); folderAnchor = anchor.bounds(); folderMenu = item.folder.id }, m,
+                        { folderAnchor = anchor.bounds(); folderMenu = item.folder.id }, m,
                     )
                     }
                 }
