@@ -1717,6 +1717,8 @@
     <string name="files_none_device_body">PDFs, Dokumente, Präsentationen, Tabellen und Bilder aus deinen Ordnern erscheinen hier.</string>
     <string name="files_looking">Dateien werden gesucht…</string>
     <string name="files_device_body">Wähle Ordner, aus denen deine Dateien aufgelistet werden, etwa Documents oder einen Ordner in Download (Android lässt Apps nicht den ganzen Download-Ordner auflisten). Artefact sieht nur die gewählten Ordner, und überall geöffnete Dateien bleiben unter „Zuletzt“.</string>
+    <string name="files_allow_all_files">Zugriff auf alle Dateien erlauben</string>
+    <string name="files_device_body_all">Erlaube Artefact, alle Dokumente auf deinem Telefon aufzulisten, sodass „Auf diesem Gerät“ alles zeigt und du keine Ordner wählen musst. Android öffnet eine Einstellungsseite: Schalte „Zugriff auf alle Dateien zulassen“ ein. Artefact hat keinen Internetzugang, deine Dateien verlassen das Telefon nie.</string>
     <string name="tool_split">Teilen</string>
     <string name="home_about_split">Ein PDF in mehrere Dateien</string>
     <string name="tools_split_action">Teilen</string>

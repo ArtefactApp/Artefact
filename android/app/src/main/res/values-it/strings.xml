@@ -1708,6 +1708,8 @@
     <string name="files_none_device_body">Qui appariranno PDF, documenti, presentazioni, fogli e immagini delle cartelle aggiunte.</string>
     <string name="files_looking">Ricerca dei file…</string>
     <string name="files_device_body">Scegli le cartelle da cui elencare i tuoi file, come Documents o una cartella dentro Download (Android non permette alle app di elencare tutta la cartella Download). Artefact vede solo le cartelle scelte, e i file aperti da qualsiasi posizione restano in Recenti.</string>
+    <string name="files_allow_all_files">Consenti l\'accesso a tutti i file</string>
+    <string name="files_device_body_all">Consenti ad Artefact di elencare tutti i documenti del telefono, così «Su questo dispositivo» li mostra tutti senza scegliere cartelle. Android apre una pagina di impostazioni: attiva «Consenti l\'accesso a tutti i file». Artefact non ha accesso a internet, quindi i tuoi file non lasciano mai il telefono.</string>
     <string name="tool_split">Dividi</string>
     <string name="home_about_split">Un PDF in più file</string>
     <string name="tools_split_action">Dividi</string>

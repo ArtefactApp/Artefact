@@ -205,6 +205,17 @@ open class MainActivity : ComponentActivity() {
         val documents = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
         lifecycleScope.launch { for (u in vm.accessRequests) launchSafely { pickFolder.launch(documents) } }
         lifecycleScope.launch {
+            for (u in vm.allFilesRequests) {
+                // this app's own switch; some phones lack that page, so fall back to the list of apps
+                val own = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+                try {
+                    startActivity(own)
+                } catch (e: ActivityNotFoundException) {
+                    launchSafely { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                }
+            }
+        }
+        lifecycleScope.launch {
             for (u in vm.micRequests) {
                 // refused before: explain first (the reference's order); otherwise Android's own prompt
                 if (shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO)) vm.micRationale = true

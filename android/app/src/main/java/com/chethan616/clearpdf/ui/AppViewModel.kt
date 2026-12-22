@@ -4296,6 +4296,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         accessRequests.trySend(Unit)
     }
 
+    /** Asking for all files access: the activity opens the app's page in Android's settings. */
+    val allFilesRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /** On Android 11 and later, All files access is the way to list everything; before it, a folder is picked. */
+    fun requestAllFilesAccess() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) allFilesRequests.trySend(Unit) else requestFileAccess()
+    }
+
     /** The folders On this device lists, with their names. */
     fun localFolders(): List<Pair<Uri, String>> {
         val app = getApplication<Application>()

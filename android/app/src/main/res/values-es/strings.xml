@@ -1726,6 +1726,8 @@
     <string name="files_none_device_body">Aquí aparecerán los PDF, documentos, presentaciones, hojas y fotos de las carpetas que añadiste.</string>
     <string name="files_looking">Buscando archivos…</string>
     <string name="files_device_body">Elige carpetas de las que listar tus archivos, como Documents o una carpeta dentro de Download (Android no deja a las apps listar toda la carpeta Download). Artefact solo ve las carpetas que elijas, y los archivos que abras desde cualquier sitio quedan en Recientes.</string>
+    <string name="files_allow_all_files">Permitir acceso a todos los archivos</string>
+    <string name="files_device_body_all">Permite que Artefact liste todos los documentos de tu teléfono, para que «En este dispositivo» los muestre todos sin elegir carpetas. Android abre una página de ajustes: activa «Permitir acceso a todos los archivos». Artefact no tiene acceso a internet, así que tus archivos nunca salen del teléfono.</string>
     <string name="tool_split">Dividir</string>
     <string name="home_about_split">Un PDF en varios archivos</string>
     <string name="tools_split_action">Dividir</string>

@@ -251,7 +251,11 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             else -> {
                 when {
                     !vm.hasFileAccess && rows.isEmpty() -> item(key = "noaccess") {
-                        EmptyHero(stringResource(R.string.home_device_files_title), stringResource(R.string.files_device_body), stringResource(R.string.home_add_folder), Candy.Sky) { vm.requestFileAccess() }
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            EmptyHero(stringResource(R.string.home_device_files_title), stringResource(R.string.files_device_body_all), stringResource(R.string.files_allow_all_files), Candy.Sky) { vm.requestAllFilesAccess() }
+                        } else {
+                            EmptyHero(stringResource(R.string.home_device_files_title), stringResource(R.string.files_device_body), stringResource(R.string.home_add_folder), Candy.Sky) { vm.requestFileAccess() }
+                        }
                     }
                     // every file Artefact opens is listed here, not only PDFs
                     rows.isEmpty() -> item(key = "nopdfs") {
@@ -283,6 +287,9 @@ fun FilesScreen(vm: AppViewModel, onBrowse: () -> Unit) {
             val more = stringResource(R.string.files_menu_folders)
             if (tab == 0 && vm.recentList.isNotEmpty()) add(GlassMenuItem(stringResource(R.string.home_clear_recent), LucideIcons.BrushCleaning, section = more) { confirmClear = true })
             if (tab == 2) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !com.chethan616.clearpdf.engine.LocalFiles.hasAllFilesAccess()) {
+                    add(GlassMenuItem(stringResource(R.string.files_allow_all_files), LucideIcons.FolderOpen, section = more) { vm.requestAllFilesAccess() })
+                }
                 add(GlassMenuItem(stringResource(R.string.home_add_folder), LucideIcons.FolderPlus, section = more) { vm.requestFileAccess() })
                 add(GlassMenuItem(stringResource(R.string.home_refresh), LucideIcons.RotateCw, section = more) { vm.scanLocal(force = true) })
                 for ((tree, name) in vm.localFolders()) add(GlassMenuItem(stringResource(R.string.home_stop_listing, name), LucideIcons.FolderOpen, section = more) { vm.removeLocalFolder(tree) })

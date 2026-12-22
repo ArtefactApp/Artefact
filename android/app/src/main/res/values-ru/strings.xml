@@ -1334,6 +1334,8 @@
     <string name="files_none_device_body">Здесь появятся PDF, документы, презентации, таблицы и изображения из добавленных папок.</string>
     <string name="files_looking">Поиск файлов…</string>
     <string name="files_device_body">Выберите папки, из которых показывать ваши файлы, например Documents или папку внутри Download (Android не даёт приложениям показывать всю папку Download). Artefact видит только выбранные папки, а файлы, открытые откуда угодно, остаются в «Недавних».</string>
+    <string name="files_allow_all_files">Разрешить доступ ко всем файлам</string>
+    <string name="files_device_body_all">Разрешите Artefact показывать все документы на телефоне: раздел «На этом устройстве» покажет их все, выбирать папки не нужно. Android откроет страницу настроек: включите «Разрешить доступ ко всем файлам». У Artefact нет доступа в интернет, поэтому файлы не покидают телефон.</string>
     <string name="tool_split">Разделить</string>
     <string name="home_about_split">Один PDF на несколько файлов</string>
     <string name="tools_split_action">Разделить</string>

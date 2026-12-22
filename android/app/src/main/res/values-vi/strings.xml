@@ -1282,6 +1282,8 @@
     <string name="files_none_device_body">PDF, tài liệu, trang chiếu, bảng tính và hình ảnh trong các thư mục bạn đã thêm sẽ hiện ở đây.</string>
     <string name="files_looking">Đang tìm tệp…</string>
     <string name="files_device_body">Chọn các thư mục để liệt kê tệp, như Documents hoặc một thư mục bên trong Download (Android không cho ứng dụng liệt kê cả thư mục Download). Artefact chỉ thấy các thư mục bạn chọn, còn tệp bạn mở từ bất kỳ đâu vẫn nằm trong Gần đây.</string>
+    <string name="files_allow_all_files">Cho phép truy cập tất cả tệp</string>
+    <string name="files_device_body_all">Cho phép Artefact liệt kê mọi tài liệu trên điện thoại để mục Trên thiết bị này hiển thị tất cả mà không cần chọn thư mục. Android sẽ mở trang cài đặt: hãy bật “Cho phép truy cập tất cả tệp”. Artefact không có quyền truy cập internet nên tệp của bạn không bao giờ rời khỏi điện thoại.</string>
     <string name="tool_split">Tách</string>
     <string name="home_about_split">Một PDF thành nhiều tệp</string>
     <string name="tools_split_action">Tách</string>
