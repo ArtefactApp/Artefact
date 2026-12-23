@@ -292,7 +292,7 @@
     <string name="read_aloud_back_15">Lùi 15 giây</string>
     <string name="read_aloud_forward_15">Tiến 15 giây</string>
     <string name="read_aloud_stop_reading">Dừng đọc</string>
-    <string name="read_aloud_system_default">Mặc định hệ thống (%1$s)</string>
+    <string name="read_aloud_system_default">Mặc định hệ thống</string>
     <string name="read_aloud_language_selected">Đã chọn</string>
     <string name="read_aloud_languages_loading">Đang tải các ngôn ngữ có sẵn…</string>
     <string name="settings_read_aloud_language">Ngôn ngữ đọc thành tiếng</string>

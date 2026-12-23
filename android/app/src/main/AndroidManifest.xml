@@ -7,6 +7,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" android:mimeType="*/*" />
         </intent>
+        <!-- Read aloud: without this Android hides the voice engine chosen in the phone's settings
+             and falls back to a built-in one -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <!-- No network permission, ever: Artefact works wholly on the device.

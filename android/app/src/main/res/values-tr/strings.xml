@@ -457,7 +457,7 @@
     <string name="read_aloud_back_15">15 saniye geri</string>
     <string name="read_aloud_forward_15">15 saniye ileri</string>
     <string name="read_aloud_stop_reading">Okumayı durdur</string>
-    <string name="read_aloud_system_default">Sistem varsayılanı (%1$s)</string>
+    <string name="read_aloud_system_default">Sistem varsayılanı</string>
     <string name="read_aloud_language_selected">Seçili</string>
     <string name="read_aloud_languages_loading">Kullanılabilir diller yükleniyor…</string>
     <string name="settings_read_aloud_language">Sesli okuma dili</string>
