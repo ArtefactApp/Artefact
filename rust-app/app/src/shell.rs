@@ -242,14 +242,34 @@ impl Shell {
         Rect { min: safe.min, max: vec2(safe.max.x, bottom.max(safe.min.y + 1.0)) }
     }
 
+    /// Progress of a move, 0 to 1, on the screen curve.
+    fn eased(ctx: &Context, t: &Transition) -> f32 {
+        let base = if t.mv == Move::Back { fluid::POP } else { fluid::PUSH };
+        let p = tween((ctx.time - t.started) as f32, base, ctx.theme.motion_duration, &ctx.theme.motion_curve);
+        if ctx.theme.reduce_motion { 1.0 } else { p }
+    }
+
+    /// How far the page move of this frame has come, 0 to 1, or `None`
+    /// while no page moves. A change of the stack not yet started is 0.
+    pub fn progress(&self, ctx: &Context, nav: &Nav) -> Option<f32> {
+        if nav.changed() {
+            return Some(0.0);
+        }
+        let p = Self::eased(ctx, self.transition.as_ref()?);
+        (p < 0.999).then_some(p)
+    }
+
     /// Draws one frame of the shell. `draw` draws a route into the area it is
     /// given; it gets a `Nav` that is the real one for the page on top and a
     /// throwaway one for a page that is leaving, so a tap on a leaving page
-    /// goes nowhere.
+    /// goes nowhere. `backdrop` gives a route's wallpaper and where it is
+    /// drawn: while a page moves, its glass reads that one, so the window's
+    /// wallpaper can fade between them without drawing the pages again.
     pub fn update(
         &mut self,
         ctx: &mut Context,
         nav: &mut Nav,
+        mut backdrop: impl FnMut(&mut Context, Route) -> (ImageId, Rect),
         mut draw: impl FnMut(&mut Context, Route, Rect, &mut Nav),
     ) {
         if let Some((mv, from)) = nav.take_change() {
@@ -262,16 +282,7 @@ impl Shell {
         // Progress of the move, 0 to 1, on the screen curve.
         let mut p = 1.0;
         if let Some(t) = &self.transition {
-            let base = if t.mv == Move::Back { fluid::POP } else { fluid::PUSH };
-            p = tween(
-                (ctx.time - t.started) as f32,
-                base,
-                ctx.theme.motion_duration,
-                &ctx.theme.motion_curve,
-            );
-            if ctx.theme.reduce_motion {
-                p = 1.0;
-            }
+            p = Self::eased(ctx, t);
             if p >= 0.999 {
                 self.transition = None;
                 p = 1.0;
@@ -290,34 +301,37 @@ impl Shell {
                 let from = t.from;
                 let mv = t.mv;
                 let mut scratch = Nav::new(from);
+                let (under_from, under_to) = (backdrop(ctx, from), backdrop(ctx, to));
                 match mv {
                     // The new page comes in from the right over the old one.
                     Move::Push => {
                         let off = vec2(-0.10 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
-                        ctx.cached_layer(("page", from), off, alpha, |ctx| {
+                        crate::perf::layer_over(ctx, ("page", from), off, alpha, under_from, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
                         let off = vec2(0.24 * width * (1.0 - p), 0.0);
                         let alpha = (p * 1.25).clamp(0.0, 1.0);
-                        ctx.cached_layer(("page", to), off, alpha, |ctx| draw(ctx, to, area, nav));
+                        crate::perf::layer_over(ctx, ("page", to), off, alpha, under_to, |ctx| draw(ctx, to, area, nav));
                     }
                     // The old page goes away to the right, uncovering the new one.
                     Move::Back => {
                         let off = vec2(-0.10 * width * (1.0 - p), 0.0);
                         let alpha = (p * 1.25).clamp(0.0, 1.0);
-                        ctx.cached_layer(("page", to), off, alpha, |ctx| draw(ctx, to, area, nav));
+                        crate::perf::layer_over(ctx, ("page", to), off, alpha, under_to, |ctx| draw(ctx, to, area, nav));
                         let off = vec2(0.24 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
-                        ctx.cached_layer(("page", from), off, alpha, |ctx| {
+                        crate::perf::layer_over(ctx, ("page", from), off, alpha, under_from, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
                     }
                     Move::Replace => {
-                        ctx.cached_layer(("page", from), Vec2::ZERO, 1.0 - p, |ctx| {
+                        crate::perf::layer_over(ctx, ("page", from), Vec2::ZERO, 1.0 - p, under_from, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
-                        ctx.cached_layer(("page", to), Vec2::ZERO, p, |ctx| draw(ctx, to, area, nav));
+                        crate::perf::layer_over(ctx, ("page", to), Vec2::ZERO, p, under_to, |ctx| {
+                            draw(ctx, to, area, nav)
+                        });
                     }
                 }
             }

@@ -1,7 +1,6 @@
 //! Text that sits straight on the wallpaper, not on a card, and the headings
 //! of a column of settings.
 
-use std::f32::consts::FRAC_1_SQRT_2;
 use std::rc::Rc;
 
 use rust_glass::accessibility::Role;
@@ -17,47 +16,30 @@ pub fn backdrop_dark(ctx: &Context) -> bool {
     ctx.theme.dark
 }
 
-/// Offsets of the shade's copies on a ring, in units of its radius.
-const RING: [(f32, f32); 8] = [
-    (1.0, 0.0),
-    (FRAC_1_SQRT_2, FRAC_1_SQRT_2),
-    (0.0, 1.0),
-    (-FRAC_1_SQRT_2, FRAC_1_SQRT_2),
-    (-1.0, 0.0),
-    (-FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
-    (0.0, -1.0),
-    (FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
-];
-/// The same, turned by half a step, so the rings do not line up.
-const RING_TURNED: [(f32, f32); 8] = [
-    (0.9239, 0.3827),
-    (0.3827, 0.9239),
-    (-0.3827, 0.9239),
-    (-0.9239, 0.3827),
-    (-0.9239, -0.3827),
-    (-0.3827, -0.9239),
-    (0.3827, -0.9239),
-    (0.9239, -0.3827),
-];
+/// The shade under a hero title: Kotlin's `heroGlow`, a soft navy in light
+/// and near black in dark.
+fn hero_glow(dark: bool) -> Color {
+    if dark { Color::hex(0x05061A).alpha(0.45) } else { Color::hex(0x3A527E).alpha(0.22) }
+}
 
-/// Draws `layout` in `ink` with a soft shadow of the opposite tone, a few
-/// points wide: the glyphs again, a little apart on three rings and each
-/// faint, so it reads over any picture without a blur pass.
+/// Draws `layout` in `ink` straight on the wallpaper. Body text keeps its
+/// ink and needs no shade: the sky behind it is soft and even.
 pub fn shaded_text(ui: &mut Ui, at: Vec2, layout: &Rc<TextLayout>, ink: Color, dark: bool) {
-    let shade = if dark { Color::black(0.30) } else { Color::white(0.30) };
+    let _ = dark;
+    ui.painter().text(at, layout, ink);
+}
+
+/// A hero title on the wallpaper, as Kotlin's `TextStyle.glowing`: white in
+/// both themes, `opacity` its fade, over one soft shadow (2 px down, 22 px
+/// blur on the phone), so white type reads on the pale sky.
+pub fn hero_text(ui: &mut Ui, at: Vec2, layout: &Rc<TextLayout>, opacity: f32) {
+    let dark = backdrop_dark(ui.ctx);
     let ppp = ui.ctx.pixels_per_point;
-    // Whole pixels, so the copies fall on the same raster.
-    let snap = |v: f32| (v * ppp).round() / ppp;
+    let glow = hero_glow(dark);
     let mut painter = ui.painter();
-    // The shade fades with the ink, so faded text never leaves its shadow behind.
-    painter.text(at + vec2(0.0, snap(1.0)), layout, shade.fade(0.5 * ink.a));
-    let faint = shade.fade(0.07 * ink.a);
-    for (radius, ring) in [(1.5, &RING), (3.5, &RING_TURNED), (6.0, &RING)] {
-        for (x, y) in ring {
-            painter.text(at + vec2(snap(x * radius), snap(y * radius + 1.0)), layout, faint);
-        }
-    }
-    painter.text(at, layout, ink);
+    // Kotlin's pixels on the owner's phone (3.5 to the point), in points.
+    painter.text_shadow(at + vec2(0.0, (2.0 / 3.5 * ppp).round() / ppp), layout, glow.fade(opacity), 22.0 / 3.5);
+    painter.text(at, layout, Color::WHITE.fade(opacity));
 }
 
 /// Adds text that sits straight on the wallpaper. Its colour follows the
@@ -71,6 +53,19 @@ pub fn on_wallpaper(ui: &mut Ui, text: &str, style: TextStyle, strength: f32) ->
     shaded_text(ui, rect.min, &layout, ink, dark);
     let id = ui.next_id();
     if let Some(node) = ui.access(id, Role::Label, rect) {
+        node.label(text);
+    }
+    rect
+}
+
+/// A hero title on the wallpaper (see [`hero_text`]), allocated in the
+/// column.
+pub fn hero_on_wallpaper(ui: &mut Ui, text: &str, style: TextStyle) -> Rect {
+    let layout = ui.layout_text(text, &style);
+    let rect = ui.allocate(layout.size);
+    hero_text(ui, rect.min, &layout, 1.0);
+    let id = ui.next_id();
+    if let Some(node) = ui.access(id, Role::Heading, rect) {
         node.label(text);
     }
     rect
@@ -97,7 +92,7 @@ pub fn page_title_in(ui: &mut Ui, title: &str, face: Face) {
     let room = (ui.available_width() - 8.0).max(80.0);
     let style = face.at(ui.ctx.theme.title_size + 12.0).wrap(room);
     ui.padded(vec2(4.0, 0.0), |ui| {
-        on_wallpaper(ui, title, style, 1.0);
+        hero_on_wallpaper(ui, title, style);
     });
 }
 

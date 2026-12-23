@@ -163,6 +163,8 @@ pub struct Wallpaper {
     shown: Option<(Mood, bool)>,
     previous: Option<(Mood, bool)>,
     blend: Spring,
+    /// The fade followed a page move in the last frame.
+    synced: bool,
 }
 
 impl Default for Wallpaper {
@@ -173,7 +175,7 @@ impl Default for Wallpaper {
 
 impl Wallpaper {
     pub fn new() -> Self {
-        Self { images: HashMap::new(), shown: None, previous: None, blend: Spring::new(1.0) }
+        Self { images: HashMap::new(), shown: None, previous: None, blend: Spring::new(1.0), synced: false }
     }
 
     fn image(&mut self, ctx: &mut Context, key: (Mood, bool)) -> ImageId {
@@ -183,21 +185,43 @@ impl Wallpaper {
         })
     }
 
-    /// Draws the sky of `mood` behind everything, covering the window.
-    pub fn draw(&mut self, ctx: &mut Context, mood: Mood) {
+    /// Where the sky is drawn: a little larger than the window, so glass at
+    /// the edge has something to bend.
+    fn rect(ctx: &Context) -> Rect {
+        Rect { min: ctx.screen.min - vec2(64.0, 64.0), max: ctx.screen.max + vec2(64.0, 64.0) }
+    }
+
+    /// The sky of `mood` and where it is drawn, for the glass of a page that
+    /// moves to read (`Context::cached_layer_over`).
+    pub fn backdrop(&mut self, ctx: &mut Context, mood: Mood) -> (ImageId, Rect) {
+        let key = (mood, ctx.theme.dark);
+        (self.image(ctx, key), Self::rect(ctx))
+    }
+
+    /// Draws the sky of `mood` behind everything, covering the window. While
+    /// a page moves, `moving` is how far, 0 to 1: the sky fades to the new
+    /// one with the page, so it is the new one when the page comes to rest.
+    pub fn draw(&mut self, ctx: &mut Context, mood: Mood, moving: Option<f32>) {
         let key = (mood, ctx.theme.dark);
         if self.shown != Some(key) {
             self.previous = self.shown;
             self.shown = Some(key);
             self.blend.set(if self.previous.is_some() { 0.0 } else { 1.0 });
         }
-        if self.blend.step(1.0, Tuning::new(0.9, 1.0), ctx.dt) {
+        if let Some(p) = moving.filter(|_| self.blend.value < 0.999) {
+            // With the page: every frame between is the page's own, drawn
+            // only by compositing.
+            self.blend.set(p.clamp(0.0, 1.0).max(self.blend.value));
+            self.synced = true;
+            ctx.request_repaint();
+        } else if std::mem::take(&mut self.synced) {
+            // The page came to rest: so does the sky, in the same frame.
+            self.blend.set(1.0);
+        } else if self.blend.step(1.0, Tuning::new(0.9, 1.0), ctx.dt) {
             ctx.request_repaint();
         }
         let t = self.blend.value.clamp(0.0, 1.0);
-        // The scene is a little larger than the window, so glass at the edge
-        // has something to bend.
-        let rect = Rect { min: ctx.screen.min - vec2(64.0, 64.0), max: ctx.screen.max + vec2(64.0, 64.0) };
+        let rect = Self::rect(ctx);
         let whole = rect_unit();
         if t < 0.999
             && let Some(prev) = self.previous

@@ -15,6 +15,7 @@
 pub mod capture;
 pub mod kit;
 pub mod mock;
+pub mod perf;
 pub mod screens;
 pub mod shell;
 pub mod wallpaper;
@@ -78,9 +79,18 @@ impl App for ArtefactApp {
             ThemeChoice::Dark => true,
             ThemeChoice::Light | ThemeChoice::System => false,
         };
-        self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()));
-        let Self { shell, nav, screens, data, .. } = self;
-        shell.update(ctx, nav, |ctx, route, area, nav| screens.show(route, ctx, area, nav, data));
+        // The sky fades to the next screen's as the page moves, and each
+        // moving page's glass reads its own sky, so the pages are only
+        // composited while they slide (see `Shell::update`).
+        let moving = if std::env::var_os("PERF_OLD").is_some() { None } else { self.shell.progress(ctx, &self.nav) }; // PERF-TOGGLE
+        self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
+        let Self { shell, nav, screens, data, wallpaper } = self;
+        shell.update(
+            ctx,
+            nav,
+            |ctx, route| wallpaper.backdrop(ctx, wallpaper::Mood::of(route)),
+            |ctx, route, area, nav| screens.show(route, ctx, area, nav, data),
+        );
         // The rename and delete dialogs of the file menu, from any page, and
         // the welcome's wave, finishing over the desk.
         screens::files::overlays(ctx, nav, data);
@@ -99,6 +109,29 @@ pub fn main_with_args(args: Vec<String>) {
         let i = args.iter().position(|a| a == flag)?;
         Some(args.get(i + 1).cloned().unwrap_or_default())
     };
+    if let Some(dir) = value("--perf-shots") {
+        if let Err(e) = perf::shots(&dir) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if args.iter().any(|a| a == "--perf-breakdown") {
+        if let Err(e) = perf::breakdown() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if args.iter().any(|a| a == "--perf" || a == "--perf-gpu") {
+        let rounds = value("--perf").and_then(|r| r.parse().ok()).unwrap_or(5);
+        let only = value("--only");
+        if let Err(e) = perf::run(rounds, args.iter().any(|a| a == "--perf-gpu"), only.as_deref()) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if let Some(name) = value("--scenario") {
         let dir = value("--out").unwrap_or_else(|| "captures".into());
         let size = value("--size").and_then(|s| capture::parse_size(&s)).unwrap_or(capture::PHONE);

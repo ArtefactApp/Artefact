@@ -16,3 +16,4 @@ pub mod glyph_button;
 pub mod canvas;
 pub mod tool_icons;
 pub mod fonts;
+pub mod chips;

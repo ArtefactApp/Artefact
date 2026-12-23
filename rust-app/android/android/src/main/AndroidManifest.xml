@@ -16,6 +16,8 @@
     <application
         android:allowBackup="false"
         android:hasCode="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Artefact (Rust UI)"
         android:theme="@style/Theme.Artefact">
 

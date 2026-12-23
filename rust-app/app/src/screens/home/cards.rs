@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use rust_glass::Painter;
 use rust_glass::prelude::*;
+use rust_glass::widgets::press::PressEffect;
 use rust_glass::text::TextLayout;
 
 use super::model::Card;
@@ -674,32 +675,87 @@ fn stack(
     p.text(vec2(rect.min.x + 16.0, rect.min.y + 14.0), &t, Color::WHITE);
     p.text(vec2(rect.min.x + 16.0, rect.min.y + 14.0 + t.size.y + 1.0), &s, Color::white(0.85));
     // Chips at the bottom: how many more, and what they are.
-    let mut action = None;
+    let mut specs: Vec<(String, Option<Icon>)> = Vec::new();
+    if extra > 0 {
+        specs.push((format!("+{extra}"), None));
+    }
+    if let Some(label) = kind_chip {
+        specs.push((label.to_string(), Some(Icon::Photo)));
+    }
+    let clicked = chip_pair(ui, key, rect, &specs, true);
+    if clicked.iter().any(|c| *c) { Some(shelf.map_or(Action::Files, Action::Shelf)) } else { None }
+}
+
+/// How much a card is moving, 0 to 1: lifted, carried, landing or sliding to
+/// a new place. The desk writes it for every card; it is 0 if nobody did.
+pub fn motion_id(key: &str) -> Id {
+    Id::new(("desk card motion", key))
+}
+
+/// The small glass chips along the foot of a card (a count and a kind): two
+/// drops of one piece of glass, like the dock's. At rest they sit apart, each
+/// as a small button would; while the card moves they draw together and fuse,
+/// as a split button's drops do, and part again when it settles. `clear` is
+/// the material over photos. Returns which of them were tapped.
+fn chip_pair(ui: &mut Ui, key: &str, rect: Rect, specs: &[(String, Option<Icon>)], clear: bool) -> [bool; 2] {
+    let mut clicked = [false; 2];
+    if specs.is_empty() {
+        return clicked;
+    }
+    let moving = ui.ctx.get::<f32>(motion_id(key)).clamp(0.0, 1.0);
+    // What a small button is: 80 percent of the control height, 12 point
+    // semibold text, a 14 point icon, 11 points at the sides.
+    let h = ui.ctx.theme.control_height * 0.8;
+    let style = TextStyle::new(12.0).weight(Weight::Semibold);
+    let gap = 8.0 - 5.0 * moving;
+    let top = rect.max.y - 12.0 - 30.0;
     let mut x = rect.min.x + 12.0;
-    let y = rect.max.y - 12.0 - 30.0;
-    let chip = |ui: &mut Ui, x: &mut f32, label: &str, icon: Option<Icon>, id: &str| -> bool {
-        let b = Button::new(label).small().clear().id(ui.make_id(("desk chip", key, id)));
-        let b = if let Some(i) = icon { b.icon(i) } else { b };
-        let size = vec2(0.0, 0.0);
-        let _ = size;
-        let at = vec2(*x, y);
-        let mut clicked = false;
-        ui.in_rect(("chip", key, id), Rect::from_min_size(at, vec2(200.0, 30.0)), |ui| {
-            let r = ui.add(b);
-            *x += r.rect.width() + 8.0;
-            clicked = r.clicked;
-        });
-        clicked
-    };
-    if extra > 0 && chip(ui, &mut x, &format!("+{extra}"), None, "more") {
-        action = Some(shelf.map_or(Action::Files, Action::Shelf));
+    let mut chips = Vec::with_capacity(2);
+    for (i, (label, icon)) in specs.iter().enumerate().take(2) {
+        let text = ui.layout_text(label, &style);
+        let between = if icon.is_some() { 7.0 } else { 0.0 };
+        let icon_w = if icon.is_some() { 14.0 } else { 0.0 };
+        let w = (text.size.x + between + icon_w + 22.0).max(h);
+        let at = Rect::from_min_size(vec2(x, top), vec2(w, h));
+        let id = ui.make_id(("desk chip", key, i));
+        let r = ui.interact(id, at, Sense::Click);
+        let gel = PressEffect::update(ui.ctx, &r, if ui.enabled { 1.0 } else { 0.0 });
+        if r.clicked {
+            clicked[i] = true;
+            ui.ctx.haptic(Feel::Tap);
+        }
+        if r.hovered {
+            ui.ctx.cursor = rust_glass::context::Cursor::Pointer;
+        }
+        if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, at) {
+            n.label(label);
+        }
+        chips.push((gel, text, *icon, between, icon_w, id));
+        x += w + gap;
     }
-    if let Some(label) = kind_chip
-        && chip(ui, &mut x, label, Some(Icon::Photo), "kind")
-    {
-        action = Some(shelf.map_or(Action::Files, Action::Shelf));
+    // One piece of glass for both; the pull exists only while they move.
+    let material = if clear { ui.ctx.theme.clear } else { ui.ctx.theme.regular };
+    let shapes: Vec<GlassShape> = chips.iter().map(|c| GlassShape::new(c.0.rect, Corner::Capsule)).collect();
+    let fuse = 14.0 * rust_glass::geometry::smoothstep(0.04, 0.6, moving);
+    let mut g = Glass::group(shapes, material).fuse(fuse.max(0.001));
+    let a = ui.ctx.prepare_glass(chips[0].5, &mut g, true);
+    g.glow = chips.iter().filter_map(|c| c.0.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+    g.brightness = 0.02 * chips.iter().map(|c| c.0.amount).fold(0.0, f32::max).max(0.0);
+    ui.painter().glass(&g);
+    let ink = a.surface().text_color();
+    let mut p = ui.painter();
+    for (gel, text, icon, between, icon_w, _) in &chips {
+        let c = gel.rect.center();
+        let total = (text.size.x + between + icon_w) * gel.scale;
+        let mut cx = c.x - total * 0.5;
+        if let Some(i) = icon {
+            p.icon(vec2(cx + icon_w * gel.scale * 0.5, c.y), 14.0 * gel.scale, *i, ink);
+            cx += (icon_w + between) * gel.scale;
+        }
+        let tr = Rect::from_center_size(vec2(cx + text.size.x * gel.scale * 0.5, c.y), text.size);
+        p.text_centered(tr, text, ink, gel.scale);
     }
-    action
+    clicked
 }
 
 // ------------------------------------------------------------ files and pdf
@@ -745,25 +801,13 @@ fn recent(ui: &mut Ui, data: &Data, key: &str, rect: Rect) -> Option<Action> {
         let r = Rect::from_center_size(centre + vec2(dx, dy), vec2(84.0, 110.0));
         paper(ui, r, docs[i].kind, true);
     }
-    let mut action = None;
-    let mut x = rect.min.x + 12.0;
-    let y = rect.max.y - 12.0 - 30.0;
+    let mut specs: Vec<(String, Option<Icon>)> = Vec::new();
     if docs.len() > 1 {
-        ui.in_rect(("recent more", key), Rect::from_min_size(vec2(x, y), vec2(120.0, 30.0)), |ui| {
-            let r = ui.add(Button::new(&format!("+{}", docs.len() - 1)).small());
-            x += r.rect.width() + 8.0;
-            if r.clicked {
-                action = Some(Action::Files);
-            }
-        });
+        specs.push((format!("+{}", docs.len() - 1), None));
     }
-    ui.in_rect(("recent kind", key), Rect::from_min_size(vec2(x, y), vec2(140.0, 30.0)), |ui| {
-        let r = ui.add(Button::new(newest.kind.short()).small().icon(Icon::Folder));
-        if r.clicked {
-            action = Some(Action::Files);
-        }
-    });
-    action
+    specs.push((newest.kind.short().to_string(), Some(Icon::Folder)));
+    let clicked = chip_pair(ui, key, rect, &specs, false);
+    if clicked.iter().any(|c| *c) { Some(Action::Files) } else { None }
 }
 
 // ------------------------------------------------------------ document

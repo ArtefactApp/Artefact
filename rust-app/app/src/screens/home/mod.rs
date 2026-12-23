@@ -18,7 +18,7 @@ use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
 use crate::kit::fonts::Face;
 use crate::kit::glyphs::{self, Glyph};
-use crate::kit::text::{backdrop_dark, shaded_text};
+use crate::kit::text::{backdrop_dark, hero_text, shaded_text};
 use crate::mock::{Category, Data, DocKind, ThemeChoice};
 use crate::screens::files::Tab;
 use crate::shell::{Nav, Route};
@@ -29,6 +29,10 @@ use model::Card;
 const MARGIN: f32 = 16.0;
 /// Space between cards, across and down.
 const GAP: f32 = 12.0;
+/// How far from the top or bottom edge of the screen a carried card starts
+/// to scroll the desk, in points, and how fast it goes at the edge, per second.
+const EDGE_ZONE: f32 = 120.0;
+const EDGE_SPEED: f32 = 1100.0;
 /// Room under the last card for the dock.
 const DOCK_CLEARANCE: f32 = 120.0;
 
@@ -51,11 +55,19 @@ struct Drag {
     /// The card the carried one last swapped with, so a pair of different
     /// heights does not flip back and forth.
     last_over: Option<String>,
+    /// How fast the desk scrolls under the carried card, in points per second.
+    speed: f32,
 }
 
 pub struct State {
     /// The shelf shown.
     pub filter: Category,
+    /// The id of the region the desk's scroll area is in, to reach its scroll
+    /// position from inside its content.
+    desk_region: Option<Id>,
+    /// Where the desk is to scroll to before it is next drawn (the scroll
+    /// area reads its position as it starts).
+    scroll_to: Option<Vec2>,
     /// The filter the title shows, and when the one before it started to leave.
     title_from: Option<(Category, f64)>,
     /// The cards rise in from here.
@@ -66,12 +78,16 @@ pub struct State {
     pages: pages::Pages,
     /// The tab the Files screen should open on, asked for by a card.
     files_tab: Option<Tab>,
+    /// The popup of the ⋯ menu, to hold the desk still while it opens.
+    header_menu: Option<Id>,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
             filter: Category::All,
+            desk_region: None,
+            scroll_to: None,
             title_from: None,
             intro_start: f64::NEG_INFINITY,
             press: None,
@@ -79,11 +95,17 @@ impl Default for State {
             dock: dock::State::default(),
             pages: pages::Pages::default(),
             files_tab: None,
+            header_menu: None,
         }
     }
 }
 
 impl State {
+    /// Whether the create items are out (for captures).
+    pub fn dock_open(&self) -> bool {
+        self.dock.is_open()
+    }
+
     /// What the desk asked of the Files screen since the last call: the tab
     /// to open on, and whether to focus its search (the dock's search button).
     pub fn take_files_requests(&mut self) -> (Option<Tab>, bool) {
@@ -128,7 +150,18 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let page = Rect { min: vec2(area.min.x, ctx.screen.min.y), max: vec2(area.max.x, ctx.screen.max.y) };
     let top = area.min.y - ctx.screen.min.y;
     let bottom = ctx.screen.max.y - area.max.y;
-    region(ctx, "home", page, |ui| {
+    // While the dock's items move, the desk under them is drawn once and held
+    // as a picture (a hair under opaque asks for it), so they cost little.
+    // The ⋯ menu too: its glass then reads that picture, not the cards.
+    let menu = state.header_menu.is_some_and(|id| ctx.popup_open(id) || popup_progress(ctx, id) > 0.001);
+    let menu = menu && std::env::var_os("PERF_OLD").is_none(); // PERF-TOGGLE
+    let held = if state.dock.holds_still() || menu { 0.998 } else { 1.0 };
+    ctx.cached_layer("home page", Vec2::ZERO, held, |ctx| {
+        region(ctx, "home", page, |ui| {
+        state.desk_region = Some(ui.id);
+        if let Some(to) = state.scroll_to.take() {
+            set_scroll_offset(ui, "desk", to);
+        }
         // No bars; the cards dissolve under the status bar and the dock.
         let scroll = ScrollArea::new().id("desk").insets(0.0, DOCK_CLEARANCE + bottom).hide_bars();
         scroll.fade(top + 16.0, bottom + 72.0).show(ui, |ui| {
@@ -150,6 +183,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 desk(state, ui, nav, data);
                 ui.space(6.0);
             });
+        });
         });
     });
     dock::show(&mut state.dock, ctx, Rect { min: area.min, max: area.max }, nav, data);
@@ -212,6 +246,7 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         if close {
             ui.ctx.set_popup(menu.id, false);
         }
+        state.header_menu = Some(menu.id);
     });
 }
 
@@ -280,12 +315,10 @@ fn title_room(ui: &mut Ui, data: &Data) -> TitleBox {
 fn title(state: &mut State, ui: &mut Ui, b: TitleBox) {
     let TitleBox { rect, size } = b;
     let box_h = rect.height();
-    let dark = backdrop_dark(ui.ctx);
-    let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
     let at = vec2(rect.min.x + 2.0, rect.min.y);
     let current = ui.layout_text(state.filter.title(), &title_face(state.filter).at(size));
     let Some((from, t0)) = state.title_from else {
-        shaded_text(ui, at, &current, ink, dark);
+        hero_text(ui, at, &current, 1.0);
         access_title(state, ui, rect);
         return;
     };
@@ -301,10 +334,10 @@ fn title(state: &mut State, ui: &mut Ui, b: TitleBox) {
     let opacity = ui.opacity;
     if fade_out < 1.0 {
         ui.opacity = opacity * (1.0 - fade_out);
-        shaded_text(ui, at + vec2(0.0, -box_h * 0.25 * p), &old, ink, dark);
+        hero_text(ui, at + vec2(0.0, -box_h * 0.25 * p), &old, 1.0);
     }
     ui.opacity = opacity * fade_in;
-    shaded_text(ui, at + vec2(0.0, (1.0 - p) * box_h / 3.0), &current, ink, dark);
+    hero_text(ui, at + vec2(0.0, (1.0 - p) * box_h / 3.0), &current, 1.0);
     ui.opacity = opacity;
     if p >= 1.0 && fade_in >= 1.0 {
         state.title_from = None;
@@ -329,7 +362,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let mut picked = None;
     let mut hide = None;
     let mut arrange = false;
-    let row = ScrollArea::horizontal().id("desk chips").height(56.0).hide_bars();
+    let row = ScrollArea::horizontal().id("desk chips").height(crate::kit::chips::ROW).hide_bars();
     row.fade_sides(28.0, 28.0).show(ui, |ui| {
         ui.spacing = 10.0;
         ui.space(MARGIN + 4.0);
@@ -339,7 +372,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             if *c != Category::All {
                 b = b.long_press();
             }
-            let r = ui.add(b);
+            let r = crate::kit::chips::add(ui, b);
             if r.clicked {
                 picked = Some(*c);
             }
@@ -372,7 +405,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         state.press = None;
         ui.ctx.haptic(Feel::Tick);
         // The new shelf starts at the top.
-        set_scroll_offset(ui, "desk", Vec2::ZERO);
+        state.scroll_to = Some(Vec2::ZERO);
     }
     if let Some(c) = hide {
         if !data.hidden_categories.contains(&c) {
@@ -501,7 +534,15 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let is_carried = state.drag.as_ref().is_some_and(|d| d.key == key);
         // Cards slide to their places on a spring.
         let id = ui.make_id(("desk card", key.as_str()));
-        let pos = ui.ctx.animate_vec2(id.with("pos"), slot.min, tuning).value();
+        // In the desk's own coordinates, so a scroll moves every card at once and
+        // only a change of order animates.
+        let sp = ui.ctx.animate_vec2(id.with("pos"), slots[i].min, tuning);
+        let pos = sp.value() + area.min;
+        // How much the card is moving (carried, landing, or sliding to a new
+        // place, not scrolling): its chips pull together as liquid glass.
+        let moving = if is_carried { 1.0 } else { rust_glass::geometry::smoothstep(8.0, 140.0, sp.velocity().length()) };
+        let moving = ui.ctx.animate(id.with("motion"), moving, Tuning::new(0.22, 1.0));
+        ui.ctx.set(cards::motion_id(&key), moving);
         let rest = Rect::from_min_size(pos, slot.size());
         if is_carried {
             carried = Some((*card, i, rest));
@@ -528,7 +569,9 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let held_long = state.press.as_ref().is_some_and(|pr| pr.key == key && pr.long);
         let old = ui.opacity;
         ui.opacity = old * shown_p;
-        let action = cards::draw(ui, data, *card, shown, i, Some(&hit), held_long);
+        // A card scrolled out of sight is laid out but not drawn.
+        let on_screen = shown.expand(64.0).intersects(&ui.clip);
+        let action = if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
         ui.opacity = old;
         // Menus on a long press.
         if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent) {
@@ -589,20 +632,34 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                     break;
                 }
             }
-            // Near the top or bottom of the screen the desk scrolls.
+            // Near the top or bottom edge the desk scrolls, faster the closer
+            // the finger is; the cards under the finger keep changing, and the
+            // carried one swaps with them as it goes.
             let screen = ui.ctx.screen;
-            let zone = 96.0;
-            let dy = if pt.y < screen.min.y + zone + 40.0 {
-                -(screen.min.y + zone + 40.0 - pt.y)
-            } else if pt.y > screen.max.y - zone - 40.0 {
-                pt.y - (screen.max.y - zone - 40.0)
-            } else {
-                0.0
+            let safe = ui.ctx.safe_area;
+            let zone = EDGE_ZONE;
+            let top_edge = safe.min.y + 8.0;
+            let bottom_edge = screen.max.y - 8.0;
+            let up = ((top_edge + zone - pt.y) / zone).clamp(0.0, 1.0);
+            let down = ((pt.y - (bottom_edge - zone)) / zone).clamp(0.0, 1.0);
+            let wanted = (down * down - up * up) * EDGE_SPEED;
+            let dt = ui.ctx.dt;
+            let speed = {
+                let d = state.drag.as_mut();
+                match d {
+                    Some(d) => {
+                        d.speed += (wanted - d.speed) * (1.0 - (-dt * 14.0).exp());
+                        d.speed
+                    }
+                    None => 0.0,
+                }
             };
-            if dy != 0.0 {
-                let off = scroll_offset(ui, "desk");
-                set_scroll_offset(ui, "desk", vec2(off.x, (off.y + dy * 0.22).max(0.0)));
-                ui.ctx.request_repaint();
+            if speed.abs() > 1.0 {
+                let off = desk_scroll_get(ui, state.desk_region);
+                // The desk ends under the dock: the last card stops above it.
+                let room = (area.max.y - (screen.max.y - DOCK_CLEARANCE - (screen.max.y - safe.max.y))).max(0.0);
+                let next = (off.y + speed * dt).clamp(0.0, off.y + room.max(0.0));
+                state.scroll_to = Some(vec2(off.x, next));
             }
         }
         ui.ctx.request_repaint();
@@ -613,7 +670,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
 
     if let Some((key, grab)) = start_drag {
         let order: Vec<String> = cards.iter().map(|c| c.key()).collect();
-        state.drag = Some(Drag { key, grab, order, last_over: None });
+        state.drag = Some(Drag { key, grab, order, last_over: None, speed: 0.0 });
         ui.ctx.haptic(Feel::Press);
         // A menu the long press opened closes under the lifted card.
         close_card_menus(ui, &cards);
@@ -640,9 +697,18 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         state.title_from = Some((state.filter, ui.ctx.time));
         state.filter = c;
         state.intro_start = ui.ctx.time;
-        set_scroll_offset(ui, "desk", Vec2::ZERO);
+        state.scroll_to = Some(Vec2::ZERO);
     }
     let _ = Key::Escape;
+}
+
+/// The scroll position of the desk, read from inside its content.
+fn desk_scroll_get(ui: &mut Ui, region: Option<Id>) -> Vec2 {
+    let Some(id) = region else { return Vec2::ZERO };
+    let rect = ui.max_rect;
+    let layer = ui.layer;
+    let mut at = Ui::new(&mut *ui.ctx, layer, id, rect);
+    scroll_offset(&mut at, "desk")
 }
 
 /// Follows a press on a card: held still for the long press time it is

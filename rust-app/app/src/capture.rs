@@ -163,10 +163,38 @@ impl Rig {
             .map_err(|e| e.to_string())
     }
 
+    /// The part of the last frame below `top` points, scaled down, for a
+    /// contact sheet of a motion.
+    pub fn grab(&self, top: f32, scale: f32) -> image::RgbaImage {
+        let (w, h) = self.host_size();
+        let full = image::RgbaImage::from_raw(w, h, self.host.pixels()).expect("a frame of the right size");
+        let y0 = ((top * self.host.ctx.pixels_per_point) as u32).min(h - 1);
+        let part = image::imageops::crop_imm(&full, 0, y0, w, h - y0).to_image();
+        image::imageops::resize(
+            &part,
+            (w as f32 * scale) as u32,
+            ((h - y0) as f32 * scale) as u32,
+            image::imageops::FilterType::Triangle,
+        )
+    }
+
     fn host_size(&self) -> (u32, u32) {
         let s = self.host.ctx.screen.size() * self.host.ctx.pixels_per_point;
         (s.x.round() as u32, s.y.round() as u32)
     }
+}
+
+/// Lays `frames` out in rows of `cols` and writes them to `path`.
+pub fn sheet(frames: &[image::RgbaImage], cols: usize, path: &str) -> Result<(), String> {
+    let Some(first) = frames.first() else { return Ok(()) };
+    let (w, h) = first.dimensions();
+    let rows = frames.len().div_ceil(cols) as u32;
+    let mut out = image::RgbaImage::from_pixel(w * cols as u32, h * rows, image::Rgba([20, 20, 28, 255]));
+    for (i, f) in frames.iter().enumerate() {
+        let (x, y) = ((i % cols) as u32 * w, (i / cols) as u32 * h);
+        image::imageops::replace(&mut out, f, x as i64, y as i64);
+    }
+    out.save(path).map_err(|e| e.to_string())
 }
 
 /// A rig on `route`, settled, with the pointer out of the way.
@@ -285,6 +313,305 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             rig.release();
             rig.settle(2.0);
             save(&rig, "touch-drag-dropped")?;
+            Ok(())
+        }
+        "dock-frames" => {
+            // Open, close and open during close, a frame at a time; `--touch`
+            // is not needed: the rig sends the pointer of a finger.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            let plus = vec2(176.0, 848.0);
+            let top = 400.0;
+            let mut frames = Vec::new();
+            rig.click(plus);
+            for _ in 0..22 {
+                rig.wait(1);
+                frames.push(rig.grab(top, 0.26));
+            }
+            sheet(&frames, 8, &format!("{dir}/dock-open-frames{suffix}.png"))?;
+            rig.settle(2.0);
+            frames.clear();
+            rig.click(plus);
+            for _ in 0..22 {
+                rig.wait(1);
+                frames.push(rig.grab(top, 0.26));
+            }
+            sheet(&frames, 8, &format!("{dir}/dock-close-frames{suffix}.png"))?;
+            rig.settle(2.0);
+            // Open, then tap again after 4 frames (close during open), then
+            // again after 5 more (open during close).
+            frames.clear();
+            rig.click(plus);
+            for i in 0..26 {
+                if i == 4 || i == 9 {
+                    rig.click(plus);
+                } else {
+                    rig.wait(1);
+                }
+                frames.push(rig.grab(top, 0.26));
+            }
+            sheet(&frames, 8, &format!("{dir}/dock-race-frames{suffix}.png"))?;
+            rig.settle(2.0);
+            println!("fan open after the race: {}", rig.app.screens.home.dock_open());
+            Ok(())
+        }
+        "desk-drag-scroll" => {
+            // A finger: lift the bottom card, carry it to the top edge, hold
+            // there while the desk scrolls, drop it in the first place.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            // Show the end of the desk.
+            rig.scroll(vec2(206.0, 500.0), 3000.0);
+            rig.settle(2.0);
+            save(&rig, "dd-1-bottom")?;
+            let order = |rig: &Rig| rig.app.data.desk_order.get(&crate::mock::Category::All).cloned();
+            println!("order before: {:?}", order(&rig));
+            // The last card on the right, near the bottom of the screen.
+            let from = vec2(300.0, 600.0);
+            rig.press(from);
+            rig.wait(40);
+            save(&rig, "dd-2-held")?;
+            // A little movement lifts it, then up to the top edge.
+            rig.drag(from, vec2(300.0, 560.0), 6);
+            save(&rig, "dd-3-lifted")?;
+            rig.drag(vec2(300.0, 560.0), vec2(200.0, 30.0), 30);
+            let mut frames = Vec::new();
+            for i in 0..150 {
+                rig.wait(1);
+                if i % 10 == 0 {
+                    frames.push(rig.grab(0.0, 0.2));
+                }
+            }
+            sheet(&frames, 8, &format!("{dir}/dd-4-scrolling{suffix}.png"))?;
+            save(&rig, "dd-5-at-top")?;
+            // Down to the first slot and drop.
+            rig.drag(vec2(200.0, 30.0), vec2(100.0, 250.0), 20);
+            rig.wait(10);
+            save(&rig, "dd-6-over-first")?;
+            rig.release();
+            rig.settle(2.0);
+            save(&rig, "dd-7-dropped")?;
+            println!("order after: {:?}", order(&rig));
+            Ok(())
+        }
+        "desk-drag-down" => {
+            // From the top: lift the first card and carry it to the bottom
+            // edge; the desk scrolls to its end and stops there.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            let from = vec2(100.0, 520.0);
+            rig.press(from);
+            rig.wait(40);
+            rig.drag(from, vec2(100.0, 560.0), 6);
+            rig.drag(vec2(100.0, 560.0), vec2(200.0, 880.0), 30);
+            rig.wait(160);
+            save(&rig, "dd-down-at-end")?;
+            rig.release();
+            rig.settle(2.0);
+            println!("order after: {:?}", rig.app.data.desk_order.get(&crate::mock::Category::All));
+            Ok(())
+        }
+        "chips-fuse" => {
+            // The Recent card's two chips at rest, lifted and carried, and
+            // after the drop.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            save(&rig, "chips-rest")?;
+            let from = vec2(300.0, 300.0);
+            rig.press(from);
+            rig.wait(40);
+            rig.drag(from, vec2(260.0, 330.0), 4);
+            rig.wait(3);
+            save(&rig, "chips-lifted")?;
+            rig.drag(vec2(260.0, 330.0), vec2(120.0, 520.0), 10);
+            save(&rig, "chips-carried")?;
+            rig.release();
+            let mut frames = Vec::new();
+            for _ in 0..18 {
+                rig.wait(1);
+                frames.push(rig.grab(250.0, 0.3));
+            }
+            sheet(&frames, 6, &format!("{dir}/chips-landing{suffix}.png"))?;
+            rig.settle(2.0);
+            save(&rig, "chips-dropped")?;
+            Ok(())
+        }
+        "chips-click" => {
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            // The "PDFs" chip of the Recent card, then the "Photos" chip of Highlights.
+            rig.click(vec2(307.0, 411.0));
+            rig.settle(1.5);
+            println!("after the PDFs chip: {:?}", rig.app.nav.current());
+            rig.app.nav.back();
+            rig.settle(1.5);
+            rig.click(vec2(307.0, 799.0));
+            rig.settle(1.5);
+            println!("after the Photos chip: {:?}, shelf {:?}", rig.app.nav.current(), rig.app.screens.home.filter);
+            Ok(())
+        }
+        "dock-glass-frames" => {
+            // Every frame of the first and last 150 ms of the fan, near the dock.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            let plus = vec2(176.0, 848.0);
+            let mut frames = Vec::new();
+            rig.click(plus);
+            for _ in 0..12 {
+                rig.wait(1);
+                frames.push(rig.grab(560.0, 0.45));
+            }
+            sheet(&frames, 6, &format!("{dir}/fan-open-glass{suffix}.png"))?;
+            rig.settle(2.0);
+            frames.clear();
+            rig.click(plus);
+            for _ in 0..30 {
+                rig.wait(1);
+                if frames.len() < 18 {
+                    frames.push(rig.grab(560.0, 0.45));
+                }
+            }
+            sheet(&frames, 6, &format!("{dir}/fan-close-glass{suffix}.png"))?;
+            Ok(())
+        }
+        "dock-mic-frames" => {
+            // The microphone follows its drop: pressed, while the fan opens
+            // and closes, and while the recorder opens.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            let mic = vec2(236.0, 848.0);
+            let plus = vec2(176.0, 848.0);
+            let top = 790.0;
+            let mut frames = Vec::new();
+            rig.move_to(mic);
+            rig.step(&[Event::PointerDown]);
+            for _ in 0..9 {
+                rig.wait(1);
+                frames.push(rig.grab(top, 0.5));
+            }
+            rig.step(&[Event::PointerMoved(vec2(-50.0, 50.0))]);
+            rig.step(&[Event::PointerUp]);
+            rig.settle(1.0);
+            sheet(&frames, 3, &format!("{dir}/mic-press{suffix}.png"))?;
+            frames.clear();
+            rig.click(plus);
+            for _ in 0..12 {
+                rig.wait(1);
+                frames.push(rig.grab(top, 0.5));
+            }
+            rig.settle(1.5);
+            rig.click(plus);
+            for _ in 0..12 {
+                rig.wait(1);
+                frames.push(rig.grab(top, 0.5));
+            }
+            sheet(&frames, 4, &format!("{dir}/mic-fan{suffix}.png"))?;
+            rig.settle(1.5);
+            frames.clear();
+            rig.click(mic);
+            for _ in 0..24 {
+                rig.wait(1);
+                frames.push(rig.grab(top, 0.5));
+            }
+            sheet(&frames, 4, &format!("{dir}/mic-recorder{suffix}.png"))?;
+            Ok(())
+        }
+        "chips-size" => {
+            // The chip rows of the desk and the tools, with the first chip
+            // and then the second one selected, cropped to the row.
+            use crate::mock::Category;
+            let mut frames = Vec::new();
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            frames.push(rig.grab(150.0, 0.9));
+            rig.app.screens.home.filter = Category::Notes;
+            rig.settle(2.0);
+            frames.push(rig.grab(150.0, 0.9));
+            let mut rig = rig_at(Route::Tools, dark, size)?;
+            frames.push(rig.grab(130.0, 0.9));
+            rig.click(vec2(132.0, 167.0));
+            rig.settle(2.0);
+            frames.push(rig.grab(130.0, 0.9));
+            let cropped: Vec<_> = frames
+                .iter()
+                .map(|f| image::imageops::crop_imm(f, 0, 0, f.width(), (62.0 * 2.0 * 0.9) as u32).to_image())
+                .collect();
+            sheet(&cropped, 1, &format!("{dir}/chips-size{suffix}.png"))?;
+            Ok(())
+        }
+        "dock-tap" => {
+            // A finger's tap: down for several frames, a little jitter.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            let plus = vec2(176.0, 848.0);
+            for round in 0..3 {
+                rig.move_to(plus);
+                rig.step(&[Event::PointerDown]);
+                rig.wait(4);
+                rig.move_to(plus + vec2(1.5, -1.0));
+                rig.step(&[Event::PointerUp]);
+                rig.wait(40);
+                println!("round {round}: open {}", rig.app.screens.home.dock_open());
+            }
+            Ok(())
+        }
+        "dock-cost" => {
+            // What each frame of the fan costs.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            let plus = vec2(176.0, 848.0);
+            let line = |rig: &Rig, tag: &str, i: usize| {
+                let g = rig.host.info.gpu;
+                println!(
+                    "{tag} {i:>2}: ui {:.2} ms, encode {:.2} ms, gpu {} ms, {} glass, {} passes, {} shapes, {} kpx redrawn, {} kpx captured",
+                    rig.host.info.ui_ms,
+                    rig.host.info.encode_ms,
+                    g.gpu_ms.map_or("n/a".to_string(), |ms| format!("{ms:.2}")),
+                    g.glasses,
+                    g.passes,
+                    g.shapes,
+                    g.redrawn_px / 1000,
+                    g.captured_px / 1000
+                );
+            };
+            rig.wait(3);
+            line(&rig, "idle ", 0);
+            rig.click(plus);
+            for i in 0..24 {
+                rig.wait(1);
+                if i % 2 == 0 {
+                    line(&rig, "open ", i);
+                }
+            }
+            rig.settle(2.0);
+            line(&rig, "rest ", 0);
+            rig.click(plus);
+            for i in 0..24 {
+                rig.wait(1);
+                if i % 2 == 0 {
+                    line(&rig, "close", i);
+                }
+            }
+            Ok(())
+        }
+        "dock-rec-frames" => {
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            let mut frames = Vec::new();
+            rig.click(vec2(236.0, 848.0));
+            for _ in 0..24 {
+                rig.wait(1);
+                frames.push(rig.grab(700.0, 0.4));
+            }
+            sheet(&frames, 6, &format!("{dir}/dock-rec-frames{suffix}.png"))?;
+            rig.settle(1.0);
+            frames.clear();
+            rig.click(vec2(67.0, 848.0));
+            for _ in 0..24 {
+                rig.wait(1);
+                frames.push(rig.grab(700.0, 0.4));
+            }
+            sheet(&frames, 6, &format!("{dir}/dock-rec-close-frames{suffix}.png"))?;
+            // With Notes hidden the fan offers what is left.
+            rig.settle(1.0);
+            rig.app.data.hidden_categories.push(crate::mock::Category::Notes);
+            rig.click(vec2(176.0, 848.0));
+            rig.settle(2.0);
+            save(&rig, "dock-notes-hidden")?;
             Ok(())
         }
         "dock" => {

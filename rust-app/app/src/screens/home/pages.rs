@@ -10,7 +10,7 @@ use super::cards::{self, RADIUS};
 use super::model::Card;
 use super::{State, dock};
 use crate::kit::glyphs::{self, Glyph};
-use crate::kit::text::{backdrop_dark, shaded_text};
+use crate::kit::text::{backdrop_dark, hero_text, shaded_text};
 use crate::mock::{Category, Data, NOW_HOUR, NoteId, Stamp, VoiceId};
 use crate::shell::{Nav, Route};
 
@@ -97,7 +97,12 @@ fn centered(ui: &mut Ui, text: &str, size: f32, weight: Weight, fade: f32) -> Re
     let l =
         ui.layout_text(text, &TextStyle::new(size).weight(weight).wrap(w - 16.0).align(TextAlign::Center));
     let r = ui.allocate(vec2(w, l.size.y));
-    shaded_text(ui, vec2(r.min.x + 8.0, r.min.y), &l, c.fade(fade), dark);
+    if size >= 28.0 {
+        // The greeting is a hero title: white over its soft shade.
+        hero_text(ui, vec2(r.min.x + 8.0, r.min.y), &l, fade);
+    } else {
+        shaded_text(ui, vec2(r.min.x + 8.0, r.min.y), &l, c.fade(fade), dark);
+    }
     r
 }
 

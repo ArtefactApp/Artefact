@@ -2232,7 +2232,7 @@ checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 [[package]]
 name = "rust-glass"
 version = "0.5.0"
-source = "git+https://github.com/ArtefactApp/rust-glass?branch=app-features#ea2e1a9aaf307c283bbe8fc80a8963dfe01d7eee"
+source = "git+https://github.com/ArtefactApp/rust-glass?branch=app-features#223a264b749e2cd39402deefaa135ca17fabfdcf"
 dependencies = [
  "accesskit",
  "accesskit_winit",

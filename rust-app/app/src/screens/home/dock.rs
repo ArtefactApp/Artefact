@@ -1,11 +1,17 @@
-//! The create dock: two glass pills at the foot of the desk, a + and a
-//! microphone, that behave like the library's split button: they are drops
-//! of one liquid glass, and they pull together and part again as they move.
+//! The create dock: a glass capsule at the foot of the desk with two glass
+//! drops in it, a + and a microphone. The drops behave like the library's
+//! split button: they are one liquid, and pull together and part again as
+//! they move.
 //!
-//! The + turns into a cross and fans the ways to make something out of
-//! itself, one glass capsule each, nearest first. The microphone widens into
-//! the recorder while the + becomes its cancel button; the pills only move,
-//! none of them fades.
+//! The + turns into a cross and fans the ways to make something up out of
+//! the dock, one glass capsule each, nearest first. The microphone's drop
+//! widens into the recorder while the + becomes its cancel button; the drops
+//! only move, none of them fades.
+//!
+//! Cost: while the items move, the desk under them is held as one picture
+//! (the caller asks with [`State::holds_still`]) and each item is drawn once
+//! and moved as a picture, so a frame of the fan is a few quads, not eight
+//! glass elements over the whole desk.
 
 use rust_glass::geometry::{lerp, smoothstep};
 use rust_glass::input::Key;
@@ -25,6 +31,13 @@ const GAP: f32 = 8.0;
 const CHIP_H: f32 = 54.0;
 const DISC: f32 = 38.0;
 const CHIP_GAP: f32 = 10.0;
+/// Space between the dock capsule and the drops in it.
+const PAD: f32 = 6.0;
+/// Space between the dock and the nearest item, and the bottom of the screen.
+const FAN_GAP: f32 = 14.0;
+const BOTTOM: f32 = 18.0;
+/// How much later each item sets off than the one nearer the +, in seconds.
+const STAGGER: f64 = 0.026;
 
 /// What the dock remembers.
 pub struct State {
@@ -34,17 +47,38 @@ pub struct State {
     morph: Spring,
     /// The create items are out.
     open: bool,
+    /// When they were asked for.
+    open_since: f64,
+    /// Some item is still on its way, in or out.
+    alive: bool,
     /// The search button was tapped: Files opens with its search focused.
     search: bool,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { recording: None, morph: Spring::new(0.0), open: false, search: false }
+        Self {
+            recording: None,
+            morph: Spring::new(0.0),
+            open: false,
+            open_since: 0.0,
+            alive: false,
+            search: false,
+        }
     }
 }
 
 impl State {
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// The dock is moving the glass around: the desk under it can be held
+    /// as one picture until it stops.
+    pub fn holds_still(&self) -> bool {
+        self.open || self.alive || (self.morph.value > 0.001 && self.morph.value < 0.999)
+    }
+
     pub fn is_recording(&self) -> bool {
         self.recording.is_some()
     }
@@ -127,20 +161,21 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let mut ui = Ui::new(ctx, layer, Id::new("create dock ui"), screen);
     let ui = &mut ui;
 
-    // The two pills. Idle they sit side by side, centred; recording the group
-    // widens: the + (now cancel) goes to the left end and the microphone's
-    // pill stretches into the recorder.
+    // The drops. Idle they sit side by side in the capsule, centred;
+    // recording, the group widens: the + (now cancel) goes to the left end
+    // and the microphone's drop stretches into the recorder.
     let idle_w = D * 2.0 + GAP;
-    let rec_w = (area.width() - 32.0).min(330.0);
+    let rec_w = (area.width() - 2.0 * (16.0 + PAD)).min(330.0);
     let w = lerp(idle_w, rec_w, t);
     let left = area.center().x - w * 0.5;
-    let top = area.max.y - 18.0 - D;
+    let top = area.max.y - BOTTOM - PAD - D;
     let plus_rest = Rect::from_min_size(vec2(left, top), Vec2::splat(D));
     let mic_rest = Rect { min: vec2(left + D + GAP, top), max: vec2(left + w, top + D) };
+    let capsule = Rect { min: plus_rest.min - Vec2::splat(PAD), max: mic_rest.max + Vec2::splat(PAD) };
     let recording = state.recording.is_some();
-
-    // The scrim and the fan, under the pills.
     let open = state.open && !recording;
+
+    // The scrim, under everything of the dock.
     let scrim = ui.ctx.animate_bool(Id::new("dock scrim"), open, Tuning::SNAP);
     if scrim > 0.003 {
         let dark = ui.ctx.theme.dark;
@@ -156,10 +191,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             ui.ctx.haptic(Feel::Fall);
         }
     }
-    let shown: Vec<&Item> =
-        ITEMS.iter().filter(|i| i.needs.is_none_or(|c| !data.hidden_categories.contains(&c))).collect();
+
+    // The items, out of the capsule.
     let mut chosen = None;
-    fan(ui, &shown, open, plus_rest, top, &mut chosen);
+    let was_alive = std::mem::take(&mut state.alive);
+    if open || was_alive || scrim > 0.003 {
+        let shown: Vec<&Item> =
+            ITEMS.iter().filter(|i| i.needs.is_none_or(|c| !data.hidden_categories.contains(&c))).collect();
+        state.alive = fan(ui, &shown, open, state.open_since, capsule.min.y - FAN_GAP, &mut chosen);
+    }
 
     // Interaction.
     let plus = ui.interact(ui.make_id("dock plus"), plus_rest, Sense::Click);
@@ -184,7 +224,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             ui.ctx.haptic(Feel::Reject);
         } else {
             state.open = !state.open;
+            state.open_since = ui.ctx.time;
             ui.ctx.haptic(if state.open { Feel::Rise } else { Feel::Fall });
+            if state.open {
+                // A tick for each item as it leaves.
+                ui.ctx.haptic_cascade(ITEMS.len() as u32, 28);
+            }
         }
     }
     // With voice notes hidden the microphone is a search button.
@@ -224,17 +269,22 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         create(i, nav, data, ui.ctx);
     }
 
-    // One piece of glass for both pills. They pull together while they
+    // The capsule that holds the drops.
+    let cap_id = ui.make_id("dock capsule");
+    let mut cap = Glass::new(capsule, Corner::Capsule, ui.ctx.theme.regular);
+    ui.ctx.prepare_glass(cap_id, &mut cap, true);
+    ui.painter().glass(&cap);
+
+    // One piece of glass for both drops. They pull together while they
     // move, as a split button's drops do, and are plain drops at rest.
     let pull = 16.0 * (std::f32::consts::PI * t).sin().max(0.0);
     let id = ui.make_id("dock glass");
     let white = Color::WHITE.alpha(if ui.ctx.theme.dark { 0.82 } else { 0.9 });
     let shapes = vec![
         GlassShape::new(plus_gel.rect, Corner::Capsule).tint(Some(white)),
-        GlassShape::new(Rect { min: mic_gel.rect.min, max: mic_gel.rect.max }, Corner::Capsule),
+        GlassShape::new(mic_gel.rect, Corner::Capsule).tint(Some(Color::white(0.16))),
     ];
-    let m = ui.ctx.theme.regular;
-    let mut g = Glass::group(shapes, m).fuse(pull.max(0.001));
+    let mut g = Glass::group(shapes, ui.ctx.theme.regular).fuse(pull.max(0.001));
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     g.glow = [plus_gel.glow, mic_gel.glow].into_iter().flatten().max_by(|a, b| a.1.total_cmp(&b.1));
     g.brightness = 0.02 * plus_gel.amount.max(mic_gel.amount).max(0.0);
@@ -258,21 +308,20 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         n.label(if recording { "Cancel" } else { "Create" }).expanded(open);
     }
 
-    // The microphone's pill: the microphone, and once it has widened, the
+    // The microphone's drop: the microphone, and once it has widened, the
     // recorder in it.
-    let glyph_c = vec2(mic_rest.min.x + D * 0.5, mic_rest.center().y);
+    // Centred on the first half of its drop as the drop is drawn now: the press
+    // swell, the pull towards the + and the widening all move it.
+    let drop = mic_gel.rect;
+    let glyph_c = vec2(drop.min.x + drop.height() * 0.5, drop.center().y);
     let mic_glyph = 1.0 - smoothstep(0.0, 0.3, t);
     if mic_glyph > 0.01 {
-        let c = if search {
+        if search {
             ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Search, ink.fade(mic_glyph));
-            None
         } else {
-            Some(glyph_c)
-        };
-        if let Some(c) = c {
             let old = ui.opacity;
             ui.opacity = old * mic_glyph;
-            glyphs::draw(ui, c, 22.0 * mic_gel.scale, Glyph::Mic, ink);
+            glyphs::draw(ui, glyph_c, 22.0 * mic_gel.scale, Glyph::Mic, ink);
             ui.opacity = old;
         }
     }
@@ -285,73 +334,85 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if rec_alpha > 0.01 {
         let old = ui.opacity;
         ui.opacity = old * rec_alpha;
-        recorder(ui, mic_rest, stop_gel.rect, elapsed, ink);
+        recorder(ui, mic_gel.rect, stop_gel.rect, elapsed, ink);
         ui.opacity = old;
     }
-    if recording || t > 0.001 {
+    if recording {
         ui.ctx.request_repaint();
     }
 }
 
-/// The create items, one capsule each, out of the + and back into it. The
-/// one nearest the + leaves first; they set off small, grow as they pull
-/// away and settle, as a split button's drops do.
-fn fan(ui: &mut Ui, items: &[&Item], open: bool, plus: Rect, dock_top: f32, chosen: &mut Option<usize>) {
+/// The create items, one glass capsule each, up out of the dock and back
+/// into it. The one nearest the dock leaves first. They are live glass from
+/// their first frame to their last (glass drawn into a held picture has no
+/// desk behind it and reads as a white plate), fading as glass; what keeps the
+/// frames cheap is that the desk under them is held as one picture while they
+/// move (see [`State::holds_still`]). Returns `true` while any item is still on
+/// its way or out.
+fn fan(
+    ui: &mut Ui,
+    items: &[&Item],
+    open: bool,
+    open_since: f64,
+    bottom: f32,
+    chosen: &mut Option<usize>,
+) -> bool {
     let n = items.len();
     let center_x = ui.ctx.screen.center().x;
-    let mut layout = Vec::with_capacity(n);
+    let now = ui.ctx.time;
+    let mut alive = false;
+    // Items a little closer where the screen is short.
+    let room = bottom - (ui.ctx.safe_area.min.y + 8.0) - CHIP_H;
+    let pitch = (room / (n.max(2) - 1) as f32).clamp(CHIP_H - 4.0, CHIP_H + CHIP_GAP);
     for (i, item) in items.iter().enumerate() {
-        let l = ui.layout_text(item.label, &TextStyle::new(15.0).weight(Weight::Semibold));
-        layout.push((i, item, l));
-    }
-    let mut out = Vec::new();
-    for (i, item, label) in &layout {
-        // Nearest the + first.
+        // Nearest the dock first.
         let rank = n - 1 - i;
-        let key = ui.make_id(("dock item", item.action));
-        let tuning = Tuning::new(0.38 + 0.03 * rank as f32, 0.84);
-        let p = ui.ctx.animate_bool(key.with("p"), open, tuning);
-        if p.abs() < 0.004 && !open {
+        let key = Id::new(("dock item", item.action));
+        let sid = key.with("p");
+        let before: Spring = ui.ctx.get(sid);
+        // An item that is already on its way follows the + at once; one that
+        // has not set off yet waits for its turn.
+        let due = now - open_since >= STAGGER * rank as f64;
+        let go = open && (before.value > 0.05 || due);
+        let tuning = if go { Tuning::new(0.34, 0.9) } else { Tuning::new(0.26, 1.0) };
+        let p = ui.ctx.animate_bool(sid, go, tuning);
+        if open && !go {
+            ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+                (STAGGER * rank as f64 - (now - open_since)).max(0.0) + 0.002,
+            ));
+        }
+        if p.abs() < 0.004 && !go {
             continue;
         }
-        let k = p.clamp(0.0, 1.2);
+        alive = true;
+        let label = ui.ctx.text.layout(item.label, &TextStyle::new(15.0).weight(Weight::Semibold));
         let w_full = 8.0 + DISC + 12.0 + label.size.x + 22.0;
-        let slot_y = dock_top - 14.0 - CHIP_H * 0.5 - (rank as f32) * (CHIP_H + CHIP_GAP);
-        let c = vec2(lerp(plus.center().x, center_x, k), lerp(plus.center().y, slot_y, k));
-        let grow = 0.45 + 0.55 * k.min(1.0);
-        let size = vec2(w_full * grow, CHIP_H * grow);
-        let rect = Rect::from_center_size(c, size);
-        let hit = if open && p > 0.85 { rect } else { Rect::NOTHING };
-        let r = ui.interact(key, hit, Sense::Click);
-        let gel = PressEffect::update(ui.ctx, &Response { rect, ..r }, if open { 1.0 } else { 0.0 });
+        let slot_y = bottom - CHIP_H * 0.5 - rank as f32 * pitch;
+        let rest = Rect::from_center_size(vec2(center_x, slot_y), vec2(w_full, CHIP_H));
+        // It rises from below its place and settles to full size, as glass.
+        let fall = (1.0 - p) * (28.0 + 10.0 * (rank as f32 + 1.0));
+        let grow = 0.9 + 0.1 * p.clamp(0.0, 1.0);
+        let rect = rest.translate(vec2(0.0, fall)).scale_from_center(grow, grow);
+        let alpha = smoothstep(0.0, 0.6, p);
+        let live = go && p > 0.6;
+        let r = ui.interact(key, if live { rect } else { Rect::NOTHING }, Sense::Click);
+        let gel = PressEffect::update(ui.ctx, &Response { rect, ..r }, if live { 1.0 } else { 0.0 });
         if r.clicked {
             *chosen = Some(item.action);
         }
-        out.push((item, label.clone(), gel, p, grow, key));
-    }
-    // Farthest first, so the nearest is on top where they cross.
-    for (item, label, gel, p, grow, key) in out {
-        let mut g =
-            Glass::new(gel.rect, Corner::Capsule, ui.ctx.theme.regular).presence(smoothstep(0.0, 0.5, p));
-        let a = ui.ctx.prepare_glass(key, &mut g, true);
+        let mut g = Glass::new(gel.rect, Corner::Capsule, ui.ctx.theme.regular).presence(alpha);
+        let a = ui.ctx.prepare_glass(key.with("glass"), &mut g, true);
         gel.apply(&mut g);
         ui.painter().glass(&g);
-        // The content comes in once the capsule is most of the way out.
-        let alpha = smoothstep(0.45, 0.9, p);
-        let old = ui.opacity;
-        ui.opacity = old * alpha;
         let s = gel.scale * grow;
         let r = gel.rect;
+        let old = ui.opacity;
+        ui.opacity = old * alpha;
         let disc_c = vec2(r.min.x + (8.0 + DISC * 0.5) * s, r.center().y);
-        {
-            let mut pt = ui.painter();
-            pt.fill(Rect::from_center_size(disc_c, Vec2::splat(DISC * s)), Corner::Capsule, item.color);
-            if let Face::Icon(icon) = item.face {
-                pt.icon(disc_c, 19.0 * s, icon, Color::WHITE);
-            }
-        }
-        if let Face::Glyph(gl) = item.face {
-            glyphs::draw(ui, disc_c, 19.0 * s, gl, Color::WHITE);
+        ui.painter().fill(Rect::from_center_size(disc_c, Vec2::splat(DISC * s)), Corner::Capsule, item.color);
+        match item.face {
+            Face::Icon(icon) => ui.painter().icon(disc_c, 19.0 * s, icon, Color::WHITE),
+            Face::Glyph(gl) => glyphs::draw(ui, disc_c, 19.0 * s, gl, Color::WHITE),
         }
         let at = vec2(r.min.x + (8.0 + DISC + 12.0) * s, r.center().y - label.size.y * 0.5 * s);
         ui.painter().text_scaled(at, &label, a.surface().text_color(), s, at);
@@ -360,6 +421,7 @@ fn fan(ui: &mut Ui, items: &[&Item], open: bool, plus: Rect, dock_top: f32, chos
             n.label(item.label);
         }
     }
+    alive
 }
 
 /// What each item of the fan does.

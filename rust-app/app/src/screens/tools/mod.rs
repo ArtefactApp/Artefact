@@ -78,7 +78,7 @@ fn header(ui: &mut Ui) -> bool {
     let back = ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked();
     ui.space(2.0);
     ui.padded(vec2(4.0, 0.0), |ui| {
-        text::on_wallpaper(ui, "Tools", Face::FrauncesTools.at(44.0), 1.0);
+        text::hero_on_wallpaper(ui, "Tools", Face::FrauncesTools.at(44.0));
     });
     if back {
         ui.ctx.request_repaint();
@@ -91,16 +91,16 @@ fn header(ui: &mut Ui) -> bool {
 fn chips(state: &mut State, ui: &mut Ui) {
     ui.space(10.0);
     let mut picked = None;
-    ScrollArea::horizontal().id("tools chips").height(56.0).fade_sides(28.0, 28.0).hide_bars().show(
+    ScrollArea::horizontal().id("tools chips").height(crate::kit::chips::ROW).fade_sides(28.0, 28.0).hide_bars().show(
         ui,
         |ui| {
-            ui.spacing = 10.0;
+            ui.spacing = 8.0;
             ui.space(MARGIN + 4.0);
             for f in Filter::ALL {
                 let b = Button::new(f.label())
                     .selected(f == state.filter)
                     .id(ui.make_id(("tools chip", f as u32)));
-                if ui.add(b).clicked() {
+                if crate::kit::chips::add(ui, b).clicked() {
                     picked = Some(f);
                 }
             }
