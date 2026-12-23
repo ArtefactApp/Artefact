@@ -424,6 +424,10 @@ pub struct Data {
     pub photos: Vec<Photo>,
     /// The last saved edit of each picture, from the photo editor.
     pub photo_edits: HashMap<PhotoId, PhotoEdit>,
+    /// The content of Word and slide documents, made when first opened.
+    pub office: HashMap<DocId, crate::mock_office::OfficeDoc>,
+    /// The document the Read aloud screen reads, set by whoever opens it.
+    pub read_aloud_doc: Option<DocId>,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -475,6 +479,15 @@ impl Data {
     }
     pub fn photo(&self, id: PhotoId) -> Option<&Photo> {
         self.photos.iter().find(|n| n.id == id)
+    }
+
+    /// The office content of `id`, made on first use.
+    pub fn office(&mut self, id: DocId) -> Option<&mut crate::mock_office::OfficeDoc> {
+        if !self.office.contains_key(&id) {
+            let made = crate::mock_office::OfficeDoc::make(self.doc(id)?);
+            self.office.insert(id, made);
+        }
+        self.office.get_mut(&id)
     }
 
     /// The recent documents, newest first.
@@ -707,6 +720,8 @@ impl Data {
             voices,
             photos,
             photo_edits: HashMap::new(),
+            office: HashMap::new(),
+            read_aloud_doc: None,
             recents,
             thought: Thought {
                 quote: "Every day is a fresh start. Embrace it with hope and courage.".into(),

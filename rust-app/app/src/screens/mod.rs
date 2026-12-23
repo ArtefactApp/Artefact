@@ -21,6 +21,7 @@ pub mod onboarding;
 pub mod photo_editor;
 pub mod settings;
 pub mod note;
+pub mod office;
 pub mod todo;
 pub mod tool_screens;
 pub mod tools;
@@ -36,6 +37,7 @@ pub struct Screens {
     pub settings: settings::State,
     pub glass_motion: glass_motion::State,
     pub note: note::State,
+    pub office: office::State,
     pub todo: todo::State,
     pub tools: tools::State,
     pub tool_screens: tool_screens::State,
@@ -57,6 +59,7 @@ impl Screens {
             Route::Todo(_) => todo::show(&mut self.todo, ctx, area, nav, data),
             Route::MindMap(_) => mind_map::show(&mut self.mind_map, ctx, area, nav, data),
             Route::PhotoEditor(_) => photo_editor::show(&mut self.photo_editor, ctx, area, nav, data),
+            Route::Office(_) => office::show(&mut self.office, ctx, area, nav, data),
             Route::Tools => tools::show(&mut self.tools, ctx, area, nav, data),
             Route::ToolScreen(kind) => tool_screens::show(&mut self.tool_screens, kind, ctx, area, nav, data),
             _ => placeholder(ctx, area, nav, route),

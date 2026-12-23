@@ -18,3 +18,4 @@ pub mod tool_icons;
 pub mod fonts;
 pub mod chips;
 pub mod line_icons;
+pub mod line_group;

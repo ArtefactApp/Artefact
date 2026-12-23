@@ -15,6 +15,7 @@
 pub mod capture;
 pub mod kit;
 pub mod mock;
+pub mod mock_office;
 pub mod perf;
 pub mod screens;
 pub mod shell;
