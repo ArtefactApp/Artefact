@@ -74,3 +74,90 @@ impl<'a> LineGroup<'a> {
         clicked
     }
 }
+
+/// A round glass button with a line icon, like `Button::icon_only`, at any
+/// size, with an optional tint and a short text drawn over the icon (the "15"
+/// of the skip buttons).
+pub struct LineButton<'a> {
+    icon: Line,
+    label: &'a str,
+    tint: Option<Color>,
+    diameter: Option<f32>,
+    badge: Option<&'a str>,
+    icon_size: f32,
+}
+
+impl<'a> LineButton<'a> {
+    /// A button showing `icon`; `label` is what a screen reader says.
+    pub fn new(icon: Line, label: &'a str) -> Self {
+        Self { icon, label, tint: None, diameter: None, badge: None, icon_size: 19.0 }
+    }
+    /// Glass tinted with `color`; the icon turns white.
+    pub fn tinted(mut self, color: Color) -> Self {
+        self.tint = Some(color);
+        self
+    }
+    /// The width and height, in points. The default is the control height.
+    pub fn diameter(mut self, d: f32) -> Self {
+        self.diameter = Some(d);
+        self
+    }
+    /// Text over the middle of the icon.
+    pub fn badge(mut self, text: &'a str) -> Self {
+        self.badge = Some(text);
+        self
+    }
+    /// The icon's size in points.
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = size;
+        self
+    }
+}
+
+impl Widget for LineButton<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let d = self.diameter.unwrap_or(ui.ctx.theme.control_height);
+        let rect = ui.allocate(vec2(d, d));
+        let id = ui.next_id();
+        let r = ui.interact(id, rect, Sense::Click);
+        let gel = PressEffect::update(ui.ctx, &r, if ui.enabled { 1.0 } else { 0.0 });
+        if r.clicked {
+            ui.ctx.haptic(Feel::Tap);
+        }
+        if let Some(n) = ui.access(id, Role::Button, rect) {
+            n.label(self.label);
+        }
+        if ui.enabled {
+            ui.ctx.focusable(id);
+        }
+        let mut color = ui.surface.text_color();
+        if ui.surface.is_glass() {
+            let base = self.tint.unwrap_or(ui.surface.fill_color());
+            let lit = Color::white(0.05 * gel.hover + 0.08 * gel.amount.max(0.0));
+            let mut p = ui.painter();
+            p.fill(gel.rect, Corner::Capsule, base);
+            p.fill(gel.rect, Corner::Capsule, lit);
+            if self.tint.is_some() {
+                color = Color::WHITE;
+            }
+        } else {
+            let mut m = ui.ctx.theme.regular;
+            if let Some(c) = self.tint {
+                m = rust_glass::widgets::button::tinted(m, c);
+            }
+            let mut g = Glass::new(gel.rect, Corner::Capsule, m);
+            let a = ui.ctx.prepare_glass(id, &mut g, true);
+            gel.apply(&mut g);
+            color = if self.tint.is_some() { Color::WHITE } else { a.surface().text_color() };
+            ui.painter().glass(&g);
+        }
+        line_icons::draw(ui, gel.rect.center(), self.icon_size * gel.scale, self.icon, color);
+        if let Some(text) = self.badge {
+            let l = ui.layout_text(text, &TextStyle::new(self.icon_size * 0.3).weight(Weight::Semibold));
+            let at = gel.rect.center() + vec2(0.0, 0.5);
+            ui.painter().text_centered(Rect::from_center_size(at, l.size), &l, color, gel.scale);
+        }
+        ui.focus_ring(id, gel.rect, Corner::Capsule);
+        r
+    }
+}

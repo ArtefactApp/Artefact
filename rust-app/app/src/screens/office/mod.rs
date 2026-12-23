@@ -129,7 +129,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let layer = ctx.layer(Id::new("office bar"), Order::Bar);
         let mut ui = Ui::new(ctx, layer, Id::new("office bar"), rect);
         if let Some(i) = LineGroup::new(&items).show(&mut ui) {
-            act = Some([if deck { Act::Present } else { Act::Edit }, Act::ReadAloud, Act::ExportPdf, Act::SaveAs, Act::Print][i]);
+            act = Some(
+                [
+                    if deck { Act::Present } else { Act::Edit },
+                    Act::ReadAloud,
+                    Act::ExportPdf,
+                    Act::SaveAs,
+                    Act::Print,
+                ][i],
+            );
         }
     }
 
@@ -151,7 +159,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             data.read_aloud_doc = Some(id);
             nav.push(Route::ToolScreen(ToolKind::ReadAloud));
         }
-        Some(Act::ExportPdf) => ctx.toast(Some(Icon::Download), format!("Saved as {}.pdf in Downloads", doc.title())),
+        Some(Act::ExportPdf) => {
+            ctx.toast(Some(Icon::Download), format!("Saved as {}.pdf in Downloads", doc.title()))
+        }
         Some(Act::SaveAs) => state.save_as = true,
         Some(Act::Print) => ctx.toast(Some(Icon::Check), "Sent to the printer"),
         Some(Act::Star) => {
@@ -170,16 +180,26 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 }
 
 /// The slides: the pager, the count, and the notes of the slide in front.
-fn deck_body(state: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32, deck: &OfficeDoc, act: &mut Option<Act>) {
+fn deck_body(
+    state: &mut State,
+    ctx: &mut Context,
+    area: Rect,
+    top: f32,
+    bottom: f32,
+    deck: &OfficeDoc,
+    act: &mut Option<Act>,
+) {
     let notes_h = 96.0;
-    let pager_area = Rect { min: vec2(area.min.x, top), max: vec2(area.max.x, area.max.y - bottom - notes_h - 24.0) };
+    let pager_area =
+        Rect { min: vec2(area.min.x, top), max: vec2(area.max.x, area.max.y - bottom - notes_h - 24.0) };
     slides::show(&mut state.slides, ctx, pager_area, deck);
 
     let page = state.slides.page();
     let count = deck.slides.len();
     let ink = editor::ink(ctx);
     // "3 of 18" under the slide.
-    let l = ctx.text.layout(&format!("{} of {}", page + 1, count), &TextStyle::new(13.0).weight(Weight::Medium));
+    let l =
+        ctx.text.layout(&format!("{} of {}", page + 1, count), &TextStyle::new(13.0).weight(Weight::Medium));
     let card = slides::card(pager_area.shrink2(vec2(18.0, 0.0)));
     let at = vec2(area.center().x, card.max.y + 22.0);
     region(ctx, "office count", Rect::from_center_size(at, l.size).expand(8.0), |ui| {
@@ -188,7 +208,10 @@ fn deck_body(state: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom:
     });
 
     // The notes card: a glass panel with the notes, or what there is not.
-    let notes_rect = Rect::from_min_size(vec2(area.min.x + 16.0, area.max.y - bottom - notes_h - 6.0), vec2(area.width() - 32.0, notes_h));
+    let notes_rect = Rect::from_min_size(
+        vec2(area.min.x + 16.0, area.max.y - bottom - notes_h - 6.0),
+        vec2(area.width() - 32.0, notes_h),
+    );
     let notes = deck.slides.get(page).map(|s| s.notes.as_str()).unwrap_or("");
     state.notes_page = page;
     let mut tapped = false;
@@ -204,7 +227,11 @@ fn deck_body(state: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom:
             let o = notes_rect.min + vec2(14.0, 12.0);
             ui.painter().text(o + vec2(24.0, 0.0), &head, c.fade(0.7));
             slides::notes_icon(ui, o + vec2(8.0, head.size.y * 0.5), c.fade(0.7));
-            let (text, tone) = if notes.is_empty() { ("This slide has no speaker notes.", c.fade(0.55)) } else { (notes, c) };
+            let (text, tone) = if notes.is_empty() {
+                ("This slide has no speaker notes.", c.fade(0.55))
+            } else {
+                (notes, c)
+            };
             let l = ui.layout_text(text, &TextStyle::new(14.0).wrap(notes_rect.width() - 28.0).max_lines(3));
             ui.painter().text(o + vec2(0.0, head.size.y + 6.0), &l, tone);
         });
@@ -214,7 +241,14 @@ fn deck_body(state: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom:
 }
 
 /// The Back button, the title and the More menu.
-fn header(state: &mut State, ctx: &mut Context, area: Rect, doc: &Document, content: &OfficeDoc, act: &mut Option<Act>) {
+fn header(
+    state: &mut State,
+    ctx: &mut Context,
+    area: Rect,
+    doc: &Document,
+    content: &OfficeDoc,
+    act: &mut Option<Act>,
+) {
     let row = Rect::from_min_size(vec2(area.min.x + 14.0, area.min.y + 8.0), vec2(area.width() - 28.0, 48.0));
     let h = ctx.theme.control_height;
     let ink = editor::ink(ctx);
@@ -292,7 +326,13 @@ fn save_as_sheet(state: &mut State, ctx: &mut Context, doc: &Document) {
             let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
             let shown = rect.scale_from_center(sink, sink);
             let c = ui.surface.text_color();
-            line_icons::draw(ui, vec2(shown.min.x + 14.0, shown.center().y), 20.0, if *ext == "pdf" { Line::FilePdf } else { Line::EditDoc }, SKY);
+            line_icons::draw(
+                ui,
+                vec2(shown.min.x + 14.0, shown.center().y),
+                20.0,
+                if *ext == "pdf" { Line::FilePdf } else { Line::EditDoc },
+                SKY,
+            );
             let l = ui.layout_text(&format!("{name} (.{ext})"), &TextStyle::new(16.0));
             ui.painter().text(vec2(shown.min.x + 40.0, shown.center().y - l.size.y * 0.5), &l, c);
             if r.clicked {

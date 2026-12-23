@@ -33,7 +33,8 @@ pub fn tab(ui: &mut Ui, icon: Line, label: &str, selected: bool, lit: bool, heig
     }
     let sink = flat_press(ui.ctx, &r);
     let ink = ui.surface.text_color();
-    let cap = Rect::from_center_size(vec2(slot.center().x, slot.min.y + 4.0 + 17.0 + 3.0), vec2(34.0, 34.0)).scale_from_center(sink, sink);
+    let cap = Rect::from_center_size(vec2(slot.center().x, slot.min.y + 4.0 + 17.0 + 3.0), vec2(34.0, 34.0))
+        .scale_from_center(sink, sink);
     let mut p = ui.painter();
     if selected {
         p.fill(cap, Corner::Capsule, SKY);
@@ -165,7 +166,11 @@ impl<'a> Dial<'a> {
         let mut needle = Path::new();
         needle.move_to(vec2(cx, mid - 15.0)).line_to(vec2(cx, mid + 15.0));
         ui.painter().stroke_path(&needle, &Stroke::new(3.0).cap(LineCap::Round), SKY);
-        ui.painter().fill(Rect::from_center_size(vec2(cx, mid - 18.0), Vec2::splat(6.0)), Corner::Capsule, SKY);
+        ui.painter().fill(
+            Rect::from_center_size(vec2(cx, mid - 18.0), Vec2::splat(6.0)),
+            Corner::Capsule,
+            SKY,
+        );
         changed
     }
 }

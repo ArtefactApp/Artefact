@@ -161,8 +161,10 @@ impl Fx {
     }
 
     fn stamp(&mut self, at: Vec2, r: f32, kind: SmudgeKind) {
-        let (x0, x1) = (((at.x - r).floor().max(0.0)) as usize, ((at.x + r).ceil().min(self.w as f32)) as usize);
-        let (y0, y1) = (((at.y - r).floor().max(0.0)) as usize, ((at.y + r).ceil().min(self.h as f32)) as usize);
+        let (x0, x1) =
+            (((at.x - r).floor().max(0.0)) as usize, ((at.x + r).ceil().min(self.w as f32)) as usize);
+        let (y0, y1) =
+            (((at.y - r).floor().max(0.0)) as usize, ((at.y + r).ceil().min(self.h as f32)) as usize);
         for y in y0..y1 {
             for x in x0..x1 {
                 let d = vec2(x as f32 + 0.5, y as f32 + 0.5) - at;
@@ -304,7 +306,11 @@ pub fn paint_label(ui: &mut Ui, l: &Label, place: &Placement, chosen: bool, hidd
         let mut p = ui.painter();
         match l.style % 3 {
             0 => {
-                let shadow = if light(ink) { Color::rgba(0.0, 0.0, 0.0, 0.5) } else { Color::rgba(1.0, 1.0, 1.0, 0.35) };
+                let shadow = if light(ink) {
+                    Color::rgba(0.0, 0.0, 0.0, 0.5)
+                } else {
+                    Color::rgba(1.0, 1.0, 1.0, 0.35)
+                };
                 p.text_shadow(at + vec2(0.0, 0.04 * size), &layout, shadow, 0.12 * size);
                 p.text(at, &layout, ink);
             }
@@ -330,7 +336,8 @@ pub fn paint_label(ui: &mut Ui, l: &Label, place: &Placement, chosen: bool, hidd
         let mut path = Path::new();
         path.rect(frame);
         let long = place.long();
-        let dash = Stroke::new((long * 0.003).max(1.5)).dash(&[long * 0.012, long * 0.008], 0.0).cap(LineCap::Round);
+        let dash =
+            Stroke::new((long * 0.003).max(1.5)).dash(&[long * 0.012, long * 0.008], 0.0).cap(LineCap::Round);
         ui.painter().stroke_path(&path, &dash, Color::rgba(1.0, 1.0, 1.0, 0.95));
     }
 }

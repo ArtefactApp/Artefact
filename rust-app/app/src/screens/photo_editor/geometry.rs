@@ -52,7 +52,10 @@ impl Crop {
         vec2((self.x0 + self.x1) * 0.5, (self.y0 + self.y1) * 0.5)
     }
     pub fn is_whole(self) -> bool {
-        (self.x0 - 0.0).abs() < 1e-3 && (self.y0 - 0.0).abs() < 1e-3 && (self.x1 - 1.0).abs() < 1e-3 && (self.y1 - 1.0).abs() < 1e-3
+        (self.x0 - 0.0).abs() < 1e-3
+            && (self.y0 - 0.0).abs() < 1e-3
+            && (self.x1 - 1.0).abs() < 1e-3
+            && (self.y1 - 1.0).abs() < 1e-3
     }
 
     /// The crop as a rectangle in `rect`.
@@ -67,7 +70,12 @@ impl Crop {
     /// Between `self` and `other`.
     pub fn lerp(self, other: Crop, t: f32) -> Crop {
         let l = |a: f32, b: f32| a + (b - a) * t;
-        Crop { x0: l(self.x0, other.x0), y0: l(self.y0, other.y0), x1: l(self.x1, other.x1), y1: l(self.y1, other.y1) }
+        Crop {
+            x0: l(self.x0, other.x0),
+            y0: l(self.y0, other.y0),
+            x1: l(self.x1, other.x1),
+            y1: l(self.y1, other.y1),
+        }
     }
 
     /// About `c`, scaled by `s`.

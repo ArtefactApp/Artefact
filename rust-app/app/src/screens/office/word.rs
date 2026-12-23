@@ -72,7 +72,11 @@ const KEYS: [(Key2, Line, &str); 12] = [
 
 /// The paper and its ink, for light and dark.
 fn paper(dark: bool) -> (Color, Color) {
-    if dark { (Color::rgb(0.118, 0.118, 0.133), Color::rgb(0.91, 0.91, 0.925)) } else { (Color::WHITE, Color::rgb(0.106, 0.106, 0.122)) }
+    if dark {
+        (Color::rgb(0.118, 0.118, 0.133), Color::rgb(0.91, 0.91, 0.925))
+    } else {
+        (Color::WHITE, Color::rgb(0.106, 0.106, 0.122))
+    }
 }
 
 /// The text style of a paragraph at `scale` (1 is 15 points of body).
@@ -116,7 +120,10 @@ fn paginate(ui: &mut Ui, paras: &[Para], content: Vec2, scale: f32) -> (Vec<Plac
     let (mut page, mut y) = (0, 0.0_f32);
     for p in paras {
         let ind = indent(p, scale);
-        let l = ui.layout_text(if p.text.is_empty() { " " } else { &p.text }, &style_of(p, scale).wrap(content.x - ind).align(align_of(p.align)));
+        let l = ui.layout_text(
+            if p.text.is_empty() { " " } else { &p.text },
+            &style_of(p, scale).wrap(content.x - ind).align(align_of(p.align)),
+        );
         let gap = if p.style == ParaStyle::Heading { 10.0 * scale } else { 7.0 * scale };
         let top_gap = if p.style == ParaStyle::Heading && y > 0.0 { 8.0 * scale } else { 0.0 };
         if y > 0.0 && y + top_gap + l.size.y > content.y {
@@ -163,56 +170,71 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32
         crate::kit::field::keep_focus(ctx, Id::new(("office word field", i)), dock);
     }
     region(ctx, "office word", area, |ui| {
-        ScrollArea::new().id("office word scroll").fade(top.min(28.0), 30.0).hide_bars().insets(top, bottom).content_width(page_w + 24.0).show(ui, |ui| {
-            let (placed, pages) = paginate(ui, &doc.paras, content, scale);
-            pages_n = pages;
-            for pg in 0..pages {
-                let rect = ui.allocate(vec2(page_w, page_h));
-                {
-                    let mut p = ui.painter();
-                    p.shadow(rect.translate(vec2(0.0, 3.0)), 6.0, 12.0, Color::black(0.18));
-                    p.fill(rect, 6.0, paper_c);
-                }
-                for (i, (para, at)) in doc.paras.iter().zip(&placed).enumerate() {
-                    if at.page != pg {
-                        continue;
+        ScrollArea::new()
+            .id("office word scroll")
+            .fade(top.min(28.0), 30.0)
+            .hide_bars()
+            .insets(top, bottom)
+            .content_width(page_w + 24.0)
+            .show(ui, |ui| {
+                let (placed, pages) = paginate(ui, &doc.paras, content, scale);
+                pages_n = pages;
+                for pg in 0..pages {
+                    let rect = ui.allocate(vec2(page_w, page_h));
+                    {
+                        let mut p = ui.painter();
+                        p.shadow(rect.translate(vec2(0.0, 3.0)), 6.0, 12.0, Color::black(0.18));
+                        p.fill(rect, 6.0, paper_c);
                     }
-                    let ind = indent(para, scale);
-                    let origin = rect.min + vec2(margin, margin + at.y);
-                    let box_rect = Rect::from_min_size(origin, vec2(content.x, at.h));
-                    if editing {
-                        let r = ui.interact(ui.make_id(("para", i)), box_rect, Sense::Click);
-                        if r.clicked && open != Some(i) {
-                            tapped = Some(i);
+                    for (i, (para, at)) in doc.paras.iter().zip(&placed).enumerate() {
+                        if at.page != pg {
+                            continue;
+                        }
+                        let ind = indent(para, scale);
+                        let origin = rect.min + vec2(margin, margin + at.y);
+                        let box_rect = Rect::from_min_size(origin, vec2(content.x, at.h));
+                        if editing {
+                            let r = ui.interact(ui.make_id(("para", i)), box_rect, Sense::Click);
+                            if r.clicked && open != Some(i) {
+                                tapped = Some(i);
+                            }
+                        }
+                        if open == Some(i) {
+                            // The text box: paper, a 2 point Sky edge, the field.
+                            let edit =
+                                Rect::from_min_size(origin + vec2(ind, 0.0), vec2(content.x - ind, at.h))
+                                    .expand(3.0);
+                            ui.painter().fill(edit, 3.0, paper_c);
+                            ui.painter().stroke(edit, 3.0, 2.0, SKY);
+                            let mut text = text_now.take().unwrap_or_default();
+                            ui.in_rect(("para box", i), edit.shrink(3.0), |ui| {
+                                Field::new(Id::new(("office word field", i)), &mut text)
+                                    .style(style_of(para, scale))
+                                    .ink(ink)
+                                    .caret_color(SKY)
+                                    .newline()
+                                    .width(content.x - ind)
+                                    .focus(focus)
+                                    .caret_at_end(true)
+                                    .show(ui);
+                            });
+                            text_now = Some(text);
+                        } else {
+                            paint_para(ui, para, &doc.paras, i, origin, content.x, scale, ink);
                         }
                     }
-                    if open == Some(i) {
-                        // The text box: paper, a 2 point Sky edge, the field.
-                        let edit = Rect::from_min_size(origin + vec2(ind, 0.0), vec2(content.x - ind, at.h)).expand(3.0);
-                        ui.painter().fill(edit, 3.0, paper_c);
-                        ui.painter().stroke(edit, 3.0, 2.0, SKY);
-                        let mut text = text_now.take().unwrap_or_default();
-                        ui.in_rect(("para box", i), edit.shrink(3.0), |ui| {
-                            Field::new(Id::new(("office word field", i)), &mut text)
-                                .style(style_of(para, scale))
-                                .ink(ink)
-                                .caret_color(SKY)
-                                .newline()
-                                .width(content.x - ind)
-                                .focus(focus)
-                                .caret_at_end(true)
-                                .show(ui);
-                        });
-                        text_now = Some(text);
-                    } else {
-                        paint_para(ui, para, &doc.paras, i, origin, content.x, scale, ink);
-                    }
+                    let label = ui.layout_text(&format!("{}", pg + 1), &TextStyle::new(10.0 * scale));
+                    ui.painter().text(
+                        vec2(
+                            rect.center().x - label.size.x * 0.5,
+                            rect.max.y - margin * 0.6 - label.size.y * 0.5,
+                        ),
+                        &label,
+                        ink.fade(0.4),
+                    );
+                    ui.space(GAP);
                 }
-                let label = ui.layout_text(&format!("{}", pg + 1), &TextStyle::new(10.0 * scale));
-                ui.painter().text(vec2(rect.center().x - label.size.x * 0.5, rect.max.y - margin * 0.6 - label.size.y * 0.5), &label, ink.fade(0.4));
-                ui.space(GAP);
-            }
-        });
+            });
         offset = scroll_offset(ui, "office word scroll");
     });
     // The page in the middle of the view.
@@ -234,7 +256,16 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32
 
 /// One paragraph of paper, with its bullet or number and its underline.
 #[allow(clippy::too_many_arguments)]
-fn paint_para(ui: &mut Ui, p: &Para, all: &[Para], i: usize, origin: Vec2, width: f32, scale: f32, ink: Color) {
+fn paint_para(
+    ui: &mut Ui,
+    p: &Para,
+    all: &[Para],
+    i: usize,
+    origin: Vec2,
+    width: f32,
+    scale: f32,
+    ink: Color,
+) {
     let ind = indent(p, scale);
     let style = style_of(p, scale).wrap(width - ind).align(align_of(p.align));
     let l = ui.layout_text(if p.text.is_empty() { " " } else { &p.text }, &style);
@@ -326,8 +357,13 @@ fn apply(st: &mut State, doc: &mut OfficeDoc, key: Key2) {
                 Key2::Bold => p.bold = !p.bold,
                 Key2::Italic => p.italic = !p.italic,
                 Key2::Underline => p.underline = !p.underline,
-                Key2::Bullets => p.style = if p.style == ParaStyle::Bullet { ParaStyle::Body } else { ParaStyle::Bullet },
-                Key2::Numbering => p.style = if p.style == ParaStyle::Numbered { ParaStyle::Body } else { ParaStyle::Numbered },
+                Key2::Bullets => {
+                    p.style = if p.style == ParaStyle::Bullet { ParaStyle::Body } else { ParaStyle::Bullet }
+                }
+                Key2::Numbering => {
+                    p.style =
+                        if p.style == ParaStyle::Numbered { ParaStyle::Body } else { ParaStyle::Numbered }
+                }
                 Key2::Left => p.align = Align::Left,
                 Key2::Center => p.align = Align::Center,
                 Key2::Right => p.align = Align::Right,
@@ -378,37 +414,55 @@ pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut OfficeDoc) 
         .iter()
         .map(|(k, icon, label)| {
             let enabled = match k {
-                Key2::Undo => !st.undo.is_empty() || st.open.is_some_and(|i| doc.paras.get(i).is_some_and(|p| p.text != st.started)),
+                Key2::Undo => {
+                    !st.undo.is_empty()
+                        || st.open.is_some_and(|i| doc.paras.get(i).is_some_and(|p| p.text != st.started))
+                }
                 Key2::Redo => !st.redo.is_empty(),
                 _ => st.open.is_some(),
             };
             (*k, *icon, *label, lit(st, doc, *k), enabled)
         })
         .collect();
-    Panel::new("office dock keys", strip).corner(Corner::Capsule).material(ctx.theme.regular).padding(0.0).show(ctx, |ui| {
-        ScrollArea::horizontal().id("office dock scroll").height(h).hide_bars().fade_sides(14.0, 14.0).show(ui, |ui| {
-            ui.spacing = 2.0;
-            ui.space(8.0);
-            for (k, icon, label, on, enabled) in &keys {
-                let slot = ui.allocate(vec2(40.0, h));
-                let r = ui.interact(ui.make_id(("dock key", label)), slot, Sense::Click);
-                if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, slot) {
-                    n.label(*label);
-                }
-                let ink = ui.surface.text_color();
-                if *on {
-                    ui.painter().fill(slot.shrink2(vec2(0.0, 5.0)), Corner::Capsule, SKY.fade(0.28));
-                }
-                let color = if *on { SKY } else { ink };
-                line_icons::draw(ui, slot.center(), 21.0, *icon, color.fade(if *enabled { 1.0 } else { 0.38 }));
-                if r.clicked && *enabled {
-                    ui.ctx.haptic(Feel::Tick);
-                    pressed = Some(*k);
-                }
-            }
-            ui.space(8.0);
+    Panel::new("office dock keys", strip)
+        .corner(Corner::Capsule)
+        .material(ctx.theme.regular)
+        .padding(0.0)
+        .show(ctx, |ui| {
+            ScrollArea::horizontal()
+                .id("office dock scroll")
+                .height(h)
+                .hide_bars()
+                .fade_sides(14.0, 14.0)
+                .show(ui, |ui| {
+                    ui.spacing = 2.0;
+                    ui.space(8.0);
+                    for (k, icon, label, on, enabled) in &keys {
+                        let slot = ui.allocate(vec2(40.0, h));
+                        let r = ui.interact(ui.make_id(("dock key", label)), slot, Sense::Click);
+                        if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, slot) {
+                            n.label(*label);
+                        }
+                        let ink = ui.surface.text_color();
+                        if *on {
+                            ui.painter().fill(slot.shrink2(vec2(0.0, 5.0)), Corner::Capsule, SKY.fade(0.28));
+                        }
+                        let color = if *on { SKY } else { ink };
+                        line_icons::draw(
+                            ui,
+                            slot.center(),
+                            21.0,
+                            *icon,
+                            color.fade(if *enabled { 1.0 } else { 0.38 }),
+                        );
+                        if r.clicked && *enabled {
+                            ui.ctx.haptic(Feel::Tick);
+                            pressed = Some(*k);
+                        }
+                    }
+                    ui.space(8.0);
+                });
         });
-    });
     if let Some(k) = pressed {
         apply(st, doc, k);
     }

@@ -62,7 +62,10 @@ impl OfficeDoc {
         let title = doc.title();
         match doc.kind {
             DocKind::Slides => Self { slides: slides(&title, doc.pages.max(3) as usize), ..Self::default() },
-            _ => Self { paras: paras(&title, doc.pages.max(1) as usize, doc.kind == DocKind::Text), ..Self::default() },
+            _ => Self {
+                paras: paras(&title, doc.pages.max(1) as usize, doc.kind == DocKind::Text),
+                ..Self::default()
+            },
         }
     }
 
@@ -71,7 +74,10 @@ impl OfficeDoc {
         if self.slides.is_empty() {
             self.paras.iter().map(|p| p.text.clone()).collect()
         } else {
-            self.slides.iter().flat_map(|s| std::iter::once(s.title.clone()).chain(s.bullets.iter().cloned())).collect()
+            self.slides
+                .iter()
+                .flat_map(|s| std::iter::once(s.title.clone()).chain(s.bullets.iter().cloned()))
+                .collect()
         }
     }
 }
@@ -169,7 +175,11 @@ const DECK: [(&str, [&str; 3], &str); 9] = [
         ["Pilot with two teams", "Feedback every other week", "A decision by March"],
         "End with the ask and stop talking.",
     ),
-    ("Thank you", ["Questions are welcome", "hello@example.com", "See you at the demo"], "Leave this slide up during questions."),
+    (
+        "Thank you",
+        ["Questions are welcome", "hello@example.com", "See you at the demo"],
+        "Leave this slide up during questions.",
+    ),
 ];
 
 fn slides(title: &str, count: usize) -> Vec<Slide> {

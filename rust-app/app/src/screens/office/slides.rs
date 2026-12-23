@@ -53,11 +53,26 @@ impl State {
 fn colors(i: usize, dark: bool) -> (Color, Color, Color, Color) {
     let hue = (0.58 + i as f32 * 0.071).fract();
     if i == 0 {
-        (Color::from_hsv(hue, 0.62, 0.86), Color::from_hsv(hue + 0.1, 0.7, 0.58), Color::WHITE, Color::white(0.82))
+        (
+            Color::from_hsv(hue, 0.62, 0.86),
+            Color::from_hsv(hue + 0.1, 0.7, 0.58),
+            Color::WHITE,
+            Color::white(0.82),
+        )
     } else if dark {
-        (Color::from_hsv(hue, 0.35, 0.3), Color::from_hsv(hue + 0.06, 0.4, 0.2), Color::rgb(0.95, 0.95, 0.97), Color::white(0.78))
+        (
+            Color::from_hsv(hue, 0.35, 0.3),
+            Color::from_hsv(hue + 0.06, 0.4, 0.2),
+            Color::rgb(0.95, 0.95, 0.97),
+            Color::white(0.78),
+        )
     } else {
-        (Color::from_hsv(hue, 0.1, 0.99), Color::from_hsv(hue + 0.06, 0.2, 0.93), Color::rgb(0.1, 0.11, 0.14), Color::rgb(0.25, 0.27, 0.32))
+        (
+            Color::from_hsv(hue, 0.1, 0.99),
+            Color::from_hsv(hue + 0.06, 0.2, 0.93),
+            Color::rgb(0.1, 0.11, 0.14),
+            Color::rgb(0.25, 0.27, 0.32),
+        )
     }
 }
 
@@ -70,8 +85,13 @@ pub fn paint(ui: &mut Ui, rect: Rect, slide: &Slide, i: usize, count: usize, dar
     let pad = 22.0 * k;
     if i == 0 {
         // The title slide: the title large, the lines under it.
-        let t = ui.layout_text(&slide.title, &Face::FrauncesSlides.at(34.0 * k).wrap(rect.width() - pad * 2.0));
-        let sub: Vec<_> = slide.bullets.iter().map(|s| ui.layout_text(s, &Face::Jakarta(500).at(13.0 * k).wrap(rect.width() - pad * 2.0))).collect();
+        let t =
+            ui.layout_text(&slide.title, &Face::FrauncesSlides.at(34.0 * k).wrap(rect.width() - pad * 2.0));
+        let sub: Vec<_> = slide
+            .bullets
+            .iter()
+            .map(|s| ui.layout_text(s, &Face::Jakarta(500).at(13.0 * k).wrap(rect.width() - pad * 2.0)))
+            .collect();
         let total = t.size.y + 10.0 * k + sub.iter().map(|l| l.size.y + 3.0 * k).sum::<f32>();
         let mut y = rect.center().y - total * 0.5;
         ui.painter().text(vec2(rect.min.x + pad, y), &t, ink);
@@ -84,19 +104,30 @@ pub fn paint(ui: &mut Ui, rect: Rect, slide: &Slide, i: usize, count: usize, dar
         // A bar of the slide's colour, the title, then the points.
         let bar = Rect::from_min_size(vec2(rect.min.x + pad, rect.min.y + pad), vec2(26.0 * k, 4.0 * k));
         ui.painter().fill(bar, Corner::Capsule, colors(i, false).1.fade(0.9));
-        let t = ui.layout_text(&slide.title, &Face::FrauncesSlides.at(25.0 * k).wrap(rect.width() - pad * 2.0));
+        let t =
+            ui.layout_text(&slide.title, &Face::FrauncesSlides.at(25.0 * k).wrap(rect.width() - pad * 2.0));
         let mut y = rect.min.y + pad + 14.0 * k;
         ui.painter().text(vec2(rect.min.x + pad, y), &t, ink);
         y += t.size.y + 14.0 * k;
         for s in &slide.bullets {
-            let l = ui.layout_text(s, &Face::Jakarta(400).at(14.5 * k).wrap(rect.width() - pad * 2.0 - 16.0 * k));
-            ui.painter().fill(Rect::from_center_size(vec2(rect.min.x + pad + 3.0 * k, y + 9.0 * k), Vec2::splat(5.0 * k)), Corner::Capsule, soft);
+            let l =
+                ui.layout_text(s, &Face::Jakarta(400).at(14.5 * k).wrap(rect.width() - pad * 2.0 - 16.0 * k));
+            ui.painter().fill(
+                Rect::from_center_size(vec2(rect.min.x + pad + 3.0 * k, y + 9.0 * k), Vec2::splat(5.0 * k)),
+                Corner::Capsule,
+                soft,
+            );
             ui.painter().text(vec2(rect.min.x + pad + 16.0 * k, y), &l, soft);
             y += l.size.y + 8.0 * k;
         }
     }
-    let n = ui.layout_text(&format!("{} / {}", i + 1, count), &TextStyle::new(10.0 * k).weight(Weight::Medium));
-    ui.painter().text(vec2(rect.max.x - pad - n.size.x, rect.max.y - pad * 0.7 - n.size.y), &n, soft.fade(0.7));
+    let n =
+        ui.layout_text(&format!("{} / {}", i + 1, count), &TextStyle::new(10.0 * k).weight(Weight::Medium));
+    ui.painter().text(
+        vec2(rect.max.x - pad - n.size.x, rect.max.y - pad * 0.7 - n.size.y),
+        &n,
+        soft.fade(0.7),
+    );
 }
 
 /// The slide rectangle inside `area`, centered, as large as fits.
@@ -159,7 +190,8 @@ pub fn present(st: &mut State, ctx: &mut Context, deck: &OfficeDoc) -> bool {
     // The counter, at the foot.
     let text = format!("{} of {}", index + 1, count);
     let l = ctx.text.layout(&text, &TextStyle::new(13.0).weight(Weight::Medium));
-    let foot = Rect::from_center_size(vec2(screen.center().x, ctx.safe_area.max.y - 18.0 - l.size.y * 0.5), l.size);
+    let foot =
+        Rect::from_center_size(vec2(screen.center().x, ctx.safe_area.max.y - 18.0 - l.size.y * 0.5), l.size);
     region(ctx, "office show count", foot.expand(6.0), |ui| {
         ui.painter().text_centered(foot, &l, Color::white(0.7), 1.0);
     });

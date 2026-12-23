@@ -279,7 +279,17 @@ pub fn develop(look: &Look, fx: Option<&Fx>, long: u32) -> Developed {
                 FxKind::Blur => {
                     let r = 0.022;
                     let mut acc = [0.0; 3];
-                    for (dx, dy) in [(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (-1.0, 0.0), (0.0, 0.0), (1.0, 0.0), (-1.0, 1.0), (0.0, 1.0), (1.0, 1.0)] {
+                    for (dx, dy) in [
+                        (-1.0, -1.0),
+                        (0.0, -1.0),
+                        (1.0, -1.0),
+                        (-1.0, 0.0),
+                        (0.0, 0.0),
+                        (1.0, 0.0),
+                        (-1.0, 1.0),
+                        (0.0, 1.0),
+                        (1.0, 1.0),
+                    ] {
                         let s = src((u + dx * r).clamp(0.0, 1.0), (v + dy * r).clamp(0.0, 1.0));
                         for i in 0..3 {
                             acc[i] += s[i] / 9.0;
@@ -308,7 +318,8 @@ pub fn develop(look: &Look, fx: Option<&Fx>, long: u32) -> Developed {
                 }
             }
             // How far from the middle of the output, 0 to 1 at the corners.
-            let (ex, ey) = ((ox as f32 + 0.5) / w as f32 * 2.0 - 1.0, (oy as f32 + 0.5) / h as f32 * 2.0 - 1.0);
+            let (ex, ey) =
+                ((ox as f32 + 0.5) / w as f32 * 2.0 - 1.0, (oy as f32 + 0.5) / h as f32 * 2.0 - 1.0);
             let edge = ((ex * ex + ey * ey) * 0.5).clamp(0.0, 1.0);
             c = adjust(c, &look.adj, detail, edge * edge);
             rgba[o] = (c[0].clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
@@ -344,7 +355,8 @@ mod tests {
         let base = develop(&l, None, 60);
         l.adj[0] = 1.0;
         let bright = develop(&l, None, 60);
-        let sum = |d: &Developed| d.rgba.chunks(4).map(|p| p[0] as u32 + p[1] as u32 + p[2] as u32).sum::<u32>();
+        let sum =
+            |d: &Developed| d.rgba.chunks(4).map(|p| p[0] as u32 + p[1] as u32 + p[2] as u32).sum::<u32>();
         assert!(sum(&bright) > sum(&base));
         // With a turn and no crop, the corners fall outside the picture.
         l.angle = 12.0;

@@ -39,8 +39,13 @@ use crate::shell::Nav;
 /// The ground of the editor, always dark.
 const GROUND: Color = Color::rgb(0.035, 0.039, 0.059);
 
-const MODES: [(Line, &str); 5] =
-    [(Line::Adjust, "Adjust"), (Line::Crop, "Crop"), (Line::Blur, "Blur"), (Line::Pen, "Draw"), (Line::TextT, "Text")];
+const MODES: [(Line, &str); 5] = [
+    (Line::Adjust, "Adjust"),
+    (Line::Crop, "Crop"),
+    (Line::Blur, "Blur"),
+    (Line::Pen, "Draw"),
+    (Line::TextT, "Text"),
+];
 const ADJUST: usize = 0;
 const CROP: usize = 1;
 const BLUR: usize = 2;
@@ -196,7 +201,14 @@ impl Default for State {
 
 impl State {
     fn look(&self, crop: Crop) -> Look {
-        Look { adj: self.adj, turns: self.turns, mirror: self.mirror, angle: self.angle, crop, seed: self.seed }
+        Look {
+            adj: self.adj,
+            turns: self.turns,
+            mirror: self.mirror,
+            angle: self.angle,
+            crop,
+            seed: self.seed,
+        }
     }
 
     fn dim(&self) -> Dim {
@@ -243,7 +255,12 @@ impl State {
     }
 
     /// The developed picture for `key` in `slot`, developed again when it changed.
-    fn image(ctx: &mut Context, slot: &mut Option<Img>, key: u64, make: impl FnOnce() -> develop::Developed) -> ImageId {
+    fn image(
+        ctx: &mut Context,
+        slot: &mut Option<Img>,
+        key: u64,
+        make: impl FnOnce() -> develop::Developed,
+    ) -> ImageId {
         match slot {
             Some(img) if img.key == key => img.id,
             _ => {
@@ -271,7 +288,10 @@ fn fit(area: Rect, ratio: f32) -> Rect {
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let crate::shell::Route::PhotoEditor(id) = nav.current() else { return };
-    if state.opened != Some(id) {
+    // Opened again after it closed: a real stack has a screen below; the
+    // page that is leaving is drawn with one that has not, and keeps its edit.
+    let reopened = state.closing && nav.can_back();
+    if state.opened != Some(id) || reopened {
         state.free_images(ctx);
         *state = State::default();
         state.opened = Some(id);
@@ -293,10 +313,19 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     // The layout: top row, picture, two bars.
     let side = 12.0;
     let h2 = if state.mode == ADJUST { 70.0 } else { 62.0 };
-    let bar2 = Rect::from_min_size(vec2(area.min.x + side, area.max.y - 8.0 - h2), vec2(area.width() - side * 2.0, h2));
-    let bar1 = Rect::from_min_size(vec2(area.min.x + side, bar2.min.y - 8.0 - 72.0), vec2(area.width() - side * 2.0, 72.0));
+    let bar2 = Rect::from_min_size(
+        vec2(area.min.x + side, area.max.y - 8.0 - h2),
+        vec2(area.width() - side * 2.0, h2),
+    );
+    let bar1 = Rect::from_min_size(
+        vec2(area.min.x + side, bar2.min.y - 8.0 - 72.0),
+        vec2(area.width() - side * 2.0, 72.0),
+    );
     let top = Rect::from_min_size(vec2(area.min.x + 14.0, area.min.y + 8.0), vec2(area.width() - 28.0, 48.0));
-    let picture = Rect { min: vec2(area.min.x + side, top.max.y + 10.0), max: vec2(area.max.x - side, bar1.min.y - 8.0) };
+    let picture = Rect {
+        min: vec2(area.min.x + side, top.max.y + 10.0),
+        max: vec2(area.max.x - side, bar1.min.y - 8.0),
+    };
 
     // Typing takes the keys and the screen.
     if state.typing.is_some() && ctx.input.take_key(Key::Escape) {
@@ -327,7 +356,8 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     region(ctx, "photo fades", picture.expand(2.0), |ui| {
         let band = 18.0;
         let top_band = Rect::from_min_size(picture.min - vec2(0.0, 2.0), vec2(picture.width(), band));
-        let bot_band = Rect::from_min_size(vec2(picture.min.x, picture.max.y - band + 2.0), vec2(picture.width(), band));
+        let bot_band =
+            Rect::from_min_size(vec2(picture.min.x, picture.max.y - band + 2.0), vec2(picture.width(), band));
         let mut p = ui.painter();
         p.gradient(top_band, 0.0, GROUND, GROUND.fade(0.0), vec2(0.0, 1.0));
         p.gradient(bot_band, 0.0, GROUND.fade(0.0), GROUND, vec2(0.0, 1.0));
@@ -352,7 +382,10 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
             done = ui.add(btn).clicked();
         });
     });
-    let switch = Rect { min: vec2(top.min.x + 44.0 + 8.0, top.min.y), max: vec2(top.max.x - 44.0 - 8.0, top.min.y + 48.0) };
+    let switch = Rect {
+        min: vec2(top.min.x + 44.0 + 8.0, top.min.y),
+        max: vec2(top.max.x - 44.0 - 8.0, top.min.y + 48.0),
+    };
     mode_switch(state, ctx, switch);
 
     // Reset, while anything is changed.
@@ -365,15 +398,20 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
         let alpha = state.reset_alpha.value.clamp(0.0, 1.0);
         let pill = Rect::from_min_size(vec2(top.max.x - 76.0, top.max.y + 4.0), vec2(76.0, 32.0));
         ctx.cached_layer("photo reset", Vec2::ZERO, alpha, |ctx| {
-            Panel::new("photo reset pill", pill).corner(Corner::Capsule).material(ctx.theme.regular).padding(0.0).adaptive().show(ctx, |ui| {
-                let r = ui.interact(ui.make_id("reset"), pill, Sense::Click);
-                let l = ui.layout_text("Reset", &TextStyle::new(13.0).weight(Weight::Semibold));
-                let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-                ui.painter().text_centered(pill, &l, LEMON, sink);
-                if r.clicked {
-                    reset = true;
-                }
-            });
+            Panel::new("photo reset pill", pill)
+                .corner(Corner::Capsule)
+                .material(ctx.theme.regular)
+                .padding(0.0)
+                .adaptive()
+                .show(ctx, |ui| {
+                    let r = ui.interact(ui.make_id("reset"), pill, Sense::Click);
+                    let l = ui.layout_text("Reset", &TextStyle::new(13.0).weight(Weight::Semibold));
+                    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
+                    ui.painter().text_centered(pill, &l, LEMON, sink);
+                    if r.clicked {
+                        reset = true;
+                    }
+                });
         });
     }
 
@@ -398,12 +436,21 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     if done && !state.closing {
         state.closing = true;
         if changed {
-            let (mut crop, marks) = ([0.0; 4], state.marks.pens.len() + state.marks.smudges.len() + state.marks.labels.len());
+            let (mut crop, marks) =
+                ([0.0; 4], state.marks.pens.len() + state.marks.smudges.len() + state.marks.labels.len());
             crop.copy_from_slice(&[state.crop.x0, state.crop.y0, state.crop.x1, state.crop.y1]);
             let saved = data.photo_edits.get(&id).map_or(0, |e| e.saved) + 1;
             data.photo_edits.insert(
                 id,
-                PhotoEdit { adj: state.adj, turns: state.turns, mirror: state.mirror, angle: state.angle, crop, marks: marks as u32, saved },
+                PhotoEdit {
+                    adj: state.adj,
+                    turns: state.turns,
+                    mirror: state.mirror,
+                    angle: state.angle,
+                    crop,
+                    marks: marks as u32,
+                    saved,
+                },
             );
             ctx.toast(Some(Icon::Check), "Picture saved");
             ctx.haptic(Feel::Confirm);
@@ -412,13 +459,6 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     } else if close && !state.closing {
         state.closing = true;
         nav.back();
-    }
-    if !nav.can_back() {
-        state.closing = false;
-    }
-    // Opened again after a close: start afresh.
-    if state.closing && nav.current() == crate::shell::Route::PhotoEditor(id) && !close && !done {
-        state.closing = false;
     }
 }
 
@@ -469,10 +509,12 @@ fn follow_view(state: &mut State, ctx: &mut Context, ev: &Events, area: Rect, zo
     if let Some(p) = &ev.pinch {
         state.canvas.follow(p);
         ctx.request_repaint();
-    } else if zoom_drag && state.canvas.scale > 1.01
-        && let Some((_, d)) = ev.drag {
-            state.canvas.pan_by(d);
-        }
+    } else if zoom_drag
+        && state.canvas.scale > 1.01
+        && let Some((_, d)) = ev.drag
+    {
+        state.canvas.pan_by(d);
+    }
     // Never smaller than the picture; never wandering off it.
     let ended = ev.pinch.is_none_or(|p| p.phase == PinchPhase::Ended);
     if state.canvas.scale < 1.0 && ended && ev.pinch.is_none() {
@@ -583,25 +625,28 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
             ui.painter().line(a, b, 1.5, LEMON.fade(0.9));
         }
         // The brush under the finger.
-        if (mode == BLUR || mode == DRAW) && state.stroking
-            && let Some(at) = state.pointer {
-                let width = if mode == BLUR { state.brush } else { state.pen_width };
-                let r = (width * place.long() * 0.5).max(2.0);
-                let mut ring = Path::new();
-                ring.circle(at, r);
-                let mut p = ui.painter();
-                let mut outer = Path::new();
-                outer.circle(at, r + 1.5);
-                p.stroke_path(&outer, &Stroke::new(1.0), Color::rgba(0.0, 0.0, 0.0, 0.25));
-                p.stroke_path(&ring, &Stroke::new(1.5), Color::white(0.9));
-            }
+        if (mode == BLUR || mode == DRAW)
+            && state.stroking
+            && let Some(at) = state.pointer
+        {
+            let width = if mode == BLUR { state.brush } else { state.pen_width };
+            let r = (width * place.long() * 0.5).max(2.0);
+            let mut ring = Path::new();
+            ring.circle(at, r);
+            let mut p = ui.painter();
+            let mut outer = Path::new();
+            outer.circle(at, r + 1.5);
+            p.stroke_path(&outer, &Stroke::new(1.0), Color::rgba(0.0, 0.0, 0.0, 0.25));
+            p.stroke_path(&ring, &Stroke::new(1.5), Color::white(0.9));
+        }
     });
 
     // The "Original" label.
     if comparing {
         let l = TextStyle::new(13.0).weight(Weight::Medium);
         let layout = ctx.text.layout("Original", &l);
-        let pill = Rect::from_center_size(vec2(area.center().x, area.min.y + 24.0), layout.size + vec2(28.0, 14.0));
+        let pill =
+            Rect::from_center_size(vec2(area.center().x, area.min.y + 24.0), layout.size + vec2(28.0, 14.0));
         region(ctx, "photo original", pill, |ui| {
             ui.painter().fill(pill, Corner::Capsule, Color::rgba(0.0, 0.0, 0.0, 0.58));
             ui.painter().text_centered(pill, &layout, Color::WHITE, 1.0);
@@ -621,37 +666,41 @@ fn paint_strokes(state: &mut State, ctx: &mut Context, ev: &Events, place: &Plac
     let blur = state.mode == BLUR;
     let inside = |p: Vec2| place.out.contains(p) && area.contains(p);
     if let Some(at) = ev.press
-        && (inside(at) && state.canvas.scale <= 1.01 || inside(at)) {
-            let q = clamp01(place.back(at));
-            state.stroking = true;
-            if blur {
-                state.marks.smudges.push(Smudge { kind: state.smudge, width: state.brush, pts: vec![q] });
-                state.marks.fx_version += 1;
-            } else {
-                state.marks.pens.push(Pen { ink: state.pen_ink, width: state.pen_width, pts: vec![q] });
-            }
-            ctx.haptic(Feel::Tick);
+        && (inside(at) && state.canvas.scale <= 1.01 || inside(at))
+    {
+        let q = clamp01(place.back(at));
+        state.stroking = true;
+        if blur {
+            state.marks.smudges.push(Smudge { kind: state.smudge, width: state.brush, pts: vec![q] });
+            state.marks.fx_version += 1;
+        } else {
+            state.marks.pens.push(Pen { ink: state.pen_ink, width: state.pen_width, pts: vec![q] });
         }
+        ctx.haptic(Feel::Tick);
+    }
     // A press that began in a pinch is not a stroke.
     if ev.pinch.is_some() {
         state.stroking = false;
     }
     if state.stroking
-        && let Some((at, _)) = ev.drag {
-            let q = clamp01(place.back(at));
-            let step = if blur { 2.5 } else { 2.0 };
-            if blur {
-                if let Some(s) = state.marks.smudges.last_mut()
-                    && s.pts.last().is_none_or(|l| (place.screen(*l) - at).length() > step) {
-                        s.pts.push(q);
-                        state.marks.fx_version += 1;
-                    }
-            } else if let Some(s) = state.marks.pens.last_mut()
-                && s.pts.last().is_none_or(|l| (place.screen(*l) - at).length() > step) {
-                    s.pts.push(q);
-                }
-            ctx.request_repaint();
+        && let Some((at, _)) = ev.drag
+    {
+        let q = clamp01(place.back(at));
+        let step = if blur { 2.5 } else { 2.0 };
+        if blur {
+            if let Some(s) = state.marks.smudges.last_mut()
+                && s.pts.last().is_none_or(|l| (place.screen(*l) - at).length() > step)
+            {
+                s.pts.push(q);
+                state.marks.fx_version += 1;
+            }
+        } else if let Some(s) = state.marks.pens.last_mut()
+            && s.pts.last().is_none_or(|l| (place.screen(*l) - at).length() > step)
+        {
+            s.pts.push(q);
         }
+        ctx.request_repaint();
+    }
     if ev.release.is_some() {
         state.stroking = false;
     }
@@ -693,7 +742,9 @@ fn text_touch(state: &mut State, ctx: &mut Context, ev: &Events, place: &Placeme
     let label_at = |state: &State, ctx: &mut Context, at: Vec2| -> Option<usize> {
         for (i, l) in state.marks.labels.iter().enumerate().rev() {
             let size = (l.size * place.long()).max(1.0);
-            let layout = ctx.text.layout(if l.text.is_empty() { " " } else { &l.text }, &marks::label_style(l.font, size));
+            let layout = ctx
+                .text
+                .layout(if l.text.is_empty() { " " } else { &l.text }, &marks::label_style(l.font, size));
             let pad = 0.34 * size;
             let half = vec2(layout.size.x * 0.5 + pad, layout.size.y * 0.5 + pad * 0.6);
             if Rect::from_center_size(place.screen(l.pos), half * 2.0).expand(10.0).contains(at) {
@@ -703,7 +754,8 @@ fn text_touch(state: &mut State, ctx: &mut Context, ev: &Events, place: &Placeme
         None
     };
     if let Some(at) = ev.press {
-        state.label_drag = label_at(state, ctx, at).map(|i| (i, place.screen(state.marks.labels[i].pos) - at));
+        state.label_drag =
+            label_at(state, ctx, at).map(|i| (i, place.screen(state.marks.labels[i].pos) - at));
         state.snapped = false;
     }
     if let (Some((at, _)), Some((i, grab))) = (ev.drag, state.label_drag) {
@@ -807,8 +859,10 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
             let mut grid = Path::new();
             for k in 1..3 {
                 let f = k as f32 / 3.0;
-                grid.move_to(vec2(r.min.x + r.width() * f, r.min.y)).line_to(vec2(r.min.x + r.width() * f, r.max.y));
-                grid.move_to(vec2(r.min.x, r.min.y + r.height() * f)).line_to(vec2(r.max.x, r.min.y + r.height() * f));
+                grid.move_to(vec2(r.min.x + r.width() * f, r.min.y))
+                    .line_to(vec2(r.min.x + r.width() * f, r.max.y));
+                grid.move_to(vec2(r.min.x, r.min.y + r.height() * f))
+                    .line_to(vec2(r.max.x, r.min.y + r.height() * f));
             }
             p.stroke_path(&grid, &Stroke::new(1.0), Color::white(0.55 * g));
         }
@@ -823,7 +877,9 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
         let dirs = [vec2(1.0, 1.0), vec2(-1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, -1.0)];
         for (pt, d) in c.iter().zip(dirs) {
             let corner = *pt - d * o;
-            arms.move_to(corner + vec2(d.x * arm, 0.0)).line_to(corner).line_to(corner + vec2(0.0, d.y * arm));
+            arms.move_to(corner + vec2(d.x * arm, 0.0))
+                .line_to(corner)
+                .line_to(corner + vec2(0.0, d.y * arm));
         }
         // Edge handles with the free shape.
         if state.shape == 0 {
@@ -843,61 +899,72 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
         let handle = geometry::hit(crop_rect, at, 30.0, 22.0, state.shape == 0);
         state.crop_drag = handle.map(|h| {
             let point = match h {
-                Handle::Corner(i) => [crop_rect.min, vec2(crop_rect.max.x, crop_rect.min.y), crop_rect.max, vec2(crop_rect.min.x, crop_rect.max.y)][i],
+                Handle::Corner(i) => [
+                    crop_rect.min,
+                    vec2(crop_rect.max.x, crop_rect.min.y),
+                    crop_rect.max,
+                    vec2(crop_rect.min.x, crop_rect.max.y),
+                ][i],
                 Handle::Edge(0) => vec2(crop_rect.min.x, at.y),
                 Handle::Edge(1) => vec2(at.x, crop_rect.min.y),
                 Handle::Edge(2) => vec2(crop_rect.max.x, at.y),
                 Handle::Edge(_) => vec2(at.x, crop_rect.max.y),
                 Handle::Move => at,
             };
-            let to_box = |v: Vec2| vec2((v.x - frame.min.x) / frame.width(), (v.y - frame.min.y) / frame.height());
+            let to_box =
+                |v: Vec2| vec2((v.x - frame.min.x) / frame.width(), (v.y - frame.min.y) / frame.height());
             CropDrag { handle: h, grab: to_box(point) - to_box(at), last: to_box(at), blocked: false }
         });
     }
     if let (Some(drag), Some(at)) = (&mut state.crop_drag, ctx.input.pointer)
-        && state.touch.origin.is_some() {
-            let to_box = |v: Vec2| vec2((v.x - frame.min.x) / frame.width(), (v.y - frame.min.y) / frame.height());
-            let here = to_box(at);
-            let min = vec2(56.0 / frame.width(), 56.0 / frame.height());
-            let angle = state.angle.to_radians();
-            let aspect = match state.shape {
-                0 => None,
-                1 => Some(dim.ratio()),
-                n => SHAPES[n].1,
-            };
-            // The ratio in box fractions.
-            let ratio = aspect.map(|a| a * dim.h / dim.w);
-            let prev = state.crop;
-            let wanted = match drag.handle {
-                Handle::Move => {
-                    let d = here - drag.last;
-                    // x, then y, so it slides along an edge it meets.
-                    let a = geometry::constrain(prev, geometry::moved(prev, vec2(d.x, 0.0)), dim, angle);
-                    geometry::constrain(a, geometry::moved(a, vec2(0.0, d.y)), dim, angle)
-                }
-                h => {
-                    let target = here + drag.grab;
-                    let raw = geometry::dragged(prev, h, target, ratio, min);
-                    geometry::constrain(prev, raw, dim, angle)
-                }
-            };
-            drag.last = here;
-            // The first moment a resize meets the picture's edge is felt.
-            if wanted == prev && !matches!(drag.handle, Handle::Move) && (here + drag.grab - drag_point(prev, drag.handle)).length() > 0.004 {
-                if !drag.blocked {
-                    ctx.haptic(Feel::Tick);
-                }
-                drag.blocked = true;
-            } else {
-                drag.blocked = false;
+        && state.touch.origin.is_some()
+    {
+        let to_box =
+            |v: Vec2| vec2((v.x - frame.min.x) / frame.width(), (v.y - frame.min.y) / frame.height());
+        let here = to_box(at);
+        let min = vec2(56.0 / frame.width(), 56.0 / frame.height());
+        let angle = state.angle.to_radians();
+        let aspect = match state.shape {
+            0 => None,
+            1 => Some(dim.ratio()),
+            n => SHAPES[n].1,
+        };
+        // The ratio in box fractions.
+        let ratio = aspect.map(|a| a * dim.h / dim.w);
+        let prev = state.crop;
+        let wanted = match drag.handle {
+            Handle::Move => {
+                let d = here - drag.last;
+                // x, then y, so it slides along an edge it meets.
+                let a = geometry::constrain(prev, geometry::moved(prev, vec2(d.x, 0.0)), dim, angle);
+                geometry::constrain(a, geometry::moved(a, vec2(0.0, d.y)), dim, angle)
             }
-            if wanted != prev {
-                state.crop = wanted;
-                state.base_crop = wanted;
-                changed = true;
+            h => {
+                let target = here + drag.grab;
+                let raw = geometry::dragged(prev, h, target, ratio, min);
+                geometry::constrain(prev, raw, dim, angle)
             }
-            drag_active = true;
+        };
+        drag.last = here;
+        // The first moment a resize meets the picture's edge is felt.
+        if wanted == prev
+            && !matches!(drag.handle, Handle::Move)
+            && (here + drag.grab - drag_point(prev, drag.handle)).length() > 0.004
+        {
+            if !drag.blocked {
+                ctx.haptic(Feel::Tick);
+            }
+            drag.blocked = true;
+        } else {
+            drag.blocked = false;
         }
+        if wanted != prev {
+            state.crop = wanted;
+            state.base_crop = wanted;
+            changed = true;
+        }
+        drag_active = true;
+    }
     if ev.release.is_some() {
         state.crop_drag = None;
         drag_active = false;
@@ -919,32 +986,48 @@ fn mode_switch(state: &mut State, ctx: &mut Context, rect: Rect) {
     }
     let thumb_pos = state.thumb.value;
     let mut picked = None;
-    Panel::new("photo modes", rect).corner(Corner::Capsule).material(ctx.theme.regular).padding(0.0).adaptive().show(ctx, |ui| {
-        let inner = rect.shrink(4.0);
-        let cell = inner.width() / 5.0;
-        let thumb = Rect::from_min_size(vec2(inner.min.x + cell * thumb_pos, inner.min.y), vec2(cell, inner.height()));
-        ui.painter().fill(thumb, Corner::Capsule, SKY);
-        for (i, (icon, label)) in MODES.iter().enumerate() {
-            let r = Rect::from_min_size(vec2(inner.min.x + cell * i as f32, inner.min.y), vec2(cell, inner.height()));
-            let hit = ui.interact(ui.make_id(("mode", i)), r, Sense::Click);
-            if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, r) {
-                n.label(*label);
+    Panel::new("photo modes", rect)
+        .corner(Corner::Capsule)
+        .material(ctx.theme.regular)
+        .padding(0.0)
+        .adaptive()
+        .show(ctx, |ui| {
+            let inner = rect.shrink(4.0);
+            let cell = inner.width() / 5.0;
+            let thumb = Rect::from_min_size(
+                vec2(inner.min.x + cell * thumb_pos, inner.min.y),
+                vec2(cell, inner.height()),
+            );
+            ui.painter().fill(thumb, Corner::Capsule, SKY);
+            for (i, (icon, label)) in MODES.iter().enumerate() {
+                let r = Rect::from_min_size(
+                    vec2(inner.min.x + cell * i as f32, inner.min.y),
+                    vec2(cell, inner.height()),
+                );
+                let hit = ui.interact(ui.make_id(("mode", i)), r, Sense::Click);
+                if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, r) {
+                    n.label(*label);
+                }
+                let sink = rust_glass::widgets::press::flat_press(ui.ctx, &hit);
+                // The label under the thumb is white; the others are the surface's ink.
+                let near = (1.0 - (thumb_pos - i as f32).abs()).clamp(0.0, 1.0);
+                let ink = ui.surface.text_color();
+                let color = Color::lerp(ink.fade(0.8), Color::WHITE, near);
+                let center = r.center() + vec2(0.0, -5.5);
+                line_icons::draw(ui, center, 15.0 * sink, *icon, color);
+                let weight = if near > 0.5 { Weight::Semibold } else { Weight::Medium };
+                let l = ui.layout_text(label, &TextStyle::new(9.5).weight(weight));
+                ui.painter().text_centered(
+                    Rect::from_center_size(r.center() + vec2(0.0, 11.0), l.size),
+                    &l,
+                    color,
+                    sink,
+                );
+                if hit.clicked {
+                    picked = Some(i);
+                }
             }
-            let sink = rust_glass::widgets::press::flat_press(ui.ctx, &hit);
-            // The label under the thumb is white; the others are the surface's ink.
-            let near = (1.0 - (thumb_pos - i as f32).abs()).clamp(0.0, 1.0);
-            let ink = ui.surface.text_color();
-            let color = Color::lerp(ink.fade(0.8), Color::WHITE, near);
-            let center = r.center() + vec2(0.0, -5.5);
-            line_icons::draw(ui, center, 15.0 * sink, *icon, color);
-            let weight = if near > 0.5 { Weight::Semibold } else { Weight::Medium };
-            let l = ui.layout_text(label, &TextStyle::new(9.5).weight(weight));
-            ui.painter().text_centered(Rect::from_center_size(r.center() + vec2(0.0, 11.0), l.size), &l, color, sink);
-            if hit.clicked {
-                picked = Some(i);
-            }
-        }
-    });
+        });
     if let Some(i) = picked
         && i != state.mode
     {
@@ -995,24 +1078,45 @@ fn adjust_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
         let pad = 16.0;
         let ro = Rect::from_min_size(bar1.min + vec2(pad, 0.0), vec2(76.0, bar1.height()));
         readout(ui, ro, if a == Adj::Texture { "Texture" } else { a.label() }, &a.shown(value), value != 0.0);
-        let sl = Rect::from_min_size(vec2(ro.max.x + 12.0, bar1.center().y - 16.0), vec2(bar1.max.x - pad - ro.max.x - 12.0, 32.0));
+        let sl = Rect::from_min_size(
+            vec2(ro.max.x + 12.0, bar1.center().y - 16.0),
+            vec2(bar1.max.x - pad - ro.max.x - 12.0, 32.0),
+        );
         felt_slider(ui, sl, &mut value, a.range(), true);
     });
     state.adj[sel] = value;
 
-    let icons = [Line::Exposure, Line::Contrast, Line::Highlights, Line::Shadows, Line::Whites, Line::Blacks, Line::Vibrance, Line::Saturation, Line::Clarity, Line::Sharpen, Line::Vignette, Line::Texture];
+    let icons = [
+        Line::Exposure,
+        Line::Contrast,
+        Line::Highlights,
+        Line::Shadows,
+        Line::Whites,
+        Line::Blacks,
+        Line::Vibrance,
+        Line::Saturation,
+        Line::Clarity,
+        Line::Sharpen,
+        Line::Vignette,
+        Line::Texture,
+    ];
     let mut pick = None;
     bar(ctx, "photo adjust tabs", bar2, |ui| {
-        ScrollArea::horizontal().id("photo tabs").height(bar2.height()).hide_bars().fade_sides(18.0, 18.0).show(ui, |ui| {
-            ui.spacing = 2.0;
-            ui.space(6.0);
-            for (i, adj) in ADJ.iter().enumerate() {
-                if tab(ui, icons[i], adj.tab(), i == sel, state.adj[i] != 0.0, bar2.height()).clicked() {
-                    pick = Some(i);
+        ScrollArea::horizontal()
+            .id("photo tabs")
+            .height(bar2.height())
+            .hide_bars()
+            .fade_sides(18.0, 18.0)
+            .show(ui, |ui| {
+                ui.spacing = 2.0;
+                ui.space(6.0);
+                for (i, adj) in ADJ.iter().enumerate() {
+                    if tab(ui, icons[i], adj.tab(), i == sel, state.adj[i] != 0.0, bar2.height()).clicked() {
+                        pick = Some(i);
+                    }
                 }
-            }
-            ui.space(6.0);
-        });
+                ui.space(6.0);
+            });
     });
     if let Some(i) = pick {
         state.selected = i;
@@ -1026,9 +1130,16 @@ fn crop_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, dim: 
     let mut whole = state.dial_last_whole;
     bar(ctx, "photo straighten bar", bar1, |ui| {
         let ro = Rect::from_min_size(bar1.min + vec2(16.0, 0.0), vec2(76.0, bar1.height()));
-        let text = if angle.abs() < 0.05 { "0\u{b0}".to_string() } else { format!("{}{:.1}\u{b0}", if angle < 0.0 { '\u{2212}' } else { '+' }, angle.abs()) };
+        let text = if angle.abs() < 0.05 {
+            "0\u{b0}".to_string()
+        } else {
+            format!("{}{:.1}\u{b0}", if angle < 0.0 { '\u{2212}' } else { '+' }, angle.abs())
+        };
         readout(ui, ro, "Straighten", &text, angle.abs() >= 0.05);
-        let dial = Rect { min: vec2(ro.max.x + 8.0, bar1.min.y + 6.0), max: vec2(bar1.max.x - 8.0, bar1.max.y - 6.0) };
+        let dial = Rect {
+            min: vec2(ro.max.x + 8.0, bar1.min.y + 6.0),
+            max: vec2(bar1.max.x - 8.0, bar1.max.y - 6.0),
+        };
         let d = Dial::new(&mut angle, &mut whole).show(ui, dial);
         dial_changed = d;
     });
@@ -1042,7 +1153,10 @@ fn crop_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, dim: 
     let mut shape = None;
     bar(ctx, "photo crop tools", bar2, |ui| {
         let y = bar2.center().y;
-        let (rotate, mirror) = (Rect::from_center_size(vec2(bar2.min.x + 6.0 + 21.0 + 4.0, y), Vec2::splat(42.0)), Rect::from_center_size(vec2(bar2.min.x + 6.0 + 63.0 + 8.0, y), Vec2::splat(42.0)));
+        let (rotate, mirror) = (
+            Rect::from_center_size(vec2(bar2.min.x + 6.0 + 21.0 + 4.0, y), Vec2::splat(42.0)),
+            Rect::from_center_size(vec2(bar2.min.x + 6.0 + 63.0 + 8.0, y), Vec2::splat(42.0)),
+        );
         if round_tool(ui, rotate, Line::RotateCw, true, "Rotate").clicked {
             act = Some(0);
         }
@@ -1054,16 +1168,21 @@ fn crop_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, dim: 
         ui.painter().fill(Rect::from_center_size(vec2(x, y), vec2(1.0, 28.0)), 0.0, sep);
         let strip = Rect { min: vec2(x + 4.0, bar2.min.y), max: vec2(bar2.max.x, bar2.max.y) };
         ui.in_rect("photo shapes", strip, |ui| {
-            ScrollArea::horizontal().id("photo shapes").height(strip.height()).hide_bars().fade_sides(14.0, 18.0).show(ui, |ui| {
-                ui.spacing = 6.0;
-                ui.space(2.0);
-                for (i, (name, _)) in SHAPES.iter().enumerate() {
-                    if chip(ui, name, i == state.shape, strip.height()).clicked() {
-                        shape = Some(i);
+            ScrollArea::horizontal()
+                .id("photo shapes")
+                .height(strip.height())
+                .hide_bars()
+                .fade_sides(14.0, 18.0)
+                .show(ui, |ui| {
+                    ui.spacing = 6.0;
+                    ui.space(2.0);
+                    for (i, (name, _)) in SHAPES.iter().enumerate() {
+                        if chip(ui, name, i == state.shape, strip.height()).clicked() {
+                            shape = Some(i);
+                        }
                     }
-                }
-                ui.space(8.0);
-            });
+                    ui.space(8.0);
+                });
         });
     });
     match act {
@@ -1086,7 +1205,8 @@ fn crop_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, dim: 
 /// A shape chip of the crop bar.
 fn chip(ui: &mut Ui, label: &str, on: bool, height: f32) -> Response {
     let surf = ui.surface;
-    let l = ui.layout_text(label, &TextStyle::new(12.0).weight(if on { Weight::Semibold } else { Weight::Medium }));
+    let l = ui
+        .layout_text(label, &TextStyle::new(12.0).weight(if on { Weight::Semibold } else { Weight::Medium }));
     let h = 38.0;
     let w = l.size.x + 26.0;
     let slot = ui.allocate(vec2(w, height));
@@ -1128,10 +1248,18 @@ fn blur_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
     bar(ctx, "photo brush bar", bar1, |ui| {
         let ro = Rect::from_min_size(bar1.min + vec2(16.0, 0.0), vec2(76.0, bar1.height()));
         readout(ui, ro, "Brush", &format!("{}", (brush * 100.0).round() as i32), false);
-        let preview = Rect::from_center_size(vec2(bar1.max.x - 16.0 - 17.0, bar1.center().y), Vec2::splat(34.0));
+        let preview =
+            Rect::from_center_size(vec2(bar1.max.x - 16.0 - 17.0, bar1.center().y), Vec2::splat(34.0));
         let d = 10.0 + (brush - 0.02) / 0.14 * 24.0;
-        ui.painter().fill(Rect::from_center_size(preview.center(), Vec2::splat(d)), Corner::Capsule, Color::white(0.85));
-        let sl = Rect { min: vec2(ro.max.x + 12.0, bar1.center().y - 16.0), max: vec2(preview.min.x - 12.0, bar1.center().y + 16.0) };
+        ui.painter().fill(
+            Rect::from_center_size(preview.center(), Vec2::splat(d)),
+            Corner::Capsule,
+            Color::white(0.85),
+        );
+        let sl = Rect {
+            min: vec2(ro.max.x + 12.0, bar1.center().y - 16.0),
+            max: vec2(preview.min.x - 12.0, bar1.center().y + 16.0),
+        };
         felt_slider(ui, sl, &mut brush, (0.02, 0.16), false);
     });
     state.brush = brush;
@@ -1142,8 +1270,20 @@ fn blur_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
     bar(ctx, "photo blur tools", bar2, |ui| {
         let y = bar2.center().y;
         let mut x = bar2.min.x + 10.0;
-        for (k, name, icon) in [(SmudgeKind::Blur, "Blur", Line::Blur), (SmudgeKind::Pixelate, "Pixelate", Line::Pixelate), (SmudgeKind::Erase, "Erase", Line::Eraser)] {
-            let w = icon_chip(ui, Rect::from_min_size(vec2(x, y - 19.0), vec2(0.0, 38.0)), name, icon, state.smudge == k, &mut kind, k);
+        for (k, name, icon) in [
+            (SmudgeKind::Blur, "Blur", Line::Blur),
+            (SmudgeKind::Pixelate, "Pixelate", Line::Pixelate),
+            (SmudgeKind::Erase, "Erase", Line::Eraser),
+        ] {
+            let w = icon_chip(
+                ui,
+                Rect::from_min_size(vec2(x, y - 19.0), vec2(0.0, 38.0)),
+                name,
+                icon,
+                state.smudge == k,
+                &mut kind,
+                k,
+            );
             x += w + 6.0;
         }
         let r = Rect::from_center_size(vec2(bar2.max.x - 10.0 - 21.0, y), Vec2::splat(42.0));
@@ -1161,9 +1301,18 @@ fn blur_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
 }
 
 /// A chip with an icon and a label at `at` (its top left); returns its width.
-fn icon_chip<K: Copy>(ui: &mut Ui, at: Rect, label: &str, icon: Line, on: bool, out: &mut Option<K>, value: K) -> f32 {
+fn icon_chip<K: Copy>(
+    ui: &mut Ui,
+    at: Rect,
+    label: &str,
+    icon: Line,
+    on: bool,
+    out: &mut Option<K>,
+    value: K,
+) -> f32 {
     let surf = ui.surface;
-    let l = ui.layout_text(label, &TextStyle::new(12.0).weight(if on { Weight::Semibold } else { Weight::Medium }));
+    let l = ui
+        .layout_text(label, &TextStyle::new(12.0).weight(if on { Weight::Semibold } else { Weight::Medium }));
     let w = l.size.x + 26.0 + 22.0;
     let rect = Rect::from_min_size(at.min, vec2(w, 38.0));
     let r = ui.interact(ui.make_id(("icon chip", label)), rect, Sense::Click);
@@ -1186,10 +1335,14 @@ fn draw_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
     bar(ctx, "photo pen bar", bar1, |ui| {
         let ro = Rect::from_min_size(bar1.min + vec2(16.0, 0.0), vec2(76.0, bar1.height()));
         readout(ui, ro, "Pen", &format!("{}", (width * 1000.0).round() as i32), false);
-        let preview = Rect::from_center_size(vec2(bar1.max.x - 16.0 - 17.0, bar1.center().y), Vec2::splat(34.0));
+        let preview =
+            Rect::from_center_size(vec2(bar1.max.x - 16.0 - 17.0, bar1.center().y), Vec2::splat(34.0));
         let d = 6.0 + (width - 0.004) / 0.036 * 26.0;
         ui.painter().fill(Rect::from_center_size(preview.center(), Vec2::splat(d)), Corner::Capsule, ink);
-        let sl = Rect { min: vec2(ro.max.x + 12.0, bar1.center().y - 16.0), max: vec2(preview.min.x - 12.0, bar1.center().y + 16.0) };
+        let sl = Rect {
+            min: vec2(ro.max.x + 12.0, bar1.center().y - 16.0),
+            max: vec2(preview.min.x - 12.0, bar1.center().y + 16.0),
+        };
         felt_slider(ui, sl, &mut width, (0.004, 0.04), false);
     });
     state.pen_width = width;
@@ -1202,16 +1355,21 @@ fn draw_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
         let undo_r = Rect::from_center_size(vec2(bar2.max.x - 10.0 - 21.0, y), Vec2::splat(42.0));
         let strip = Rect { min: vec2(bar2.min.x, bar2.min.y), max: vec2(undo_r.min.x - 4.0, bar2.max.y) };
         ui.in_rect("photo inks", strip, |ui| {
-            ScrollArea::horizontal().id("photo inks").height(strip.height()).hide_bars().fade_sides(14.0, 14.0).show(ui, |ui| {
-                ui.spacing = 8.0;
-                ui.space(12.0);
-                for (i, ink) in INKS.iter().enumerate() {
-                    if dot_row(ui, *ink, i == state.pen_ink, 24.0, 30.0, strip.height(), i).clicked() {
-                        pick = Some(i);
+            ScrollArea::horizontal()
+                .id("photo inks")
+                .height(strip.height())
+                .hide_bars()
+                .fade_sides(14.0, 14.0)
+                .show(ui, |ui| {
+                    ui.spacing = 8.0;
+                    ui.space(12.0);
+                    for (i, ink) in INKS.iter().enumerate() {
+                        if dot_row(ui, *ink, i == state.pen_ink, 24.0, 30.0, strip.height(), i).clicked() {
+                            pick = Some(i);
+                        }
                     }
-                }
-                ui.space(8.0);
-            });
+                    ui.space(8.0);
+                });
         });
         undo = round_tool(ui, undo_r, Line::Undo, any, "Undo").clicked && any;
     });
@@ -1229,21 +1387,25 @@ fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, pictu
     let _ = (picture, dim);
     let chosen = state.chosen.filter(|i| *i < state.marks.labels.len());
     let mut ink_pick = None;
-    bar(ctx, "photo text bar", bar1, |ui| {
-        match chosen {
-            None => {
-                let l = ui.layout_text(
-                    "Tap the picture to write on it. Drag words to move them, pinch to size them.",
-                    &TextStyle::new(13.0).wrap(bar1.width() - 56.0).align(TextAlign::Center),
-                );
-                let c = bar1.center();
-                let ink = ui.surface.secondary_color();
-                ui.painter().text(c - l.size * 0.5, &l, ink);
-            }
-            Some(i) => {
-                let cur = state.marks.labels[i].ink;
-                ui.in_rect("photo text inks", bar1, |ui| {
-                    ScrollArea::horizontal().id("photo text inks").height(bar1.height()).hide_bars().fade_sides(16.0, 16.0).show(ui, |ui| {
+    bar(ctx, "photo text bar", bar1, |ui| match chosen {
+        None => {
+            let l = ui.layout_text(
+                "Tap the picture to write on it. Drag words to move them, pinch to size them.",
+                &TextStyle::new(13.0).wrap(bar1.width() - 56.0).align(TextAlign::Center),
+            );
+            let c = bar1.center();
+            let ink = ui.surface.secondary_color();
+            ui.painter().text(c - l.size * 0.5, &l, ink);
+        }
+        Some(i) => {
+            let cur = state.marks.labels[i].ink;
+            ui.in_rect("photo text inks", bar1, |ui| {
+                ScrollArea::horizontal()
+                    .id("photo text inks")
+                    .height(bar1.height())
+                    .hide_bars()
+                    .fade_sides(16.0, 16.0)
+                    .show(ui, |ui| {
                         ui.spacing = 6.0;
                         ui.space(14.0);
                         for (k, ink) in INKS.iter().enumerate() {
@@ -1253,8 +1415,7 @@ fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, pictu
                         }
                         ui.space(14.0);
                     });
-                });
-            }
+            });
         }
     });
     if let (Some(k), Some(i)) = (ink_pick, chosen) {
@@ -1274,8 +1435,18 @@ fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, pictu
         let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
         let shown = pill.scale_from_center(sink, sink);
         ui.painter().fill(shown, Corner::Capsule, SKY);
-        line_icons::draw(ui, vec2(shown.min.x + 14.0 + 8.0, shown.center().y), 16.0, Line::Plus, Color::WHITE);
-        ui.painter().text(vec2(shown.min.x + 14.0 + 22.0, shown.center().y - l.size.y * 0.5), &l, Color::WHITE);
+        line_icons::draw(
+            ui,
+            vec2(shown.min.x + 14.0 + 8.0, shown.center().y),
+            16.0,
+            Line::Plus,
+            Color::WHITE,
+        );
+        ui.painter().text(
+            vec2(shown.min.x + 14.0 + 22.0, shown.center().y - l.size.y * 0.5),
+            &l,
+            Color::WHITE,
+        );
         if r.clicked {
             act = Some(0);
         }
@@ -1366,7 +1537,14 @@ fn style_button(ui: &mut Ui, rect: Rect, style: u8, ink: usize) -> Response {
     let shown = rect.scale_from_center(sink, sink);
     ui.painter().fill(shown, Corner::Capsule, surf.fill_color());
     let ink_c = INKS[ink % INKS.len()];
-    let a = ui.layout_text("A", &TextStyle::new(if style == 0 { 18.0 } else { 13.0 }).weight(if style == 0 { Weight::Black } else { Weight::Bold }));
+    let a = ui.layout_text(
+        "A",
+        &TextStyle::new(if style == 0 { 18.0 } else { 13.0 }).weight(if style == 0 {
+            Weight::Black
+        } else {
+            Weight::Bold
+        }),
+    );
     match style % 3 {
         0 => ui.painter().text_centered(shown, &a, surf.text_color(), 1.0),
         1 => {
@@ -1471,16 +1649,21 @@ fn typing_overlay(state: &mut State, ctx: &mut Context, area: Rect) {
     let mut pick = None;
     let row = Rect::from_min_size(vec2(area.min.x, area.max.y - 14.0 - 40.0), vec2(area.width(), 40.0));
     ui.in_rect("photo typing inks", row, |ui| {
-        ScrollArea::horizontal().id("photo typing inks").height(40.0).hide_bars().fade_sides(16.0, 16.0).show(ui, |ui| {
-            ui.spacing = 6.0;
-            ui.space(14.0);
-            for (k, dot) in INKS.iter().enumerate() {
-                if ring_dot(ui, *dot, k == ink, 32.0, 40.0, k + 40).clicked() {
-                    pick = Some(k);
+        ScrollArea::horizontal()
+            .id("photo typing inks")
+            .height(40.0)
+            .hide_bars()
+            .fade_sides(16.0, 16.0)
+            .show(ui, |ui| {
+                ui.spacing = 6.0;
+                ui.space(14.0);
+                for (k, dot) in INKS.iter().enumerate() {
+                    if ring_dot(ui, *dot, k == ink, 32.0, 40.0, k + 40).clicked() {
+                        pick = Some(k);
+                    }
                 }
-            }
-            ui.space(14.0);
-        });
+                ui.space(14.0);
+            });
     });
     if let Some(k) = pick {
         state.marks.labels[i].ink = k;

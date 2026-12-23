@@ -241,3 +241,19 @@ fn pinch_zoom_is_clamped_and_comes_back() {
     s.wait(120);
     assert!((st(&s).canvas.scale - 1.0).abs() < 0.02, "{}", st(&s).canvas.scale);
 }
+
+#[test]
+fn opening_it_again_starts_afresh() {
+    let mut s = open();
+    s.press(vec2(250.0, 752.0));
+    s.drag(vec2(250.0, 752.0), vec2(330.0, 752.0), 8);
+    s.release();
+    s.wait(10);
+    s.click(vec2(14.0 + 22.0, 36.0 + 24.0));
+    s.wait(60);
+    assert_eq!(s.route(), Route::Home);
+    s.app.nav.push(Route::PhotoEditor(PhotoId(1)));
+    s.wait(60);
+    assert!(!st(&s).changed(), "the cancelled edit is gone");
+    assert_eq!(st(&s).mode, ADJUST);
+}
