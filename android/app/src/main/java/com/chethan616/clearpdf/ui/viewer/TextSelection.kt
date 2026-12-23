@@ -11,8 +11,41 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The selected text on one page, its rectangles (points), and the glyphs its two handles sit on. */
-data class Selection(val range: TextRange, val rects: List<FloatArray>, val startRect: FloatArray?, val endRect: FloatArray?)
+/**
+ * The selected text on one page, its rectangles (points), and the glyphs its two handles sit on, with
+ * whether each is read right to left (its outer edge is then the other side).
+ */
+data class Selection(
+    val range: TextRange,
+    val rects: List<FloatArray>,
+    val startRect: FloatArray?,
+    val endRect: FloatArray?,
+    val startRtl: Boolean = false,
+    val endRtl: Boolean = false,
+)
+
+/** A handle being dragged: which one was taken, and the glyph boundary at the other, which stays put. */
+data class HandleGrab(val start: Boolean, val fixed: UInt) {
+    companion object {
+        /** The text from the boundary before glyph [fixed] up to and with glyph [g], on whichever side it is. */
+        fun upTo(page: UInt, fixed: UInt, g: UInt) = if (g < fixed) TextRange(page, g, fixed) else TextRange(page, fixed, g + 1u)
+
+        /**
+         * Whether the handle drawn as the start one ([start]) or the end one is at the start of [range]
+         * now: they trade places when the one in [grab] is dragged past the other.
+         */
+        fun atStart(start: Boolean, range: TextRange, grab: HandleGrab?): Boolean {
+            if (grab == null) return start
+            val grabbedAtStart = range.start < grab.fixed
+            return if (start == grab.start) grabbedAtStart else !grabbedAtStart
+        }
+
+        fun readsRightToLeft(text: String) = text.any {
+            val d = Character.getDirectionality(it)
+            d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+        }
+    }
+}
 
 /**
  * Text selection: a long press selects the word under the finger, the handles at either end
@@ -22,6 +55,10 @@ data class Selection(val range: TextRange, val rects: List<FloatArray>, val star
 @Stable
 class TextSelectionState(private val engine: Engine, private val doc: ULong, private val scope: CoroutineScope) {
     var selection by mutableStateOf<Selection?>(null)
+        private set
+
+    /** The handle being dragged, if one is. */
+    var grab by mutableStateOf<HandleGrab?>(null)
         private set
 
     /** Where a handle is being dragged (screen), for the magnifier over it; null when none is. */
@@ -74,30 +111,38 @@ class TextSelectionState(private val engine: Engine, private val doc: ULong, pri
         }
     }
 
-    /** A handle moved to [p] on the selection's page: [start] says which one. */
-    fun dragHandle(start: Boolean, p: PagePoint) {
+    /** A handle is taken: [start] says which one. */
+    fun grabHandle(start: Boolean) {
+        val range = selection?.range ?: return
+        grab = HandleGrab(start, if (start) range.end else range.start)
+    }
+
+    /** The handle was let go. */
+    fun releaseHandle() {
+        grab = null
+        magnifierAt = null
+    }
+
+    /** The taken handle moved to [p] on the selection's page; it may pass the other one. */
+    fun dragHandle(p: PagePoint) {
         val sel = selection ?: return
+        val fixed = grab?.fixed ?: return
         if (p.page.toUInt() != sel.range.page) return
         scope.launch {
             val g = withContext(engine.commands) { engine.session.nearestGlyph(doc, sel.range.page, p.x, p.y) } ?: return@launch
-            val fixed = if (start) sel.range.end.toInt() - 1 else sel.range.start.toInt()
-            val a = minOf(fixed, g.toInt())
-            val b = maxOf(fixed, g.toInt()) + 1
-            anchor = fixed
-            show(TextRange(sel.range.page, a.toUInt(), b.toUInt()))
+            anchor = fixed.toInt()
+            show(HandleGrab.upTo(sel.range.page, fixed, g))
         }
     }
 
     private suspend fun show(range: TextRange) {
-        val (rects, s, e) = withContext(engine.commands) {
-            Triple(
-                engine.session.textRects(doc, range),
-                engine.session.glyphRect(doc, range.page, range.start),
-                engine.session.glyphRect(doc, range.page, if (range.end > range.start) range.end - 1u else range.start),
-            )
+        selection = withContext(engine.commands) {
+            val last = if (range.end > range.start) range.end - 1u else range.start
+            fun rect(g: UInt) = engine.session.glyphRect(doc, range.page, g).takeIf { it.size == 4 }?.toFloatArray()
+            fun rtl(g: UInt) = HandleGrab.readsRightToLeft(engine.session.textOf(doc, TextRange(range.page, g, g + 1u)))
+            val rects = engine.session.textRects(doc, range).chunked(4).filter { it.size == 4 }.map { it.toFloatArray() }
+            Selection(range, rects, rect(range.start), rect(last), rtl(range.start), rtl(last))
         }
-        selection = Selection(range, rects.toList().chunked(4).filter { it.size == 4 }.map { it.toFloatArray() },
-            s.takeIf { it.size == 4 }?.toFloatArray(), e.takeIf { it.size == 4 }?.toFloatArray())
     }
 
     suspend fun text(): String? {

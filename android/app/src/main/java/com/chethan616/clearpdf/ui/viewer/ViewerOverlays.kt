@@ -458,48 +458,55 @@ fun MenuDivider() {
 }
 
 /**
- * The selection's two handles: teardrops hanging under its first and last glyph. Dragging one
- * moves that end glyph by glyph; the other end stays.
+ * The selection's two handles: teardrops above its first glyph and under its last. Dragging one
+ * moves that end glyph by glyph; the other end stays. Dragged past it, the two trade shapes.
  */
 @Composable
 fun BoxScope.SelectionHandles(doc: OpenDocument, sel: Selection) {
     val page = sel.range.page.toInt()
     val density = LocalDensity.current
     val size = with(density) { 20.dp.toPx() }
-    // the reference's handles: 20 dp drops in one blue in both themes
+    // 20 dp drops in one blue in both themes: the start one stands on its line, the end one hangs from its
     val blue = Color(0xFF4285F4)
     val startLabel = stringResource(R.string.viewer_selection_start)
     val endLabel = stringResource(R.string.viewer_selection_end)
-    for (start in listOf(true, false)) {
+    for (handle in listOf(true, false)) {
+        val start = HandleGrab.atStart(handle, sel.range, doc.selection.grab)
         val r = (if (start) sel.startRect else sel.endRect) ?: continue
-        // the handle hangs from the line's bottom, at its outer edge
-        val anchor = doc.viewer.pageToScreen(page, if (start) r[0] else r[2], r[3])
-        val lineHeight = doc.viewer.pageToScreen(page, r[0], r[3]).y - doc.viewer.pageToScreen(page, r[0], r[1]).y
-        var drag by remember(sel.range, start) { mutableStateOf(Offset.Zero) }
+        // outside the text: left of its start and right of its end, the other way round in right-to-left text
+        val toLeft = start != (if (start) sel.startRtl else sel.endRtl)
+        val edge = if (toLeft) r[0] else r[2]
+        val top = doc.viewer.pageToScreen(page, edge, r[1])
+        val bottom = doc.viewer.pageToScreen(page, edge, r[3])
+        // a drag aims at the middle of the line, wherever on the handle the finger is
+        val aim by androidx.compose.runtime.rememberUpdatedState(Offset(top.x, (top.y + bottom.y) / 2f))
         Box(
             Modifier
-                .offset { IntOffset((anchor.x - size / 2f).roundToInt(), anchor.y.roundToInt()) }
+                .offset { IntOffset((if (toLeft) top.x - size else top.x).roundToInt(), (if (start) top.y - size else bottom.y).roundToInt()) }
                 .size(20.dp)
-                .pointerInput(sel.range.page, start) {
+                .pointerInput(doc, sel.range.page, handle) {
+                    var target = Offset.Zero
                     detectDragGestures(
-                        onDragEnd = { drag = Offset.Zero; doc.selection.magnifierAt = null },
-                        onDragCancel = { drag = Offset.Zero; doc.selection.magnifierAt = null },
+                        onDragStart = {
+                            target = aim
+                            doc.selection.grabHandle(handle)
+                        },
+                        onDragEnd = doc.selection::releaseHandle,
+                        onDragCancel = doc.selection::releaseHandle,
                     ) { change, d ->
                         change.consume()
-                        drag += d
-                        // aim at the middle of the line the handle is under
-                        val target = Offset(anchor.x, anchor.y - lineHeight / 2f) + drag
+                        target += d
                         doc.selection.magnifierAt = target
-                        doc.viewer.screenToPage(target, nearest = true)?.let { doc.selection.dragHandle(start, it) }
+                        doc.viewer.screenToPage(target, nearest = true)?.let(doc.selection::dragHandle)
                     }
                 }
                 .semantics { contentDescription = if (start) startLabel else endLabel },
         ) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val rad = this.size.width / 2f
-                drawCircle(blue, rad, Offset(rad, rad * 1.1f))
-                // the point of the drop reaches up to the text
-                drawRect(blue, topLeft = if (start) Offset(rad, 0f) else Offset(0f, 0f), size = androidx.compose.ui.geometry.Size(rad, rad))
+                drawCircle(blue, rad, Offset(rad, rad))
+                // the point of the drop touches the corner of the text
+                drawRect(blue, topLeft = Offset(if (toLeft) rad else 0f, if (start) rad else 0f), size = androidx.compose.ui.geometry.Size(rad, rad))
             }
         }
     }
