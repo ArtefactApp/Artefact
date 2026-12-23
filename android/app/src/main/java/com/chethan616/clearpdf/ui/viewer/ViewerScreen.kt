@@ -294,12 +294,18 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
             onWheelZoom = { if (desktop) zoomButtons.poke() },
             onLongPress = { p, at ->
                 if (at != null && vm.wordEditing == doc) vm.wordSelectWord(doc, at)
-                else if (at != null) scope.launch {
-                    val slop = 12f / doc.viewer.pixelsPerPoint(at.page).coerceAtLeast(0.1f) * density.density
-                    // no word there: a picture, or the page menu, as the reference's long press
-                    if (!selection.selectWordAt(at, slop) && ctl.tool == ViewerTool.None && !vm.readingMode) vm.longPressPage(doc, at, p)
+                else if (at != null) {
+                    selection.hold()
+                    scope.launch {
+                        val slop = 12f / doc.viewer.pixelsPerPoint(at.page).coerceAtLeast(0.1f) * density.density
+                        // no word there: a picture, or the page menu, as the reference's long press
+                        if (!selection.selectWordAt(at, slop) && ctl.tool == ViewerTool.None && !vm.readingMode) vm.longPressPage(doc, at, p)
+                    }
                 }
             },
+            // dragging on from the held word selects up to the finger
+            onHoldDrag = { p -> selection.dragHold(doc.viewer, p) },
+            onHoldEnd = selection::endHold,
             overlay = {
                 if (ctl.tool == ViewerTool.None || ctl.tool == ViewerTool.FillSign) drawFieldTints(doc)
                 if (ctl.tool == ViewerTool.None) drawSignatureBadges(doc)
@@ -537,8 +543,8 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
         selection.selection?.let { sel ->
             SelectionHandles(doc, sel)
             selection.magnifierAt?.let { at -> SelectionLens(pagesBackdrop, at) }
-            // out of the way while a handle is dragged; back where the selection ends
-            if (selection.magnifierAt == null) SelectionMenu(vm, doc, sel)
+            // out of the way while a handle or a held word is dragged; back where the selection ends
+            if (selection.magnifierAt == null && !selection.holding) SelectionMenu(vm, doc, sel)
         }
 
         // Sheets and dialogs.
