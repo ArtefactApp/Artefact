@@ -195,7 +195,7 @@ fun GoToPageDialog(doc: OpenDocument, onDismiss: () -> Unit) {
 
 /**
  * The menu by selected text: Add comment, Highlight, Underline and Strikethrough as icons, then
- * Edit text, Copy text and Read aloud. Like the reference's it sits below the selection when there
+ * Edit text, Copy text, Read aloud and Read from here. Like the reference's it sits below the selection when there
  * is room, else above.
  */
 @Composable
@@ -260,8 +260,12 @@ fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) 
         }
         if (doc.info.allowsCopying) MenuRow(LucideIcons.Copy, stringResource(R.string.viewer_copy_text)) { vm.copySelection(doc) }
         if (doc.info.allowsCopying) MenuRow(LucideIcons.Languages, stringResource(R.string.viewer_translate)) { vm.translateSelection(doc) }
-        // while reading aloud, the reading moves to the selection (the reference's "from here")
-        MenuRow(LucideIcons.ReadAloud, stringResource(if (vm.readAloud != null) R.string.viewer_read_from_here else R.string.common_tool_read_aloud)) {
+        // the selected text alone, or from its first word on through the document
+        MenuRow(LucideIcons.ReadAloud, stringResource(R.string.common_tool_read_aloud)) {
+            vm.readSelectionAloud(doc)
+            doc.selection.clear()
+        }
+        MenuRow(LucideIcons.Play, stringResource(R.string.viewer_read_from_here)) {
             vm.startReadAloud(doc, fromSelection = true)
             doc.selection.clear()
         }

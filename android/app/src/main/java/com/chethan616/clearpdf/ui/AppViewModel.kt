@@ -1014,9 +1014,21 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     override fun skip(forward: Boolean) { readAloud?.skip(forward) }
                     override fun stop() { readAloud?.stop() }
                 }
-                com.chethan616.clearpdf.ReadAloudService.show(ctx, ra.title, playing)
+                com.chethan616.clearpdf.ReadAloudService.show(ctx, ra.title, playing, canSkip = ra.selection == null)
             }
         }
+    }
+
+    /** Read the selected text alone. It keeps no reading position, so the document's own stays as it was. */
+    fun readSelectionAloud(doc: OpenDocument) {
+        if (doc.info.encrypted) {
+            tell(text(R.string.msg_read_aloud_encrypted))
+            return
+        }
+        val eng = engine ?: return
+        val sel = doc.selection.selection?.range ?: return
+        readAloud?.stop()
+        readAloud = ReadAloud(getApplication(), eng, doc, viewModelScope, sel.page.toInt(), { readAloud = null }, selection = sel)
     }
 
     fun startReadAloud(doc: OpenDocument, fromSelection: Boolean = false) {
@@ -1054,10 +1066,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /**
      * While Read aloud is on, a tap on a word moves the reading there, as the reference's does. False
-     * when no word is under [at] (the tap then shows or hides the bars).
+     * when no word is under [at], or only selected text is being read (the tap then shows or hides the bars).
      */
     suspend fun readAloudAt(doc: OpenDocument, at: com.chethan616.clearpdf.ui.viewer.PagePoint, slopPoints: Float): Boolean {
-        val current = readAloud ?: return false
+        val current = readAloud?.takeIf { it.selection == null } ?: return false
         val eng = engine ?: return false
         val word = withContext(eng.commands) { eng.session.wordAt(doc.id, at.page.toUInt(), at.x, at.y, slopPoints) } ?: return false
         if (readAloud !== current) return false
