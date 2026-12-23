@@ -70,7 +70,7 @@ private const val WHEEL_TURN_MS = 800L
 /**
  * The document view: pages laid out by [state], pinch to zoom, drag and fling to scroll, double
  * tap to zoom in or back out, double tap and drag to adjust zoom (and [onDoubleTap]), tap for [onTap]
- * (bars), long press for [onLongPress]. [overlay]
+ * (bars), long press for [onLongPress], a drag on from one for [onHoldDrag]. [overlay]
  * draws over the pages in screen space (selection, search hits, comments being made). When
  * [gesturesEnabled] is false a tool above takes the touches itself. A mouse wheel scrolls (zooms
  * with Ctrl, then [onWheelZoom]), a mouse drag goes to [onMouseSelect] when there is one, and a
@@ -88,6 +88,10 @@ fun PageCanvas(
     gesturesEnabled: Boolean = true,
     onTap: (Offset, PagePoint?) -> Unit = { _, _ -> },
     onLongPress: (Offset, PagePoint?) -> Unit = { _, _ -> },
+    /** The finger of a long press moved (screen position). True takes the drag; false lets it move the page. */
+    onHoldDrag: (Offset) -> Boolean = { false },
+    /** The finger of a long press lifted. */
+    onHoldEnd: () -> Unit = {},
     onDoubleTap: () -> Unit = {},
     onGestureStart: () -> Unit = {},
     /** A drag with the mouse's main button: from and to, on the page it began on (text selection). */
@@ -108,6 +112,11 @@ fun PageCanvas(
     // device pixels per point beyond which a whole page isn't worth more pixels (tiles take over)
     val maxScale = with(density) { 4.dp.toPx() }
     val flinger = remember { arrayOfNulls<Job>(1) }
+    // a long press whose finger is still down, and whether [onHoldDrag] took its drag
+    val held = remember { booleanArrayOf(false) }
+    val holdDragging = remember { booleanArrayOf(false) }
+    val holdDrag by rememberUpdatedState(onHoldDrag)
+    val holdEnd by rememberUpdatedState(onHoldEnd)
     val mouseSelect by rememberUpdatedState(onMouseSelect)
     val mouseHover by rememberUpdatedState(onMouseHover)
     val wheelZoom by rememberUpdatedState(onWheelZoom)
@@ -137,7 +146,10 @@ fun PageCanvas(
                         }
                     },
                     onTap = { p -> onTap(p, state.screenToPage(p)) },
-                    onLongPress = { p -> onLongPress(p, state.screenToPage(p)) },
+                    onLongPress = { p ->
+                        held[0] = true
+                        onLongPress(p, state.screenToPage(p))
+                    },
                     onPress = { flinger[0]?.cancel() },
                 )
             }
@@ -216,6 +228,7 @@ fun PageCanvas(
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
                         if (pressed.isEmpty()) break
+                        if (holdDragging[0]) continue
                         val zoomChange = event.calculateZoom()
                         val pan = event.calculatePan()
                         if (!started) {
@@ -266,6 +279,29 @@ fun PageCanvas(
                             anim.animateTo(rest, tween(DOUBLE_TAP_MS)) { state.zoomTo(value, centroid) }
                         } else {
                             settle(state, velocity, density.density, onScroll)
+                        }
+                    }
+                }
+            }
+            // a drag on from a long press; innermost, so it has the movement before the page scrolls by it
+            .pointerInput(state, gesturesEnabled) {
+                if (!gesturesEnabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            if (!held[0]) continue
+                            if (!holdDragging[0] && (change.position - down.position).getDistance() <= viewConfiguration.touchSlop) continue
+                            holdDragging[0] = holdDrag(change.position)
+                            if (holdDragging[0]) change.consume()
+                        }
+                    } finally {
+                        holdDragging[0] = false
+                        if (held[0]) {
+                            held[0] = false
+                            holdEnd()
                         }
                     }
                 }
