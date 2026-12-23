@@ -190,8 +190,9 @@ class ReadAloud(
                 return@launch
             }
             ready = true
-            // the language chosen before (Voice), else the phone's
-            tts.language = prefs(prefsCtx).getString("lang", null)?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()
+            // the language chosen before (Voice), else the one in the phone's text-to-speech settings,
+            // which the voice starts with
+            prefs(prefsCtx).getString("lang", null)?.let { tts.language = Locale.forLanguageTag(it) }
             language = tts.language ?: Locale.getDefault()
             tts.setSpeechRate(speed)
             loadPage(page)

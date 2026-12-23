@@ -154,7 +154,7 @@ private fun SettingsRoot(vm: AppViewModel, openHomeCategories: () -> Unit, openL
     val appLanguage = AppLocale.currentDisplayName(context)
     val savedSpeechLanguage = context.getSharedPreferences("readAloud", 0).getString("lang", null)
     val speechLanguage = savedSpeechLanguage?.let { Locale.forLanguageTag(it).getDisplayName(Locale.getDefault()) }
-        ?: stringResource(R.string.read_aloud_system_default, Locale.getDefault().getDisplayName(Locale.getDefault()))
+        ?: stringResource(R.string.read_aloud_system_default)
     val uri = LocalUriHandler.current
     var leaving by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
@@ -447,6 +447,8 @@ private fun ReadAloudLanguagePage(onBack: () -> Unit) {
     val prefs = remember(context) { context.getSharedPreferences("readAloud", 0) }
     var selectedTag by remember { mutableStateOf(prefs.getString("lang", null).orEmpty()) }
     var languages by remember { mutableStateOf<List<Locale>>(emptyList()) }
+    /** The language of the phone's text-to-speech settings, once the voice is there. */
+    var systemTag by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var unavailable by remember { mutableStateOf(false) }
 
@@ -455,6 +457,7 @@ private fun ReadAloudLanguagePage(onBack: () -> Unit) {
         val tts = TextToSpeech(context.applicationContext) { status ->
             loading = false
             if (status == TextToSpeech.SUCCESS) {
+                systemTag = ttsRef[0]?.defaultVoice?.locale?.toLanguageTag().orEmpty()
                 languages = ttsRef[0]?.availableLanguages.orEmpty()
                     .filter { it != Locale.ROOT && it.language.isNotBlank() && it.language != "und" }
                     .distinctBy(Locale::toLanguageTag)
@@ -477,11 +480,10 @@ private fun ReadAloudLanguagePage(onBack: () -> Unit) {
         item { Section(stringResource(R.string.common_tool_read_aloud)) }
         item {
             Panel {
-                val systemTag = Locale.getDefault().toLanguageTag()
                 SettingRow(
                     LucideIcons.AudioLines,
                     Candy.Sky,
-                    stringResource(R.string.read_aloud_system_default, Locale.getDefault().getDisplayName(Locale.getDefault())),
+                    stringResource(R.string.read_aloud_system_default),
                     onClick = { prefs.edit().remove("lang").apply(); selectedTag = "" },
                     value = if (selectedTag.isEmpty()) stringResource(R.string.read_aloud_language_selected) else null,
                     first = true,

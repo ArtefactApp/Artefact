@@ -458,7 +458,7 @@
     <string name="read_aloud_back_15">快退 15 秒</string>
     <string name="read_aloud_forward_15">快进 15 秒</string>
     <string name="read_aloud_stop_reading">停止朗读</string>
-    <string name="read_aloud_system_default">跟随系统（%1$s）</string>
+    <string name="read_aloud_system_default">跟随系统</string>
     <string name="read_aloud_language_selected">使用中</string>
     <string name="read_aloud_languages_loading">正在查找可用的朗读语言…</string>
     <string name="settings_read_aloud_language">朗读语言</string>

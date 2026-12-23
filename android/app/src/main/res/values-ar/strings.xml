@@ -1025,7 +1025,7 @@
     <string name="sheet_open_link">فتح الرابط</string>
     <string name="msg_link_not_followed">يؤدي هذا الرابط إلى ملف لا يستطيع Artefact فتحه من هنا</string>
     <string name="read_aloud_stop_reading">إيقاف القراءة</string>
-    <string name="read_aloud_system_default">الافتراضي في النظام (%1$s)</string>
+    <string name="read_aloud_system_default">الافتراضي في النظام</string>
     <string name="read_aloud_language_selected">محددة</string>
     <string name="read_aloud_languages_loading">جارٍ تحميل اللغات المتاحة…</string>
     <string name="settings_read_aloud_language">لغة القراءة بصوت عالٍ</string>
