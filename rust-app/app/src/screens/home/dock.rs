@@ -36,8 +36,6 @@ const PAD: f32 = 6.0;
 /// Space between the dock and the nearest item, and the bottom of the screen.
 const FAN_GAP: f32 = 14.0;
 const BOTTOM: f32 = 18.0;
-/// How much later each item sets off than the one nearer the +, in seconds.
-const STAGGER: f64 = 0.026;
 
 /// What the dock remembers.
 pub struct State {
@@ -47,8 +45,6 @@ pub struct State {
     morph: Spring,
     /// The create items are out.
     open: bool,
-    /// When they were asked for.
-    open_since: f64,
     /// Some item is still on its way, in or out.
     alive: bool,
     /// The search button was tapped: Files opens with its search focused.
@@ -61,7 +57,6 @@ impl Default for State {
             recording: None,
             morph: Spring::new(0.0),
             open: false,
-            open_since: 0.0,
             alive: false,
             search: false,
         }
@@ -192,15 +187,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
-    // The items, out of the capsule.
-    let mut chosen = None;
-    let was_alive = std::mem::take(&mut state.alive);
-    if open || was_alive || scrim > 0.003 {
-        let shown: Vec<&Item> =
-            ITEMS.iter().filter(|i| i.needs.is_none_or(|c| !data.hidden_categories.contains(&c))).collect();
-        state.alive = fan(ui, &shown, open, state.open_since, capsule.min.y - FAN_GAP, &mut chosen);
-    }
-
     // Interaction.
     let plus = ui.interact(ui.make_id("dock plus"), plus_rest, Sense::Click);
     let mic =
@@ -217,6 +203,18 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         PressEffect::update(ui.ctx, &Response { rect: mic_rest, ..mic }, if recording { 0.0 } else { 1.0 });
     let stop_gel = PressEffect::update(ui.ctx, &Response { rect: stop_rest, ..stop }, 1.0);
 
+    // The create items: drops of the same glass as the +, on a split button's
+    // springs.
+    let mut chosen = None;
+    let was_alive = std::mem::take(&mut state.alive);
+    let shown: Vec<&Item> =
+        ITEMS.iter().filter(|i| i.needs.is_none_or(|c| !data.hidden_categories.contains(&c))).collect();
+    let mut fan = Fan::default();
+    if open || was_alive || scrim > 0.003 {
+        fan = fan_drops(ui, &shown, open, plus_gel.rect.center(), capsule.min.y - FAN_GAP, &mut chosen);
+        state.alive = open || fan.alive;
+    }
+
     if plus.clicked {
         if recording {
             // Cancel.
@@ -224,7 +222,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             ui.ctx.haptic(Feel::Reject);
         } else {
             state.open = !state.open;
-            state.open_since = ui.ctx.time;
             ui.ctx.haptic(if state.open { Feel::Rise } else { Feel::Fall });
             if state.open {
                 // A tick for each item as it leaves.
@@ -278,18 +275,47 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // One piece of glass for both drops. They pull together while they
     // move, as a split button's drops do, and are plain drops at rest.
     let pull = 16.0 * (std::f32::consts::PI * t).sin().max(0.0);
+    // The split button's pull: from the first drop leaving until the last has
+    // parted, none at rest.
+    let part = smoothstep(0.55, 0.96, fan.tail);
+    let neck = 22.0 * smoothstep(0.0, 0.25, fan.lead) * (1.0 - part);
     let id = ui.make_id("dock glass");
     let white = Color::WHITE.alpha(if ui.ctx.theme.dark { 0.82 } else { 0.9 });
-    let shapes = vec![
+    let mut shapes = vec![
         GlassShape::new(plus_gel.rect, Corner::Capsule).tint(Some(white)),
         GlassShape::new(mic_gel.rect, Corner::Capsule).tint(Some(Color::white(0.16))),
     ];
-    let mut g = Glass::group(shapes, ui.ctx.theme.regular).fuse(pull.max(0.001));
+    shapes.extend(fan.drops.iter().map(|d| GlassShape::new(d.gel.rect, Corner::Capsule)));
+    let mut g = Glass::group(shapes, ui.ctx.theme.regular).fuse(pull.max(neck).max(0.001));
     let a = ui.ctx.prepare_glass(id, &mut g, true);
-    g.glow = [plus_gel.glow, mic_gel.glow].into_iter().flatten().max_by(|a, b| a.1.total_cmp(&b.1));
+    g.glow = [plus_gel.glow, mic_gel.glow]
+        .into_iter()
+        .chain(fan.drops.iter().map(|d| d.gel.glow))
+        .flatten()
+        .max_by(|a, b| a.1.total_cmp(&b.1));
     g.brightness = 0.02 * plus_gel.amount.max(mic_gel.amount).max(0.0);
     ui.painter().glass(&g);
     let ink = a.surface().text_color();
+    // What is written on the drops, once each is most of the way out.
+    for d in &fan.drops {
+        let k = ((d.t - 0.35) / 0.5).clamp(0.0, 1.0);
+        if k <= 0.0 {
+            continue;
+        }
+        let old = ui.opacity;
+        ui.opacity = old * k;
+        let s = d.gel.scale * d.grow;
+        let r = d.gel.rect;
+        let disc_c = vec2(r.min.x + (8.0 + DISC * 0.5) * s, r.center().y);
+        ui.painter().fill(Rect::from_center_size(disc_c, Vec2::splat(DISC * s)), Corner::Capsule, d.item.color);
+        match d.item.face {
+            Face::Icon(icon) => ui.painter().icon(disc_c, 19.0 * s, icon, Color::WHITE),
+            Face::Glyph(gl) => glyphs::draw(ui, disc_c, 19.0 * s, gl, Color::WHITE),
+        }
+        let at = vec2(r.min.x + (8.0 + DISC + 12.0) * s, r.center().y - d.label.size.y * 0.5 * s);
+        ui.painter().text_scaled(at, &d.label, ink, s, at);
+        ui.opacity = old;
+    }
 
     // The + turns into a cross while the items are out, and into the cancel
     // button while it records.
@@ -342,86 +368,87 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
 }
 
-/// The create items, one glass capsule each, up out of the dock and back
-/// into it. The one nearest the dock leaves first. They are live glass from
-/// their first frame to their last (glass drawn into a held picture has no
-/// desk behind it and reads as a white plate), fading as glass; what keeps the
-/// frames cheap is that the desk under them is held as one picture while they
-/// move (see [`State::holds_still`]). Returns `true` while any item is still on
-/// its way or out.
-fn fan(
+/// One create item on its way out of the + or back into it.
+struct Drop<'a> {
+    item: &'a Item,
+    /// How far out it is, on the split button's spring: 0 inside the +, 1 at
+    /// its place, past that while it swings.
+    t: f32,
+    /// How grown it is, from a drop to its capsule.
+    grow: f32,
+    gel: PressEffect,
+    label: std::rc::Rc<rust_glass::text::TextLayout>,
+}
+
+/// The items of the fan this frame.
+#[derive(Default)]
+struct Fan<'a> {
+    drops: Vec<Drop<'a>>,
+    /// The farthest out and the least out of all items, 0 to 1, for the pull
+    /// between the drops.
+    lead: f32,
+    tail: f32,
+    /// Some item is still out or on its way.
+    alive: bool,
+}
+
+/// The create items as the split button's drops (see the library's
+/// `SplitButton`): each leaves the + on a spring of its own, the nearer ones
+/// first, starts as a small drop inside it, grows as it pulls away, swings a
+/// little past its place and settles; closing runs the same springs back at
+/// once. The caller draws them as shapes of one glass group with the +, joined
+/// by a neck while they travel.
+fn fan_drops<'a>(
     ui: &mut Ui,
-    items: &[&Item],
+    items: &[&'a Item],
     open: bool,
-    open_since: f64,
+    plus: Vec2,
     bottom: f32,
     chosen: &mut Option<usize>,
-) -> bool {
+) -> Fan<'a> {
     let n = items.len();
     let center_x = ui.ctx.screen.center().x;
-    let now = ui.ctx.time;
-    let mut alive = false;
     // Items a little closer where the screen is short.
     let room = bottom - (ui.ctx.safe_area.min.y + 8.0) - CHIP_H;
     let pitch = (room / (n.max(2) - 1) as f32).clamp(CHIP_H - 4.0, CHIP_H + CHIP_GAP);
+    let mut fan = Fan { drops: Vec::with_capacity(n), lead: 0.0, tail: 1.0, alive: false };
     for (i, item) in items.iter().enumerate() {
-        // Nearest the dock first.
+        // Nearest the + first, each a little later than the one before.
         let rank = n - 1 - i;
         let key = Id::new(("dock item", item.action));
-        let sid = key.with("p");
-        let before: Spring = ui.ctx.get(sid);
-        // An item that is already on its way follows the + at once; one that
-        // has not set off yet waits for its turn.
-        let due = now - open_since >= STAGGER * rank as f64;
-        let go = open && (before.value > 0.05 || due);
-        let tuning = if go { Tuning::new(0.34, 0.9) } else { Tuning::new(0.26, 1.0) };
-        let p = ui.ctx.animate_bool(sid, go, tuning);
-        if open && !go {
-            ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(
-                (STAGGER * rank as f64 - (now - open_since)).max(0.0) + 0.002,
-            ));
+        // A drop that was never out starts inside the +, not at its place.
+        if ui.ctx.try_get::<Spring>(key.with("drop")).is_none() {
+            ui.ctx.set(key.with("drop"), Spring::new(0.0));
         }
-        if p.abs() < 0.004 && !go {
+        let t = ui.ctx.animate(key.with("drop"), open as u32 as f32, Tuning::new(0.40 + 0.055 * rank as f32, 0.72));
+        let tc = t.clamp(0.0, 1.0);
+        fan.lead = fan.lead.max(tc);
+        fan.tail = fan.tail.min(tc);
+        if t.abs() < 0.004 && !open {
             continue;
         }
-        alive = true;
+        fan.alive = true;
         let label = ui.ctx.text.layout(item.label, &TextStyle::new(15.0).weight(Weight::Semibold));
         let w_full = 8.0 + DISC + 12.0 + label.size.x + 22.0;
-        let slot_y = bottom - CHIP_H * 0.5 - rank as f32 * pitch;
-        let rest = Rect::from_center_size(vec2(center_x, slot_y), vec2(w_full, CHIP_H));
-        // It rises from below its place and settles to full size, as glass.
-        let fall = (1.0 - p) * (28.0 + 10.0 * (rank as f32 + 1.0));
-        let grow = 0.9 + 0.1 * p.clamp(0.0, 1.0);
-        let rect = rest.translate(vec2(0.0, fall)).scale_from_center(grow, grow);
-        let alpha = smoothstep(0.0, 0.6, p);
-        let live = go && p > 0.6;
+        let slot = vec2(center_x, bottom - CHIP_H * 0.5 - rank as f32 * pitch);
+        let c = plus.lerp(slot, t);
+        // A drop inside the +, growing into its capsule as it pulls away.
+        let drop = D * 0.45;
+        let size = vec2(lerp(drop, w_full, tc), lerp(drop, CHIP_H, tc));
+        let rect = Rect::from_center_size(c, size);
+        let live = open && t > 0.85;
         let r = ui.interact(key, if live { rect } else { Rect::NOTHING }, Sense::Click);
-        let gel = PressEffect::update(ui.ctx, &Response { rect, ..r }, if live { 1.0 } else { 0.0 });
+        let gel = PressEffect::update(ui.ctx, &Response { rect, ..r }, if open { 1.0 } else { 0.0 });
         if r.clicked {
             *chosen = Some(item.action);
+            ui.ctx.haptic(Feel::Tap);
         }
-        let mut g = Glass::new(gel.rect, Corner::Capsule, ui.ctx.theme.regular).presence(alpha);
-        let a = ui.ctx.prepare_glass(key.with("glass"), &mut g, true);
-        gel.apply(&mut g);
-        ui.painter().glass(&g);
-        let s = gel.scale * grow;
-        let r = gel.rect;
-        let old = ui.opacity;
-        ui.opacity = old * alpha;
-        let disc_c = vec2(r.min.x + (8.0 + DISC * 0.5) * s, r.center().y);
-        ui.painter().fill(Rect::from_center_size(disc_c, Vec2::splat(DISC * s)), Corner::Capsule, item.color);
-        match item.face {
-            Face::Icon(icon) => ui.painter().icon(disc_c, 19.0 * s, icon, Color::WHITE),
-            Face::Glyph(gl) => glyphs::draw(ui, disc_c, 19.0 * s, gl, Color::WHITE),
+        if live && let Some(node) = ui.access(key, rust_glass::accessibility::Role::Button, rect) {
+            node.label(item.label);
         }
-        let at = vec2(r.min.x + (8.0 + DISC + 12.0) * s, r.center().y - label.size.y * 0.5 * s);
-        ui.painter().text_scaled(at, &label, a.surface().text_color(), s, at);
-        ui.opacity = old;
-        if let Some(n) = ui.access(key, rust_glass::accessibility::Role::Button, r) {
-            n.label(item.label);
-        }
+        fan.drops.push(Drop { item, t, grow: 0.45 + 0.55 * tc, gel, label });
     }
-    alive
+    fan
 }
 
 /// What each item of the fan does.

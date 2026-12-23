@@ -81,3 +81,26 @@ Premium, polished, Apple-HIG-level UI. Not "AI slop". Before opening a PR, check
 - Changing rust-glass at the same time: copy `.cargo/config.toml.example` to `.cargo/config.toml`
   and point it at your local rust-glass checkout.
 - Rules for contributions: [REQUIREMENTS.md](REQUIREMENTS.md). Look and motion: [DESIGN.md](DESIGN.md).
+
+## Backend contract (engine wiring)
+Screens never call the engine directly. They go through `app/src/backend/` (owned by the engine
+wiring work):
+- `backend::Backend` — one trait for everything a screen needs from documents: list/recents/starred,
+  open/close, page count and sizes, render a page TILE at a scale to RGBA (async: request, then poll a
+  ready queue; never block the frame), thumbnails, text layout per page (glyph boxes for selection),
+  search, annotations (list/add/edit/delete), form fields, save/save-as/export, sheet cells, Word
+  paragraphs, slides. Units: PDF points, 0-based pages.
+- `backend::MockBackend` — fake documents with drawn pages, so screens work before the engine is wired.
+- `backend::EngineBackend` — the real engine (`engine/mobile`, crate `artefact-mobile`), called
+  directly from Rust on a worker thread (no JNI/UniFFI on this path).
+- Work happens off the UI thread; results come back as events the screen polls each frame, and the
+  screen requests a repaint only while something is pending or moving.
+
+## The viewer and editors
+- `screens/viewer/` — the document viewer: `mod.rs` (screen, bars), `canvas.rs` (pages: tiles, zoom,
+  pinch, fling, scroll modes). It exposes a `PageMap` (page rect on screen <-> page points) and an
+  overlay hook so other modules draw and take input on top of pages.
+- `screens/viewer/annotate/` — annotation and editing tools as an overlay on the canvas, through the
+  `PageMap` and the overlay hook only.
+- `screens/pages/` — page thumbnails and organize.
+- `screens/sheet/` — spreadsheets.

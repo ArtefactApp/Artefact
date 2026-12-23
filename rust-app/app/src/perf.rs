@@ -366,7 +366,8 @@ pub fn shots(dir: &str) -> Result<(), String> {
     host.settle(&mut app, 3.0);
     let save = |host: &Headless, name: &str| -> Result<(), String> {
         let path = format!("{dir}/{name}.png");
-        image::save_buffer(&path, &host.pixels(), w, h, image::ColorType::Rgba8).map_err(|e| e.to_string())?;
+        image::save_buffer(&path, &host.pixels(), w, h, image::ColorType::Rgba8)
+            .map_err(|e| e.to_string())?;
         println!("{path}");
         Ok(())
     };
@@ -387,20 +388,4 @@ pub fn shots(dir: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// PERF-TOGGLE: the old shell, for a before/after in one build.
-pub fn layer_over<R>(
-    ctx: &mut Context,
-    id: impl std::hash::Hash,
-    offset: Vec2,
-    opacity: f32,
-    backdrop: (ImageId, Rect),
-    f: impl FnOnce(&mut Context) -> R,
-) -> R {
-    if std::env::var_os("PERF_OLD").is_some() {
-        ctx.cached_layer(id, offset, opacity, f)
-    } else {
-        ctx.cached_layer_over(id, offset, opacity, backdrop, f)
-    }
 }

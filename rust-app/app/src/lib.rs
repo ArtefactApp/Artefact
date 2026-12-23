@@ -82,7 +82,7 @@ impl App for ArtefactApp {
         // The sky fades to the next screen's as the page moves, and each
         // moving page's glass reads its own sky, so the pages are only
         // composited while they slide (see `Shell::update`).
-        let moving = if std::env::var_os("PERF_OLD").is_some() { None } else { self.shell.progress(ctx, &self.nav) }; // PERF-TOGGLE
+        let moving = self.shell.progress(ctx, &self.nav);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
         let Self { shell, nav, screens, data, wallpaper } = self;
         shell.update(

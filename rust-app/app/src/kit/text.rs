@@ -38,7 +38,12 @@ pub fn hero_text(ui: &mut Ui, at: Vec2, layout: &Rc<TextLayout>, opacity: f32) {
     let glow = hero_glow(dark);
     let mut painter = ui.painter();
     // Kotlin's pixels on the owner's phone (3.5 to the point), in points.
-    painter.text_shadow(at + vec2(0.0, (2.0 / 3.5 * ppp).round() / ppp), layout, glow.fade(opacity), 22.0 / 3.5);
+    painter.text_shadow(
+        at + vec2(0.0, (2.0 / 3.5 * ppp).round() / ppp),
+        layout,
+        glow.fade(opacity),
+        22.0 / 3.5,
+    );
     painter.text(at, layout, Color::WHITE.fade(opacity));
 }
 

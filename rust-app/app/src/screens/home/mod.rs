@@ -154,7 +154,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // as a picture (a hair under opaque asks for it), so they cost little.
     // The ⋯ menu too: its glass then reads that picture, not the cards.
     let menu = state.header_menu.is_some_and(|id| ctx.popup_open(id) || popup_progress(ctx, id) > 0.001);
-    let menu = menu && std::env::var_os("PERF_OLD").is_none(); // PERF-TOGGLE
     let held = if state.dock.holds_still() || menu { 0.998 } else { 1.0 };
     ctx.cached_layer("home page", Vec2::ZERO, held, |ctx| {
         region(ctx, "home", page, |ui| {
@@ -372,7 +371,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             if *c != Category::All {
                 b = b.long_press();
             }
-            let r = crate::kit::chips::add(ui, b);
+            let r = crate::kit::chips::add(ui, b, c.chip(), selected);
             if r.clicked {
                 picked = Some(*c);
             }
@@ -571,7 +570,8 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ui.opacity = old * shown_p;
         // A card scrolled out of sight is laid out but not drawn.
         let on_screen = shown.expand(64.0).intersects(&ui.clip);
-        let action = if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
+        let action =
+            if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
         ui.opacity = old;
         // Menus on a long press.
         if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent) {

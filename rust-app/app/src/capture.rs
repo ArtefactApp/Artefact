@@ -522,6 +522,7 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             frames.push(rig.grab(150.0, 0.9));
             rig.app.screens.home.filter = Category::Notes;
             rig.settle(2.0);
+            save(&rig, "chips-notes-selected")?;
             frames.push(rig.grab(150.0, 0.9));
             let mut rig = rig_at(Route::Tools, dark, size)?;
             frames.push(rig.grab(130.0, 0.9));
@@ -533,6 +534,24 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                 .map(|f| image::imageops::crop_imm(f, 0, 0, f.width(), (62.0 * 2.0 * 0.9) as u32).to_image())
                 .collect();
             sheet(&cropped, 1, &format!("{dir}/chips-size{suffix}.png"))?;
+            Ok(())
+        }
+        "chips-tap" => {
+            // A tapped chip, with the finger gone and with the pointer left on it.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            let notes = vec2(137.0, 175.0);
+            rig.move_to(notes);
+            rig.step(&[Event::PointerDown]);
+            rig.wait(4);
+            rig.step(&[Event::PointerUp]);
+            rig.step(&[Event::PointerLeft]);
+            rig.settle(2.0);
+            save(&rig, "chips-tapped-touch")?;
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.click(notes);
+            rig.settle(2.0);
+            save(&rig, "chips-tapped-mouse")?;
             Ok(())
         }
         "dock-tap" => {

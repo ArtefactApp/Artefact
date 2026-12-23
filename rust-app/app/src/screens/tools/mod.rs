@@ -100,7 +100,7 @@ fn chips(state: &mut State, ui: &mut Ui) {
                 let b = Button::new(f.label())
                     .selected(f == state.filter)
                     .id(ui.make_id(("tools chip", f as u32)));
-                if crate::kit::chips::add(ui, b).clicked() {
+                if crate::kit::chips::add(ui, b, f.label(), f == state.filter).clicked() {
                     picked = Some(f);
                 }
             }
