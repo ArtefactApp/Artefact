@@ -1,0 +1,8 @@
+/target/
+/captures/
+/.cargo/config.toml
+/android/android/build/
+/android/android/.gradle/
+/android/android/src/main/jniLibs/
+/android/android/local.properties
+/AGENTS.local.md

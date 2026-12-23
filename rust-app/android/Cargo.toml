@@ -1,0 +1,16 @@
+[package]
+name = "artefact-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Artefact on rust-glass as an Android app. Build it with build.sh."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+artefact-app = { path = "../app" }
+rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
+log = "0.4"

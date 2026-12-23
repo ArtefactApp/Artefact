@@ -1,0 +1,344 @@
+//! The shell: routes, the back stack, page transitions, the Back key and the
+//! insets every screen is laid out in.
+//!
+//! Screens never open each other. A tap that goes elsewhere calls
+//! `nav.push(Route::...)`; Back calls `nav.back()`. The shell draws the top
+//! route, and while a page comes or goes it draws both pages as cached layers
+//! sliding on rust-glass's screen curve (`theme.motion_curve`, scaled by
+//! `theme.motion_duration`).
+
+use rust_glass::input::Key;
+use rust_glass::motion::{fluid, tween};
+use rust_glass::prelude::*;
+
+pub use crate::mock::{DocId, ListId, MapId, NoteId, PhotoId};
+
+/// Which tool a tool screen is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ToolKind {
+    Merge,
+    Split,
+    Compress,
+    Rotate,
+    Organize,
+    Extract,
+    ImagesToPdf,
+    PdfToImages,
+    Scan,
+    Ocr,
+    Sign,
+    Protect,
+    Unlock,
+    Watermark,
+    PageNumbers,
+    Convert,
+    Qr,
+    ReadAloud,
+    VoiceNotes,
+    Redact,
+    Compare,
+    /// Export a PDF as a document or as images.
+    Export,
+    /// Crop one page or every page.
+    Crop,
+    /// Create PDF: the sources page.
+    Create,
+    /// Create PDF with the "Type or paste text" dialog open.
+    TextToPdf,
+}
+
+impl ToolKind {
+    pub fn title(self) -> &'static str {
+        match self {
+            ToolKind::Export => "Export PDF",
+            ToolKind::Crop => "Crop pages",
+            ToolKind::Create => "Create PDF",
+            ToolKind::TextToPdf => "Text to PDF",
+            ToolKind::Merge => "Combine files",
+            ToolKind::Split => "Split",
+            ToolKind::Compress => "Compress PDF",
+            ToolKind::Rotate => "Rotate",
+            ToolKind::Organize => "Organize pages",
+            ToolKind::Extract => "Extract pages",
+            ToolKind::ImagesToPdf => "Images to PDF",
+            ToolKind::PdfToImages => "PDF to images",
+            ToolKind::Scan => "Scan",
+            ToolKind::Ocr => "Recognize text",
+            ToolKind::Sign => "Sign",
+            ToolKind::Protect => "Encryption",
+            ToolKind::Unlock => "Unlock",
+            ToolKind::Watermark => "Watermark",
+            ToolKind::PageNumbers => "Page numbers",
+            ToolKind::Convert => "Convert",
+            ToolKind::Qr => "QR codes",
+            ToolKind::ReadAloud => "Read aloud",
+            ToolKind::VoiceNotes => "Voice notes",
+            ToolKind::Redact => "Redact",
+            ToolKind::Compare => "Compare",
+        }
+    }
+}
+
+/// A screen of the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Route {
+    Home,
+    /// The desk page with the greeting.
+    Today,
+    Files,
+    Tools,
+    Settings,
+    /// Material Lab and Motion & Haptics.
+    GlassAndMotion,
+    Onboarding,
+    Viewer(DocId),
+    Pages(DocId),
+    Note(NoteId),
+    Todo(ListId),
+    MindMap(MapId),
+    PhotoEditor(PhotoId),
+    Sheet(DocId),
+    ToolScreen(ToolKind),
+    /// The thought of the day page.
+    Thoughts,
+}
+
+impl Route {
+    /// How deep the screen is: a push to the same or a deeper level slides in
+    /// from the right, a pop slides back.
+    pub fn depth(self) -> u32 {
+        match self {
+            Route::Onboarding | Route::Home => 0,
+            Route::Today | Route::Thoughts | Route::Files | Route::Tools => 1,
+            _ => 2,
+        }
+    }
+
+    /// A name for placeholders and logs.
+    pub fn name(self) -> String {
+        match self {
+            Route::Home => "Home".into(),
+            Route::Today => "Today".into(),
+            Route::Files => "Files".into(),
+            Route::Tools => "Tools".into(),
+            Route::Settings => "Settings".into(),
+            Route::GlassAndMotion => "Glass and motion".into(),
+            Route::Onboarding => "Welcome".into(),
+            Route::Viewer(d) => format!("Viewer {}", d.0),
+            Route::Pages(d) => format!("Pages {}", d.0),
+            Route::Note(n) => format!("Note {}", n.0),
+            Route::Todo(l) => format!("To-do list {}", l.0),
+            Route::MindMap(m) => format!("Mind map {}", m.0),
+            Route::PhotoEditor(p) => format!("Photo editor {}", p.0),
+            Route::Sheet(d) => format!("Sheet {}", d.0),
+            Route::ToolScreen(t) => t.title().into(),
+            Route::Thoughts => "Thought of the day".into(),
+        }
+    }
+}
+
+/// How the top of the stack changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    Push,
+    Back,
+    Replace,
+}
+
+/// The back stack. Screens call `push`, `back` and `replace`; the shell
+/// animates the change.
+#[derive(Clone, Debug)]
+pub struct Nav {
+    stack: Vec<Route>,
+    /// The last change, and the route that was on top before it.
+    pending: Option<(Move, Route)>,
+}
+
+impl Nav {
+    pub fn new(first: Route) -> Self {
+        Self { stack: vec![first], pending: None }
+    }
+
+    /// The route on top.
+    pub fn current(&self) -> Route {
+        *self.stack.last().expect("the stack is never empty")
+    }
+
+    /// The routes from the first to the current.
+    pub fn stack(&self) -> &[Route] {
+        &self.stack
+    }
+
+    /// Opens `route` above the current one.
+    pub fn push(&mut self, route: Route) {
+        if self.current() == route {
+            return;
+        }
+        self.pending = Some((Move::Push, self.current()));
+        self.stack.push(route);
+    }
+
+    /// Goes back one screen. Returns `false` at the first screen.
+    pub fn back(&mut self) -> bool {
+        if self.stack.len() <= 1 {
+            return false;
+        }
+        let from = self.stack.pop().expect("checked");
+        self.pending = Some((Move::Back, from));
+        true
+    }
+
+    /// Shows `route` in place of the current one.
+    pub fn replace(&mut self, route: Route) {
+        let from = self.current();
+        *self.stack.last_mut().expect("never empty") = route;
+        self.pending = Some((Move::Replace, from));
+    }
+
+    /// Goes back to the first screen.
+    pub fn home(&mut self) {
+        while self.stack.len() > 1 {
+            self.back();
+        }
+    }
+
+    pub fn can_back(&self) -> bool {
+        self.stack.len() > 1
+    }
+
+    /// The change since the shell last looked, if any.
+    fn take_change(&mut self) -> Option<(Move, Route)> {
+        self.pending.take()
+    }
+
+    fn changed(&self) -> bool {
+        self.pending.is_some()
+    }
+}
+
+/// A page sliding out or in.
+struct Transition {
+    mv: Move,
+    /// The page that was on top before the change.
+    from: Route,
+    started: f64,
+}
+
+/// Draws the current route and animates the changes of the stack.
+pub struct Shell {
+    transition: Option<Transition>,
+}
+
+impl Shell {
+    pub fn new(first: Route) -> Self {
+        let _ = first;
+        Self { transition: None }
+    }
+
+    /// The area screens are laid out in: the safe area, above the soft keyboard.
+    pub fn area(ctx: &Context) -> Rect {
+        let safe = ctx.safe_area;
+        let bottom = safe.max.y.min(ctx.screen.max.y - ctx.keyboard_height);
+        Rect { min: safe.min, max: vec2(safe.max.x, bottom.max(safe.min.y + 1.0)) }
+    }
+
+    /// Draws one frame of the shell. `draw` draws a route into the area it is
+    /// given; it gets a `Nav` that is the real one for the page on top and a
+    /// throwaway one for a page that is leaving, so a tap on a leaving page
+    /// goes nowhere.
+    pub fn update(
+        &mut self,
+        ctx: &mut Context,
+        nav: &mut Nav,
+        mut draw: impl FnMut(&mut Context, Route, Rect, &mut Nav),
+    ) {
+        if let Some((mv, from)) = nav.take_change() {
+            // A change while another page still moves: the old move is dropped.
+            self.transition = Some(Transition { mv, from, started: ctx.time });
+        }
+        let area = Self::area(ctx);
+        let width = ctx.screen.width();
+
+        // Progress of the move, 0 to 1, on the screen curve.
+        let mut p = 1.0;
+        if let Some(t) = &self.transition {
+            let base = if t.mv == Move::Back { fluid::POP } else { fluid::PUSH };
+            p = tween(
+                (ctx.time - t.started) as f32,
+                base,
+                ctx.theme.motion_duration,
+                &ctx.theme.motion_curve,
+            );
+            if ctx.theme.reduce_motion {
+                p = 1.0;
+            }
+            if p >= 0.999 {
+                self.transition = None;
+                p = 1.0;
+            } else {
+                ctx.request_repaint();
+            }
+        }
+
+        match &self.transition {
+            None => {
+                let route = nav.current();
+                draw(ctx, route, area, nav);
+            }
+            Some(t) => {
+                let to = nav.current();
+                let from = t.from;
+                let mv = t.mv;
+                let mut scratch = Nav::new(from);
+                match mv {
+                    // The new page comes in from the right over the old one.
+                    Move::Push => {
+                        let off = vec2(-0.10 * width * p, 0.0);
+                        let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
+                        ctx.cached_layer(("page", from), off, alpha, |ctx| {
+                            draw(ctx, from, area, &mut scratch)
+                        });
+                        let off = vec2(0.24 * width * (1.0 - p), 0.0);
+                        let alpha = (p * 1.25).clamp(0.0, 1.0);
+                        ctx.cached_layer(("page", to), off, alpha, |ctx| draw(ctx, to, area, nav));
+                    }
+                    // The old page goes away to the right, uncovering the new one.
+                    Move::Back => {
+                        let off = vec2(-0.10 * width * (1.0 - p), 0.0);
+                        let alpha = (p * 1.25).clamp(0.0, 1.0);
+                        ctx.cached_layer(("page", to), off, alpha, |ctx| draw(ctx, to, area, nav));
+                        let off = vec2(0.24 * width * p, 0.0);
+                        let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
+                        ctx.cached_layer(("page", from), off, alpha, |ctx| {
+                            draw(ctx, from, area, &mut scratch)
+                        });
+                    }
+                    Move::Replace => {
+                        ctx.cached_layer(("page", from), Vec2::ZERO, 1.0 - p, |ctx| {
+                            draw(ctx, from, area, &mut scratch)
+                        });
+                        ctx.cached_layer(("page", to), Vec2::ZERO, p, |ctx| draw(ctx, to, area, nav));
+                    }
+                }
+            }
+        }
+
+        // A tap in this frame changed the stack: draw again with the move
+        // started, or the screen waits for the next touch.
+        if nav.changed() {
+            ctx.request_repaint();
+            ctx.request_relayout();
+        }
+
+        // Back: what no overlay took closes the page; at the first page it
+        // leaves the app on Android.
+        if ctx.input.take_key(Key::Escape) {
+            if nav.back() {
+                ctx.request_repaint();
+                ctx.request_relayout();
+            } else if cfg!(target_os = "android") {
+                ctx.host_commands.push(rust_glass::context::HostCommand::Close);
+            }
+        }
+    }
+}

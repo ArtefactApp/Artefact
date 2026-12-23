@@ -1,0 +1,4 @@
+# Copy to .cargo/config.toml (it is git-ignored) to build against a local
+# rust-glass checkout instead of the GitHub branch.
+[patch."https://github.com/ArtefactApp/rust-glass"]
+rust-glass = { path = "../../rust-glass/crates/rust-glass" }

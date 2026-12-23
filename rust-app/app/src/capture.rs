@@ -1,0 +1,405 @@
+//! Renders the app without a window: a route to a PNG (`--capture`), and a
+//! small rig to script taps, drags and waits for screens that need more than
+//! a still picture.
+
+use rust_glass::headless::Headless;
+use rust_glass::input::{Event, Key};
+use rust_glass::prelude::*;
+
+use crate::ArtefactApp;
+use crate::mock::{DocId, ListId, MapId, NoteId, PhotoId};
+use crate::shell::{Route, ToolKind};
+
+/// One frame at 60 Hz.
+pub const DT: f64 = 1.0 / 60.0;
+
+/// What `--capture` renders.
+#[derive(Default)]
+pub struct Options {
+    /// One route by name (see [`route_named`]); every route when `None`.
+    pub route: Option<String>,
+    pub dark: bool,
+    /// Pixels and pixels per point; a phone, 412x892 points at 2, by default.
+    pub size: Option<(u32, u32, f32)>,
+}
+
+/// Reads `WxH@PPP`.
+pub fn parse_size(s: &str) -> Option<(u32, u32, f32)> {
+    let (wh, ppp) = s.split_once('@')?;
+    let (w, h) = wh.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?, ppp.parse().ok()?))
+}
+
+/// The default capture size: a 412 by 892 point phone at 2 pixels per point.
+pub const PHONE: (u32, u32, f32) = (824, 1784, 2.0);
+
+/// The route a name stands for: `home`, `files`, `note`, `viewer`...
+pub fn route_named(name: &str) -> Option<Route> {
+    Some(match name.to_ascii_lowercase().as_str() {
+        "home" => Route::Home,
+        "today" => Route::Today,
+        "thoughts" => Route::Thoughts,
+        "files" => Route::Files,
+        "tools" => Route::Tools,
+        "settings" => Route::Settings,
+        "glass" | "glassandmotion" => Route::GlassAndMotion,
+        "onboarding" | "welcome" => Route::Onboarding,
+        "viewer" => Route::Viewer(DocId(1)),
+        "pages" => Route::Pages(DocId(1)),
+        "sheet" => Route::Sheet(DocId(4)),
+        "note" => Route::Note(NoteId(1)),
+        "todo" => Route::Todo(ListId(1)),
+        "mindmap" => Route::MindMap(MapId(1)),
+        "photo" => Route::PhotoEditor(PhotoId(1)),
+        "tool" | "combine" | "merge" => Route::ToolScreen(ToolKind::Merge),
+        "compress" => Route::ToolScreen(ToolKind::Compress),
+        "encryption" | "protect" => Route::ToolScreen(ToolKind::Protect),
+        "export" => Route::ToolScreen(ToolKind::Export),
+        "create" => Route::ToolScreen(ToolKind::Create),
+        "texttopdf" => Route::ToolScreen(ToolKind::TextToPdf),
+        "crop" => Route::ToolScreen(ToolKind::Crop),
+        "scan" => Route::ToolScreen(ToolKind::Scan),
+        _ => return None,
+    })
+}
+
+/// The routes `--capture` renders without `--route`, with their file names.
+pub const ALL: [(&str, Route); 11] = [
+    ("home", Route::Home),
+    ("today", Route::Today),
+    ("thoughts", Route::Thoughts),
+    ("files", Route::Files),
+    ("tools", Route::Tools),
+    ("settings", Route::Settings),
+    ("glass", Route::GlassAndMotion),
+    ("note", Route::Note(NoteId(1))),
+    ("todo", Route::Todo(ListId(1))),
+    ("mindmap", Route::MindMap(MapId(1))),
+    ("viewer", Route::Viewer(DocId(1))),
+];
+
+/// A headless app with helpers to drive it.
+pub struct Rig {
+    pub host: Headless,
+    pub app: ArtefactApp,
+}
+
+impl Rig {
+    /// `app` rendered at `width` by `height` pixels and `ppp` pixels per point.
+    pub fn new(app: ArtefactApp, (width, height, ppp): (u32, u32, f32)) -> Result<Self, String> {
+        let mut host = Headless::new(width, height, ppp)?;
+        let mut app = app;
+        app.setup(&mut host.ctx);
+        Ok(Self { host, app })
+    }
+
+    pub fn step(&mut self, events: &[Event]) {
+        self.host.step(&mut self.app, DT, events);
+    }
+
+    pub fn wait(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.step(&[]);
+        }
+    }
+
+    /// Runs frames until nothing moves, for at most `seconds`.
+    pub fn settle(&mut self, seconds: f64) {
+        self.host.settle(&mut self.app, seconds);
+    }
+
+    pub fn move_to(&mut self, at: Vec2) {
+        self.step(&[Event::PointerMoved(at)]);
+    }
+
+    pub fn press(&mut self, at: Vec2) {
+        self.move_to(at);
+        self.step(&[Event::PointerDown]);
+    }
+
+    pub fn release(&mut self) {
+        self.step(&[Event::PointerUp]);
+    }
+
+    pub fn click(&mut self, at: Vec2) {
+        self.press(at);
+        self.release();
+    }
+
+    /// Presses at `at` and holds for `frames` frames.
+    pub fn hold(&mut self, at: Vec2, frames: usize) {
+        self.press(at);
+        self.wait(frames);
+    }
+
+    /// Moves the held pointer from `from` to `to` in `frames` eased steps.
+    pub fn drag(&mut self, from: Vec2, to: Vec2, frames: usize) {
+        for i in 1..=frames {
+            let t = i as f32 / frames as f32;
+            self.move_to(from.lerp(to, t * t * (3.0 - 2.0 * t)));
+        }
+    }
+
+    /// Scrolls by `dy` points with the pointer at `at`.
+    pub fn scroll(&mut self, at: Vec2, dy: f32) {
+        self.move_to(at);
+        self.step(&[Event::Scroll(vec2(0.0, -dy))]);
+        self.settle(1.5);
+    }
+
+    pub fn key(&mut self, key: Key) {
+        self.step(&[Event::Key(key)]);
+    }
+
+    /// The pointer leaves the window, so nothing is hovered.
+    pub fn park_pointer(&mut self) {
+        self.step(&[Event::PointerMoved(vec2(-50.0, -50.0))]);
+    }
+
+    /// Writes the last frame to a PNG.
+    pub fn save(&self, path: &str) -> Result<(), String> {
+        let (w, h) = self.host_size();
+        image::save_buffer(path, &self.host.pixels(), w, h, image::ColorType::Rgba8)
+            .map_err(|e| e.to_string())
+    }
+
+    fn host_size(&self) -> (u32, u32) {
+        let s = self.host.ctx.screen.size() * self.host.ctx.pixels_per_point;
+        (s.x.round() as u32, s.y.round() as u32)
+    }
+}
+
+/// A rig on `route`, settled, with the pointer out of the way.
+pub fn rig_at(route: Route, dark: bool, size: (u32, u32, f32)) -> Result<Rig, String> {
+    let mut app = ArtefactApp::at(route);
+    if dark {
+        app.data.theme = crate::mock::ThemeChoice::Dark;
+    }
+    let mut rig = Rig::new(app, size)?;
+    rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+    rig.settle(2.5);
+    Ok(rig)
+}
+
+/// Scripted states of screens, by name, for `--scenario NAME`. Positions are
+/// in points on a phone of 412 by 892.
+pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let suffix = if dark { "-dark" } else { "" };
+    let save = |rig: &Rig, tag: &str| -> Result<(), String> {
+        let path = format!("{dir}/{tag}{suffix}.png");
+        rig.save(&path)?;
+        println!("{path}");
+        Ok(())
+    };
+    match name {
+        "home" => {
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            save(&rig, "home")?;
+            // Scrolled down by a page.
+            rig.scroll(vec2(206.0, 500.0), 640.0);
+            save(&rig, "home-scrolled")?;
+            rig.scroll(vec2(206.0, 500.0), -3000.0);
+            // The header menu.
+            rig.click(vec2(376.0, 33.0));
+            rig.wait(70);
+            save(&rig, "home-header-menu")?;
+            rig.key(Key::Escape);
+            rig.settle(2.0);
+            // The create menu.
+            rig.click(vec2(178.0, 842.0));
+            rig.wait(70);
+            save(&rig, "home-create-menu")?;
+            rig.key(Key::Escape);
+            rig.settle(2.0);
+            // The recorder.
+            rig.click(vec2(236.0, 842.0));
+            rig.wait(90);
+            save(&rig, "home-recording")?;
+            // Cancel it.
+            rig.click(vec2(50.0, 842.0));
+            rig.settle(2.0);
+            // A shelf.
+            rig.click(vec2(188.0, 175.0));
+            rig.settle(2.0);
+            save(&rig, "home-todo")?;
+            rig.click(vec2(130.0, 175.0));
+            rig.settle(2.0);
+            save(&rig, "home-notes")?;
+            rig.click(vec2(40.0, 175.0));
+            rig.settle(2.0);
+            Ok(())
+        }
+        "pages" => {
+            let mut rig = rig_at(Route::Today, dark, size)?;
+            save(&rig, "today")?;
+            let mut rig2 = rig_at(Route::Thoughts, dark, size)?;
+            save(&rig2, "thoughts")?;
+            // Swipe the front card away.
+            let from = vec2(206.0, 450.0);
+            rig2.press(from);
+            rig2.drag(from, vec2(20.0, 450.0), 12);
+            save(&rig2, "thoughts-swipe")?;
+            rig2.release();
+            rig2.settle(2.0);
+            save(&rig2, "thoughts-next")?;
+            // Another shelf.
+            rig2.click(vec2(206.0, 248.0));
+            rig2.settle(2.0);
+            save(&rig2, "thoughts-images")?;
+            rig.key(Key::Escape);
+            Ok(())
+        }
+        "home-taps" => {
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            // Tick the first line of the Onboarding list.
+            rig.click(vec2(118.0, 291.0));
+            rig.settle(1.0);
+            let done = rig.app.data.todo(crate::mock::ListId(2)).is_some_and(|l| l.items[0].done);
+            println!("first line ticked: {done}");
+            save(&rig, "home-ticked")?;
+            // Open the Design review note.
+            rig.click(vec2(100.0, 500.0));
+            rig.settle(1.0);
+            println!("route after tapping a note card: {:?}", rig.app.nav.current());
+            Ok(())
+        }
+        "home-touch" => {
+            // A finger on a touch screen: a swipe on a card scrolls the desk,
+            // a held finger that then moves carries the card.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            let from = vec2(100.0, 520.0);
+            rig.press(from);
+            rig.drag(from, vec2(100.0, 220.0), 8);
+            rig.release();
+            rig.settle(2.0);
+            save(&rig, "touch-swipe-scrolls")?;
+            rig.scroll(vec2(206.0, 500.0), -3000.0);
+            rig.settle(2.0);
+            let from = vec2(100.0, 520.0);
+            rig.press(from);
+            rig.wait(40);
+            rig.drag(from, vec2(300.0, 420.0), 24);
+            save(&rig, "touch-drag-carries")?;
+            rig.release();
+            rig.settle(2.0);
+            save(&rig, "touch-drag-dropped")?;
+            Ok(())
+        }
+        "dock" => {
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            save(&rig, "dock-idle")?;
+            rig.click(vec2(176.0, 848.0));
+            rig.wait(5);
+            save(&rig, "dock-fan-5")?;
+            rig.wait(8);
+            save(&rig, "dock-fan-13")?;
+            rig.settle(2.0);
+            // Choose "Mind map".
+            rig.click(vec2(206.0, 527.0));
+            rig.settle(2.0);
+            println!("route after the fan: {:?}", rig.app.nav.current());
+            rig.app.nav.back();
+            rig.settle(2.0);
+            rig.click(vec2(236.0, 848.0));
+            rig.wait(8);
+            save(&rig, "dock-rec-8")?;
+            rig.wait(12);
+            save(&rig, "dock-rec-20")?;
+            Ok(())
+        }
+        "home-docmenu" => {
+            use crate::mock::Category;
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.app.screens.home.filter = Category::Pdfs;
+            rig.settle(2.0);
+            // Hold a document card: the file menu of the Files screen.
+            rig.hold(vec2(300.0, 500.0), 40);
+            rig.wait(60);
+            save(&rig, "home-docmenu")?;
+            rig.release();
+            rig.settle(1.0);
+            // The Recent card opens Files on its Recent tab.
+            rig.app.screens.home.filter = Category::All;
+            rig.settle(2.0);
+            rig.click(vec2(310.0, 300.0));
+            rig.settle(2.0);
+            println!("route after the Recent card: {:?}", rig.app.nav.current());
+            save(&rig, "home-to-files")?;
+            Ok(())
+        }
+        "home-empty" => {
+            use crate::mock::Category;
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.app.data.notes.clear();
+            rig.app.data.maps.clear();
+            rig.app.screens.home.filter = Category::Notes;
+            rig.settle(2.0);
+            save(&rig, "home-empty")?;
+            Ok(())
+        }
+        "home-shelves" => {
+            use crate::mock::Category;
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            for c in Category::ALL {
+                rig.app.screens.home.filter = c;
+                rig.app.screens.home.intro_start_now(rig.host.ctx.time);
+                rig.settle(2.0);
+                save(&rig, &format!("shelf-{}", c.chip().to_lowercase().replace('-', "")))?;
+            }
+            Ok(())
+        }
+        "home-chip-switch" => {
+            // Every frame of a switch from All to Notes and on to To-Do,
+            // for 0.6 s each: the title and the cards changing over.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            for (chip, at) in [("notes", vec2(130.0, 175.0)), ("todo", vec2(188.0, 175.0))] {
+                rig.click(at);
+                for i in 0..36 {
+                    save(&rig, &format!("chip-{chip}-{i:02}"))?;
+                    rig.step(&[]);
+                }
+                rig.settle(2.0);
+                save(&rig, &format!("chip-{chip}-settled"))?;
+            }
+            Ok(())
+        }
+        "home-drag" => {
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            // Lift the first card on the left, hold, then carry it right.
+            let from = vec2(100.0, 300.0);
+            rig.press(from);
+            rig.wait(40);
+            save(&rig, "home-longpress")?;
+            rig.drag(from, vec2(300.0, 520.0), 30);
+            save(&rig, "home-dragging")?;
+            rig.wait(20);
+            rig.release();
+            rig.settle(2.0);
+            save(&rig, "home-dropped")?;
+            Ok(())
+        }
+        other => Err(format!("no scenario named {other}")),
+    }
+}
+
+/// `--capture`: renders the routes to PNGs in `dir`.
+pub fn run(dir: &str, opts: &Options) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let size = opts.size.unwrap_or(PHONE);
+    let routes: Vec<(String, Route)> = match &opts.route {
+        Some(name) => {
+            vec![(name.clone(), route_named(name).ok_or_else(|| format!("no route named {name}"))?)]
+        }
+        None => ALL.iter().map(|(n, r)| (n.to_string(), *r)).collect(),
+    };
+    for (name, route) in routes {
+        let rig = rig_at(route, opts.dark, size)?;
+        let suffix = if opts.dark { "-dark" } else { "" };
+        let path = format!("{dir}/{name}{suffix}.png");
+        rig.save(&path)?;
+        println!("{path}  ({})", rig.host.describe());
+    }
+    Ok(())
+}

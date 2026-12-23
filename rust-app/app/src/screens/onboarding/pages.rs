@@ -1,0 +1,314 @@
+//! The four pages of the welcome. Each is drawn at rest in the pager's
+//! rectangle; the pager moves and fades it. Titles are on the wallpaper, and
+//! each card flies in on its own (see [`super::fly`]).
+
+use rust_glass::prelude::*;
+
+use super::cards;
+use super::fly::{self, Fly};
+use super::icons::{self, Pic};
+use crate::kit::glyphs;
+use crate::kit::mascot::{self, Mood};
+use crate::kit::pager::Page;
+use crate::kit::text::shaded_text;
+use crate::mock::{Data, Stamp};
+
+/// Space at the sides of a title.
+const SIDE: f32 = 24.0;
+
+/// The ink of text on the wallpaper, a softer ink, and the accent.
+struct Ink {
+    text: Color,
+    soft: Color,
+    accent: Color,
+    dark: bool,
+}
+
+fn ink(ctx: &Context) -> Ink {
+    let dark = ctx.theme.dark;
+    let s = Surface::Content { dark };
+    Ink { text: s.text_color(), soft: s.secondary_color(), accent: ctx.theme.accent, dark }
+}
+
+pub fn draw(ctx: &mut Context, page: Page, data: &Data) {
+    match page.index {
+        0 => hello(ctx, &page, data),
+        1 => desk(ctx, &page),
+        2 => tools(ctx, &page),
+        _ => promise(ctx, &page),
+    }
+}
+
+// ------------------------------------------------------------ text
+
+/// Text in one colour on the wallpaper with its soft shade, centred across
+/// `area`, `y` down the screen. Returns where its bottom is.
+fn centred(ui: &mut Ui, area: Rect, y: f32, text: &str, style: TextStyle, color: Color, dark: bool) -> f32 {
+    let l = ui.layout_text(text, &style);
+    shaded_text(ui, vec2(area.center().x - l.size.x * 0.5, y), &l, color, dark);
+    y + l.size.y
+}
+
+/// The title block of a page: a small line over a big title that ends in
+/// accent words, and a paragraph. Returns where its bottom is.
+fn heading(ui: &mut Ui, area: Rect, eyebrow: &str, title: &str, accent: &str, body: &str) -> f32 {
+    let c = ink(ui.ctx);
+    let width = area.width() - 2.0 * SIDE;
+    let x = area.min.x + SIDE;
+    let mut y = area.min.y + 4.0;
+
+    let small = ui.ctx.theme.caption_size;
+    let e = ui.layout_text(&eyebrow.to_uppercase(), &TextStyle::new(small).weight(Weight::Semibold));
+    shaded_text(ui, vec2(x, y), &e, c.soft, c.dark);
+    y += e.size.y + 8.0;
+
+    // The title and its accent words flow as one paragraph. It is painted
+    // in four pieces, each clipped to where its colour holds.
+    let big = ui.ctx.theme.title_size + 20.0;
+    let full = format!("{title} {accent}");
+    let l = ui.layout_text(&full, &TextStyle::new(big).weight(Weight::Bold).wrap(width));
+    let (ax, top, height) = l.caret(title.len() + 1);
+    let at = vec2(x, y);
+    let old = ui.clip;
+    let far = 1.0e5;
+    let pieces = [
+        (Rect { min: vec2(-far, -far), max: vec2(far, at.y + top) }, c.text),
+        (Rect { min: vec2(-far, at.y + top), max: vec2(at.x + ax - 0.5, at.y + top + height) }, c.text),
+        (Rect { min: vec2(at.x + ax - 0.5, at.y + top), max: vec2(far, at.y + top + height) }, c.accent),
+        (Rect { min: vec2(-far, at.y + top + height), max: vec2(far, far) }, c.accent),
+    ];
+    for (clip, color) in pieces {
+        ui.clip = old.intersect(clip);
+        shaded_text(ui, at, &l, color, c.dark);
+    }
+    ui.clip = old;
+    y += l.size.y + 10.0;
+
+    let b = ui.layout_text(body, &TextStyle::new(ui.ctx.theme.body_size + 1.0).wrap(width));
+    shaded_text(ui, vec2(x, y), &b, c.soft, c.dark);
+    y + b.size.y
+}
+
+// ------------------------------------------------------------ page 1
+
+fn hello(ctx: &mut Context, page: &Page, data: &Data) {
+    let area = page.area;
+    let w = area.width();
+    let c = ink(ctx);
+
+    // The mark, then the greeting.
+    // The app's logo, as Kotlin draws it: 72 points.
+    let tile = 72.0;
+    let logo =
+        Rect::from_center_size(vec2(area.center().x, area.min.y + 4.0 + tile * 0.5), Vec2::splat(tile));
+    fly::card(ctx, page, "logo", Fly::new(0.0, (0.0, -40.0), 0), |ctx| {
+        region(ctx, ("welcome logo", page.index), area, |ui| {
+            glyphs::draw_logo(ui, logo);
+        });
+    });
+    let mut bottom = 0.0;
+    region(ctx, ("welcome hello", page.index), area, |ui| {
+        let small = ui.ctx.theme.caption_size;
+        let mut y = logo.max.y + 10.0;
+        y = centred(
+            ui,
+            area,
+            y,
+            "WELCOME TO",
+            TextStyle::new(small + 1.0).weight(Weight::Semibold),
+            c.soft,
+            c.dark,
+        );
+        y += 2.0;
+        let big = ui.ctx.theme.title_size + 28.0;
+        let st = TextStyle::new(big).weight(Weight::Bold);
+        y = centred(ui, area, y, "Hello,", st, c.text, c.dark);
+        y = centred(ui, area, y, "Artefact", st, c.accent, c.dark);
+        bottom = y + 14.0;
+    });
+
+    // Three cards, loosely stacked: the thought, the picture, the day.
+    let group = w * 0.845;
+    let top = (bottom + 8.0).max(bottom + (area.max.y - bottom - group) * 0.5);
+    let note = Rect::from_min_size(vec2(area.min.x + w * 0.056, top), vec2(w * 0.525, w * 0.37));
+    let picture = Rect::from_min_size(
+        vec2(area.max.x - w * 0.057 - w * 0.418, top + w * 0.13),
+        vec2(w * 0.418, w * 0.52),
+    );
+    let day = Rect::from_min_size(vec2(area.min.x + w * 0.124, top + w * 0.475), vec2(w * 0.497, w * 0.37));
+    let (weekday, date) = (Stamp::NOW.weekday(), Stamp::NOW.month_day());
+    let thought = &data.thought.quote;
+    fly::card(ctx, page, "note", Fly::new(-7.0, (-200.0, 60.0), 120), |ctx| {
+        region(ctx, ("welcome note", page.index), area, |ui| {
+            cards::thought(ui, note, "Thought of the day", &Stamp::NOW.short_date(), thought);
+        });
+    });
+    fly::card(ctx, page, "picture", Fly::new(6.0, (220.0, 40.0), 220), |ctx| {
+        region(ctx, ("welcome picture", page.index), area, |ui| cards::highlights(ui, picture, page));
+    });
+    fly::card(ctx, page, "day", Fly::new(-2.0, (0.0, 200.0), 320), |ctx| {
+        region(ctx, ("welcome day", page.index), area, |ui| {
+            cards::day(ui, day, weekday, &date, "Daily overview");
+        });
+    });
+}
+
+// ------------------------------------------------------------ page 2
+
+fn desk(ctx: &mut Context, page: &Page) {
+    let area = page.area;
+    region(ctx, ("welcome title", page.index), area, |ui| {
+        heading(
+            ui,
+            area,
+            "One desk",
+            "Everything you make,",
+            "together.",
+            "PDFs, notes, to-do lists, photos and voice notes live side by side, each on its own card.",
+        );
+    });
+    let w = area.width();
+    let gap = 12.0;
+    let col = (w - 2.0 * 20.0 - gap) / 2.0;
+    let (left, right) = (area.min.x + 20.0, area.min.x + 20.0 + col + gap);
+    let floor = area.max.y - 8.0;
+    let small = 114.0;
+    let files = Rect::from_min_size(vec2(left, floor - small), vec2(col, small));
+    let list = Rect::from_min_size(vec2(left, files.min.y - gap - 178.0), vec2(col, 178.0));
+    let pdf = Rect::from_min_size(vec2(right, floor - small), vec2(col, small));
+    let voice = Rect::from_min_size(vec2(right, pdf.min.y - gap - 132.0), vec2(col, 132.0));
+    fly::card(ctx, page, "list", Fly::new(-3.0, (-120.0, 120.0), 80), |ctx| {
+        region(ctx, ("welcome list", page.index), area, |ui| {
+            cards::list(
+                ui,
+                list,
+                "list",
+                "Onboarding",
+                [("Choose a theme", true), ("Customize your toolbar", false)],
+            );
+        });
+    });
+    fly::card(ctx, page, "files", Fly::new(2.0, (-80.0, 200.0), 180), |ctx| {
+        region(ctx, ("welcome files", page.index), area, |ui| {
+            cards::collection(ui, files, "files", "Files", Color::YELLOW);
+        });
+    });
+    fly::card(ctx, page, "voice", Fly::new(4.0, (120.0, 100.0), 140), |ctx| {
+        region(ctx, ("welcome voice", page.index), area, |ui| cards::voice(ui, voice, "voice"));
+    });
+    fly::card(ctx, page, "pdf", Fly::new(-4.0, (140.0, 220.0), 240), |ctx| {
+        region(ctx, ("welcome pdf", page.index), area, |ui| {
+            cards::collection(ui, pdf, "pdf", "Pdf", Color::PURPLE);
+        });
+    });
+}
+
+// ------------------------------------------------------------ page 3
+
+fn tools(ctx: &mut Context, page: &Page) {
+    let area = page.area;
+    region(ctx, ("welcome title", page.index), area, |ui| {
+        heading(
+            ui,
+            area,
+            "Real PDF tools",
+            "Read, sign and",
+            "fill in.",
+            "Highlight, comment, sign, edit text, fill forms, scan paper and recognise its words, all on your phone.",
+        );
+    });
+    let w = area.width();
+    let height = 340.0f32.min(area.height() * 0.6);
+    let stage = Rect::from_min_size(vec2(area.min.x, area.max.y - height), vec2(w, height));
+    let sheet_w = (w * 0.55).min(240.0);
+    let sheet = Rect::from_center_size(stage.center(), vec2(sheet_w, sheet_w * 1.33));
+    fly::card(ctx, page, "sheet", Fly::new(-4.0, (0.0, 220.0), 60), |ctx| {
+        region(ctx, ("welcome sheet", page.index), area, |ui| cards::document(ui, sheet));
+    });
+    // The four tools around it.
+    let r = 33.0;
+    let spots = [
+        (
+            "sign",
+            Pic::Signature,
+            Color::INDIGO,
+            vec2(stage.min.x + 34.0 + r, stage.min.y + 30.0 + r),
+            Fly::new(-8.0, (-160.0, 0.0), 200),
+        ),
+        (
+            "mark",
+            Pic::Highlighter,
+            Color::ORANGE,
+            vec2(stage.max.x - 30.0 - r, stage.min.y + 10.0 + r),
+            Fly::new(10.0, (160.0, -30.0), 260),
+        ),
+        (
+            "scan",
+            Pic::ScanText,
+            Color::TEAL,
+            vec2(stage.max.x - 40.0 - r, stage.max.y - 30.0 - r),
+            Fly::new(-6.0, (160.0, 80.0), 320),
+        ),
+        (
+            "fill",
+            Pic::FilePen,
+            Color::PINK,
+            vec2(stage.min.x + 28.0 + r, stage.max.y - 60.0 - r),
+            Fly::new(7.0, (-160.0, 60.0), 380),
+        ),
+    ];
+    for (key, pic, color, at, f) in spots {
+        fly::card(ctx, page, key, f, |ctx| {
+            region(ctx, ("welcome tool", page.index, key), area, |ui| cards::tool(ui, at, key, pic, color));
+        });
+    }
+}
+
+// ------------------------------------------------------------ page 4
+
+fn promise(ctx: &mut Context, page: &Page) {
+    let area = page.area;
+    region(ctx, ("welcome title", page.index), area, |ui| {
+        heading(
+            ui,
+            area,
+            "Our promise",
+            "Yours, and",
+            "only yours.",
+            "Artefact is free and open source, for everyone.",
+        );
+    });
+    let w = area.width();
+    let side = 24.0;
+    let row_h = 58.0;
+    let gap = 10.0;
+    let floor = area.max.y - 8.0;
+    let rows = [
+        ("ads", Color::GREEN, "No ads, ever", 0usize),
+        ("account", Color::BLUE, "No account to make", 1),
+        ("phone", Color::PINK, "Your files never leave your phone", 2),
+    ];
+    let bot = 104.0;
+    let first = floor - 3.0 * row_h - 2.0 * gap;
+    let star = Rect::from_center_size(vec2(area.center().x, first - 24.0 - bot * 0.5), Vec2::splat(bot));
+    fly::card(ctx, page, "star", Fly::new(0.0, (0.0, 160.0), 100), |ctx| {
+        region(ctx, ("welcome star", page.index), area, |ui| {
+            let paused = page.offset.abs() > 0.6;
+            mascot::show(ui, "promise bot", star, "star", Mood::Happy, paused, page.tap, 1.0);
+        });
+    });
+    for (key, color, label, i) in rows {
+        let y = first + i as f32 * (row_h + gap);
+        let rect = Rect::from_min_size(vec2(area.min.x + side, y), vec2(w - 2.0 * side, row_h));
+        let delay = 260 + 70 * i as u32;
+        fly::card(ctx, page, key, Fly::new(0.0, (0.0, 80.0), delay), |ctx| {
+            region(ctx, ("welcome promise", page.index, key), area, |ui| {
+                cards::promise(ui, rect, key, color, label, |ui, c| match i {
+                    0 => icons::draw(ui, c, 19.0, Pic::Shield, Color::WHITE),
+                    1 => ui.painter().icon(c, 18.0, Icon::User, Color::WHITE),
+                    _ => icons::draw(ui, c, 19.0, Pic::Sparkles, Color::WHITE),
+                });
+            });
+        });
+    }
+}

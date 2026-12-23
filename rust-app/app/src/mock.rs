@@ -1,0 +1,706 @@
+//! Fake data for every screen: documents of every kind, notes, to-do lists,
+//! mind maps, voice notes, pictures, recents, starred files and a thought of
+//! the day. No backend yet; the engine replaces this later.
+//!
+//! "Now" is fixed (23 Dec 2026, 14:30) so captures do not change from day to
+//! day. Dates are kept as minutes ago (`Stamp`).
+
+use std::collections::HashMap;
+
+macro_rules! ids {
+    ($($(#[$m:meta])* $name:ident),*) => {$(
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(pub u32);
+    )*};
+}
+
+ids! {
+    /// A document: PDF, Word, sheet, slides or text file.
+    DocId,
+    /// A text note, a thought of the day or a voice note.
+    NoteId,
+    /// A to-do list.
+    ListId,
+    /// A mind map.
+    MapId,
+    /// A picture of a note, for the photo editor.
+    PhotoId,
+    /// A voice note.
+    VoiceId
+}
+
+// ---------------------------------------------------------------- dates
+
+/// A moment, as minutes before "now".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Stamp(pub u32);
+
+/// Now: 23 Dec 2026, 14:30.
+const NOW: (i32, u32, u32) = (2026, 12, 23);
+const NOW_MINUTE_OF_DAY: i64 = 14 * 60 + 30;
+const MONTHS: [&str; 12] =
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y } as i64;
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (m as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+fn civil_from_days(z: i64) -> (i32, u32, u32) {
+    let z = z + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    ((y + (m <= 2) as i64) as i32, m, d)
+}
+
+impl Stamp {
+    pub const NOW: Stamp = Stamp(0);
+    pub const fn minutes(m: u32) -> Stamp {
+        Stamp(m)
+    }
+    pub const fn hours(h: u32) -> Stamp {
+        Stamp(h * 60)
+    }
+    pub const fn days(d: u32) -> Stamp {
+        Stamp(d * 1440)
+    }
+
+    /// Day offset from today (0 today, -1 yesterday) and minute of that day.
+    fn parts(self) -> (i64, i64) {
+        let total = NOW_MINUTE_OF_DAY - self.0 as i64;
+        (total.div_euclid(1440), total.rem_euclid(1440))
+    }
+
+    fn civil(self) -> (i32, u32, u32) {
+        let today = days_from_civil(NOW.0, NOW.1, NOW.2);
+        civil_from_days(today + self.parts().0)
+    }
+
+    /// "Dec 23, 2026".
+    pub fn short_date(self) -> String {
+        let (y, m, d) = self.civil();
+        format!("{} {d}, {y}", MONTHS[m as usize - 1])
+    }
+
+    /// "14:05".
+    pub fn time(self) -> String {
+        let minute = self.parts().1;
+        format!("{}:{:02}", minute / 60, minute % 60)
+    }
+
+    /// "Just now", the time today, "Yesterday", or the date.
+    pub fn when_label(self) -> String {
+        if self.0 < 1 {
+            "Just now".into()
+        } else {
+            match self.parts().0 {
+                0 => self.time(),
+                -1 => "Yesterday".into(),
+                _ => self.short_date(),
+            }
+        }
+    }
+
+    /// "Dec 23, 2026, 14:05".
+    pub fn date_time(self) -> String {
+        format!("{}, {}", self.short_date(), self.time())
+    }
+
+    /// The weekday, "Wednesday".
+    pub fn weekday(self) -> &'static str {
+        let today = days_from_civil(NOW.0, NOW.1, NOW.2) + self.parts().0;
+        // 1970-01-01 was a Thursday.
+        WEEKDAYS[(today + 3).rem_euclid(7) as usize]
+    }
+
+    /// "Dec 23".
+    pub fn month_day(self) -> String {
+        let (_, m, d) = self.civil();
+        format!("{} {d}", MONTHS[m as usize - 1])
+    }
+}
+
+/// The hour now, for the greeting of Today.
+pub const NOW_HOUR: u32 = 14;
+
+// ---------------------------------------------------------------- documents
+
+/// What a document is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DocKind {
+    Pdf,
+    Word,
+    Sheets,
+    Slides,
+    Text,
+}
+
+impl DocKind {
+    pub const ALL: [DocKind; 5] =
+        [DocKind::Pdf, DocKind::Word, DocKind::Sheets, DocKind::Slides, DocKind::Text];
+
+    /// The short plural name used on chips: "PDFs", "Docs", "Sheets", "Slides", "Text".
+    pub fn short(self) -> &'static str {
+        match self {
+            DocKind::Pdf => "PDFs",
+            DocKind::Word => "Docs",
+            DocKind::Sheets => "Sheets",
+            DocKind::Slides => "Slides",
+            DocKind::Text => "Text",
+        }
+    }
+
+    /// The file extension.
+    pub fn extension(self) -> &'static str {
+        match self {
+            DocKind::Pdf => "pdf",
+            DocKind::Word => "docx",
+            DocKind::Sheets => "xlsx",
+            DocKind::Slides => "pptx",
+            DocKind::Text => "txt",
+        }
+    }
+
+    /// The badge text of a page thumbnail: "PDF", "DOCX"...
+    pub fn badge(self) -> &'static str {
+        match self {
+            DocKind::Pdf => "PDF",
+            DocKind::Word => "DOCX",
+            DocKind::Sheets => "XLSX",
+            DocKind::Slides => "PPTX",
+            DocKind::Text => "TXT",
+        }
+    }
+}
+
+/// A file the app knows about.
+#[derive(Clone, Debug)]
+pub struct Document {
+    pub id: DocId,
+    /// With its extension, as on disk: "Q3 report.pdf".
+    pub name: String,
+    pub kind: DocKind,
+    pub pages: u32,
+    pub size_kb: u32,
+    pub modified: Stamp,
+    pub starred: bool,
+    /// The folder: "Downloads", "Documents", "Scans"...
+    pub folder: String,
+}
+
+impl Document {
+    /// The name without its extension, underscores as spaces: "Q3 report".
+    pub fn title(&self) -> String {
+        let stem = self.name.rsplit_once('.').map_or(self.name.as_str(), |(s, _)| s);
+        stem.replace('_', " ")
+    }
+
+    /// A scan made with the camera: its name starts with "Scan ".
+    pub fn is_scan(&self) -> bool {
+        self.name.to_ascii_lowercase().starts_with("scan ")
+    }
+
+    /// "2.4 MB" or "180 KB".
+    pub fn size_label(&self) -> String {
+        if self.size_kb >= 1024 {
+            format!("{:.1} MB", self.size_kb as f32 / 1024.0)
+        } else {
+            format!("{} KB", self.size_kb)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- notes
+
+/// A text note. A thought of the day is a note with `thought` set.
+#[derive(Clone, Debug)]
+pub struct Note {
+    pub id: NoteId,
+    pub title: String,
+    /// Markdown-ish: "# " headings and **bold** marks.
+    pub body: String,
+    pub updated: Stamp,
+    pub pinned: bool,
+    pub thought: bool,
+    pub pictures: Vec<PhotoId>,
+}
+
+impl Note {
+    /// The title, or the first line of the body, or "Untitled note".
+    pub fn display_title(&self) -> String {
+        if !self.title.trim().is_empty() {
+            return self.title.trim().to_string();
+        }
+        for line in self.body.lines() {
+            let line = line.trim().trim_start_matches("# ").trim();
+            if !line.is_empty() {
+                return line.to_string();
+            }
+        }
+        "Untitled note".into()
+    }
+
+    /// The body on one line, without "# " and "**".
+    pub fn preview(&self) -> String {
+        self.body
+            .lines()
+            .map(|l| l.trim().trim_start_matches("# "))
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace("**", "")
+    }
+}
+
+/// A picture attached to a note. The mock draws it from the seed.
+#[derive(Clone, Copy, Debug)]
+pub struct Photo {
+    pub id: PhotoId,
+    pub note: NoteId,
+    /// Set when the photo belongs to a to-do list instead of the note.
+    pub list: Option<ListId>,
+    pub seed: u32,
+}
+
+/// One line of a to-do list.
+#[derive(Clone, Debug)]
+pub struct TodoItem {
+    pub text: String,
+    pub done: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct TodoList {
+    pub id: ListId,
+    pub title: String,
+    pub items: Vec<TodoItem>,
+    pub updated: Stamp,
+    pub pinned: bool,
+    /// Photos attached to the list, in order.
+    pub pictures: Vec<PhotoId>,
+}
+
+/// A node of a mind map. `parent` is an index into the map's nodes.
+#[derive(Clone, Debug)]
+pub struct MapNode {
+    pub text: String,
+    pub parent: Option<usize>,
+    /// -1 left of the root, +1 right of it.
+    pub side: i8,
+    /// 0xRRGGBB.
+    pub color: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct MindMap {
+    pub id: MapId,
+    pub title: String,
+    /// The root is node 0.
+    pub nodes: Vec<MapNode>,
+    pub updated: Stamp,
+    pub pinned: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Voice {
+    pub id: VoiceId,
+    pub title: String,
+    pub duration_ms: u32,
+    pub updated: Stamp,
+    pub pinned: bool,
+}
+
+// ---------------------------------------------------------------- desk
+
+/// A shelf of the desk, and a category in Settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Category {
+    All,
+    Notes,
+    Todo,
+    Pdfs,
+    Word,
+    Sheets,
+    Slides,
+    Images,
+    Audio,
+}
+
+impl Category {
+    pub const ALL: [Category; 9] = [
+        Category::All,
+        Category::Notes,
+        Category::Todo,
+        Category::Pdfs,
+        Category::Word,
+        Category::Sheets,
+        Category::Slides,
+        Category::Images,
+        Category::Audio,
+    ];
+
+    /// The label of its chip.
+    pub fn chip(self) -> &'static str {
+        match self {
+            Category::All => "All",
+            Category::Notes => "Notes",
+            Category::Todo => "To-Do",
+            Category::Pdfs => "PDFs",
+            Category::Word => "Docs",
+            Category::Sheets => "Sheets",
+            Category::Slides => "Slides",
+            Category::Images => "Images",
+            Category::Audio => "Audio",
+        }
+    }
+
+    /// The big title of the desk.
+    pub fn title(self) -> &'static str {
+        match self {
+            Category::All => "Your Artefacts",
+            Category::Notes => "Your Notes",
+            Category::Todo => "To-Do Lists",
+            Category::Pdfs => "Your PDFs",
+            Category::Word => "Your Docs",
+            Category::Sheets => "Your Sheets",
+            Category::Slides => "Your Slides",
+            Category::Images => "Your Images",
+            Category::Audio => "Voice Notes",
+        }
+    }
+}
+
+/// The thought of the day.
+#[derive(Clone, Debug)]
+pub struct Thought {
+    pub quote: String,
+    pub reflection: String,
+}
+
+/// Light, dark or the system's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThemeChoice {
+    System,
+    Light,
+    Dark,
+}
+
+/// Everything the screens show and change.
+pub struct Data {
+    pub documents: Vec<Document>,
+    pub notes: Vec<Note>,
+    pub todos: Vec<TodoList>,
+    pub maps: Vec<MindMap>,
+    pub voices: Vec<Voice>,
+    pub photos: Vec<Photo>,
+    /// Recently opened documents, newest first.
+    pub recents: Vec<DocId>,
+    pub thought: Thought,
+    pub owner_name: String,
+    pub theme: ThemeChoice,
+    /// Categories hidden from the desk.
+    pub hidden_categories: Vec<Category>,
+    /// The order of the filter chips after "All".
+    pub category_order: Vec<Category>,
+    /// The order the user dragged the desk cards into, per shelf, by card key.
+    pub desk_order: HashMap<Category, Vec<String>>,
+    /// A shelf another page asks the desk to open when it is shown again.
+    pub desk_shelf: Option<Category>,
+    /// The welcome was finished (or skipped). Off sends the app to Onboarding.
+    pub onboarded: bool,
+    next_id: u32,
+}
+
+impl Default for Data {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Data {
+    pub fn doc(&self, id: DocId) -> Option<&Document> {
+        self.documents.iter().find(|d| d.id == id)
+    }
+    pub fn note(&self, id: NoteId) -> Option<&Note> {
+        self.notes.iter().find(|n| n.id == id)
+    }
+    pub fn note_mut(&mut self, id: NoteId) -> Option<&mut Note> {
+        self.notes.iter_mut().find(|n| n.id == id)
+    }
+    pub fn todo(&self, id: ListId) -> Option<&TodoList> {
+        self.todos.iter().find(|n| n.id == id)
+    }
+    pub fn todo_mut(&mut self, id: ListId) -> Option<&mut TodoList> {
+        self.todos.iter_mut().find(|n| n.id == id)
+    }
+    pub fn map(&self, id: MapId) -> Option<&MindMap> {
+        self.maps.iter().find(|n| n.id == id)
+    }
+    pub fn map_mut(&mut self, id: MapId) -> Option<&mut MindMap> {
+        self.maps.iter_mut().find(|n| n.id == id)
+    }
+    pub fn voice(&self, id: VoiceId) -> Option<&Voice> {
+        self.voices.iter().find(|n| n.id == id)
+    }
+    pub fn photo(&self, id: PhotoId) -> Option<&Photo> {
+        self.photos.iter().find(|n| n.id == id)
+    }
+
+    /// The recent documents, newest first.
+    pub fn recent_docs(&self) -> Vec<&Document> {
+        self.recents.iter().filter_map(|id| self.doc(*id)).collect()
+    }
+
+    /// The starred documents.
+    pub fn starred_docs(&self) -> Vec<&Document> {
+        self.documents.iter().filter(|d| d.starred).collect()
+    }
+
+    /// Opens a document: it moves to the top of the recents.
+    pub fn touch_recent(&mut self, id: DocId) {
+        self.recents.retain(|r| *r != id);
+        self.recents.insert(0, id);
+    }
+
+    /// Ticks or unticks one line of a list.
+    pub fn toggle_todo(&mut self, list: ListId, item: usize) {
+        if let Some(i) = self.todo_mut(list).and_then(|l| l.items.get_mut(item)) {
+            i.done = !i.done;
+        }
+    }
+
+    /// A fresh id for something new.
+    pub fn new_id(&mut self) -> u32 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    /// Creates an empty text note and returns its id.
+    pub fn new_note(&mut self) -> NoteId {
+        let id = NoteId(self.new_id());
+        self.notes.push(Note {
+            id,
+            title: String::new(),
+            body: String::new(),
+            updated: Stamp::NOW,
+            pinned: false,
+            thought: false,
+            pictures: Vec::new(),
+        });
+        id
+    }
+
+    /// Creates an empty to-do list and returns its id.
+    pub fn new_todo(&mut self) -> ListId {
+        let id = ListId(self.new_id());
+        self.todos.push(TodoList {
+            id,
+            title: String::new(),
+            items: Vec::new(),
+            updated: Stamp::NOW,
+            pinned: false,
+            pictures: Vec::new(),
+        });
+        id
+    }
+
+    /// Creates a mind map with a root and returns its id.
+    pub fn new_map(&mut self) -> MapId {
+        let id = MapId(self.new_id());
+        self.maps.push(MindMap {
+            id,
+            title: String::new(),
+            nodes: vec![MapNode { text: "Main idea".into(), parent: None, side: 0, color: 0x1C2433 }],
+            updated: Stamp::NOW,
+            pinned: false,
+        });
+        id
+    }
+
+    /// The categories shown as chips after "All": in the user's order, minus
+    /// the hidden ones.
+    pub fn shown_categories(&self) -> Vec<Category> {
+        self.category_order.iter().copied().filter(|c| !self.hidden_categories.contains(c)).collect()
+    }
+
+    /// The fake data set.
+    pub fn new() -> Self {
+        let doc = |id: u32,
+                   name: &str,
+                   kind: DocKind,
+                   pages: u32,
+                   size_kb: u32,
+                   modified: Stamp,
+                   starred: bool,
+                   folder: &str| Document {
+            id: DocId(id),
+            name: name.into(),
+            kind,
+            pages,
+            size_kb,
+            modified,
+            starred,
+            folder: folder.into(),
+        };
+        let documents = vec![
+            doc(1, "Q3 report.pdf", DocKind::Pdf, 12, 2480, Stamp::minutes(25), true, "Documents"),
+            doc(2, "Scan 2026-12-22 18.04.pdf", DocKind::Pdf, 2, 940, Stamp::hours(20), false, "Scans"),
+            doc(3, "Meeting minutes.docx", DocKind::Word, 4, 96, Stamp::hours(3), false, "Documents"),
+            doc(4, "Budget 2027.xlsx", DocKind::Sheets, 3, 188, Stamp::days(1), true, "Documents"),
+            doc(5, "Pitch deck.pptx", DocKind::Slides, 18, 5320, Stamp::days(2), false, "Downloads"),
+            doc(6, "Release notes.txt", DocKind::Text, 1, 6, Stamp::days(3), false, "Downloads"),
+            doc(7, "Lease agreement.pdf", DocKind::Pdf, 9, 1310, Stamp::days(4), false, "Documents"),
+            doc(8, "Invoice_0042.pdf", DocKind::Pdf, 1, 74, Stamp::days(6), false, "Downloads"),
+            doc(9, "Travel plan.docx", DocKind::Word, 2, 58, Stamp::days(8), false, "Documents"),
+            doc(10, "Sales by region.xlsx", DocKind::Sheets, 5, 402, Stamp::days(11), false, "Downloads"),
+            doc(11, "Scan 2026-12-10 09.12.pdf", DocKind::Pdf, 1, 612, Stamp::days(13), false, "Scans"),
+            doc(12, "Onboarding.pptx", DocKind::Slides, 11, 3120, Stamp::days(20), false, "Downloads"),
+        ];
+        let recents = vec![1, 3, 2, 4, 5, 6, 7, 8].into_iter().map(DocId).collect();
+
+        let notes = vec![
+            Note {
+                id: NoteId(1),
+                title: "Design review".into(),
+                body: "Agenda\nThe glass desk needs a softer shadow and the menu a quicker close.".into(),
+                updated: Stamp::minutes(40),
+                pinned: false,
+                thought: false,
+                pictures: vec![],
+            },
+            Note {
+                id: NoteId(2),
+                title: "Thought of the day".into(),
+                body: "Every day is a fresh start. Embrace it with **hope and courage**, and let each moment inspire you to grow and shine **brighter** than before.".into(),
+                updated: Stamp::hours(1),
+                pinned: false,
+                thought: true,
+                pictures: vec![],
+            },
+            Note {
+                id: NoteId(3),
+                title: "Trip to Lisbon".into(),
+                body: "# Trip to Lisbon\nBook the tram ride, find the custard tarts, pack the camera.".into(),
+                updated: Stamp::days(1),
+                pinned: false,
+                thought: false,
+                pictures: vec![PhotoId(1), PhotoId(2)],
+            },
+            Note {
+                id: NoteId(4),
+                title: String::new(),
+                body: "# Ideas for the weekend\nA long walk, the market, and finish the book.".into(),
+                updated: Stamp::days(3),
+                pinned: false,
+                thought: false,
+                pictures: vec![PhotoId(3)],
+            },
+        ];
+        let photos = vec![
+            Photo { id: PhotoId(1), note: NoteId(3), list: None, seed: 11 },
+            Photo { id: PhotoId(2), note: NoteId(3), list: None, seed: 23 },
+            Photo { id: PhotoId(3), note: NoteId(4), list: None, seed: 37 },
+        ];
+        let item = |t: &str, done: bool| TodoItem { text: t.into(), done };
+        let todos = vec![
+            TodoList {
+                id: ListId(1),
+                title: "Groceries".into(),
+                items: vec![
+                    item("Milk", true),
+                    item("Eggs", false),
+                    item("Bread", true),
+                    item("Coffee", false),
+                    item("Olive oil", false),
+                ],
+                updated: Stamp::minutes(90),
+                pinned: false,
+                pictures: Vec::new(),
+            },
+            // Created last, so the newest: it leads the desk.
+            TodoList {
+                id: ListId(2),
+                title: "Onboarding".into(),
+                items: vec![
+                    item("Choose a theme", false),
+                    item("Customize your toolbar", false),
+                    item("Try Quick Look", false),
+                ],
+                updated: Stamp::minutes(5),
+                pinned: false,
+                pictures: Vec::new(),
+            },
+        ];
+        let node = |t: &str, parent: Option<usize>, side: i8, color: u32| MapNode {
+            text: t.into(),
+            parent,
+            side,
+            color,
+        };
+        let maps = vec![MindMap {
+            id: MapId(1),
+            title: "Launch plan".into(),
+            nodes: vec![
+                node("Launch plan", None, 0, 0x14152B),
+                node("Marketing", Some(0), -1, 0xFF4F8B),
+                node("Design", Some(0), 1, 0x0A84FF),
+                node("Engineering", Some(0), 1, 0x12B886),
+                node("Hire", Some(3), 1, 0x8E8E93),
+            ],
+            updated: Stamp::hours(2),
+            pinned: false,
+        }];
+        let voices = vec![Voice {
+            id: VoiceId(1),
+            title: "Voice note 1".into(),
+            duration_ms: 42_000,
+            updated: Stamp::hours(5),
+            pinned: false,
+        }];
+
+        let category_order = vec![
+            Category::Notes,
+            Category::Todo,
+            Category::Pdfs,
+            Category::Word,
+            Category::Sheets,
+            Category::Slides,
+            Category::Images,
+            Category::Audio,
+        ];
+        Self {
+            documents,
+            notes,
+            todos,
+            maps,
+            voices,
+            photos,
+            recents,
+            thought: Thought {
+                quote: "Every day is a fresh start. Embrace it with hope and courage.".into(),
+                reflection: "Let each moment inspire you to grow and shine brighter than before.".into(),
+            },
+            owner_name: String::new(),
+            theme: ThemeChoice::Light,
+            hidden_categories: Vec::new(),
+            category_order,
+            desk_order: HashMap::new(),
+            desk_shelf: None,
+            onboarded: true,
+            next_id: 100,
+        }
+    }
+}

@@ -1,0 +1,94 @@
+//! One module per screen, each owned by one agent. A screen is
+//!
+//! ```ignore
+//! #[derive(Default)] pub struct State { .. }
+//! pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data);
+//! ```
+//!
+//! To add one: `pub mod name;`, a field in [`Screens`], and an arm in
+//! [`Screens::show`]. Routes nobody built yet show [`placeholder`].
+
+use rust_glass::prelude::*;
+
+use crate::mock::Data;
+use crate::shell::{Nav, Route};
+
+pub mod files;
+pub mod glass_motion;
+pub mod home;
+pub mod mind_map;
+pub mod onboarding;
+pub mod settings;
+pub mod note;
+pub mod todo;
+pub mod tool_screens;
+pub mod tools;
+
+/// The state of every screen, so it survives while another one is shown.
+#[derive(Default)]
+pub struct Screens {
+    pub files: files::State,
+    pub home: home::State,
+    pub mind_map: mind_map::State,
+    pub onboarding: onboarding::State,
+    pub settings: settings::State,
+    pub glass_motion: glass_motion::State,
+    pub note: note::State,
+    pub todo: todo::State,
+    pub tools: tools::State,
+    pub tool_screens: tool_screens::State,
+}
+
+impl Screens {
+    /// Draws `route` into `area`.
+    pub fn show(&mut self, route: Route, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+        let from_desk = matches!(route, Route::Home | Route::Today | Route::Thoughts);
+        match route {
+            Route::Files => files::show(&mut self.files, ctx, area, nav, data),
+            Route::Home => home::show(&mut self.home, ctx, area, nav, data),
+            Route::Onboarding => onboarding::show(&mut self.onboarding, ctx, area, nav, data),
+            Route::Today => home::show_today(&mut self.home, ctx, area, nav, data),
+            Route::Thoughts => home::show_thoughts(&mut self.home, ctx, area, nav, data),
+            Route::Settings => settings::show(&mut self.settings, ctx, area, nav, data),
+            Route::GlassAndMotion => glass_motion::show(&mut self.glass_motion, ctx, area, nav, data),
+            Route::Note(_) => note::show(&mut self.note, ctx, area, nav, data),
+            Route::Todo(_) => todo::show(&mut self.todo, ctx, area, nav, data),
+            Route::MindMap(_) => mind_map::show(&mut self.mind_map, ctx, area, nav, data),
+            Route::Tools => tools::show(&mut self.tools, ctx, area, nav, data),
+            Route::ToolScreen(kind) => tool_screens::show(&mut self.tool_screens, kind, ctx, area, nav, data),
+            _ => placeholder(ctx, area, nav, route),
+        }
+        // What the desk asked of the Files screen.
+        if from_desk {
+            let (tab, search) = self.home.take_files_requests();
+            if let Some(tab) = tab {
+                self.files.open_tab(tab);
+            }
+            if search {
+                self.files.focus_search();
+            }
+        }
+    }
+}
+
+/// A page for a route nobody built yet: its name, and a Back button.
+pub fn placeholder(ctx: &mut Context, area: Rect, nav: &mut Nav, route: Route) {
+    let id = ("placeholder", route);
+    region(ctx, id, area, |ui| {
+        ui.padded(vec2(16.0, 8.0), |ui| {
+            ui.space(8.0);
+            if nav.can_back() && ui.add(Button::new("").icon(Icon::ChevronLeft).back_beat()).clicked() {
+                nav.back();
+            }
+            ui.space(24.0);
+            ui.heading(&route.name());
+            ui.secondary("Not built yet.");
+            if !nav.can_back() {
+                ui.space(12.0);
+                if ui.button("Open settings").clicked() {
+                    nav.push(Route::Settings);
+                }
+            }
+        });
+    });
+}

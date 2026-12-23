@@ -1,0 +1,13 @@
+[package]
+name = "artefact-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+default-run = "artefact-app"
+
+[dependencies]
+rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+zeno = "0.3.3"

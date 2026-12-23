@@ -1,0 +1,83 @@
+# rust-app: Artefact UI on rust-glass (layout replica, no backend yet)
+
+Goal: every Artefact screen rebuilt with the [rust-glass](https://github.com/ArtefactApp/rust-glass)
+library (branch `app-features`), same LAYOUT as the Kotlin app, but every look, value and motion from
+rust-glass. No backend yet: screens run on mock data (`mock.rs`). The engine (`engine/` in this repo)
+is wired in later.
+
+## Sources
+- Layout: `migrate-rust-ui-docs/screens/NN-*.md`, sections "Purpose", "Layout", "Components",
+  "Interactions". Screenshots of the Kotlin app: `migrate-rust-ui-docs/screenshots/<area>/`
+  (listed in `screenshots/INDEX.md`).
+- Take from the Kotlin app: what is on the screen, where, in what order, what each tap leads to,
+  and the fonts (each screen's title family, the desk card wordmarks).
+- Take nothing else from Kotlin: no dp values, colours (except brand wordmarks), springs, settings,
+  glass styles. Use rust-glass's theme, spacing, controls, motion and haptics as they are.
+- Components: use rust-glass's own, and the modern ones first: button groups, split button,
+  icon buttons, the button styles (regular, prominent, clear, plain, disabled), the +/− button group,
+  buttons on a glass panel, segmented controls, tab bar, search button, morph menus (colour picker
+  morph menu, tinted morph menu), toast, alert with its toast, sheets, sliders, toggles, lists,
+  distortion waves, full Motion & Haptics. How each is used: rust-glass `examples/showcase/src/pages/*.rs`.
+
+## Layout of the crate (keep it)
+```
+rust-app/
+  Cargo.toml          workspace: members = ["app", "android"]; own [workspace], NOT part of rust-glass's
+  app/                lib + desktop bin, like rust-glass examples/showcase
+    Cargo.toml        rust-glass from git (ArtefactApp/rust-glass, branch app-features)
+    src/main.rs       desktop window, phone size by default (like the showcase)
+    src/lib.rs        ArtefactApp: impl rust_glass::App; owns Shell + every screen's State
+    src/shell.rs      Route enum, back stack, page transitions, Back key, insets
+    src/mock.rs       fake documents, notes, to-dos, recents, thought of the day
+    src/screens/mod.rs
+    src/screens/<screen>/mod.rs   one folder per screen
+    src/kit/          widgets the screens share that rust-glass doesn't have (yet)
+  android/            cdylib + gradle project, copied from rust-glass examples/showcase-android
+```
+Screen API (every screen the same):
+```rust
+#[derive(Default)] pub struct State { /* the screen's own state */ }
+pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut crate::shell::Nav, data: &mut crate::mock::Data);
+```
+`Nav`: `push(Route)`, `back()`, `replace(Route)`, `current()`. Routes: Home, Files, Tools, Settings,
+GlassAndMotion (Material Lab + Motion & Haptics), Onboarding, Viewer(DocId), Pages(DocId), Note(NoteId),
+Todo(ListId), MindMap(MapId), PhotoEditor(PhotoId), Sheet(DocId), ToolScreen(ToolKind), Thoughts.
+Unfinished routes show a placeholder page.
+
+## Quality rules (non-negotiable, every screen and component)
+Premium, polished, Apple-HIG-level UI. Not "AI slop". Before opening a PR, check every item:
+- No scrollbars anywhere: every ScrollArea uses `.hide_bars()`.
+- Every scrolling area fades its edges where content goes under something: `.fade(top, bottom)` /
+  `.fade_sides(..)`, so nothing scrolls sharply under a header, toolbar, dock or screen edge.
+  Headers that content scrolls under get a soft fade/blur band, never a hard overlap.
+- Transitions: no ghost text. When a title or text changes, the old one must never stay visible or
+  half-faded; use a short, modern transition (e.g. a quick blur/fade + small slide, the new text in
+  as the old leaves). Nothing may get stuck at a half value; every animation must settle.
+- Motion is restrained: quick, purposeful, rust-glass springs; no over-animated bounces or
+  sequences. When in doubt, less.
+- Things that look like the split button (two glass pills side by side) behave like it: the pills
+  fuse/collide with liquid glass, they don't fade or page in/out.
+- Pressing a chip/button must never make it look smaller afterwards; selected state keeps the size.
+- Expressive type like the Kotlin app: each screen's title uses the same font family as Kotlin
+  (Outfit, Jakarta, Doto, DM Serif, Fraunces, Bricolage; see ClearTheme.kt / migrate docs).
+- Drag-to-reorder lists scroll normally; reordering starts only from the grip (6 dots).
+- Performance: no per-frame allocation storms, cache layouts, request repaint only while
+  something moves. Smooth on the phone.
+
+## Working on a screen
+- Keep a change inside `rust-app/`, to the files of the screen or component you're working on.
+  Shared files (`shell.rs`, `lib.rs`, `mock.rs`, `screens/mod.rs`, Cargo files): small, focused edits.
+- Missing widget? Build it from rust-glass primitives (Painter, Glass, Spring, PressEffect...) in
+  `app/src/kit/<name>.rs`, keep it reusable, and say so in the PR so it can move into the library.
+- Don't change the Kotlin app or the engine from a rust-app PR.
+- `cargo build`, `cargo clippy` and the tests pass; then the human checks in
+  [REQUIREMENTS.md](REQUIREMENTS.md) section 3.
+
+## Building
+- Desktop: `cargo run -p artefact-app` (a phone-sized window). Headless captures:
+  `cargo run -p artefact-app -- --capture captures --route home [--dark]`.
+- Android: `rust-app/android/build.sh` (add `install` to install with adb). Needs the Android SDK
+  and NDK, JDK 17+ and cargo-ndk.
+- Changing rust-glass at the same time: copy `.cargo/config.toml.example` to `.cargo/config.toml`
+  and point it at your local rust-glass checkout.
+- Rules for contributions: [REQUIREMENTS.md](REQUIREMENTS.md). Look and motion: [DESIGN.md](DESIGN.md).

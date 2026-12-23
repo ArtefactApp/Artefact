@@ -1,0 +1,129 @@
+//! Artefact's UI on rust-glass: every screen of the Kotlin app laid out the
+//! same way, drawn with the library's own look and motion, on mock data.
+//!
+//! ```text
+//! cargo run -p artefact-app
+//! cargo run -p artefact-app -- --capture captures            # every route to PNG
+//! cargo run -p artefact-app -- --capture captures --route home --dark
+//! ```
+//!
+//! `--scenario NAME [--out DIR]` plays a scripted state of a screen.
+//! `--capture DIR` renders the routes without a window. `--route NAME` picks
+//! one, `--dark` renders in dark, `--size WxH@PPP` sets the size (default a
+//! phone: 412x892 points at 2).
+
+pub mod capture;
+pub mod kit;
+pub mod mock;
+pub mod screens;
+pub mod shell;
+pub mod wallpaper;
+
+use rust_glass::prelude::*;
+
+use mock::{Data, ThemeChoice};
+use shell::{Nav, Route, Shell};
+
+/// The whole app: the shell, the back stack, every screen's state and the
+/// mock data.
+pub struct ArtefactApp {
+    pub shell: Shell,
+    pub nav: Nav,
+    pub screens: screens::Screens,
+    pub data: Data,
+    pub wallpaper: wallpaper::Wallpaper,
+}
+
+impl Default for ArtefactApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ArtefactApp {
+    /// The app on its home screen.
+    pub fn new() -> Self {
+        Self::at(Route::Home)
+    }
+
+    /// The app showing `route` first (for captures and for working on a
+    /// screen). Back from it leaves the app.
+    pub fn at(route: Route) -> Self {
+        Self {
+            shell: Shell::new(route),
+            nav: Nav::new(route),
+            screens: screens::Screens::default(),
+            data: Data::new(),
+            wallpaper: wallpaper::Wallpaper::new(),
+        }
+    }
+
+    /// The app on the home screen with `route` pushed above it, so Back works.
+    pub fn over_home(route: Route) -> Self {
+        let mut app = Self::new();
+        app.nav.push(route);
+        app
+    }
+}
+
+impl App for ArtefactApp {
+    fn setup(&mut self, ctx: &mut Context) {
+        // The Kotlin app's fonts; Outfit becomes the interface's face.
+        kit::fonts::register(ctx);
+    }
+
+    fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
+        // Light, dark, or the system's (light until the platform says).
+        ctx.theme.dark = match self.data.theme {
+            ThemeChoice::Dark => true,
+            ThemeChoice::Light | ThemeChoice::System => false,
+        };
+        self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()));
+        let Self { shell, nav, screens, data, .. } = self;
+        shell.update(ctx, nav, |ctx, route, area, nav| screens.show(route, ctx, area, nav, data));
+        // The rename and delete dialogs of the file menu, from any page, and
+        // the welcome's wave, finishing over the desk.
+        screens::files::overlays(ctx, nav, data);
+        screens::onboarding::overlay(&mut screens.onboarding, ctx);
+    }
+}
+
+/// Options of the Artefact window: a phone.
+pub fn options() -> Options {
+    Options { title: "Artefact".into(), size: (390.0, 800.0), min_size: (320.0, 480.0), ..Default::default() }
+}
+
+/// Runs the app with command line `args`: a window, or a capture.
+pub fn main_with_args(args: Vec<String>) {
+    let value = |flag: &str| {
+        let i = args.iter().position(|a| a == flag)?;
+        Some(args.get(i + 1).cloned().unwrap_or_default())
+    };
+    if let Some(name) = value("--scenario") {
+        let dir = value("--out").unwrap_or_else(|| "captures".into());
+        let size = value("--size").and_then(|s| capture::parse_size(&s)).unwrap_or(capture::PHONE);
+        if let Err(e) = capture::scenario(&name, &dir, args.iter().any(|a| a == "--dark"), size) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if let Some(dir) = value("--capture") {
+        let dir = if dir.is_empty() || dir.starts_with("--") { "captures".to_string() } else { dir };
+        let opts = capture::Options {
+            route: value("--route"),
+            dark: args.iter().any(|a| a == "--dark"),
+            size: value("--size").and_then(|s| capture::parse_size(&s)),
+        };
+        if let Err(e) = capture::run(&dir, &opts) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    #[cfg(not(target_os = "android"))]
+    if let Err(e) = run(options(), ArtefactApp::new()) {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}

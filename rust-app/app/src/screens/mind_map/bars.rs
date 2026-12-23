@@ -1,0 +1,680 @@
+//! The glass over the canvas: the top bar, the zoom buttons, and the bar at
+//! the foot, which is one of three: typing an idea, the tools of the idea that
+//! is selected, or the hint with Add idea.
+//!
+//! Each returns what was asked for as an [`Action`]; the screen does it.
+
+use rust_glass::accessibility::Role;
+use rust_glass::geometry::smoothstep;
+use rust_glass::path::{FillRule, Path, Transform};
+use rust_glass::widgets::popup::{popup, popup_progress};
+use rust_glass::widgets::press::PressEffect;
+use rust_glass::widgets::slider::Stepper;
+use rust_glass::prelude::*;
+
+use super::model::PALETTE;
+use crate::kit::glyph_button::{GlyphButton, GlyphGroup};
+use crate::kit::glyphs::{self, Glyph};
+use crate::kit::text;
+
+/// What a bar asks for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    Back,
+    Undo,
+    Redo,
+    Fit,
+    ToggleSides,
+    /// Save as: "png", "pdf" or "opml".
+    Export(&'static str),
+    ZoomIn,
+    ZoomOut,
+    Child,
+    Sibling,
+    Edit,
+    /// A colour of the palette, or `None` for the branch's own.
+    Colour(Option<usize>),
+    Fold,
+    Delete,
+    Done,
+    AddIdea,
+}
+
+/// Space between a bar and the edge of the screen.
+const MARGIN: f32 = 12.0;
+/// Space under the bar at the foot.
+const FOOT: f32 = 10.0;
+
+/// The id of the Colour tool, which the screen closes when the selection moves.
+pub fn colour_tool() -> Id {
+    Id::new("mind map colour tool")
+}
+
+/// Runs `f` in a layer of its own among the floating bars.
+fn on_bar<R>(ctx: &mut Context, name: &str, rect: Rect, f: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = Id::new(("mind map bar", name));
+    let layer = ctx.layer(id, Order::Bar);
+    let mut ui = Ui::new(ctx, layer, id, rect);
+    f(&mut ui)
+}
+
+// ------------------------------------------------------------------ top
+
+pub struct Top<'a> {
+    pub title: &'a str,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub one_sided: bool,
+}
+
+/// Back, the name, undo and redo, More; the zoom buttons under them. Returns
+/// where the bar ends.
+pub fn top(ctx: &mut Context, area: Rect, bar: Top, out: &mut Vec<Action>) -> f32 {
+    let h = ctx.theme.control_height + 4.0;
+    let y = area.min.y + 8.0;
+    let (left, right) = (area.min.x + MARGIN, area.max.x - MARGIN);
+    let button = ctx.theme.control_height;
+    let gap = 8.0;
+    let group_w = 2.0 * (h + 4.0);
+
+    let back = Rect::from_min_size(vec2(left, y + (h - button) * 0.5), Vec2::splat(button));
+    let more = Rect::from_min_size(vec2(right - button, y + (h - button) * 0.5), Vec2::splat(button));
+    let group = Rect::from_min_size(vec2(more.min.x - gap - group_w, y), vec2(group_w, h));
+    let name = Rect { min: vec2(back.max.x + gap, y), max: vec2((group.min.x - gap).max(back.max.x + gap + 60.0), y + h) };
+
+    on_bar(ctx, "top", Rect { min: vec2(area.min.x, y), max: vec2(area.max.x, y + h) }, |ui| {
+        ui.in_rect("back", back, |ui| {
+            if ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked() {
+                out.push(Action::Back);
+                // The page leaves on the next frame: ask for it now.
+                ui.ctx.request_repaint();
+                ui.ctx.request_relayout();
+            }
+        });
+        name_capsule(ui, name, bar.title);
+        ui.in_rect("history", group, |ui| {
+            let items = [(Glyph::Undo, "Undo", bar.can_undo), (Glyph::Redo, "Redo", bar.can_redo)];
+            match GlyphGroup::new(&items).show(ui) {
+                Some(0) => out.push(Action::Undo),
+                Some(_) => out.push(Action::Redo),
+                None => {}
+            }
+        });
+        ui.in_rect("more", more, |ui| more_menu(ui, bar.one_sided, out));
+    });
+
+    // The zoom buttons, at the right under the bar.
+    let stepper = Rect::from_min_size(vec2(right - 92.0, y + h + 10.0), vec2(92.0, 32.0));
+    on_bar(ctx, "zoom", stepper, |ui| {
+        let mut step = 0;
+        ui.add(Stepper::new(&mut step, -1..=1));
+        match step {
+            1 => out.push(Action::ZoomIn),
+            -1 => out.push(Action::ZoomOut),
+            _ => {}
+        }
+    });
+    y + h
+}
+
+/// The map's name on a capsule of glass, with the mind map mark before it.
+fn name_capsule(ui: &mut Ui, rect: Rect, title: &str) {
+    let id = ui.make_id("name capsule");
+    // It takes the press, so a tap on it is not a tap on the paper below.
+    ui.interact(id, rect, Sense::Hover);
+    let material = ui.ctx.theme.regular;
+    let surface = ui.glass(id, rect, Corner::Capsule, material, true);
+    let words = if title.trim().is_empty() { "Mind map" } else { title.trim() };
+    let size = ui.ctx.theme.body_size + 1.0;
+    let room = (rect.width() - 56.0).max(20.0);
+    // Kotlin's ClearType.Title: Outfit 700.
+    let layout = ui.layout_text(words, &TextStyle::new(size).weight(Weight::Bold).truncate(room));
+    glyphs::draw(ui, vec2(rect.min.x + 26.0, rect.center().y), 18.0, Glyph::MindMap, Color::INDIGO);
+    ui.painter().text(vec2(rect.min.x + 44.0, rect.center().y - layout.size.y * 0.5), &layout, surface.text_color());
+    if let Some(n) = ui.access(id, Role::Label, rect) {
+        n.label(words);
+    }
+}
+
+/// The More menu: fit, the sides, and the three ways to save.
+fn more_menu(ui: &mut Ui, one_sided: bool, out: &mut Vec<Action>) {
+    let mut chosen = None;
+    let menu = MenuButton::new("").icon(Icon::Ellipsis).menu_width(250.0).show(ui, |ui| {
+        if ui.add(MenuItem::new("Fit to screen").icon(Icon::ChevronsUpDown)).clicked() {
+            chosen = Some(Action::Fit);
+        }
+        let sides = if one_sided { "Branches on both sides" } else { "Branches to the right" };
+        if ui.add(MenuItem::new(sides).icon(Icon::Layers)).clicked() {
+            chosen = Some(Action::ToggleSides);
+        }
+        if ui.add(MenuItem::new("Save as image").icon(Icon::Photo)).clicked() {
+            chosen = Some(Action::Export("png"));
+        }
+        if ui.add(MenuItem::new("Save as PDF").icon(Icon::Download)).clicked() {
+            chosen = Some(Action::Export("pdf"));
+        }
+        if ui.add(MenuItem::new("Export as OPML").icon(Icon::Share)).clicked() {
+            chosen = Some(Action::Export("opml"));
+        }
+    });
+    if let Some(a) = chosen {
+        ui.ctx.set_popup(menu.id, false);
+        out.push(a);
+    }
+}
+
+// ------------------------------------------------------------------ typing
+
+/// Where the parts of the typing bar are, inside its padding.
+struct TypingParts {
+    field: Rect,
+    child: Rect,
+    sibling: Rect,
+    done: Rect,
+}
+
+fn typing_parts(ctx: &Context, inner: Rect, centre: bool) -> TypingParts {
+    let button = ctx.theme.control_height;
+    let y = inner.center().y - button * 0.5;
+    let done = Rect::from_min_size(vec2(inner.max.x - button, y), Vec2::splat(button));
+    let mut left = done.min.x - 6.0;
+    let sibling = Rect::from_min_size(vec2(left - button, y), Vec2::splat(button));
+    if !centre {
+        left = sibling.min.x - 6.0;
+    }
+    let child = Rect::from_min_size(vec2(left - button, y), Vec2::splat(button));
+    let field = Rect { min: vec2(inner.min.x - 3.0, y), max: vec2(child.min.x - 8.0, y + button) };
+    TypingParts { field, child, sibling, done }
+}
+
+/// The typing bar's padding, and how tall it is.
+const TYPING_PAD: f32 = 7.0;
+const TYPING_H: f32 = 58.0;
+
+fn typing_rect(area: Rect) -> Rect {
+    Rect {
+        min: vec2(area.min.x + MARGIN, area.max.y - FOOT - TYPING_H),
+        max: vec2(area.max.x - MARGIN, area.max.y - FOOT),
+    }
+}
+
+/// The field, Child, Sibling and Done. Returns whether the field has the
+/// keyboard, and the field's id, so the screen can hand it the keyboard.
+fn typing_content(
+    ui: &mut Ui,
+    inner: Rect,
+    text: &mut String,
+    hint: &str,
+    centre: bool,
+    out: &mut Vec<Action>,
+) -> (bool, Id) {
+    let parts = typing_parts(ui.ctx, inner, centre);
+    let mut field_state = (false, Id::new("mind map field"));
+    ui.in_rect("typing field", parts.field, |ui| {
+        let r = ui.add(TextEdit::new(text).hint(hint).frameless().width(parts.field.width()));
+        field_state = (r.focused, r.id);
+    });
+    ui.in_rect("typing child", parts.child, |ui| {
+        if ui.add(Button::icon_only(Icon::Plus)).clicked() {
+            out.push(Action::Child);
+        }
+    });
+    if !centre {
+        ui.in_rect("typing sibling", parts.sibling, |ui| {
+            if ui.add(GlyphButton::new(Glyph::RowsAdd, "Sibling")).clicked() {
+                out.push(Action::Sibling);
+            }
+        });
+    }
+    ui.in_rect("typing done", parts.done, |ui| {
+        if ui.add(Button::icon_only(Icon::Check).prominent()).clicked() {
+            out.push(Action::Done);
+        }
+    });
+    field_state
+}
+
+/// The typing bar as it was, drawn still while it fades away.
+fn typing_static(ui: &mut Ui, inner: Rect, text: &str, centre: bool) {
+    let parts = typing_parts(ui.ctx, inner, centre);
+    let ink = ui.surface.text_color();
+    let fill = ui.surface.fill_color();
+    let size = ui.ctx.theme.body_size;
+    let words = ui.layout_text(text, &TextStyle::new(size).truncate(parts.field.width().max(20.0)));
+    let accent = ui.ctx.theme.accent;
+    let mut p = ui.painter();
+    p.text(vec2(parts.field.min.x + 14.0, parts.field.center().y - words.size.y * 0.5), &words, ink);
+    p.fill(parts.child, Corner::Capsule, fill);
+    p.icon(parts.child.center(), 17.0, Icon::Plus, ink);
+    if !centre {
+        p.fill(parts.sibling, Corner::Capsule, fill);
+    }
+    p.fill(parts.done, Corner::Capsule, accent);
+    p.icon(parts.done.center(), 17.0, Icon::Check, Color::WHITE);
+    if !centre {
+        glyphs::draw(ui, parts.sibling.center(), 17.0, Glyph::RowsAdd, ink);
+    }
+}
+
+// ------------------------------------------------------------------ tools
+
+/// What the tools bar shows of the selected idea.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tools {
+    pub centre: bool,
+    pub has_kids: bool,
+    pub folded: bool,
+    /// Its colour now, and which of the palette it is, if any.
+    pub colour: Color,
+    pub palette_slot: Option<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tool {
+    Child,
+    Sibling,
+    Edit,
+    Colour,
+    Fold,
+    Delete,
+}
+
+enum Face {
+    Icon(Icon),
+    Glyph(Glyph),
+}
+
+const CELL: f32 = 60.0;
+
+impl Tools {
+    /// The tools shown, in order.
+    fn cells(&self) -> Vec<Tool> {
+        let mut set = vec![Tool::Child];
+        if !self.centre {
+            set.push(Tool::Sibling);
+        }
+        set.push(Tool::Edit);
+        if !self.centre {
+            set.push(Tool::Colour);
+        }
+        if self.has_kids {
+            set.push(Tool::Fold);
+        }
+        if !self.centre {
+            set.push(Tool::Delete);
+        }
+        set
+    }
+}
+
+const TOOLS_PAD: f32 = 6.0;
+const TOOLS_H: f32 = 70.0;
+
+fn tools_rect(area: Rect, t: &Tools) -> Rect {
+    let w = CELL * t.cells().len() as f32 + 2.0 * TOOLS_PAD;
+    Rect::from_min_size(vec2(area.center().x - w * 0.5, area.max.y - FOOT - TOOLS_H), vec2(w, TOOLS_H))
+}
+
+fn face_of(tool: Tool, folded: bool) -> (Face, &'static str) {
+    match tool {
+        Tool::Child => (Face::Icon(Icon::Plus), "Child"),
+        Tool::Sibling => (Face::Glyph(Glyph::RowsAdd), "Sibling"),
+        Tool::Edit => (Face::Icon(Icon::Pencil), "Edit"),
+        Tool::Colour => (Face::Icon(Icon::Palette), "Colour"),
+        Tool::Fold if folded => (Face::Icon(Icon::Eye), "Unfold"),
+        Tool::Fold => (Face::Glyph(Glyph::EyeOff), "Fold"),
+        Tool::Delete => (Face::Icon(Icon::Trash), "Delete"),
+    }
+}
+
+/// The tools of the selected idea, each in its cell.
+fn tools_content(ui: &mut Ui, inner: Rect, t: &Tools, out: &mut Vec<Action>) {
+    for (k, tool) in t.cells().iter().enumerate() {
+        let cell = Rect::from_min_size(inner.min + vec2(CELL * k as f32, 0.0), vec2(CELL, inner.height()));
+        let (face, label) = face_of(*tool, t.folded);
+        let id = ui.make_id(("tool", k));
+        match tool {
+            Tool::Colour => colour_cell(ui, cell, label, t, out),
+            _ => {
+                if cell_button(ui, id, cell, face, label, *tool == Tool::Delete) {
+                    out.push(match tool {
+                        Tool::Child => Action::Child,
+                        Tool::Sibling => Action::Sibling,
+                        Tool::Edit => Action::Edit,
+                        Tool::Fold => Action::Fold,
+                        _ => Action::Delete,
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// The tools as they were, drawn still while they fade away.
+fn tools_static(ui: &mut Ui, inner: Rect, t: &Tools) {
+    for (k, tool) in t.cells().iter().enumerate() {
+        let cell = Rect::from_min_size(inner.min + vec2(CELL * k as f32, 0.0), vec2(CELL, inner.height()));
+        let (face, label) = face_of(*tool, t.folded);
+        let ink = if *tool == Tool::Delete { Color::RED } else { ui.surface.text_color() };
+        draw_face(ui, circle_of(cell).center(), 19.0, &face, ink);
+        label_of(ui, cell, label, ink.fade(0.85));
+    }
+}
+
+/// The circle of a tool, in its cell: where its icon goes.
+fn circle_of(cell: Rect) -> Rect {
+    Rect::from_center_size(vec2(cell.center().x, cell.min.y + 21.0), Vec2::splat(34.0))
+}
+
+fn label_of(ui: &mut Ui, cell: Rect, label: &str, color: Color) {
+    let size = (ui.ctx.theme.caption_size - 1.0).max(10.0);
+    let l = ui.layout_text(label, &TextStyle::new(size).weight(Weight::Medium));
+    ui.painter().text(vec2(cell.center().x - l.size.x * 0.5, cell.max.y - l.size.y - 3.0), &l, color);
+}
+
+fn draw_face(ui: &mut Ui, at: Vec2, size: f32, face: &Face, color: Color) {
+    match face {
+        Face::Icon(i) => ui.painter().icon(at, size, *i, color),
+        Face::Glyph(g) => glyphs::draw(ui, at, size, *g, color),
+    }
+}
+
+/// One tool: an icon over its name. Returns `true` when tapped.
+fn cell_button(ui: &mut Ui, id: Id, cell: Rect, face: Face, label: &str, danger: bool) -> bool {
+    let circle = circle_of(cell);
+    let r = ui.interact(id, cell, Sense::Click);
+    let gel = PressEffect::update(ui.ctx, &Response { rect: circle, ..r }, 1.0);
+    if r.clicked {
+        ui.ctx.haptic(if danger { Feel::Reject } else { Feel::Tap });
+    }
+    if let Some(n) = ui.access(id, Role::Button, cell) {
+        n.label(label);
+    }
+    ui.ctx.focusable(id);
+    let ink = if danger { Color::RED } else { ui.surface.text_color() };
+    let fill = ui.surface.fill_color();
+    ui.painter().fill(gel.rect, Corner::Capsule, fill.fade(gel.hover * 0.8 + gel.amount.max(0.0)));
+    draw_face(ui, circle.center(), 19.0 * gel.scale, &face, ink);
+    label_of(ui, cell, label, ink.fade(0.85));
+    r.clicked
+}
+
+/// The Colour tool. Lit while its palette is out, which opens out of it as a
+/// drop of the idea's colour that melts into glass, as the create menu does
+/// out of its +.
+fn colour_cell(ui: &mut Ui, cell: Rect, label: &str, t: &Tools, out: &mut Vec<Action>) {
+    let id = colour_tool();
+    let circle = circle_of(cell);
+    let r = ui.interact(id, cell, Sense::Click);
+    if r.clicked {
+        if ui.ctx.popup_open(id) {
+            ui.ctx.set_popup(id, false);
+        } else {
+            ui.ctx.set_popup(id, true);
+            ui.ctx.haptic(Feel::Rise);
+            // The palette covers it: no ringing under it.
+            PressEffect::settle(ui.ctx, id);
+        }
+    }
+    let expanded = ui.ctx.popup_open(id);
+    if let Some(n) = ui.access(id, Role::Button, cell) {
+        n.label(label).expanded(expanded);
+    }
+    ui.ctx.focusable(id);
+    let gel = PressEffect::update(ui.ctx, &Response { rect: circle, ..r }, 1.0);
+    let progress = popup_progress(ui.ctx, id);
+    let lit = ui.ctx.animate_bool(id.with("lit"), expanded, Tuning::SNAP);
+    // The drop starts in the idea's colour, and the palette melts out of it.
+    ui.ctx.set(id.with("tint"), Some(t.colour));
+    let ink = ui.surface.text_color();
+    let on_colour = if t.colour.luma() > 0.62 { Color::gray(0.1) } else { Color::WHITE };
+    let disc = 1.0 - smoothstep(0.0, 0.3, progress);
+    let fill = ui.surface.fill_color();
+    ui.painter().fill(gel.rect, Corner::Capsule, fill.fade(gel.hover * 0.8 + gel.amount.max(0.0)));
+    ui.painter().fill(gel.rect, Corner::Capsule, t.colour.fade(lit * disc));
+    let glyph = ink.lerp(on_colour, lit * disc);
+    ui.painter().icon(circle.center(), 19.0 * gel.scale, Icon::Palette, glyph.fade(1.0 - smoothstep(0.0, 0.22, progress)));
+    label_of(ui, cell, label, ink.fade(0.85));
+
+    let mut pick = None;
+    let current = t.palette_slot;
+    popup(ui.ctx, id, circle, 152.0, |ui| {
+        ui.spacing = 8.0;
+        for row in 0..3 {
+            ui.horizontal(|ui| {
+                for col in 0..3 {
+                    let k = row * 3 + col;
+                    if swatch(ui, k, current) {
+                        pick = Some(k);
+                    }
+                }
+            });
+        }
+    });
+    if let Some(k) = pick {
+        ui.ctx.set_popup(id, false);
+        out.push(Action::Colour(if k == 0 { None } else { Some(k - 1) }));
+    }
+}
+
+/// One swatch of the palette: slot 0 is the branch's own colour, drawn as the
+/// sweep of them all. Returns `true` when tapped.
+fn swatch(ui: &mut Ui, k: usize, current: Option<usize>) -> bool {
+    let r = ui.allocate_response(Vec2::splat(40.0), Sense::Click);
+    let gel = PressEffect::update(ui.ctx, &r, 1.0);
+    if r.clicked {
+        ui.ctx.haptic(Feel::Tick);
+    }
+    if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
+        n.label(if k == 0 { "Branch colour" } else { "Colour" });
+    }
+    ui.ctx.focusable(r.id);
+    let on = match current {
+        None => k == 0,
+        Some(c) => k == c + 1,
+    };
+    let ink = ui.surface.text_color();
+    let disc = gel.rect.shrink(4.0);
+    let mut p = ui.painter();
+    if k == 0 {
+        // The sweep of every colour: a ring of thin wedges, each a little
+        // wider than its step so they leave no seam.
+        let radius = disc.width() * 0.5;
+        let wedges = 48;
+        let step = std::f32::consts::TAU / wedges as f32;
+        let mut wedge = Path::new();
+        wedge.move_to(Vec2::ZERO).arc(Vec2::ZERO, radius, 0.0, step * 1.15).close();
+        for i in 0..wedges {
+            let t = i as f32 / wedges as f32 * PALETTE.len() as f32;
+            let (a, b) = (t.floor() as usize % PALETTE.len(), (t.floor() as usize + 1) % PALETTE.len());
+            let colour = PALETTE[a].lerp(PALETTE[b], t.fract());
+            let turn = Transform::rotate(step * i as f32).then_translate(disc.center());
+            p.fill_path_transformed(&wedge, turn, FillRule::NonZero, colour);
+        }
+    } else {
+        p.fill(disc, Corner::Capsule, PALETTE[k - 1]);
+    }
+    if on {
+        p.stroke(gel.rect.shrink(1.0), Corner::Capsule, 2.0, ink);
+    }
+    r.clicked
+}
+
+// ------------------------------------------------------------------ hint
+
+/// Where the row of Add idea and Fit is: the shape the bar's glass grows out
+/// of, or folds back into.
+fn hint_row(ctx: &Context, area: Rect) -> Rect {
+    let large = ctx.theme.control_height * 1.36;
+    Rect::from_center_size(vec2(area.center().x, area.max.y - FOOT - large * 0.5), vec2(250.0, large))
+}
+
+/// Nothing selected: how to start, and Add idea. Faded by `opacity`, and
+/// moved down by `drop`.
+fn hint_content(ctx: &mut Context, area: Rect, opacity: f32, drop: f32, out: &mut Vec<Action>) {
+    let large = ctx.theme.control_height * 1.36;
+    let row_y = area.max.y - FOOT - large + drop;
+    let caption = ctx.theme.caption_size + 1.0;
+    let width = (area.width() - 48.0).max(120.0);
+    let text_rect = Rect { min: vec2(area.min.x + 24.0, row_y - 66.0), max: vec2(area.max.x - 24.0, row_y - 8.0) };
+    on_bar(ctx, "hint", text_rect, |ui| {
+        ui.opacity = opacity;
+        let words = "Tap an idea to pick it, tap it again to type. Drag it to move it, or drop it on another idea.";
+        let style = TextStyle::new(caption).wrap(width).align(TextAlign::Center);
+        ui.space((text_rect.height() - 40.0).max(0.0));
+        text::on_wallpaper(ui, words, style, 0.78);
+    });
+    let rect = Rect { min: vec2(area.min.x, row_y), max: vec2(area.max.x, row_y + large) };
+    on_bar(ctx, "add idea", rect, |ui| {
+        ui.opacity = opacity;
+        ui.horizontal_centered(|ui| {
+            ui.spacing = 10.0;
+            if ui.add(Button::new("Add idea").icon(Icon::Plus).prominent().large()).clicked() {
+                out.push(Action::AddIdea);
+            }
+            if ui.add(GlyphButton::new(Glyph::Fit, "Fit to screen").large()).clicked() {
+                out.push(Action::Fit);
+            }
+        });
+    });
+}
+
+// ------------------------------------------------------------------ the foot
+
+/// What the bar at the foot showed, kept to be drawn still while it leaves.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    Hint,
+    Tools(Tools),
+    Typing { centre: bool, text: String },
+}
+
+impl Kind {
+    /// Whether the bar looks the same as `other`: a change of what a tool
+    /// says, or of the words being typed, is not a new bar.
+    pub fn same_shape(&self, other: &Kind) -> bool {
+        match (self, other) {
+            (Kind::Hint, Kind::Hint) => true,
+            (Kind::Tools(a), Kind::Tools(b)) => a.cells() == b.cells(),
+            (Kind::Typing { centre: a, .. }, Kind::Typing { centre: b, .. }) => a == b,
+            _ => false,
+        }
+    }
+
+    fn rest(&self, area: Rect) -> Option<Rect> {
+        match self {
+            Kind::Hint => None,
+            Kind::Tools(t) => Some(tools_rect(area, t)),
+            Kind::Typing { .. } => Some(typing_rect(area)),
+        }
+    }
+}
+
+/// What the bar at the foot shows now, with what it can change.
+pub enum Live<'a> {
+    Hint,
+    Tools(&'a Tools),
+    Typing { text: &'a mut String, hint: &'a str, centre: bool },
+}
+
+/// The bar at the foot, and the one it is turning into. `t` runs from 0 to 1
+/// while it does: one piece of glass changes width, the old content fades out
+/// and rises away, and the new fades in as it rises into place.
+pub struct Foot<'a> {
+    pub now: Live<'a>,
+    pub from: Option<&'a Kind>,
+    pub t: f32,
+}
+
+/// Draws the bar at the foot. Returns whether the typing field has the
+/// keyboard, and its id.
+pub fn foot(ctx: &mut Context, area: Rect, foot: Foot, out: &mut Vec<Action>) -> (bool, Id) {
+    let Foot { now, from, t } = foot;
+    let moving = from.is_some();
+    let t = t.clamp(0.0, 1.0);
+    let incoming = if moving { smoothstep(0.35, 1.0, t) } else { 1.0 };
+    let outgoing = 1.0 - smoothstep(0.0, 0.55, t);
+    let rise = if moving { (1.0 - t) * 10.0 } else { 0.0 };
+    let leave = -6.0 * t;
+
+    let to = match &now {
+        Live::Hint => None,
+        Live::Tools(tools) => Some(tools_rect(area, tools)),
+        Live::Typing { .. } => Some(typing_rect(area)),
+    };
+    let was = from.and_then(|k| k.rest(area));
+    let row = hint_row(ctx, area);
+    // The glass: from the old bar's shape to the new one's; out of the row of
+    // buttons, or back into it, when one of the two has no glass.
+    let (glass, presence) = match (was, to, moving) {
+        (_, Some(to), false) => (Some(to), 1.0),
+        (Some(was), Some(to), true) => (Some(was.lerp(&to, t)), 1.0),
+        (None, Some(to), true) => (Some(row.lerp(&to, t)), smoothstep(0.0, 0.6, t)),
+        (Some(was), None, true) => (Some(was.lerp(&row, t)), 1.0 - smoothstep(0.35, 1.0, t)),
+        _ => (None, 0.0),
+    };
+
+    let arriving_hint = matches!(now, Live::Hint);
+    let mut field = (false, Id::new("mind map field"));
+    if let Some(glass) = glass {
+        let id = Id::new(("mind map bar", "foot"));
+        let layer = ctx.layer(id, Order::Bar);
+        let rect = glass.snap(ctx.pixels_per_point);
+        ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
+        let mut g = Glass::new(rect, Corner::Capsule, ctx.theme.regular).presence(presence);
+        let backdrop = ctx.prepare_glass(id, &mut g, false);
+        ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+        let surface = backdrop.surface();
+
+        // What is leaving, still, fading and rising away.
+        if let Some(kind) = from {
+            match kind {
+                Kind::Tools(old) => {
+                    let inner = tools_rect(area, old).shrink(TOOLS_PAD).translate(vec2(0.0, leave));
+                    let mut ui = Ui::new(ctx, layer, id.with("old"), inner);
+                    ui.surface = surface;
+                    ui.opacity = outgoing;
+                    ui.clip = rect;
+                    tools_static(&mut ui, inner, old);
+                }
+                Kind::Typing { centre, text } => {
+                    let inner = typing_rect(area).shrink(TYPING_PAD).translate(vec2(0.0, leave));
+                    let mut ui = Ui::new(ctx, layer, id.with("old"), inner);
+                    ui.surface = surface;
+                    ui.opacity = outgoing;
+                    ui.clip = rect;
+                    typing_static(&mut ui, inner, text, *centre);
+                }
+                Kind::Hint => {}
+            }
+        }
+        // What is arriving, live, fading in as it rises into place.
+        match now {
+            Live::Tools(tools) => {
+                let inner = tools_rect(area, tools).shrink(TOOLS_PAD).translate(vec2(0.0, rise));
+                let mut ui = Ui::new(ctx, layer, id.with("tools"), inner);
+                ui.surface = surface;
+                ui.opacity = incoming;
+                ui.clip = rect;
+                tools_content(&mut ui, inner, tools, out);
+            }
+            Live::Typing { text, hint, centre } => {
+                let inner = typing_rect(area).shrink(TYPING_PAD).translate(vec2(0.0, rise));
+                let mut ui = Ui::new(ctx, layer, id.with("typing"), inner);
+                ui.surface = surface;
+                ui.opacity = incoming;
+                ui.clip = rect;
+                field = typing_content(&mut ui, inner, text, hint, centre, out);
+            }
+            Live::Hint => {}
+        }
+    }
+
+    // The row of buttons has no glass of its own to morph: it fades.
+    match (arriving_hint, from) {
+        (true, _) => hint_content(ctx, area, incoming, rise, out),
+        (false, Some(Kind::Hint)) => hint_content(ctx, area, outgoing, leave, &mut Vec::new()),
+        _ => {}
+    }
+    field
+}

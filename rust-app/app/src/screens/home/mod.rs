@@ -1,0 +1,859 @@
+//! The home desk and the create dock.
+//!
+//! Top to bottom: the Artefact mark and the menu button, the big title of the
+//! shelf, the filter chips, and a two column desk of cards that can be dragged
+//! into a new order. The create dock floats over the foot of it.
+
+mod cards;
+mod dock;
+mod model;
+mod pages;
+
+use rust_glass::input::Key;
+use rust_glass::motion::{self, fluid, tween};
+use rust_glass::prelude::*;
+use rust_glass::widgets::popup::popup_progress;
+use rust_glass::widgets::press::{LONG_PRESS, flat_press};
+use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
+
+use crate::kit::fonts::Face;
+use crate::kit::glyphs::{self, Glyph};
+use crate::kit::text::{backdrop_dark, shaded_text};
+use crate::mock::{Category, Data, DocKind, ThemeChoice};
+use crate::screens::files::Tab;
+use crate::shell::{Nav, Route};
+use cards::Action;
+use model::Card;
+
+/// Space at both sides of the desk.
+const MARGIN: f32 = 16.0;
+/// Space between cards, across and down.
+const GAP: f32 = 12.0;
+/// Room under the last card for the dock.
+const DOCK_CLEARANCE: f32 = 120.0;
+
+/// A press on a card that may turn into a drag.
+struct Press {
+    key: String,
+    since: f64,
+    origin: Vec2,
+    /// Held still for the long press time.
+    long: bool,
+}
+
+/// A card being carried to a new place.
+struct Drag {
+    key: String,
+    /// Where the card was grabbed, from its top left corner.
+    grab: Vec2,
+    /// The keys in the order the desk shows them now.
+    order: Vec<String>,
+    /// The card the carried one last swapped with, so a pair of different
+    /// heights does not flip back and forth.
+    last_over: Option<String>,
+}
+
+pub struct State {
+    /// The shelf shown.
+    pub filter: Category,
+    /// The filter the title shows, and when the one before it started to leave.
+    title_from: Option<(Category, f64)>,
+    /// The cards rise in from here.
+    intro_start: f64,
+    press: Option<Press>,
+    drag: Option<Drag>,
+    dock: dock::State,
+    pages: pages::Pages,
+    /// The tab the Files screen should open on, asked for by a card.
+    files_tab: Option<Tab>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            filter: Category::All,
+            title_from: None,
+            intro_start: f64::NEG_INFINITY,
+            press: None,
+            drag: None,
+            dock: dock::State::default(),
+            pages: pages::Pages::default(),
+            files_tab: None,
+        }
+    }
+}
+
+impl State {
+    /// What the desk asked of the Files screen since the last call: the tab
+    /// to open on, and whether to focus its search (the dock's search button).
+    pub fn take_files_requests(&mut self) -> (Option<Tab>, bool) {
+        (self.files_tab.take(), self.dock.take_search())
+    }
+
+    /// Starts the rise in of the cards at `time` (for captures).
+    pub fn intro_start_now(&mut self, time: f64) {
+        self.intro_start = time;
+    }
+}
+
+/// The Today page of the desk.
+pub fn show_today(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    pages::today(state, ctx, area, nav, data);
+}
+
+/// The Thought of the day page of the desk.
+pub fn show_thoughts(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    pages::thoughts(state, ctx, area, nav, data);
+}
+
+pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    if state.intro_start == f64::NEG_INFINITY {
+        state.intro_start = ctx.time;
+    }
+    // A shelf another page asked for.
+    if let Some(c) = data.desk_shelf.take()
+        && !data.hidden_categories.contains(&c)
+        && c != state.filter
+    {
+        state.title_from = Some((state.filter, ctx.time));
+        state.filter = c;
+        state.intro_start = ctx.time;
+    }
+    // A shelf that was hidden while shown: back to All.
+    if state.filter != Category::All && data.hidden_categories.contains(&state.filter) {
+        state.filter = Category::All;
+    }
+    // The page is the whole screen, so cards scroll under the bars; the
+    // content keeps clear of them with the insets.
+    let page = Rect { min: vec2(area.min.x, ctx.screen.min.y), max: vec2(area.max.x, ctx.screen.max.y) };
+    let top = area.min.y - ctx.screen.min.y;
+    let bottom = ctx.screen.max.y - area.max.y;
+    region(ctx, "home", page, |ui| {
+        // No bars; the cards dissolve under the status bar and the dock.
+        let scroll = ScrollArea::new().id("desk").insets(0.0, DOCK_CLEARANCE + bottom).hide_bars();
+        scroll.fade(top + 16.0, bottom + 72.0).show(ui, |ui| {
+            ui.spacing = 0.0;
+            ui.space(top + 8.0);
+            let mut title_box = None;
+            ui.padded(vec2(MARGIN, 0.0), |ui| {
+                header(state, ui, nav, data);
+                title_box = Some(title_room(ui, data));
+            });
+            chips(state, ui, nav, data);
+            // Drawn after the chips, so a chip tapped in this frame shows its
+            // title in this frame too.
+            if let Some(b) = title_box {
+                title(state, ui, b);
+            }
+            ui.padded(vec2(MARGIN, 0.0), |ui| {
+                ui.space(10.0);
+                desk(state, ui, nav, data);
+                ui.space(6.0);
+            });
+        });
+    });
+    dock::show(&mut state.dock, ctx, Rect { min: area.min, max: area.max }, nav, data);
+}
+
+// ------------------------------------------------------------ header
+
+fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
+    let _ = state;
+    let w = ui.available_width();
+    let h = 50.0;
+    let rect = ui.allocate(vec2(w, h));
+    let dark = backdrop_dark(ui.ctx);
+    let ink = if dark { Color::gray(0.97) } else { Color::WHITE };
+    // The mark, in the ink the wallpaper's text uses.
+    glyphs::draw(ui, vec2(rect.min.x + 6.0 + 28.0, rect.center().y), 44.0, Glyph::Mark, ink);
+    let button = ui.ctx.theme.control_height;
+    let at = Rect::from_min_size(
+        vec2(rect.max.x - button - 2.0, rect.center().y - button * 0.5),
+        Vec2::splat(button),
+    );
+    ui.in_rect("header menu", at, |ui| {
+        let mut close = false;
+        let dark_theme = data.theme == ThemeChoice::Dark;
+        let menu = MenuButton::new("").icon(Icon::Ellipsis).menu_width(236.0).show(ui, |ui| {
+            if ui.add(MenuItem::new("Today").icon(Icon::Sun)).clicked() {
+                nav.push(Route::Today);
+                close = true;
+            }
+            if ui.add(MenuItem::new("Thought of the day").icon(Icon::Star)).clicked() {
+                nav.push(Route::Thoughts);
+                close = true;
+            }
+            if ui.add(MenuItem::new("Files").icon(Icon::Folder)).clicked() {
+                nav.push(Route::Files);
+                close = true;
+            }
+            if ui.add(MenuItem::new("Tools").icon(Icon::Sliders)).clicked() {
+                nav.push(Route::Tools);
+                close = true;
+            }
+            if !data.hidden_categories.contains(&Category::Audio)
+                && ui.add(MenuItem::new("Import audio").icon(Icon::Music)).clicked()
+            {
+                import_audio(ui.ctx, data);
+                close = true;
+            }
+            ui.separator();
+            let (label, icon) =
+                if dark_theme { ("Light theme", Icon::Sun) } else { ("Dark theme", Icon::Moon) };
+            if ui.add(MenuItem::new(label).icon(icon)).clicked() {
+                data.theme = if dark_theme { ThemeChoice::Light } else { ThemeChoice::Dark };
+                close = true;
+            }
+            if ui.add(MenuItem::new("Settings").icon(Icon::Gear)).clicked() {
+                nav.push(Route::Settings);
+                close = true;
+            }
+        });
+        if close {
+            ui.ctx.set_popup(menu.id, false);
+        }
+    });
+}
+
+fn import_audio(ctx: &mut Context, data: &mut Data) {
+    let id = crate::mock::VoiceId(data.new_id());
+    data.voices.push(crate::mock::Voice {
+        id,
+        title: "Imported audio".into(),
+        duration_ms: 95_000,
+        updated: crate::mock::Stamp::NOW,
+        pinned: false,
+    });
+    ctx.toast(Some(Icon::Check), "Audio added to your desk");
+}
+
+// ------------------------------------------------------------ title
+
+/// The face of a shelf's big title, as Kotlin's `deskFace`: each in the
+/// voice of what the shelf holds.
+fn title_face(c: Category) -> Face {
+    match c {
+        Category::All => Face::Outfit(500),
+        Category::Notes => Face::FrauncesNotes,
+        Category::Todo => Face::Doto,
+        Category::Pdfs => Face::Serif,
+        Category::Word => Face::SerifItalic,
+        Category::Sheets => Face::BricolageSheets,
+        Category::Slides => Face::FrauncesSlides,
+        Category::Images => Face::JakartaItalic(300),
+        Category::Audio => Face::BricolageAudio,
+    }
+}
+
+/// Where the big title goes, and the one size every shelf's title is set at.
+#[derive(Clone, Copy)]
+struct TitleBox {
+    rect: Rect,
+    size: f32,
+}
+
+/// Makes room for the big title: one size for every shelf's title, the
+/// largest that lets the widest fit, so switching chips moves nothing below.
+fn title_room(ui: &mut Ui, data: &Data) -> TitleBox {
+    let width = ui.available_width();
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.shown_categories()).collect();
+    let mut size = 44.0;
+    while size > 24.0 {
+        let widest = shown
+            .iter()
+            .map(|c| ui.layout_text(c.title(), &title_face(*c).at(size)).size.x)
+            .fold(0.0, f32::max);
+        if widest <= width {
+            break;
+        }
+        size -= 1.0;
+    }
+    let line = ui.layout_text("Ag", &title_face(Category::All).at(size)).size.y;
+    ui.space(14.0);
+    TitleBox { rect: ui.allocate(vec2(width, line + 10.0)), size }
+}
+
+/// The big title of the shelf. It changes with the chip at once: the old one
+/// slides up as it fades out quickly, the new one rises into its place as it
+/// fades in. Both fade as a whole, their shade with them, so nothing of the
+/// old one is left behind.
+fn title(state: &mut State, ui: &mut Ui, b: TitleBox) {
+    let TitleBox { rect, size } = b;
+    let box_h = rect.height();
+    let dark = backdrop_dark(ui.ctx);
+    let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
+    let at = vec2(rect.min.x + 2.0, rect.min.y);
+    let current = ui.layout_text(state.filter.title(), &title_face(state.filter).at(size));
+    let Some((from, t0)) = state.title_from else {
+        shaded_text(ui, at, &current, ink, dark);
+        access_title(state, ui, rect);
+        return;
+    };
+    let (m, curve) = (ui.ctx.theme.motion_duration, ui.ctx.theme.motion_curve);
+    // Counted from the frame of the tap, which is already shown.
+    let t = (ui.ctx.time - t0) as f32 + ui.ctx.dt;
+    let p = tween(t, fluid::PUSH, m, &curve);
+    // The old one is gone in a tenth of a second; the new one comes in as
+    // it leaves, a beat later, so the two are never both clearly there.
+    let fade_out = tween(t, fluid::FADE * 0.5, m, &fluid::FADE_CURVE);
+    let fade_in = tween(t - 0.05 * m, fluid::QUICK, m, &fluid::FADE_CURVE);
+    let old = ui.layout_text(from.title(), &title_face(from).at(size));
+    let opacity = ui.opacity;
+    if fade_out < 1.0 {
+        ui.opacity = opacity * (1.0 - fade_out);
+        shaded_text(ui, at + vec2(0.0, -box_h * 0.25 * p), &old, ink, dark);
+    }
+    ui.opacity = opacity * fade_in;
+    shaded_text(ui, at + vec2(0.0, (1.0 - p) * box_h / 3.0), &current, ink, dark);
+    ui.opacity = opacity;
+    if p >= 1.0 && fade_in >= 1.0 {
+        state.title_from = None;
+    } else {
+        ui.ctx.request_repaint();
+    }
+    access_title(state, ui, rect);
+}
+
+fn access_title(state: &State, ui: &mut Ui, rect: Rect) {
+    let id = ui.next_id();
+    if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Heading, rect) {
+        n.label(state.filter.title());
+    }
+}
+
+// ------------------------------------------------------------ chips
+
+fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
+    ui.space(8.0);
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.shown_categories()).collect();
+    let mut picked = None;
+    let mut hide = None;
+    let mut arrange = false;
+    let row = ScrollArea::horizontal().id("desk chips").height(56.0).hide_bars();
+    row.fade_sides(28.0, 28.0).show(ui, |ui| {
+        ui.spacing = 10.0;
+        ui.space(MARGIN + 4.0);
+        for c in &shown {
+            let selected = *c == state.filter;
+            let mut b = Button::new(c.chip()).selected(selected).id(ui.make_id(("desk chip", *c as u32)));
+            if *c != Category::All {
+                b = b.long_press();
+            }
+            let r = ui.add(b);
+            if r.clicked {
+                picked = Some(*c);
+            }
+            if *c != Category::All {
+                context_menu(ui.ctx, &r, 230.0, |ui| {
+                    let mut close = false;
+                    if ui.add(MenuItem::new("Hide this category").icon(Icon::Eye)).clicked() {
+                        hide = Some(*c);
+                        close = true;
+                    }
+                    if ui.add(MenuItem::new("Arrange categories").icon(Icon::Sliders)).clicked() {
+                        arrange = true;
+                        close = true;
+                    }
+                    if close {
+                        ui.ctx.set_popup(r.id.with("ctx"), false);
+                    }
+                });
+            }
+        }
+        ui.space(MARGIN);
+    });
+    if let Some(c) = picked
+        && c != state.filter
+    {
+        state.title_from = Some((state.filter, ui.ctx.time));
+        state.filter = c;
+        state.intro_start = ui.ctx.time;
+        state.drag = None;
+        state.press = None;
+        ui.ctx.haptic(Feel::Tick);
+        // The new shelf starts at the top.
+        set_scroll_offset(ui, "desk", Vec2::ZERO);
+    }
+    if let Some(c) = hide {
+        if !data.hidden_categories.contains(&c) {
+            data.hidden_categories.push(c);
+        }
+        if state.filter == c {
+            state.filter = Category::All;
+            state.title_from = Some((c, ui.ctx.time));
+        }
+    }
+    if arrange {
+        nav.push(Route::Settings);
+    }
+}
+
+// ------------------------------------------------------------ the desk
+
+/// Where each card sits for the order `cards`, in a box `width` wide.
+fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
+    let col_w = ((width - GAP) / 2.0).floor();
+    let mut col_y = [0.0f32; 2];
+    let mut slots = Vec::with_capacity(heights.len());
+    for h in heights {
+        let c = if col_y[1] < col_y[0] { 1 } else { 0 };
+        let x = c as f32 * (col_w + GAP);
+        slots.push(Rect::from_min_size(vec2(x, col_y[c]), vec2(col_w, *h)));
+        col_y[c] += h + GAP;
+    }
+    let total = col_y[0].max(col_y[1]) - if heights.is_empty() { 0.0 } else { GAP };
+    (slots, total.max(0.0))
+}
+
+/// What opens when a card is tapped.
+fn open(
+    card: Card,
+    filter: Category,
+    nav: &mut Nav,
+    data: &mut Data,
+    state_filter: &mut Option<Category>,
+    files_tab: &mut Option<Tab>,
+) {
+    match card {
+        Card::Note(id) => {
+            if data.note(id).is_some_and(|n| n.thought || n.title == "Thought of the day") {
+                nav.push(Route::Thoughts);
+            } else {
+                nav.push(Route::Note(id));
+            }
+        }
+        Card::Todo(id) => nav.push(Route::Todo(id)),
+        Card::Map(id) => nav.push(Route::MindMap(id)),
+        Card::Voice(_) => {}
+        Card::Picture(id) => {
+            let photo = data.note(id).and_then(|n| n.pictures.first().copied());
+            match (filter, photo) {
+                (Category::Images, Some(p)) => nav.push(Route::PhotoEditor(p)),
+                _ => nav.push(Route::Note(id)),
+            }
+        }
+        Card::Files => {
+            nav.push(Route::Files);
+            *files_tab = Some(Tab::Device);
+        }
+        Card::Recent | Card::Snapshots => {
+            nav.push(Route::Files);
+            *files_tab = Some(Tab::Recent);
+        }
+        Card::Pdfs => nav.push(Route::Files),
+        Card::Highlights => *state_filter = Some(Category::Images),
+        Card::Doc(id) => {
+            data.touch_recent(id);
+            match data.doc(id).map(|d| d.kind) {
+                Some(DocKind::Sheets) => nav.push(Route::Sheet(id)),
+                _ => nav.push(Route::Viewer(id)),
+            }
+        }
+    }
+}
+
+fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
+    let width = ui.available_width();
+    let col_w = ((width - GAP) / 2.0).floor();
+    let mut cards = model::cards(data, state.filter);
+    if let Some(saved) = data.desk_order.get(&state.filter) {
+        model::apply_order(&mut cards, saved);
+    }
+    // While a card is carried, the order is the live one.
+    if let Some(d) = &state.drag {
+        let mut ordered: Vec<Card> = Vec::new();
+        for key in &d.order {
+            if let Some(c) = cards.iter().find(|c| &c.key() == key) {
+                ordered.push(*c);
+            }
+        }
+        for c in &cards {
+            if !ordered.contains(c) {
+                ordered.push(*c);
+            }
+        }
+        cards = ordered;
+    }
+    if cards.is_empty() {
+        empty(state, ui, nav, data);
+        return;
+    }
+    let heights: Vec<f32> =
+        cards.iter().enumerate().map(|(i, c)| cards::height(ui, data, *c, col_w, i)).collect();
+    let (slots, total) = masonry(&heights, width);
+    let area = ui.allocate(vec2(width, total + 6.0));
+    let now = ui.ctx.time;
+    let pointer = ui.ctx.input.pointer;
+    let down = ui.ctx.input.down;
+    let tuning = motion::spring(0.82, 420.0);
+    let curve = ui.ctx.theme.motion_curve;
+    let multiplier = ui.ctx.theme.motion_duration;
+
+    let mut carried: Option<(Card, usize, Rect)> = None;
+    let mut picked_filter = None;
+    let mut swap: Option<(usize, usize)> = None;
+    let mut start_drag: Option<(String, Vec2)> = None;
+    let mut dropped = false;
+
+    for (i, card) in cards.iter().enumerate() {
+        let key = card.key();
+        let slot = slots[i].translate(area.min);
+        let is_carried = state.drag.as_ref().is_some_and(|d| d.key == key);
+        // Cards slide to their places on a spring.
+        let id = ui.make_id(("desk card", key.as_str()));
+        let pos = ui.ctx.animate_vec2(id.with("pos"), slot.min, tuning).value();
+        let rest = Rect::from_min_size(pos, slot.size());
+        if is_carried {
+            carried = Some((*card, i, rest));
+            // Keep its place in the layout animation going without moving it.
+            continue;
+        }
+        // The rise in of a shelf's cards: from the frame of the tap, short
+        // and lightly staggered, quickly opaque.
+        let t = (now - state.intro_start) as f32 + ui.ctx.dt - 0.02 * i.min(6) as f32;
+        let p = tween(t, fluid::RISE, multiplier, &curve);
+        let shown_p = tween(t, fluid::FADE, multiplier, &fluid::FADE_CURVE);
+        if p < 1.0 {
+            ui.ctx.request_repaint();
+        }
+        let rise = vec2(0.0, (1.0 - p) * 20.0);
+        let hit = ui.interact(id, rest.translate(rise), Sense::Click);
+        let sink = flat_press(ui.ctx, &hit);
+        let shown = rest.translate(rise).scale_from_center(sink, sink);
+        // Presses that may become a drag.
+        // A finger held still claims the touch: it no longer scrolls the desk
+        // and the release is not a tap.
+        let claimed = ui.ctx.claim_after_long_press(&hit);
+        track_press(state, &hit, &key, now, claimed);
+        let held_long = state.press.as_ref().is_some_and(|pr| pr.key == key && pr.long);
+        let old = ui.opacity;
+        ui.opacity = old * shown_p;
+        let action = cards::draw(ui, data, *card, shown, i, Some(&hit), held_long);
+        ui.opacity = old;
+        // Menus on a long press.
+        if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent) {
+            card_menu(ui, &hit, *card, data, nav);
+        }
+        if let Some(a) = action {
+            match a {
+                Action::Files => {
+                    nav.push(Route::Files);
+                    state.files_tab = Some(Tab::Recent);
+                }
+                Action::Shelf(c) => picked_filter = Some(c),
+                Action::Ticked => {}
+            }
+        } else if hit.clicked && !held_long {
+            if let Card::Voice(_) = card {
+                ui.ctx.toast(Some(Icon::Play), "Playing the voice note");
+            }
+            let mut f = None;
+            open(*card, state.filter, nav, data, &mut f, &mut state.files_tab);
+            picked_filter = picked_filter.or(f);
+        }
+        // A press held still, then moved: lift the card.
+        if let (Some(pr), Some(pt)) = (&state.press, pointer)
+            && pr.key == key
+            && pr.long
+            && down
+            && state.drag.is_none()
+            && (pt - pr.origin).length() > 8.0
+        {
+            start_drag = Some((key.clone(), pr.origin - shown.min));
+        }
+    }
+
+    // The carried card follows the pointer on top of the rest.
+    if let Some((card, i, rest)) = carried
+        && let Some(d) = &state.drag
+    {
+        let at = pointer.map_or(rest.min, |p| p - d.grab);
+        let size = rest.size();
+        let lifted = Rect::from_min_size(at, size);
+        let scaled = lifted.scale_from_center(1.05, 1.05);
+        ui.painter().shadow(scaled.translate(vec2(0.0, 10.0)), cards::RADIUS, 24.0, Color::black(0.22));
+        let id = ui.make_id(("desk card", d.key.as_str()));
+        let _ = ui.interact(id, lifted, Sense::Click);
+        cards::draw(ui, data, card, scaled, i, None, true);
+        // When the pointer is over the middle of another card, they swap.
+        if let Some(pt) = pointer {
+            for (j, other) in cards.iter().enumerate() {
+                if j == i {
+                    continue;
+                }
+                let target = slots[j].translate(area.min);
+                let mid = target.shrink2(vec2(target.width() * 0.18, target.height() * 0.18));
+                let k = other.key();
+                if mid.contains(pt) && d.last_over.as_deref() != Some(k.as_str()) {
+                    swap = Some((i, j));
+                    break;
+                }
+            }
+            // Near the top or bottom of the screen the desk scrolls.
+            let screen = ui.ctx.screen;
+            let zone = 96.0;
+            let dy = if pt.y < screen.min.y + zone + 40.0 {
+                -(screen.min.y + zone + 40.0 - pt.y)
+            } else if pt.y > screen.max.y - zone - 40.0 {
+                pt.y - (screen.max.y - zone - 40.0)
+            } else {
+                0.0
+            };
+            if dy != 0.0 {
+                let off = scroll_offset(ui, "desk");
+                set_scroll_offset(ui, "desk", vec2(off.x, (off.y + dy * 0.22).max(0.0)));
+                ui.ctx.request_repaint();
+            }
+        }
+        ui.ctx.request_repaint();
+        if !down {
+            dropped = true;
+        }
+    }
+
+    if let Some((key, grab)) = start_drag {
+        let order: Vec<String> = cards.iter().map(|c| c.key()).collect();
+        state.drag = Some(Drag { key, grab, order, last_over: None });
+        ui.ctx.haptic(Feel::Press);
+        // A menu the long press opened closes under the lifted card.
+        close_card_menus(ui, &cards);
+    }
+    if let Some((from, to)) = swap
+        && let Some(d) = &mut state.drag
+    {
+        let k = d.order.remove(from.min(d.order.len() - 1));
+        let at = to.min(d.order.len());
+        d.order.insert(at, k);
+        d.last_over = cards.get(to).map(|c| c.key());
+        ui.ctx.haptic(Feel::Tick);
+    }
+    if dropped && let Some(d) = state.drag.take() {
+        data.desk_order.insert(state.filter, d.order);
+        ui.ctx.haptic(Feel::Confirm);
+    }
+    if !down {
+        state.press = None;
+    }
+    if let Some(c) = picked_filter
+        && c != state.filter
+    {
+        state.title_from = Some((state.filter, ui.ctx.time));
+        state.filter = c;
+        state.intro_start = ui.ctx.time;
+        set_scroll_offset(ui, "desk", Vec2::ZERO);
+    }
+    let _ = Key::Escape;
+}
+
+/// Follows a press on a card: held still for the long press time it is
+/// ready to be lifted.
+fn track_press(state: &mut State, hit: &Response, key: &str, now: f64, claimed: bool) {
+    if hit.pressed {
+        state.press = Some(Press {
+            key: key.to_string(),
+            since: now,
+            origin: hit.pointer.unwrap_or(hit.rect.center()),
+            long: false,
+        });
+    }
+    if let Some(pr) = &mut state.press
+        && pr.key == key
+        && hit.held
+        && !pr.long
+        && let Some(pt) = hit.pointer
+        && (pt - pr.origin).length() <= 8.0
+        && now - pr.since >= LONG_PRESS
+    {
+        pr.long = true;
+    }
+    // The press the library claimed after its long press counts as long, on a
+    // touch screen where the finger moved a little first.
+    if claimed && let Some(pr) = &mut state.press && pr.key == key {
+        pr.long = true;
+    }
+}
+
+fn close_card_menus(ui: &mut Ui, cards: &[Card]) {
+    for card in cards {
+        let id = ui.make_id(("desk card", card.key().as_str()));
+        ui.ctx.set_popup(id.with("ctx"), false);
+    }
+}
+
+/// The menu of a long press on a card.
+fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut Nav) {
+    // A document has the file menu of the Files screen.
+    if let Card::Doc(id) = card {
+        crate::screens::files::doc_menu(ui.ctx, hit, id, true, data, nav);
+        return;
+    }
+    context_menu(ui.ctx, hit, 220.0, |ui| {
+        let menu = hit.id.with("ctx");
+        let mut close = false;
+        match card {
+            Card::Recent => {
+                if ui.add(MenuItem::new("Open Recent").icon(Icon::Folder)).clicked() {
+                    nav.push(Route::Files);
+                    close = true;
+                }
+            }
+            _ => {
+                if ui.add(MenuItem::new("Open").icon(Icon::Window)).clicked() {
+                    open(card, Category::All, nav, data, &mut None, &mut None);
+                    close = true;
+                }
+                let pinned = is_pinned(data, card);
+                if ui
+                    .add(MenuItem::new(if pinned { "Unpin" } else { "Pin to the top" }).icon(Icon::Heart))
+                    .clicked()
+                {
+                    set_pinned(data, card, !pinned);
+                    close = true;
+                }
+                ui.separator();
+                if ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked() {
+                    delete(data, card);
+                    close = true;
+                }
+            }
+        }
+        if close {
+            ui.ctx.set_popup(menu, false);
+        }
+    });
+}
+
+fn is_pinned(data: &Data, card: Card) -> bool {
+    match card {
+        Card::Note(id) | Card::Picture(id) => data.note(id).is_some_and(|n| n.pinned),
+        Card::Todo(id) => data.todo(id).is_some_and(|n| n.pinned),
+        Card::Map(id) => data.map(id).is_some_and(|n| n.pinned),
+        Card::Voice(id) => data.voice(id).is_some_and(|n| n.pinned),
+        _ => false,
+    }
+}
+
+fn set_pinned(data: &mut Data, card: Card, on: bool) {
+    match card {
+        Card::Note(id) | Card::Picture(id) => {
+            if let Some(n) = data.note_mut(id) {
+                n.pinned = on;
+            }
+        }
+        Card::Todo(id) => {
+            if let Some(n) = data.todo_mut(id) {
+                n.pinned = on;
+            }
+        }
+        Card::Map(id) => {
+            if let Some(n) = data.map_mut(id) {
+                n.pinned = on;
+            }
+        }
+        Card::Voice(id) => {
+            if let Some(n) = data.voices.iter_mut().find(|v| v.id == id) {
+                n.pinned = on;
+            }
+        }
+        _ => {}
+    }
+}
+
+fn delete(data: &mut Data, card: Card) {
+    match card {
+        Card::Note(id) | Card::Picture(id) => data.notes.retain(|n| n.id != id),
+        Card::Todo(id) => data.todos.retain(|n| n.id != id),
+        Card::Map(id) => data.maps.retain(|n| n.id != id),
+        Card::Voice(id) => data.voices.retain(|n| n.id != id),
+        _ => {}
+    }
+}
+
+// ------------------------------------------------------------ empty shelf
+
+fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
+    let (icon, title, body, action): (Icon, &str, &str, &str) = match state.filter {
+        Category::All | Category::Notes => {
+            (Icon::Pencil, "A clean desk", "Jot down a thought, a plan, anything at all.", "New note")
+        }
+        Category::Todo => (
+            Icon::Check,
+            "No lists yet",
+            "Shopping, packing, today's jobs: tick them off right on the card.",
+            "To-do list",
+        ),
+        Category::Pdfs => (
+            Icon::Folder,
+            "No PDFs yet",
+            "Open one, scan a page with the camera, or turn photos into a PDF.",
+            "Open file",
+        ),
+        Category::Word => (
+            Icon::Folder,
+            "No documents yet",
+            "Open one from your phone or from another app and it will show up here.",
+            "Open file",
+        ),
+        Category::Sheets => (
+            Icon::Grid,
+            "No spreadsheets yet",
+            "Open one from your phone or from another app and it will show up here.",
+            "Open file",
+        ),
+        Category::Slides => (
+            Icon::Window,
+            "No presentations yet",
+            "Open one from your phone or from another app and it will show up here.",
+            "Open file",
+        ),
+        Category::Images => {
+            (Icon::Photo, "No pictures yet", "Add photos to a note and they gather here.", "Photo note")
+        }
+        Category::Audio => (
+            Icon::Music,
+            "Say something",
+            "Tap the microphone and talk. Your voice notes stay on this phone.",
+            "Record a voice note",
+        ),
+    };
+    let dark = backdrop_dark(ui.ctx);
+    let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
+    ui.space(30.0);
+    let w = ui.available_width();
+    let disc = ui.allocate(vec2(w, 96.0));
+    let c = disc.center();
+    let surface = ui.glass(
+        ui.make_id("empty disc"),
+        Rect::from_center_size(c, Vec2::splat(88.0)),
+        Corner::Capsule,
+        ui.ctx.theme.regular,
+        false,
+    );
+    ui.painter().icon(c, 36.0, icon, surface.text_color());
+    ui.space(18.0);
+    let t = ui.layout_text(title, &TextStyle::new(26.0).weight(Weight::Bold));
+    let r = ui.allocate(vec2(w, t.size.y));
+    shaded_text(ui, vec2(r.center().x - t.size.x * 0.5, r.min.y), &t, ink, dark);
+    ui.space(6.0);
+    let b = ui.layout_text(body, &TextStyle::new(15.0).wrap(w - 48.0).align(TextAlign::Center));
+    let r = ui.allocate(vec2(w, b.size.y));
+    shaded_text(ui, vec2(r.min.x + 24.0, r.min.y), &b, ink.fade(0.75), dark);
+    ui.space(18.0);
+    ui.horizontal_centered(|ui| {
+        if ui.add(Button::new(action).prominent().large()).clicked() {
+            match state.filter {
+                Category::All | Category::Notes | Category::Images => {
+                    let id = data.new_note();
+                    nav.push(Route::Note(id));
+                }
+                Category::Todo => {
+                    let id = data.new_todo();
+                    nav.push(Route::Todo(id));
+                }
+                Category::Audio => ui.ctx.toast(Some(Icon::Music), "Recording starts with the microphone"),
+                _ => ui.ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+            }
+        }
+    });
+    let _ = popup_progress;
+}
