@@ -18,6 +18,8 @@ pub mod mock;
 pub mod perf;
 pub mod screens;
 pub mod shell;
+#[cfg(test)]
+mod soft;
 pub mod wallpaper;
 
 use rust_glass::prelude::*;

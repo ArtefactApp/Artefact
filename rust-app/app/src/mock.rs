@@ -275,6 +275,22 @@ pub struct Photo {
     pub seed: u32,
 }
 
+/// What the photo editor saved for a picture (the mock keeps the recipe, not
+/// the pixels).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PhotoEdit {
+    pub adj: [f32; 12],
+    pub turns: u8,
+    pub mirror: bool,
+    pub angle: f32,
+    /// x0, y0, x1, y1 of the crop, 0 to 1.
+    pub crop: [f32; 4],
+    /// How many strokes and words were put on it.
+    pub marks: u32,
+    /// How many times it was saved.
+    pub saved: u32,
+}
+
 /// One line of a to-do list.
 #[derive(Clone, Debug)]
 pub struct TodoItem {
@@ -406,6 +422,8 @@ pub struct Data {
     pub maps: Vec<MindMap>,
     pub voices: Vec<Voice>,
     pub photos: Vec<Photo>,
+    /// The last saved edit of each picture, from the photo editor.
+    pub photo_edits: HashMap<PhotoId, PhotoEdit>,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -688,6 +706,7 @@ impl Data {
             maps,
             voices,
             photos,
+            photo_edits: HashMap::new(),
             recents,
             thought: Thought {
                 quote: "Every day is a fresh start. Embrace it with hope and courage.".into(),

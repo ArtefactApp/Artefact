@@ -18,6 +18,7 @@ pub mod glass_motion;
 pub mod home;
 pub mod mind_map;
 pub mod onboarding;
+pub mod photo_editor;
 pub mod settings;
 pub mod note;
 pub mod todo;
@@ -31,6 +32,7 @@ pub struct Screens {
     pub home: home::State,
     pub mind_map: mind_map::State,
     pub onboarding: onboarding::State,
+    pub photo_editor: photo_editor::State,
     pub settings: settings::State,
     pub glass_motion: glass_motion::State,
     pub note: note::State,
@@ -54,6 +56,7 @@ impl Screens {
             Route::Note(_) => note::show(&mut self.note, ctx, area, nav, data),
             Route::Todo(_) => todo::show(&mut self.todo, ctx, area, nav, data),
             Route::MindMap(_) => mind_map::show(&mut self.mind_map, ctx, area, nav, data),
+            Route::PhotoEditor(_) => photo_editor::show(&mut self.photo_editor, ctx, area, nav, data),
             Route::Tools => tools::show(&mut self.tools, ctx, area, nav, data),
             Route::ToolScreen(kind) => tool_screens::show(&mut self.tool_screens, kind, ctx, area, nav, data),
             _ => placeholder(ctx, area, nav, route),

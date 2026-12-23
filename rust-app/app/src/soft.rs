@@ -1,0 +1,84 @@
+//! A rig for tests that need no GPU: it runs the app's frames on a bare
+//! context (layout, input, state) and draws nothing. Use it to play what a
+//! person does with a screen and check what the state came to. Pixels need
+//! `capture::Rig`.
+
+use rust_glass::input::{Event, Key};
+use rust_glass::prelude::*;
+
+use crate::ArtefactApp;
+use crate::capture::PHONE;
+use crate::shell::Route;
+
+pub struct Soft {
+    pub ctx: Context,
+    pub app: ArtefactApp,
+    pub time: f64,
+    info: FrameInfo,
+}
+
+impl Soft {
+    /// The app on the home screen with `route` pushed above it, settled.
+    pub fn open(route: Route) -> Self {
+        let mut ctx = Context::new();
+        let mut app = ArtefactApp::over_home(route);
+        app.setup(&mut ctx);
+        ctx.set_insets([0.0, 28.0, 0.0, 18.0, 0.0]);
+        let mut s = Self { ctx, app, time: 0.0, info: FrameInfo::default() };
+        s.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+        s.wait(60);
+        s
+    }
+
+    pub fn size() -> Vec2 {
+        vec2(PHONE.0 as f32 / PHONE.2, PHONE.1 as f32 / PHONE.2)
+    }
+
+    pub fn step(&mut self, events: &[Event]) {
+        self.time += 1.0 / 60.0;
+        self.ctx.begin_frame(Self::size(), PHONE.2, self.time, events);
+        self.app.update(&mut self.ctx, &self.info);
+        self.ctx.end_frame();
+    }
+
+    pub fn wait(&mut self, frames: usize) {
+        for _ in 0..frames {
+            self.step(&[]);
+        }
+    }
+
+    pub fn move_to(&mut self, at: Vec2) {
+        self.step(&[Event::PointerMoved(at)]);
+    }
+
+    pub fn press(&mut self, at: Vec2) {
+        self.move_to(at);
+        self.step(&[Event::PointerDown]);
+    }
+
+    pub fn release(&mut self) {
+        self.step(&[Event::PointerUp]);
+    }
+
+    pub fn click(&mut self, at: Vec2) {
+        self.press(at);
+        self.release();
+        self.wait(2);
+    }
+
+    pub fn drag(&mut self, from: Vec2, to: Vec2, frames: usize) {
+        for i in 1..=frames {
+            let t = i as f32 / frames as f32;
+            self.move_to(from.lerp(to, t));
+        }
+    }
+
+    pub fn key(&mut self, key: Key) {
+        self.step(&[Event::Key(key)]);
+    }
+
+    /// The route on top.
+    pub fn route(&self) -> Route {
+        self.app.nav.current()
+    }
+}
