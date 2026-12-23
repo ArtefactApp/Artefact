@@ -124,6 +124,7 @@ import kotlin.math.sin
  * Read Aloud: the document read out by the phone's own text-to-speech voice, paragraph by
  * paragraph from [startPage] on. The paragraph being read and its current word are marked on the
  * page, which scrolls to follow them; back and forward move about 15 seconds of reading.
+ * With [selection], only that text is read, and the reading closes itself at the end of it.
  */
 @Stable
 class ReadAloud(
@@ -139,6 +140,8 @@ class ReadAloud(
     private val startGlyph: UInt? = null,
     /** Pick up a stopped reading: paragraph and character within [startPage]. */
     private val resumeAt: Pair<Int, Int>? = null,
+    /** Read this text alone, on [startPage]; null reads on to the end of the document. */
+    val selection: TextRange? = null,
 ) {
     var page by mutableIntStateOf(startPage)
         private set
@@ -205,7 +208,7 @@ class ReadAloud(
 
     init {
         // count the words of every page for the time estimate, as the reference does
-        scope.launch {
+        if (selection == null) scope.launch {
             totalWords = withContext(Dispatchers.Default) {
                 (0 until doc.pageCount).sumOf { p -> countWords(runCatching { engine.session.pagePlainText(doc.id, p.toUInt()) }.getOrDefault("")) }
             }
@@ -242,6 +245,11 @@ class ReadAloud(
         index = 0
         offset = 0
         blocks = withContext(Dispatchers.Default) { runCatching { engine.session.readingBlocks(doc.id, p.toUInt()) }.getOrDefault(emptyList()) }
+        if (selection != null) {
+            // the selection is on screen already: the page stays where it is
+            blocks = blocks.mapNotNull { within(it, selection) }
+            return
+        }
         if (doc.viewer.currentPage != p) doc.viewer.goToPage(p)
     }
 
@@ -265,6 +273,10 @@ class ReadAloud(
     }
 
     private suspend fun nextPage() {
+        if (selection != null) {
+            stop()
+            return
+        }
         var p = page + 1
         while (p < doc.pageCount) {
             loadPage(p)
@@ -334,6 +346,7 @@ class ReadAloud(
      * current speed (some 32 at 1.0x), counted across paragraphs and pages.
      */
     fun skip(forward: Boolean) {
+        if (selection != null) return
         scope.launch {
             tts.stop()
             var words = (15f * WORDS_PER_MINUTE / 60f * speed).roundToInt().coerceAtLeast(1)
@@ -436,6 +449,22 @@ class ReadAloud(
         private const val WORDS_PER_MINUTE = 128f
         private fun prefs(c: Context) = c.getSharedPreferences("readAloud", Context.MODE_PRIVATE)
 
+        /** The part of [block] inside [selection], with its text and glyphs cut to match; null when there is none. */
+        fun within(block: ReadingBlock, selection: TextRange): ReadingBlock? {
+            // the glyphs are listed by whole character, so an emoji's two halves count once
+            val chars = block.text.codePoints().toArray()
+            val kept = chars.indices.filter { i -> block.glyphOfChar.getOrNull(i)?.let { it >= selection.start && it < selection.end } == true }
+                .dropWhile { Character.isWhitespace(chars[it]) }
+                .dropLastWhile { Character.isWhitespace(chars[it]) }
+            if (kept.isEmpty()) return null
+            val glyphs = kept.map { block.glyphOfChar[it] }
+            return ReadingBlock(
+                text = buildString { kept.forEach { appendCodePoint(chars[it]) } },
+                range = TextRange(block.range.page, glyphs.first(), glyphs.last() + 1u),
+                glyphOfChar = glyphs,
+            )
+        }
+
         /** Words in [text]: runs of letters or digits, with each CJK character a word of its own. */
         fun countWords(text: String): Int {
             var n = 0
@@ -482,7 +511,8 @@ fun DrawScope.drawReadAloud(doc: OpenDocument, r: ReadAloud) {
 /**
  * The read-aloud player, docked over the page: the app's glass bar (as the viewer's toolbar), the
  * voice's sign in the accent beside the document's name and where it has got to, the speed, the
- * live wave of progress, and the transport (back 15, play or pause, forward 15, stop).
+ * live wave of progress, and the transport (back 15, play or pause, forward 15, stop). Selected text
+ * is short, so its player is one row: the speed, play or pause, and stop.
  */
 @Composable
 fun BoxScope.ReadAloudBar(doc: OpenDocument, r: ReadAloud) {
@@ -508,7 +538,8 @@ fun BoxScope.ReadAloudBar(doc: OpenDocument, r: ReadAloud) {
                     Column(Modifier.weight(1f)) {
                         Text(doc.title, style = ClearType.BodyStrong, color = LocalGlassInk.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            stringResource(R.string.common_tool_read_aloud) + "  ·  " + stringResource(R.string.viewer_page_of, r.page + 1, doc.info.pages.size),
+                            stringResource(R.string.common_tool_read_aloud) +
+                                if (r.selection == null) "  ·  " + stringResource(R.string.viewer_page_of, r.page + 1, doc.info.pages.size) else "",
                             style = ClearType.Caption, color = LocalGlassInk.current.copy(alpha = 0.62f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -525,27 +556,46 @@ fun BoxScope.ReadAloudBar(doc: OpenDocument, r: ReadAloud) {
                         }
                         if (speeds) SpeedMenu(speedAnchor, r) { speeds = false }
                     }
+                    if (r.selection != null) {
+                        Spacer(Modifier.width(8.dp))
+                        PlayButton(r, size = 46.dp, iconSize = 22.dp)
+                        Spacer(Modifier.width(8.dp))
+                        StopButton(r)
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                WavyProgressTrack(r.progress, Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(9.dp))
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
-                    SkipButton(back = true, size = 46.dp) { r.skip(false) }
-                    GlassCircle(
-                        onClick = { if (r.playing) r.pause() else r.play() },
-                        size = 56.dp,
-                        tint = Candy.Sky,
-                        label = stringResource(if (r.playing) R.string.common_pause else if (r.finished) R.string.read_aloud_read_again else R.string.common_play),
-                    ) { GlassIcon(if (r.playing) LucideIcons.Pause else LucideIcons.Play, null, Modifier.size(25.dp), tint = Color.White) }
-                    SkipButton(back = false, size = 46.dp) { r.skip(true) }
+                if (r.selection == null) {
+                    Spacer(Modifier.height(10.dp))
+                    WavyProgressTrack(r.progress, Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(9.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+                        SkipButton(back = true, size = 46.dp) { r.skip(false) }
+                        PlayButton(r, size = 56.dp, iconSize = 25.dp)
+                        SkipButton(back = false, size = 46.dp) { r.skip(true) }
+                    }
                 }
                 r.problem?.let { Text(it, style = ClearType.Caption, color = Candy.Tomato, modifier = Modifier.padding(top = 6.dp)) }
             }
             // stop sits in the corner, away from play
-            GlassCircle(onClick = r::stop, size = 34.dp, label = stringResource(R.string.read_aloud_stop_reading), modifier = Modifier.align(Alignment.BottomEnd)) {
-                GlassIcon(LucideIcons.Square, null, Modifier.size(13.dp))
-            }
+            if (r.selection == null) StopButton(r, Modifier.align(Alignment.BottomEnd))
         }
+    }
+}
+
+/** Play or pause; "Read again" once a document has been read to its end. */
+@Composable
+private fun PlayButton(r: ReadAloud, size: androidx.compose.ui.unit.Dp, iconSize: androidx.compose.ui.unit.Dp) {
+    GlassCircle(
+        onClick = { if (r.playing) r.pause() else r.play() },
+        size = size,
+        tint = Candy.Sky,
+        label = stringResource(if (r.playing) R.string.common_pause else if (r.finished) R.string.read_aloud_read_again else R.string.common_play),
+    ) { GlassIcon(if (r.playing) LucideIcons.Pause else LucideIcons.Play, null, Modifier.size(iconSize), tint = Color.White) }
+}
+
+@Composable
+private fun StopButton(r: ReadAloud, modifier: Modifier = Modifier) {
+    GlassCircle(onClick = r::stop, size = 34.dp, label = stringResource(R.string.read_aloud_stop_reading), modifier = modifier) {
+        GlassIcon(LucideIcons.Square, null, Modifier.size(13.dp))
     }
 }
 

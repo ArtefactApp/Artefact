@@ -67,8 +67,10 @@ class ReadAloudService : Service() {
         }
         val title = (intent?.getStringExtra(EXTRA_TITLE) ?: lastTitle).ifBlank { getString(R.string.app_name) }
         val playing = intent?.getBooleanExtra(EXTRA_PLAYING, lastPlaying) ?: lastPlaying
+        val canSkip = intent?.getBooleanExtra(EXTRA_CAN_SKIP, lastCanSkip) ?: lastCanSkip
         lastTitle = title
         lastPlaying = playing
+        lastCanSkip = canSkip
         session?.setMetadata(
             MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
@@ -77,11 +79,14 @@ class ReadAloudService : Service() {
         )
         session?.setPlaybackState(
             PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_STOP)
+                .setActions(
+                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+                        if (canSkip) PlaybackState.ACTION_REWIND or PlaybackState.ACTION_FAST_FORWARD else 0L,
+                )
                 .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                 .build(),
         )
-        val notification = notification(title, playing)
+        val notification = notification(title, playing, canSkip)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
@@ -90,7 +95,7 @@ class ReadAloudService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(title: String, playing: Boolean): Notification {
+    private fun notification(title: String, playing: Boolean, canSkip: Boolean): Notification {
         fun action(icon: Int, label: String, action: String) = Notification.Action.Builder(
             Icon.createWithResource(this, icon), label,
             PendingIntent.getService(this, action.hashCode(), Intent(this, ReadAloudService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
@@ -111,11 +116,11 @@ class ReadAloudService : Service() {
             .setContentIntent(open)
             .setOngoing(playing)
             .setDeleteIntent(PendingIntent.getService(this, 1, Intent(this, ReadAloudService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE))
-            .addAction(action(android.R.drawable.ic_media_rew, getString(R.string.service_action_back), ACTION_BACK))
+            .apply { if (canSkip) addAction(action(android.R.drawable.ic_media_rew, getString(R.string.service_action_back), ACTION_BACK)) }
             .addAction(if (playing) action(android.R.drawable.ic_media_pause, getString(R.string.common_pause), ACTION_PAUSE) else action(android.R.drawable.ic_media_play, getString(R.string.common_play), ACTION_PLAY))
-            .addAction(action(android.R.drawable.ic_media_ff, getString(R.string.service_action_forward), ACTION_FORWARD))
+            .apply { if (canSkip) addAction(action(android.R.drawable.ic_media_ff, getString(R.string.service_action_forward), ACTION_FORWARD)) }
             .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.service_action_stop), ACTION_STOP))
-            .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1, 2))
+            .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).apply { if (canSkip) setShowActionsInCompactView(0, 1, 2) else setShowActionsInCompactView(0, 1) })
             .build()
     }
 
@@ -142,16 +147,18 @@ class ReadAloudService : Service() {
         private const val ACTION_STOP = "com.chethan616.clearpdf.readaloud.STOP"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_PLAYING = "playing"
+        private const val EXTRA_CAN_SKIP = "canSkip"
         private var lastTitle = ""
         private var lastPlaying = false
+        private var lastCanSkip = true
 
         /** The app's reading, while there is one. */
         @Volatile
         var controls: Controls? = null
 
-        /** Show or update the notification (starting the service the first time). */
-        fun show(context: Context, title: String, playing: Boolean) {
-            val i = Intent(context, ReadAloudService::class.java).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_PLAYING, playing)
+        /** Show or update the notification (starting the service the first time); [canSkip] adds the 15-second buttons. */
+        fun show(context: Context, title: String, playing: Boolean, canSkip: Boolean) {
+            val i = Intent(context, ReadAloudService::class.java).putExtra(EXTRA_TITLE, title).putExtra(EXTRA_PLAYING, playing).putExtra(EXTRA_CAN_SKIP, canSkip)
             runCatching { context.startForegroundService(i) }
         }
 
