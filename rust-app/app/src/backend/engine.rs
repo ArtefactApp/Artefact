@@ -854,6 +854,18 @@ impl Source for EngineSource {
                 );
                 res
             }
+            // The recording of a voice comment, written to a WAV file for the player.
+            "annotation_sound" => {
+                let id = self.id(doc)?;
+                let n = |k: &str| args.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
+                let path = args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| BackendError::Failed("missing output path".into()))?
+                    .to_string();
+                self.session.save_sound(id, n("page"), n("index"), path).map_err(err)?;
+                Ok("{}".into())
+            }
             // Convert typed or pasted text (Markdown/plain) into a saved PDF.
             "artefact_text_to_pdf" => {
                 let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
