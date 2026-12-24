@@ -116,3 +116,24 @@ corner drag, dial, shapes, strokes and undo, text, save and cancel, zoom; Word e
 paging, Present taps, Save as, Read aloud hand-over; reading clock, skip, stop, recording, naming,
 cancel, card playback and the voice comment sheet. Geometry, develop, masks, placement, waveform and
 reader logic have plain unit tests.
+
+## Quick preview (Quick Look), `screens/quick_preview/` (`Route::QuickPreview(DocId)`)
+The floating card of doc 72, in Rust: dim, 84 % card with 34 pt corners on the paper colour, header
+with handle, title, "DOCX · 4 pages · 96 KB", More (Share, Save to Downloads, Open with) and Close,
+pages / deck / sheet scrolling under a header ground, the Open pill, toasts, drag the header down 110
+pt to close and up 88 pt to open (ticks when crossing), Escape, tap on the dim. Its glass is the
+library's own, so it follows every glass setting (Default, Frosted, Crystal, Lite, Legacy, fine-tune)
+and the motion settings with nothing to wire. A column of 640 pt on wide windows. In the app it
+opens from Office ▸ More ▸ Quick preview (a dev entry) and `--route preview`.
+
+What Rust cannot do alone (what still needs the platform):
+- It must run in its own translucent Android activity above the other app (`Theme.Artefact.Preview`,
+  `excludeFromRecents`, `taskAffinity=""`, ACTION_VIEW intent filters for pdf/docx/pptx/xlsx/csv/
+  txt/md/opml/images, content:// URIs copied to the cache). That is manifest and Java, not Rust.
+- rust-glass configures its wgpu surface with the default alpha mode (`get_default_config`), so the
+  window is opaque: the caller would not show through. The library needs a transparent option (a
+  premultiplied alpha mode and a transparent clear) before the card can float over the other app.
+- Blur behind the caller is the OS's (`FLAG_BLUR_BEHIND`, `setBlurBehindRadius`, Android 12+): a
+  window flag set from Java, driven by the card's `appear` value.
+- Real pages need the engine backend; the card shows mock pages.
+- The Settings switch "Quick Preview" exists but is not yet shared with `Data` or read here.

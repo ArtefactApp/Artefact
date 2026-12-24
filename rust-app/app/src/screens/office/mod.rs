@@ -5,7 +5,7 @@
 //! or Present, Read aloud, Export as PDF, Save as, Print); More holds Star,
 //! Present and Speaker notes. A deck can be shown full screen (Present).
 
-mod slides;
+pub(crate) mod slides;
 mod word;
 
 #[cfg(test)]
@@ -54,6 +54,7 @@ enum Act {
     Print,
     Star,
     Notes,
+    QuickPreview,
 }
 
 /// The formats Save as offers, by kind: name and extension.
@@ -175,6 +176,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             }
         }
         Some(Act::Notes) => state.notes = true,
+        Some(Act::QuickPreview) => nav.push(Route::QuickPreview(id)),
         None => {}
     }
     // The edits go back to the mock.
@@ -302,6 +304,10 @@ fn header(
                 }
                 if ui.add(MenuItem::new("Read aloud").icon(Icon::Volume)).clicked() {
                     *act = Some(Act::ReadAloud);
+                    close = true;
+                }
+                if ui.add(MenuItem::new("Quick preview").icon(Icon::Eye)).clicked() {
+                    *act = Some(Act::QuickPreview);
                     close = true;
                 }
                 if ui.add(MenuItem::new("Print").icon(Icon::Share)).clicked() {

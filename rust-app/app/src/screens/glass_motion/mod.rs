@@ -35,6 +35,12 @@ impl Default for State {
     }
 }
 
+/// The Legacy glass style, for screens that test it.
+#[cfg(test)]
+pub fn legacy_style() -> GlassStyle {
+    lab::LEGACY
+}
+
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     if data.glass_legacy {
         lab::enforce_legacy(ctx);

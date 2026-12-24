@@ -47,6 +47,7 @@ pub fn route_named(name: &str) -> Option<Route> {
         "viewer" => Route::Viewer(DocId(1)),
         "pages" => Route::Pages(DocId(1)),
         "sheet" => Route::Sheet(DocId(4)),
+        "preview" | "quickpreview" => Route::QuickPreview(DocId(3)),
         "office" | "word" => Route::Office(DocId(3)),
         "slides" | "deck" => Route::Office(DocId(5)),
         "note" => Route::Note(NoteId(1)),

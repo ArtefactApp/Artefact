@@ -23,6 +23,7 @@ pub mod photo_editor;
 pub mod settings;
 pub mod note;
 pub mod office;
+pub mod quick_preview;
 pub mod todo;
 pub mod tool_screens;
 pub mod tools;
@@ -40,6 +41,7 @@ pub struct Screens {
     pub glass_motion: glass_motion::State,
     pub note: note::State,
     pub office: office::State,
+    pub quick_preview: quick_preview::State,
     pub todo: todo::State,
     pub tools: tools::State,
     pub tool_screens: tool_screens::State,
@@ -64,6 +66,7 @@ impl Screens {
             Route::Office(_) => office::show(&mut self.office, ctx, area, nav, data),
             Route::ToolScreen(ToolKind::ReadAloud) => audio::show_read_aloud(&mut self.audio, ctx, area, nav, data),
             Route::ToolScreen(ToolKind::VoiceNotes) => audio::show_voice_notes(&mut self.audio, ctx, area, nav, data),
+            Route::QuickPreview(_) => quick_preview::show(&mut self.quick_preview, ctx, area, nav, data),
             Route::Tools => tools::show(&mut self.tools, ctx, area, nav, data),
             Route::ToolScreen(kind) => tool_screens::show(&mut self.tool_screens, kind, ctx, area, nav, data),
             _ => placeholder(ctx, area, nav, route),
