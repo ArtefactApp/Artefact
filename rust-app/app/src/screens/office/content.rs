@@ -97,10 +97,21 @@ impl Words {
                 }
                 Fetch::Failed(_) => self.pages[page] = Some((info.generation, Vec::new())),
                 Fetch::Ready(list) => {
+                    // The body size of the page: a paragraph well above it is a heading.
+                    let mut sizes: Vec<f32> = list.iter().map(|p| p.size).filter(|s| *s > 0.0).collect();
+                    sizes.sort_by(f32::total_cmp);
+                    let body = sizes.get(sizes.len() / 2).copied().unwrap_or(0.0);
                     let paras = list
                         .iter()
                         .map(|p| {
-                            let mut look = self.looks.get(&(p.page, p.index)).copied().unwrap_or_default();
+                            let mut look = self.looks.get(&(p.page, p.index)).copied().unwrap_or_else(|| Look {
+                                style: if body > 0.0 && p.size >= body * 1.25 {
+                                    ParaStyle::Heading
+                                } else {
+                                    ParaStyle::Body
+                                },
+                                ..Look::default()
+                            });
                             look.bold |= p.bold;
                             look.italic |= p.italic;
                             let text = match keep {

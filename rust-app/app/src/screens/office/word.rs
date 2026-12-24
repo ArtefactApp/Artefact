@@ -217,7 +217,9 @@ pub fn show(
                 let (placed, pages) = paginate(ui, &doc.paras, content, scale);
                 pages_n = pages;
                 for pg in 0..pages {
-                    let rect = ui.allocate(vec2(page_w, page_h));
+                    // The page in the middle of its row, not against the left edge.
+                    let row = ui.allocate(vec2(page_w + 24.0, page_h));
+                    let rect = Rect::from_center_size(row.center(), vec2(page_w, page_h));
                     {
                         let mut p = ui.painter();
                         p.shadow(rect.translate(vec2(0.0, 3.0)), 6.0, 12.0, Color::black(0.18));
