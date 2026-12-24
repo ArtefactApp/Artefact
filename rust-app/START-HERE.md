@@ -2,7 +2,29 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-24 23:20 IST.
+**Last updated:** 2026-12-24 23:39 IST.
+
+## Current status (2026-12-24 23:39 IST)
+| Checklist | ✅ done | 🟡 partial | ❌ missing |
+|---|---|---|---|
+| PARITY-1 | 171 | 39 | 28 |
+| PARITY-2 | 151 | 60 | 32 |
+| PARITY-3 | 147 | 54 | 68 |
+| **Total** | **469** | **153** | **128** |
+
+**Lanes running:**
+- Claude (Sonnet): finish PDF text editing (screens/viewer/edit/**, backend/edit.rs)
+- Claude (Sonnet): viewer gaps + PDF tabs (screens/viewer except edit/reading/present/select/aloud, pages, sheet)
+- Claude (Sonnet): verify read aloud + reading mode, line height, remembered state (viewer/aloud.rs, reading.rs, present.rs, select.rs)
+- Claude (Opus): Word & slides, Kotlin data migration, Folders, Recently Deleted (screens/office, store.rs, screens/folders)
+- Claude (Opus): Android hooks, widgets, immersive/keep-screen-on (rust-app/android/**, host.rs)
+- Claude (Sonnet): home desk, create dock, Files, Tools, onboarding, mascot, navigation (screens/home, files, tools, onboarding, shell.rs)
+- Claude (Sonnet): QR tools and extras (screens/qr)
+- Codex: small rows in note, mind map, to-do, settings, audio (D:\Artefact-codex, branch codex-minor, merged by Claude)
+
+**Landed in the last 15 minutes:**
+- f53508c5 Viewer: read aloud speaks through the voice code with paragraph and word marks, Read from here, Reading Mode reflow like Kotlin; PARITY-2 rows 5, 6, 14
+- 177e943f Edit PDF: a tap on the picked frame opens the editor; capture checks it; PARITY-2 §9 rows, API and handoff notes
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
