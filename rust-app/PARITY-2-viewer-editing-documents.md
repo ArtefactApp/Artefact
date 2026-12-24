@@ -117,16 +117,16 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Header: Back (viewing) / Done tick (organizing), 300 ms beat, title "Pages" / "N selected" | PagesScreen.kt:123-143 | ✅ | pages/mod.rs |
 | Undo menu button (Undo Delete pages / Redo Move page) | PagesScreen.kt, UndoMenuButton | ✅ | pages/undo.rs |
 | Thumbnail grid: 2 columns portrait, 4 landscape, lazy, nearest-first requests, cancel on scroll | PagesScreen.kt:144-243 | ✅ (more columns on wide screens, up to 8) | pages/grid.rs, thumbs.rs |
-| Card spec (136 dp wide, 162 dp tall, spacing 24/12) | PagesScreen.kt:89-155 | 🟡 Rust uses its own side/gap (20/16 portrait, 48/22 landscape) | pages/grid.rs:59 |
+| Card spec (136 dp wide, 162 dp tall, spacing 24/12) | PagesScreen.kt:89-155 | ✅ 136x162 (narrower on small phones), 24/12 spacing, sides 24 (54 and 22 sideways), 200 dp a column on large screens | pages/grid.rs:59 |
 | Tap card: go to page (viewing) / toggle tick (organizing) | PagesScreen.kt:213-220 | ✅ | pages/grid.rs |
 | Hold and drag to move a page; autoscroll near edges; one undo step | PagesScreen.kt:175-212 | ✅ (springs, plus live reflow) | pages/grid.rs, mod.rs |
 | Round mint tick on cards; organizing starts with current page ticked | PagesScreen.kt | ✅ | pages/grid.rs, mod.rs |
-| Viewing bar: Edit PDF, Crop pages | PagesScreen.kt:264 | 🟡 bar exists; Edit PDF target is the missing Edit PDF | pages/bar.rs |
+| Viewing bar: Edit PDF, Crop pages | PagesScreen.kt:264 | ✅ Edit PDF returns to the viewer and starts editing; a tapped page is jumped to | pages/bar.rs, screens/mod.rs |
 | Organizing bar: Insert Page, Extract, Delete (not all pages), Left, Right | PagesScreen.kt:256-263 | ✅ with disabled states and Reject haptic | pages/bar.rs |
 | Bar morph between rows on a spring | doc 32 §3.5 | ✅ | pages/bar.rs |
-| Insert sheet: Blank page, From another file, From a scan, position (before/after) | PagesScreen.kt:277-311 | 🟡 sheet done; "From another file" is a toast "The file picker opens here" and scan source not wired | pages/insert.rs, mod.rs:990 |
-| Extract to "Pages from <title>.pdf" in Downloads with busy dialog | AppViewModel extractPages | 🟡 toast "Saved ... to ..." (mock backend); busy dialog not verified | pages/mod.rs:442 |
-| Image export (JPEG 90 on white / PNG at 200 dpi), Save to Pictures / Share | AppViewModel.kt:2511-2523 | 🟡 encode and write done off-thread; Share is a toast, Save path | pages/export.rs, mod.rs:1006 |
+| Insert sheet: Blank page, From another file, From a scan, position (before/after) | PagesScreen.kt:277-311 | ✅ Another file uses the system picker (PDF); a saved scan is inserted at the chosen place and Pages comes back (the scan PDF also stays in the library) | pages/insert.rs, mod.rs, screens/mod.rs |
+| Extract to "Pages from <title>.pdf" in Downloads with busy dialog | AppViewModel extractPages | ✅ written in share/, then handed to Downloads; busy capsule while it runs | pages/mod.rs:442 |
+| Image export (JPEG 90 on white / PNG at 200 dpi), Save to Pictures / Share | AppViewModel.kt:2511-2523 | ✅ names title_N; Save goes to the gallery on Android; Share hands the picture to the share sheet (several at once needs Java `share_many`) | pages/export.rs, mod.rs, host.rs |
 | Long-press menu on a thumbnail: Select, Rotate left/right, Insert after, Extract, Delete | PageMenu / PagesScreen | ✅ (Rust addition, richer) | pages/menu.rs |
 | Page menu for the viewer: Add comment, Draw, Add text, Sign, Recognize text, Crop, Edit PDF, Add image | PageMenu.kt:91-111 | 🟡 defined in `PageMenu` (also Edit document, Read aloud) but the viewer does not use it | pages/menu.rs |
 | Haptics (press, tick on reorder, confirm) | Haptics.kt | ✅ | pages/grid.rs, bar.rs |
@@ -265,7 +265,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 |---|---|---|---|
 | Top row: Back, title capsule, Find circle (tinted when on), More | SheetViewer.kt:768-793 | ✅ | sheet/bars.rs |
 | Find row: field (tomato when not found), "Not found", n/total, Clear, Previous/Next (wrap) | SheetViewer.kt:822-931 | ✅ (labels verified) | sheet/bars.rs, edit.rs |
-| Find live after 180 ms, scroll hit into view, limit 1000 | SheetViewer.kt:705-718 | 🟡 not verified | sheet/edit.rs |
+| Find live after 180 ms, scroll hit into view, limit 1000 | SheetViewer.kt:705-718 | ✅ verified: 180 ms debounce, first hit scrolled into view, 1000 hits | sheet/edit.rs |
 | Formula bar: name box (B4, B4:D9, B:D, 4:9), stats (Sum / Average / Count), Open link, edit field, Done check | SheetViewer.kt:944 | ✅ | sheet/bars.rs |
 | Placeholder "Tap to type a value or =formula" | SheetViewer.kt | ✅ | sheet/bars.rs |
 | Sheet tabs switcher (tab colours, hidden sheets) | 70 §2.4 | ✅ | sheet/bars.rs:621 |
@@ -277,12 +277,12 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Pan, fling, pinch zoom 0.4..6 | SheetViewer.kt:1439-1531 | ✅ (plus ctrl+wheel and touchpad) | sheet/input.rs |
 | Charts (bar, line, pie) drawn as vector steps | SheetCharts.kt | ✅ | sheet/chart.rs |
 | Pictures floating over cells | SheetViewer.kt | ✅ | sheet/picture.rs |
-| Hyperlinks in cells, Open link | SheetViewer.kt | 🟡 Open link; external file links toast "can't open from here" | sheet/edit.rs:161 |
-| Column/row resize by dragging | SheetResize.kt | 🟡 drag a heading edge, applied on release via `home.columnWidth`/`home.rowHeight`; no live guide | sheet/input.rs |
+| Hyperlinks in cells, Open link | SheetViewer.kt | ✅ web links ask "Open web page?", mail and phone open, files and other schemes are refused as in Kotlin | sheet/edit.rs:161 |
+| Column/row resize by dragging | SheetResize.kt | ✅ live guide line while dragging, applied on release; a press that does not move changes nothing | sheet/input.rs |
 | Haptics: Tick on cell/heading/range change, Press on handle grab | SheetViewer.kt | ✅ | sheet/bars.rs, input.rs |
-| Go to `Sheet2!B4` references | SheetViewer.kt:346 | 🟡 not verified | sheet/edit.rs |
-| Share and Print actions | 70 §2.5 | 🟡 not verified (viewer stubs show toasts; sheet bar keys exist) | sheet/mod.rs |
-| Real engine vs mock workbook | 70 §6 | 🟡 `BackendBook` bridge over backend plus mock | sheet/bridge.rs, mock.rs |
+| Go to `Sheet2!B4` references | SheetViewer.kt:346 | ✅ verified; sheet names match without case | sheet/edit.rs |
+| Share and Print actions | 70 §2.5 | ✅ save first when changed, then the file goes to the share sheet or print (non-PDF printed through a PDF); Export copies go to Downloads on Android | sheet/edit.rs, mod.rs |
+| Real engine vs mock workbook | 70 §6 | ✅ the screen runs on `BackendBook` over `data.backend` (engine or mock); the own workbook is only for tests | sheet/bridge.rs, mock.rs |
 
 ## 13. Word and slides documents (doc 71)
 

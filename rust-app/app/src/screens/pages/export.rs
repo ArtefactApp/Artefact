@@ -91,7 +91,7 @@ impl Export {
             .spawn(move || {
                 for (i, image) in recv {
                     let n = numbers.get(i).map_or(i + 1, |p| *p as usize + 1);
-                    let path = dir.join(format!("{title} page {n}.{}", format.extension()));
+                    let path = dir.join(format!("{title}_{n}.{}", format.extension()));
                     let r = write(&dir, &path, &image, format).map(|_| path);
                     let _ = done.send(r);
                     if let Some(w) = &wake {
