@@ -60,9 +60,14 @@ Three workers share this repo. Each owns its files; touching another's causes cl
   `screens/thoughts`-style home cards' small details, `kit/header.rs` (four-dot menu label "Menu").
 - **Claude (big pieces), in `D:\Artefact-rust-ui`:** everything under `screens/viewer/` and `screens/pages/` (PDF text
   editing, PDF tabs, Find and selection gaps), app size (`Cargo.toml` profiles, `rust-app/android/build.sh`),
-  the stutter fix (rust-glass `D:\glassust-glass-app`), reviews, milestone APKs.
+  the stutter fix (rust-glass `D:\glass
+ust-glass-app`), reviews, milestone APKs.
 - Shared files (`lib.rs`, `shell.rs`, `mock.rs`, `screens/mod.rs`, `backend/mod.rs`): small additive edits only,
   commit them at once, pull before editing.
+
+**Update 2026-12-24 23:05:** Antigravity stalled (no commits since 22:09), so Claude agents took over its lane:
+Word & slides, Kotlin data migration, Folders and Recently Deleted (one agent), Android hooks and widgets (another).
+If Antigravity comes back, it does QR extras only (`screens/qr/`: batch, organizer, frames, logo) and nothing else.
 
 ## APKs only at milestones (owner's rule)
 Do NOT build an Android APK for each fix. Check every fix with the desktop build, the tests and headless captures.
