@@ -261,6 +261,7 @@ impl Recorder {
 }
 
 /// Linear resampling to 16 kHz, one sample at a time.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 struct Resampler {
     step: f64,
     pos: f64,

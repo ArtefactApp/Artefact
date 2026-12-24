@@ -157,8 +157,8 @@ final class HostBridge {
         Intent send = new Intent(Intent.ACTION_SEND)
                 .setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime)
                 .putExtra(Intent.EXTRA_STREAM, uri)
-                .setClipData(ClipData.newRawUri(file.getName(), uri))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(ClipData.newRawUri(file.getName(), uri));
         if (text != null && !text.isEmpty()) {
             send.putExtra(Intent.EXTRA_TEXT, text);
         }

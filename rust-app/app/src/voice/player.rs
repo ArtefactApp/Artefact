@@ -17,7 +17,9 @@
 use std::path::Path;
 #[cfg(not(target_os = "android"))]
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+#[cfg(not(target_os = "android"))]
+use std::sync::atomic::AtomicU32;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(not(target_os = "android"))]
 struct Core {
@@ -255,7 +257,9 @@ impl Player {
         #[cfg(target_os = "android")]
         {
             let (ms, playing) = super::bridge::play_state();
-            return if playing { self.peaks.get(ms as usize / 50).copied().unwrap_or(0.0) } else { 0.0 };
+            if playing {
+                return self.peaks.get(ms as usize / 50).copied().unwrap_or(0.0);
+            }
         }
         0.0
     }

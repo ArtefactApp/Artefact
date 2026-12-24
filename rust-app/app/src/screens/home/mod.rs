@@ -581,7 +581,13 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let claimed = ui.ctx.claim_after_long_press(&hit);
         // The rows of a list card take their own presses; they report here.
         let rows: cards::RowPress = ui.ctx.get(cards::row_press_id(&key));
-        track_press(state, &hit, &key, now, claimed || rows.claimed, rows);
+        let mouse = !ui.ctx.input.touch;
+        track_press(state, &hit, &key, now, claimed || rows.claimed, rows, mouse);
+        // With a mouse a drag starts as soon as the pointer moves: it takes the
+        // press from the desk's scroll, as a held finger does on a touch screen.
+        if mouse && state.press.as_ref().is_some_and(|pr| pr.key == key && pr.long) && hit.held {
+            ui.ctx.claim_touch(id);
+        }
         let held_long = state.press.as_ref().is_some_and(|pr| pr.key == key && pr.long);
         let old = ui.opacity;
         ui.opacity = old * shown_p;
@@ -734,6 +740,7 @@ fn track_press(
     now: f64,
     claimed: bool,
     rows: cards::RowPress,
+    mouse: bool,
 ) {
     if hit.pressed || rows.pressed {
         state.press = Some(Press {
@@ -750,6 +757,18 @@ fn track_press(
         && let Some(pt) = hit.pointer
         && (pt - pr.origin).length() <= 8.0
         && now - pr.since >= LONG_PRESS
+    {
+        pr.long = true;
+    }
+    // A mouse needs no long press: moving a few points with the button down
+    // lifts the card at once, as in any desktop app.
+    if mouse
+        && let Some(pr) = &mut state.press
+        && pr.key == key
+        && hit.held
+        && !pr.long
+        && let Some(pt) = hit.pointer
+        && (pt - pr.origin).length() > 6.0
     {
         pr.long = true;
     }
