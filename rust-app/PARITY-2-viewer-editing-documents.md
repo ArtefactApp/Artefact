@@ -265,7 +265,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 |---|---|---|---|
 | Top row: Back, title capsule, Find circle (tinted when on), More | SheetViewer.kt:768-793 | ✅ | sheet/bars.rs |
 | Find row: field (tomato when not found), "Not found", n/total, Clear, Previous/Next (wrap) | SheetViewer.kt:822-931 | ✅ (labels verified) | sheet/bars.rs, edit.rs |
-| Find live after 180 ms, scroll hit into view, limit 1000 | SheetViewer.kt:705-718 | 🟡 not verified | sheet/edit.rs |
+| Find live after 180 ms, scroll hit into view, limit 1000 | SheetViewer.kt:705-718 | ✅ read through: FIND_WAIT 0.18 s, MAX_HITS 1000, the first hit is chosen and revealed (`go_to_hit` -> `want_cell`), an edit re-runs it keeping the place | sheet/edit.rs |
 | Formula bar: name box (B4, B4:D9, B:D, 4:9), stats (Sum / Average / Count), Open link, edit field, Done check | SheetViewer.kt:944 | ✅ | sheet/bars.rs |
 | Placeholder "Tap to type a value or =formula" | SheetViewer.kt | ✅ | sheet/bars.rs |
 | Sheet tabs switcher (tab colours, hidden sheets) | 70 §2.4 | ✅ | sheet/bars.rs:621 |
@@ -277,12 +277,12 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Pan, fling, pinch zoom 0.4..6 | SheetViewer.kt:1439-1531 | ✅ (plus ctrl+wheel and touchpad) | sheet/input.rs |
 | Charts (bar, line, pie) drawn as vector steps | SheetCharts.kt | ✅ | sheet/chart.rs |
 | Pictures floating over cells | SheetViewer.kt | ✅ | sheet/picture.rs |
-| Hyperlinks in cells, Open link | SheetViewer.kt | 🟡 Open link; external file links toast "can't open from here" | sheet/edit.rs:161 |
-| Column/row resize by dragging | SheetResize.kt | 🟡 drag a heading edge, applied on release via `home.columnWidth`/`home.rowHeight`; no live guide | sheet/input.rs |
+| Hyperlinks in cells, Open link | SheetViewer.kt | ✅ workbook places go there, http / mailto / tel go to the host, other (file) links toast "can't open from here" as Kotlin's "link not followed" | sheet/edit.rs |
+| Column/row resize by dragging | SheetResize.kt | ✅ drag a heading edge: a live guide (band and line in the accent) follows the finger, applied on release via `home.columnWidth`/`home.rowHeight` | sheet/input.rs, sheet/mod.rs |
 | Haptics: Tick on cell/heading/range change, Press on handle grab | SheetViewer.kt | ✅ | sheet/bars.rs, input.rs |
-| Go to `Sheet2!B4` references | SheetViewer.kt:346 | 🟡 not verified | sheet/edit.rs |
-| Share and Print actions | 70 §2.5 | 🟡 not verified (viewer stubs show toasts; sheet bar keys exist) | sheet/mod.rs |
-| Real engine vs mock workbook | 70 §6 | 🟡 `BackendBook` bridge over backend plus mock | sheet/bridge.rs, mock.rs |
+| Go to `Sheet2!B4` references | SheetViewer.kt:346 | ✅ `parse_ref` handles `$`, ranges, `#'My sheet'!A1`, any letter case (tested); sheet names match without case; a missing sheet falls through to the link rules | sheet/edit.rs, sheet/data.rs |
+| Share and Print actions | 70 §2.5 | ✅ the workbook is saved (Share) or exported to PDF (Print), then the file goes to the host's share sheet / print dialog (`host::hand_file`); a stand-in workbook toasts what would open. Needs a phone to see the real sheets | sheet/edit.rs, sheet/bridge.rs |
+| Real engine vs mock workbook | 70 §6 | ✅ `BackendBook` over the backend whenever a document is open; `MockBook` only for captures, tests and stand-in documents | sheet/bridge.rs, mock.rs |
 
 ## 13. Word and slides documents (doc 71)
 

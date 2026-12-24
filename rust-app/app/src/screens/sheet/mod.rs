@@ -75,6 +75,8 @@ enum Pending {
     Edit,
     /// A file written: its name comes with the result.
     File,
+    /// A file written to be handed on: shared or printed.
+    Hand(crate::host::Hand),
     Save,
 }
 
@@ -98,6 +100,8 @@ struct Core {
     ops: Vec<(Op, Pending)>,
     /// The formats the workbook exports to.
     formats: Vec<String>,
+    /// The app's files folder, for handing a file on.
+    data_dir: Option<std::path::PathBuf>,
 
     // Find.
     searching: bool,
@@ -242,6 +246,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         *bridge = bridge::Bridge::default();
     }
     core.seen = ctx.time;
+    core.data_dir = data.data_dir.clone();
     match local {
         Some(book) => core.frame(ctx, area, nav, book.as_mut(), &title),
         None => {
@@ -333,6 +338,27 @@ impl Core {
                     Tuning::SNAP,
                 );
                 view::draw(&mut ui.painter(), &self.grid, &geo, &look, &heads, hit, lift);
+                // A column or a row being resized: where it will end.
+                if let Some((rows, start, at)) = self.resize_guide() {
+                    let least = if rows { 8.0 } else { 14.0 } * geo.z;
+                    let end = at.max(start + least);
+                    let accent = ui.ctx.theme.accent;
+                    let (band, line) = if rows {
+                        (
+                            Rect { min: vec2(view.min.x, start), max: vec2(view.max.x, end) },
+                            Rect { min: vec2(view.min.x, end - 1.0), max: vec2(view.max.x, end + 1.0) },
+                        )
+                    } else {
+                        (
+                            Rect { min: vec2(start, view.min.y), max: vec2(end, view.max.y) },
+                            Rect { min: vec2(end - 1.0, view.min.y), max: vec2(end + 1.0, view.max.y) },
+                        )
+                    };
+                    let mut p = ui.painter();
+                    p.clip = view;
+                    p.fill(band, 0.0, accent.fade(0.12));
+                    p.fill(line, 0.0, accent.fade(0.9));
+                }
             }
         });
         if self.grid.loading() || (self.grid.layout.is_none() && self.grid.failed.is_none()) {

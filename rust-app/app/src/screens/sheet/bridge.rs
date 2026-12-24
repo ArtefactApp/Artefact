@@ -379,6 +379,10 @@ impl Book for BackendBook<'_> {
         }
     }
 
+    fn directory(&mut self) -> Option<PathBuf> {
+        self.backend.path(self.doc).map(|_| self.folder())
+    }
+
     fn save(&mut self) -> Op {
         let t = self.backend.save(self.doc);
         self.ticket(t, None)

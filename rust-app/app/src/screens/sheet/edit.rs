@@ -87,6 +87,14 @@ impl Core {
                 None => keep.push((op, pending)),
                 Some(Ok(name)) => match pending {
                     Pending::File => ctx.toast(Some(Icon::Check), format!("Saved {name}")),
+                    Pending::Hand(how) => match book.directory() {
+                        Some(dir) => crate::host::hand_file(ctx, self.data_dir.as_deref(), &dir.join(&name), &name, how),
+                        // A stand-in workbook has no file to hand on.
+                        None => ctx.toast(
+                            Some(if how == crate::host::Hand::Print { Icon::Info } else { Icon::Share }),
+                            if how == crate::host::Hand::Print { "The print dialog opens here" } else { "The share sheet opens here" },
+                        ),
+                    },
                     Pending::Edit | Pending::Save => {}
                 },
                 Some(Err(e)) => {
@@ -122,11 +130,11 @@ impl Core {
                 }
                 Act::Print => {
                     let op = book.deliver(Deliver::Print);
-                    self.ops.push((op, Pending::File));
+                    self.ops.push((op, Pending::Hand(crate::host::Hand::Print)));
                 }
                 Act::Share => {
                     let op = book.deliver(Deliver::Share);
-                    self.ops.push((op, Pending::File));
+                    self.ops.push((op, Pending::Hand(crate::host::Hand::Share)));
                 }
                 Act::Link(link) => self.go_to(ctx, &link),
                 Act::Hit(i) => self.go_to_hit(ctx, i),
@@ -147,7 +155,7 @@ impl Core {
     fn go_to(&mut self, ctx: &mut Context, link: &str) {
         if let Some((sheet, row, col)) = parse_ref(link) {
             let index = match sheet {
-                Some(name) => self.grid.sheets.iter().position(|s| s.name == name),
+                Some(name) => self.grid.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(&name)),
                 None => Some(self.grid.current),
             };
             if let Some(i) = index {
