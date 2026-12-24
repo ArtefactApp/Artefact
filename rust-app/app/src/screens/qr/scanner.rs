@@ -85,6 +85,10 @@ pub struct State {
     /// The last camera frame, as the viewfinder's picture, and when it came.
     preview: Option<Preview>,
     frame_at: f64,
+    /// The camera was asked for and not stopped.
+    asked: bool,
+    /// The camera was stopped as the page left: the last frame stays, still.
+    frozen: bool,
 }
 
 /// The camera picture in the viewfinder.
@@ -110,6 +114,8 @@ impl Default for State {
             picking: false,
             preview: None,
             frame_at: 0.0,
+            asked: false,
+            frozen: false,
         }
     }
 }
@@ -174,17 +180,37 @@ impl State {
         // it starts once the scanner has been on screen for a moment.
         if ctx.time - self.seen_at > 0.5 {
             self.shown_since = ctx.time;
+            self.frozen = false;
+            self.camera = false;
         }
         self.seen_at = ctx.time;
+        // While the page slides in or out it holds still: no new picture and
+        // no sweep, so the slide's cached layer stays valid. The camera is
+        // stopped the moment the page starts leaving, not when the watch runs out.
+        if crate::shell::page_moving() {
+            if self.asked {
+                host::camera_stop(ctx);
+                self.asked = false;
+                self.frozen = self.camera;
+                self.camera = false;
+            }
+            return;
+        }
         if ctx.time - self.shown_since < 0.45 {
             ctx.request_repaint();
             return;
         }
         host::camera_watch(ctx);
+        self.asked = true;
+        self.frozen = false;
         if let Some(f) = host::take_frame() {
             self.camera = true;
             self.frame_at = ctx.time;
-            let rgba: Vec<u8> = f.luma.iter().flat_map(|v| [*v, *v, *v, 255]).collect();
+            // The RGBA buffer comes back from the last upload: no allocation per frame.
+            let mut rgba = ctx.take_recycled_image_buffer().unwrap_or_default();
+            rgba.clear();
+            rgba.reserve(f.luma.len() * 4);
+            rgba.extend(f.luma.iter().flat_map(|v| [*v, *v, *v, 255]));
             let (w, h) = (f.w, f.h);
             match &self.preview {
                 Some(p) => ctx.update_image(p.id, w as u32, h as u32, rgba),
@@ -328,7 +354,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             Vec2::splat(side),
         );
         let t = ui.ctx.time - since;
-        viewfinder(ui, view, st.camera, st.preview.as_ref(), t);
+        viewfinder(ui, view, st.camera, st.frozen, st.preview.as_ref(), t);
 
         // The prompt and the status.
         let prompt = ui.layout_text(
@@ -380,10 +406,10 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
 }
 
 /// The corner brackets, the placeholder or the live look, and the sweep.
-fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, preview: Option<&Preview>, t: f64) {
+fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, frozen: bool, preview: Option<&Preview>, t: f64) {
     // Where the preview would be.
     ui.painter().fill(view, 30.0, Color::white(0.05));
-    if let (true, Some(p)) = (camera, preview) {
+    if let (true, Some(p)) = (camera || frozen, preview) {
         // The frame, grey, cropped to the square of the viewfinder.
         let (w, h) = (p.w as f32, p.h as f32);
         let uv = if h >= w {
@@ -424,8 +450,9 @@ fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, preview: Option<&Preview>, 
             Color::white(0.85),
         );
         ui.ctx.request_repaint();
-    } else {
-        // No camera: the glyph of the scanner, dim.
+    } else if !frozen {
+        // No camera: the glyph of the scanner, dim. (Frozen: the page slides
+        // with the last frame, still, and no sweep.)
         glyphs::draw(ui, view.center(), 64.0, Glyph::QrScan, Color::white(0.16));
     }
     // Each corner: a quarter circle of radius `r`, and an arm of `arm` more

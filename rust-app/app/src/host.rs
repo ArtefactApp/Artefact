@@ -169,6 +169,18 @@ pub fn camera_watch(ctx: &mut Context) {
     }
 }
 
+/// Stops the camera at once (the scanner is leaving), without waiting for the
+/// watch to run out, and drops the frame that was waiting.
+pub fn camera_stop(ctx: &mut Context) {
+    if !ANDROID {
+        return;
+    }
+    if WATCHED.swap(0, Ordering::Relaxed) != 0 {
+        ask(ctx, "camera_stop", &[]);
+    }
+    FRAME.lock().unwrap_or_else(|e| e.into_inner()).take();
+}
+
 /// The camera is wanted: the scanner asked for it a moment ago. The activity
 /// checks this with every frame it hands over.
 pub fn camera_wanted() -> bool {

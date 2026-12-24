@@ -113,6 +113,9 @@ final class HostBridge {
                     case "camera":
                         startCamera();
                         break;
+                    case "camera_stop":
+                        stopCamera();
+                        break;
                     case "pick":
                         picker.launch(new PickVisualMediaRequest.Builder()
                                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)

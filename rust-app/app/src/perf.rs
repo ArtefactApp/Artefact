@@ -191,7 +191,7 @@ pub fn run(rounds: usize, full_gpu: bool, only: Option<&str>) -> Result<(), Stri
     let mid = vec2(size.x * 0.5, size.y * 0.55);
     let want = |name: &str| only.is_none_or(|o| name.contains(o));
 
-    for (name, route) in [("files", Route::Files), ("settings", Route::Settings), ("tools", Route::Tools)] {
+    for (name, route) in [("files", Route::Files), ("settings", Route::Settings), ("tools", Route::Tools), ("scanner", Route::QrScanner)] {
         let label = format!("home->{name}->back");
         if !want(&label) {
             continue;

@@ -41,8 +41,25 @@ public class QuickPreviewActivity extends ArtefactActivity {
     /** Share or Open with is in front: leaving for it does not end the card. */
     private boolean away;
 
+    /** This process already ran the library's event loop, which runs once per process. */
+    private static boolean ran;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (ran) {
+            // Android handed this preview to a process the last card used (it
+            // was not gone yet): start it again in a fresh one and end this one.
+            Intent again = new Intent(getIntent())
+                    .setComponent(new ComponentName(this, QuickPreviewActivity.class))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            super.onCreate(savedInstanceState);
+            finish();
+            overridePendingTransition(0, 0);
+            startActivity(again);
+            android.os.Process.killProcess(android.os.Process.myPid());
+            return;
+        }
+        ran = true;
         Uri uri = uriOf(getIntent());
         boolean off = new File(getFilesDir(), "quick_preview_off").exists();
         if (uri != null) {
@@ -72,6 +89,14 @@ public class QuickPreviewActivity extends ArtefactActivity {
      * process of its own (":preview" in the manifest) and that process ends with the card: the
      * next preview starts fresh instead of finding a used event loop and drawing nothing.
      */
+    /** The card is gone: end the process now, so the next preview starts in a fresh one. */
+    @Override
+    public void finish() {
+        super.finish();
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                () -> android.os.Process.killProcess(android.os.Process.myPid()), 350);
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();

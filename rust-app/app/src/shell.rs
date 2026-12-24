@@ -233,6 +233,14 @@ struct Transition {
     started: f64,
 }
 
+/// A page slides in or out this frame. Pages with live content (the scanner's
+/// camera) hold still meanwhile, so the slide's cached layers stay valid.
+static PAGE_MOVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn page_moving() -> bool {
+    PAGE_MOVING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Draws the current route and animates the changes of the stack.
 pub struct Shell {
     transition: Option<Transition>,
@@ -301,6 +309,7 @@ impl Shell {
             }
         }
 
+        PAGE_MOVING.store(self.transition.is_some(), std::sync::atomic::Ordering::Relaxed);
         match &self.transition {
             None => {
                 let route = nav.current();
