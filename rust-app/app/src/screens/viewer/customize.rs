@@ -4,6 +4,7 @@
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::flat_press;
 
+use super::icons;
 use super::quick::{QuickTool, PDF_BAR, PDF_MORE};
 use crate::mock::ViewerPrefs;
 
@@ -27,7 +28,13 @@ pub fn arrangement(prefs: &ViewerPrefs) -> (Vec<QuickTool>, Vec<QuickTool>) {
 #[derive(Default)]
 pub struct Customize {
     pub open: bool,
+    /// The tool being dragged by its grip, and how far past its row's middle.
+    dragging: Option<QuickTool>,
+    travel: f32,
 }
+
+/// A row's height.
+const ROW: f32 = 46.0;
 
 impl Customize {
     pub fn ui(&mut self, ctx: &mut Context, prefs: &mut ViewerPrefs) {
@@ -57,12 +64,37 @@ impl Customize {
                     ui.spacing = 0.0;
                     header(ui, "On the bar", sec);
                     let mut act = None;
+                    let lifted = self.dragging;
+                    let mut grip = None;
                     for (i, t) in bar.iter().enumerate() {
-                        match line(ui, width, *t, true, i > 0, i + 1 < bar.len(), ink, sec) {
+                        let still = lifted.is_some_and(|d| d != *t);
+                        match line(ui, width, *t, true, false, false, lifted == Some(*t), still, ink, sec) {
                             Some(Do::Toggle) => act = Some((i, true, 0)),
-                            Some(Do::Up) => act = Some((i, true, -1)),
-                            Some(Do::Down) => act = Some((i, true, 1)),
+                            Some(Do::Drag(dy, held)) => grip = Some((i, *t, dy, held)),
                             None => {}
+                        }
+                    }
+                    // Dragging a grip: the tool follows the finger row by row.
+                    match grip {
+                        Some((i, t, dy, true)) => {
+                            if self.dragging != Some(t) {
+                                self.dragging = Some(t);
+                                self.travel = 0.0;
+                            }
+                            self.travel += dy;
+                            if self.travel > ROW * 0.5 && i + 1 < bar.len() {
+                                self.travel -= ROW;
+                                act = Some((i, true, 1));
+                            } else if self.travel < -ROW * 0.5 && i > 0 {
+                                self.travel += ROW;
+                                act = Some((i, true, -1));
+                            }
+                        }
+                        Some((_, _, _, false)) => self.dragging = None,
+                        None => {
+                            if !ui.ctx.input.down {
+                                self.dragging = None;
+                            }
                         }
                     }
                     ui.space(10.0);
@@ -108,8 +140,8 @@ impl Customize {
 
 enum Do {
     Toggle,
-    Up,
-    Down,
+    /// The grip moved by this much, and is still held.
+    Drag(f32, bool),
 }
 
 fn header(ui: &mut Ui, text: &str, color: Color) {
@@ -119,38 +151,61 @@ fn header(ui: &mut Ui, text: &str, color: Color) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn line(ui: &mut Ui, width: f32, t: QuickTool, on_bar: bool, up: bool, down: bool, ink: Color, sec: Color) -> Option<Do> {
-    let id = ui.next_id();
-    let rect = ui.allocate(vec2(width, 46.0));
+fn line(
+    ui: &mut Ui,
+    width: f32,
+    t: QuickTool,
+    on_bar: bool,
+    _up: bool,
+    _down: bool,
+    lifted: bool,
+    jiggle: bool,
+    ink: Color,
+    sec: Color,
+) -> Option<Do> {
+    let id = Id::new(("viewer customize row", t.label()));
+    let rect = ui.allocate(vec2(width, ROW));
     let res = ui.interact(id, rect, Sense::Click);
     let k = flat_press(ui.ctx, &res);
-    let u = Rect::from_center_size(vec2(rect.max.x - 76.0, rect.center().y), vec2(44.0, 44.0));
-    let d = Rect::from_center_size(vec2(rect.max.x - 28.0, rect.center().y), vec2(44.0, 44.0));
-    let ur = if on_bar && up { Some(ui.interact(id.with("up"), u, Sense::Click)) } else { None };
-    let dr = if on_bar && down { Some(ui.interact(id.with("down"), d, Sense::Click)) } else { None };
+    // The grip at the end of a row on the bar: drag it to reorder.
+    let grip = Rect::from_center_size(vec2(rect.max.x - 26.0, rect.center().y), vec2(48.0, ROW));
+    let gr = on_bar.then(|| ui.interact(id.with("grip"), grip, Sense::Drag));
+    if let Some(g) = &gr
+        && (g.pressed || g.held)
+    {
+        ui.ctx.claim_touch(id.with("grip"));
+    }
+    let lift = ui.ctx.animate_bool(id.with("lift"), lifted, Tuning::PRESS);
     let name = ui.layout_text(t.title(), &TextStyle::new(15.0).weight(Weight::Medium));
     let state = ui.layout_text(if on_bar { "Remove" } else { "Add" }, &TextStyle::new(12.0));
-    let a = ui.layout_text("Up", &TextStyle::new(12.0));
-    let b = ui.layout_text("Down", &TextStyle::new(12.0));
-    let mut p = ui.painter();
-    if k > 0.0 {
-        p.fill(rect, 10.0, ink.alpha(0.07 * k));
-    }
     let cy = rect.center().y;
-    p.text(vec2(rect.min.x + 8.0, cy - name.size.y * 0.5), &name, ink);
-    let sx = if on_bar { rect.max.x - 160.0 - state.size.x } else { rect.max.x - 10.0 - state.size.x };
+    {
+        let mut p = ui.painter();
+        if lift > 0.0 {
+            p.fill(rect.expand2(vec2(4.0, 0.0)), 12.0, ink.alpha(0.1 * lift));
+        } else if k > 0.0 {
+            p.fill(rect, 10.0, ink.alpha(0.07 * k));
+        }
+    }
+    // The other tools sway a little while one is carried.
+    let turn = if jiggle { 0.05 * (ui.ctx.time as f32 * 16.0 + t.label().len() as f32).sin() } else { 0.0 };
+    if jiggle {
+        ui.ctx.request_repaint();
+    }
+    icons::draw(ui, vec2(rect.min.x + 22.0, cy), 20.0, t.glyph(), ink, turn);
+    let mut p = ui.painter();
+    p.text(vec2(rect.min.x + 44.0, cy - name.size.y * 0.5), &name, ink);
+    let sx = if on_bar { grip.min.x - 8.0 - state.size.x } else { rect.max.x - 10.0 - state.size.x };
     p.text(vec2(sx, cy - state.size.y * 0.5), &state, sec);
-    if ur.is_some() {
-        p.text(vec2(u.center().x - a.size.x * 0.5, cy - a.size.y * 0.5), &a, sec);
+    if on_bar {
+        for dy in [-4.0f32, 0.0, 4.0] {
+            p.line(vec2(grip.center().x - 7.0, cy + dy), vec2(grip.center().x + 7.0, cy + dy), 2.0, sec.fade(0.7));
+        }
     }
-    if dr.is_some() {
-        p.text(vec2(d.center().x - b.size.x * 0.5, cy - b.size.y * 0.5), &b, sec);
-    }
-    if ur.as_ref().is_some_and(|r| r.clicked) {
-        return Some(Do::Up);
-    }
-    if dr.as_ref().is_some_and(|r| r.clicked) {
-        return Some(Do::Down);
+    if let Some(g) = gr
+        && (g.held || g.released)
+    {
+        return Some(Do::Drag(g.delta.y, g.held));
     }
     res.clicked.then_some(Do::Toggle)
 }
