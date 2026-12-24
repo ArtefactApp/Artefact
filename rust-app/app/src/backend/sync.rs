@@ -20,6 +20,11 @@ pub struct LibrarySync {
 }
 
 impl LibrarySync {
+    /// The backend has a library of its own (a real one).
+    pub fn active(&self) -> bool {
+        self.active
+    }
+
     /// Takes the backend's documents and recents into `data`. The mock has
     /// no library of its own, so `data` keeps its fake documents.
     pub fn pull(&mut self, data: &mut Data) {

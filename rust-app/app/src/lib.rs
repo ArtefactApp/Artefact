@@ -36,6 +36,13 @@ use rust_glass::prelude::*;
 use mock::{Data, ThemeChoice};
 use shell::{Nav, Route, Shell};
 
+/// Milliseconds since this was first called (the app calls it first thing at
+/// start): for the startup log.
+pub fn startup_ms() -> u128 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_millis()
+}
+
 /// The whole app: the shell, the back stack, every screen's state and the
 /// mock data.
 pub struct ArtefactApp {
@@ -50,6 +57,15 @@ pub struct ArtefactApp {
     waking: bool,
     /// The choices as last saved, to save when they change.
     saved: launch::Prefs,
+    /// The backend, still being made (see `use_backend_early`).
+    starting: Option<backend::Starting>,
+    /// Frames drawn so far (the first ones tell the platform the app is up).
+    frames: u32,
+    /// A launcher shortcut that needs the library (a document): done in the first frame.
+    pending_go: Option<launch::Go>,
+    /// The recent documents last handed to the launcher icon's menu.
+    published: Vec<host::RecentShortcut>,
+    host_watching: bool,
 }
 
 impl Default for ArtefactApp {
@@ -76,6 +92,11 @@ impl ArtefactApp {
             library: backend::LibrarySync::default(),
             waking: false,
             saved: launch::Prefs::default(),
+            starting: None,
+            frames: 0,
+            pending_go: None,
+            published: Vec::new(),
+            host_watching: false,
         }
     }
 
@@ -85,6 +106,36 @@ impl ArtefactApp {
         self.data.backend = backend;
         self.waking = false;
         self.library.pull(&mut self.data);
+    }
+
+    /// Like `use_backend`, for a backend whose scan began on another thread: it
+    /// is taken in the first frame, once the window is up and the scan has
+    /// (very likely) finished, so starting the engine costs the first frame
+    /// nothing it would not wait for anyway.
+    pub fn use_backend_early(&mut self, backend: backend::Starting) {
+        self.starting = Some(backend);
+    }
+
+    /// Where a launcher shortcut goes. `quietly` at the start of the app (no
+    /// page move); a running app fades to the page.
+    pub fn go(&mut self, go: launch::Go, quietly: bool) {
+        let route = match go {
+            launch::Go::Files => Route::Files,
+            launch::Go::Todo => {
+                let list = self.data.todos.iter().find(|l| l.pinned).or(self.data.todos.first()).map(|l| l.id);
+                Route::Todo(list.unwrap_or_else(|| self.data.new_todo()))
+            }
+            launch::Go::Doc(id) => {
+                let Some(d) = self.data.doc(id) else { return };
+                self.data.touch_recent(id);
+                launch::full_route(d.kind, id)
+            }
+        };
+        if quietly {
+            self.nav.start_at(route);
+        } else {
+            self.nav.jump_to(route);
+        }
     }
 
     /// The app as it was started: with what it remembers, and the file another
@@ -114,6 +165,13 @@ impl ArtefactApp {
             let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
             app.data.touch_recent(id);
             app.nav.push(launch::full_route(kind, id));
+        } else if let Some(go) = l.go {
+            // A document needs the library, which comes in the first frame.
+            if matches!(go, launch::Go::Doc(_)) {
+                app.pending_go = Some(go);
+            } else {
+                app.go(go, true);
+            }
         }
         app
     }
@@ -126,13 +184,75 @@ impl ArtefactApp {
     }
 }
 
+impl ArtefactApp {
+    /// Keeps the launcher icon's menu on the documents last opened.
+    fn publish_recents(&mut self, ctx: &mut Context) {
+        if !host::ANDROID || !self.library.active() {
+            return;
+        }
+        let now: Vec<host::RecentShortcut> = self
+            .data
+            .recent_docs()
+            .iter()
+            .take(2)
+            .map(|d| host::RecentShortcut {
+                id: d.id.0,
+                name: d.name.clone(),
+                kind: match d.kind {
+                    mock::DocKind::Pdf => "pdf",
+                    mock::DocKind::Word => "word",
+                    mock::DocKind::Sheets => "sheets",
+                    mock::DocKind::Slides => "slides",
+                    mock::DocKind::Text => "text",
+                },
+            })
+            .collect();
+        if now != self.published {
+            host::publish_recents(ctx, &now);
+            self.published = now;
+        }
+    }
+}
+
 impl App for ArtefactApp {
     fn setup(&mut self, ctx: &mut Context) {
         // The Kotlin app's fonts; Outfit becomes the interface's face.
+        log::info!("artefact: setup at {} ms", startup_ms());
         kit::fonts::register(ctx);
+        log::info!("artefact: fonts in at {} ms", startup_ms());
     }
 
     fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
+        self.frames = self.frames.saturating_add(1);
+        if self.frames <= 2 {
+            log::info!("artefact: frame {} at {} ms", self.frames, startup_ms());
+        }
+        if let Some(starting) = self.starting.take() {
+            self.use_backend(starting.finish());
+            log::info!("artefact: library in at {} ms", startup_ms());
+        }
+        if !self.host_watching {
+            host::watch(ctx);
+            self.host_watching = true;
+        }
+        if let Some(go) = self.pending_go.take() {
+            self.go(go, true);
+        }
+        for go in host::take_go().iter().filter_map(|t| launch::Go::parse(t)) {
+            self.go(go, false);
+        }
+        // The first frame is drawn after this update: the platform may take its splash
+        // away once it is on the display. The desk's cards rise in as that
+        // handover starts, not before it.
+        if self.frames == 1 {
+            ctx.request_repaint();
+        } else if self.frames == 2 {
+            self.screens.home.intro_start_now(ctx.time + 0.06);
+            host::first_frame(ctx);
+            ctx.request_repaint();
+        } else if self.frames >= 4 {
+            self.publish_recents(ctx);
+        }
         // Finished document work comes in; workers wake the window when
         // they finish, and without a waker the frames keep coming instead.
         if !self.waking

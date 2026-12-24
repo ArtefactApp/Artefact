@@ -34,6 +34,18 @@ find "$here/android/src/main/jniLibs" -type f ! -name libartefact_android.so -de
 first_abi="${ABIS:-arm64-v8a}"; first_abi="${first_abi%% *}"
 JOBS="$jobs" "$here/gen-bindings.sh" "$here/android/src/main/jniLibs/$first_abi/libartefact_android.so"
 
+# Only the ABIs built this time ship (no stale emulator libraries in a phone build), and their
+# symbol tables go (the bindings were made above, from the unstripped library): the dynamic
+# symbols JNA and JNI need stay.
+for dir in "$here/android/src/main/jniLibs"/*/; do
+    abi="$(basename "$dir")"
+    case " ${ABIS:-arm64-v8a} " in *" $abi "*) ;; *) rm -rf "$dir" ;; esac
+done
+strip_tool="$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip* 2>/dev/null | head -1)"
+if [ -n "$strip_tool" ]; then
+    find "$here/android/src/main/jniLibs" -name '*.so' -exec "$strip_tool" --strip-unneeded {} \;
+fi
+
 # The library's Java part (GlassActivity) ships inside the rust-glass crate.
 glass_dir="$(cargo metadata --format-version 1 --manifest-path "$root/Cargo.toml" | python -c "import json,sys,os; d=json.load(sys.stdin); print(os.path.dirname(next(p['manifest_path'] for p in d['packages'] if p['name']=='rust-glass')))")"
 

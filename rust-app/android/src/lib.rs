@@ -9,15 +9,17 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
     // `trace.txt` beside it. The app's own files, or its files on shared
     // storage, which adb can write to on a phone that is not rooted.
     let dirs = [app.internal_data_path(), app.external_data_path()];
+    log::info!("artefact: android_main at {} ms", artefact_app::startup_ms());
     // What started this activity: a file to preview or to open, and the
     // system's theme, handed over by the activity in environment variables
     // (and taken out of the environment again: the next activity sets its own).
-    const HANDED: [&str; 5] = [
+    const HANDED: [&str; 6] = [
         "ARTEFACT_PREVIEW",
         "ARTEFACT_PREVIEW_NAME",
         "RUST_GLASS_ARTEFACT_OPEN",
         "RUST_GLASS_ARTEFACT_OPEN_NAME",
         "ARTEFACT_SYSTEM_DARK",
+        "RUST_GLASS_ARTEFACT_GO",
     ];
     let launch = artefact_app::launch::Launch::from_env(app.internal_data_path(), |k| std::env::var(k).ok());
     for k in HANDED {
@@ -26,12 +28,14 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
     }
     let mut artefact = artefact_app::ArtefactApp::launched(launch);
     // The engine on the app's own files (files/Documents, and its folder on
-    // shared storage); the mock when the app has no files folder.
+    // shared storage); the mock when the app has no files folder. Its scan of
+    // the folders starts now, on its own thread, while the window comes up;
+    // the first frame takes the result.
     if let Some(internal) = app.internal_data_path() {
         let external = app.external_data_path();
         artefact_app::voice::set_dir(internal.join("voice"));
         let dirs = artefact_app::backend::AppDirs::android(&internal, external.as_deref());
-        artefact.use_backend(artefact_app::backend::start(&dirs, false));
+        artefact.use_backend_early(artefact_app::backend::start_early(&dirs, false));
     }
     if let Some(dir) = dirs.into_iter().flatten().find(|d| d.join("trace-on").exists()) {
         // Safe: nothing else runs yet.
@@ -56,6 +60,20 @@ mod bridge {
     use jni::errors::ThrowRuntimeExAndDefault;
     use jni::objects::{JByteArray, JClass};
     use jni::sys::{jboolean, jint};
+
+    /// A launcher shortcut tapped while the app runs: `todo`, `files` or `doc:<id>`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_HostBridge_nativeGo<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        go: jni::objects::JString<'l>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            host::push_go(go.try_to_string(env).unwrap_or_default());
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
 
     /// A greyscale camera frame. True while the scanner still wants the camera.
     #[unsafe(no_mangle)]

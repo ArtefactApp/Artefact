@@ -25,7 +25,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks the Kotlin/Compose code of Quick Preview (keep rules in proguard-rules.pro).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // A test app: signed with the debug key so it installs directly.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -44,7 +47,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    packaging { jniLibs { useLegacyPackaging = false } }
+    // Compressed native libraries: a much smaller APK to download and install.
+    packaging { jniLibs { useLegacyPackaging = true } }
 }
 
 dependencies {

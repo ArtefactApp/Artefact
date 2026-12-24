@@ -228,6 +228,32 @@ pub struct Launch {
     pub preview: Option<Handed>,
     /// Started to open this file in full.
     pub open: Option<Handed>,
+    /// Started by a launcher shortcut: where it goes.
+    pub go: Option<Go>,
+}
+
+/// Where a launcher shortcut (a quick action) goes: the name the shortcut's
+/// intent carries in `RUST_GLASS_ARTEFACT_GO`, when the app starts and when it is
+/// already running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Go {
+    /// A to-do list: the first one, or a new one.
+    Todo,
+    /// The Files screen.
+    Files,
+    /// A recent document, by its library id.
+    Doc(crate::mock::DocId),
+}
+
+impl Go {
+    /// `todo`, `files` or `doc:<id>`.
+    pub fn parse(text: &str) -> Option<Go> {
+        match text.trim() {
+            "todo" => Some(Go::Todo),
+            "files" => Some(Go::Files),
+            t => t.strip_prefix("doc:")?.parse().ok().map(|id| Go::Doc(crate::mock::DocId(id))),
+        }
+    }
 }
 
 impl Launch {
@@ -245,6 +271,7 @@ impl Launch {
             system_dark: get("ARTEFACT_SYSTEM_DARK").is_some_and(|v| v == "1"),
             preview: handed("ARTEFACT_PREVIEW", "ARTEFACT_PREVIEW_NAME"),
             open: handed("RUST_GLASS_ARTEFACT_OPEN", "RUST_GLASS_ARTEFACT_OPEN_NAME"),
+            go: get("RUST_GLASS_ARTEFACT_GO").as_deref().and_then(Go::parse),
         }
     }
 }

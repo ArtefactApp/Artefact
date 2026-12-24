@@ -109,6 +109,60 @@ fn save_to(dir: &Path, from: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
+// ----- starting up and the launcher's quick actions -----
+
+/// The first frame is on its way to the screen: the activity may take its splash
+/// away (it waits a refresh or two for the frame to reach the display).
+pub fn first_frame(ctx: &mut Context) {
+    if ANDROID {
+        ask(ctx, "ready", &[]);
+    }
+}
+
+/// Where a launcher shortcut tapped while the app runs goes (called by the
+/// activity through JNI, with `todo`, `files` or `doc:<id>`; see `launch::Go`).
+static GO: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub fn push_go(text: String) {
+    GO.lock().unwrap_or_else(|e| e.into_inner()).push(text);
+    wake();
+}
+
+/// The shortcut taps since the last call, oldest first.
+pub fn take_go() -> Vec<String> {
+    std::mem::take(&mut *GO.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// Lets [`push_go`] wake the window.
+pub fn watch(ctx: &Context) {
+    remember_waker(ctx);
+}
+
+/// A document the launcher's icon menu can open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecentShortcut {
+    pub id: u32,
+    pub name: String,
+    /// `pdf`, `word`, `sheets`, `slides` or `text`: the icon's colour.
+    pub kind: &'static str,
+}
+
+/// Puts the documents last opened in the launcher icon's menu, newest first (the
+/// activity keeps as many as the launcher has room for).
+pub fn publish_recents(ctx: &mut Context, docs: &[RecentShortcut]) {
+    if !ANDROID {
+        return;
+    }
+    let mut args: Vec<(String, String)> = Vec::new();
+    for (i, d) in docs.iter().enumerate() {
+        args.push((format!("id{i}"), d.id.to_string()));
+        args.push((format!("name{i}"), d.name.clone()));
+        args.push((format!("kind{i}"), d.kind.to_string()));
+    }
+    let args: Vec<(&str, &str)> = args.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    ask(ctx, "shortcuts", &args);
+}
+
 // ----- the camera and the picker -----
 
 /// A camera frame: greyscale, upright, `w` by `h`, row by row.

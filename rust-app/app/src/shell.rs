@@ -204,6 +204,28 @@ impl Nav {
         self.pending = Some((Move::Replace, from));
     }
 
+    /// Puts `route` above the first screen without a move: the start of the app
+    /// when a launcher shortcut asked for it.
+    pub fn start_at(&mut self, route: Route) {
+        self.stack.truncate(1);
+        if self.current() != route {
+            self.stack.push(route);
+        }
+        self.pending = None;
+    }
+
+    /// From wherever the app is to `route` above the first screen, fading from
+    /// the page on screen: what a launcher shortcut does to the running app.
+    pub fn jump_to(&mut self, route: Route) {
+        let from = self.current();
+        if from == route {
+            return;
+        }
+        self.stack.truncate(1);
+        self.stack.push(route);
+        self.pending = Some((Move::Replace, from));
+    }
+
     /// Goes back to the first screen.
     pub fn home(&mut self) {
         while self.stack.len() > 1 {

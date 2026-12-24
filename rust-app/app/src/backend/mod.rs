@@ -953,6 +953,42 @@ pub fn start(dirs: &AppDirs, mock: bool) -> Handle {
     Box::new(MockBackend::mock())
 }
 
+/// A backend being made: the library's scan (the slow part of starting) runs
+/// on its own thread while the window comes up, and [`Starting::finish`] builds
+/// the backend from it on the thread that calls it.
+pub struct Starting {
+    #[cfg(feature = "engine")]
+    scan: Option<std::thread::JoinHandle<Library>>,
+}
+
+/// Like [`start`], with the scan of the folders begun at once on another thread.
+pub fn start_early(dirs: &AppDirs, mock: bool) -> Starting {
+    #[cfg(feature = "engine")]
+    if !mock && std::env::var("ARTEFACT_BACKEND").map_or(true, |v| v != "mock") {
+        let dirs = dirs.clone();
+        let scan = std::thread::Builder::new().name("artefact-scan".into()).spawn(move || Library::open(&dirs));
+        return Starting { scan: scan.ok() };
+    }
+    let _ = (dirs, mock);
+    Starting {
+        #[cfg(feature = "engine")]
+        scan: None,
+    }
+}
+
+impl Starting {
+    /// The backend: waits for the scan if it is still running.
+    pub fn finish(self) -> Handle {
+        #[cfg(feature = "engine")]
+        if let Some(scan) = self.scan
+            && let Ok(library) = scan.join()
+        {
+            return Box::new(Hub::new(EngineSource::new(library), 2));
+        }
+        Box::new(MockBackend::mock())
+    }
+}
+
 /// Where the app keeps its state and looks for documents.
 #[derive(Clone, Debug, Default)]
 pub struct AppDirs {

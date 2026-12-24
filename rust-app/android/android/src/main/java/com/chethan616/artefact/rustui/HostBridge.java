@@ -36,13 +36,18 @@ import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.drawable.IconCompat;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /**
  * What the Rust app asks of the platform through the library's open-link
@@ -68,7 +73,15 @@ final class HostBridge {
     /** The picker's answer: 1 an image (RGBA pixels), 0 cancelled, -1 failed. */
     private static native void nativePicked(int status, byte[] rgba, int w, int h);
 
+    /** Where a launcher shortcut goes, while the app runs: {@code todo}, {@code files} or {@code doc:<id>}. */
+    private static native void nativeGo(String go);
+
+    /** The intent extra the launcher's shortcuts carry (read by the library as an environment variable at start). */
+    static final String EXTRA_GO = "RUST_GLASS_ARTEFACT_GO";
+
     private final AppCompatActivity activity;
+    /** Told when Rust's first frame is on its way to the screen. */
+    private Runnable onFirstFrame;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ActivityResultLauncher<PickVisualMediaRequest> picker;
     private boolean permissionAsked;
@@ -94,6 +107,22 @@ final class HostBridge {
         picker = activity.registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::picked);
     }
 
+    void setFirstFrameListener(Runnable listener) {
+        onFirstFrame = listener;
+    }
+
+    /** A launcher shortcut tapped while the app runs (or any intent with {@link #EXTRA_GO}). */
+    void go(String where) {
+        if (where == null || where.isEmpty()) {
+            return;
+        }
+        try {
+            nativeGo(where);
+        } catch (UnsatisfiedLinkError notYet) {
+            // The library is not up: this intent is the start's own, which it reads by itself.
+        }
+    }
+
     /** One command: {@code <PREFIX><what>?<arguments>}. */
     void command(String url) {
         Uri uri = Uri.parse(url);
@@ -116,6 +145,14 @@ final class HostBridge {
                     case "camera_stop":
                         stopCamera();
                         break;
+                    case "ready":
+                        if (onFirstFrame != null) {
+                            onFirstFrame.run();
+                        }
+                        break;
+                    case "shortcuts":
+                        shortcuts(uri);
+                        break;
                     case "pick":
                         picker.launch(new PickVisualMediaRequest.Builder()
                                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
@@ -132,6 +169,53 @@ final class HostBridge {
                 Log.w(TAG, what, e);
             }
         });
+    }
+
+    // ----- the launcher icon's menu -----
+
+    /** The newest documents in the launcher icon's menu, after the two fixed shortcuts. */
+    private void shortcuts(Uri uri) {
+        List<ShortcutInfoCompat> list = new ArrayList<>();
+        int room = 2;
+        try {
+            int fixed = ShortcutManagerCompat.getShortcuts(activity, ShortcutManagerCompat.FLAG_MATCH_MANIFEST).size();
+            room = Math.min(room, ShortcutManagerCompat.getMaxShortcutCountPerActivity(activity) - fixed);
+        } catch (Exception ignored) {
+            // Two fits in every launcher.
+        }
+        for (int i = 0; i < room; i++) {
+            String id = uri.getQueryParameter("id" + i);
+            String name = uri.getQueryParameter("name" + i);
+            if (id == null || name == null) {
+                break;
+            }
+            int dot = name.lastIndexOf('.');
+            String shortName = dot > 0 ? name.substring(0, dot) : name;
+            Intent open = new Intent(activity, ArtefactActivity.class)
+                    .setAction(Intent.ACTION_VIEW)
+                    .putExtra(EXTRA_GO, "doc:" + id);
+            list.add(new ShortcutInfoCompat.Builder(activity, "doc_" + id)
+                    .setShortLabel(shortName)
+                    .setLongLabel(name)
+                    .setIcon(IconCompat.createWithResource(activity, docIcon(uri.getQueryParameter("kind" + i))))
+                    .setIntent(open)
+                    .setRank(i)
+                    .build());
+        }
+        ShortcutManagerCompat.setDynamicShortcuts(activity, list);
+    }
+
+    private static int docIcon(String kind) {
+        if (kind == null) {
+            return R.drawable.ic_shortcut_doc_pdf;
+        }
+        switch (kind) {
+            case "word": return R.drawable.ic_shortcut_doc_word;
+            case "sheets": return R.drawable.ic_shortcut_doc_sheets;
+            case "slides": return R.drawable.ic_shortcut_doc_slides;
+            case "text": return R.drawable.ic_shortcut_doc_text;
+            default: return R.drawable.ic_shortcut_doc_pdf;
+        }
     }
 
     // ----- share and gallery -----
