@@ -49,8 +49,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Compressed native libraries: a much smaller APK to download and install.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    // The native library stays uncompressed in the APK and is used in place: no second,
+    // unpacked copy on the phone (installed size = APK size), and a faster start.
+    packaging { jniLibs { useLegacyPackaging = false } }
 }
 
 dependencies {

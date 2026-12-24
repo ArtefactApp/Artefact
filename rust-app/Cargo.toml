@@ -20,6 +20,72 @@ debug = false
 [profile.release]
 lto = "thin"
 codegen-units = 1
+# Small by default: most of the engine and its dependencies are compiled for size, which
+# roughly halves the native library. What runs every frame or on every page (the glass, the GPU,
+# PDF rendering and decompression, text shaping and rasterising, images, the app itself) stays
+# fully optimised, so scrolling and rendering keep their speed.
+opt-level = "s"
+
+[profile.release.package.rust-glass]
+opt-level = 3
+[profile.release.package.wgpu]
+opt-level = 3
+[profile.release.package.wgpu-core]
+opt-level = 3
+[profile.release.package.wgpu-hal]
+opt-level = 3
+[profile.release.package.wgpu-types]
+opt-level = 3
+[profile.release.package.pdfcraft-render]
+opt-level = 3
+[profile.release.package.pdfcraft-filters]
+opt-level = 3
+[profile.release.package.pdfcraft-content]
+opt-level = 3
+[profile.release.package.hayro]
+opt-level = 3
+[profile.release.package.hayro-interpret]
+opt-level = 3
+[profile.release.package.hayro-syntax]
+opt-level = 3
+[profile.release.package.cosmic-text]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.read-fonts]
+opt-level = 3
+[profile.release.package.ttf-parser]
+opt-level = 3
+[profile.release.package.rustybuzz]
+opt-level = 3
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.flate2]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.kurbo]
+opt-level = 3
+[profile.release.package.artefact-app]
+opt-level = 3
+[profile.release.package.artefact-android]
+opt-level = 3
 
 # The engine's patched crates (backend::EngineBackend links engine/mobile).
 # Cargo applies [patch] only from the workspace root, so these are copies of
