@@ -60,6 +60,8 @@ pub struct ArtefactApp {
     waking: bool,
     /// The language the phone speaks (what "System default" follows).
     system_tag: String,
+    /// When a finger last touched the screen (the screen stays on 30 minutes after).
+    last_touch: f64,
     /// The choices as last saved, to save when they change.
     saved: launch::Prefs,
     /// The user's own content, kept between starts (none in captures).
@@ -104,6 +106,7 @@ impl ArtefactApp {
             library: backend::LibrarySync::default(),
             waking: false,
             system_tag: i18n::system_tag(),
+            last_touch: 0.0,
             saved: launch::Prefs::default(),
             store: None,
             starting: None,
@@ -447,7 +450,7 @@ impl App for ArtefactApp {
         kit::fonts::apply(ctx, self.data.prefs.font);
         i18n::choose(self.data.prefs.language, &self.system_tag);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
-        let Self { shell, nav, screens, data, wallpaper, library, waking, .. } = self;
+        let Self { shell, nav, screens, data, wallpaper, library, waking, last_touch, .. } = self;
         shell.update(
             ctx,
             nav,
@@ -460,6 +463,25 @@ impl App for ArtefactApp {
         screens::folders::overlays(ctx, nav, data);
         screens::onboarding::overlay(&mut screens.onboarding, ctx);
         screens::qr::overlays(&mut screens.qr, ctx, data);
+        // Keep the screen on while a document is open: up to 30 minutes without a touch.
+        if ctx.input.fingers_down() > 0 || *last_touch == 0.0 {
+            *last_touch = ctx.time;
+        }
+        let document = matches!(
+            nav.current(),
+            Route::Viewer(_) | Route::Sheet(_) | Route::Office(_) | Route::Pages(_)
+        );
+        if data.prefs.keep_screen_on && document {
+            let idle = ctx.time - *last_touch;
+            if idle < KEEP_AWAKE {
+                host::keep_screen_on(true);
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(KEEP_AWAKE - idle + 0.5));
+            }
+        }
+        // The viewer's keyboard shortcuts, with a keyboard connected and no field typing.
+        if data.prefs.shortcuts && matches!(nav.current(), Route::Viewer(_)) && ctx.ime_area.is_none() {
+            viewer_keys(ctx, data);
+        }
         // Full screen and the screen kept on, as the screens asked this frame.
         host::apply_window(ctx);
         // Stars, renames, removals and recents go to the backend's library.
@@ -473,6 +495,48 @@ impl App for ArtefactApp {
         }
         if self.frames <= 2 {
             log::info!("artefact: frame {} updated at {} ms", self.frames, startup_ms());
+        }
+    }
+}
+
+/// How long a document keeps the screen on without a touch (Kotlin `MainActivity`).
+const KEEP_AWAKE: f64 = 30.0 * 60.0;
+
+/// Queues the viewer's shortcut keys: N or Page Down for the next page, P or
+/// Page Up for the previous one, the arrows to scroll, Ctrl+P to print, Ctrl
+/// and + or - to zoom (Kotlin `AppViewModel.viewerKey`).
+fn viewer_keys(ctx: &mut Context, data: &mut Data) {
+    use rust_glass::input::Key;
+    let ctrl = ctx.input.modifiers.ctrl || ctx.input.modifiers.command;
+    let mut push = |k: mock::ViewerKey| {
+        if data.viewer_keys.len() < 16 {
+            data.viewer_keys.push(k);
+        }
+    };
+    if ctrl {
+        if ctx.input.take_key(Key::Char('p')) {
+            push(mock::ViewerKey::Print);
+        }
+        if ctx.input.take_key(Key::Char('=')) || ctx.input.take_key(Key::Char('+')) {
+            push(mock::ViewerKey::ZoomIn);
+        }
+        if ctx.input.take_key(Key::Char('-')) {
+            push(mock::ViewerKey::ZoomOut);
+        }
+        return;
+    }
+    for (key, out) in [
+        (Key::Char('n'), mock::ViewerKey::NextPage),
+        (Key::PageDown, mock::ViewerKey::NextPage),
+        (Key::Char('p'), mock::ViewerKey::PreviousPage),
+        (Key::PageUp, mock::ViewerKey::PreviousPage),
+        (Key::Down, mock::ViewerKey::ScrollDown),
+        (Key::Up, mock::ViewerKey::ScrollUp),
+        (Key::Right, mock::ViewerKey::ScrollRight),
+        (Key::Left, mock::ViewerKey::ScrollLeft),
+    ] {
+        if ctx.input.take_key(key) {
+            push(out);
         }
     }
 }

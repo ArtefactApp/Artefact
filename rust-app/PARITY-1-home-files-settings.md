@@ -27,8 +27,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | ❌ (handoff item 4) | n/a |
 | Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | 🟡 Quick Preview ported, untested on phone; open-with handoff pending | screens/quick_preview, launch.rs |
 | App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ❌ | n/a |
-| Keyboard shortcuts in the viewer (setting) | doc 00 §4.6 | 🟡 setting row exists, viewer keys not audited here | screens/settings/mod.rs |
-| Keep screen on (setting, 30 min idle) | doc 00 §4.7 | 🟡 setting row exists, behaviour not audited here | screens/settings/mod.rs |
+| Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | 🟡 setting kept; `lib.rs` takes N / Page Down, P / Page Up, the arrows, Ctrl+P, Ctrl +/- while the viewer is on, no field is typing and the setting is on, and queues them as `ViewerKey` in `Data::viewer_keys`. The viewer must drain it (`Data::take_viewer_keys`, viewer lane, not yet wired) | lib.rs, mock.rs |
+| Keep screen on (setting, 30 min idle) | doc 00 §4.7, MainActivity | ✅ `lib.rs` keeps the window awake while a viewer, sheet, Word or pages screen is open, up to 30 minutes without a touch (`host::keep_screen_on`) | lib.rs |
 | Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
 | RTL, TalkBack labels, large font | doc 00 §7 | 🟡 some `ui.access` labels, no RTL | kit/ |
 
@@ -230,13 +230,13 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Look & feel: Theme (Auto / Light / Dark tiles with pictures) | ThemePicker | ✅ | mod.rs, pickers.rs |
 | Look & feel: App appearance (Liquid Glass vs Clean) | AppearancePicker, vm.cleanAppearance | ✅ two rows; Clean = solid surfaces (Reduce transparency on) and hides the wallpaper picker | mod.rs |
 | Look & feel: System font toggle | settings_system_font | ✅ the System tile of App font; Outfit, Plus Jakarta Sans and the phone's face are applied to every text (`kit::fonts::apply`) and kept | mod.rs, pickers.rs, kit/fonts.rs |
-| Look & feel: Toolbar labels | settings_toolbar_labels | ✅ switch, kept (prefs.toolbar_labels); the bars read it | mod.rs, mock.rs SettingsPrefs |
+| Look & feel: Toolbar labels | settings_toolbar_labels | 🟡 switch kept (default on, as Kotlin); the viewer must read `data.prefs.toolbar_labels()` (accessor in mock.rs), not yet read there (viewer lane) | mod.rs, mock.rs SettingsPrefs |
 | Look & feel: Customize dock | settings_customize_dock | ✅ see Create dock | dock_page.rs |
 | Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | ✅ row cycles, persisted | mod.rs |
 | Look & feel: Home categories (show, order, move up/down) | settings_home_categories | ✅ (page "Categories", Move up/down) | pages.rs |
 | Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | 🟡 row on Android sends host command quick_todo_tile; Java side to answer | host_rows.rs |
 | Look & feel: Reduce transparency | settings_reduce_transparency | ✅ in Glass and motion (Accessibility) | glass_motion/lab.rs |
-| Look & feel: App language (page, system default, note value) | settings_language | ✅ page + value; nothing translated | pages.rs, data.rs |
+| Look & feel: App language (page, system default, note value) | settings_language | ✅ page with the 12 languages, system default names the phone's language, value on the row, switch without restart (`i18n::choose`, kept in prefs); only Settings, What's new and the seed cards are translated so far | pages.rs, data.rs, i18n.rs |
 | Look & feel: Liquid glass & motion row with "preset · preset" value | settings_glass_motion | ✅ | mod.rs:236-240 |
 | Look & feel: Haptic feedback toggle | settings_haptics | ✅ | mod.rs:245 |
 | Personalization: Your name (dialog, shown above Today's greeting) | settings_your_name | ✅ | dialogs.rs |
@@ -249,12 +249,12 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Reading: Quick Preview toggle | settings_quick_preview | ✅ | mod.rs |
 | Reading: Preferred apps for Quick Preview | preview_preferred_apps | 🟡 row (shown when Quick Preview is on) sends host command preferred_apps; Java picker to do | mod.rs |
 | Reading: Keep copies of opened files | settings_keep_copies | ✅ (row only) | mod.rs |
-| Reading: Open button in documents | settings_open_button | 🟡 switch kept (prefs.open_button); the viewer's Share button does not read it yet | mod.rs |
+| Reading: Open button in documents | settings_open_button | 🟡 switch kept; the viewer must read `data.prefs.open_button_in_viewer()` (Share becomes Open, hold to share), not yet read there (viewer lane) | mod.rs, mock.rs |
 | Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch kept, host command pdf_recents_cards?on=; Java side to do | mod.rs |
-| Reading: Keep the screen on | home_keep_screen_on | ✅ (row) | mod.rs |
-| Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ (row) | mod.rs |
-| Reading: Show the number of search results | home_search_count | ✅ (row) | mod.rs |
-| Reading: Keyboard shortcuts | home_keyboard_shortcuts | ✅ (row) | mod.rs |
+| Reading: Keep the screen on | home_keep_screen_on | ✅ row and behaviour (section 1) | mod.rs, lib.rs |
+| Reading: Show the status bar in documents | home_status_bar_in_documents | 🟡 switch kept; the viewer must read `data.prefs.status_bar_in_documents()` for its hidden-bars full screen, not yet read there (viewer lane) | mod.rs, mock.rs |
+| Reading: Show the number of search results | home_search_count | 🟡 switch kept; Find must read `data.prefs.search_count()`, not yet read there (viewer lane) | mod.rs, mock.rs |
+| Reading: Keyboard shortcuts | home_keyboard_shortcuts | ✅ (row, text of Kotlin); keys see section 1 | mod.rs |
 | Forms: Your name on comments (dialog, hint) | home_author_title | ✅ | dialogs.rs |
 | Forms: Offer words you used before (toggle) | home_offer_suggestions | ✅ | mod.rs |
 | Forms: Clear suggestions (toast "Suggestions cleared") | home_clear_suggestions | ✅ | mod.rs |
@@ -289,11 +289,11 @@ the real library on desktop. Folders, notes and the desk order persist through `
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | 🟡 page and list, choice does not change any text | pages.rs:language |
-| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | ❌ every string is hard-coded English (handoff item 7) | n/a |
+| App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | ✅ 12 languages, tick, switches live (cached layers laid out again) | pages.rs |
+| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | 🟡 `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages (only the keys the code asks for, `tr("key")`, English fallback, test that every key exists). In use: Settings (all pages, What's new, language page), the seed note and list. Home, Files, Tools, viewer and the rest still use English literals in other lanes' files (they swap `"Text"` for `tr("kotlin_key")` and run the script). Arabic is shaped but not mirrored (rust-glass has no RTL layout) | i18n.rs, screens/settings/ |
 | Read aloud language page | :477 | 🟡 see Settings | pages.rs |
-| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 English plurals only | files/mod.rs:192 |
-| Per-app language via Android LocaleManager | AppLocale.kt:35-49 | ❌ | n/a |
+| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules for the 12 languages (one/two/few/many/other), tested; screens of other lanes still format "n files" themselves; dates and RTL mirroring not done | i18n.rs |
+| Per-app language via Android LocaleManager | AppLocale.kt:35-49 | 🟡 the choice is kept by the app and applied in Rust; the phone's language comes from `ARTEFACT_LOCALE` (Java must export `Locale.getDefault().toLanguageTag()`) and the Android Settings per-app language entry needs `LocaleManager` + `locales_config.xml` in android/** (Android lane) | i18n.rs |
 
 ---
 

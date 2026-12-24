@@ -2,6 +2,7 @@
 //! commands the activity answers), or on a desktop say what the phone would do.
 //! Also the answers that come back: a language file, a gallery picture.
 
+use crate::i18n::tr;
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
@@ -90,11 +91,11 @@ pub fn poll(state: &mut State, ctx: &mut Context, data: &mut Data) {
                             data.prefs.wallpaper_picture = Some(name);
                             data.prefs.wallpaper = super::Wallpaper::Gallery;
                         }
-                        None => ctx.toast(Some(Icon::Warning), "Couldn’t use that picture"),
+                        None => ctx.toast(Some(Icon::Warning), tr("settings_wallpaper_failed")),
                     }
                 }
                 host::Picked::Cancelled => {}
-                host::Picked::Failed => ctx.toast(Some(Icon::Warning), "Couldn’t use that picture"),
+                host::Picked::Failed => ctx.toast(Some(Icon::Warning), tr("settings_wallpaper_failed")),
             }
         }
     }

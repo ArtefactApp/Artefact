@@ -1,6 +1,146 @@
+app_style_clean_detail	Непрозрачные панели
+app_style_glass	Жидкое стекло
+app_style_glass_detail	По умолчанию · Полупрозрачные панели
+common_cancel	Отмена
+common_tool_read_aloud	Читать вслух
+create_note	Новая заметка
+home_author_hint	Нажмите, чтобы ввести имя для ваших комментариев
+home_author_title	Ваше имя в комментариях
+home_category_move_down	Ниже
+home_category_move_up	Выше
+home_clear_suggestions	Очистить подсказки
+home_continue	Продолжить
+home_keep_screen_on	Не выключать экран
+home_keep_screen_on_body	Экран не гаснет, пока вы читаете, до 30 минут без касаний.
+home_keyboard_shortcuts	Сочетания клавиш
+home_keyboard_shortcuts_body	С подключённой клавиатурой: N или Page Down для следующей страницы, P или Page Up для предыдущей, стрелки для прокрутки, Ctrl+P для печати, Ctrl и + или − для масштаба.
+home_leaving_body	Откроется веб-страница в браузере.
+home_leaving_title	Выход из Artefact
+home_legal_notice	Artefact построен на Rust-движке PdfCraft от storytold и на PdfCraft для Android от команды ArtCraft. MIT OR Apache-2.0. Artefact не связан с Adobe; Acrobat является товарным знаком Adobe Inc.
+home_licences	Лицензии открытого ПО
+home_offer_suggestions	Предлагать слова, которые вы уже вводили в формах
+home_report_problem	Сообщить о проблеме или предложить функцию
+home_scan_qr	Сканировать QR-код
+home_search_count	Показывать число результатов поиска
+home_search_count_body	Поиск в документе показывает, на каком вы результате и сколько их всего, например 3 из 12.
+home_settings	Настройки
+home_source_code	Исходный код
+home_status_bar_in_documents	Показывать строку состояния в документах
+home_status_bar_in_documents_body	Строка состояния показывается вместе с панелями. Когда вы их скрываете касанием, страница занимает весь экран, в том числе вокруг камеры.
+home_version	Версия %1$s (движок %2$s)
+home_version_copied	Версия скопирована
+licences_intro	Artefact стоит на этих открытых проектах. Нажмите на любой, чтобы увидеть лицензию; стрелка открывает исходный код.
+licences_row	Сделано на открытом коде
+licences_text_at_source	Полный текст лицензии лежит рядом с исходным кодом.
+lock_app	Блокировка приложения
+lock_app_body	Запрашивать отпечаток, лицо или PIN телефона при открытии Artefact
+msg_suggestions_cleared	Подсказки очищены
+ocr_import_hint	Выберите srp.traineddata или srp_latn.traineddata из официальной коллекции tessdata_fast проекта Tesseract.
+ocr_import_model	Импортировать языковой файл
+ocr_language	Язык распознавания текста
+ocr_remove_model	Удалить %1$s
+quick_todo_add_tile	Плитка «Задачи» в быстрых настройках
+read_aloud_language_selected	Выбрано
+read_aloud_voice_settings	Настройки голоса
 seed_list_1	Выберите тему
 seed_list_2	Настройте панель инструментов
 seed_list_3	Попробуйте быстрый просмотр
 seed_list_title	Начало работы
 seed_note_body	Каждый день — это новое начало. Встречайте его с **надеждой и смелостью**, и пусть каждый миг вдохновляет вас расти и сиять **ярче**, чем прежде.
 seed_note_title	Мысль дня
+settings_about	О приложении
+settings_app_appearance	Оформление приложения
+settings_credits_body	Artefact работает на Rust-движке PdfCraft от storytold и на PdfCraft для Android от команды ArtCraft. Его стекло — библиотека backdrop от Kyant0.
+settings_export_library	Экспорт библиотеки
+settings_export_library_failed	Не удалось экспортировать библиотеку.
+settings_export_library_scope	Сохраните заметки, папки и их медиафайлы в ZIP. Заблокированные заметки, связанные документы и настройки исключаются.
+settings_forms	Формы
+settings_glass_motion	Жидкое стекло & движение
+settings_haptics	Тактильный отклик
+settings_home_categories	Категории главного экрана
+settings_home_categories_body	Выберите, какие категории показывает главный экран и в каком порядке. Выключите все для более простого экрана без категорий.
+settings_home_shortcut	Ярлык на главном экране
+settings_keep_copies	Хранить копии открытых файлов
+settings_keep_copies_body	«Недавние» снова открывают любой файл из других приложений. Выкл.: только последние, до 200 МБ
+settings_language	Язык приложения
+settings_language_body	Выберите язык Artefact.
+settings_language_system	Язык системы (%1$s)
+settings_look	Внешний вид
+settings_open_button	Кнопка «Открыть» в документах
+settings_open_button_body	В документе кнопка «Поделиться» становится кнопкой «Открыть» для другого файла. Удерживайте её, чтобы поделиться.
+settings_open_in_night_mode	Всегда открывать PDF и документы в ночном режиме
+settings_open_in_night_mode_body	Открывать каждый PDF и документ с включённым ночным режимом.
+settings_pdf_recents_cards	Отдельные карточки PDF в списке недавних приложений
+settings_pdf_recents_cards_body	Открывайте каждый PDF в отдельной карточке на экране недавних приложений Android.
+settings_personalization	Персонализация
+settings_quick_preview	Быстрый просмотр
+settings_quick_preview_body	Файлы, которые открывают другие приложения, сначала показываются в плавающей карточке поверх них
+settings_read_aloud_language	Язык чтения вслух
+settings_read_aloud_language_body	Выберите язык, на котором документы читаются вслух.
+settings_reading	Чтение
+settings_show_welcome	Показать приветствие снова
+settings_toolbar_labels	Подписи на панели
+settings_toolbar_labels_body	Показывать название каждого инструмента под значком.
+settings_wallpaper	Обои
+settings_wallpaper_failed	Не удалось использовать это изображение
+settings_your_name	Ваше имя
+settings_your_name_hint	Показывается над приветствием «Сегодня»
+voice_note	Голосовая заметка
+whatsnew_better_eyebrow	Улучшения
+whatsnew_done_body	Спасибо Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 и FeiLiuEM за их pull request, а также всем, кто сообщал о проблемах и тестировал.
+whatsnew_e_files	Быстрее в файлах
+whatsnew_e_files_body	Чипы типов файлов под поиском, «Копировать имя» и «Недавние» со значка приложения.
+whatsnew_e_home	Главная по-вашему
+whatsnew_e_home_body	Фильтр папок, свайп между категориями и выбор ярлыка рядом с +.
+whatsnew_e_languages	Турецкий
+whatsnew_e_languages_body	Artefact теперь говорит по-турецки, а все языки заполнены.
+whatsnew_e_notes	Живые заметки
+whatsnew_e_notes_body	Markdown виден при наборе, списки продолжаются, ссылки нажимаются, а текст копируется одним касанием.
+whatsnew_e_ocr	Распознавание сербского
+whatsnew_e_ocr_body	Кириллица и латиница, без интернета.
+whatsnew_e_photo	Масштаб в фоторедакторе
+whatsnew_e_photo_body	Растяните превью, чтобы рассмотреть детали при редактировании.
+whatsnew_e_preview	Приложения в быстром просмотре
+whatsnew_e_preview_body	Выберите, какие приложения предлагает «Открыть» в быстром просмотре.
+whatsnew_e_reader	Спокойное чтение
+whatsnew_e_reader_body	Фиксируйте яркость, скрывайте панель инструментов и копируйте как изображение.
+whatsnew_e_sheets	Размер столбцов
+whatsnew_e_sheets_body	Потяните заголовок строки или столбца, чтобы изменить размер.
+whatsnew_e_smooth	Плавная главная
+whatsnew_e_smooth_body	Меню карточек больше не подтормаживают при прокрутке.
+whatsnew_f_archive	Архив задач
+whatsnew_f_archive_body	Выполненные задачи хранятся в архиве каждого списка.
+whatsnew_f_audio	Музыка не прерывается
+whatsnew_f_audio_body	Звук продолжает играть, пока вы читаете и когда Artefact в фоне.
+whatsnew_f_deleted	Недавно удалённые
+whatsnew_f_deleted_body	Удалённые файлы какое-то время хранятся там, а сохранение копии не трогает оригинал.
+whatsnew_f_eraser	Ластик для рисования
+whatsnew_f_eraser_body	Стирайте штрихи целиком или частично, с одной отменой для всего.
+whatsnew_f_highlights	Экспорт выделений
+whatsnew_f_highlights_body	Сохраняйте выделения и подчёркивания PDF как текст или Markdown.
+whatsnew_f_library	Экспорт библиотеки
+whatsnew_f_library_body	Сохраняйте заметки, папки и их файлы в ZIP из настроек.
+whatsnew_f_links	Ссылки в PDF
+whatsnew_f_links_body	Добавляйте веб-ссылки и ссылки на другие страницы в редакторе PDF.
+whatsnew_f_qr	QR-коды
+whatsnew_f_qr_body	Создавайте и оформляйте QR-коды в Инструментах, сохраняйте избранные, экспортируйте в PNG или PDF, делайте пачки из CSV и сканируйте код с изображения.
+whatsnew_f_saved_links	Предпросмотр ссылок
+whatsnew_f_saved_links_body	Смотрите ссылки из заметок и PDF заранее и храните их в «Сохранённых ссылках».
+whatsnew_f_tabs	Вкладки PDF
+whatsnew_f_tabs_body	Переключайтесь между открытыми PDF — каждый остаётся там, где вы остановились.
+whatsnew_f_typed_sign	Напечатанные подписи
+whatsnew_f_typed_sign_body	Введите своё имя в «Заполнить и подписать» вместо того, чтобы рисовать.
+whatsnew_fixed_eyebrow	Исправленные ошибки
+whatsnew_hello_body	QR-коды на ваш вкус, вкладки PDF, напечатанные подписи, «Недавно удалённые» и многое другое. Вот что нового в %1$s.
+whatsnew_new_eyebrow	Новые функции
+whatsnew_row	Что нового
+whatsnew_x_chinese	Китайский текст в текстовом поле отображается как написан, а не знаками вопроса.
+whatsnew_x_crop	Обрезка всех страниц PDF снова работает.
+whatsnew_x_hidden	Скрытые кнопки просмотра больше не реагируют на касания.
+whatsnew_x_photo_save	Правки фото сохраняются, если запись не удалась.
+whatsnew_x_quick_todo	Быстрый список открывается поверх главного экрана без чёрной вспышки.
+whatsnew_x_recent	Файлы из других приложений снова открываются из «Недавних».
+whatsnew_x_retyped	Переписанный текст PDF больше не становится невидимым.
+whatsnew_x_rotate	Текст PDF остаётся чётким после поворота в альбомный режим.
+whatsnew_x_tabs	Длинные названия листов остаются внутри вкладок.
+whatsnew_x_wallpaper	Текст хорошо читается поверх своих обоев.

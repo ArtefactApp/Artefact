@@ -146,6 +146,12 @@ pub fn system_tag() -> String {
     "en".into()
 }
 
+/// The name (in itself) of the language the phone speaks, when the app has it.
+pub fn system_name() -> &'static str {
+    static NAME: OnceLock<&'static str> = OnceLock::new();
+    NAME.get_or_init(|| index_of(&system_tag()).map_or(NAMES[0], |i| NAMES[i]))
+}
+
 /// Whether the language is written right to left.
 pub fn rtl() -> bool {
     language() == 1

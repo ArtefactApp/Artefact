@@ -2,6 +2,7 @@
 //! alert before a web page opens. Both are rust-glass's own: `modal` with a
 //! text field, and `alert`.
 
+use crate::i18n::tr;
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
@@ -45,7 +46,7 @@ pub fn ask(
         let each = (width - gap) / 2.0;
         ui.spacing = gap;
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked() {
+            if ui.add(Button::new(tr("common_cancel")).width(each)).clicked() {
                 answer = Some(Answer::Cancel);
             }
             if ui.add(Button::new(confirm).prominent().width(each)).clicked() {
@@ -62,10 +63,10 @@ pub fn ask(
 /// "Leaving Artefact": the alert before a web page opens. Continue opens
 /// `url` in the browser.
 pub fn leaving(ctx: &mut Context, open: &mut bool, url: &str) {
-    let buttons = ["Cancel", "Continue"];
-    let message = "This opens a web page in your browser.";
+    let buttons = [tr("common_cancel"), tr("home_continue")];
+    let message = tr("home_leaving_body");
     let id = Id::new("settings leaving alert");
-    if alert(ctx, id, open, "Leaving Artefact", message, &buttons) == Some(1) {
+    if alert(ctx, id, open, tr("home_leaving_title"), message, &buttons) == Some(1) {
         ctx.host_commands.push(HostCommand::OpenUrl(url.into()));
     }
 }

@@ -56,6 +56,8 @@ struct Saved {
     /// Home shortcut beside + (0 Voice, 1 Scan QR, 2 New note, 3 None).
     #[serde(default)]
     home_shortcut: usize,
+    #[serde(default)]
+    saved_links: crate::screens::home::links::LinkLibrary,
     /// The name shown above Today's greeting.
     #[serde(default)]
     owner_name: String,
@@ -97,6 +99,7 @@ impl Saved {
             aloud_screen: d.aloud_screen.clone(),
             prefs: Some(d.prefs.clone()),
             home_shortcut: d.home_shortcut,
+            saved_links: d.saved_links.clone(),
             owner_name: d.owner_name.clone(),
             onboarded: Some(d.onboarded),
         }
@@ -151,6 +154,7 @@ impl Saved {
             d.prefs = p;
         }
         d.home_shortcut = self.home_shortcut.min(3);
+        d.saved_links = self.saved_links;
         d.owner_name = self.owner_name;
         d.onboarded = self.onboarded.unwrap_or(true);
     }

@@ -760,6 +760,8 @@ pub struct Data {
     pub start_tool: Option<crate::screens::viewer::quick::QuickTool>,
     /// The button beside +: 0 voice note, 1 scan a QR code, 2 new note, 3 none.
     pub home_shortcut: usize,
+    /// The Saved links page: links and their folders.
+    pub saved_links: crate::screens::home::links::LinkLibrary,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -1214,6 +1216,7 @@ impl Data {
             combine_files: Vec::new(),
             start_tool: None,
             home_shortcut: 0,
+            saved_links: Default::default(),
             recents,
             thought: thought_for_day(Stamp::now().epoch_day()),
             owner_name: String::new(),

@@ -1,6 +1,146 @@
+app_style_clean_detail	实色表面
+app_style_glass	液态玻璃
+app_style_glass_detail	默认 · 半透明表面
+common_cancel	取消
+common_tool_read_aloud	朗读
+create_note	新建笔记
+home_author_hint	点这里设置批注署名
+home_author_title	批注署名
+home_category_move_down	下移
+home_category_move_up	上移
+home_clear_suggestions	清空表单填写建议
+home_continue	继续
+home_keep_screen_on	保持屏幕常亮
+home_keep_screen_on_body	阅读时保持屏幕常亮。30 分钟没有触碰屏幕时，恢复系统熄屏设置。
+home_keyboard_shortcuts	键盘快捷键
+home_keyboard_shortcuts_body	接上键盘后，N 或 Page Down 翻到下一页，P 或 Page Up 翻到上一页。方向键滚动，Ctrl+P 打印，Ctrl 加 + 或 − 缩放。
+home_leaving_body	接下来的页面会在浏览器中打开。
+home_leaving_title	在浏览器里继续？
+home_legal_notice	Artefact 基于 storytold 的 PdfCraft Rust 引擎及 ArtCraft Team 的 Android 版 PdfCraft。采用 MIT 或 Apache-2.0 许可证。Artefact 与 Adobe 无关联。Acrobat 是 Adobe Inc. 的商标。
+home_licences	开源许可证
+home_offer_suggestions	填写表单时提示用过的内容
+home_report_problem	问题反馈与功能建议
+home_scan_qr	扫描二维码
+home_search_count	显示搜索结果计数
+home_search_count_body	在文档里搜索时，会标出当前是第几条，一共有几条。例如“第 3 条，共 12 条”。
+home_settings	设置
+home_source_code	源代码
+home_status_bar_in_documents	在文档中显示状态栏
+home_status_bar_in_documents_body	状态栏随工具栏一起显示。轻点页面将它们收起，就能全屏阅读。
+home_version	版本 %1$s（引擎 %2$s）
+home_version_copied	已复制版本号
+licences_intro	轻点项目查看许可证，点右侧箭头打开源代码。
+licences_row	使用的开源项目
+licences_text_at_source	完整许可证内容见项目源代码。
+lock_app	应用锁
+lock_app_body	打开 Artefact 时验证指纹、面容或手机 PIN 码
+msg_suggestions_cleared	已清除表单建议
+ocr_import_hint	请选择 Tesseract 官方 tessdata_fast 模型库中的 srp.traineddata 或 srp_latn.traineddata。
+ocr_import_model	导入语言文件
+ocr_language	文字识别语言
+ocr_remove_model	移除%1$s
+quick_todo_add_tile	快捷设置中的待办图块
+read_aloud_language_selected	使用中
+read_aloud_voice_settings	语音设置
 seed_list_1	选择主题
 seed_list_2	自定义工具栏
 seed_list_3	试试快速预览
 seed_list_title	入门指南
 seed_note_body	每天都是个新开始。带上**一点勇气和期待**，把今天过好，说不定还能**比昨天多走一步**。
 seed_note_title	每日一思
+settings_about	关于
+settings_app_appearance	应用外观
+settings_credits_body	感谢 storytold 的 PdfCraft、WordCraft、DeckCraft、GridCraft 和 LightCraft 引擎、ArtCraft Team 的 Android 版 PdfCraft，以及 Kyant0 的液态玻璃效果。
+settings_export_library	导出资料库
+settings_export_library_failed	无法导出资料库。
+settings_export_library_scope	将笔记、文件夹及其媒体保存为 ZIP 文件。不包含已锁定的笔记、链接的文档和设置。
+settings_forms	表单
+settings_glass_motion	液态玻璃与动效
+settings_haptics	触感反馈
+settings_home_categories	主屏幕分类
+settings_home_categories_body	选择主屏幕显示哪些分类及其顺序。全部关闭可获得没有分类标签的简洁主屏幕。
+settings_home_shortcut	主页快捷方式
+settings_keep_copies	保留已打开文件的副本
+settings_keep_copies_body	“最近”可重新打开其他应用分享的任何文件。关闭后仅保留最新的文件，最多 200 MB
+settings_language	应用语言
+settings_language_body	选择应用里显示的语言。
+settings_language_system	跟随系统（%1$s）
+settings_look	外观与触感
+settings_open_button	文档中的“打开”按钮
+settings_open_button_body	在文档中，“分享”按钮变为“打开”，用于打开其他文件。长按即可分享。
+settings_open_in_night_mode	文档默认用夜间模式
+settings_open_in_night_mode_body	每次打开 PDF 或其他文档时，自动开启夜间模式。
+settings_pdf_recents_cards	在 Android 最近任务中为 PDF 显示独立卡片
+settings_pdf_recents_cards_body	在 Android 最近任务界面中，每个 PDF 都有自己的卡片。
+settings_personalization	个性化
+settings_quick_preview	快速预览
+settings_quick_preview_body	从其他应用打开文件时，先用浮动卡片预览。
+settings_read_aloud_language	朗读语言
+settings_read_aloud_language_body	文档会用你选的语言朗读。
+settings_reading	阅读
+settings_show_welcome	再次查看欢迎页
+settings_toolbar_labels	工具栏文字
+settings_toolbar_labels_body	在各栏图标下方显示工具名称。
+settings_wallpaper	壁纸
+settings_wallpaper_failed	这张图片无法设为壁纸
+settings_your_name	称呼
+settings_your_name_hint	显示在“今日”页的问候语上方
+voice_note	语音笔记
+whatsnew_better_eyebrow	改进
+whatsnew_done_body	感谢 Kzyube、Suryakarthik-1、the-abhishekroy、Behdad-kanaani、HiccupHaddock30 和 FeiLiuEM 提交的代码，也感谢所有报告问题和参与测试的人。
+whatsnew_e_files	更快的文件
+whatsnew_e_files_body	搜索下方的文件类型标签、复制文件名，以及从应用图标打开最近文件。
+whatsnew_e_home	随心定制主页
+whatsnew_e_home_body	文件夹筛选、在分类间滑动切换，并可选择 + 旁边的快捷方式。
+whatsnew_e_languages	土耳其语
+whatsnew_e_languages_body	Artefact 现已支持土耳其语，所有语言均已补全。
+whatsnew_e_notes	更生动的笔记
+whatsnew_e_notes_body	输入时即显示 Markdown，列表自动延续，链接可点击，一键复制文本。
+whatsnew_e_ocr	塞尔维亚语文字识别
+whatsnew_e_ocr_body	支持西里尔字母和拉丁字母扫描，离线可用。
+whatsnew_e_photo	照片编辑器可缩放
+whatsnew_e_photo_body	编辑时双指缩放预览，查看细节。
+whatsnew_e_preview	快速预览中的应用
+whatsnew_e_preview_body	选择快速预览中“打开”提供哪些应用。
+whatsnew_e_reader	更安心的阅读
+whatsnew_e_reader_body	锁定亮度、隐藏工具栏，并可复制为图片。
+whatsnew_e_sheets	调整表格列宽
+whatsnew_e_sheets_body	拖动行或列的表头即可调整大小。
+whatsnew_e_smooth	更流畅的主页
+whatsnew_e_smooth_body	滚动时卡片菜单不再卡顿。
+whatsnew_f_archive	待办归档
+whatsnew_f_archive_body	清除的任务会保存在每个列表的归档中。
+whatsnew_f_audio	音乐不中断
+whatsnew_f_audio_body	阅读时以及 Artefact 在后台时，音频都会继续播放。
+whatsnew_f_deleted	最近删除
+whatsnew_f_deleted_body	删除的文件会先在这里保留一段时间，另存副本也会保留原文件。
+whatsnew_f_eraser	绘图橡皮擦
+whatsnew_f_eraser_body	擦除整条笔画或其中一部分，一次撤销即可全部恢复。
+whatsnew_f_highlights	导出标注
+whatsnew_f_highlights_body	将 PDF 的高亮和下划线保存为文本或 Markdown。
+whatsnew_f_library	导出资料库
+whatsnew_f_library_body	在设置中将笔记、文件夹及其媒体保存为 ZIP。
+whatsnew_f_links	PDF 中的链接
+whatsnew_f_links_body	在 PDF 编辑器中添加网页链接和跳转到其他页面的链接。
+whatsnew_f_qr	二维码
+whatsnew_f_qr_body	在工具中制作和美化二维码，收藏常用的，导出为 PNG 或 PDF，从 CSV 批量生成，还能从图片中扫描。
+whatsnew_f_saved_links	链接预览
+whatsnew_f_saved_links_body	预览笔记和 PDF 中的链接，并保存到已保存链接。
+whatsnew_f_tabs	PDF 标签页
+whatsnew_f_tabs_body	在打开的 PDF 之间切换，每个都停在你离开的位置。
+whatsnew_f_typed_sign	键入签名
+whatsnew_f_typed_sign_body	在填写与签名中输入姓名，无需手写。
+whatsnew_fixed_eyebrow	问题修复
+whatsnew_hello_body	可自定义的二维码、PDF 标签页、键入签名、最近删除等众多新功能。以下是 %1$s 的更新内容。
+whatsnew_new_eyebrow	新功能
+whatsnew_row	新功能
+whatsnew_x_chinese	文本框中的中文按原样显示，不再显示为问号。
+whatsnew_x_crop	裁剪 PDF 的所有页面恢复正常。
+whatsnew_x_hidden	隐藏的阅读器按钮不再响应点击。
+whatsnew_x_photo_save	保存失败时会保留照片编辑。
+whatsnew_x_quick_todo	快速待办在主屏幕上打开，不再闪黑。
+whatsnew_x_recent	从其他应用分享的文件可再次从最近中打开。
+whatsnew_x_retyped	重新输入的 PDF 文字不再消失。
+whatsnew_x_rotate	横屏后 PDF 文字依然清晰。
+whatsnew_x_tabs	较长的工作表名称不再超出标签页。
+whatsnew_x_wallpaper	自定义壁纸上的文字清晰可读。
