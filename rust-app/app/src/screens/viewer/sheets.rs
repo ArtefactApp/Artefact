@@ -314,7 +314,7 @@ impl Sheets {
         let dir = data.data_dir.clone().unwrap_or_else(std::env::temp_dir);
         let path = dir.join(&name);
         match std::fs::write(&path, out) {
-            Ok(()) => host::hand_file(ctx, Some(&dir), &path, &name, Hand::Downloads),
+            Ok(()) => host::hand_file(ctx, Some(dir.as_path()), &path, &name, Hand::Downloads),
             Err(_) => ctx.toast(Some(Icon::Warning), "The file couldn\u{2019}t be saved."),
         }
     }
