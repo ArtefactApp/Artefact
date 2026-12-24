@@ -65,6 +65,9 @@ enum Found {
 pub struct State {
     /// The last text put in the scan history.
     recorded: Option<String>,
+    /// The torch and the zoom asked of the camera.
+    torch: bool,
+    zoom: f32,
     /// When the scanner was last drawn, and since when it has been on screen:
     /// the camera starts once the page has finished sliding in.
     seen_at: f64,
@@ -104,6 +107,8 @@ impl Default for State {
     fn default() -> Self {
         Self {
             recorded: None,
+            torch: false,
+            zoom: 1.0,
             seen_at: -1.0,
             shown_since: 0.0,
             camera: false,
@@ -383,6 +388,36 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                 &l,
                 Color::white(0.55),
             );
+        }
+
+        // The torch and the zoom, above the foot, while the camera is on.
+        if !st.camera {
+            (st.torch, st.zoom) = (false, 1.0);
+        }
+        if st.camera {
+            let bw = (w - 48.0).min(320.0);
+            let row = Rect::from_center_size(vec2(area.center().x, area.max.y - 24.0 - 52.0 - 14.0 - 22.0), vec2(bw, 44.0));
+            let before = (st.torch, st.zoom);
+            ui.in_rect("qr camera tools", row, |ui| {
+                ui.spacing = 12.0;
+                ui.horizontal(|ui| {
+                    let mut b = Button::icon_only(Icon::Flash);
+                    if st.torch {
+                        b = b.prominent();
+                    }
+                    if ui.add(b).clicked {
+                        st.torch = !st.torch;
+                    }
+                    ui.add(Slider::new(&mut st.zoom, 1.0..=5.0).width(bw - 56.0));
+                });
+            });
+            if st.torch != before.0 {
+                host::torch(ui.ctx, st.torch);
+                ui.ctx.haptic(Feel::Tap);
+            }
+            if (st.zoom - before.1).abs() > 0.01 {
+                host::zoom(ui.ctx, st.zoom);
+            }
         }
 
         // Scan from image, at the foot.
