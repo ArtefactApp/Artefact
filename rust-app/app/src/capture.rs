@@ -39,6 +39,7 @@ pub fn route_named(name: &str) -> Option<Route> {
         "home" => Route::Home,
         "today" => Route::Today,
         "thoughts" => Route::Thoughts,
+        "folder" => Route::Folder(crate::mock::FolderId(1)),
         "qrscanner" | "scanner" => Route::QrScanner,
         "qr" | "codes" => Route::ToolScreen(ToolKind::Qr),
         "files" => Route::Files,

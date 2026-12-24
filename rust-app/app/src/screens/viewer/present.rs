@@ -52,6 +52,8 @@ pub fn show(
     if n == 0 {
         return true;
     }
+    crate::host::set_immersive(true);
+    crate::host::keep_screen_on(true);
     let screen = ctx.screen;
     let mut close = ctx.input.take_key(Key::Escape);
     if ctx.input.take_key(Key::Right) || ctx.input.take_key(Key::Space) {

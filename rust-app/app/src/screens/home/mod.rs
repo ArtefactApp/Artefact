@@ -5,9 +5,9 @@
 //! into a new order. The create dock floats over the foot of it.
 
 mod art;
-mod cards;
+pub(crate) mod cards;
 mod dock;
-mod model;
+pub(crate) mod model;
 mod pages;
 
 use rust_glass::input::Key;
@@ -27,22 +27,22 @@ use cards::Action;
 use model::Card;
 
 /// Space at both sides of the desk.
-const MARGIN: f32 = 16.0;
+pub(crate) const MARGIN: f32 = 16.0;
 /// Space between cards, across and down.
-const GAP: f32 = 12.0;
+pub(crate) const GAP: f32 = 12.0;
 /// The narrowest a card column is allowed to get, and the widest the desk's
 /// content grows: a phone gets two columns, a tablet and a desktop window as
 /// many as fit, so a card is about as wide everywhere.
 const MIN_COLUMN: f32 = 190.0;
-const CONTENT_MAX: f32 = 1240.0;
+pub(crate) const CONTENT_MAX: f32 = 1240.0;
 
 /// How many card columns fit in `width`: two at the least.
-fn columns(width: f32) -> usize {
+pub(crate) fn columns(width: f32) -> usize {
     (((width + GAP) / (MIN_COLUMN + GAP)).floor() as usize).clamp(2, 8)
 }
 
 /// How wide each of `n` columns is in `width`.
-fn column_width(width: f32, n: usize) -> f32 {
+pub(crate) fn column_width(width: f32, n: usize) -> f32 {
     ((width - GAP * (n as f32 - 1.0)) / n as f32).floor()
 }
 /// How far from the top or bottom edge of the screen a carried card starts
@@ -457,7 +457,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
 // ------------------------------------------------------------ the desk
 
 /// Where each card sits for the order `cards`, in a box `width` wide.
-fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
+pub(crate) fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
     let n = columns(width);
     let col_w = column_width(width, n);
     let mut col_y = vec![0.0f32; n];
@@ -474,7 +474,7 @@ fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
 }
 
 /// What opens when a card is tapped.
-fn open(
+pub(crate) fn open(
     card: Card,
     filter: Category,
     nav: &mut Nav,
@@ -547,6 +547,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let now = ui.ctx.time;
     let pointer = ui.ctx.input.pointer;
     let down = ui.ctx.input.down;
+        Card::Folder(id) => nav.push(Route::Folder(id)),
     let tuning = motion::spring(0.82, 420.0);
     let curve = ui.ctx.theme.motion_curve;
     let multiplier = ui.ctx.theme.motion_duration;
@@ -616,7 +617,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
         ui.opacity = old;
         // Menus on a long press.
-        if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent) {
+        if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent | Card::Folder(_)) {
             card_menu(ui, &hit, *card, data, nav);
         }
         if let Some(a) = action {
@@ -862,6 +863,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
 
 fn is_pinned(data: &Data, card: Card) -> bool {
     match card {
+            Card::Folder(id) => close = crate::screens::folders::folder_menu(ui, id, nav, false),
         Card::Note(id) | Card::Picture(id) => data.note(id).is_some_and(|n| n.pinned),
         Card::Todo(id) => data.todo(id).is_some_and(|n| n.pinned),
         Card::Map(id) => data.map(id).is_some_and(|n| n.pinned),
@@ -875,6 +877,22 @@ fn set_pinned(data: &mut Data, card: Card, on: bool) {
         Card::Note(id) | Card::Picture(id) => {
             if let Some(n) = data.note_mut(id) {
                 n.pinned = on;
+                if let Card::Voice(v) = card
+                    && ui.add(MenuItem::new("Rename").icon(Icon::Pencil)).clicked()
+                {
+                    let title = data.voice(v).map(|x| x.title.clone()).unwrap_or_default();
+                    ui.ctx.set(Id::new("voice rename"), (Some(v), title));
+                    close = true;
+                }
+                let in_folder = data.folder_holding(&card.key()).is_some();
+                if !matches!(card, Card::Picture(_))
+                    && ui
+                        .add(MenuItem::new(if in_folder { "Move to folder" } else { "Add to folder" }).icon(Icon::Folder))
+                        .clicked()
+                {
+                    crate::screens::folders::pick_for(ui.ctx, card.key());
+                    close = true;
+                }
             }
         }
         Card::Todo(id) => {
@@ -958,15 +976,11 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             "Shopping, packing, today's jobs: tick them off right on the card.",
             "To-do list",
         ),
-        Category::Pdfs => (
-            Icon::Folder,
-            "No PDFs yet",
+        Category::Pdfs => ("No PDFs yet",
             "Open one, scan a page with the camera, or turn photos into a PDF.",
             "Open file",
         ),
-        Category::Word => (
-            Icon::Folder,
-            "No documents yet",
+        Category::Word => ("No documents yet",
             "Open one from your phone or from another app and it will show up here.",
             "Open file",
         ),
@@ -1027,7 +1041,7 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                     nav.push(Route::Todo(id));
                 }
                 Category::Audio => ui.ctx.toast(Some(Icon::Music), "Recording starts with the microphone"),
-                _ => ui.ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+                _ => crate::host::pick_documents(ui.ctx),
             }
         }
     });

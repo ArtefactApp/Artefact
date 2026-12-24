@@ -466,7 +466,7 @@ fn more_places(state: &mut State, ui: &mut Ui) {
                         state.scanning_until = ui.ctx.time + SCAN * 0.6;
                     }
                     1 => ui.ctx.toast(Some(Icon::Photo), "The photo picker opens here"),
-                    _ => ui.ctx.toast(Some(Icon::Folder), "The folder picker opens here"),
+                    _ => crate::host::pick_documents(ui.ctx),
                 }
             }
         }

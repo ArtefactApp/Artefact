@@ -24,7 +24,7 @@ pub enum Mood {
 impl Mood {
     pub fn of(route: Route) -> Mood {
         match route {
-            Route::Home => Mood::Desk,
+            Route::Home | Route::Folder(_) => Mood::Desk,
             Route::Today => Mood::Today,
             Route::Thoughts => Mood::Thoughts,
             Route::Files => Mood::Files,

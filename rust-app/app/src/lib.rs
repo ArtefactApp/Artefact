@@ -31,6 +31,7 @@ pub mod store;
 mod soft;
 pub mod voice;
 pub mod wallpaper;
+pub mod widgets;
 
 use rust_glass::prelude::*;
 
@@ -69,6 +70,11 @@ pub struct ArtefactApp {
     /// The recent documents last handed to the launcher icon's menu.
     published: Vec<host::RecentShortcut>,
     host_watching: bool,
+    /// The file another app handed over at the start: taken into the real
+    /// library once it is up (until then a stand-in shows).
+    pending_open: Option<launch::Handed>,
+    /// The home-screen widgets' file, kept up to date.
+    widgets: widgets::Export,
 }
 
 impl Default for ArtefactApp {
@@ -101,6 +107,8 @@ impl ArtefactApp {
             pending_go: None,
             published: Vec::new(),
             host_watching: false,
+            pending_open: None,
+            widgets: widgets::Export::default(),
         }
     }
 
@@ -184,6 +192,7 @@ impl ArtefactApp {
             let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
             app.data.touch_recent(id);
             app.nav.push(launch::full_route(kind, id));
+            app.pending_open = Some(h);
         } else if let Some(go) = l.go {
             // A document needs the library, which comes in the first frame.
             if matches!(go, launch::Go::Doc(_)) {
@@ -193,6 +202,69 @@ impl ArtefactApp {
             }
         }
         app
+    }
+
+    /// Opens a file that came in (another app's, or from the file picker): in
+    /// the real library when there is one, else as a stand-in document.
+    /// Returns its id.
+    pub fn take_in(&mut self, path: &std::path::Path, name: &str) -> Option<mock::DocId> {
+        if self.library.active() {
+            match self.data.backend.add_path(path) {
+                Ok(id) => {
+                    self.library.pull(&mut self.data);
+                    Some(id)
+                }
+                Err(e) => {
+                    log::warn!("artefact: cannot take in {}: {e}", path.display());
+                    None
+                }
+            }
+        } else {
+            let kb = std::fs::metadata(path).map_or(1, |m| (m.len() / 1024) as u32);
+            Some(self.data.add_external(name, kb))
+        }
+    }
+
+    /// Files that came in while the app runs: the first opens, the others are
+    /// in the library.
+    fn take_in_all(&mut self, ctx: &mut Context) {
+        let came = host::take_opened();
+        if came.is_empty() {
+            return;
+        }
+        let ids: Vec<mock::DocId> = came.iter().filter_map(|(p, n)| self.take_in(p, n)).collect();
+        match ids.first() {
+            Some(&id) => {
+                launch::open_doc(&mut self.nav, &mut self.data, id);
+                if ids.len() > 1 {
+                    ctx.toast(Some(Icon::Check), format!("Added {} files", ids.len()));
+                }
+            }
+            None => ctx.toast(Some(Icon::Warning), "Artefact can\u{2019}t open this file."),
+        }
+    }
+
+    /// A tap on a home-screen widget: the note, the list, or Files on its tab.
+    pub fn widget_tap(&mut self, tap: widgets::Tap, quietly: bool) {
+        let route = match tap {
+            widgets::Tap::Note(id) if self.data.notes.iter().any(|n| n.id == id) => Route::Note(id),
+            widgets::Tap::List(id) if self.data.todos.iter().any(|l| l.id == id) => Route::Todo(id),
+            widgets::Tap::Note(_) | widgets::Tap::List(_) => return,
+            widgets::Tap::Recent | widgets::Tap::Starred => {
+                let tab = if tap == widgets::Tap::Starred {
+                    screens::files::Tab::Starred
+                } else {
+                    screens::files::Tab::Recent
+                };
+                self.screens.files.open_tab(tab);
+                Route::Files
+            }
+        };
+        if quietly {
+            self.nav.start_at(route);
+        } else {
+            self.nav.jump_to(route);
+        }
     }
 
     /// The app on the home screen with `route` pushed above it, so Back works.
@@ -268,8 +340,23 @@ impl App for ArtefactApp {
         if let Some(go) = self.pending_go.take() {
             self.go(go, true);
         }
-        for go in host::take_go().iter().filter_map(|t| launch::Go::parse(t)) {
-            self.go(go, false);
+        // The file handed over at the start, into the real library (it replaces the stand-in).
+        if let Some(h) = self.pending_open.take()
+            && self.library.active()
+            && let Some(id) = self.take_in(&h.path, &h.name)
+        {
+            self.data.touch_recent(id);
+            let kind = self.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
+            self.nav.replace(launch::full_route(kind, id));
+        }
+        self.take_in_all(ctx);
+        host::poll_docs(ctx, &mut self.data);
+        for text in host::take_go() {
+            if let Some(tap) = widgets::Tap::parse(&text) {
+                self.widget_tap(tap, self.frames <= 2);
+            } else if let Some(go) = launch::Go::parse(&text) {
+                self.go(go, false);
+            }
         }
         // The first frame is drawn after this update: the platform may take its splash
         // away once it is on the display. The desk's cards rise in as that
@@ -299,6 +386,13 @@ impl App for ArtefactApp {
             ctx.request_repaint();
         }
         voice::bridge::remember_waker(ctx.waker());
+        // The home-screen widgets show the lists, notes and documents as they are now.
+        if host::ANDROID
+            && let Some(dir) = self.data.data_dir.clone()
+            && self.widgets.tick(&dir, &mut self.data, ctx.theme.dark, ctx.time)
+        {
+            host::refresh_widgets(ctx);
+        }
         // Light, dark, or the system's (light until the platform says).
         ctx.theme.dark = match self.data.theme {
             ThemeChoice::Dark => true,
@@ -342,8 +436,11 @@ impl App for ArtefactApp {
         // The rename and delete dialogs of the file menu, from any page, and
         // the welcome's wave, finishing over the desk.
         screens::files::overlays(ctx, nav, data);
+        screens::folders::overlays(ctx, nav, data);
         screens::onboarding::overlay(&mut screens.onboarding, ctx);
         screens::qr::overlays(&mut screens.qr, ctx, data);
+        // Full screen and the screen kept on, as the screens asked this frame.
+        host::apply_window(ctx);
         // Stars, renames, removals and recents go to the backend's library.
         library.push(data);
         // What speech, the microphone and the player asked of the platform.

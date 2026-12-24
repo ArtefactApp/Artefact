@@ -48,6 +48,12 @@ final class VoiceBridge {
 
     private static native void nativePlayState(int ms, boolean playing);
 
+    /** A button of read aloud's notification: play, pause, back, forward or stop. */
+    private static native void nativeMedia(String action);
+
+    /** The bridge of the activity that is up, for the notification's buttons. */
+    private static VoiceBridge current;
+
     private final AppCompatActivity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -58,6 +64,26 @@ final class VoiceBridge {
     /** A speak that arrived before the engine was up: id, rate, lang, text. */
     private Object[] pendingSpeak;
     private long speaking;
+    /** What is being said, for the notification's Pause and Play. */
+    private String sayText;
+    private float sayRate = 1f;
+    private String sayLang;
+    /** Where the word being said starts in {@link #sayText} (UTF-16). */
+    private volatile int wordAt;
+    /** Paused from the notification: Play goes on from {@link #wordAt}. */
+    private boolean mediaPaused;
+    /** The notification's title (the document's name), from Rust. */
+    private String title;
+    private final Runnable idle = () -> {
+        if (speaking == 0 && !mediaPaused && ReadAloudService.running) {
+            ReadAloudService.show(activity, title, false);
+        }
+    };
+    private final Runnable idleEnd = () -> {
+        if (speaking == 0 && ReadAloudService.running) {
+            ReadAloudService.hide(activity);
+        }
+    };
 
     // ----- the microphone -----
     private AudioRecord record;
@@ -80,6 +106,52 @@ final class VoiceBridge {
 
     VoiceBridge(AppCompatActivity activity) {
         this.activity = activity;
+        current = this;
+    }
+
+    /** A button of the notification (any thread). */
+    static void media(String action) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            VoiceBridge v = current;
+            if (v != null) {
+                v.onMedia(action);
+            }
+        });
+    }
+
+    private void onMedia(String action) {
+        switch (action) {
+            case "pause":
+                if (speaking != 0 && tts != null) {
+                    mediaPaused = true;
+                    tts.stop();
+                    ReadAloudService.show(activity, title, false);
+                }
+                break;
+            case "play":
+                if (mediaPaused && sayText != null) {
+                    mediaPaused = false;
+                    speakFrom(speaking, sayRate, sayLang, sayText, Math.max(0, Math.min(wordAt, sayText.length())));
+                    return;
+                }
+                break;
+            case "stop":
+                mediaPaused = false;
+                pendingSpeak = null;
+                if (tts != null) {
+                    tts.stop();
+                }
+                speaking = 0;
+                ReadAloudService.hide(activity);
+                break;
+            default:
+                break;
+        }
+        try {
+            nativeMedia(action);
+        } catch (UnsatisfiedLinkError ignored) {
+            // The library is not up.
+        }
     }
 
     void command(String what, Uri uri) {
@@ -96,9 +168,22 @@ final class VoiceBridge {
             case "tts-stop":
                 pendingSpeak = null;
                 speaking = 0;
+                mediaPaused = false;
                 if (tts != null) {
                     tts.stop();
                 }
+                quiet();
+                break;
+            case "tts-title":
+                title = uri.getQueryParameter("title");
+                if (ReadAloudService.running) {
+                    ReadAloudService.show(activity, title, speaking != 0 && !mediaPaused);
+                }
+                break;
+            case "tts-end":
+                main.removeCallbacks(idle);
+                main.removeCallbacks(idleEnd);
+                ReadAloudService.hide(activity);
                 break;
             case "rec-start":
                 wantRec = true;
@@ -192,6 +277,22 @@ final class VoiceBridge {
     }
 
     private void speak(long id, float rate, String lang, String text) {
+        mediaPaused = false;
+        speakFrom(id, rate, lang, text, 0);
+    }
+
+    /** Nothing is being said: the notification shows Paused, and goes after a minute of quiet. */
+    private void quiet() {
+        main.removeCallbacks(idle);
+        main.removeCallbacks(idleEnd);
+        if (ReadAloudService.running) {
+            main.postDelayed(idle, 1500);
+            main.postDelayed(idleEnd, 60000);
+        }
+    }
+
+    /** Says {@code text} from {@code from} (UTF-16); the words are reported in the whole text's offsets. */
+    private void speakFrom(long id, float rate, String lang, String text, int from) {
         if (text == null || text.trim().isEmpty()) {
             nativeSpeech(id, 2, 0, 0);
             return;
@@ -212,7 +313,14 @@ final class VoiceBridge {
         }
         tts.setSpeechRate(Math.max(0.25f, Math.min(4f, rate)));
         speaking = id;
-        int base = 0;
+        sayText = text;
+        sayRate = rate;
+        sayLang = lang;
+        wordAt = from;
+        main.removeCallbacks(idle);
+        main.removeCallbacks(idleEnd);
+        ReadAloudService.show(activity, title, true);
+        int base = from;
         int chunk = 0;
         boolean first = true;
         while (base < text.length()) {
@@ -271,6 +379,7 @@ final class VoiceBridge {
             String[] p = uid.split(":");
             if (p.length == 3) {
                 int base = (int) parseLong(p[1]);
+                wordAt = base + start;
                 nativeSpeech(parseLong(p[0]), 1, base + start, base + end);
             }
         }
@@ -279,7 +388,14 @@ final class VoiceBridge {
         public void onDone(String uid) {
             String[] p = uid.split(":");
             if (p.length == 3 && "1".equals(p[2])) {
-                nativeSpeech(parseLong(p[0]), 2, 0, 0);
+                long id = parseLong(p[0]);
+                main.post(() -> {
+                    if (speaking == id && !mediaPaused) {
+                        speaking = 0;
+                        quiet();
+                    }
+                });
+                nativeSpeech(id, 2, 0, 0);
             }
         }
 
@@ -435,7 +551,9 @@ final class VoiceBridge {
             nativeRec(-1);
         }
         pendingSpeak = null;
-        if (tts != null && speaking != 0) {
+        if (ReadAloudService.running) {
+            // Read aloud goes on in the background, with its notification.
+        } else if (tts != null && speaking != 0) {
             tts.stop();
             nativeSpeech(speaking, 2, 0, 0);
             speaking = 0;
@@ -455,6 +573,12 @@ final class VoiceBridge {
     void onDestroy() {
         stopRecording();
         releasePlayer();
+        if (current == this) {
+            current = null;
+        }
+        main.removeCallbacks(idle);
+        main.removeCallbacks(idleEnd);
+        ReadAloudService.hide(activity);
         if (tts != null) {
             tts.stop();
             tts.shutdown();

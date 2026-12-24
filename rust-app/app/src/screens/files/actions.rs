@@ -113,7 +113,7 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
     let Some(d) = data.doc(doc).cloned() else { return };
     match act {
         Act::Open => open(nav, data, doc),
-        Act::Share => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
+        Act::Share => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Share),
         Act::Rename => with(ctx, |s| {
             s.rename_doc = Some(doc);
             s.rename_text = d.title();
@@ -123,15 +123,15 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
             ctx.copy_text(d.name);
             ctx.toast(Some(Icon::Copy), "Filename copied");
         }
-        Act::Print => ctx.toast(Some(Icon::Check), "The print dialog opens here"),
-        Act::OpenWith => ctx.toast(Some(Icon::Link), "The app chooser opens here"),
+        Act::Print => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
+        Act::OpenWith => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::OpenWith),
         Act::NewWindow => ctx.toast(Some(Icon::Window), "Opens in a new window"),
         Act::EditPdf | Act::ReadAloud => open(nav, data, doc),
         Act::Export => nav.push(Route::ToolScreen(ToolKind::Convert)),
         Act::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
         Act::SetPassword => nav.push(Route::ToolScreen(ToolKind::Protect)),
         Act::Duplicate => duplicate(ctx, data, &d),
-        Act::SaveCopy => ctx.toast(Some(Icon::Download), "Saved a copy"),
+        Act::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
         Act::RemoveFromRecent => data.recents.retain(|r| *r != doc),
         Act::Delete => with(ctx, |s| {
             s.delete_doc = Some(doc);

@@ -92,24 +92,24 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Card: Recent stack | Cards.kt | ✅ | cards.rs:974 |
 | Card: Highlights (note pictures), Snapshots (scans) | HomeScreen.kt:168-171 | ✅ | cards.rs |
 | Card: document (Doc) on the PDFs shelf, opens the right screen per kind | HomeScreen.kt PDFs filter | ✅ | cards.rs:1003, mod.rs:466 |
-| Card: Folder (count, icon) | DeskItem.Folder, DeskFolders.kt | ❌ | n/a |
+| Card: Folder (count, icon) | DeskItem.Folder, DeskFolders.kt | ✅ pastel card, icon (line icon for the emoji), serif name, "N items" | home/cards.rs `folder` |
 | Locked note card (title only, "Locked") | HomeScreen.kt:326 | ❌ | n/a |
-| Card order on All (notes, Recent at 1, folders at 2, Files at 3, Highlights 4, Snapshots 5, PDFs 6; pinned first) | HomeScreen.kt:168-182 | 🟡 same slots minus folders | home/model.rs |
+| Card order on All (notes, Recent at 1, folders at 2, Files at 3, Highlights 4, Snapshots 5, PDFs 6; pinned first) | HomeScreen.kt:168-182 | ✅ notes in a folder leave All | home/model.rs |
 | Drag to reorder: long press lifts, others glide, edge auto-scroll, Press haptic on lift, Confirm on drop, order saved per shelf | DeskDrag.kt, HomeScreen.kt:285-305 | ✅ | mod.rs:55-77,744; store.rs |
 | Long-press menu for a note: Open | HomeScreen.kt:643 | ✅ | mod.rs:818 |
 | ...Pin / Unpin | :640 | ✅ (Rust label "Pin to the top") | mod.rs:826 |
 | ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ❌ | n/a |
 | ...Export voice note | :638 | ❌ | n/a |
-| ...Move to folder (picker unfolds where the menu was) | :641 | ❌ | n/a |
+| ...Move to folder (picker unfolds where the menu was) | :641 | 🟡 "Add to folder" / "Move to folder" opens a picker sheet (folders with tick, New folder…, Take out of folder), not a menu-anchored picker | home/mod.rs card_menu, folders/mod.rs |
 | ...Copy text | :642 | ✅ | mod.rs |
 | ...Lock / Unlock note | :646 | ❌ | n/a |
 | ...Edit photo (note with picture) | :647 | ❌ | n/a |
 | ...Delete (Reject haptic) | :648 | ✅ | mod.rs |
 | Long-press a document card: file menu (shared with Files) | HomeScreen.kt, FileMenu.kt | ✅ | mod.rs:803, files/menu.rs |
 | Long-press the Recent card: Open Recent | n/a | ✅ Rust extra | mod.rs:814 |
-| Folder card long press menu (rename, change icon, delete) | DeskFolders.kt | ❌ | n/a |
-| Folder page: back, folder title, its notes then documents, own order, Take out of folder, empty state, deleted-in-other-window guard | HomeScreen.kt:211, folderItems, DeskFolders.kt | ❌ | n/a |
-| Folder dialogs: New folder (name), Change icon (picture or glyph), Delete this folder? | folder_new, folder_icon_*, folder_delete_* | 🟡 New folder dialog only (Cancel/Create, Confirm haptic, toast); stored in `data.folders` | screens/home/dock.rs:596 |
+| Folder card long press menu (rename, change icon, delete) | DeskFolders.kt | ✅ Open, Rename, Change icon, Delete folder | folders/mod.rs `folder_menu` |
+| Folder page: back, folder title, its notes then documents, own order, Take out of folder, empty state, deleted-in-other-window guard | HomeScreen.kt:211, folderItems, DeskFolders.kt | 🟡 `Route::Folder`: Back, ⋯ (New note/list/map, Rename, Change icon, Delete), fitted Outfit title, cards fade in, long press Open / Move / Take out, mascot empty state with New note, leaves when deleted; no drag-to-reorder | folders/mod.rs |
+| Folder dialogs: New folder (name), Change icon (picture or glyph), Delete this folder? | folder_new, folder_icon_*, folder_delete_* | 🟡 New / Rename dialog, icon sheet (16 glyphs; no own picture), Delete alert | folders/mod.rs, home/dock.rs |
 | Empty shelf: hero text, button per shelf (Note, List, Open file, Photo note, Record, New folder) | HomeScreen.kt:593 | 🟡 text + button per shelf, glass disc instead of mascot; buttons for Open file are toasts | mod.rs:893 |
 | Today page: greeting (Morning/Afternoon/Evening/Night), owner name above, Thought card, picture card, Daily Overview card (nothing left to do), menu | DeskPages.kt Today | ✅ | pages.rs |
 | Today's picture card opens the Images shelf (`deskShelf`) | HomeScreen.kt:219 | ✅ | pages.rs:picture_card |
@@ -186,7 +186,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | ...Save a copy | :160 | ✅ | actions.rs |
 | ...Remove from recent (Recent only) | :161 | ✅ | menu.rs |
 | ...Delete: moves to Recently Deleted ("Move to Recently Deleted", body about 30 days) when recoverable, else permanent | :162, 240-257 | ✅ | files/actions.rs |
-| Recently Deleted dialog: list, expires date, Restore, Erase (confirm), empty text | RecentlyDeletedDialog.kt | ✅ | files/actions.rs |
+| Recently Deleted dialog: list, expires date, Restore, Erase (confirm), empty text | RecentlyDeletedDialog.kt | ✅ Kotlin's modal: name, "Recoverable until Jan 23, 2027", Restore + Delete permanently, confirm "Delete permanently" (Cancel/Delete), "No recently deleted files", Done; also in the Today and Thoughts menus | files/actions.rs, home/pages.rs |
 | Rename dialog checks "A file named {name} is already there" | vm.fileRenaming | ✅ | actions.rs |
 | File menu opens from Home cards too | HomeScreen.kt | ✅ | files/mod.rs:34 |
 | Menu open/close haptics (Rise/Fall), morph from the button | FileMenu.kt | ✅ (rust-glass morph) | menu.rs |

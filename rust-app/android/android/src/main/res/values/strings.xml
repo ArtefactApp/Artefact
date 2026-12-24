@@ -85,4 +85,8 @@
     <string name="quick_todo_name">Quick to-do</string>
     <string name="quick_todo_long">Quick to-do list</string>
     <string name="home_tab_files">Files</string>
+    <string name="widget_todo_description">Your latest list, with its items to tick right on the home screen.</string>
+    <string name="widget_recent_description">The documents you read lately, the newest one a tap away.</string>
+    <string name="widget_note_description">Your latest note as a paper card, the thought of the day to start.</string>
+    <string name="widget_starred_description">Your starred documents, the newest one a tap away.</string>
 </resources>

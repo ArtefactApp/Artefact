@@ -107,6 +107,8 @@ pub enum Route {
     Thoughts,
     /// The QR scanner (the camera, and Scan from image).
     QrScanner,
+    /// A folder's own page: its notes and documents.
+    Folder(crate::mock::FolderId),
 }
 
 impl Route {
@@ -115,7 +117,7 @@ impl Route {
     pub fn depth(self) -> u32 {
         match self {
             Route::Onboarding | Route::Home => 0,
-            Route::Today | Route::Thoughts | Route::Files | Route::Tools => 1,
+            Route::Today | Route::Thoughts | Route::Files | Route::Tools | Route::Folder(_) => 1,
             _ => 2,
         }
     }
@@ -142,6 +144,7 @@ impl Route {
             Route::ToolScreen(t) => t.title().into(),
             Route::Thoughts => "Thought of the day".into(),
             Route::QrScanner => "QR Scanner".into(),
+            Route::Folder(f) => format!("Folder {}", f.0),
         }
     }
 }

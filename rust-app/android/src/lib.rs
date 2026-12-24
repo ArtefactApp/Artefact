@@ -21,6 +21,13 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
         "ARTEFACT_SYSTEM_DARK",
         "RUST_GLASS_ARTEFACT_GO",
     ];
+    // A widget's tap (a note, a list, Files on a tab) is not one of the launcher's: it goes in the
+    // first frames, as a running app's would.
+    if let Ok(go) = std::env::var("RUST_GLASS_ARTEFACT_GO")
+        && artefact_app::widgets::Tap::parse(&go).is_some()
+    {
+        artefact_app::host::push_go(go);
+    }
     let launch = artefact_app::launch::Launch::from_env(app.internal_data_path(), |k| std::env::var(k).ok());
     for k in HANDED {
         // Safe: nothing else of this activity runs yet.
@@ -112,6 +119,39 @@ mod bridge {
                 host::Picked::Failed
             };
             host::push_picked(picked);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    // ----- documents (DocBridge.java) -----
+
+    /// Files that came in: `purpose` `open` or `id`, `lines` one `path<TAB>name` per line.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_DocBridge_nativeFiles<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        purpose: jni::objects::JString<'l>,
+        lines: jni::objects::JString<'l>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let purpose = purpose.try_to_string(env).unwrap_or_default();
+            let lines = lines.try_to_string(env).unwrap_or_default();
+            host::push_files(&purpose, &lines);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// A button of read aloud's notification.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_VoiceBridge_nativeMedia<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        action: jni::objects::JString<'l>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            host::push_media(&action.try_to_string(env).unwrap_or_default());
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()

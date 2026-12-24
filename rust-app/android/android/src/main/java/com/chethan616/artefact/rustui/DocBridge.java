@@ -1,0 +1,461 @@
+package com.chethan616.artefact.rustui;
+
+import android.content.ClipData;
+import android.content.ComponentName;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.util.Log;
+import android.webkit.MimeTypeMap;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.FileProvider;
+import androidx.core.content.IntentCompat;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Documents in and out of the app: files other apps share or open with Artefact, the system
+ * file picker, and handing a document on (share, open with, Downloads, print). Files that go out
+ * are staged by Rust in {@code files/share/}; files that come in are copied into
+ * {@code files/Documents/} (digital IDs into {@code files/ids/}) and their paths go to Rust
+ * through {@link #nativeFiles}.
+ */
+final class DocBridge {
+    private static final String TAG = "DocBridge";
+
+    /** Files that came in: {@code purpose} is {@code open} or {@code id}; {@code lines} one {@code path\tname} per line. */
+    static native void nativeFiles(String purpose, String lines);
+
+    /** The types Artefact opens (the share target's and the picker's). */
+    static final String[] DOC_TYPES = {
+        "application/pdf", "image/jpeg", "image/png",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.oasis.opendocument.text", "application/rtf", "text/rtf",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "text/csv", "text/comma-separated-values", "text/plain", "text/markdown",
+    };
+    /** Digital IDs: .p12 and .pfx have no type most file managers know. */
+    private static final String[] ID_TYPES = {"application/x-pkcs12", "application/pkcs12", "application/octet-stream"};
+
+    private final AppCompatActivity activity;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ActivityResultLauncher<String[]> picker;
+    /** What the picker that is open is for. */
+    private String picking = "open";
+
+    DocBridge(AppCompatActivity activity) {
+        this.activity = activity;
+        picker = activity.registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::picked);
+    }
+
+    // ----- coming in -----
+
+    /** The documents an intent carries (shared, or opened with Artefact), else empty. */
+    static List<Uri> uris(Intent intent) {
+        List<Uri> out = new ArrayList<>();
+        if (intent == null || intent.getAction() == null) {
+            return out;
+        }
+        try {
+            switch (intent.getAction()) {
+                case Intent.ACTION_VIEW:
+                    if (intent.getData() != null) {
+                        out.add(intent.getData());
+                    }
+                    break;
+                case Intent.ACTION_SEND: {
+                    Uri u = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+                    if (u != null) {
+                        out.add(u);
+                    }
+                    break;
+                }
+                case Intent.ACTION_SEND_MULTIPLE: {
+                    ArrayList<Uri> list = IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+                    if (list != null) {
+                        out.addAll(list);
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "uris", e);
+        }
+        return out;
+    }
+
+    /**
+     * At the start: copies what the intent carries into the app and puts the first file on the
+     * intent as {@code RUST_GLASS_ARTEFACT_OPEN}, which the library hands to Rust. Must run before
+     * {@code super.onCreate}.
+     */
+    void prepareStart(Intent intent) {
+        if (intent == null || intent.hasExtra("RUST_GLASS_ARTEFACT_OPEN")) {
+            return;
+        }
+        List<Uri> uris = uris(intent);
+        if (uris.isEmpty()) {
+            return;
+        }
+        List<String[]> got = copyIn(uris, docsDir());
+        if (!got.isEmpty()) {
+            intent.putExtra("RUST_GLASS_ARTEFACT_OPEN", got.get(0)[0]);
+            intent.putExtra("RUST_GLASS_ARTEFACT_OPEN_NAME", got.get(0)[1]);
+        }
+    }
+
+    /** An intent while the app runs (the activity is singleTask): the file opens in the running app. */
+    void newIntent(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String path = intent.getStringExtra("RUST_GLASS_ARTEFACT_OPEN");
+        if (path != null && !path.isEmpty()) {
+            String name = intent.getStringExtra("RUST_GLASS_ARTEFACT_OPEN_NAME");
+            send("open", path + "\t" + (name == null ? new File(path).getName() : name) + "\n");
+            return;
+        }
+        List<Uri> uris = uris(intent);
+        if (uris.isEmpty()) {
+            return;
+        }
+        new Thread(() -> report("open", copyIn(uris, docsDir())), "open-with").start();
+    }
+
+    /**
+     * The system file picker: {@code purpose} {@code open} (documents, into the library), {@code id}
+     * (a digital ID) or any other tag (copied into {@code files/picked/}); {@code types} MIME types
+     * separated by commas, or none for the purpose's own.
+     */
+    void pick(String purpose, String types) {
+        picking = purpose == null || purpose.isEmpty() ? "open" : purpose;
+        String[] mimes = types != null && !types.trim().isEmpty() ? types.split(",")
+                : "id".equals(picking) ? ID_TYPES : DOC_TYPES;
+        try {
+            picker.launch(mimes);
+        } catch (Exception e) {
+            Log.w(TAG, "pick", e);
+            send(picking, "");
+        }
+    }
+
+    private void picked(List<Uri> uris) {
+        String purpose = picking;
+        if (uris == null || uris.isEmpty()) {
+            send(purpose, "");
+            return;
+        }
+        File dir = "id".equals(purpose) ? new File(activity.getFilesDir(), "ids")
+                : "open".equals(purpose) ? docsDir() : new File(activity.getFilesDir(), "picked");
+        new Thread(() -> report(purpose, copyIn(uris, dir)), "pick-file").start();
+    }
+
+    private void report(String purpose, List<String[]> got) {
+        StringBuilder lines = new StringBuilder();
+        for (String[] g : got) {
+            lines.append(g[0]).append('\t').append(g[1]).append('\n');
+        }
+        if (got.isEmpty()) {
+            toast("The file couldn’t be read.");
+        }
+        send(purpose, lines.toString());
+    }
+
+    private void send(String purpose, String lines) {
+        try {
+            nativeFiles(purpose, lines);
+        } catch (UnsatisfiedLinkError notYet) {
+            Log.w(TAG, "the library is not up");
+        }
+    }
+
+    private File docsDir() {
+        return new File(activity.getFilesDir(), "Documents");
+    }
+
+    /** Copies each document into {@code dir} (the same file again is not copied twice): {path, name} each. */
+    private List<String[]> copyIn(List<Uri> uris, File dir) {
+        List<String[]> out = new ArrayList<>();
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        for (Uri uri : uris) {
+            try {
+                String name = safe(displayName(uri));
+                long size = size(uri);
+                File target = new File(dir, name);
+                if (target.isFile() && size >= 0 && target.length() == size) {
+                    out.add(new String[] {target.getAbsolutePath(), name});
+                    continue;
+                }
+                target = free(dir, name);
+                File part = new File(dir, "." + target.getName() + ".part");
+                try (InputStream in = activity.getContentResolver().openInputStream(uri);
+                     OutputStream o = new FileOutputStream(part)) {
+                    if (in == null) {
+                        continue;
+                    }
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        o.write(buf, 0, n);
+                    }
+                }
+                if (!part.renameTo(target)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    part.delete();
+                    continue;
+                }
+                out.add(new String[] {target.getAbsolutePath(), target.getName()});
+            } catch (Exception e) {
+                Log.w(TAG, "copy " + uri, e);
+            }
+        }
+        return out;
+    }
+
+    private String displayName(Uri uri) {
+        if ("content".equals(uri.getScheme())) {
+            try (Cursor c = activity.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst() && !c.isNull(0)) {
+                    return c.getString(0);
+                }
+            } catch (Exception ignored) {
+                // The path's last part.
+            }
+        }
+        String last = uri.getLastPathSegment();
+        if (last == null || last.isEmpty()) {
+            last = "Document";
+        }
+        if (last.indexOf('.') < 0) {
+            String type = activity.getContentResolver().getType(uri);
+            String ext = type == null ? null : MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+            if (ext != null) {
+                last = last + "." + ext;
+            }
+        }
+        return last;
+    }
+
+    private long size(Uri uri) {
+        if (!"content".equals(uri.getScheme())) {
+            return -1;
+        }
+        try (Cursor c = activity.getContentResolver().query(uri, new String[] {OpenableColumns.SIZE}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) {
+                return c.getLong(0);
+            }
+        } catch (Exception ignored) {
+            // Unknown.
+        }
+        return -1;
+    }
+
+    private static String safe(String name) {
+        String s = name.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", " ").trim();
+        if (s.startsWith(".")) {
+            s = s.substring(1);
+        }
+        return s.isEmpty() ? "Document" : s;
+    }
+
+    /** {@code name}, or {@code name (2)} and so on when it is taken. */
+    private static File free(File dir, String name) {
+        File f = new File(dir, name);
+        int dot = name.lastIndexOf('.');
+        String stem = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int n = 2; f.exists() && n < 1000; n++) {
+            f = new File(dir, stem + " (" + n + ")" + ext);
+        }
+        return f;
+    }
+
+    // ----- going out -----
+
+    /** The file, when it is in files/share/ and exists. */
+    File shared(String path) {
+        if (path == null) {
+            return null;
+        }
+        try {
+            File dir = new File(activity.getFilesDir(), "share").getCanonicalFile();
+            File file = new File(path).getCanonicalFile();
+            return file.isFile() && file.getPath().startsWith(dir.getPath() + File.separator) ? file : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static String mimeOf(String name, String given) {
+        if (given != null && !given.isEmpty()) {
+            return given;
+        }
+        int dot = name.lastIndexOf('.');
+        String ext = dot >= 0 ? name.substring(dot + 1).toLowerCase() : "";
+        if (ext.equals("md")) {
+            return "text/markdown";
+        }
+        String m = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return m == null ? "application/octet-stream" : m;
+    }
+
+    private Uri provided(File file) {
+        return FileProvider.getUriForFile(activity, activity.getPackageName() + ".share", file);
+    }
+
+    private ComponentName[] ourselves() {
+        String pkg = activity.getPackageName();
+        return new ComponentName[] {
+            new ComponentName(pkg, ArtefactActivity.class.getName()),
+            new ComponentName(pkg, "com.chethan616.clearpdf.preview.QuickPreviewActivity"),
+        };
+    }
+
+    /** Open with: the apps that view this type, Artefact left out. */
+    void openWith(String path, String mime) {
+        File file = shared(path);
+        if (file == null) {
+            Log.w(TAG, "with: not a shared file: " + path);
+            return;
+        }
+        Uri uri = provided(file);
+        Intent view = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mimeOf(file.getName(), mime))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        view.setClipData(ClipData.newRawUri(file.getName(), uri));
+        Intent chooser = Intent.createChooser(view, null);
+        chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ourselves());
+        try {
+            activity.startActivity(chooser);
+        } catch (Exception e) {
+            toast("No app here opens this file.");
+        }
+    }
+
+    /** Downloads through MediaStore (no permission from Android 10 on), under a free name. */
+    void download(String path, String name, String mime) {
+        File file = shared(path);
+        if (file == null) {
+            Log.w(TAG, "download: not a shared file: " + path);
+            toast("Couldn’t save to Downloads.");
+            return;
+        }
+        String display = name == null || name.isEmpty() ? file.getName() : safe(name);
+        String type = mimeOf(display, mime);
+        new Thread(() -> {
+            Uri target = null;
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, display);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, type);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                target = activity.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (target == null) {
+                    throw new IllegalStateException("no row");
+                }
+                try (InputStream in = new FileInputStream(file);
+                     OutputStream out = activity.getContentResolver().openOutputStream(target)) {
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        out.write(buf, 0, n);
+                    }
+                }
+                values.clear();
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                activity.getContentResolver().update(target, values, null, null);
+            } catch (Exception e) {
+                Log.w(TAG, "download", e);
+                if (target != null) {
+                    try {
+                        activity.getContentResolver().delete(target, null, null);
+                    } catch (Exception ignored) {
+                        // Left pending; the system cleans it up.
+                    }
+                }
+                toast("Couldn’t save to Downloads.");
+            }
+        }, "download").start();
+    }
+
+    /** The system's print dialog with the PDF. */
+    void print(String path, String name) {
+        File file = shared(path);
+        if (file == null) {
+            Log.w(TAG, "print: not a shared file: " + path);
+            return;
+        }
+        PrintManager pm = activity.getSystemService(PrintManager.class);
+        if (pm == null) {
+            toast("Printing isn’t available on this device.");
+            return;
+        }
+        String job = name == null || name.isEmpty() ? file.getName() : name;
+        pm.print(job, new PrintDocumentAdapter() {
+            @Override
+            public void onLayout(PrintAttributes old, PrintAttributes now, CancellationSignal cancel,
+                                 LayoutResultCallback callback, Bundle extras) {
+                if (cancel != null && cancel.isCanceled()) {
+                    callback.onLayoutCancelled();
+                    return;
+                }
+                callback.onLayoutFinished(new PrintDocumentInfo.Builder(job)
+                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build(), old == null || !old.equals(now));
+            }
+
+            @Override
+            public void onWrite(PageRange[] pages, ParcelFileDescriptor destination, CancellationSignal cancel,
+                                WriteResultCallback callback) {
+                try (InputStream in = new FileInputStream(file);
+                     OutputStream out = new FileOutputStream(destination.getFileDescriptor())) {
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        if (cancel != null && cancel.isCanceled()) {
+                            callback.onWriteCancelled();
+                            return;
+                        }
+                        out.write(buf, 0, n);
+                    }
+                    callback.onWriteFinished(new PageRange[] {PageRange.ALL_PAGES});
+                } catch (Exception e) {
+                    callback.onWriteFailed(e.getMessage());
+                }
+            }
+        }, null);
+    }
+
+    private void toast(String text) {
+        main.post(() -> Toast.makeText(activity, text, Toast.LENGTH_SHORT).show());
+    }
+}
