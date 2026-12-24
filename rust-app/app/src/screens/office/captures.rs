@@ -10,6 +10,15 @@ use crate::capture::{PHONE, Rig};
 use crate::mock::{DocKind, ThemeChoice};
 use crate::shell::Route;
 
+/// The office bar's buttons on the phone capture (Edit, Read aloud, Export, Save as, Print).
+const BAR: [Vec2; 5] = [
+    vec2(70.0, 852.0),
+    vec2(138.0, 852.0),
+    vec2(206.0, 852.0),
+    vec2(274.0, 852.0),
+    vec2(342.0, 852.0),
+];
+
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../captures");
 
 fn rig(folder: &str, kind: DocKind, ext: &str, dark: bool) -> Result<Rig, String> {
@@ -51,7 +60,7 @@ fn office_real_word_and_deck() {
         let mut word = rig(&folder, DocKind::Word, ".docx", dark).unwrap();
         shoot(&word, "word", dark).unwrap();
         // Edit, tap the first paragraph, type, bold, Done: saved to the file.
-        word.click(vec2(118.0, 857.0));
+        word.click(BAR[0]);
         word.wait(20);
         word.click(vec2(150.0, 113.0));
         word.wait(20);
@@ -72,8 +81,18 @@ fn office_real_word_and_deck() {
             word.app.screens.office.test_state()
         );
         // A fresh open reads the saved file.
-        let again = rig(&folder, DocKind::Word, ".docx", dark).unwrap();
+        let mut again = rig(&folder, DocKind::Word, ".docx", dark).unwrap();
         println!("reopened: {:?}", again.app.screens.office.test_first_text());
+        // Export as PDF writes a PDF next to the file.
+        let pdf = std::path::Path::new(&folder).join("sample.pdf");
+        let _ = std::fs::remove_file(&pdf);
+        again.click(BAR[2]);
+        for _ in 0..40 {
+            again.wait(5);
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        shoot(&again, "word-exported", dark).unwrap();
+        println!("exported pdf: {}", pdf.is_file());
 
         let deck = rig(&folder, DocKind::Slides, ".pptx", dark).unwrap();
         shoot(&deck, "deck", dark).unwrap();

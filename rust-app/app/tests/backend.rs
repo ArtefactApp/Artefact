@@ -209,6 +209,34 @@ fn mock_pages_password_sheets_and_paragraphs() {
 }
 
 #[test]
+fn mock_edits_pdf_paragraphs() {
+    let (mut b, _) = mock();
+    let paras = ready(b.paragraphs(Q3, 0)).unwrap();
+    assert!(paras.len() >= 2);
+    let p = &paras[1];
+    assert!(!p.font.is_empty());
+    let edit = ParagraphEdit {
+        text: Some("Changed text".into()),
+        size: Some(16.0),
+        bold: Some(true),
+        italic: Some(true),
+        color: Some(0xff0000),
+        ..Default::default()
+    };
+    let t = b.edit_paragraph(Q3, 0, p.index, &edit);
+    done(&mut *b, t).unwrap();
+    let after = ready(b.paragraphs(Q3, 0)).unwrap();
+    let q = after.iter().find(|q| q.index == p.index).unwrap();
+    assert_eq!(q.text, "Changed text");
+    assert_eq!((q.size, q.bold, q.italic, q.color), (16.0, true, true, 0xff0000));
+    let info = ready(b.info(Q3)).unwrap();
+    assert_eq!(info.undo.as_deref(), Some("Edit text"));
+    let t = b.undo(Q3);
+    done(&mut *b, t).unwrap();
+    assert_eq!(ready(b.paragraphs(Q3, 0)).unwrap()[1].text, p.text);
+}
+
+#[test]
 fn mock_threaded_is_async() {
     let data = Data::new();
     let mut b: Box<dyn Backend> = Box::new(MockBackend::threaded(data.documents.clone()));
@@ -492,6 +520,102 @@ mod engine {
         let st = done(&mut *b, t).expect("ocr_status");
         eprintln!("ocr_status: {st}");
 
+        drop(b);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn engine_edits_pdf_paragraphs() {
+        let (root, dirs) = setup("edit");
+        let docs = dirs.documents[0].clone();
+        let mut b = backend(&dirs);
+        let doc = find(&mut *b, "highlights-evince.pdf");
+        let _ = wait(&mut *b, |b| ready(b.info(doc)));
+        let path = docs.join("edit-me.pdf");
+        let t = b.tool(
+            doc,
+            "artefact_text_to_pdf",
+            &serde_json::json!({ "text": "First paragraph of text.", "title": "Edit", "path": path.to_string_lossy() })
+                .to_string(),
+        );
+        done(&mut *b, t).expect("artefact_text_to_pdf");
+        let id = b.add_path(&path).unwrap();
+        let _ = wait(&mut *b, |b| ready(b.info(id)));
+        let paras = wait(&mut *b, |b| ready(b.paragraphs(id, 0)));
+        let p = paras.iter().find(|p| p.text.contains("First")).expect("the paragraph").clone();
+        let edit = ParagraphEdit {
+            text: Some("Edited paragraph".into()),
+            size: Some(20.0),
+            color: Some(0xff0000),
+            bold: Some(true),
+            ..Default::default()
+        };
+        let t = b.edit_paragraph(id, 0, p.index, &edit);
+        done(&mut *b, t).expect("text_edit");
+        let after = wait(&mut *b, |b| ready(b.paragraphs(id, 0)));
+        let q = after.iter().find(|q| q.text.contains("Edited")).expect("the edited paragraph");
+        assert!((q.size - 20.0).abs() < 0.6, "size {}", q.size);
+        assert_eq!(q.color, 0xff0000);
+        assert!(q.bold);
+        drop(b);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn engine_edits_pdf_pictures_and_word_styles() {
+        let (root, dirs) = setup("pictures");
+        let docs = dirs.documents[0].clone();
+        let mut b = backend(&dirs);
+        let doc = find(&mut *b, "highlights-evince.pdf");
+        let _ = wait(&mut *b, |b| ready(b.info(doc)));
+        let path = docs.join("pics.pdf");
+        let t = b.tool(
+            doc,
+            "artefact_text_to_pdf",
+            &serde_json::json!({ "text": "one two three four", "title": "Pics", "path": path.to_string_lossy() }).to_string(),
+        );
+        done(&mut *b, t).expect("artefact_text_to_pdf");
+        let id = b.add_path(&path).unwrap();
+        let _ = wait(&mut *b, |b| ready(b.info(id)));
+        // A picture goes on, moves, turns and is deleted.
+        let png = docs.join("pic.png");
+        image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 30, 30, 255])).save(&png).unwrap();
+        let args = serde_json::json!({ "page": 1, "path": png.to_string_lossy(), "rect": [100.0, 300.0, 200.0, 350.0] });
+        let t = b.tool(id, "page_add_image", &args.to_string());
+        done(&mut *b, t).expect("page_add_image");
+        let list = wait(&mut *b, |b| ready(b.page_images(id, 0)));
+        assert_eq!(list.len(), 1);
+        let n = list[0].index;
+        let args = serde_json::json!({ "page": 1, "image": n, "action": "move", "rect": [120.0, 320.0, 220.0, 370.0] });
+        let t = b.tool(id, "image_edit", &args.to_string());
+        done(&mut *b, t).expect("image_edit move");
+        let list = wait(&mut *b, |b| ready(b.page_images(id, 0)));
+        assert!((list[0].rect.x0 - 120.0).abs() < 1.0, "moved: {:?}", list[0].rect);
+        let args = serde_json::json!({ "page": 1, "image": list[0].index, "action": "rotate", "quarters": 1 });
+        let t = b.tool(id, "image_edit", &args.to_string());
+        done(&mut *b, t).expect("image_edit rotate");
+        let list = wait(&mut *b, |b| ready(b.page_images(id, 0)));
+        assert!(list[0].rect.height() > list[0].rect.width(), "turned: {:?}", list[0].rect);
+        let args = serde_json::json!({ "page": 1, "image": list[0].index, "action": "delete" });
+        let t = b.tool(id, "image_edit", &args.to_string());
+        done(&mut *b, t).expect("image_edit delete");
+        let list = wait(&mut *b, |b| ready(b.page_images(id, 0)));
+        assert!(list.is_empty());
+        // Bold and underline on some words, underline on all.
+        let paras = wait(&mut *b, |b| ready(b.paragraphs(id, 0)));
+        let p = paras.iter().find(|p| p.text.contains("one two")).expect("the paragraph").clone();
+        let edit = ParagraphEdit {
+            text: Some(p.text.clone()),
+            ranges: vec![StyleRange { start: 4, end: 7, bold: true, ..Default::default() }],
+            ..Default::default()
+        };
+        let t = b.edit_paragraph(id, 0, p.index, &edit);
+        done(&mut *b, t).expect("text_edit ranges");
+        let after = wait(&mut *b, |b| ready(b.paragraphs(id, 0)));
+        let q = after.iter().find(|q| q.text.contains("one two")).expect("the paragraph again");
+        assert!(q.runs.iter().any(|r| r.bold && r.start <= 4 && r.end >= 7), "runs {:?}", q.runs);
+        let t = b.edit_paragraph(id, 0, q.index, &ParagraphEdit { underline: Some(true), ..Default::default() });
+        done(&mut *b, t).expect("text_edit underline");
         drop(b);
         let _ = std::fs::remove_dir_all(&root);
     }

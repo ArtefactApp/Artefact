@@ -25,6 +25,16 @@ pub enum Mood {
     Idle,
     /// Smiling eyes, a grin and blushing cheeks, with sparkles.
     Happy,
+    /// Round eyes and a flat sideways mouth.
+    Thinking,
+    /// Round eyes and a small open mouth.
+    Working,
+    /// Round eyes and a small round mouth.
+    NeedsYou,
+    /// Round eyes and a frown.
+    Sad,
+    /// Closed eyes and a small mouth.
+    Sleeping,
 }
 
 /// A body by name, `flower` when there is none of that name.
@@ -190,7 +200,15 @@ fn render(body: &Body, mood: Mood, px: u32) -> Vec<u8> {
                 );
                 c.flat(&cov, ink, 1.0);
             }
-            Mood::Idle => {
+            Mood::Sleeping => {
+                let cov = c.coverage(
+                    &format!("M{} {} Q0 {} {} {}", -0.95 * rx, -0.2 * ry, 0.9 * ry, 0.95 * rx, -0.2 * ry),
+                    tf,
+                    Some(3.6),
+                );
+                c.flat(&cov, ink, 1.0);
+            }
+            _ => {
                 let cov = c.coverage(&ellipse(rx, ry), tf, None);
                 c.flat(&cov, ink, 1.0);
                 // Catchlights.
@@ -229,6 +247,23 @@ fn render(body: &Body, mood: Mood, px: u32) -> Vec<u8> {
         Mood::Idle => {
             let cov = c.coverage("M-5 -1 Q0 4.6 5 -1", tf, Some(3.2));
             c.flat(&cov, ink, 1.0);
+        }
+        Mood::Sad => {
+            let cov = c.coverage("M-5 3 Q0 -2.6 5 3", tf, Some(3.2));
+            c.flat(&cov, ink, 1.0);
+        }
+        Mood::Thinking => {
+            let cov = c.coverage("M-3 1 L5 0", tf, Some(3.0));
+            c.flat(&cov, ink, 1.0);
+        }
+        Mood::Sleeping => {
+            let cov = c.coverage("M-2.5 1 Q0 3 2.5 1", tf, Some(2.6));
+            c.flat(&cov, ink, 1.0);
+        }
+        Mood::Working | Mood::NeedsYou => {
+            let (a, b) = if mood == Mood::Working { (3.6, 2.6) } else { (2.8, 3.2) };
+            let cov = c.coverage(&ellipse(a, b), tf, None);
+            c.flat(&cov, mouth_fill, 1.0);
         }
     }
     c.rgba()

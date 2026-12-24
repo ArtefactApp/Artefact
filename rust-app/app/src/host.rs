@@ -1,5 +1,7 @@
 //! What the app asks of the platform that the library has no call for: the
-//! share sheet, the gallery, the camera and the photo picker.
+//! share sheet, the gallery, the camera and the photo picker; documents handed
+//! on (share, open with, Downloads, print) and coming in (open with, shared to
+//! the app, the file picker); read aloud's notification; digital ID files.
 //!
 //! Rust to Java goes through the library's open-link channel, as Quick Preview
 //! does: a web address that starts with [`PREFIX`], which `ArtefactActivity`
@@ -275,6 +277,555 @@ pub fn take_picked() -> Option<Picked> {
     PICKED.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
+// ----- documents going out: share, open with, Downloads, print -----
+
+/// What is done with a document's file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    /// The share sheet.
+    Share,
+    /// The apps that open this type (Artefact left out).
+    OpenWith,
+    /// A copy in Downloads.
+    Downloads,
+    /// The system's print dialog (PDF; anything else is made a PDF first).
+    Print,
+}
+
+/// The type of a file, by its name's extension.
+pub fn mime_of(name: &str) -> &'static str {
+    let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "rtf" => "application/rtf",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "csv" => "text/csv",
+        "md" | "markdown" => "text/markdown",
+        "txt" => "text/plain",
+        "p12" | "pfx" => "application/x-pkcs12",
+        _ => "application/octet-stream",
+    }
+}
+
+/// A copy of `src` in `share/` of the app's files as `name` (what the
+/// platform may hand to other apps). The folder only holds the latest few.
+fn stage(data_dir: &Path, src: &Path, name: &str) -> Option<PathBuf> {
+    let dir = data_dir.join("share");
+    std::fs::create_dir_all(&dir).ok()?;
+    let clean: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
+    let clean = clean.trim().trim_start_matches('.');
+    let to = dir.join(if clean.is_empty() { "Document" } else { clean });
+    if to != src {
+        std::fs::copy(src, &to).ok()?;
+    }
+    Some(to)
+}
+
+/// The user's Downloads folder on a desktop.
+fn downloads_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+    Some(PathBuf::from(home).join("Downloads"))
+}
+
+/// Hands the file at `src`, named `name`, on. `data_dir` is the app's files
+/// (`data.data_dir`); on Android the file goes out through `share/` in it.
+pub fn hand_file(ctx: &mut Context, data_dir: Option<&Path>, src: &Path, name: &str, how: Hand) {
+    if ANDROID {
+        let Some(staged) = data_dir.and_then(|d| stage(d, src, name)) else {
+            ctx.toast(Some(Icon::Warning), "The file couldn\u{2019}t be read.");
+            return;
+        };
+        let path = staged.to_string_lossy().into_owned();
+        let mime = mime_of(name);
+        match how {
+            Hand::Share => ask(ctx, "share", &[("path", &path), ("mime", mime), ("text", "")]),
+            Hand::OpenWith => ask(ctx, "with", &[("path", &path), ("mime", mime)]),
+            Hand::Downloads => {
+                // Java says so itself when it cannot.
+                ask(ctx, "download", &[("path", &path), ("name", name), ("mime", mime)]);
+                ctx.toast(Some(Icon::Download), &format!("Saved {name} to Downloads"));
+            }
+            Hand::Print => ask(ctx, "print", &[("path", &path), ("name", name)]),
+        }
+        return;
+    }
+    match how {
+        Hand::Downloads => match downloads_dir().and_then(|dir| save_to(&dir, src, name)) {
+            Some(to) => {
+                let shown = to.file_name().map_or(name.to_string(), |n| n.to_string_lossy().into_owned());
+                ctx.toast(Some(Icon::Download), &format!("Saved {shown} to Downloads"));
+            }
+            None => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t save to Downloads."),
+        },
+        Hand::OpenWith | Hand::Print => {
+            // The system's own app for the file (which prints it from there).
+            let url = format!("file:///{}", src.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+            ctx.host_commands.push(HostCommand::OpenUrl(url));
+        }
+        Hand::Share => {
+            ctx.copy_text(src.to_string_lossy().into_owned());
+            ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The file\u{2019}s path is copied.");
+        }
+    }
+}
+
+/// A print that waits for its PDF to be made: (ticket, the PDF, its name).
+static PRINTS: Mutex<Vec<(u64, PathBuf, String)>> = Mutex::new(Vec::new());
+
+/// Hands document `id` on: its file, or for Print of a document that is not a
+/// PDF, a PDF made from it first (it prints when it is written, see [`poll_docs`]).
+pub fn hand_doc(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock::DocId, how: Hand) {
+    let Some(d) = data.doc(id).cloned() else { return };
+    let Some(src) = data.backend.path(id) else {
+        // The mock's documents have no file.
+        let what = match how {
+            Hand::Share => "The share sheet opens here",
+            Hand::OpenWith => "The app chooser opens here",
+            Hand::Downloads => "Saved a copy to Downloads",
+            Hand::Print => "The print dialog opens here",
+        };
+        ctx.toast(Some(Icon::Info), what);
+        return;
+    };
+    if how == Hand::Print && d.kind != crate::mock::DocKind::Pdf {
+        let Some(dir) = data.data_dir.clone().or_else(|| Some(std::env::temp_dir())) else { return };
+        let dir = dir.join("share");
+        let _ = std::fs::create_dir_all(&dir);
+        let name = format!("{}.pdf", d.title());
+        let out = dir.join(format!("print-{}.pdf", id.0));
+        let ticket = data.backend.export(id, "pdf", &out);
+        PRINTS.lock().unwrap_or_else(|e| e.into_inner()).push((ticket.0, out, name));
+        ctx.toast(Some(Icon::Info), "Getting it ready to print\u{2026}");
+        return;
+    }
+    hand_file(ctx, data.data_dir.as_deref(), &src, &d.name, how);
+}
+
+// ----- documents coming in: open with, shared to the app, the file picker -----
+
+/// What came in, by the picker's tag: `open` (documents to open), `id` (a
+/// digital ID file) or a caller's own tag ([`pick_files`]).
+static INCOMING: Mutex<Vec<(String, Vec<(PathBuf, String)>)>> = Mutex::new(Vec::new());
+
+/// Files that came in (called by the activity through JNI): `purpose` is the
+/// picker's tag, `lines` one `path<TAB>name` per line (none: cancelled).
+pub fn push_files(purpose: &str, lines: &str) {
+    let files = lines
+        .lines()
+        .filter_map(|l| {
+            let (path, name) = l.split_once('\t').unwrap_or((l, ""));
+            let path = PathBuf::from(path.trim());
+            if !path.is_absolute() {
+                return None;
+            }
+            let name = if name.trim().is_empty() {
+                path.file_name().map_or("Document".into(), |n| n.to_string_lossy().into_owned())
+            } else {
+                name.trim().to_string()
+            };
+            Some((path, name))
+        })
+        .collect();
+    let tag = if purpose.is_empty() { "open" } else { purpose };
+    INCOMING.lock().unwrap_or_else(|e| e.into_inner()).push((tag.to_string(), files));
+    wake();
+}
+
+fn take(tag: &str) -> Vec<Vec<(PathBuf, String)>> {
+    let mut all = INCOMING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut out = Vec::new();
+    all.retain(|(p, f)| {
+        if p == tag {
+            out.push(f.clone());
+            false
+        } else {
+            true
+        }
+    });
+    out
+}
+
+/// The extensions a desktop file dialog offers for MIME `types`.
+fn extensions(types: &[&str]) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    for t in types {
+        let e: &[&'static str] = match *t {
+            "application/pdf" => &["pdf"],
+            "text/csv" | "text/comma-separated-values" => &["csv"],
+            "text/plain" => &["txt"],
+            "text/markdown" => &["md"],
+            "audio/*" => &["mp3", "wav", "m4a", "ogg", "flac", "aac"],
+            "image/png" => &["png"],
+            "image/jpeg" => &["jpg", "jpeg"],
+            "image/*" => &["png", "jpg", "jpeg", "webp"],
+            "application/x-pkcs12" | "application/pkcs12" => &["p12", "pfx"],
+            t if t.contains("wordprocessingml") || t == "application/msword" => &["docx", "doc"],
+            t if t.contains("presentationml") || t == "application/vnd.ms-powerpoint" => &["pptx", "ppt"],
+            t if t.contains("spreadsheetml") || t == "application/vnd.ms-excel" => &["xlsx", "xls"],
+            _ => &[],
+        };
+        out.extend_from_slice(e);
+    }
+    out
+}
+
+const DOC_TYPES: &[&str] = &[
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+    "text/plain",
+    "text/markdown",
+    "image/png",
+    "image/jpeg",
+];
+
+/// The system file picker. `tag` names the answer ([`take_files`]); `types`
+/// are MIME types (`text/csv`, `application/pdf`, ...; empty: any file);
+/// `many` lets several be picked. On Android the files are copies in
+/// `files/picked/` (the tags `open` and `id` are the documents' and the
+/// digital IDs' own).
+pub fn pick_files(ctx: &mut Context, tag: &str, types: &[&str], many: bool) {
+    remember_waker(ctx);
+    if ANDROID {
+        let joined = if types.is_empty() { "*/*".to_string() } else { types.join(",") };
+        ask(ctx, "pick_file", &[("purpose", tag), ("types", &joined)]);
+    } else {
+        desktop_pick(ctx, tag, extensions(types), many);
+    }
+}
+
+/// What the picker of `tag` came back with, once: `Some(vec![])` when it was
+/// cancelled, `None` while it has not answered.
+pub fn take_files(tag: &str) -> Option<Vec<PathBuf>> {
+    take(tag).pop().map(|f| f.into_iter().map(|(p, _)| p).collect())
+}
+
+/// The system file picker for documents to open (several at once). They are
+/// copied into the app's documents and the first one opens.
+pub fn pick_documents(ctx: &mut Context) {
+    pick_files(ctx, "open", DOC_TYPES, true);
+}
+
+/// The system file picker for a digital ID file; the answer comes through
+/// [`take_digital_id`].
+pub fn pick_digital_id(ctx: &mut Context) {
+    pick_files(ctx, "id", &["application/x-pkcs12", "application/pkcs12", "application/octet-stream"], false);
+}
+
+#[cfg(not(target_os = "android"))]
+fn desktop_pick(ctx: &mut Context, tag: &str, exts: Vec<&'static str>, many: bool) {
+    let waker = ctx.waker();
+    let tag = tag.to_string();
+    std::thread::spawn(move || {
+        let mut dialog = rfd::FileDialog::new();
+        if !exts.is_empty() {
+            dialog = dialog.add_filter("Files", &exts);
+        }
+        let files: Vec<PathBuf> =
+            if many { dialog.pick_files().unwrap_or_default() } else { dialog.pick_file().into_iter().collect() };
+        let lines: String = files.iter().map(|p| format!("{}\n", p.to_string_lossy())).collect();
+        push_files(&tag, &lines);
+        if let Some(w) = waker {
+            w.wake();
+        }
+    });
+}
+
+#[cfg(target_os = "android")]
+fn desktop_pick(_ctx: &mut Context, _tag: &str, _exts: Vec<&'static str>, _many: bool) {}
+
+/// The digital ID file the picker came back with, once: `Some(None)` when it
+/// was cancelled. On Android it is already a copy in `files/ids/`.
+pub fn take_digital_id() -> Option<Option<PathBuf>> {
+    take_files("id").map(|f| f.into_iter().next())
+}
+
+/// Documents that came in since the last call: `(path, name)`, oldest first.
+pub fn take_opened() -> Vec<(PathBuf, String)> {
+    take("open").into_iter().flatten().collect()
+}
+
+// ----- the QR scanner's torch and zoom -----
+
+/// The scanner's torch on or off (when the camera has one).
+pub fn torch(ctx: &mut Context, on: bool) {
+    if ANDROID {
+        ask(ctx, "torch", &[("on", if on { "1" } else { "0" })]);
+    }
+}
+
+/// The scanner's zoom, 1.0 (none) up to what the camera allows.
+pub fn zoom(ctx: &mut Context, x: f32) {
+    if ANDROID {
+        ask(ctx, "zoom", &[("x", &format!("{:.2}", x.max(1.0)))]);
+    }
+}
+
+/// Every frame: prints whose PDF is written. (Documents that came in are
+/// opened by the app, which keeps the library: `ArtefactApp::take_in`.)
+pub fn poll_docs(ctx: &mut Context, data: &mut crate::mock::Data) {
+    let waiting: Vec<(u64, PathBuf, String)> = std::mem::take(&mut *PRINTS.lock().unwrap_or_else(|e| e.into_inner()));
+    let mut left = Vec::new();
+    for (ticket, out, name) in waiting {
+        match data.backend.take_done(crate::backend::Ticket(ticket)) {
+            None => left.push((ticket, out, name)),
+            Some(Ok(_)) if out.is_file() => hand_file(ctx, data.data_dir.as_deref(), &out, &name, Hand::Print),
+            Some(_) => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t make a PDF to print."),
+        }
+    }
+    if !left.is_empty() {
+        PRINTS.lock().unwrap_or_else(|e| e.into_inner()).extend(left);
+        ctx.request_repaint();
+    }
+}
+
+// ----- the window: full screen and the screen kept on -----
+
+/// What was last asked: 0 not yet, 1 off, 2 on.
+static IMMERSIVE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static AWAKE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// Asked for during this frame.
+static WANT_IMMERSIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WANT_AWAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Full screen with the status and navigation bars hidden (a swipe at the edge
+/// shows them for a moment), as Present does in the Kotlin app. Call it every
+/// frame it is wanted (Present's `show`); the bars come back the first frame
+/// nobody asks.
+pub fn set_immersive(on: bool) {
+    if on {
+        WANT_IMMERSIVE.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Keeps the screen from dimming and locking (Present, Reading Mode, read
+/// aloud). Call it every frame it is wanted, like [`set_immersive`].
+pub fn keep_screen_on(on: bool) {
+    if on {
+        WANT_AWAKE.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Puts this frame's wishes on the window (the app calls it once a frame,
+/// after the screens). The platform is asked only when something changes.
+pub fn apply_window(ctx: &mut Context) {
+    let flag = |b: bool| if b { 2 } else { 1 };
+    let im = WANT_IMMERSIVE.swap(false, Ordering::Relaxed);
+    let aw = WANT_AWAKE.swap(false, Ordering::Relaxed);
+    if !ANDROID {
+        return;
+    }
+    if IMMERSIVE.swap(flag(im), Ordering::Relaxed) != flag(im) {
+        ask(ctx, "immersive", &[("on", if im { "1" } else { "0" })]);
+    }
+    if AWAKE.swap(flag(aw), Ordering::Relaxed) != flag(aw) {
+        ask(ctx, "awake", &[("on", if aw { "1" } else { "0" })]);
+    }
+}
+
+/// The home-screen widgets read `widgets.json` again.
+pub fn refresh_widgets(ctx: &mut Context) {
+    if ANDROID {
+        ask(ctx, "widgets", &[]);
+    }
+}
+
+// ----- read aloud's notification -----
+
+/// A button of read aloud's media notification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Media {
+    /// Play again. (Paused from the notification, the voice goes on by itself.)
+    Play,
+    /// Paused: the voice has stopped at the word it was on.
+    Pause,
+    /// Back 15 seconds.
+    Back,
+    /// Forward 15 seconds.
+    Forward,
+    /// Stopped: the voice is quiet and the notification gone.
+    Stop,
+}
+
+static MEDIA: Mutex<Vec<Media>> = Mutex::new(Vec::new());
+
+/// A notification button (called by the activity through JNI).
+pub fn push_media(action: &str) {
+    let m = match action {
+        "play" => Media::Play,
+        "pause" => Media::Pause,
+        "back" => Media::Back,
+        "forward" => Media::Forward,
+        "stop" => Media::Stop,
+        _ => return,
+    };
+    MEDIA.lock().unwrap_or_else(|e| e.into_inner()).push(m);
+    wake();
+}
+
+/// The notification's buttons pressed since the last call, oldest first (for
+/// the read aloud screen).
+pub fn take_media() -> Vec<Media> {
+    std::mem::take(&mut *MEDIA.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// The notification shows `title` (the document's name). It comes up by
+/// itself while the voice speaks, and reads "Paused" when it stops.
+pub fn read_aloud_title(title: &str) {
+    if ANDROID {
+        crate::voice::bridge::ask("tts-title", &[("title", title)]);
+    }
+}
+
+/// Reading is over (the read aloud screen closed): the notification goes.
+pub fn read_aloud_end() {
+    if ANDROID {
+        crate::voice::bridge::ask("tts-end", &[]);
+    }
+}
+
+// ----- digital IDs for signing -----
+
+/// Digital ID files (.p12 / .pfx) the app keeps, in `ids/` of its files.
+pub mod ids {
+    use std::path::{Path, PathBuf};
+
+    /// What a digital ID file holds.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Info {
+        pub name: String,
+        pub issuer: String,
+        pub email: Option<String>,
+        pub self_signed: bool,
+        /// When it stops being valid (seconds since 1970).
+        pub valid_to: i64,
+        /// Why it cannot sign, if it cannot.
+        pub problem: Option<String>,
+    }
+
+    /// Where the app keeps its digital IDs.
+    pub fn dir(data_dir: &Path) -> PathBuf {
+        data_dir.join("ids")
+    }
+
+    /// The ID files kept, by name.
+    pub fn list(data_dir: &Path) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = std::fs::read_dir(dir(data_dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().is_some_and(|e| e.eq_ignore_ascii_case("p12") || e.eq_ignore_ascii_case("pfx"))
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// A free file name in the IDs folder for `name`.
+    fn free(data_dir: &Path, name: &str) -> PathBuf {
+        let stem: String =
+            name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
+        let stem = if stem.trim_matches('-').is_empty() { "digital-id".to_string() } else { stem };
+        let d = dir(data_dir);
+        let mut p = d.join(format!("{stem}.p12"));
+        let mut n = 2;
+        while p.exists() {
+            p = d.join(format!("{stem}-{n}.p12"));
+            n += 1;
+        }
+        p
+    }
+
+    /// Reads the certificate of the ID at `path` with `password`.
+    #[cfg(feature = "engine")]
+    pub fn info(path: &Path, password: &str) -> Result<Info, String> {
+        match artefact::digital_id_info(path.to_string_lossy().into_owned(), password.to_string()) {
+            Ok(i) => Ok(Info {
+                name: i.name,
+                issuer: i.issuer,
+                email: i.email,
+                self_signed: i.self_signed,
+                valid_to: i.valid_to,
+                problem: i.problem,
+            }),
+            Err(artefact::MobileError::WrongPassword) => Err("The password is incorrect.".into()),
+            Err(e) => Err(format!("This isn\u{2019}t a digital ID file Artefact can use ({e}).")),
+        }
+    }
+
+    #[cfg(not(feature = "engine"))]
+    pub fn info(_path: &Path, _password: &str) -> Result<Info, String> {
+        Err("Digital IDs need the engine.".into())
+    }
+
+    /// Takes in the ID file at `from` (from the picker) once its password
+    /// opens it: kept in the IDs folder, and its path returned.
+    pub fn import(data_dir: &Path, from: &Path, password: &str) -> Result<(PathBuf, Info), String> {
+        let info = info(from, password)?;
+        let inside = from.parent().is_some_and(|p| p == dir(data_dir));
+        let to = if inside { from.to_path_buf() } else { free(data_dir, &info.name) };
+        if !inside {
+            std::fs::create_dir_all(dir(data_dir)).map_err(|e| e.to_string())?;
+            std::fs::copy(from, &to).map_err(|e| format!("Couldn\u{2019}t keep the digital ID: {e}"))?;
+        }
+        Ok((to, info))
+    }
+
+    /// Makes a self-signed digital ID (5 years, RSA 2048) for `name` and keeps it.
+    #[cfg(feature = "engine")]
+    pub fn create(
+        data_dir: &Path,
+        name: &str,
+        email: &str,
+        organisation: &str,
+        password: &str,
+    ) -> Result<(PathBuf, Info), String> {
+        if name.trim().is_empty() {
+            return Err("Type a name for the digital ID.".into());
+        }
+        if password.chars().count() < 8 {
+            return Err("The password needs at least 8 characters.".into());
+        }
+        std::fs::create_dir_all(dir(data_dir)).map_err(|e| e.to_string())?;
+        let to = free(data_dir, name.trim());
+        let args = serde_json::json!({
+            "name": name.trim(),
+            "email": email.trim(),
+            "organization": organisation.trim(),
+            "password": password,
+            "path": to.to_string_lossy(),
+        });
+        artefact::MobileSession::new()
+            .execute("sign_id_create".into(), args.to_string())
+            .map_err(|e| format!("Couldn\u{2019}t make the digital ID: {e}"))?;
+        let info = info(&to, password)?;
+        Ok((to, info))
+    }
+
+    #[cfg(not(feature = "engine"))]
+    pub fn create(_: &Path, _: &str, _: &str, _: &str, _: &str) -> Result<(PathBuf, Info), String> {
+        Err("Digital IDs need the engine.".into())
+    }
+
+    /// Takes an ID out of the app (the file goes).
+    pub fn remove(data_dir: &Path, path: &Path) -> bool {
+        path.parent().is_some_and(|p| p == dir(data_dir)) && std::fs::remove_file(path).is_ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,6 +846,48 @@ mod tests {
         let b = save_to(&out, &from, "my-qr.png").unwrap();
         assert_eq!(a.file_name().unwrap(), "my-qr.png");
         assert_eq!(b.file_name().unwrap(), "my-qr (1).png");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn files_that_came_in_are_read_by_purpose() {
+        push_files("id", "/data/ids/me.p12\tme.p12\n");
+        push_files("open", "/data/Documents/a.pdf\ta.pdf\nrelative.pdf\n/data/Documents/b.docx\n");
+        let opened = take_opened();
+        assert_eq!(opened.len(), 2);
+        assert_eq!(opened[1].1, "b.docx");
+        assert_eq!(take_digital_id(), Some(Some(PathBuf::from("/data/ids/me.p12"))));
+        push_files("id", "");
+        assert_eq!(take_digital_id(), Some(None));
+        assert_eq!(take_digital_id(), None);
+    }
+
+    #[test]
+    fn a_staged_file_keeps_a_safe_name() {
+        let dir = std::env::temp_dir().join(format!("artefact-stage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("src.pdf");
+        std::fs::write(&src, b"%PDF").unwrap();
+        let to = stage(&dir, &src, "a/b:c.pdf").unwrap();
+        assert_eq!(to, dir.join("share").join("a b c.pdf"));
+        assert_eq!(mime_of("x.DOCX"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "engine")]
+    #[test]
+    fn a_digital_id_is_made_kept_and_read_back() {
+        let dir = std::env::temp_dir().join(format!("artefact-ids-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ids::create(&dir, "Test Signer", "t@example.com", "", "short").is_err());
+        let (path, info) = ids::create(&dir, "Test Signer", "t@example.com", "", "secret123").unwrap();
+        assert_eq!(info.name, "Test Signer");
+        assert!(info.self_signed);
+        assert_eq!(ids::list(&dir), vec![path.clone()]);
+        assert!(ids::info(&path, "wrong-pass").is_err());
+        let (again, _) = ids::import(&dir, &path, "secret123").unwrap();
+        assert_eq!(again, path);
+        assert!(ids::remove(&dir, &path));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

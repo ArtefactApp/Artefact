@@ -6,17 +6,36 @@
 //! back, and leaves the page from the first. Files and the share sheet are the
 //! platform's (see `my_qr.rs`); here Save image writes beside the app's files.
 
-use rust_glass::geometry::smoothstep;
 use rust_glass::prelude::*;
 use rust_glass::widgets::dialog::modal;
 use rust_glass::widgets::press::flat_press;
 
+use super::art::Style;
 use super::payload::Make;
+use super::{batch, editor};
 use crate::kit::field::Field;
 use crate::kit::header;
-use crate::kit::qr::{self, Matrix};
+use crate::kit::chips;
+use crate::kit::qr::Matrix;
 use crate::mock::{Data, SavedQr};
 use crate::shell::Nav;
+
+/// Which list the library shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Tab {
+    #[default]
+    Collection,
+    Batch,
+}
+
+/// What the name dialog is naming.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+enum Naming {
+    #[default]
+    No,
+    Code,
+    Design,
+}
 
 /// Where the page is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -32,11 +51,6 @@ pub enum Step {
     Library,
 }
 
-/// The inks the code can be printed in: all dark enough on the white plate to
-/// read (the Kotlin presets: black, blue, green).
-const INKS: [(&str, u32); 3] = [("Black", 0x17212B), ("Blue", 0x17477C), ("Green", 0x19523D)];
-/// The widest the plate gets.
-const PLATE_MAX: f32 = 248.0;
 
 pub struct State {
     step: Step,
@@ -47,12 +61,14 @@ pub struct State {
     /// What the code on the preview holds, and its matrix.
     content: String,
     code: Option<Matrix>,
-    /// Whether the code decodes back to its content (checked on making it).
-    reads: bool,
-    ink: usize,
+    ed: editor::Editor,
+    tab: Tab,
+    batch: batch::Batch,
+    /// Choosing a saved design to wear.
+    designs_open: bool,
     /// The preview was opened from the library: Back returns there.
     library_origin: bool,
-    naming: bool,
+    naming: Naming,
     name: String,
     focus: u32,
 }
@@ -67,10 +83,12 @@ impl Default for State {
             error: None,
             content: String::new(),
             code: None,
-            reads: false,
-            ink: 0,
+            ed: Default::default(),
+            tab: Tab::Collection,
+            batch: Default::default(),
+            designs_open: false,
             library_origin: false,
-            naming: false,
+            naming: Naming::No,
             name: String::new(),
             focus: 0,
         }
@@ -84,7 +102,7 @@ impl State {
 
     /// Whether the code on the preview was checked to read back as made.
     pub fn reads(&self) -> bool {
-        self.reads
+        self.ed.reads()
     }
 
     fn pick(&mut self, make: Make) {
@@ -95,13 +113,10 @@ impl State {
         self.step = Step::Details;
     }
 
-    /// Shows `content` as a code and checks that a reader gets it back.
-    fn preview(&mut self, content: String) {
+    /// Shows `content` as a code in `style`; the editor checks that a reader gets it back.
+    fn preview(&mut self, content: String, style: Style) {
         self.code = Matrix::encode(&content);
-        self.reads = self.code.as_ref().is_some_and(|m| {
-            let (w, h, luma) = m.render(4, 4);
-            qr::decode_luma(w, h, &luma).as_deref() == Some(content.as_str())
-        });
+        self.ed.open(style);
         self.content = content;
         self.step = Step::Preview;
     }
@@ -130,13 +145,12 @@ fn title(st: &State) -> &'static str {
 pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let mut back = false;
     let mut next = None;
-    let ppp = ctx.pixels_per_point;
     back |= header::page(ctx, area, "qr codes", title(st), |ui| {
         ui.spacing = 10.0;
         match st.step {
             Step::Pick => next = pick_view(st, ui, data),
             Step::Details => details_view(st, ui),
-            Step::Preview => preview_view(st, ui, ppp, data),
+            Step::Preview => preview_view(st, ui, data),
             Step::Library => library_view(st, ui, data),
         }
     });
@@ -147,6 +161,8 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         nav.back();
     }
     name_dialog(st, ctx, data);
+    design_dialog(st, ctx, data);
+    doc_dialog(st, ctx, data);
 }
 
 /// The kinds, in two columns, and the way to the library.
@@ -243,7 +259,7 @@ fn details_view(st: &mut State, ui: &mut Ui) {
             Ok(content) if Matrix::encode(&content).is_some() => {
                 st.error = None;
                 st.library_origin = false;
-                st.preview(content);
+                st.preview(content, Style::default());
             }
             Ok(_) => st.error = Some("That is too long for a code."),
             Err(e) => {
@@ -254,102 +270,48 @@ fn details_view(st: &mut State, ui: &mut Ui) {
     }
 }
 
-/// The code on its plate, its check, and what can be done with it.
-fn preview_view(st: &mut State, ui: &mut Ui, ppp: f32, data: &mut Data) {
-    let w = ui.available_width();
-    let ink = ui.surface.text_color();
-    let soft = ui.surface.secondary_color();
-    let Some(code) = st.code.clone() else {
+/// The code with its editor.
+fn preview_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
+    if st.code.is_none() {
         ui.secondary("There is no code to show.");
         return;
-    };
-    let module = code.module_for(PLATE_MAX, 4, ppp);
-    let side = (code.size() + 8) as f32 * module;
-    let slot = ui.allocate(vec2(w, side));
-    let plate = Rect::from_min_size(
-        vec2(((slot.center().x - side * 0.5) * ppp).round() / ppp, slot.min.y),
-        Vec2::splat(side),
-    );
-    ui.painter().shadow(plate.translate(vec2(0.0, 2.0)), 22.0, 14.0, Color::black(0.12));
-    ui.painter().fill(plate, 22.0, Color::WHITE);
-    let rgb = INKS[st.ink.min(INKS.len() - 1)].1;
-    let dark = Color::hex(rgb);
-    code.paint(&mut ui.painter(), plate.min + Vec2::splat(4.0 * module), module, dark, |_| 1.0);
-    // The check: a reader gets the content back.
-    ui.space(4.0);
-    let (icon, text, c) = if st.reads {
-        (Icon::Check, "Reads correctly", Color::GREEN)
-    } else {
-        (Icon::Warning, "This style may not read. Try another ink.", Color::ORANGE)
-    };
-    let l = ui.layout_text(text, &TextStyle::new(14.0).weight(Weight::Medium));
-    let r = ui.allocate(vec2(w, 22.0));
-    let total = 18.0 + 6.0 + l.size.x;
-    let x = r.center().x - total * 0.5;
-    ui.painter().icon(vec2(x + 9.0, r.center().y), 16.0, icon, c);
-    ui.painter().text(vec2(x + 24.0, r.center().y - l.size.y * 0.5), &l, c);
-    let held = ui.layout_text(&st.content, &TextStyle::new(13.0).truncate(w));
-    let r = ui.allocate(vec2(w, held.size.y + 2.0));
-    ui.painter().text(vec2(r.center().x - held.size.x * 0.5, r.min.y), &held, soft);
-
-    // The ink.
-    ui.space(4.0);
-    let row = ui.allocate(vec2(w, 40.0));
-    let dot = 30.0;
-    let gap = 18.0;
-    let total = INKS.len() as f32 * dot + (INKS.len() - 1) as f32 * gap;
-    for (i, (name, hex)) in INKS.iter().enumerate() {
-        let c = vec2(row.center().x - total * 0.5 + dot * 0.5 + i as f32 * (dot + gap), row.center().y);
-        let cell = Rect::from_center_size(c, Vec2::splat(40.0));
-        let r = ui.interact(ui.make_id(("qr ink", i)), cell, Sense::Click);
-        let on = ui.ctx.animate_bool(ui.make_id(("qr ink on", i)), st.ink == i, Tuning::new(0.3, 0.9));
-        ui.painter().fill(Rect::from_center_size(c, Vec2::splat(dot)), Corner::Capsule, Color::hex(*hex));
-        ui.painter().stroke(
-            Rect::from_center_size(c, Vec2::splat(dot + 8.0)),
-            Corner::Capsule,
-            2.0,
-            ink.fade(0.55 * smoothstep(0.0, 1.0, on)),
-        );
-        if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, cell) {
-            n.label(*name);
-        }
-        if r.clicked {
-            st.ink = i;
-            ui.ctx.haptic(Feel::Tap);
-        }
     }
-
-    // What to do with it.
-    ui.space(6.0);
-    let gap = 10.0;
-    let each = (w - gap) / 2.0;
-    ui.spacing = gap;
-    let (mut save_image, mut library) = (false, false);
-    ui.horizontal(|ui| {
-        save_image = ui.add(Button::new("Save image").icon(Icon::Download).width(each)).clicked;
-        library = ui.add(Button::new("Save to library").prominent().width(each)).clicked;
-    });
-    if save_image {
-        let png = st.code.as_ref().and_then(|m| m.png(12));
-        let written = png.is_some_and(|b| {
-            data.data_dir.as_ref().is_some_and(|d| std::fs::write(d.join("qr-code.png"), b).is_ok())
-        });
-        ui.ctx.haptic(Feel::Confirm);
-        ui.ctx.toast(
-            Some(Icon::Check),
-            if written { "Saved qr-code.png" } else { "The QR image is saved here" },
-        );
-    }
-    if library {
-        st.naming = true;
+    let asked = editor::show(&mut st.ed, ui, data, &st.content);
+    if asked.save_code {
+        st.naming = Naming::Code;
         st.name.clear();
         st.focus = 0;
+    } else if asked.save_design {
+        st.naming = Naming::Design;
+        st.name.clear();
+        st.focus = 0;
+    }
+    if asked.choose_design {
+        st.designs_open = true;
+    }
+}
+
+/// The library: its two tabs.
+fn library_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
+    ui.spacing = 8.0;
+    ui.horizontal(|ui| {
+        for (tab, label) in [(Tab::Collection, "Collection"), (Tab::Batch, "Batch")] {
+            if chips::add(ui, ui.make_id(("qr tab", label)), label, st.tab == tab, false).clicked {
+                st.tab = tab;
+            }
+        }
+    });
+    ui.space(4.0);
+    ui.spacing = 10.0;
+    match st.tab {
+        Tab::Collection => collection_view(st, ui, data),
+        Tab::Batch => batch::show(&mut st.batch, ui, data),
     }
 }
 
 /// The saved codes, favourites first; a tap opens one, the star and the bin
 /// are at the end of the row.
-fn library_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
+fn collection_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
     let w = ui.available_width();
     let ink = ui.surface.text_color();
     let soft = ui.surface.secondary_color();
@@ -391,7 +353,7 @@ fn library_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
         } else if br.clicked {
             bin = Some(c.id);
         } else if r.clicked {
-            open = Some(c.content.clone());
+            open = Some((c.content.clone(), c.style.clone()));
         }
     }
     if let Some(id) = star
@@ -405,15 +367,80 @@ fn library_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
         ui.ctx.haptic(Feel::Fall);
         ui.ctx.toast(Some(Icon::Trash), "Removed from the library");
     }
-    if let Some(content) = open {
+    if let Some((content, style)) = open {
         st.library_origin = true;
-        st.preview(content);
+        st.preview(content, style);
+    }
+    extras(st, ui, data);
+}
+
+/// Saved designs and the scan history, under the collection.
+fn extras(st: &mut State, ui: &mut Ui, data: &mut Data) {
+    let w = ui.available_width();
+    let ink = ui.surface.text_color();
+    let soft = ui.surface.secondary_color();
+    ui.space(10.0);
+    ui.secondary("Designs");
+    if data.qr_designs.is_empty() {
+        ui.styled_text("Save a design in the editor to reuse its look.", TextStyle::new(13.0), soft);
+    }
+    let mut remove = None;
+    for (i, (name, _)) in data.qr_designs.iter().enumerate() {
+        let row = ui.allocate(vec2(w, 48.0));
+        ui.painter().fill(row, 16.0, ink.fade(0.07));
+        let l = ui.layout_text(name, &TextStyle::new(15.0).truncate(w - 80.0));
+        ui.painter().text(vec2(row.min.x + 16.0, row.center().y - l.size.y * 0.5), &l, ink);
+        let b = Rect::from_center_size(vec2(row.max.x - 26.0, row.center().y), Vec2::splat(44.0));
+        let r = ui.interact(ui.make_id(("qr design bin", i)), b, Sense::Click);
+        ui.painter().icon(b.center(), 19.0, Icon::Trash, ink.fade(0.45));
+        if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, b) {
+            n.label("Delete design");
+        }
+        if r.clicked {
+            remove = Some(i);
+        }
+    }
+    if let Some(i) = remove {
+        data.qr_designs.remove(i);
+        ui.ctx.haptic(Feel::Fall);
+    }
+    ui.space(10.0);
+    ui.secondary("Scan history");
+    let mut keep = data.qr_keep_history;
+    ui.horizontal(|ui| {
+        ui.add(Toggle::new(&mut keep));
+        ui.styled_text("Remember what I scan", TextStyle::new(15.0), ink);
+    });
+    if keep != data.qr_keep_history {
+        data.qr_keep_history = keep;
+        ui.ctx.haptic(Feel::Tap);
+    }
+    let mut open = None;
+    for (i, text) in data.qr_history.iter().enumerate() {
+        let row = ui.allocate(vec2(w, 48.0));
+        let r = ui.interact(ui.make_id(("qr history", i)), row, Sense::Click);
+        let sink = flat_press(ui.ctx, &r);
+        let shown = row.scale_from_center(sink, sink);
+        ui.painter().fill(shown, 16.0, ink.fade(0.07));
+        let l = ui.layout_text(&text.replace(['\r', '\n'], " "), &TextStyle::new(14.0).truncate(w - 32.0));
+        ui.painter().text(vec2(shown.min.x + 16.0, shown.center().y - l.size.y * 0.5), &l, ink);
+        if r.clicked {
+            open = Some(text.clone());
+        }
+    }
+    if !data.qr_history.is_empty() && ui.add(Button::new("Clear history").width(w)).clicked {
+        data.qr_history.clear();
+        ui.ctx.haptic(Feel::Fall);
+    }
+    if let Some(text) = open {
+        st.library_origin = true;
+        st.preview(text, Style::default());
     }
 }
 
 /// Naming a code to put it in the library.
 fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
-    let mut open = st.naming;
+    let mut open = st.naming != Naming::No;
     let mut name = std::mem::take(&mut st.name);
     let first = st.focus < 4;
     if open {
@@ -425,7 +452,7 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         ui.align = Align::Center;
         let ink = ui.surface.text_color();
         ui.styled_text(
-            "Save to library",
+            if st.naming == Naming::Design { "Save design" } else { "Save to library" },
             TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center),
             ink,
         );
@@ -463,17 +490,95 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         open = false;
     }
     if answer == Some(true) {
-        let id = data.new_id();
-        data.qr_library.push(SavedQr {
-            id,
-            name: name.trim().chars().take(100).collect(),
-            content: st.content.clone(),
-            favorite: false,
-        });
+        let name: String = name.trim().chars().take(100).collect();
+        if st.naming == Naming::Design {
+            data.qr_designs.retain(|(n, _)| *n != name);
+            data.qr_designs.push((name.clone(), st.ed.style.clone()));
+            data.qr_designs.sort_by_key(|(n, _)| n.to_lowercase());
+            ctx.toast(Some(Icon::Check), "Design saved");
+        } else {
+            let id = data.new_id();
+            data.qr_library.push(SavedQr {
+                id,
+                name: name.clone(),
+                content: st.content.clone(),
+                favorite: false,
+                style: st.ed.style.clone(),
+            });
+            ctx.toast(Some(Icon::Check), "Saved to the library");
+        }
         ctx.haptic(Feel::Confirm);
-        ctx.toast(Some(Icon::Check), "Saved to the library");
-        name.clear();
+        st.name.clear();
     }
-    st.naming = open;
-    st.name = name;
+    if !open {
+        st.naming = Naming::No;
+    }
+    if answer == Some(true) {
+        st.name.clear();
+    } else {
+        st.name = name;
+    }
+}
+
+/// A list of things to choose from, in a dialog.
+fn pick_dialog(ctx: &mut Context, id: &'static str, title: &str, rows: &[String], empty: &str) -> Option<Option<usize>> {
+    let mut open = true;
+    let mut out = None;
+    modal(ctx, Id::new(id), &mut open, 320.0, |ui| {
+        ui.spacing = 8.0;
+        let ink = ui.surface.text_color();
+        ui.styled_text(title, TextStyle::new(17.0).weight(Weight::Semibold), ink);
+        if rows.is_empty() {
+            ui.secondary(empty);
+        }
+        let w = ui.available_width();
+        for (i, name) in rows.iter().enumerate().take(12) {
+            if ui.add(Button::new(name).width(w)).clicked {
+                out = Some(Some(i));
+            }
+        }
+        if ui.add(Button::new("Cancel").width(w)).clicked {
+            out = Some(None);
+        }
+    });
+    if !open { Some(None) } else { out }
+}
+
+/// Choosing a saved design to wear.
+fn design_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
+    if !st.designs_open {
+        return;
+    }
+    let names: Vec<String> = data.qr_designs.iter().map(|(n, _)| n.clone()).collect();
+    match pick_dialog(ctx, "qr design dialog", "Choose design", &names, "No saved designs yet.") {
+        Some(Some(i)) => {
+            if let Some((_, style)) = data.qr_designs.get(i) {
+                let mut style = style.clone();
+                style.hydrate();
+                st.ed.set_style(style);
+            }
+            st.designs_open = false;
+        }
+        Some(None) => st.designs_open = false,
+        None => {}
+    }
+}
+
+/// Choosing the PDF the code goes into.
+fn doc_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
+    if !st.ed.choosing_doc {
+        return;
+    }
+    let docs = editor::pdfs(data);
+    let names: Vec<String> = docs.iter().map(|d| d.1.clone()).collect();
+    match pick_dialog(ctx, "qr doc dialog", "Which PDF?", &names, "There are no PDFs to put it in.") {
+        Some(Some(i)) => {
+            st.ed.choosing_doc = false;
+            if let Some((doc, _)) = docs.get(i) {
+                editor::stamp_into(&mut st.ed, ctx, data, *doc, &st.content);
+            }
+        }
+        Some(None) => st.ed.choosing_doc = false,
+        None => {}
+    }
 }

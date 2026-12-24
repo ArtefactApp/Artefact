@@ -22,6 +22,10 @@ pub enum Face {
     A,
     /// A filled dot.
     Dot,
+    /// A few letters in a serif face (Edit PDF's Bold, Italic, Font).
+    Letter { text: &'static str, bold: bool, italic: bool },
+    /// Four lines aligned left, centre, right or justified (0..=3).
+    Align(u8),
 }
 
 /// One item of the sub-toolbar.
@@ -236,6 +240,29 @@ pub fn face_draw(ui: &mut Ui, c: Vec2, size: f32, face: Face, color: Color) {
         Face::Icon(i) => ui.painter().icon(c, size * 0.92, i, color),
         Face::Dot => {
             ui.painter().fill(Rect::from_center_size(c, Vec2::splat(size * 0.42)), Corner::Capsule, color);
+        }
+        Face::Letter { text, bold, italic } => {
+            let face = if bold { Font::FrauncesSlides } else { Font::FrauncesNotes };
+            let st = face.at(size * 0.95);
+            let st = if italic { st.italic() } else { st };
+            let t = ui.layout_text(text, &st);
+            let r = Rect::from_center_size(c, Vec2::splat(size));
+            ui.painter().text_centered(r, &t, color, 1.0);
+        }
+        Face::Align(mode) => {
+            let w = size * 0.8;
+            let rows = [1.0, 0.62, 1.0, 0.62];
+            let mut p = ui.painter();
+            for (i, k) in rows.iter().enumerate() {
+                let lw = if mode == 3 { w } else { w * k };
+                let x = match mode {
+                    1 => c.x - lw * 0.5,
+                    2 => c.x + w * 0.5 - lw,
+                    _ => c.x - w * 0.5,
+                };
+                let y = c.y - size * 0.3 + i as f32 * size * 0.2;
+                p.fill(Rect::from_min_size(vec2(x, y - 0.9), vec2(lw, 1.8)), Corner::Capsule, color);
+            }
         }
         Face::A => {
             let side = size * 0.92;

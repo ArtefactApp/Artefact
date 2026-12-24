@@ -113,7 +113,7 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
     let Some(d) = data.doc(doc).cloned() else { return };
     match act {
         Act::Open => open(nav, data, doc),
-        Act::Share => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
+        Act::Share => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Share),
         Act::Rename => with(ctx, |s| {
             s.rename_doc = Some(doc);
             s.rename_text = d.title();
@@ -123,15 +123,15 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
             ctx.copy_text(d.name);
             ctx.toast(Some(Icon::Copy), "Filename copied");
         }
-        Act::Print => ctx.toast(Some(Icon::Check), "The print dialog opens here"),
-        Act::OpenWith => ctx.toast(Some(Icon::Link), "The app chooser opens here"),
+        Act::Print => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
+        Act::OpenWith => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::OpenWith),
         Act::NewWindow => ctx.toast(Some(Icon::Window), "Opens in a new window"),
         Act::EditPdf | Act::ReadAloud => open(nav, data, doc),
         Act::Export => nav.push(Route::ToolScreen(ToolKind::Convert)),
         Act::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
         Act::SetPassword => nav.push(Route::ToolScreen(ToolKind::Protect)),
         Act::Duplicate => duplicate(ctx, data, &d),
-        Act::SaveCopy => ctx.toast(Some(Icon::Download), "Saved a copy"),
+        Act::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
         Act::RemoveFromRecent => data.recents.retain(|r| *r != doc),
         Act::Delete => with(ctx, |s| {
             s.delete_doc = Some(doc);
@@ -341,101 +341,64 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
     let trash_id = Id::new("files recently deleted");
     if trash_open || ctx.popup_open(trash_id) {
         let items = data.backend.recently_deleted();
-        let now_secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
         let mut restore_item: Option<crate::backend::Deleted> = None;
         let mut ask_purge: Option<(String, String)> = None;
         let mut close_trash = false;
+        // As the Kotlin dialog: the title, then each file's name, until when it
+        // can be restored, and its Restore and Delete permanently buttons.
         modal(ctx, trash_id, &mut trash_open, 356.0, |ui| {
             ui.spacing = 10.0;
             let ink = ui.surface.text_color();
             let soft = ui.surface.secondary_color();
-            ui.styled_text(
-                "Recently Deleted",
-                TextStyle::new(20.0).weight(Weight::Bold),
-                ink,
-            );
+            ui.styled_text("Recently Deleted", TextStyle::new(20.0).weight(Weight::Bold), ink);
             if items.is_empty() {
-                ui.space(8.0);
-                ui.styled_text(
-                    "Nothing in Recently Deleted",
-                    TextStyle::new(15.0).weight(Weight::Semibold),
-                    ink,
-                );
-                ui.styled_text(
-                    "Deleted files stay here for 30 days before they are erased.",
-                    TextStyle::new(13.5).wrap(300.0),
-                    soft,
-                );
-                ui.space(8.0);
+                ui.styled_text("No recently deleted files", TextStyle::new(15.0), soft);
             } else {
-                let row_h = 62.0;
-                let max_h = (items.len() as f32 * (row_h + 6.0)).min(320.0);
+                let row_h = 92.0;
+                let max_h = (items.len() as f32 * (row_h + 6.0)).min(360.0);
                 let w = ui.available_width();
                 let area = ui.allocate(vec2(w, max_h));
                 ui.in_rect("trash scroll", area, |ui| {
-                    ScrollArea::new()
-                        .id("trash list")
-                        .hide_bars()
-                        .fade(12.0, 16.0)
-                        .show(ui, |ui| {
-                            ui.spacing = 6.0;
-                            for entry in &items {
-                                let days = entry.expires.saturating_sub(now_secs) / 86_400;
-                                let when = match days {
-                                    0 => "Deletes today".to_string(),
-                                    1 => "Deletes in 1 day".to_string(),
-                                    n => format!("Deletes in {n} days"),
-                                };
-                                let subtitle = if entry.folder.is_empty() {
-                                    when
-                                } else {
-                                    format!("{} \u{00b7} {when}", entry.folder)
-                                };
-                                let r = ui.allocate(vec2(ui.available_width(), row_h));
-                                let row_fill = ui.surface.fill_color().fade(0.6);
-                                ui.painter().fill(r, 14.0, row_fill);
-                                let text_w = (r.width() - 156.0).max(60.0);
-                                let name_l = ui.layout_text(
-                                    &entry.name,
-                                    &TextStyle::new(14.5).weight(Weight::Semibold).truncate(text_w),
-                                );
-                                let sub_l = ui.layout_text(
-                                    &subtitle,
-                                    &TextStyle::new(12.0).truncate(text_w),
-                                );
-                                let top = r.center().y - (name_l.size.y + 2.0 + sub_l.size.y) * 0.5;
-                                {
-                                    let mut p = ui.painter();
-                                    p.text(vec2(r.min.x + 12.0, top), &name_l, ink);
-                                    p.text(vec2(r.min.x + 12.0, top + name_l.size.y + 2.0), &sub_l, soft);
-                                }
-                                let btn_h = 34.0;
-                                let erase_r = Rect::from_min_size(
-                                    vec2(r.max.x - 42.0, r.center().y - btn_h * 0.5),
-                                    vec2(34.0, btn_h),
-                                );
-                                ui.in_rect(("trash erase", entry.id.as_str()), erase_r, |ui| {
-                                    if ui
-                                        .add(Button::icon_only(Icon::Trash).small().tinted(Color::RED))
-                                        .clicked()
-                                    {
-                                        ask_purge = Some((entry.id.clone(), entry.name.clone()));
-                                    }
-                                });
-                                let res_r = Rect::from_min_size(
-                                    vec2(erase_r.min.x - 86.0, r.center().y - btn_h * 0.5),
-                                    vec2(78.0, btn_h),
-                                );
-                                ui.in_rect(("trash restore", entry.id.as_str()), res_r, |ui| {
-                                    if ui.add(Button::new("Restore").small().prominent()).clicked() {
-                                        restore_item = Some(entry.clone());
-                                    }
-                                });
+                    ScrollArea::new().id("trash list").hide_bars().fade(12.0, 16.0).show(ui, |ui| {
+                        ui.spacing = 6.0;
+                        for entry in &items {
+                            let until =
+                                format!("Recoverable until {}", crate::mock::date_of_secs(entry.expires));
+                            let r = ui.allocate(vec2(ui.available_width(), row_h));
+                            let row_fill = ui.surface.fill_color().fade(0.6);
+                            ui.painter().fill(r, 14.0, row_fill);
+                            let text_w = r.width() - 24.0;
+                            let name_l = ui.layout_text(
+                                &entry.name,
+                                &TextStyle::new(15.0).weight(Weight::Semibold).truncate(text_w),
+                            );
+                            let sub_l = ui.layout_text(&until, &TextStyle::new(13.0).truncate(text_w));
+                            let top = r.min.y + 10.0;
+                            {
+                                let mut p = ui.painter();
+                                p.text(vec2(r.min.x + 12.0, top), &name_l, ink);
+                                p.text(vec2(r.min.x + 12.0, top + name_l.size.y + 2.0), &sub_l, soft);
                             }
-                        });
+                            let btn_h = 32.0;
+                            let y = r.max.y - 8.0 - btn_h;
+                            let res_r = Rect::from_min_size(vec2(r.min.x + 6.0, y), vec2(92.0, btn_h));
+                            ui.in_rect(("trash restore", entry.id.as_str()), res_r, |ui| {
+                                if ui.add(Button::new("Restore").small().width(92.0)).clicked() {
+                                    restore_item = Some(entry.clone());
+                                }
+                            });
+                            let erase_r =
+                                Rect::from_min_size(vec2(res_r.max.x + 8.0, y), vec2(164.0, btn_h));
+                            ui.in_rect(("trash erase", entry.id.as_str()), erase_r, |ui| {
+                                if ui
+                                    .add(Button::new("Delete permanently").small().width(164.0).tinted(Color::RED))
+                                    .clicked()
+                                {
+                                    ask_purge = Some((entry.id.clone(), entry.name.clone()));
+                                }
+                            });
+                        }
+                    });
                 });
             }
             if ui.add(Button::new("Done").width(ui.available_width())).clicked() {
@@ -494,9 +457,9 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
     let purge_item = with(ctx, |s| s.purge_id.clone());
     if let Some((pid, pname)) = purge_item {
         let mut open = true;
-        let msg = format!("Erase '{pname}' permanently? This can't be undone.");
+        let msg = format!("Are you sure you want to permanently delete '{pname}'?");
         let picked =
-            alert(ctx, Id::new("files purge alert"), &mut open, "Erase permanently?", &msg, &["Cancel", "Erase"]);
+            alert(ctx, Id::new("files purge alert"), &mut open, "Delete permanently", &msg, &["Cancel", "Delete"]);
         if !open {
             with(ctx, |s| s.purge_id = None);
         }
@@ -504,9 +467,9 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
             with(ctx, |s| s.purge_id = None);
             if data.backend.purge(&pid).is_ok() {
                 ctx.haptic(Feel::Reject);
-                ctx.toast(Some(Icon::Trash), format!("{pname} erased"));
+                ctx.toast(Some(Icon::Trash), format!("Deleted {pname}"));
             } else {
-                ctx.toast(Some(Icon::Warning), format!("Couldn't erase {pname}"));
+                ctx.toast(Some(Icon::Warning), format!("Couldn't delete {pname}"));
             }
         }
     }

@@ -1,0 +1,297 @@
+package com.chethan616.artefact.rustui
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.TypedValue
+import android.widget.RemoteViews
+import com.chethan616.clearpdf.notes.CheckItem
+import com.chethan616.clearpdf.notes.Note
+import com.chethan616.clearpdf.notes.NoteKind
+import com.chethan616.clearpdf.widget.WidgetCards
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * The home-screen widgets of the Rust app: To-Do, Notes, Recent and Starred, drawn as the desk's
+ * cards (WidgetCards, the Kotlin app's hand-painted cards) from what the app writes in
+ * `files/widgets.json` (see `rust-app/app/src/widgets.rs`). Taps open the app through
+ * [HostBridge.EXTRA_GO]: `todo:<id>`, `note:<id>`, `doc:<id>`, `files:recent`, `files:starred`.
+ * A tick on the list is drawn at once and left in `files/widget_ticks.txt` for the app.
+ */
+object ArtefactWidgets {
+    const val ACTION_TOGGLE = "com.chethan616.artefact.widget.TOGGLE"
+    const val ACTION_NEXT = "com.chethan616.artefact.widget.NEXT"
+    private const val EXTRA_WIDGET = "widget"
+    private const val EXTRA_LIST = "list"
+    private const val EXTRA_ITEM = "item"
+    private const val EXTRA_TEXT = "text"
+    private const val EXTRA_DONE = "done"
+    private val ROWS = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4, R.id.row5, R.id.row6, R.id.row7)
+
+    enum class Shelf(val cls: Class<out AppWidgetProvider>) {
+        Todo(TodoWidget::class.java), Note(NoteWidget::class.java), Recent(RecentWidget::class.java), Starred(StarredWidget::class.java)
+    }
+
+    /** Redraws every widget (the app wrote new content). */
+    @JvmStatic
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        val manager = AppWidgetManager.getInstance(app)
+        for (shelf in Shelf.values()) {
+            val ids = runCatching { manager.getAppWidgetIds(ComponentName(app, shelf.cls)) }.getOrNull() ?: continue
+            for (id in ids) draw(app, manager, id, shelf)
+        }
+    }
+
+    private fun content(ctx: Context): JSONObject =
+        runCatching { JSONObject(File(ctx.filesDir, "widgets.json").readText()) }.getOrElse { JSONObject() }
+
+    private fun save(ctx: Context, json: JSONObject) {
+        runCatching {
+            val tmp = File(ctx.filesDir, "widgets.json.tmp")
+            tmp.writeText(json.toString())
+            tmp.renameTo(File(ctx.filesDir, "widgets.json"))
+        }
+    }
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+
+    /** The list or note widget [id] shows (picked, or -1 for the latest). */
+    fun picked(ctx: Context, id: Int): Long = prefs(ctx).getLong("pick_$id", -1L)
+
+    fun pick(ctx: Context, id: Int, what: Long) = prefs(ctx).edit().putLong("pick_$id", what).apply()
+
+    private fun open(ctx: Context, go: String): PendingIntent {
+        val intent = Intent(ctx, ArtefactActivity::class.java)
+            .setAction("com.chethan616.artefact.widget.OPEN/$go")
+            .putExtra(HostBridge.EXTRA_GO, go)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(ctx, go.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun broadcast(ctx: Context, shelf: Shelf, action: String, key: String, extras: Intent.() -> Unit): PendingIntent {
+        val intent = Intent(ctx, shelf.cls).setAction(action).apply(extras)
+        return PendingIntent.getBroadcast(ctx, "$action/$key".hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /** The widget's size in pixels (portrait: the narrow width and the tall height). */
+    private fun size(ctx: Context, manager: AppWidgetManager, id: Int): Pair<Int, Int> {
+        val o = manager.getAppWidgetOptions(id)
+        val portrait = ctx.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val wDp = o.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 160).coerceAtLeast(80)
+        val hDp = o.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 220).coerceAtLeast(80)
+        val d = ctx.resources.displayMetrics.density
+        return (wDp * d).toInt() to (hDp * d).toInt()
+    }
+
+    private fun place(views: RemoteViews, view: Int, left: Int, top: Int, width: Int, height: Int) {
+        if (Build.VERSION.SDK_INT < 31) return
+        views.setViewLayoutWidth(view, width.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutHeight(view, height.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutMargin(view, RemoteViews.MARGIN_LEFT, left.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutMargin(view, RemoteViews.MARGIN_TOP, top.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+    }
+
+    private fun lists(json: JSONObject): List<JSONObject> = json.optJSONArray("lists").objects()
+    private fun notes(json: JSONObject): List<JSONObject> = json.optJSONArray("notes").objects()
+    private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+    /** The entry widget [id] shows: the picked one if it is still there, else the first. */
+    private fun chosen(ctx: Context, id: Int, all: List<JSONObject>): JSONObject? {
+        val want = picked(ctx, id)
+        return all.firstOrNull { it.optLong("id") == want } ?: all.firstOrNull()
+    }
+
+    fun draw(ctx: Context, manager: AppWidgetManager, id: Int, shelf: Shelf) {
+        val json = content(ctx)
+        val dark = json.optBoolean("dark", false)
+        val (w, h) = size(ctx, manager, id)
+        val cards = WidgetCards(ctx, w, h, dark)
+        val views = RemoteViews(ctx.packageName, R.layout.widget_card)
+        for (r in ROWS) views.setViewVisibility(r, android.view.View.GONE)
+        views.setViewVisibility(R.id.card_next, android.view.View.GONE)
+        place(views, R.id.card_open, 0, 0, w, h)
+        when (shelf) {
+            Shelf.Todo -> {
+                val all = lists(json)
+                val list = chosen(ctx, id, all)
+                val items = list?.optJSONArray("items").objects().mapIndexed { i, o ->
+                    CheckItem(i.toString(), o.optString("text"), o.optBoolean("done"))
+                }
+                val note = Note(id = list?.optLong("id")?.toString() ?: "", kind = NoteKind.List, title = list?.optString("title") ?: "", items = items)
+                val drawn = cards.list(note, "To-do", if (list == null) "Make a list in Artefact" else "Nothing to do", { n -> "+$n more" })
+                views.setImageViewBitmap(R.id.card_image, drawn.bitmap)
+                views.setContentDescription(R.id.card_image, note.title.ifBlank { "To-do" })
+                views.setOnClickPendingIntent(R.id.card_open, open(ctx, if (list != null) "todo:${list.optLong("id")}" else "todo"))
+                if (list != null) {
+                    // Each item's id is its place in the list (the blank ones are not drawn).
+                    for ((k, spot) in drawn.spots.withIndex()) {
+                        if (k >= ROWS.size) break
+                        val at = spot.item.id.toIntOrNull() ?: continue
+                        val row = ROWS[k]
+                        views.setViewVisibility(row, android.view.View.VISIBLE)
+                        val pad = (12 * ctx.resources.displayMetrics.density).toInt()
+                        place(views, row, pad, spot.top, w - 2 * pad, spot.height)
+                        views.setOnClickPendingIntent(row, broadcast(ctx, shelf, ACTION_TOGGLE, "$id/$at") {
+                            putExtra(EXTRA_WIDGET, id); putExtra(EXTRA_LIST, list.optLong("id")); putExtra(EXTRA_ITEM, at)
+                            putExtra(EXTRA_TEXT, spot.item.text); putExtra(EXTRA_DONE, !spot.item.done)
+                        })
+                    }
+                    if (all.size > 1) next(ctx, views, shelf, id, w)
+                }
+            }
+            Shelf.Note -> {
+                val all = notes(json)
+                val n = chosen(ctx, id, all)
+                val note = if (n == null) {
+                    Note(id = "", kind = NoteKind.Text, title = "Thought of the day", body = "Write down what you're thinking about, and it shows here.")
+                } else {
+                    Note(id = n.optLong("id").toString(), kind = NoteKind.Text, title = n.optString("title"), body = n.optString("body"),
+                        images = listOfNotNull(n.optString("image").takeIf { it.isNotBlank() && it != "null" }), updated = n.optLong("updated"))
+                }
+                val bmp = cards.note(note, "Untitled note") { path -> File(path) }
+                views.setImageViewBitmap(R.id.card_image, bmp)
+                views.setContentDescription(R.id.card_image, note.title.ifBlank { "Note" })
+                views.setOnClickPendingIntent(R.id.card_open, open(ctx, if (n != null) "note:${n.optLong("id")}" else "files"))
+                if (all.size > 1) next(ctx, views, shelf, id, w)
+            }
+            Shelf.Recent, Shelf.Starred -> {
+                val starred = shelf == Shelf.Starred
+                val docs = json.optJSONArray(if (starred) "starred" else "recent").objects()
+                val drawn = cards.docs(if (starred) "Starred" else "Recent", docs.map { WidgetCards.Doc(it.optString("name"), it.optString("kind")) },
+                    if (starred) "Star a file and it shows here" else "The documents you open show here", starred)
+                views.setImageViewBitmap(R.id.card_image, drawn.bitmap)
+                views.setContentDescription(R.id.card_image, if (starred) "Starred" else "Recent")
+                views.setOnClickPendingIntent(R.id.card_open, open(ctx, if (starred) "files:starred" else "files:recent"))
+                for (r in drawn.rows) {
+                    if (r.index >= ROWS.size) break
+                    val row = ROWS[r.index]
+                    val pad = (10 * ctx.resources.displayMetrics.density).toInt()
+                    views.setViewVisibility(row, android.view.View.VISIBLE)
+                    place(views, row, pad, r.top, w - 2 * pad, r.height)
+                    views.setOnClickPendingIntent(row, open(ctx, "doc:${docs[r.index].optLong("id")}"))
+                }
+            }
+        }
+        runCatching { manager.updateAppWidget(id, views) }
+    }
+
+    /** The "next list / next note" circle in the top right corner. */
+    private fun next(ctx: Context, views: RemoteViews, shelf: Shelf, id: Int, w: Int) {
+        val d = ctx.resources.displayMetrics.density
+        val side = (34 * d).toInt()
+        val inset = (10 * d).toInt()
+        views.setViewVisibility(R.id.card_next, android.view.View.VISIBLE)
+        place(views, R.id.card_next, w - inset - side, inset, side, side)
+        views.setContentDescription(R.id.card_next, if (shelf == Shelf.Todo) "Next list" else "Next note")
+        views.setOnClickPendingIntent(R.id.card_next, broadcast(ctx, shelf, ACTION_NEXT, "$id") { putExtra(EXTRA_WIDGET, id) })
+    }
+
+    /** A tap on a list's row or on the next circle. */
+    fun receive(ctx: Context, intent: Intent, shelf: Shelf) {
+        val id = intent.getIntExtra(EXTRA_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val manager = AppWidgetManager.getInstance(ctx)
+        when (intent.action) {
+            ACTION_TOGGLE -> {
+                val list = intent.getLongExtra(EXTRA_LIST, -1)
+                val item = intent.getIntExtra(EXTRA_ITEM, -1)
+                val done = intent.getBooleanExtra(EXTRA_DONE, true)
+                val text = intent.getStringExtra(EXTRA_TEXT) ?: ""
+                val json = content(ctx)
+                lists(json).firstOrNull { it.optLong("id") == list }?.optJSONArray("items")?.optJSONObject(item)?.put("done", done)
+                save(ctx, json)
+                runCatching {
+                    File(ctx.filesDir, "widget_ticks.txt").appendText("$list\t$item\t${if (done) 1 else 0}\t${text.replace('\t', ' ').replace('\n', ' ')}\n")
+                }
+                feel(ctx, done)
+                draw(ctx, manager, id, shelf)
+            }
+            ACTION_NEXT -> {
+                val json = content(ctx)
+                val all = if (shelf == Shelf.Todo) lists(json) else notes(json)
+                if (all.isEmpty()) return
+                val now = all.indexOfFirst { it.optLong("id") == picked(ctx, id) }.coerceAtLeast(0)
+                pick(ctx, id, all[(now + 1) % all.size].optLong("id"))
+                draw(ctx, manager, id, shelf)
+            }
+        }
+    }
+
+    /** The desk's ToggleOn / ToggleOff: a firm click on, a light tick off. */
+    private fun feel(ctx: Context, on: Boolean) {
+        runCatching {
+            val v = ctx.getSystemService(Vibrator::class.java) ?: return
+            v.vibrate(VibrationEffect.createPredefined(if (on) VibrationEffect.EFFECT_CLICK else VibrationEffect.EFFECT_TICK))
+        }
+    }
+}
+
+abstract class ShelfWidget(private val shelf: ArtefactWidgets.Shelf) : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        for (id in ids) ArtefactWidgets.draw(context, manager, id, shelf)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
+        ArtefactWidgets.draw(context, manager, id, shelf)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            ArtefactWidgets.ACTION_TOGGLE, ArtefactWidgets.ACTION_NEXT -> ArtefactWidgets.receive(context, intent, shelf)
+            else -> super.onReceive(context, intent)
+        }
+    }
+}
+
+class TodoWidget : ShelfWidget(ArtefactWidgets.Shelf.Todo)
+class NoteWidget : ShelfWidget(ArtefactWidgets.Shelf.Note)
+class RecentWidget : ShelfWidget(ArtefactWidgets.Shelf.Recent)
+class StarredWidget : ShelfWidget(ArtefactWidgets.Shelf.Starred)
+
+/** Which list or note a widget shows (the launcher opens this when it is placed or reconfigured). */
+class WidgetPickActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
+        val manager = AppWidgetManager.getInstance(this)
+        val provider = manager.getAppWidgetInfo(id)?.provider?.className ?: ""
+        val todo = provider.endsWith("TodoWidget")
+        val shelf = if (todo) ArtefactWidgets.Shelf.Todo else ArtefactWidgets.Shelf.Note
+        val json = runCatching { JSONObject(File(filesDir, "widgets.json").readText()) }.getOrElse { JSONObject() }
+        val all = json.optJSONArray(if (todo) "lists" else "notes")
+        val ids = ArrayList<Long>()
+        val names = ArrayList<String>()
+        ids.add(-1); names.add("The latest, always")
+        for (i in 0 until (all?.length() ?: 0)) {
+            val o = all!!.optJSONObject(i) ?: continue
+            ids.add(o.optLong("id"))
+            val t = o.optString("title").ifBlank { o.optString("body").lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "" }
+            names.add(t.ifBlank { if (todo) "Untitled list" else "Untitled note" })
+        }
+        val done = { which: Int ->
+            ArtefactWidgets.pick(this, id, ids[which])
+            ArtefactWidgets.draw(this, manager, id, shelf)
+            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            finish()
+        }
+        if (names.size <= 1) return done(0)
+        AlertDialog.Builder(this)
+            .setTitle(if (todo) "Which list?" else "Which note?")
+            .setItems(names.toTypedArray()) { _, which -> done(which) }
+            .setOnCancelListener { done(0) }
+            .show()
+    }
+}

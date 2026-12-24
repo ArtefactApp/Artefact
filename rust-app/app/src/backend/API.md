@@ -20,6 +20,7 @@ Immediate mode, never blocks:
 - Edits return a `Ticket`; `take_done(ticket) -> Option<Result<String>>`: add_annotation(NewAnnotation::{Markup{page,
   kind, rects, color, opacity, contents}, Note, TextBox, Ink{strokes}}), edit_annotation(AnnotRef{page,index}, AnnotEdit),
   delete_annotation, set_fields, undo, redo, page_op(PageOp::{Rotate, Delete, Move{from,to}, InsertBlank, InsertFile,
-  Extract}), save, save_as, export, set_cell, sheet_command, set_paragraph_text, word_command, tool(name, json).
+  Extract}), save, save_as, export, set_cell, sheet_command, set_paragraph_text, edit_paragraph(doc, page, index, &ParagraphEdit{text, font, bold, italic, size, color,
+  align, offset, width}) (Edit PDF, engine `text_edit`), word_command, tool(name, json).
   After an edit the doc's `generation` bumps and caches refresh themselves: key your caches on generation.
 - Coordinates: PDF points, top-left origin, y down; pages 0-based; colours 0xRRGGBB.

@@ -8,6 +8,9 @@ use crate::mock::{Data, DocKind, Document};
 /// The file the tool works on: what a picker would have returned, the newest
 /// PDF.
 pub fn picked(data: &Data) -> Option<&Document> {
+    if let Some(d) = data.tool_doc.and_then(|id| data.documents.iter().find(|d| d.id == id)) {
+        return Some(d);
+    }
     data.recent_docs()
         .into_iter()
         .find(|d| d.kind == DocKind::Pdf)

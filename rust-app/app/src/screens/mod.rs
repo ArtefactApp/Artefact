@@ -15,6 +15,7 @@ use crate::shell::{Nav, Route, ToolKind};
 
 pub mod audio;
 pub mod files;
+pub mod folders;
 pub mod glass_motion;
 pub mod home;
 pub mod mind_map;
@@ -37,6 +38,7 @@ pub mod viewer;
 pub struct Screens {
     pub audio: audio::State,
     pub files: files::State,
+    pub folders: folders::State,
     pub home: home::State,
     pub mind_map: mind_map::State,
     pub onboarding: onboarding::State,
@@ -58,10 +60,11 @@ pub struct Screens {
 impl Screens {
     /// Draws `route` into `area`.
     pub fn show(&mut self, route: Route, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
-        let from_desk = matches!(route, Route::Home | Route::Today | Route::Thoughts);
+        let from_desk = matches!(route, Route::Home | Route::Today | Route::Thoughts | Route::Folder(_));
         match route {
             Route::Files => files::show(&mut self.files, ctx, area, nav, data),
             Route::Home => home::show(&mut self.home, ctx, area, nav, data),
+            Route::Folder(id) => folders::show(&mut self.folders, id, ctx, area, nav, data),
             Route::Onboarding => onboarding::show(&mut self.onboarding, ctx, area, nav, data),
             Route::Today => home::show_today(&mut self.home, ctx, area, nav, data),
             Route::Thoughts => home::show_thoughts(&mut self.home, ctx, area, nav, data),

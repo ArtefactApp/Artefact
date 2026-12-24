@@ -193,7 +193,7 @@ pub fn height(ui: &mut Ui, data: &Data, card: Card, w: f32, index: usize) -> f32
         Card::Voice(_) => 92.0,
         Card::Picture(_) | Card::Highlights => 214.0,
         Card::Snapshots => 196.0,
-        Card::Files => 150.0,
+        Card::Files | Card::Folder(_) => 150.0,
         Card::Pdfs => 136.0,
         Card::Recent => 226.0,
         Card::Doc(id) => {
@@ -222,9 +222,10 @@ struct NoteContent {
 fn note_content(ui: &mut Ui, note: &Note, inner: f32) -> NoteContent {
     let title_text = note.display_title();
     let title = card_title(ui, &title_text, inner, 4);
-    // The body shows under a short, real title only.
-    let body = (!note.title.trim().is_empty() && note.title.trim().chars().count() < 40)
-        .then(|| note.preview())
+    // The body shows under a short, real title only; a locked note shows its
+    // title and "Locked", never what is in it.
+    let body = (note.locked || (!note.title.trim().is_empty() && note.title.trim().chars().count() < 40))
+        .then(|| if note.locked { "Locked".to_string() } else { note.preview() })
         .filter(|b| !b.is_empty())
         .map(|b| {
             // A thought's quote is slanted, as Kotlin sets it.
@@ -235,7 +236,7 @@ fn note_content(ui: &mut Ui, note: &Note, inner: f32) -> NoteContent {
     if let Some(b) = &body {
         total += 8.0 + b.size.y;
     }
-    if !note.pictures.is_empty() {
+    if !note.pictures.is_empty() && !note.locked {
         total += 12.0 + 86.0;
     }
     total += 12.0 + 14.0 + PAD;
@@ -339,6 +340,10 @@ pub fn draw(
             None
         }
         Card::Recent => recent(ui, data, &key, rect),
+        Card::Folder(id) => {
+            folder(ui, data, id, &key, rect);
+            None
+        }
         Card::Doc(id) => {
             doc_card(ui, data, id, &key, rect, index);
             None
@@ -493,7 +498,7 @@ fn note(ui: &mut Ui, data: &Data, id: crate::mock::NoteId, rect: Rect) {
         ui.painter().text(vec2(x, y), b, soft);
         y += b.size.y;
     }
-    if let Some(first) = n.pictures.first() {
+    if let Some(first) = n.pictures.first().filter(|_| !n.locked) {
         y += 12.0;
         let thumb = Thumb::first(data, &n.pictures).unwrap_or(NO_PHOTO);
         let _ = first;
@@ -967,6 +972,40 @@ fn collection(
     // Serif Display's ascent (1.036 em) and descent (0.335 em) in 1.28 em.
     let baseline = size * (0.64 + (1.036 - 0.335) / 2.0);
     ui.painter().text(vec2(rect.min.x + 16.0, rect.max.y - 32.0 - baseline), &l, word_ink);
+}
+
+// ------------------------------------------------------------ folder
+
+/// The tones a folder's card can take, one kept for each folder (Kotlin's
+/// `FolderTones`: Sky, Peach, Sage, Blush, Butter, Orchid, Lavender).
+const FOLDER_TONES: [Color; 7] =
+    [Color::BLUE, Color::ORANGE, Color::GREEN, Color::PINK, Color::YELLOW, Color::PURPLE, Color::INDIGO];
+
+/// The tone of folder `id`'s card.
+pub fn folder_tone(id: crate::mock::FolderId) -> Color {
+    FOLDER_TONES[id.0 as usize % FOLDER_TONES.len()]
+}
+
+/// A folder on the desk, set like the collection cards: a pastel card with
+/// the folder's icon big in its corner, its name in the collections' serif,
+/// and how many things are in it.
+fn folder(ui: &mut Ui, data: &Data, id: crate::mock::FolderId, key: &str, rect: Rect) {
+    let Some(f) = data.folder(id) else { return };
+    let tone = folder_tone(id);
+    let surface = glass_card(ui, key, rect, tone);
+    let ink = surface.text_color();
+    let accent = if ui.ctx.theme.dark { tone.lerp(Color::WHITE, 0.55) } else { tone.lerp(Color::BLACK, 0.35) };
+    let icon = crate::screens::folders::icon_of(&f.icon);
+    ui.painter().icon(vec2(rect.min.x + 16.0 + 24.0, rect.min.y + 14.0 + 24.0), 44.0, icon, accent);
+    let n = super::model::folder_count(data, id);
+    let inside = if n == 1 { "1 item".to_string() } else { format!("{n} items") };
+    let cap = single_in(ui, &inside, Face::Jakarta(400), 11.5, rect.width() - 30.0);
+    let style = word_fit(ui, &f.name, Face::Serif, 30.0, rect.width() - 30.0, 2);
+    let name = ui.layout_text(&f.name, &style);
+    let cap_y = rect.max.y - 12.0 - cap.size.y;
+    let mut p = ui.painter();
+    p.text(vec2(rect.min.x + 16.0, cap_y - name.size.y), &name, accent);
+    p.text(vec2(rect.min.x + 16.0, cap_y), &cap, ink.fade(0.62));
 }
 
 // ------------------------------------------------------------ recent

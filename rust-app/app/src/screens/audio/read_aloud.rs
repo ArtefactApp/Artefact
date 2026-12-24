@@ -76,6 +76,8 @@ pub struct State {
     resync: bool,
     /// Byte offset in the block text where the speech began.
     base: usize,
+    /// The document the notification was told about.
+    title_sent: Option<DocId>,
 }
 
 impl Default for State {
@@ -102,6 +104,7 @@ impl Default for State {
             live: false,
             resync: false,
             base: 0,
+            title_sent: None,
         }
     }
 }
@@ -446,6 +449,45 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     st.block_y = block_y;
     st.follow = follow.or(st.follow.take());
 
+    // The notification: its title, its buttons, and the screen stays on.
+    let problem = cfg!(target_os = "android") && st.started && !st.live && !st.speech.available();
+    crate::host::keep_screen_on(true);
+    if st.started && st.title_sent != st.doc {
+        st.title_sent = st.doc;
+        crate::host::read_aloud_title(&st.title);
+    }
+    let mut media = (false, false, false, false, false);
+    for m in crate::host::take_media() {
+        use crate::host::Media::*;
+        match m {
+            Play => media.0 = true,
+            Pause => media.1 = true,
+            Back => media.2 = true,
+            Forward => media.3 = true,
+            Stop => media.4 = true,
+        }
+    }
+    if media.0 && !st.playing {
+        st.play();
+    }
+    if media.1 {
+        st.playing = false;
+    }
+    if media.2 {
+        st.skip(false);
+        st.resync = true;
+    }
+    if media.3 {
+        st.skip(true);
+        st.resync = true;
+    }
+    if media.4 {
+        st.stop();
+        st.shown_progress = Spring::new(0.0);
+        crate::host::read_aloud_end();
+        st.title_sent = None;
+    }
+
     // The bar.
     let caption = format!("Read aloud  \u{b7}  Page {} of {}", st.page() + 1, st.pages);
     let out = Bar {
@@ -456,7 +498,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         speed: st.speed,
         progress: st.shown_progress.value,
         phase: st.phase,
-        problem: None,
+        problem: problem.then_some("Read aloud needs a text-to-speech voice on this phone."),
     }
     .show(ctx, area);
 
@@ -492,11 +534,14 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         ctx.haptic(Feel::Tick);
     }
     if out.stop {
+        crate::host::read_aloud_end();
+        st.title_sent = None;
         st.stop();
         st.shown_progress = Spring::new(0.0);
         ctx.haptic(Feel::Fall);
     }
     if back {
+        crate::host::read_aloud_end();
         st.stop();
         nav.back();
     }

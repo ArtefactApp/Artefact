@@ -86,6 +86,8 @@ final class HostBridge {
     private final ActivityResultLauncher<PickVisualMediaRequest> picker;
     private boolean permissionAsked;
     private final VoiceBridge voice;
+    /** Documents in and out: open with, the file picker, share, Downloads, print. */
+    final DocBridge docs;
 
     /** One run of the camera. All fields change on the main thread, except what the frame callback reads. */
     private static final class Session {
@@ -96,7 +98,17 @@ final class HostBridge {
         HandlerThread thread;
         int sensor;
         long last;
+        CaptureRequest.Builder request;
+        Handler handler;
+        /** The sensor's active area and the largest zoom it allows (for the crop on Android 10). */
+        android.graphics.Rect active;
+        float maxZoom = 1f;
+        boolean hasFlash;
     }
+
+    /** The scanner's torch and zoom (kept between runs of the camera). */
+    private boolean torch;
+    private float zoom = 1f;
 
     private Session session;
 
@@ -104,6 +116,7 @@ final class HostBridge {
     HostBridge(AppCompatActivity activity) {
         this.activity = activity;
         voice = new VoiceBridge(activity);
+        docs = new DocBridge(activity);
         picker = activity.registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::picked);
     }
 
@@ -139,8 +152,55 @@ final class HostBridge {
                     case "save":
                         save(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
                         break;
+                    case "with":
+                        docs.openWith(uri.getQueryParameter("path"), uri.getQueryParameter("mime"));
+                        break;
+                    case "download":
+                        docs.download(uri.getQueryParameter("path"), uri.getQueryParameter("name"), uri.getQueryParameter("mime"));
+                        break;
+                    case "print":
+                        docs.print(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
+                        break;
+                    case "immersive": {
+                        boolean on = "1".equals(uri.getQueryParameter("on"));
+                        android.view.Window window = activity.getWindow();
+                        androidx.core.view.WindowInsetsControllerCompat bars =
+                                androidx.core.view.WindowCompat.getInsetsController(window, window.getDecorView());
+                        if (on) {
+                            bars.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+                        } else {
+                            bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+                        }
+                        break;
+                    }
+                    case "awake":
+                        if ("1".equals(uri.getQueryParameter("on"))) {
+                            activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        } else {
+                            activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        }
+                        break;
+                    case "widgets":
+                        ArtefactWidgets.refresh(activity);
+                        break;
+                    case "pick_file":
+                        docs.pick(uri.getQueryParameter("purpose"), uri.getQueryParameter("types"));
+                        break;
                     case "camera":
                         startCamera();
+                        break;
+                    case "torch":
+                        torch = "1".equals(uri.getQueryParameter("on"));
+                        relight();
+                        break;
+                    case "zoom":
+                        try {
+                            zoom = Float.parseFloat(uri.getQueryParameter("x"));
+                        } catch (Exception ignored) {
+                            zoom = 1f;
+                        }
+                        relight();
                         break;
                     case "camera_stop":
                         stopCamera();
@@ -404,6 +464,17 @@ final class HostBridge {
                 return;
             }
             CameraCharacteristics c = manager.getCameraCharacteristics(id);
+            s.active = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            Boolean flash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+            s.hasFlash = flash != null && flash;
+            Float most = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+            s.maxZoom = most == null ? 1f : Math.max(1f, most);
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.util.Range<Float> range = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                if (range != null) {
+                    s.maxZoom = Math.max(1f, range.getUpper());
+                }
+            }
             Integer sensor = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
             s.sensor = sensor == null ? 90 : sensor;
             StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
@@ -470,7 +541,10 @@ final class HostBridge {
                             return;
                         }
                         s.capture = capture;
+                        s.request = request;
+                        s.handler = handler;
                         try {
+                            applyLight(s);
                             capture.setRepeatingRequest(request.build(), null, handler);
                         } catch (CameraAccessException | IllegalStateException e) {
                             Log.w(TAG, "repeating", e);
@@ -569,6 +643,40 @@ final class HostBridge {
                 return 270;
             default:
                 return 0;
+        }
+    }
+
+    /** The torch and the zoom on the request (not yet sent). */
+    private void applyLight(Session s) {
+        if (s.request == null) {
+            return;
+        }
+        if (s.hasFlash) {
+            s.request.set(CaptureRequest.FLASH_MODE, torch ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+        }
+        float z = Math.max(1f, Math.min(zoom, s.maxZoom));
+        if (Build.VERSION.SDK_INT >= 30) {
+            s.request.set(CaptureRequest.CONTROL_ZOOM_RATIO, z);
+        } else if (s.active != null) {
+            int w = Math.round(s.active.width() / z);
+            int h = Math.round(s.active.height() / z);
+            int x = s.active.left + (s.active.width() - w) / 2;
+            int y = s.active.top + (s.active.height() - h) / 2;
+            s.request.set(CaptureRequest.SCALER_CROP_REGION, new android.graphics.Rect(x, y, x + w, y + h));
+        }
+    }
+
+    /** The torch or the zoom changed: the running camera takes it at once. */
+    private void relight() {
+        Session s = session;
+        if (s == null || s.capture == null || s.request == null || s.dead) {
+            return;
+        }
+        try {
+            applyLight(s);
+            s.capture.setRepeatingRequest(s.request.build(), null, s.handler);
+        } catch (Exception e) {
+            Log.w(TAG, "torch/zoom", e);
         }
     }
 

@@ -12,7 +12,7 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::press::TOUCH_SLOP;
 
 use super::Core;
-use super::data::Span;
+use super::data::{Command, Span};
 use super::geo::{Geo, Hit};
 use super::model::Layout;
 use super::view;
@@ -38,6 +38,8 @@ pub(super) enum Mode {
     Select,
     /// A whole run of columns (`true`) or rows follows the pointer.
     Lines(bool),
+    /// A column (`true`) or row edge is dragged.
+    Resize(bool),
 }
 
 #[derive(Default)]
@@ -57,6 +59,8 @@ pub(super) struct Motion {
     pub held_handle: bool,
     /// Where the held handle is from the finger, so a drag keeps its offset.
     grab: Vec2,
+    /// The column or row being resized: its index, its start on the screen and where it is dragged to.
+    resize: (u32, f32, f32),
 }
 
 impl Motion {
@@ -133,6 +137,43 @@ impl Core {
             self.motion.down = geo.hit(self.layout(), at);
             self.motion.held_handle = false;
             self.motion.grab = Vec2::ZERO;
+            // Down on the edge of a heading: it resizes.
+            {
+                let l = self.layout();
+                let edge = |scrolls: bool, i: u32, rows: bool| {
+                    if rows { geo.y(l, scrolls, i) } else { geo.x(l, scrolls, i) }
+                };
+                let near = |v: f32, e: f32| (v - e).abs() <= 9.0;
+                let found = match self.motion.down {
+                    Hit::Col(c) => {
+                        let (s, n) = (c >= geo.fc, c + 1);
+                        if near(at.x, edge(s, n, false)) {
+                            Some((false, c, edge(s, c, false)))
+                        } else if c > 0 && near(at.x, edge(s, c, false)) {
+                            Some((false, c - 1, edge(c - 1 >= geo.fc, c - 1, false)))
+                        } else {
+                            None
+                        }
+                    }
+                    Hit::Row(r) => {
+                        let (s, n) = (r >= geo.fr, r + 1);
+                        if near(at.y, edge(s, n, true)) {
+                            Some((true, r, edge(s, r, true)))
+                        } else if r > 0 && near(at.y, edge(s, r, true)) {
+                            Some((true, r - 1, edge(r - 1 >= geo.fr, r - 1, true)))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some((rows, i, start)) = found {
+                    self.motion.mode = Mode::Resize(rows);
+                    self.motion.resize = (i, start, if rows { at.y } else { at.x });
+                    ui.ctx.claim_touch(r.id);
+                    ui.ctx.haptic(Feel::Press);
+                }
+            }
             // Down on a handle of the choice: it drags, the far corner stays.
             if let Some(pts) = view::handles(&self.grid, &geo)
                 && let Some(sel) = self.grid.sel
@@ -160,6 +201,24 @@ impl Core {
         }
 
         if self.motion.mode == Mode::Idle {
+            return;
+        }
+        if let Mode::Resize(rows) = self.motion.mode {
+            let at = r.pointer.or(ui.ctx.input.pointer).unwrap_or(self.motion.origin);
+            self.motion.resize.2 = if rows { at.y } else { at.x };
+            ui.ctx.request_repaint();
+            if r.released || (!r.held && !r.pressed) {
+                let (i, start, to) = self.motion.resize;
+                self.motion.mode = Mode::Idle;
+                let pts = ((to - start) / geo.z).max(if rows { 8.0 } else { 14.0 });
+                let (span, cmd) = if rows {
+                    (Span { row0: i, col0: 0, row1: i, col1: 0 }, Command::RowHeight(pts / 0.75))
+                } else {
+                    (Span { row0: 0, col0: i, row1: 0, col1: i }, Command::ColumnWidth(pts / 0.75))
+                };
+                self.actions.push(super::Act::CommandAt(span, cmd));
+                ui.ctx.haptic(Feel::Tick);
+            }
             return;
         }
         let at = r.pointer.or(ui.ctx.input.pointer).unwrap_or(self.motion.origin);

@@ -26,6 +26,8 @@ pub struct Search {
     query: String,
     /// The query the backend runs, and when the field last changed.
     asked: String,
+    /// The query the "words are pictures" notice was shown for.
+    told: String,
     changed_at: f64,
     hits: Arc<Vec<SearchHit>>,
     done: bool,
@@ -57,6 +59,16 @@ impl Search {
         self.hits = Arc::new(Vec::new());
         self.current = None;
         backend.cancel_search(doc);
+    }
+
+    /// The search finished and found nothing, and the notice for it was not shown yet.
+    pub fn untold_empty(&mut self) -> bool {
+        let empty = self.open && !self.asked.is_empty() && self.done && self.hits.is_empty();
+        if empty && self.told != self.asked {
+            self.told = self.asked.clone();
+            return true;
+        }
+        false
     }
 
     /// The bar is on screen: the top bar's own content fades meanwhile.

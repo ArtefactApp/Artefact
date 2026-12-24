@@ -84,6 +84,9 @@ public class ArtefactActivity extends GlassActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         handOverSystemTheme();
+        // A file shared to Artefact or opened with it: copied in, and handed to the library with the
+        // start's other extras (read in super.onCreate).
+        host.docs.prepareStart(getIntent());
         // The system's splash stays until Rust's first frame is on the display (the surface is
         // black until then), and hands over to the desk with the mark flying to its place.
         SplashScreen splash = SplashScreen.installSplashScreen(this);
@@ -105,8 +108,10 @@ public class ArtefactActivity extends GlassActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        // A launcher shortcut tapped while the app runs (at the start the library reads it itself).
+        // A launcher shortcut or a widget tapped while the app runs (at the start the library reads it itself).
         host.go(intent.getStringExtra(HostBridge.EXTRA_GO));
+        // A file shared or opened with Artefact, or Quick Preview's Open, while the app runs.
+        host.docs.newIntent(intent);
     }
 
     /** Rust drew its first frame; a refresh or two later it is on the display. */

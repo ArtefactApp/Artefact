@@ -120,10 +120,65 @@ impl EngineSource {
                     bold: false,
                     italic: false,
                     color: 0,
+                    font: String::new(),
+                    runs: Vec::new(),
                 })
             })
             .collect())
     }
+}
+
+/// The weight and slant runs of a `text_paragraphs` entry: byte ranges of
+/// `editor_text`, kept only when `text` is the same bytes (the editor joins
+/// some rows with a space where the source broke them).
+fn engine_runs(p: &Value, text: &str) -> Vec<StyleRun> {
+    let editor = p.get("editor_text").and_then(Value::as_str).unwrap_or_default();
+    if editor.len() != text.len() || editor.replace('\n', " ") != text.replace('\n', " ") {
+        return Vec::new();
+    }
+    p.get("runs")
+        .and_then(Value::as_array)
+        .map(|runs| {
+            runs.iter()
+                .filter_map(|r| {
+                    let range = r.get("range")?.as_array()?;
+                    let a = range.first()?.as_u64()? as usize;
+                    let b = range.get(1)?.as_u64()? as usize;
+                    (a < b && b <= text.len() && text.is_char_boundary(a) && text.is_char_boundary(b)).then(|| StyleRun {
+                        start: a,
+                        end: b,
+                        bold: r.get("bold").and_then(Value::as_bool).unwrap_or(false),
+                        italic: r.get("italic").and_then(Value::as_bool).unwrap_or(false),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The pictures of a `page_images` answer.
+fn parse_images(out: &str) -> Vec<PageImage> {
+    let v: Value = serde_json::from_str(out).unwrap_or(Value::Null);
+    let rect = |o: &Value, k: &str| -> Option<PtRect> {
+        let r: Vec<f32> = o.get(k)?.as_array()?.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
+        (r.len() >= 4).then(|| rect4(&r))
+    };
+    v.get("images")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|o| {
+                    let full = rect(o, "rect")?;
+                    Some(PageImage {
+                        index: o.get("image")?.as_u64()? as u32,
+                        rect: full,
+                        visible: rect(o, "visible_rect").unwrap_or(full),
+                        form: o.get("kind").and_then(Value::as_str) == Some("form"),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn err(e: MobileError) -> BackendError {
@@ -1146,11 +1201,34 @@ impl Source for EngineSource {
                                 .and_then(Value::as_bool)
                                 .unwrap_or(font.contains("Italic")),
                             color,
+                            font: font.to_string(),
+                            runs: engine_runs(p, text),
                         })
                     })
                     .collect())
             }
             DocumentKind::Word => self.word_paragraphs(id, page),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    fn word_marks(&self, doc: DocId, page: u32) -> Result<Vec<WordMark>> {
+        if self.kind(doc)? != DocumentKind::Word {
+            return Ok(Vec::new());
+        }
+        let marks = self.session.word_marks(self.id(doc)?, page).map_err(err)?;
+        Ok(marks
+            .into_iter()
+            .map(|m| WordMark { kind: m.kind, rect: PtRect::new(m.x0, m.y0, m.x1, m.y1), width: m.width, color: m.color })
+            .collect())
+    }
+
+    fn page_images(&self, doc: DocId, page: u32) -> Result<Vec<PageImage>> {
+        match self.kind(doc)? {
+            DocumentKind::Pdf => {
+                let out = self.run(doc, "page_images", json!({ "page": page + 1 }))?;
+                Ok(parse_images(&out))
+            }
             _ => Ok(Vec::new()),
         }
     }
@@ -1174,6 +1252,24 @@ impl Source for EngineSource {
                     .map_err(err)
             }
             _ => Err(BackendError::Failed("this document has no editable text".into())),
+        }
+    }
+
+    fn edit_paragraph(&self, doc: DocId, page: u32, index: u32, edit: &ParagraphEdit) -> Result<String> {
+        match self.kind(doc)? {
+            DocumentKind::Pdf => {
+                let font = self
+                    .paragraphs(doc, page)
+                    .ok()
+                    .and_then(|ps| ps.into_iter().find(|p| p.index == index))
+                    .map(|p| p.font)
+                    .unwrap_or_default();
+                self.run(doc, "text_edit", edit.args(page, index, &font))
+            }
+            _ => match &edit.text {
+                Some(t) => self.set_paragraph_text(doc, page, index, t),
+                None => Err(BackendError::Failed("only a PDF's paragraphs take formatting here".into())),
+            },
         }
     }
 

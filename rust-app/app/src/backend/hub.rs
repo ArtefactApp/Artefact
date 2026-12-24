@@ -37,6 +37,8 @@ enum Key {
     Merges(u32),
     Input(u32, u32, u32),
     Paragraphs(u32),
+    WordMarks(u32),
+    PageImages(u32),
     SlideNotes(u32),
     Signatures,
     Pictures(u32),
@@ -853,13 +855,26 @@ impl<S: Source> Backend for Hub<S> {
         cached!(self, doc, key, |s, d| s.sheet_find(d, sheet, &q, case_sensitive, limit))
     }
 
+    fn word_marks(&mut self, doc: DocId, page: u32) -> Fetch<Arc<Vec<WordMark>>> {
+        cached!(self, doc, Key::WordMarks(page), |s, d| s.word_marks(d, page))
+    }
+
     fn paragraphs(&mut self, doc: DocId, page: u32) -> Fetch<Arc<Vec<Paragraph>>> {
         cached!(self, doc, Key::Paragraphs(page), |s, d| s.paragraphs(d, page))
+    }
+
+    fn page_images(&mut self, doc: DocId, page: u32) -> Fetch<Arc<Vec<PageImage>>> {
+        cached!(self, doc, Key::PageImages(page), |s, d| s.page_images(d, page))
     }
 
     fn set_paragraph_text(&mut self, doc: DocId, page: u32, index: u32, text: &str) -> Ticket {
         let text = text.to_string();
         self.edit(doc, move |s, d| s.set_paragraph_text(d, page, index, &text))
+    }
+
+    fn edit_paragraph(&mut self, doc: DocId, page: u32, index: u32, edit: &ParagraphEdit) -> Ticket {
+        let edit = edit.clone();
+        self.edit(doc, move |s, d| s.edit_paragraph(d, page, index, &edit))
     }
 
     fn word_command(&mut self, doc: DocId, command: &str, params_json: &str) -> Ticket {

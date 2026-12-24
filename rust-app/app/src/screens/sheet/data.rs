@@ -269,6 +269,10 @@ pub enum Command {
     ClearContents,
     /// `0xRRGGBB`, or `None` for no fill.
     FillColor(Option<u32>),
+    /// The columns of the area, this wide in the engine's pixels.
+    ColumnWidth(f32),
+    /// The rows of the area, this tall in the engine's pixels.
+    RowHeight(f32),
 }
 
 impl Command {
@@ -287,6 +291,8 @@ impl Command {
             Command::Comma => "home.comma",
             Command::InsertRows => "home.insertRows",
             Command::InsertColumns => "home.insertColumns",
+            Command::ColumnWidth(_) => "home.columnWidth",
+            Command::RowHeight(_) => "home.rowHeight",
             Command::ClearContents => "edit.clearContents",
             Command::FillColor(_) => "home.fillColor",
         }

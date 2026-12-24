@@ -82,6 +82,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // Drawn again after a while away: from the start.
     if ctx.time - state.seen > 0.5 {
         state.start_over();
+        ctx.set(Id::new("welcome page seen"), (false, 0usize));
     }
     state.seen = ctx.time;
 
@@ -111,6 +112,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // Skip, the page dots and Continue, above the pages.
     let pos = state.pager.position();
     let page = state.pager.page();
+    // Landing on another page ticks, as in the Kotlin pager (not the first).
+    let seen_page: (bool, usize) = ctx.get(Id::new("welcome page seen"));
+    if seen_page.0 && seen_page.1 != page {
+        ctx.haptic(Feel::Tick);
+    }
+    ctx.set(Id::new("welcome page seen"), (true, page));
     let mut skip = false;
     let mut go = None;
     region(ctx, "welcome chrome", area, |ui| {
@@ -163,6 +170,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     if let Some((last, pointer)) = go {
         if !last {
+            ctx.haptic(Feel::Tap);
             state.pager.go_to(ctx, page + 1);
         } else if !state.leaving {
             // The wave leaves the button; the desk opens as it crosses the screen.

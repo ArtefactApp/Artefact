@@ -14,7 +14,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Title pill with title + "Page N of M" subtitle, swap animation, tap opens Info | ViewerBars.kt, 30 §2.4 | ✅ | viewer/bars.rs (`Swap`, `title_pill`) |
 | Find glyph in pill (hidden in Reading Mode / with a tool) | ViewerBars.kt:153-157 | ✅ | viewer/bars.rs, search.rs |
 | Undo button with Undo X / Redo X menu (only when doc can undo) | ViewerBars.kt, 30 §2.4 #3 | 🟡 Undo/Redo actions exist; "Undo <action name>" labels and morph menu not verified | viewer/bars.rs, mod.rs |
-| Share (system share of doc) | AppViewModel.kt:592-627 | ❌ toast "Share sheet opens here" | viewer/mod.rs:506 |
+| Share (system share of doc) | AppViewModel.kt:592-627 | ✅ `host::hand_doc` Share | viewer/mod.rs |
 | More menu morphing out of its circle (drip) | ViewerSheets.kt:83-140 | ✅ | viewer/bars.rs (`more_menu`) |
 | Bars hide after 36 pt down, show after 18 pt up, always at top; tap toggles | ViewerController.kt:88-106 | ✅ | viewer/mod.rs (HIDE_TRAVEL/SHOW_TRAVEL) |
 | Bars slide as one cached layer | ViewerBars.kt:195-229 | ✅ | viewer/bars.rs |
@@ -37,13 +37,13 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Half-scale render below zoom 0.6 | 30 §4.9 | 🟡 not verified in tiles.rs | viewer/tiles.rs |
 | Night Mode (inverts pages / dark paper) toggled from More and View settings | ViewerSheets.kt:202-276 | ✅ | viewer/mod.rs (`night`) |
 | Night Mode applied to rendered PDF pages (not just reading mode) | ViewerController nightMode | ✅ | viewer/canvas.rs, tiles.rs |
-| Page links: tap internal/external link jumps or opens (AppViewModel.kt:522-572) | 30 §6.4 | ❌ backend `links()` exists but the viewer never calls it | viewer/canvas.rs (comment only) |
+| Page links: tap internal/external link jumps or opens (AppViewModel.kt:522-572) | 30 §6.4 | ✅ tap follows a link: page jump or http/mailto via host | viewer/mod.rs (`follow_link`) |
 | Page menu on long press of bare spot (Add comment, Draw, Add text, Sign, Recognize text, Crop pages, Edit PDF, Add image) | PageMenu.kt:91-111 | 🟡 3 buttons "Note here / Text here / Pages" in viewer; richer `PageMenu` exists in pages/menu.rs but the viewer uses its own 3-item strip; Draw, Sign, Recognize, Crop, Edit PDF, Add image not in the viewer's menu | viewer/mod.rs:678, pages/menu.rs |
 | Reveal: scroll the field above the keyboard | Reveal.kt | 🟡 not verified (text box in annotate) | viewer/annotate/chrome.rs |
-| PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | ❌ | none |
-| Reader window brightness override and restore | ReaderBrightness.kt | ❌ | none |
+| PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | ✅ count button in the top bar (from two tabs) and More row open the sheet; switch keeps each tab's page; Open tab lists library PDFs (tabs are not saved between sessions) | viewer/tabs.rs, bars.rs, `Data::pdf_tabs` |
+| Reader window brightness override and restore | ReaderBrightness.kt | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |
 | Reader audio controls (volume / ducking while reading) | ReaderAudioControls.kt | ❌ | none |
-| Keep screen on while reading | not in docs | ❌ not found | none |
+| Keep screen on while reading | not in docs | ✅ `host::keep_screen_on` every frame in Reading Mode, while read aloud plays and in Present (Android window flag; untested on a device) | viewer/reading.rs, aloud.rs |
 | Back order: selection, Find, tool, close | ViewerScreen.kt:218-223 | ✅ | viewer/mod.rs (`Action::Back`) |
 | "Saved" green snackbar with Undo (8 s) | 30 §2.6 | 🟡 toasts instead; undo action not verified | viewer/mod.rs |
 | Reveal animation (document rises over the desk) | ClearApp.kt:226 | 🟡 not verified | viewer/mod.rs |
@@ -57,18 +57,18 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Read aloud | ViewerSheets.kt:103 | ✅ | viewer/mod.rs (`read_aloud`) |
 | Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ | viewer/mod.rs, bars.rs |
 | Edit PDF | ViewerSheets.kt:105 | ❌ routes to a toast "Edit PDF opens here" (see section 7) | viewer/mod.rs:466 |
-| Print | ViewerSheets.kt:106 | ❌ toast | viewer/mod.rs:549 |
+| Print | ViewerSheets.kt:106 | ✅ `host::hand_doc` Print | viewer/mod.rs:549 |
 | View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | 🟡 segmented control with 4 choices works; Kotlin uses 96 dp icon cards | viewer/mod.rs:1048 |
 | View settings: Night Mode switch row (grape tint) | ViewerSheets.kt:202 | ✅ | viewer/mod.rs |
 | Night mode on/off item in More | ViewerSheets.kt:108 | ✅ | viewer/bars.rs |
 | Pages (opens Pages screen) | ViewerSheets.kt:113 | ✅ | viewer/mod.rs (`Route::Pages`) |
-| Bookmarks & Table of Contents sheet: tabs Contents / Bookmarks, drill-in levels, "Up a level", page numbers, empty states, rename and delete bookmark | ViewerSheets.kt:305-475 | ❌ toast "Bookmarks & contents open here" | viewer/mod.rs:553 |
+| Bookmarks & Table of Contents sheet: tabs Contents / Bookmarks, drill-in levels, "Up a level", page numbers, empty states, rename and delete bookmark | ViewerSheets.kt:305-475 | ✅ both tabs, drill-in, Up a level, rename and delete; bookmarks kept between sessions (`ViewerPrefs::bookmarks`) | viewer/contents.rs |
 | Attachments sheet (files attached to the PDF, size, open/save) and its More item (only when PDF has attachments) | ViewerSheets.kt:477-500 | ❌ no menu item, no sheet | none |
 | Comment List (More item) | ViewerSheets.kt | ✅ | viewer/annotate/comments.rs |
 | Export highlights sheet | ViewerSheets.kt:757 | ❌ | none |
 | Signatures sheet (More item) | DigitalSign.kt:516-635 | ✅ | viewer/annotate/digital.rs |
 | Export as..., Compress, Combine, Set password | ViewerSheets.kt:114-118 | ✅ routed to tool screens | viewer/mod.rs |
-| Save a copy | ViewerSheets.kt | ❌ toast "Saved a copy" with no copy made | viewer/mod.rs:566 |
+| Save a copy | ViewerSheets.kt | ✅ copy to Downloads (`Hand::Downloads`) | viewer/mod.rs |
 | Undo X / Redo X in More | ViewerSheets.kt | 🟡 present; labels not verified | viewer/bars.rs |
 | Document info sheet: header glyph, type chip, size, page size name, modified date, made-by, fact badges (encrypted, tagged, etc.), tiles | ViewerSheets.kt:585-735 | 🟡 plain modal: Type, Pages, Size, Author, Read only, Protected | viewer/mod.rs:1010 |
 | Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ modal (not a sheet with back arrow) | viewer/mod.rs |
@@ -107,7 +107,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Search runs page by page from the current page, hits stream in | Search.kt:48-84 | ✅ | viewer/search.rs |
 | Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | 🟡 not verified | viewer/search.rs |
 | Case sensitive / whole words | Search.kt (never set) | ❌ not in either UI (Kotlin never exposes them) | n/a |
-| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | ❌ not found | none |
+| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | 🟡 toast when Find finds nothing and the first pages have no text; no action button | viewer/search.rs, mod.rs |
 | Back closes Find first | ViewerScreen.kt:221 | ✅ | viewer/mod.rs |
 
 ## 4. Pages screen (doc 32)
@@ -137,18 +137,18 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Entry from View settings; reopen file that was closed in Reading Mode (Recent `reading`) | AppViewModel.kt:263 | 🟡 entry yes; remembering across sessions not found | viewer/mod.rs, reading.rs |
+| Entry from View settings; reopen file that was closed in Reading Mode (Recent `reading`) | AppViewModel.kt:263 | ✅ entry yes; on/off per document, text size and Night kept between sessions (`Data::viewer_prefs`, saved by store.rs) | viewer/remember.rs, reading.rs |
 | Paper cards `#FFFFFF` / ink `#1B1B1B`; Night `#1E1E1E` / `#E6E6E6`; desk gutter | ReadingMode.kt:59-60 | ✅ | viewer/reading.rs:138 |
 | Tap toggles bars; scroll hides/shows bars (36 / 18 pt, near top always) | ReadingMode.kt:92-123 | ✅ | viewer/reading.rs |
-| Double tap text size x4/3, wrap to 13 sp over 40 | ReadingMode.kt:124 | 🟡 doubles then wraps; Rust min 10, max 40, start 17 (Kotlin start 13: not verified) | viewer/reading.rs:11 |
+| Double tap text size x4/3, wrap to 13 sp over 40 | ReadingMode.kt:124 | ✅ checked: start 17, x4/3, wraps to 13 past 40, range 10..40 (Kotlin start is 17 too) | viewer/reading.rs:11 |
 | Pinch text size 10..40 | ReadingMode.kt:105-120 | ✅ | viewer/reading.rs:149 |
 | Bottom dock, Find, scrubbers, zoom buttons removed; no page menu | ViewerScreen.kt:318-466 | ✅ (header says dock/Find/scrubbers go) | viewer/reading.rs |
 | Tools blocked with dialog explaining Reading Mode | 33 A6 | ✅ | viewer/mod.rs:1066 |
 | Hint toast on entering | 33 A3 | ✅ | viewer/mod.rs:1075 |
-| Position kept (page <-> reading position) | 33 A4 | 🟡 page passed in `enter(page)`; scroll-to-item after async load not verified | viewer/reading.rs |
+| Position kept (page <-> reading position) | 33 A4 | ✅ `enter(page)`, then scrolls to the page once it and the pages above have their text | viewer/reading.rs |
 | Reflowed paragraphs with heading size/weight from the engine | 33 A5 | ✅ | viewer/reading.rs (`Para`) |
-| Image-only pages in Reading Mode (empty page notice) | 33 A6 | 🟡 not verified | viewer/reading.rs |
-| Reading settings beyond size (font family, line height, margins, brightness, theme sepia) | not in Kotlin docs or current Kotlin | n/a (Kotlin has only size and Night) | n/a |
+| Image-only pages in Reading Mode (empty page notice) | 33 A6 | ✅ checked: "No text on this page to reflow." at 60 % ink; text layer fallback reflows like `reflowParagraphs` (hyphen join, short sentence-end lines) | viewer/reading.rs |
+| Reading settings beyond size (font family, line height, margins, brightness, theme sepia) | not in Kotlin docs or current Kotlin | n/a (Kotlin has only size and Night); line height 1.5 like Kotlin via the new `TextStyle::line_height` | viewer/reading.rs |
 
 ## 6. Present mode (doc 33 Part B)
 
@@ -158,7 +158,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Full screen on black, pager with snap, swipe | PresentMode.kt:80 | ✅ | viewer/present.rs |
 | Tap right 65 % next (closes on last), left 35 % previous | PresentMode.kt:89-93 | ✅ | viewer/present.rs:109 |
 | Close button (glass circle, white ink), counter, System Back | PresentMode.kt:100 | ✅ | viewer/present.rs |
-| Hide system bars / keep screen on | 33 B6 | 🟡 platform layer not verified | viewer/present.rs |
+| Hide system bars / keep screen on | 33 B6 | ✅ `host::set_immersive` and `keep_screen_on` called every frame from Present (needs a device check) | viewer/present.rs |
 | Slides pager in the office viewer (separate Route::Office) with speaker notes under it | 71 §4 | ✅ | office/slides.rs |
 
 ## 7. Quick tools dock (doc 34)
@@ -172,7 +172,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Press scale 0.86 | Press.kt | 🟡 not verified | viewer/quick.rs |
 | More tools wrench circle (turns 45 deg when open) | ViewerBars.kt | ✅ | viewer/quick.rs, icons.rs |
 | Overflow menu morphing from the circle | ViewerBars.kt:414 | 🟡 menu present; morph not verified | viewer/bars.rs |
-| Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | ❌ toast "Customize toolbar opens here"; no persistence of arrangement | viewer/mod.rs:526 |
+| Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | 🟡 sheet: tap a tool to move it between the bar and More tools, Up/Down order, Reset; kept in `ViewerPrefs::bar`; no drag or jiggle | viewer/customize.rs |
 | Tools: Export / Combine / Compress / Protect / Organize / Crop / Ocr / Create / Scan open tool screens | QuickTools.kt:162-194 | ✅ routes | viewer/mod.rs:579 |
 | Tool prefs: colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author | ToolPrefs.kt | 🟡 `ToolPrefs` plain data; persistence is "the app's job" and not found | viewer/annotate/tools.rs |
 | Edit tool starts editing (PDF: Edit PDF; Word: Word editing) | QuickTools.kt:162 | 🟡 Word yes (office); PDF no | viewer/mod.rs, office/word.rs |
@@ -210,12 +210,12 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | ❌ | none |
-| Tap a paragraph selects it; move and rewrap by dragging | Edit.kt:456-525, 41 §4.2 | ❌ | none |
-| Inline editor with typing, caret, formatting bar (bold, italic, size, colour, align, list) | Edit.kt:222-289, 564-682 | ❌ | none |
-| Lists (bullet, numbers, letters ... `ListStyle`) | EditLists.kt | ❌ | none |
-| Pictures: select, move, resize, delete, add image (source sheet: photos / camera) | Edit.kt:701-769, 2.8 | ❌ | none |
-| Bold from reading selection (#127) | AppViewModel.kt:1831-1864 | ❌ | none |
+| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | ✅ top bar (Done, title, Undo/Redo), tools bar Organize pages, Add text (engine `page_add_text`), Add image (picker, then `page_add_image` at the tap) | viewer/edit/mod.rs, pick.rs |
+| Tap a paragraph selects it; move and rewrap by dragging | Edit.kt:456-525, 41 §4.2 | ✅ dashed outlines, frame + handles, menu (Edit text, Select all, Delete), body drag moves, corner drag rewraps (not checked on a phone) | viewer/edit/mod.rs, logic.rs |
+| Inline editor with typing, caret, formatting bar (bold, italic, underline, size, font, colour, align, list) | Edit.kt:222-289, 564-682 | ✅ editor in place on the page's own paper colour (sampled from a thumbnail), words in their own bold/italic/underline, format bar with panels above it (never over it); Bold/Italic/Underline act on the selected words or the whole paragraph; spell check (word list) with red waves and a suggestion bar. Not checked on a phone | viewer/edit/mod.rs, logic.rs, panels.rs, spell.rs, kit/field.rs |
+| Lists (bullet, numbers, letters ... `ListStyle`) | EditLists.kt | ✅ List panel (None, bullet, dash, 1., a., A., i.), detected from the text, styles of the words kept | viewer/edit/logic.rs, panels.rs |
+| Pictures: select, move, resize, delete, add image (source sheet: photos / camera) | Edit.kt:701-769, 2.8 | 🟡 select by tap, move, resize from any corner, Turn left/right, Delete, Add image from the photo picker or a file; no camera source | viewer/edit/mod.rs, pick.rs |
+| Bold from reading selection (#127) | AppViewModel.kt:1831-1864 | ✅ "Bold" in the selection menu (second capsule) toggles the words bold in the page; "Edit text" opens the editor at that paragraph | viewer/select.rs, edit/mod.rs `bold_selection` |
 | Word editing: tap paragraph opens text box, Done commits (undoable) | AppViewModel.kt:2787-2831 | ✅ | office/word.rs |
 | Word dock above keyboard: Undo, Redo, Bold, Italic, Underline, Bullets, Numbering, Left, Centre, Right, Heading, Body text | WordEdit.kt:152-163 | ✅ all 12 keys | office/word.rs:60-71 |
 | Word long press sets caret / selects word | AppViewModel.kt:2834 | 🟡 not verified | office/word.rs |
@@ -278,7 +278,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Charts (bar, line, pie) drawn as vector steps | SheetCharts.kt | ✅ | sheet/chart.rs |
 | Pictures floating over cells | SheetViewer.kt | ✅ | sheet/picture.rs |
 | Hyperlinks in cells, Open link | SheetViewer.kt | 🟡 Open link; external file links toast "can't open from here" | sheet/edit.rs:161 |
-| Column/row resize by dragging | SheetResize.kt | ❌ not found in input.rs | none |
+| Column/row resize by dragging | SheetResize.kt | 🟡 drag a heading edge, applied on release via `home.columnWidth`/`home.rowHeight`; no live guide | sheet/input.rs |
 | Haptics: Tick on cell/heading/range change, Press on handle grab | SheetViewer.kt | ✅ | sheet/bars.rs, input.rs |
 | Go to `Sheet2!B4` references | SheetViewer.kt:346 | 🟡 not verified | sheet/edit.rs |
 | Share and Print actions | 70 §2.5 | 🟡 not verified (viewer stubs show toasts; sheet bar keys exist) | sheet/mod.rs |
@@ -294,10 +294,10 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | More: Star, Present, Speaker notes, Quick preview | 71 §2.3 | ✅ | office/mod.rs:172-179 |
 | Save as sheet formats (Word: pdf, docx, odt, rtf, html, md, txt; Slides: pdf, pptx) | office.rs:213-219 | ✅ | office/mod.rs:63-70 |
 | Print | ViewerSheets / vm.print | 🟡 toast "Sent to the printer" | office/mod.rs:171 |
-| Export as PDF to Downloads toast | AppViewModel exportOffice | 🟡 toast; real export not verified | office/mod.rs:168 |
+| Export as PDF to Downloads toast | AppViewModel exportOffice | ✅ `backend.export` writes the PDF next to the file, toast when written (checked on a real .docx, `office_real_word_and_deck`); Android Downloads untested | office/mod.rs |
 | Long-press page menu for Word (Add comment, Edit document, Read aloud) | 71 §2.4 | 🟡 in pages/menu.rs (`word`), wiring not verified | pages/menu.rs:185 |
 | Document info sheet for office | 71 §2.7 | 🟡 as the viewer's plain modal | viewer/mod.rs |
-| Images and tables inside Word pages | 71 §2.1 | 🟡 not verified | office/word.rs |
+| Images and tables inside Word pages | 71 §2.1 | 🟡 checked on a real .docx: a table reads as one paragraph per row ("A B"), no grid; images not drawn; headings now from the engine's font size | office/word.rs, content.rs |
 | Read aloud in office (player bar, speeds) | ReadAloud.kt | ✅ shared player | viewer/mod.rs:611, audio/player.rs |
 | Edge: large decks, unsupported features | 71 §7 | 🟡 not verified | office/mod.rs |
 
@@ -305,11 +305,12 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Player bar over pages; plays page text, turns pages | ReadAloud.kt:1-593 | 🟡 simulated progress (`ALOUD_RATE` characters per second); actual TTS in audio/read_aloud.rs | viewer/mod.rs:611 |
+| Player bar over pages; plays page text, turns pages | ReadAloud.kt:1-593 | ✅ real speech through `voice::Speech`, paragraph by paragraph, turns pages, skips empty ones; timer fallback with the no-voice notice; notification title via `host::read_aloud_title` | viewer/aloud.rs |
 | Speeds list | ReadAloud.kt | ✅ `SPEEDS` | audio/player.rs |
-| Skip 15 s back/forward, highlight of spoken sentence on page | ReadAloud.kt | 🟡 skip yes; page highlighting not verified | viewer/mod.rs:661 |
-| Start from selection ("Read from here") | ViewerOverlays.kt:260 | ❌ | none |
-| Reader audio controls (volume, voice choice) | ReaderAudioControls.kt | ❌ | none |
+| Skip 15 s back/forward, highlight of spoken sentence on page | ReadAloud.kt | ✅ skip ~15 s in words across paragraphs and pages; paragraph pale yellow and word stronger on the page, page follows | viewer/aloud.rs |
+| Start from selection ("Read from here") | ViewerOverlays.kt:260 | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |
+| Position kept per document (page, paragraph, word); Read aloud resumes there | ReadAloud.kt:405 `pos:$key` | ✅ saved while reading, forgotten when the end is reached (`Data::viewer_prefs.aloud_pos`) | viewer/remember.rs, aloud.rs |
+| Reader audio controls (volume, voice choice) | ReaderAudioControls.kt | n/a: no such file in the Kotlin app; the bar has speed only (language lives in Settings) | n/a |
 
 ## 15. Quick preview (doc 72)
 

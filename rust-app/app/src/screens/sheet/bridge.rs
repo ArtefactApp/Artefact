@@ -315,6 +315,15 @@ impl Book for BackendBook<'_> {
         let params = match command {
             Command::FillColor(Some(c)) => format!("{{\"color\":\"#{:06X}\"}}", c & 0xFF_FFFF),
             Command::FillColor(None) => "{\"color\":\"none\"}".to_string(),
+            Command::ColumnWidth(w) => format!(
+                "{{\"cols\":\"{}:{}\",\"width\":{:.0}}}",
+                super::data::col_name(area.col0),
+                super::data::col_name(area.col1),
+                w
+            ),
+            Command::RowHeight(h) => {
+                format!("{{\"rows\":\"{}:{}\",\"height\":{:.0}}}", area.row0 + 1, area.row1 + 1, h)
+            }
             _ => "{}".to_string(),
         };
         let area = CellSpan { row0: area.row0, col0: area.col0, row1: area.row1, col1: area.col1 };

@@ -59,12 +59,27 @@ pub struct BackendHost {
     // What lives on the device.
     ids: Shared<DigitalId>,
     id_files: Vec<PathBuf>,
+    data_dir: Option<PathBuf>,
     trusted: HashSet<String>,
     scribbles: [Option<Scribble>; 2],
     png_seq: u32,
 }
 
 impl BackendHost {
+    fn push_id(&mut self, file: PathBuf, info: &crate::host::ids::Info) {
+        let mut ids = (*self.ids).clone();
+        let until = info.valid_to;
+        ids.push(DigitalId {
+            name: info.name.clone(),
+            issuer: info.issuer.clone(),
+            self_signed: info.self_signed,
+            valid_until: format!("{}", 1970 + until / 31_556_952),
+            problem: info.problem.clone(),
+        });
+        self.ids = Arc::new(ids);
+        self.id_files.push(file);
+    }
+
     pub fn new(doc: DocId) -> Self {
         Self {
             doc,
@@ -86,6 +101,7 @@ impl BackendHost {
             author: String::new(),
             ids: Arc::new(Vec::new()),
             id_files: Vec::new(),
+            data_dir: None,
             trusted: HashSet::new(),
             scribbles: [None, None],
             png_seq: 0,
@@ -718,6 +734,16 @@ impl EditHost for BackendHost {
         if password.chars().count() < 8 {
             return Err("The password needs at least 8 characters.".into());
         }
+        if let Some(d) = self.data_dir.clone() {
+            match crate::host::ids::create(&d, name, _email, _organisation, password) {
+                Ok((to, info)) => {
+                    self.push_id(to, &info);
+                    return Ok(());
+                }
+                Err(e) if cfg!(feature = "engine") => return Err(e),
+                Err(_) => {}
+            }
+        }
         let mut ids = (*self.ids).clone();
         ids.push(DigitalId {
             name: name.into(),
@@ -731,7 +757,36 @@ impl EditHost for BackendHost {
         Ok(())
     }
 
+    fn set_data_dir(&mut self, dir: Option<PathBuf>) {
+        if self.data_dir.is_some() || dir.is_none() {
+            return;
+        }
+        self.data_dir = dir;
+        // The IDs kept from before: named by their file (the password opens them when signing).
+        let Some(d) = self.data_dir.clone() else { return };
+        let mut ids = (*self.ids).clone();
+        for p in crate::host::ids::list(&d) {
+            if self.id_files.contains(&p) {
+                continue;
+            }
+            let name = p.file_stem().map(|s| s.to_string_lossy().replace('-', " ")).unwrap_or_default();
+            ids.push(DigitalId { name, issuer: String::new(), self_signed: false, valid_until: "unknown".into(), problem: None });
+            self.id_files.push(p);
+        }
+        self.ids = Arc::new(ids);
+    }
+
+    fn add_id_file(&mut self, path: &std::path::Path, password: &str) -> Result<(), String> {
+        let Some(d) = self.data_dir.clone() else { return Err("The app's folder isn't known.".into()) };
+        let (to, info) = crate::host::ids::import(&d, path, password)?;
+        self.push_id(to, &info);
+        Ok(())
+    }
+
     fn remove_id(&mut self, index: usize) {
+        if let (Some(d), Some(p)) = (&self.data_dir, self.id_files.get(index)) {
+            crate::host::ids::remove(d, p);
+        }
         let mut ids = (*self.ids).clone();
         if index < ids.len() {
             ids.remove(index);

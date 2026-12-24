@@ -198,6 +198,12 @@ pub trait EditHost {
         password: &str,
     ) -> Result<(), String>;
     fn remove_id(&mut self, index: usize);
+    /// The app's files folder, where digital IDs are kept.
+    fn set_data_dir(&mut self, _dir: Option<std::path::PathBuf>) {}
+    /// Keeps the digital ID file `path` once `password` opens it.
+    fn add_id_file(&mut self, _path: &std::path::Path, _password: &str) -> Result<(), String> {
+        Err("Digital IDs can't be added here.".into())
+    }
     fn set_trusted(&mut self, field: &str, trusted: bool);
     /// The saved signature (`initials == false`) or initials.
     fn scribble(&self, initials: bool) -> Option<Scribble>;

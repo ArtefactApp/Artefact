@@ -5,9 +5,9 @@
 //! into a new order. The create dock floats over the foot of it.
 
 mod art;
-mod cards;
+pub(crate) mod cards;
 mod dock;
-mod model;
+pub(crate) mod model;
 mod pages;
 
 use rust_glass::input::Key;
@@ -18,6 +18,7 @@ use rust_glass::widgets::press::{LONG_PRESS, flat_press};
 use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
 use crate::kit::fonts::Face;
+use crate::kit::mascot::Mood;
 use crate::kit::glyphs::{self, Glyph};
 use crate::kit::text::{backdrop_dark, hero_text, shaded_text};
 use crate::mock::{Category, Data, ThemeChoice};
@@ -27,22 +28,22 @@ use cards::Action;
 use model::Card;
 
 /// Space at both sides of the desk.
-const MARGIN: f32 = 16.0;
+pub(crate) const MARGIN: f32 = 16.0;
 /// Space between cards, across and down.
-const GAP: f32 = 12.0;
+pub(crate) const GAP: f32 = 12.0;
 /// The narrowest a card column is allowed to get, and the widest the desk's
 /// content grows: a phone gets two columns, a tablet and a desktop window as
 /// many as fit, so a card is about as wide everywhere.
 const MIN_COLUMN: f32 = 190.0;
-const CONTENT_MAX: f32 = 1240.0;
+pub(crate) const CONTENT_MAX: f32 = 1240.0;
 
 /// How many card columns fit in `width`: two at the least.
-fn columns(width: f32) -> usize {
+pub(crate) fn columns(width: f32) -> usize {
     (((width + GAP) / (MIN_COLUMN + GAP)).floor() as usize).clamp(2, 8)
 }
 
 /// How wide each of `n` columns is in `width`.
-fn column_width(width: f32, n: usize) -> f32 {
+pub(crate) fn column_width(width: f32, n: usize) -> f32 {
     ((width - GAP * (n as f32 - 1.0)) / n as f32).floor()
 }
 /// How far from the top or bottom edge of the screen a carried card starts
@@ -210,7 +211,43 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             });
         });
     });
+    swipe_shelf(state, ctx, area, data);
+    voice_rename(ctx, data);
+    imported_audio(ctx, data);
     dock::show(&mut state.dock, ctx, Rect { min: area.min, max: area.max }, nav, data);
+}
+
+/// A swipe sideways over the cards moves to the next or the previous shelf,
+/// as in the Kotlin app. A card being carried, or held for its long press,
+/// is not a swipe.
+fn swipe_shelf(state: &mut State, ctx: &mut Context, area: Rect, data: &Data) {
+    if !ctx.input.released || state.drag.is_some() || state.dock.holds_still() {
+        return;
+    }
+    if state.press.as_ref().is_some_and(|p| p.long) {
+        return;
+    }
+    let (Some(end), origin) = (ctx.input.pointer, ctx.input.press_origin) else { return };
+    // Under the title and the chips, above the dock.
+    if origin.y < area.min.y + 200.0 || origin.y > area.max.y - 100.0 {
+        return;
+    }
+    let d = end - origin;
+    if d.x.abs() < 90.0 || d.y.abs() > d.x.abs() * 0.45 {
+        return;
+    }
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.desk_categories()).collect();
+    let at = shown.iter().position(|c| *c == state.filter).unwrap_or(0);
+    // Swiping left shows the next shelf.
+    let to = if d.x < 0.0 { at + 1 } else { at.wrapping_sub(1) };
+    let Some(c) = shown.get(to).copied() else { return };
+    state.title_from = Some((state.filter, ctx.time));
+    state.filter = c;
+    state.intro_start = ctx.time;
+    state.press = None;
+    ctx.haptic(Feel::Tick);
+    state.scroll_to = Some(Vec2::ZERO);
+    ctx.request_repaint();
 }
 
 // ------------------------------------------------------------ header
@@ -284,12 +321,28 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     });
 }
 
-fn import_audio(ctx: &mut Context, data: &mut Data) {
+fn import_audio(ctx: &mut Context, _data: &mut Data) {
+    crate::host::pick_files(ctx, "audio", &["audio/*"], false);
+}
+
+/// A picked audio file becomes a voice card.
+fn imported_audio(ctx: &mut Context, data: &mut Data) {
+    let Some(files) = crate::host::take_files("audio") else { return };
+    let Some(path) = files.first() else { return };
     let id = crate::mock::VoiceId(data.new_id());
+    let to = crate::voice::note_path(id.0);
+    if let Some(dir) = to.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if std::fs::copy(path, &to).is_err() {
+        ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t use that audio file");
+        return;
+    }
+    let title = path.file_stem().map_or("Imported audio".to_string(), |s| s.to_string_lossy().into_owned());
     data.voices.push(crate::mock::Voice {
         id,
-        title: "Imported audio".into(),
-        duration_ms: 95_000,
+        title,
+        duration_ms: 0,
         updated: crate::mock::Stamp::now(),
         pinned: false,
     });
@@ -311,6 +364,7 @@ fn title_face(c: Category) -> Face {
         Category::Slides => Face::FrauncesSlides,
         Category::Images => Face::JakartaItalic(300),
         Category::Audio => Face::BricolageAudio,
+        Category::Folders => Face::Outfit(500),
     }
 }
 
@@ -325,7 +379,7 @@ struct TitleBox {
 /// largest that lets the widest fit, so switching chips moves nothing below.
 fn title_room(ui: &mut Ui, data: &Data) -> TitleBox {
     let width = ui.available_width();
-    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.shown_categories()).collect();
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.desk_categories()).collect();
     let mut size = 44.0;
     while size > 24.0 {
         let widest = shown
@@ -392,7 +446,7 @@ fn access_title(state: &State, ui: &mut Ui, rect: Rect) {
 
 fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     ui.space(8.0);
-    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.shown_categories()).collect();
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.desk_categories()).collect();
     let mut picked = None;
     let mut hide = None;
     let mut arrange = false;
@@ -457,7 +511,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
 // ------------------------------------------------------------ the desk
 
 /// Where each card sits for the order `cards`, in a box `width` wide.
-fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
+pub(crate) fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
     let n = columns(width);
     let col_w = column_width(width, n);
     let mut col_y = vec![0.0f32; n];
@@ -474,7 +528,7 @@ fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
 }
 
 /// What opens when a card is tapped.
-fn open(
+pub(crate) fn open(
     card: Card,
     filter: Category,
     nav: &mut Nav,
@@ -511,6 +565,7 @@ fn open(
         Card::Pdfs => nav.push(Route::Files),
         Card::Highlights => *state_filter = Some(Category::Images),
         Card::Doc(id) => crate::launch::open_doc(nav, data, id),
+        Card::Folder(id) => nav.push(Route::Folder(id)),
     }
 }
 
@@ -616,7 +671,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
         ui.opacity = old;
         // Menus on a long press.
-        if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent) {
+        if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent | Card::Folder(_)) {
             card_menu(ui, &hit, *card, data, nav);
         }
         if let Some(a) = action {
@@ -826,6 +881,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                     close = true;
                 }
             }
+            Card::Folder(id) => close = crate::screens::folders::folder_menu(ui, id, nav, false),
             _ => {
                 if ui.add(MenuItem::new("Open").icon(Icon::Window)).clicked() {
                     open(card, Category::All, nav, data, &mut None, &mut None);
@@ -837,6 +893,52 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                     .clicked()
                 {
                     set_pinned(data, card, !pinned);
+                    close = true;
+                }
+                if let Card::Voice(v) = card
+                    && ui.add(MenuItem::new("Rename").icon(Icon::Pencil)).clicked()
+                {
+                    let title = data.voice(v).map(|x| x.title.clone()).unwrap_or_default();
+                    ui.ctx.set(Id::new("voice rename"), (Some(v), title));
+                    close = true;
+                }
+                if let Card::Note(n) | Card::Picture(n) = card {
+                    let locked = data.note(n).is_some_and(|x| x.locked);
+                    if ui
+                        .add(MenuItem::new(if locked { "Unlock note" } else { "Lock note" }).icon(Icon::Eye))
+                        .clicked()
+                    {
+                        if let Some(x) = data.note_mut(n) {
+                            x.locked = !locked;
+                        }
+                        close = true;
+                    }
+                    if let Some(p) = data.note(n).and_then(|x| x.pictures.first().copied())
+                        && ui.add(MenuItem::new("Edit photo").icon(Icon::Photo)).clicked()
+                    {
+                        nav.push(Route::PhotoEditor(p));
+                        close = true;
+                    }
+                }
+                if let Card::Voice(v) = card {
+                    let path = crate::voice::note_path(v.0);
+                    if ui.add(MenuItem::new("Export voice note").icon(Icon::Share)).clicked() {
+                        if path.exists() {
+                            let name = format!("{}.m4a", data.voice(v).map_or("Voice note", |x| x.title.as_str()));
+                            crate::host::hand_file(ui.ctx, data.data_dir.as_deref(), &path, &name, crate::host::Hand::Share);
+                        } else {
+                            ui.ctx.toast(Some(Icon::Warning), "No recording to export");
+                        }
+                        close = true;
+                    }
+                }
+                let in_folder = data.folder_holding(&card.key()).is_some();
+                if !matches!(card, Card::Picture(_))
+                    && ui
+                        .add(MenuItem::new(if in_folder { "Move to folder" } else { "Add to folder" }).icon(Icon::Folder))
+                        .clicked()
+                {
+                    crate::screens::folders::pick_for(ui.ctx, card.key());
                     close = true;
                 }
                 if let Some(text) = copy_text_of(data, card)
@@ -948,46 +1050,35 @@ fn delete(data: &mut Data, card: Card) {
 // ------------------------------------------------------------ empty shelf
 
 fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
-    let (icon, title, body, action): (Icon, &str, &str, &str) = match state.filter {
+    let (title, body, action): (&str, &str, &str) = match state.filter {
         Category::All | Category::Notes => {
-            (Icon::Pencil, "A clean desk", "Jot down a thought, a plan, anything at all.", "New note")
+            ("A clean desk", "Jot down a thought, a plan, anything at all.", "New note")
         }
-        Category::Todo => (
-            Icon::Check,
-            "No lists yet",
+        Category::Folders => ("No folders yet", "Gather notes and files that belong together.", "New folder"),
+        Category::Todo => ("No lists yet",
             "Shopping, packing, today's jobs: tick them off right on the card.",
             "To-do list",
         ),
-        Category::Pdfs => (
-            Icon::Folder,
-            "No PDFs yet",
+        Category::Pdfs => ("No PDFs yet",
             "Open one, scan a page with the camera, or turn photos into a PDF.",
             "Open file",
         ),
-        Category::Word => (
-            Icon::Folder,
-            "No documents yet",
+        Category::Word => ("No documents yet",
             "Open one from your phone or from another app and it will show up here.",
             "Open file",
         ),
-        Category::Sheets => (
-            Icon::Grid,
-            "No spreadsheets yet",
+        Category::Sheets => ("No spreadsheets yet",
             "Open one from your phone or from another app and it will show up here.",
             "Open file",
         ),
-        Category::Slides => (
-            Icon::Window,
-            "No presentations yet",
+        Category::Slides => ("No presentations yet",
             "Open one from your phone or from another app and it will show up here.",
             "Open file",
         ),
         Category::Images => {
-            (Icon::Photo, "No pictures yet", "Add photos to a note and they gather here.", "Photo note")
+            ("No pictures yet", "Add photos to a note and they gather here.", "Photo note")
         }
-        Category::Audio => (
-            Icon::Music,
-            "Say something",
+        Category::Audio => ("Say something",
             "Tap the microphone and talk. Your voice notes stay on this phone.",
             "Record a voice note",
         ),
@@ -996,16 +1087,29 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
     ui.space(30.0);
     let w = ui.available_width();
-    let disc = ui.allocate(vec2(w, 96.0));
-    let c = disc.center();
-    let surface = ui.glass(
-        ui.make_id("empty disc"),
-        Rect::from_center_size(c, Vec2::splat(88.0)),
-        Corner::Capsule,
-        ui.ctx.theme.regular,
+    // Each shelf has its bot, as in the Kotlin app.
+    let (bot, mood) = match state.filter {
+        Category::All => ("star", Mood::NeedsYou),
+        Category::Notes => ("flower", Mood::NeedsYou),
+        Category::Todo => ("clover", Mood::Idle),
+        Category::Pdfs => ("ghost", Mood::Thinking),
+        Category::Word | Category::Sheets | Category::Slides => ("flower", Mood::Sleeping),
+        Category::Images => ("cloud", Mood::Sleeping),
+        Category::Audio => ("pill", Mood::Happy),
+        Category::Folders => ("clover", Mood::Idle),
+    };
+    let disc = ui.allocate(vec2(w, 110.0));
+    let tap = ui.ctx.input.pressed.then_some(ui.ctx.input.pointer).flatten();
+    crate::kit::mascot::show(
+        ui,
+        "empty bot",
+        Rect::from_center_size(disc.center(), Vec2::splat(110.0)),
+        bot,
+        mood,
         false,
+        tap,
+        1.0,
     );
-    ui.painter().icon(c, 36.0, icon, surface.text_color());
     ui.space(18.0);
     let t = ui.layout_text(title, &TextStyle::new(26.0).weight(Weight::Bold));
     let r = ui.allocate(vec2(w, t.size.y));
@@ -1027,7 +1131,8 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                     nav.push(Route::Todo(id));
                 }
                 Category::Audio => ui.ctx.toast(Some(Icon::Music), "Recording starts with the microphone"),
-                _ => ui.ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+                Category::Folders => crate::screens::folders::ask_new(ui.ctx),
+                _ => crate::host::pick_documents(ui.ctx),
             }
         }
     });
@@ -1154,5 +1259,52 @@ mod routing {
         // A voice card plays in place: it does not leave the desk.
         assert_eq!(nav.current(), Route::Home);
         assert!(cards::inline_playing(VoiceId(1)));
+    }
+}
+
+/// The dialog that names a voice note.
+fn voice_rename(ctx: &mut Context, data: &mut Data) {
+    if ctx.toast_taken("name voice") {
+        let saved: Option<crate::mock::VoiceId> = ctx.get(Id::new("voice just saved"));
+        if let Some(v) = saved {
+            let title = data.voice(v).map(|x| x.title.clone()).unwrap_or_default();
+            ctx.set(Id::new("voice rename"), (Some(v), title));
+        }
+    }
+    let (target, mut text): (Option<crate::mock::VoiceId>, String) = ctx.get(Id::new("voice rename"));
+    let Some(id) = target else { return };
+    let mut open = true;
+    let mut answer = None;
+    rust_glass::widgets::dialog::modal(ctx, Id::new("voice rename dialog"), &mut open, 320.0, |ui| {
+        ui.spacing = 12.0;
+        ui.align = Align::Center;
+        let style = TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center);
+        let ink = ui.surface.text_color();
+        ui.styled_text("Name this voice note", style, ink);
+        ui.align = Align::Start;
+        let width = ui.available_width();
+        ui.add(TextEdit::new(&mut text).hint("Enter name").width(width));
+        let each = (width - 10.0) / 2.0;
+        ui.spacing = 10.0;
+        let valid = !text.trim().is_empty();
+        ui.horizontal(|ui| {
+            if ui.add(Button::new("Cancel").width(each)).clicked() {
+                answer = Some(false);
+            }
+            if ui.add_enabled(valid, |ui| ui.add(Button::new("Done").prominent().width(each))).clicked() {
+                answer = Some(true);
+            }
+        });
+    });
+    if answer == Some(true)
+        && let Some(v) = data.voices.iter_mut().find(|v| v.id == id)
+    {
+        v.title = text.trim().to_string();
+        ctx.haptic(Feel::Confirm);
+    }
+    if answer.is_some() || !open {
+        ctx.set(Id::new("voice rename"), (None::<crate::mock::VoiceId>, String::new()));
+    } else {
+        ctx.set(Id::new("voice rename"), (Some(id), text));
     }
 }

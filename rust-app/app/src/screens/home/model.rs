@@ -1,6 +1,6 @@
 //! What the desk shows: the cards of a shelf, in order.
 
-use crate::mock::{Category, Data, DocId, DocKind, ListId, MapId, NoteId, Stamp, VoiceId};
+use crate::mock::{Category, Data, DocId, DocKind, FolderId, ListId, MapId, NoteId, Stamp, VoiceId};
 
 /// One card of the desk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -17,6 +17,8 @@ pub enum Card {
     Highlights,
     Snapshots,
     Doc(DocId),
+    /// A folder of notes and documents (its own page).
+    Folder(FolderId),
 }
 
 impl Card {
@@ -34,6 +36,7 @@ impl Card {
             Card::Highlights => "highlights".into(),
             Card::Snapshots => "snapshots".into(),
             Card::Doc(i) => format!("d-{}", i.0),
+            Card::Folder(i) => format!("f-{}", i.0),
         }
     }
 
@@ -69,6 +72,26 @@ fn notes(data: &Data) -> Vec<(bool, Stamp, Card, Category)> {
     all
 }
 
+/// The cards of folder `id`: its notes, the pinned first and then the newest,
+/// then its documents (as the Kotlin `folderItems`).
+pub fn folder_cards(data: &Data, id: FolderId) -> Vec<Card> {
+    let Some(folder) = data.folder(id) else { return Vec::new() };
+    let mut out: Vec<Card> =
+        notes(data).into_iter().map(|n| n.2).filter(|c| folder.notes.contains(&c.key())).collect();
+    for f in &folder.files {
+        if let Some(d) = data.documents.iter().find(|d| d.name == f.name) {
+            out.push(Card::Doc(d.id));
+        }
+    }
+    out
+}
+
+/// How many things folder `id` holds that are still there.
+pub fn folder_count(data: &Data, id: FolderId) -> usize {
+    let docs = data.folder(id).map_or(0, |f| f.files.len());
+    folder_cards(data, id).iter().filter(|c| !matches!(c, Card::Doc(_))).count() + docs
+}
+
 /// The cards of `filter`, before the user's own order is applied.
 pub fn cards(data: &Data, filter: Category) -> Vec<Card> {
     let notes = notes(data);
@@ -86,7 +109,9 @@ pub fn cards(data: &Data, filter: Category) -> Vec<Card> {
     };
     match filter {
         Category::All => {
-            out.extend(notes.iter().filter(|n| !hidden(n.3)).map(|n| n.2));
+            // A note in a folder is in its folder instead (the kinds' shelves still show it).
+            let kept = |c: &Card| data.folder_holding(&c.key()).is_some();
+            out.extend(notes.iter().filter(|n| !hidden(n.3) && !kept(&n.2)).map(|n| n.2));
             if !recents.is_empty() {
                 insert_at(&mut out, 1, Card::Recent);
             }
@@ -98,6 +123,11 @@ pub fn cards(data: &Data, filter: Category) -> Vec<Card> {
                 insert_at(&mut out, 5, Card::Snapshots);
             }
             insert_at(&mut out, 6, Card::Pdfs);
+            // The folders near the top, after the newest note and Recent, the newest first.
+            let at = out.len().min(2);
+            for (k, f) in data.folders.iter().rev().enumerate() {
+                out.insert(at + k, Card::Folder(f.id));
+            }
         }
         Category::Notes => {
             out.extend(notes.iter().filter(|n| matches!(n.2, Card::Note(_) | Card::Map(_))).map(|n| n.2))

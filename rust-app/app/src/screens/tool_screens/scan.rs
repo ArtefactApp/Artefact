@@ -2,6 +2,9 @@
 //! delete, and Save PDF. The camera is not here: the pages are drawn from a
 //! seed, as the mock's pictures are.
 
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
@@ -23,8 +26,6 @@ const LOOK_MODES: [(&str, i32); 5] = [
     ("colour", 85),
     ("bw", 60),
 ];
-/// Most pages of one scan.
-const MOST: usize = 8;
 /// A photo's width over its height.
 const RATIO: f32 = 0.74;
 /// Where the sheet sits in a photo, as fractions: what the edge detection
@@ -39,13 +40,124 @@ const SHEET: [Vec2; 4] = [
 const WHOLE: [Vec2; 4] =
     [Vec2 { x: 0.0, y: 0.0 }, Vec2 { x: 1.0, y: 0.0 }, Vec2 { x: 1.0, y: 1.0 }, Vec2 { x: 0.0, y: 1.0 }];
 
-#[derive(Clone, Copy)]
+/// A photo from the gallery: the picture with its EXIF turn applied, saved as
+/// a JPEG for the engine, and a small copy to show.
+struct Photo {
+    path: PathBuf,
+    w: u32,
+    h: u32,
+    rgba: Arc<Vec<u8>>,
+    /// The small copy in each look, uploaded when first shown.
+    looks: [Option<ImageId>; 5],
+}
+
 struct Page {
     id: u32,
     seed: u32,
     /// Top left, top right, bottom right, bottom left, as fractions of the
     /// photo.
     corners: [Vec2; 4],
+    /// What the edge detection found (`Auto-detect` shows only then).
+    detected: Option<[Vec2; 4]>,
+    photo: Option<Photo>,
+}
+
+impl Page {
+    /// The photo's width over its height.
+    fn ratio(&self) -> f32 {
+        self.photo.as_ref().map_or(RATIO, |p| p.w as f32 / p.h.max(1) as f32)
+    }
+
+    /// Uploads the picture in `look`, once.
+    fn ensure(&mut self, ctx: &mut Context, look: usize) {
+        let look = look.min(4);
+        if let Some(p) = self.photo.as_mut()
+            && p.looks[look].is_none()
+        {
+            let px = look_pixels(&p.rgba, look);
+            let (w, h) = small(p.w, p.h);
+            p.looks[look] = Some(ctx.add_image(w, h, px));
+        }
+    }
+
+    /// The picture to draw in `look`.
+    fn image(&self, look: usize) -> Option<ImageId> {
+        self.photo.as_ref().and_then(|p| p.looks[look.min(4)])
+    }
+}
+
+/// A picked photo read on a thread.
+struct Loaded {
+    /// The page being retaken, if any.
+    retake: Option<u32>,
+    path: PathBuf,
+    w: u32,
+    h: u32,
+    rgba: Vec<u8>,
+}
+
+/// The longest side of the picture kept to show.
+const SHOWN: u32 = 800;
+/// The longest side of the picture the PDF is made from.
+const KEPT: u32 = 3000;
+
+/// The size of the small copy.
+fn small(w: u32, h: u32) -> (u32, u32) {
+    let k = (SHOWN as f32 / w.max(h).max(1) as f32).min(1.0);
+    (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1))
+}
+
+/// Reads a photo, turns it as its EXIF says, keeps a JPEG of it for the
+/// engine and a small copy for the screen.
+fn load(src: &Path, stamp: u128, n: usize) -> Option<Loaded> {
+    let mut decoder = image::ImageReader::open(src).ok()?.with_guessed_format().ok()?.into_decoder().ok()?;
+    let turn = image::ImageDecoder::orientation(&mut decoder).unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(decoder).ok()?;
+    img.apply_orientation(turn);
+    if img.width().max(img.height()) > KEPT {
+        img = img.resize(KEPT, KEPT, image::imageops::FilterType::Triangle);
+    }
+    let path = std::env::temp_dir().join(format!("artefact-scan-photo-{stamp}-{n}.jpg"));
+    img.to_rgb8().save(&path).ok()?;
+    let (w, h) = (img.width(), img.height());
+    let (sw, sh) = small(w, h);
+    let rgba = img.resize_exact(sw, sh, image::imageops::FilterType::Triangle).to_rgba8().into_raw();
+    Some(Loaded { retake: None, path, w, h, rgba })
+}
+
+/// The picture as a look shows it: Original as it is, Auto colour with its
+/// levels stretched, Grayscale, Whiteboard (paper to white) and Light text
+/// (black and white).
+fn look_pixels(rgba: &[u8], look: usize) -> Vec<u8> {
+    let mut out = rgba.to_vec();
+    if look == 0 {
+        return out;
+    }
+    let luma = |p: &[u8]| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+    let (mut lo, mut hi) = (255.0f32, 0.0f32);
+    for p in rgba.chunks_exact(4) {
+        let y = luma(p);
+        lo = lo.min(y);
+        hi = hi.max(y);
+    }
+    let span = (hi - lo).max(24.0);
+    for p in out.chunks_exact_mut(4) {
+        let y = luma(p);
+        match look {
+            1 => {
+                for c in &mut p[..3] {
+                    *c = (((*c as f32 - lo) / span) * 255.0).clamp(0.0, 255.0) as u8;
+                }
+            }
+            2 => p[..3].fill(y as u8),
+            3 => {
+                let v = (((y - lo) / span - 0.25) / 0.55 * 255.0).clamp(0.0, 255.0) as u8;
+                p[..3].fill(v);
+            }
+            _ => p[..3].fill(if (y - lo) / span > 0.5 { 255 } else { 0 }),
+        }
+    }
+    out
 }
 
 pub struct State {
@@ -64,6 +176,13 @@ pub struct State {
     /// The corner a finger holds.
     held: Option<usize>,
     last: Vec2,
+    /// Photos being read by threads.
+    loaded: Arc<Mutex<Vec<Loaded>>>,
+    reading: usize,
+    /// The page a retake is picking a photo for.
+    retaking: Option<u32>,
+    /// Edge detection running, per page.
+    finding: Vec<(u32, crate::backend::Ticket)>,
 }
 
 impl Default for State {
@@ -81,6 +200,10 @@ impl Default for State {
             before: SHEET,
             held: None,
             last: Vec2::ZERO,
+            loaded: Arc::default(),
+            reading: 0,
+            retaking: None,
+            finding: Vec::new(),
         }
     }
 }
@@ -94,7 +217,7 @@ impl State {
 
     fn add_page(&mut self) {
         let seed = 7 + 11 * self.next_id;
-        self.pages.push(Page { id: self.next_id, seed, corners: SHEET });
+        self.pages.push(Page { id: self.next_id, seed, corners: SHEET, detected: Some(SHEET), photo: None });
         self.next_id += 1;
         self.current = self.pages.len() - 1;
     }
@@ -116,7 +239,69 @@ pub fn show(
         let now = Stamp::now();
         state.name = format!("Scan {} {}.00", now.date_digits(), now.time().replace(':', "."));
     }
+    // Photos picked from the gallery arrive.
+    if let Some(files) = crate::host::take_files("scan") {
+        let retake = state.retaking.take();
+        read_photos(state, ctx, files, retake);
+    }
+    let arrived: Vec<Loaded> = std::mem::take(&mut *state.loaded.lock().unwrap_or_else(|e| e.into_inner()));
+    let doc = common::picked(data).map_or(DocId(1), |d| d.id);
+    for l in arrived {
+        state.reading = state.reading.saturating_sub(1);
+        if l.w == 0 {
+            ctx.toast(Some(Icon::Warning), "That photo couldn't be read");
+            continue;
+        }
+        let photo = Photo { path: l.path.clone(), w: l.w, h: l.h, rgba: Arc::new(l.rgba), looks: [None; 5] };
+        let id = match l.retake.and_then(|id| state.pages.iter().position(|p| p.id == id)) {
+            Some(i) => {
+                state.pages[i].photo = Some(photo);
+                state.pages[i].corners = WHOLE;
+                state.pages[i].detected = None;
+                state.pages[i].id
+            }
+            None => {
+                state.pages.push(Page {
+                    id: state.next_id,
+                    seed: 0,
+                    corners: WHOLE,
+                    detected: None,
+                    photo: Some(photo),
+                });
+                state.next_id += 1;
+                state.current = state.pages.len() - 1;
+                state.pages[state.current].id
+            }
+        };
+        let args = serde_json::json!({ "path": l.path.to_string_lossy() });
+        let ticket = data.backend.tool(doc, "photo_find_document", &args.to_string());
+        state.finding.push((id, ticket));
+    }
+    let mut waiting = Vec::new();
+    for (id, ticket) in std::mem::take(&mut state.finding) {
+        match data.backend.take_done(ticket) {
+            None => waiting.push((id, ticket)),
+            Some(result) => {
+                let found = result.ok().and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok());
+                let corners = found.filter(|v| v["found"].as_bool().unwrap_or(false)).and_then(|v| {
+                    let c: Vec<f32> = v["corners"].as_array()?.iter().filter_map(|n| n.as_f64()).map(|n| n as f32).collect();
+                    (c.len() == 8).then(|| [vec2(c[0], c[1]), vec2(c[2], c[3]), vec2(c[4], c[5]), vec2(c[6], c[7])])
+                });
+                if let (Some(q), Some(page)) = (corners, state.pages.iter_mut().find(|p| p.id == id)) {
+                    page.detected = Some(q);
+                    page.corners = q;
+                }
+            }
+        }
+    }
+    state.finding = waiting;
+    if state.reading > 0 || !state.finding.is_empty() {
+        ctx.request_repaint();
+    }
     state.current = state.current.min(state.pages.len().saturating_sub(1));
+    for page in &mut state.pages {
+        page.ensure(ctx, state.look);
+    }
     if state.cropping.is_some() {
         crop_view(state, ctx, area);
         return;
@@ -143,9 +328,16 @@ pub fn show(
         nav.back();
     }
     if ask.retake {
-        let page = state.pages[state.current];
-        state.pages[state.current] = Page { seed: page.seed + 29, corners: SHEET, ..page };
-        ctx.toast(Some(Icon::Camera), "Photo retaken");
+        let page = &mut state.pages[state.current];
+        if page.photo.is_some() {
+            // No camera to retake with: pick the photo again.
+            state.retaking = Some(page.id);
+            crate::host::pick_files(ctx, "scan", &["image/*"], false);
+        } else {
+            page.seed += 29;
+            page.corners = SHEET;
+            ctx.toast(Some(Icon::Camera), "Photo retaken");
+        }
     }
     if ask.delete && has {
         state.pages.remove(state.current);
@@ -153,12 +345,12 @@ pub fn show(
         ctx.toast(Some(Icon::Trash), "Page deleted");
     }
     if ask.add {
-        if state.pages.len() < MOST {
-            state.add_page();
-            ctx.toast(Some(Icon::Camera), "Page added");
-        } else {
-            ctx.toast(Some(Icon::Warning), "A scan can have 8 pages");
-        }
+        state.add_page();
+        ctx.toast(Some(Icon::Camera), "Page added");
+    }
+    if ask.gallery {
+        state.retaking = None;
+        crate::host::pick_files(ctx, "scan", &["image/*"], true);
     }
     if ask.crop && has {
         state.before = state.pages[state.current].corners;
@@ -177,7 +369,12 @@ pub fn show(
         let mut corners = Vec::with_capacity(state.pages.len());
         for (i, page) in state.pages.iter().enumerate() {
             let img_path = dir.join(format!("artefact-scan-{stamp}-{i}.jpg"));
-            // Write a simple page image for the engine until camera capture is wired.
+            if let Some(photo) = &page.photo {
+                paths.push(photo.path.to_string_lossy().into_owned());
+                corners.push(page.corners.iter().flat_map(|c| [c.x as f64, c.y as f64]).collect::<Vec<_>>());
+                continue;
+            }
+            // A page drawn from its seed stands in for a camera shot.
             let mut img = image::RgbImage::from_pixel(600, 810, image::Rgb([252, 252, 250]));
             let seed = page.seed;
             for y in 70..730 {
@@ -200,7 +397,6 @@ pub fn show(
                 );
             }
         }
-        let doc = common::picked(data).map_or(DocId(1), |d| d.id);
         let out_dir = job::out_dir(data.backend.as_ref(), doc);
         let out_path = job::free_path(&out_dir, &state.name, "pdf");
         let (mode, level) = LOOK_MODES[state.look.min(4)];
@@ -241,7 +437,35 @@ struct Ask {
     delete: bool,
     crop: bool,
     add: bool,
+    gallery: bool,
     name: bool,
+}
+
+/// Reads the picked photos on threads; they come back through `loaded`.
+fn read_photos(state: &mut State, ctx: &mut Context, files: Vec<PathBuf>, retake: Option<u32>) {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    for (n, file) in files.into_iter().enumerate() {
+        state.reading += 1;
+        let (out, wake) = (state.loaded.clone(), ctx.waker());
+        std::thread::spawn(move || {
+            if let Some(mut l) = load(&file, stamp, n) {
+                l.retake = retake;
+                out.lock().unwrap_or_else(|e| e.into_inner()).push(l);
+            } else {
+                // Not a picture the app can read: an empty answer keeps the count.
+                out.lock().unwrap_or_else(|e| e.into_inner()).push(Loaded {
+                    retake: None,
+                    path: PathBuf::new(),
+                    w: 0,
+                    h: 0,
+                    rgba: Vec::new(),
+                });
+            }
+            if let Some(w) = wake {
+                w.wake();
+            }
+        });
+    }
 }
 
 /// What the review screen shows below the bar.
@@ -284,10 +508,10 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask) {
     let fill = common::wash(ui);
     ui.painter().fill(panel, 26.0, fill);
     if let Some(page) = state.pages.get(state.current) {
-        let photo = page_rect(panel.shrink(16.0), page.corners);
+        let photo = page_rect(panel.shrink(16.0), page.corners, page.ratio());
         let mut p = ui.painter();
         p.shadow(photo.translate(vec2(0.0, 3.0)), 3.0, 14.0, Color::black(0.18));
-        sheet(&mut p, photo, page.seed, state.look);
+        draw_page(&mut p, photo, page, state.look);
     } else {
         let t = ui.layout_text("Take a photo of each page", &TextStyle::new(ui.ctx.theme.body_size));
         let c = ui.surface.secondary_color();
@@ -314,7 +538,7 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask) {
                 let mask = p.add_mask(thumb, 12.0, false, rust_glass::paint::Feather::default());
                 p.with_mask(mask, |p| {
                     p.fill(thumb, 0.0, Color::gray(0.55));
-                    sheet(p, page_rect(thumb, page.corners), page.seed, state.look);
+                    draw_page(p, page_rect(thumb, page.corners, page.ratio()), page, state.look);
                 });
                 p.stroke(thumb.shrink(1.0), 12.0, 2.5, accent.fade(on));
                 if r.clicked {
@@ -324,6 +548,10 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask) {
             let add = ui.add(Button::icon_only(Icon::Plus).large().id(ui.make_id("scan add")));
             if add.clicked() {
                 ask.add = true;
+            }
+            let gallery = ui.add(Button::icon_only(Icon::Photo).large().id(ui.make_id("scan gallery")));
+            if gallery.clicked() {
+                ask.gallery = true;
             }
             ui.space(14.0);
         },
@@ -402,14 +630,26 @@ fn name_panel(ctx: &mut Context, open: &mut bool, edit: &mut String, name: &mut 
 
 /// The part of a photo that shows when it is cropped to `corners`, fitted
 /// into `room`.
-fn page_rect(room: Rect, corners: [Vec2; 4]) -> Rect {
+fn page_rect(room: Rect, corners: [Vec2; 4], photo_ratio: f32) -> Rect {
     let (x0, x1) =
         (corners.iter().map(|c| c.x).fold(1.0, f32::min), corners.iter().map(|c| c.x).fold(0.0, f32::max));
     let (y0, y1) =
         (corners.iter().map(|c| c.y).fold(1.0, f32::min), corners.iter().map(|c| c.y).fold(0.0, f32::max));
-    let ratio = RATIO * ((x1 - x0) / (y1 - y0).max(0.05));
+    let ratio = photo_ratio * ((x1 - x0) / (y1 - y0).max(0.05));
     let w = room.width().min(room.height() * ratio);
     Rect::from_center_size(room.center(), vec2(w, w / ratio))
+}
+
+/// The page in `rect`: its photo's cropped part, or a drawn sheet.
+fn draw_page(p: &mut rust_glass::Painter, rect: Rect, page: &Page, look: usize) {
+    if let Some(img) = page.image(look) {
+        let c = page.corners;
+        let (x0, x1) = (c.iter().map(|c| c.x).fold(1.0, f32::min), c.iter().map(|c| c.x).fold(0.0, f32::max));
+        let (y0, y1) = (c.iter().map(|c| c.y).fold(1.0, f32::min), c.iter().map(|c| c.y).fold(0.0, f32::max));
+        p.image(rect, 3.0, img, rust_glass::rect(x0, y0, x1, y1), Color::WHITE);
+    } else {
+        sheet(p, rect, page.seed, look);
+    }
 }
 
 /// A number from the seed and an index, from 0 to 1.
@@ -539,6 +779,9 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect) {
     let mut again = None;
     let mut corners = state.pages[index].corners;
     let seed = state.pages[index].seed;
+    let ratio = state.pages[index].ratio();
+    let detected = state.pages[index].detected;
+    let whole = state.pages[index].image(state.look);
     let out = frame::show(
         ctx,
         area,
@@ -555,9 +798,11 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect) {
             ui.painter().fill(panel, 26.0, fill);
             // The photo as it was taken, a sheet on a desk.
             let room_for = panel.shrink(24.0);
-            let w = room_for.width().min(room_for.height() * RATIO);
-            let photo = Rect::from_center_size(panel.center(), vec2(w, w / RATIO));
-            {
+            let w = room_for.width().min(room_for.height() * ratio);
+            let photo = Rect::from_center_size(panel.center(), vec2(w, w / ratio));
+            if let Some(img) = whole {
+                ui.painter().image(photo, 6.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+            } else {
                 let mut p = ui.painter();
                 p.fill(photo, 6.0, Color::hex(0x4A4F5C));
                 let sheet_rect = Rect {
@@ -636,15 +881,16 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect) {
                 p.fill(h, Corner::Capsule, if held { accent } else { Color::WHITE });
                 p.stroke(h, Corner::Capsule, 2.5, accent);
             }
-            // Auto-detect and No crop.
+            // Auto-detect (only when the edges were found) and No crop.
             let gap = 10.0;
-            let each = (width - gap) / 2.0;
+            let each = if detected.is_some() { (width - gap) / 2.0 } else { width };
             ui.horizontal(|ui| {
                 ui.spacing = gap;
-                if glyph_button::show(ui, "scan auto", ToolGlyph::Sparkles, "Auto-detect", each, None)
-                    .clicked()
+                if let Some(q) = detected
+                    && glyph_button::show(ui, "scan auto", ToolGlyph::Sparkles, "Auto-detect", each, None)
+                        .clicked()
                 {
-                    again = Some(SHEET);
+                    again = Some(q);
                 }
                 if glyph_button::show(ui, "scan whole", ToolGlyph::Maximize, "No crop", each, None).clicked()
                 {

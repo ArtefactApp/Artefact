@@ -9,8 +9,8 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::panel::Panel;
 use rust_glass::widgets::scroll::scroll_offset;
 
-use super::content::{Align, Para, ParaStyle, Words};
-use crate::backend::{Backend, DocId, DocInfo, Ticket};
+use super::content::{Align, Para, ParaStyle, Table, Words};
+use crate::backend::{Backend, DocId, DocInfo, PxRect, Scale, Ticket, TileKey};
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
 use crate::kit::line_icons::{self, Line};
@@ -49,6 +49,9 @@ pub struct State {
     asked: Option<Ticket>,
     /// The version of the paragraphs last seen, to follow the open one.
     seen: u32,
+    /// The pictures of the document: asked for, and uploaded.
+    shots: std::collections::HashMap<TileKey, ImageId>,
+    shot_gen: u64,
 }
 
 /// What the format dock can do.
@@ -125,13 +128,83 @@ struct Placed {
     page: usize,
     y: f32,
     h: f32,
+    /// A cell of a table that another paragraph draws.
+    hide: bool,
+}
+
+/// Font of a table cell.
+fn cell_style(p: &Para, scale: f32, header: bool) -> TextStyle {
+    let s = Face::Jakarta(if p.look.bold || header { 700 } else { 400 }).at(13.0 * scale);
+    if p.look.italic { s.italic() } else { s }
+}
+
+const CELL_PAD: f32 = 6.0;
+
+/// The heights of the rows of table `t` at width `w`, from its cells' text.
+fn table_rows(ui: &mut Ui, paras: &[Para], ti: usize, t: &Table, w: f32, scale: f32) -> Vec<f32> {
+    let mut rows = vec![0.0_f32; t.rows.max(1)];
+    let mut cells: std::collections::HashMap<(usize, usize), f32> = Default::default();
+    for p in paras {
+        let Some(c) = p.cell.filter(|c| c.table == ti) else { continue };
+        let cw = (t.cols.get(c.col).copied().unwrap_or(0.2) * w - CELL_PAD * 2.0 * scale).max(20.0);
+        let l = ui.layout_text(
+            if p.text.is_empty() { " " } else { &p.text },
+            &cell_style(p, scale, t.header && c.row == 0).wrap(cw),
+        );
+        *cells.entry((c.row, c.col)).or_default() += l.size.y;
+    }
+    for ((r, _), h) in cells {
+        if let Some(row) = rows.get_mut(r) {
+            *row = row.max(h + CELL_PAD * 2.0 * scale);
+        }
+    }
+    for r in &mut rows {
+        *r = r.max(24.0 * scale);
+    }
+    rows
+}
+
+/// A picture's size on the page: its width in points scaled like the text, never wider than the paper.
+fn picture_size(r: crate::backend::PtRect, content: f32, scale: f32) -> Vec2 {
+    let (w, h) = ((r.x1 - r.x0).max(1.0), (r.y1 - r.y0).max(1.0));
+    let width = (w * scale * 0.8).min(content);
+    vec2(width, width * h / w)
 }
 
 /// Lays the paragraphs out on pages of `content` size.
-fn paginate(ui: &mut Ui, paras: &[Para], content: Vec2, scale: f32) -> (Vec<Placed>, usize) {
+fn paginate(ui: &mut Ui, doc: &Words, content: Vec2, scale: f32) -> (Vec<Placed>, usize) {
+    let paras = &doc.paras[..];
     let mut out = Vec::with_capacity(paras.len());
     let (mut page, mut y) = (0, 0.0_f32);
     for p in paras {
+        if let Some(c) = p.cell {
+            let h = if c.first {
+                doc.tables.get(c.table).map_or(0.0, |t| table_rows(ui, paras, c.table, t, content.x, scale).iter().sum())
+            } else {
+                0.0
+            };
+            if !c.first {
+                out.push(Placed { page, y, h: 0.0, hide: true });
+                continue;
+            }
+            if y > 0.0 && y + h > content.y {
+                page += 1;
+                y = 0.0;
+            }
+            out.push(Placed { page, y, h, hide: false });
+            y += h + 10.0 * scale;
+            continue;
+        }
+        if let Some(r) = p.picture {
+            let h = picture_size(r, content.x, scale).y.min(content.y);
+            if y > 0.0 && y + h > content.y {
+                page += 1;
+                y = 0.0;
+            }
+            out.push(Placed { page, y, h, hide: false });
+            y += h + 10.0 * scale;
+            continue;
+        }
         let ind = indent(p, scale);
         let l = ui.layout_text(
             if p.text.is_empty() { " " } else { &p.text },
@@ -144,7 +217,7 @@ fn paginate(ui: &mut Ui, paras: &[Para], content: Vec2, scale: f32) -> (Vec<Plac
             y = 0.0;
         }
         let at = y + if y > 0.0 { top_gap } else { 0.0 };
-        out.push(Placed { page, y: at, h: l.size.y });
+        out.push(Placed { page, y: at, h: l.size.y, hide: false });
         y = at + l.size.y + gap;
     }
     (out, page + 1)
@@ -205,6 +278,8 @@ pub fn show(
         let dock = Rect { min: vec2(area.min.x, area.max.y - 10.0 - 48.0), max: area.max }.expand(6.0);
         crate::kit::field::keep_focus(ctx, Id::new(("office word field", i)), dock);
     }
+    let shots = receive_shots(st, ctx, cx);
+    let mut wanted: Vec<(u32, crate::backend::PtRect, f32)> = Vec::new();
     let dock_zone = Rect { min: vec2(area.min.x, area.max.y - 10.0 - 48.0), max: area.max }.expand(6.0);
     region(ctx, "office word", area, |ui| {
         ScrollArea::new()
@@ -214,17 +289,35 @@ pub fn show(
             .insets(top, bottom)
             .content_width(page_w + 24.0)
             .show(ui, |ui| {
-                let (placed, pages) = paginate(ui, &doc.paras, content, scale);
+                let (placed, pages) = paginate(ui, doc, content, scale);
                 pages_n = pages;
                 for pg in 0..pages {
-                    let rect = ui.allocate(vec2(page_w, page_h));
+                    // The page in the middle of its row, not against the left edge.
+                    let row = ui.allocate(vec2(page_w + 24.0, page_h));
+                    let rect = Rect::from_center_size(row.center(), vec2(page_w, page_h));
                     {
                         let mut p = ui.painter();
                         p.shadow(rect.translate(vec2(0.0, 3.0)), 6.0, 12.0, Color::black(0.18));
                         p.fill(rect, 6.0, paper_c);
                     }
                     for (i, (para, at)) in doc.paras.iter().zip(&placed).enumerate() {
-                        if at.page != pg {
+                        if at.page != pg || at.hide {
+                            continue;
+                        }
+                        if let Some(c) = para.cell {
+                            if let Some(t) = doc.tables.get(c.table) {
+                                let rows = table_rows(ui, &doc.paras, c.table, t, content.x, scale);
+                                let origin = rect.min + vec2(margin, margin + at.y);
+                                paint_table(ui, &doc.paras, c.table, t, &rows, origin, content.x, scale, ink);
+                            }
+                            continue;
+                        }
+                        if let Some(r) = para.picture {
+                            let size = picture_size(r, content.x, scale).min(content);
+                            let origin = rect.min + vec2(margin + (content.x - size.x) * 0.5, margin + at.y);
+                            let to = Rect::from_min_size(origin, vec2(size.x, at.h.min(size.y)));
+                            paint_picture(ui, st_shots(&shots, cx.info.generation, para.src.0, r, size.x), to, ink);
+                            wanted.push((para.src.0, r, size.x));
                             continue;
                         }
                         let ind = indent(para, scale);
@@ -276,6 +369,7 @@ pub fn show(
             });
         offset = scroll_offset(ui, "office word scroll");
     });
+    request_shots(st, ctx, cx, &wanted);
     // The page in the middle of the view.
     let mid = offset.y + area.height() * 0.5 - top;
     st.page = ((mid / (page_h + GAP)).floor().max(0.0) as usize).min(pages_n - 1);
@@ -568,4 +662,142 @@ pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut Words, cx: 
         apply(st, doc, cx, k);
     }
     finished || ctx.input.take_key(Key::Escape)
+}
+
+/// The key a picture of page `page` is asked under, at `width` points on the screen.
+fn shot_key(ppp: f32, generation: u64, page: u32, r: crate::backend::PtRect, width: f32) -> TileKey {
+    let s = (((width * ppp) / (r.x1 - r.x0).max(1.0)) * 4.0).ceil() / 4.0;
+    let s = s.clamp(0.5, 4.0);
+    TileKey {
+        page,
+        scale: Scale::new(s),
+        rect: Some(PxRect {
+            x: (r.x0 * s).floor().max(0.0) as u32,
+            y: (r.y0 * s).floor().max(0.0) as u32,
+            width: ((r.x1 - r.x0) * s).ceil().max(1.0) as u32,
+            height: ((r.y1 - r.y0) * s).ceil().max(1.0) as u32,
+        }),
+        generation,
+    }
+}
+
+/// The pictures that came, uploaded; the ones in hand by key.
+fn receive_shots(st: &mut State, ctx: &mut Context, cx: &mut Cx) -> std::collections::HashMap<TileKey, ImageId> {
+    if st.shot_gen != cx.info.generation {
+        for (_, i) in st.shots.drain() {
+            ctx.remove_image(i);
+        }
+        st.shot_gen = cx.info.generation;
+    }
+    for (key, image) in cx.be.take_tiles(cx.id) {
+        let Ok(image) = image else { continue };
+        if key.generation != st.shot_gen || image.width == 0 || image.height == 0 {
+            continue;
+        }
+        let id = ctx.add_dynamic_image(image.width, image.height, image.rgba);
+        if let Some(old) = st.shots.insert(key, id) {
+            ctx.remove_image(old);
+        }
+        ctx.request_repaint();
+    }
+    st.shots.clone()
+}
+
+fn st_shots(
+    shots: &std::collections::HashMap<TileKey, ImageId>,
+    generation: u64,
+    page: u32,
+    r: crate::backend::PtRect,
+    width: f32,
+) -> Option<ImageId> {
+    // Any scale of the same box will do while a sharper one comes.
+    shots
+        .iter()
+        .filter(|(k, _)| k.page == page && k.generation == generation)
+        .filter(|(k, _)| {
+            let s = k.scale.get();
+            k.rect.is_some_and(|q| q.x == (r.x0 * s).floor().max(0.0) as u32 && q.y == (r.y0 * s).floor().max(0.0) as u32)
+        })
+        .max_by_key(|(k, _)| k.scale)
+        .map(|(_, i)| *i)
+        .filter(|_| width > 0.0)
+}
+
+/// Asks for the pictures on screen that are not in hand at the scale they need.
+fn request_shots(st: &State, ctx: &Context, cx: &mut Cx, wanted: &[(u32, crate::backend::PtRect, f32)]) {
+    let keys: Vec<TileKey> = wanted
+        .iter()
+        .map(|(p, r, w)| shot_key(ctx.pixels_per_point, cx.info.generation, *p, *r, *w))
+        .filter(|k| !st.shots.contains_key(k))
+        .collect();
+    if !keys.is_empty() {
+        cx.be.request_tiles(cx.id, &keys);
+    }
+}
+
+/// A picture of the paper, or a quiet box while it comes.
+fn paint_picture(ui: &mut Ui, image: Option<ImageId>, to: Rect, ink: Color) {
+    match image {
+        Some(i) => ui.painter().image(to, 2.0, i, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE),
+        None => ui.painter().fill(to, 2.0, ink.fade(0.06)),
+    }
+}
+
+/// A table as a grid: the header row tinted and bold, cell text, thin lines.
+#[allow(clippy::too_many_arguments)]
+fn paint_table(
+    ui: &mut Ui,
+    paras: &[Para],
+    ti: usize,
+    t: &Table,
+    rows: &[f32],
+    origin: Vec2,
+    width: f32,
+    scale: f32,
+    ink: Color,
+) {
+    let total: f32 = rows.iter().sum();
+    let line = ink.fade(0.35);
+    if t.header
+        && let Some(h) = rows.first()
+    {
+        let c = t.fill.map_or(ink.fade(0.08), |c| {
+            Color::rgb(((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0)
+        });
+        ui.painter().fill(Rect::from_min_size(origin, vec2(width, *h)), 0.0, c);
+    }
+    let mut y = origin.y;
+    let mut ys = vec![y];
+    for h in rows {
+        y += h;
+        ys.push(y);
+    }
+    let mut x = origin.x;
+    let mut xs = vec![x];
+    for c in &t.cols {
+        x += c * width;
+        xs.push(x);
+    }
+    for y in &ys {
+        ui.painter().line(vec2(origin.x, *y), vec2(origin.x + width, *y), 1.0, line);
+    }
+    for x in &xs {
+        ui.painter().line(vec2(*x, origin.y), vec2(*x, origin.y + total), 1.0, line);
+    }
+    let mut used: std::collections::HashMap<(usize, usize), f32> = Default::default();
+    for p in paras {
+        let Some(c) = p.cell.filter(|c| c.table == ti) else { continue };
+        if c.row >= rows.len() || c.col >= t.cols.len() {
+            continue;
+        }
+        let pad = CELL_PAD * scale;
+        let cw = (xs[c.col + 1] - xs[c.col] - pad * 2.0).max(20.0);
+        let l = ui.layout_text(
+            if p.text.is_empty() { " " } else { &p.text },
+            &cell_style(p, scale, t.header && c.row == 0).wrap(cw).align(align_of(p.look.align)),
+        );
+        let dy = used.entry((c.row, c.col)).or_default();
+        ui.painter().text(vec2(xs[c.col] + pad, ys[c.row] + pad + *dy), &l, ink);
+        *dy += l.size.y;
+    }
 }

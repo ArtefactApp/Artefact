@@ -287,9 +287,18 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     // With voice notes hidden the microphone is a search button.
     let search = data.hidden_categories.contains(&Category::Audio);
+    let shortcut = data.home_shortcut.min(3);
     if mic.clicked && !recording {
         state.open = false;
-        if search {
+        if shortcut == 1 {
+            nav.push(Route::QrScanner);
+            ui.ctx.haptic(Feel::Tap);
+        } else if shortcut == 2 {
+            let id = data.new_note();
+            nav.push(Route::Note(id));
+            ui.ctx.haptic(Feel::Tap);
+        } else if shortcut == 3 {
+        } else if search {
             state.search = true;
             nav.push(Route::Files);
             ui.ctx.haptic(Feel::Tap);
@@ -335,7 +344,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 pinned: false,
             });
             ui.ctx.haptic(Feel::Confirm);
-            ui.ctx.toast(Some(Icon::Check), "Voice note saved");
+            ui.ctx.set(Id::new("voice just saved"), Some(id));
+            ui.ctx.toast_with_action(Some(Icon::Check), "Voice note saved", "Name it", "name voice");
         } else {
             ui.ctx.haptic(Feel::Reject);
             ui.ctx.toast(Some(Icon::Warning), "Too short to keep. Hold on a little longer.");
@@ -437,7 +447,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let glyph_c = vec2(drop.min.x + drop.height() * 0.5, drop.center().y);
     let mic_glyph = 1.0 - smoothstep(0.0, 0.3, t);
     if mic_glyph > 0.01 {
-        if search {
+        if shortcut == 1 {
+            ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Grid, ink.fade(mic_glyph));
+        } else if shortcut == 2 {
+            ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Pencil, ink.fade(mic_glyph));
+        } else if shortcut == 3 {
+        } else if search {
             ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Search, ink.fade(mic_glyph));
         } else {
             let old = ui.opacity;
@@ -449,7 +464,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if let Some(n) = ui.access(mic.id, rust_glass::accessibility::Role::Button, mic_rest)
         && !recording
     {
-        n.label(if search { "Search your files" } else { "Record a voice note" });
+        n.label(match shortcut {
+            1 => "Scan a QR code",
+            2 => "New note",
+            3 => "No shortcut",
+            _ if search => "Search your files",
+            _ => "Record a voice note",
+        });
     }
     let rec_alpha = smoothstep(0.55, 1.0, t);
     if rec_alpha > 0.01 {
@@ -585,7 +606,7 @@ fn create(item: usize, nav: &mut Nav, data: &mut Data, ctx: &mut Context) {
         }
         4 => nav.push(Route::QrScanner),
         6 => nav.push(Route::ToolScreen(ToolKind::Scan)),
-        7 => ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+        7 => crate::host::pick_documents(ctx),
         8 => nav.push(Route::ToolScreen(ToolKind::ImagesToPdf)),
         _ => nav.push(Route::ToolScreen(ToolKind::Merge)),
     }

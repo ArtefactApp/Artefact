@@ -240,6 +240,15 @@ fn viewer_captures() -> Result<(), String> {
     assert_eq!(rig.app.screens.viewer.view(), View::Reading);
     save(&rig, "19-reading")?;
 
+    // Read aloud: the bar and the marked paragraph and word.
+    let mut rig = start(1, false)?;
+    rig.app.screens.viewer.aloud = Some(super::aloud::Aloud::new(0, None));
+    pump(&mut rig, 2.0);
+    rig.wait(60);
+    assert!(rig.app.screens.viewer.aloud.as_ref().is_some_and(|a| a.highlight().is_some()), "a paragraph is marked");
+    save(&rig, "19b-read-aloud")?;
+    rig.app.screens.viewer.aloud = None;
+
     // Present (decks open in the office screen now; any document presents).
     let mut rig = start(1, false)?;
     save(&rig, "20-before-present")?;

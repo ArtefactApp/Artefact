@@ -5,7 +5,11 @@
 //! context ([`request_my_qr`]); [`overlays`] answers once a frame, from the
 //! shell, over whatever page is shown.
 
+pub mod art;
+mod batch;
 mod codes;
+mod editor;
+mod export;
 mod my_qr;
 mod payload;
 mod scanner;
@@ -20,6 +24,7 @@ use rust_glass::prelude::*;
 use crate::mock::Data;
 use crate::shell::Nav;
 
+pub use art::Style;
 pub use my_qr::Phase;
 pub use payload::{Kind, vcard, web_link};
 
