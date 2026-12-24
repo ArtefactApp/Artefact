@@ -443,6 +443,13 @@ pub struct ViewerPrefs {
     /// The PDF tools on the dock, by label, in order (empty: the default bar).
     #[serde(default)]
     pub bar: Vec<String>,
+    /// The annotation tools' settings (colours, widths, hint counts) as JSON,
+    /// written by `viewer::annotate`.
+    #[serde(default)]
+    pub tools: String,
+    /// Words typed into form fields before, newest first.
+    #[serde(default)]
+    pub suggestions: Vec<String>,
 }
 
 // ---------------------------------------------------------------- notes
