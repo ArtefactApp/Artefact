@@ -233,7 +233,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         }
         let both = format!(
             "{} · {}",
-            glass_name(&ui.ctx.theme.glass_style),
+            if data.glass_legacy { "Legacy" } else { glass_name(&ui.ctx.theme.glass_style) },
             motion_name(&ui.ctx.theme.motion_style())
         );
         let row = Row::new("Liquid glass & motion").icon(Icon::Drop, Color::INDIGO).note(&both).chevron();
@@ -307,6 +307,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         if list.nav(ui, row).clicked {
             state.page = Page::ReadAloud;
         }
+        state.switches.quick_preview = data.quick_preview;
         let s = &mut state.switches;
         let toggles: [(&str, &str, Icon, Color, &mut bool); 7] = [
             (
@@ -362,6 +363,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         for (label, body, icon, tile, on) in toggles {
             list.toggle(ui, Row::new(label).icon(icon, tile).note(body).tint(Color::TEAL), on);
         }
+        data.quick_preview = state.switches.quick_preview;
     });
 
     // ---- Forms

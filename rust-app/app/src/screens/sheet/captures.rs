@@ -74,7 +74,7 @@ fn sheet_backend() -> Result<(), String> {
     // is on the second, to the right of them.
     rig.click(rig.app.screens.sheet.rects().done.center());
     rig.settle(1.0);
-    rig.step(&[Event::PointerMoved(vec2(200.0, 400.0)), Event::Scroll(vec2(0.0, -260.0))]);
+    rig.step(&[Event::PointerMoved(vec2(200.0, 400.0)), Event::Scroll(vec2(-330.0, 600.0))]);
     rig.settle(1.5);
     shot(&rig, "03-backend-chart")?;
     let t = rig.app.screens.sheet.rects().tabs;
@@ -105,12 +105,12 @@ fn sheet_captures() -> Result<(), String> {
     assert_eq!(rig.app.screens.sheet.chosen(), "D:D");
     shot(&rig, "12-column")?;
     // A range, dragged with the mouse.
-    let (a, b) = (cell(&rig, 3, 1), cell(&rig, 6, 3));
+    let (a, b) = (cell(&rig, 8, 1), cell(&rig, 11, 3));
     rig.press(a);
     rig.drag(a, b, 12);
     rig.release();
     rig.settle(1.5);
-    assert_eq!(rig.app.screens.sheet.chosen(), "B4:D7");
+    assert_eq!(rig.app.screens.sheet.chosen(), "B9:D12");
     shot(&rig, "13-range")?;
     println!("stats {:?}", rig.app.screens.sheet.stats_words());
     assert!(rig.app.screens.sheet.stats_words().is_some(), "the numbers of the range were read");
@@ -250,9 +250,9 @@ fn sheet_touch_pan() -> Result<(), String> {
     shot(&rig, "60-panned")?;
     assert_eq!(rig.app.screens.sheet.chosen(), "", "a pan chooses nothing");
     // A tap on a cell chooses it, and brings it out from under the bars.
-    rig.click(cell(&rig, 20, 2));
+    rig.click(cell(&rig, 24, 2));
     rig.settle(1.5);
-    assert_eq!(rig.app.screens.sheet.chosen(), "C21");
+    assert_eq!(rig.app.screens.sheet.chosen(), "C25");
     shot(&rig, "61-touch-tap")?;
     Ok(())
 }
@@ -263,7 +263,7 @@ fn sheet_touch_range() -> Result<(), String> {
     let mut rig = open(false, 4, "Budget 2027.xlsx")?;
     rig.step(&[Event::Touch(true)]);
     // A held finger chooses a range that follows it.
-    let (a, b) = (cell(&rig, 6, 1), cell(&rig, 9, 3));
+    let (a, b) = (cell(&rig, 9, 1), cell(&rig, 12, 3));
     rig.press(a);
     rig.wait(36);
     rig.drag(a, b, 10);
@@ -272,22 +272,22 @@ fn sheet_touch_range() -> Result<(), String> {
     rig.settle(1.5);
     let name = rig.app.screens.sheet.chosen();
     println!("range by long press: {name}");
-    assert_eq!(name, "B7:D10", "the range follows the finger");
+    assert_eq!(name, "B10:D13", "the range follows the finger");
     shot(&rig, "66-range-chosen")?;
     // Drag the bottom right handle one cell further.
     let handle = {
         let s = &rig.app.screens.sheet;
-        let r = s.cell_rect(s.rects().view, 9, 3).ok_or("the last cell is on screen")?;
+        let r = s.cell_rect(s.rects().view, 12, 3).ok_or("the last cell is on screen")?;
         r.max
     };
-    let target = cell(&rig, 11, 4);
+    let target = cell(&rig, 14, 4);
     rig.press(handle);
     rig.drag(handle, target, 8);
     rig.release();
     rig.settle(1.0);
     let name = rig.app.screens.sheet.chosen();
     println!("after the handle: {name}");
-    assert_eq!(name, "B7:E12", "the handle drags the corner");
+    assert_eq!(name, "B10:E15", "the handle drags the corner");
     shot(&rig, "67-handle-dragged")?;
     Ok(())
 }
@@ -323,7 +323,12 @@ fn sheet_pinch() -> Result<(), String> {
     shot(&rig, "63-zoomed")?;
     // And back out, past the least zoom.
     let (c0, d0) = (vec2(100.0, 400.0), vec2(320.0, 500.0));
-    rig.step(&[Event::Touch(true), finger(3, TouchPhase::Started, c0), Event::PointerMoved(c0), Event::PointerDown]);
+    rig.step(&[
+        Event::Touch(true),
+        finger(3, TouchPhase::Started, c0),
+        Event::PointerMoved(c0),
+        Event::PointerDown,
+    ]);
     rig.step(&[finger(4, TouchPhase::Started, d0)]);
     let (c1, d1) = (vec2(195.0, 440.0), vec2(215.0, 460.0));
     for i in 1..=30 {
@@ -412,23 +417,31 @@ fn sheet_perf() -> Result<(), String> {
     let (a0, b0) = (vec2(180.0, 450.0), vec2(230.0, 450.0));
     rig.step(&[finger(1, TouchPhase::Started, a0), Event::PointerMoved(a0), Event::PointerDown]);
     rig.step(&[finger(2, TouchPhase::Started, b0)]);
+    let mut last = (a0, b0);
     for i in 1..=40 {
         let k = 1.0 + 0.05 * i as f32;
         let (a, b) = (vec2(205.0 - 25.0 * k, 450.0), vec2(205.0 + 25.0 * k, 450.0));
         rig.step(&[finger(1, TouchPhase::Moved, a), Event::PointerMoved(a), finger(2, TouchPhase::Moved, b)]);
         pinch.push(ui_ms(&rig));
+        last = (a, b);
     }
     rig.step(&[
-        finger(1, TouchPhase::Ended, a0),
+        finger(1, TouchPhase::Ended, last.0),
+        Event::PointerMoved(last.0),
         Event::PointerUp,
         Event::PointerLeft,
-        finger(2, TouchPhase::Ended, b0),
+        finger(2, TouchPhase::Ended, last.1),
     ]);
     summary("pinch", pinch.clone());
-    println!("zoom after the pinch: {}", rig.app.screens.sheet.zoom());
+    let zoomed = rig.app.screens.sheet.zoom();
+    println!("zoom after the pinch: {zoomed}");
+    assert!(zoomed > 2.5, "the pinch zoomed the sheet");
     shot(&rig, "71-data-pinched")?;
     // 120 frames a second is 8.3 ms: the UI thread must leave the GPU its share.
-    let worst = [down, across, wheel, pinch].iter().map(|v| v.iter().sum::<f32>() / v.len() as f32).fold(0.0, f32::max);
+    let worst = [down, across, wheel, pinch]
+        .iter()
+        .map(|v| v.iter().sum::<f32>() / v.len() as f32)
+        .fold(0.0, f32::max);
     assert!(worst < 8.0, "the average UI frame while moving was {worst:.2} ms");
     Ok(())
 }

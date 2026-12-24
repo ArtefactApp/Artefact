@@ -9,7 +9,22 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
     // `trace.txt` beside it. The app's own files, or its files on shared
     // storage, which adb can write to on a phone that is not rooted.
     let dirs = [app.internal_data_path(), app.external_data_path()];
-    let mut artefact = artefact_app::ArtefactApp::new();
+    // What started this activity: a file to preview or to open, and the
+    // system's theme, handed over by the activity in environment variables
+    // (and taken out of the environment again: the next activity sets its own).
+    const HANDED: [&str; 5] = [
+        "ARTEFACT_PREVIEW",
+        "ARTEFACT_PREVIEW_NAME",
+        "RUST_GLASS_ARTEFACT_OPEN",
+        "RUST_GLASS_ARTEFACT_OPEN_NAME",
+        "ARTEFACT_SYSTEM_DARK",
+    ];
+    let launch = artefact_app::launch::Launch::from_env(app.internal_data_path(), |k| std::env::var(k).ok());
+    for k in HANDED {
+        // Safe: nothing else of this activity runs yet.
+        unsafe { std::env::remove_var(k) };
+    }
+    let mut artefact = artefact_app::ArtefactApp::launched(launch);
     // The engine on the app's own files (files/Documents, and its folder on
     // shared storage); the mock when the app has no files folder.
     if let Some(internal) = app.internal_data_path() {

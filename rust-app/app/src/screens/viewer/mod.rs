@@ -637,6 +637,12 @@ fn not_open(
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
         Some(BackendError::NeedsPassword) | Some(BackendError::WrongPassword) => {
+            // An answer to the password given: it was not the one.
+            if state.unlocking {
+                state.unlocking = false;
+                state.password_wrong = true;
+                state.password.clear();
+            }
             if !state.unlocking {
                 state.password_wrong |= matches!(error, Some(BackendError::WrongPassword));
                 if !state.password_open {
@@ -676,14 +682,18 @@ fn password_prompt(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &m
         ui.styled_text(&body, TextStyle::new(14.0).wrap(w).align(TextAlign::Center), ui.surface.secondary_color());
         ui.space(6.0);
         ui.align = Align::Start;
+        // The field lets go of the keyboard on Enter: ask whether it had it.
+        let had_key = Id::new("viewer password had focus");
+        let had: bool = ui.ctx.get(had_key);
         let r = ui.add(TextEdit::new(&mut state.password).password().hint("Password").width(w));
+        ui.ctx.set(had_key, r.focused);
         if !state.unlocking && !r.focused && ui.ctx.input.focused {
             ui.ctx.set_focus(Some(r.id));
         }
         if wrong {
             ui.styled_text("The password is incorrect.", TextStyle::new(12.5), Color::RED);
         }
-        if r.focused && ui.ctx.input.take_key(rust_glass::input::Key::Enter) {
+        if had && ui.ctx.input.take_key(rust_glass::input::Key::Enter) {
             ok = true;
         }
         ui.space(4.0);
@@ -734,7 +744,10 @@ fn dialogs(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, in
             ui.styled_text(&format!("1 - {count}"), TextStyle::new(14.0), ui.surface.secondary_color());
             ui.space(4.0);
             let w = ui.available_width();
+            let had_key = Id::new("viewer go to had focus");
+            let had: bool = ui.ctx.get(had_key);
             let r = ui.add(TextEdit::new(&mut state.go_to_text).hint("Enter page number").width(w));
+            ui.ctx.set(had_key, r.focused);
             if !r.focused && state.go_to_text.is_empty() && !state.go_to_error {
                 ui.ctx.set_focus(Some(r.id));
             }
@@ -748,7 +761,7 @@ fn dialogs(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, in
             {
                 go = Some(Some(p));
             }
-            let submit = r.focused && ui.ctx.input.take_key(rust_glass::input::Key::Enter);
+            let submit = had && ui.ctx.input.take_key(rust_glass::input::Key::Enter);
             ui.space(4.0);
             let bw = (w - 10.0) * 0.5;
             ui.spacing = 10.0;

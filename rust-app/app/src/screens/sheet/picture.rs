@@ -25,7 +25,11 @@ impl PictureView {
     pub fn upload(&mut self, ctx: &mut Context) {
         match image::load_from_memory(&self.picture.data) {
             Ok(img) => {
-                let img = if img.width().max(img.height()) > MAX_SIDE { img.thumbnail(MAX_SIDE, MAX_SIDE) } else { img };
+                let img = if img.width().max(img.height()) > MAX_SIDE {
+                    img.thumbnail(MAX_SIDE, MAX_SIDE)
+                } else {
+                    img
+                };
                 let rgba = img.to_rgba8();
                 let (w, h) = rgba.dimensions();
                 self.image = Some(ctx.add_image(w, h, rgba.into_raw()));

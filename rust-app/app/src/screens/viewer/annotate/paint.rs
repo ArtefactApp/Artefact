@@ -161,7 +161,7 @@ pub fn annotations(
 
 fn oval(path: &mut Path, r: Rect) {
     let (c, rx, ry) = (r.center(), r.width() * 0.5, r.height() * 0.5);
-    const K: f32 = 0.552_284_75;
+    const K: f32 = 0.552_284_8;
     path.move_to(vec2(c.x + rx, c.y))
         .cubic_to(vec2(c.x + rx, c.y + ry * K), vec2(c.x + rx * K, c.y + ry), vec2(c.x, c.y + ry))
         .cubic_to(vec2(c.x - rx * K, c.y + ry), vec2(c.x - rx, c.y + ry * K), vec2(c.x - rx, c.y))

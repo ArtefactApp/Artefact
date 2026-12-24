@@ -50,7 +50,12 @@ pub use mock::MockBook;
 #[derive(Clone, Debug)]
 enum Act {
     /// Writes `text` into a cell.
-    Commit { sheet: usize, row: u32, col: u32, text: String },
+    Commit {
+        sheet: usize,
+        row: u32,
+        col: u32,
+        text: String,
+    },
     Command(Command),
     Export(String),
     Print,
@@ -73,16 +78,11 @@ enum Pending {
 
 /// The state of the screen. The workbook lives in the backend; a screen's own
 /// workbook can stand in for it (captures and tests).
+#[derive(Default)]
 pub struct State {
     core: Core,
     local: Option<Box<dyn Book>>,
     bridge: bridge::Bridge,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        Self { core: Core::default(), local: None, bridge: bridge::Bridge::default() }
-    }
 }
 
 #[derive(Default)]
@@ -213,7 +213,9 @@ impl State {
         let geo = self.core.make_geo(view)?;
         let layout = self.core.grid.layout.as_ref()?;
         let panes = geo.panes(layout);
-        let pane = panes.iter().find(|p| !p.is_empty() && row >= p.rows.0 && row < p.rows.1 && col >= p.cols.0 && col < p.cols.1)?;
+        let pane = panes.iter().find(|p| {
+            !p.is_empty() && row >= p.rows.0 && row < p.rows.1 && col >= p.cols.0 && col < p.cols.1
+        })?;
         let r = geo.span_rect(layout, pane, Span::cell(row, col));
         r.intersects(&pane.clip).then_some(r)
     }
@@ -277,7 +279,8 @@ impl Core {
         // A cell chosen is brought into view if the bars would hide it.
         let active = self.grid.sel.map(|s| (self.grid.current, s.active));
         let quiet = matches!(self.motion.mode, input::Mode::Idle | input::Mode::Pending);
-        if active != self.last_active || (self.editing && (bars.covered_top - self.last_covered).abs() > 1.0) {
+        if active != self.last_active || (self.editing && (bars.covered_top - self.last_covered).abs() > 1.0)
+        {
             if quiet
                 && let Some((_, (row, col))) = active
                 && self.want_cell.is_none()
@@ -317,7 +320,11 @@ impl Core {
                 let fade = Rect { min: view.min, max: view.max };
                 let feather = Feather { bottom: 60.0, right: 8.0, ..Default::default() };
                 ui.mask = ui.painter().add_mask(fade, 0.0, false, feather);
-                let lift = ui.ctx.animate(Id::new("sheet handle lift"), f32::from(self.motion.held_handle), Tuning::SNAP);
+                let lift = ui.ctx.animate(
+                    Id::new("sheet handle lift"),
+                    f32::from(self.motion.held_handle),
+                    Tuning::SNAP,
+                );
                 view::draw(&mut ui.painter(), &self.grid, &geo, &look, &heads, hit, lift);
             }
         });

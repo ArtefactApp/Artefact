@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use super::data::{
-    Axes, Book, Cell, Chart, Command, Deliver, DocState, Edge, Fetch, Op, Picture, Prim, Reply, Rgba, SheetInfo, Span,
-    Stats, TextAlign, TextBase,
+    Axes, Book, Cell, Chart, Command, Deliver, DocState, Edge, Fetch, Op, Picture, Prim, Reply, Rgba,
+    SheetInfo, Span, Stats, TextAlign, TextBase,
 };
 use crate::backend::{self, Backend, CellSpan, CellWindow, DocId, FontFace, LineStyle, Ticket};
 
@@ -163,7 +163,9 @@ pub fn steps(json: &str) -> Vec<Prim> {
                 Prim::Rect { x, y, w, h, radius, fill: fill.map(rgba), stroke: stroke(st) }
             }
             Step::Line { pts, color, width, dash } => Prim::Line { pts, color: rgba(color), width, dash },
-            Step::Polygon { pts, fill, stroke: st } => Prim::Polygon { pts, fill: fill.map(rgba), stroke: stroke(st) },
+            Step::Polygon { pts, fill, stroke: st } => {
+                Prim::Polygon { pts, fill: fill.map(rgba), stroke: stroke(st) }
+            }
             Step::Wedge { cx, cy, r_outer, r_inner, a0, a1, fill, stroke: st } => {
                 Prim::Wedge { cx, cy, r_outer, r_inner, a0, a1, fill: fill.map(rgba), stroke: stroke(st) }
             }
@@ -184,7 +186,10 @@ fn fail<T>(e: backend::BackendError) -> Fetch<T> {
 impl BackendBook<'_> {
     /// Where exports go: next to the file, else the temporary folder.
     fn folder(&mut self) -> PathBuf {
-        self.backend.path(self.doc).and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_else(std::env::temp_dir)
+        self.backend
+            .path(self.doc)
+            .and_then(|p| p.parent().map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir)
     }
 
     fn stem(&mut self) -> (String, String) {

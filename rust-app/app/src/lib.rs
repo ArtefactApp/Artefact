@@ -19,10 +19,14 @@
 pub mod backend;
 pub mod capture;
 pub mod kit;
+pub mod launch;
 pub mod mock;
+pub mod mock_office;
 pub mod perf;
 pub mod screens;
 pub mod shell;
+#[cfg(test)]
+mod soft;
 pub mod wallpaper;
 
 use rust_glass::prelude::*;
@@ -42,6 +46,8 @@ pub struct ArtefactApp {
     pub library: backend::LibrarySync,
     /// The backend was given the window's waker.
     waking: bool,
+    /// The choices as last saved, to save when they change.
+    saved: launch::Prefs,
 }
 
 impl Default for ArtefactApp {
@@ -67,6 +73,7 @@ impl ArtefactApp {
             wallpaper: wallpaper::Wallpaper::new(),
             library: backend::LibrarySync::default(),
             waking: false,
+            saved: launch::Prefs::default(),
         }
     }
 
@@ -76,6 +83,36 @@ impl ArtefactApp {
         self.data.backend = backend;
         self.waking = false;
         self.library.pull(&mut self.data);
+    }
+
+    /// The app as it was started: with what it remembers, and the file another
+    /// app handed over, if any. A file to preview opens the floating card (as
+    /// the first screen, so Back or Close leaves the app); a file to open
+    /// shows in full above the desk.
+    pub fn launched(l: launch::Launch) -> Self {
+        let mut app = Self::new();
+        app.data.system_dark = l.system_dark;
+        if let Some(dir) = &l.data_dir {
+            let prefs = launch::Prefs::load(dir);
+            app.data.apply(prefs);
+            app.saved = prefs;
+        }
+        app.data.data_dir = l.data_dir.clone();
+        let size = |p: &std::path::Path| std::fs::metadata(p).map_or(1, |m| (m.len() / 1024) as u32);
+        if let Some(h) = l.preview {
+            let id = app.data.add_external(&h.name, size(&h.path));
+            let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
+            let first = if app.data.quick_preview { Route::QuickPreview(id) } else { launch::full_route(kind, id) };
+            app.data.preview_external = true;
+            app.shell = Shell::new(first);
+            app.nav = Nav::new(first);
+        } else if let Some(h) = l.open {
+            let id = app.data.add_external(&h.name, size(&h.path));
+            let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
+            app.data.touch_recent(id);
+            app.nav.push(launch::full_route(kind, id));
+        }
+        app
     }
 
     /// The app on the home screen with `route` pushed above it, so Back works.
@@ -103,14 +140,32 @@ impl App for ArtefactApp {
         // Light, dark, or the system's (light until the platform says).
         ctx.theme.dark = match self.data.theme {
             ThemeChoice::Dark => true,
-            ThemeChoice::Light | ThemeChoice::System => false,
+            ThemeChoice::Light => false,
+            ThemeChoice::System => self.data.system_dark,
         };
+        // What the user chose is kept, for the next start and for the quick
+        // preview, which is another activity of the app: the theme, the
+        // switch, and the glass.
+        if let Some(look) = self.data.pending_look.take() {
+            look.put_on(&mut ctx.theme);
+        }
+        let now = launch::Prefs {
+            theme: self.data.theme,
+            quick_preview: self.data.quick_preview,
+            look: launch::Look::of(&ctx.theme, self.data.glass_legacy),
+        };
+        if now != self.saved {
+            self.saved = now;
+            if let Some(dir) = &self.data.data_dir {
+                now.save(dir);
+            }
+        }
         // The sky fades to the next screen's as the page moves, and each
         // moving page's glass reads its own sky, so the pages are only
         // composited while they slide (see `Shell::update`).
         let moving = self.shell.progress(ctx, &self.nav);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
-        let Self { shell, nav, screens, data, wallpaper, library, waking } = self;
+        let Self { shell, nav, screens, data, wallpaper, library, waking, .. } = self;
         shell.update(
             ctx,
             nav,

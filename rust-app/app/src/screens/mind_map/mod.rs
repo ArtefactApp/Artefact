@@ -166,12 +166,14 @@ impl State {
             min: vec2(area.min.x + 20.0, area.min.y + 100.0),
             max: vec2(area.max.x - 20.0, (area.max.y - 130.0).max(area.min.y + 140.0)),
         };
+        // A larger window fits the map larger: ideas stay as readable as on a phone.
+        let fit_limits = (draw::FIT.0, draw::FIT.1 * (area.width().min(area.height()) / 412.0).clamp(1.0, 1.7));
         let mut layout = Layout::new(ctx, doc.map, doc.work);
 
         // The camera: fitted at first, then following what it is told.
         self.canvas.step(ctx);
         if !self.fitted && layout.bounds.is_positive() {
-            let (s, p) = Canvas::fit(layout.bounds, fit_view, draw::FIT);
+            let (s, p) = Canvas::fit(layout.bounds, fit_view, fit_limits);
             self.canvas.set(s, p);
             self.fitted = true;
             if self.open_new {
@@ -221,7 +223,7 @@ impl State {
         }
         if self.refit {
             self.refit = false;
-            let (s, p) = Canvas::fit(layout.bounds, fit_view, draw::FIT);
+            let (s, p) = Canvas::fit(layout.bounds, fit_view, fit_limits);
             self.canvas.glide_to(s, p);
         }
 
@@ -373,6 +375,8 @@ impl State {
     // ------------------------------------------------------------ bars
 
     fn bars(&mut self, doc: &mut Doc, ctx: &mut Context, area: Rect, out: &mut Vec<Action>) {
+        // On a wide screen the glass keeps to a column in the middle.
+        let area = bars::column(area);
         let top = bars::Top {
             title: doc.map.nodes.first().map_or("", |n| n.text.as_str()),
             can_undo: doc.work.can_undo(),

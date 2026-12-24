@@ -300,7 +300,7 @@ impl Annotator {
             let hit = if a.kind.is_note() {
                 { let d = (map.to_screen(page, paint::note_center(a)) - at).abs(); d.x.max(d.y) <= 22.0 }
             } else {
-                a.hit(pt, 4.0 / scale.min(1.0).max(0.25))
+                a.hit(pt, 4.0 / scale.clamp(0.25, 1.0))
             };
             if hit {
                 found = Some(a.id);

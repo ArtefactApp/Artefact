@@ -255,7 +255,11 @@ impl Parser<'_> {
             }
             sheet = Some(self.sheets.iter().position(|n| *n == name).ok_or("#REF!")?);
         } else {
-            while self.s.get(self.at).is_some_and(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'.' | b'$')) {
+            while self
+                .s
+                .get(self.at)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'.' | b'$'))
+            {
                 self.at += 1;
             }
             if self.s.get(self.at) == Some(&b'!') {
@@ -322,7 +326,10 @@ impl Parser<'_> {
             self.at += 1;
         }
         let col = col_index(&letters).ok_or("#NAME?")?;
-        let row: u32 = std::str::from_utf8(&self.s[digits..self.at]).ok().and_then(|t| t.parse().ok()).ok_or("#NAME?")?;
+        let row: u32 = std::str::from_utf8(&self.s[digits..self.at])
+            .ok()
+            .and_then(|t| t.parse().ok())
+            .ok_or("#NAME?")?;
         if row == 0 {
             return Err("#REF!");
         }
@@ -436,7 +443,11 @@ fn call(name: &str, args: &[Expr], here: usize, cells: &dyn Cells) -> Value {
         "COUNTA" => Value::Num(all.iter().filter(|v| **v != Value::Empty).count() as f64),
         "AVERAGE" => {
             let n = numbers();
-            if n.is_empty() { Value::Err("#DIV/0!") } else { Value::Num(n.iter().sum::<f64>() / n.len() as f64) }
+            if n.is_empty() {
+                Value::Err("#DIV/0!")
+            } else {
+                Value::Num(n.iter().sum::<f64>() / n.len() as f64)
+            }
         }
         "MIN" => numbers().into_iter().reduce(f64::min).map_or(Value::Num(0.0), Value::Num),
         "MAX" => numbers().into_iter().reduce(f64::max).map_or(Value::Num(0.0), Value::Num),

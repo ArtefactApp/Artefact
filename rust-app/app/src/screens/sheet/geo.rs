@@ -110,25 +110,33 @@ impl Geo {
     /// The left edge of column `col` on the screen, in a pane that scrolls
     /// sideways or not.
     pub fn x(&self, layout: &Layout, scrolls: bool, col: u32) -> f32 {
-        self.origin.x + layout.col_x[(col as usize).min(layout.col_x.len() - 1)] * self.z + if scrolls { self.pan.x } else { 0.0 }
+        self.origin.x
+            + layout.col_x[(col as usize).min(layout.col_x.len() - 1)] * self.z
+            + if scrolls { self.pan.x } else { 0.0 }
     }
 
     pub fn y(&self, layout: &Layout, scrolls: bool, row: u32) -> f32 {
-        self.origin.y + layout.row_y[(row as usize).min(layout.row_y.len() - 1)] * self.z + if scrolls { self.pan.y } else { 0.0 }
+        self.origin.y
+            + layout.row_y[(row as usize).min(layout.row_y.len() - 1)] * self.z
+            + if scrolls { self.pan.y } else { 0.0 }
     }
 
     /// The columns of a pane that scrolls sideways and show: from the first
     /// past the frozen ones to the last that reaches the view's right edge.
     fn scrolling_cols(&self, layout: &Layout) -> (u32, u32) {
         let (lo, hi) = (self.body().min.x, self.body().max.x);
-        let a = layout.col_at((lo - self.origin.x - self.pan.x) / self.z).unwrap_or(if lo - self.origin.x - self.pan.x < 0.0 { 0 } else { layout.cols });
+        let a = layout
+            .col_at((lo - self.origin.x - self.pan.x) / self.z)
+            .unwrap_or(if lo - self.origin.x - self.pan.x < 0.0 { 0 } else { layout.cols });
         let b = layout.col_at((hi - self.origin.x - self.pan.x) / self.z).map_or(layout.cols, |c| c + 1);
         (a.max(self.fc), b.min(layout.cols))
     }
 
     fn scrolling_rows(&self, layout: &Layout) -> (u32, u32) {
         let (lo, hi) = (self.body().min.y, self.body().max.y);
-        let a = layout.row_at((lo - self.origin.y - self.pan.y) / self.z).unwrap_or(if lo - self.origin.y - self.pan.y < 0.0 { 0 } else { layout.rows });
+        let a = layout
+            .row_at((lo - self.origin.y - self.pan.y) / self.z)
+            .unwrap_or(if lo - self.origin.y - self.pan.y < 0.0 { 0 } else { layout.rows });
         let b = layout.row_at((hi - self.origin.y - self.pan.y) / self.z).map_or(layout.rows, |r| r + 1);
         (a.max(self.fr), b.min(layout.rows))
     }
@@ -166,13 +174,15 @@ impl Geo {
     /// The column under screen x, in the frozen part or the scrolled one.
     fn col_under(&self, layout: &Layout, x: f32) -> Option<u32> {
         let fixed = x < self.origin.x + self.fx;
-        let sheet = if fixed { (x - self.origin.x) / self.z } else { (x - self.origin.x - self.pan.x) / self.z };
+        let sheet =
+            if fixed { (x - self.origin.x) / self.z } else { (x - self.origin.x - self.pan.x) / self.z };
         layout.col_at(sheet)
     }
 
     fn row_under(&self, layout: &Layout, y: f32) -> Option<u32> {
         let fixed = y < self.origin.y + self.fy;
-        let sheet = if fixed { (y - self.origin.y) / self.z } else { (y - self.origin.y - self.pan.y) / self.z };
+        let sheet =
+            if fixed { (y - self.origin.y) / self.z } else { (y - self.origin.y - self.pan.y) / self.z };
         layout.row_at(sheet)
     }
 
@@ -195,7 +205,10 @@ impl Geo {
     /// The cell nearest `p`, for a drag that leaves the grid.
     pub fn cell_near(&self, layout: &Layout, p: Vec2) -> (u32, u32) {
         let body = self.body();
-        let q = vec2(p.x.clamp(self.origin.x + 1.0, body.max.x - 1.0), p.y.clamp(self.origin.y + 1.0, body.max.y - 1.0));
+        let q = vec2(
+            p.x.clamp(self.origin.x + 1.0, body.max.x - 1.0),
+            p.y.clamp(self.origin.y + 1.0, body.max.y - 1.0),
+        );
         let r = self.row_under(layout, q.y).unwrap_or_else(|| {
             if (q.y - self.origin.y - self.pan.y) / self.z < 0.0 { 0 } else { layout.rows - 1 }
         });
@@ -247,7 +260,14 @@ impl Geo {
 
     /// The view after the fingers at `center` zoomed by `factor` and moved by
     /// `shift`: the point of the sheet under `center` stays under it.
-    pub fn zoomed(&self, layout: &Layout, factor: f32, center: Vec2, shift: Vec2, bottom: f32) -> (f32, Vec2) {
+    pub fn zoomed(
+        &self,
+        layout: &Layout,
+        factor: f32,
+        center: Vec2,
+        shift: Vec2,
+        bottom: f32,
+    ) -> (f32, Vec2) {
         let z = (self.z * factor).clamp(ZOOM.0, ZOOM.1);
         let world = (center - self.origin - self.pan) / self.z;
         let hs = z.min(1.5);
@@ -292,7 +312,7 @@ mod tests {
         let body = g.body();
         assert_eq!(g.hit(&l, body.min + vec2(2.0, 2.0)), Hit::Cell(11, 3));
         let panes = g.panes(&l);
-        assert_eq!(panes[0].cols.0, 3.min(40));
+        assert_eq!(panes[0].cols.0, 3);
         assert_eq!(panes[3].cols, (0, 1));
     }
 

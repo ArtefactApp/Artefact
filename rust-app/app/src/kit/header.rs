@@ -2,6 +2,7 @@
 //! the wallpaper below it, and a column that keeps to a readable width.
 
 use rust_glass::prelude::*;
+use rust_glass::widgets::menu::MenuButton;
 
 use super::fonts::Face;
 use super::text;
@@ -41,4 +42,31 @@ pub fn screen_header_in(ui: &mut Ui, title: &str, face: Face) -> bool {
         ui.ctx.request_relayout();
     }
     back
+}
+
+/// The menu button at the top right of the desk and its pages: the library's
+/// menu button, with the Kotlin app's four dots in place of three.
+pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
+    let r = MenuButton::new("").menu_width(width).show(ui, f);
+    // The dots go early in the morph, as the library's icon does.
+    let t = rust_glass::widgets::popup::popup_progress(ui.ctx, r.id);
+    let fade = 1.0 - rust_glass::geometry::smoothstep(0.0, 0.22, t);
+    let ink = ui.surface.text_color().fade(fade);
+    // Four dots of 2 points radius, 4.2 points from the middle (the Kotlin canvas).
+    let c = r.rect.center();
+    let mut p = ui.painter();
+    for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        p.fill(Rect::from_center_size(c + vec2(dx, dy) * 4.2, Vec2::splat(4.0)), Corner::Capsule, ink);
+    }
+    r
+}
+
+/// The middle of `area` when it is wider than `max` points: a column, as the
+/// bars and rows of a phone-sized layout keep to on a tablet or a desktop
+/// window. A narrower `area` is returned as it is.
+pub fn column(area: Rect, max: f32) -> Rect {
+    if area.width() <= max {
+        return area;
+    }
+    Rect { min: vec2(area.center().x - max * 0.5, area.min.y), max: vec2(area.center().x + max * 0.5, area.max.y) }
 }

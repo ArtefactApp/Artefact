@@ -192,7 +192,7 @@ impl Annotator {
             return;
         }
         let w = (info.area.width() - 32.0).min(420.0);
-        let rect = Rect::from_min_size(vec2(info.area.center().x - w * 0.5, info.area.min.y + 12.0 - (1.0 - t) * 20.0), vec2(w, 56.0));
+        let rect = Rect::from_min_size(vec2(info.area.center().x - w * 0.5, info.area.min.y + 62.0 - (1.0 - t) * 20.0), vec2(w, 56.0));
         let layer = ctx.layer(id, Order::Bar);
         ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
         let mut g = Glass::new(rect, Corner::Radius(20.0), ctx.theme.thick).presence(t.clamp(0.0, 1.0));

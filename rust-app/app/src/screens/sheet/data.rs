@@ -14,11 +14,11 @@
 //! [`Book::take_done`] gives once.
 
 pub use crate::backend::Fetch;
+/// Column widths and row heights of a sheet, in points.
+pub use crate::backend::SheetAxes as Axes;
 /// A sheet as the grid lays it out: its used area, frozen panes, gridlines,
 /// whether it shows, the colour of its tab.
 pub use crate::backend::SheetInfo;
-/// Column widths and row heights of a sheet, in points.
-pub use crate::backend::SheetAxes as Axes;
 pub use crate::backend::{HAlign, VAlign};
 
 /// A border of a cell: its weight (1 thin, 2 medium, 3 thick; 0 none), its
@@ -172,9 +172,26 @@ pub enum TextBase {
 /// One drawing step of a chart, in the chart's own points.
 #[derive(Clone, Debug)]
 pub enum Prim {
-    Rect { x: f32, y: f32, w: f32, h: f32, radius: f32, fill: Option<Rgba>, stroke: Option<(Rgba, f32)> },
-    Line { pts: Vec<[f32; 2]>, color: Rgba, width: f32, dash: bool },
-    Polygon { pts: Vec<[f32; 2]>, fill: Option<Rgba>, stroke: Option<(Rgba, f32)> },
+    Rect {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        radius: f32,
+        fill: Option<Rgba>,
+        stroke: Option<(Rgba, f32)>,
+    },
+    Line {
+        pts: Vec<[f32; 2]>,
+        color: Rgba,
+        width: f32,
+        dash: bool,
+    },
+    Polygon {
+        pts: Vec<[f32; 2]>,
+        fill: Option<Rgba>,
+        stroke: Option<(Rgba, f32)>,
+    },
     /// Angles are in radians from 12 o'clock, clockwise.
     Wedge {
         cx: f32,
@@ -186,7 +203,13 @@ pub enum Prim {
         fill: Option<Rgba>,
         stroke: Option<(Rgba, f32)>,
     },
-    Circle { cx: f32, cy: f32, r: f32, fill: Option<Rgba>, stroke: Option<(Rgba, f32)> },
+    Circle {
+        cx: f32,
+        cy: f32,
+        r: f32,
+        fill: Option<Rgba>,
+        stroke: Option<(Rgba, f32)>,
+    },
     Text {
         text: String,
         color: Rgba,

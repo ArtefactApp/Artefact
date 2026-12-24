@@ -98,6 +98,10 @@ pub enum Route {
     MindMap(MapId),
     PhotoEditor(PhotoId),
     Sheet(DocId),
+    /// A Word, text or slides document.
+    Office(DocId),
+    /// The floating card a file other apps open shows first.
+    QuickPreview(DocId),
     ToolScreen(ToolKind),
     /// The thought of the day page.
     Thoughts,
@@ -131,6 +135,8 @@ impl Route {
             Route::MindMap(m) => format!("Mind map {}", m.0),
             Route::PhotoEditor(p) => format!("Photo editor {}", p.0),
             Route::Sheet(d) => format!("Sheet {}", d.0),
+            Route::Office(d) => format!("Document {}", d.0),
+            Route::QuickPreview(d) => format!("Quick preview {}", d.0),
             Route::ToolScreen(t) => t.title().into(),
             Route::Thoughts => "Thought of the day".into(),
         }

@@ -107,7 +107,7 @@ impl BackendHost {
     /// The local id of a merged id that is past the backend's annotations.
     fn local_id(&self, id: AnnotId) -> Option<AnnotId> {
         let n = self.backend_count(id.page);
-        (id.index >= n).then_some(AnnotId { page: id.page, index: id.index - n })
+        (id.index >= n).then(|| AnnotId { page: id.page, index: id.index - n })
     }
 
     fn rebuild(&mut self) {

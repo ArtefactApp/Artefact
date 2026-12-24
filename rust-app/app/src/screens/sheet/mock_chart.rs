@@ -21,8 +21,27 @@ const INK: Rgba = [0.12, 0.14, 0.2, 1.0];
 const MUTED: Rgba = [0.42, 0.45, 0.52, 1.0];
 const GRID: Rgba = [0.12, 0.14, 0.2, 0.14];
 
-fn text(s: impl Into<String>, color: Rgba, size: f32, bold: bool, align: TextAlign, valign: TextBase, x: f32, y: f32) -> Prim {
-    Prim::Text { text: s.into(), color, size, bold, align, valign, x, y, rotation: 0.0 }
+/// A line of text at (x, y): its colour, size and weight, and how it sits on that point.
+struct Words {
+    color: Rgba,
+    size: f32,
+    bold: bool,
+    align: TextAlign,
+    valign: TextBase,
+}
+
+fn text(s: impl Into<String>, w: &Words, x: f32, y: f32) -> Prim {
+    Prim::Text {
+        text: s.into(),
+        color: w.color,
+        size: w.size,
+        bold: w.bold,
+        align: w.align,
+        valign: w.valign,
+        x,
+        y,
+        rotation: 0.0,
+    }
 }
 
 /// A round axis maximum above `max`: 1, 2, 2.5, 5 times a power of ten.
@@ -51,13 +70,30 @@ pub(super) fn build(spec: &ChartSpec, book: &MockBook) -> Chart {
         .series
         .iter()
         .map(|(name, span)| {
-            let v = book.values(spec.data, *span).iter().map(|v| if let Value::Num(n) = v { *n } else { 0.0 }).collect();
+            let v = book
+                .values(spec.data, *span)
+                .iter()
+                .map(|v| if let Value::Num(n) = v { *n } else { 0.0 })
+                .collect();
             (name.as_str(), v)
         })
         .collect();
     let mut prims = vec![
-        Prim::Rect { x: 0.0, y: 0.0, w, h, radius: 10.0, fill: Some([1.0, 1.0, 1.0, 1.0]), stroke: Some((GRID, 0.75)) },
-        text(&spec.title, INK, 12.0, true, TextAlign::Center, TextBase::Middle, w * 0.5, 17.0),
+        Prim::Rect {
+            x: 0.0,
+            y: 0.0,
+            w,
+            h,
+            radius: 10.0,
+            fill: Some([1.0, 1.0, 1.0, 1.0]),
+            stroke: Some((GRID, 0.75)),
+        },
+        text(
+            &spec.title,
+            &Words { color: INK, size: 12.0, bold: true, align: TextAlign::Center, valign: TextBase::Middle },
+            w * 0.5,
+            17.0,
+        ),
     ];
     match spec.kind {
         Kind::Pie => pie(&mut prims, w, h, &cats, series.first().map_or(&[][..], |s| &s.1)),
@@ -76,17 +112,35 @@ fn plot(prims: &mut Vec<Prim>, kind: Kind, w: f32, h: f32, cats: &[String], seri
         let v = top_value * f64::from(t) / f64::from(ticks);
         let yy = bottom - (bottom - top) * t as f32 / ticks as f32;
         prims.push(Prim::Line { pts: vec![[left, yy], [right, yy]], color: GRID, width: 0.6, dash: t > 0 });
-        prims.push(text(short(v), MUTED, 8.0, false, TextAlign::Right, TextBase::Middle, left - 6.0, yy));
+        prims.push(text(
+            short(v),
+            &Words {
+                color: MUTED,
+                size: 8.0,
+                bold: false,
+                align: TextAlign::Right,
+                valign: TextBase::Middle,
+            },
+            left - 6.0,
+            yy,
+        ));
     }
     let group = (right - left) / n as f32;
     let count = series.len().max(1) as f32;
     for (i, label) in cats.iter().enumerate() {
         let cx = left + group * (i as f32 + 0.5);
-        prims.push(text(label, MUTED, 8.5, false, TextAlign::Center, TextBase::Top, cx, bottom + 6.0));
+        prims.push(text(
+            label,
+            &Words { color: MUTED, size: 8.5, bold: false, align: TextAlign::Center, valign: TextBase::Top },
+            cx,
+            bottom + 6.0,
+        ));
     }
     for (si, (_, values)) in series.iter().enumerate() {
         let color = series_color(si);
-        let at = |i: usize, v: f64| (left + group * (i as f32 + 0.5), bottom - (bottom - top) * (v / top_value) as f32);
+        let at = |i: usize, v: f64| {
+            (left + group * (i as f32 + 0.5), bottom - (bottom - top) * (v / top_value) as f32)
+        };
         match kind {
             Kind::Columns => {
                 let bar = group * 0.72 / count;
@@ -105,13 +159,23 @@ fn plot(prims: &mut Vec<Prim>, kind: Kind, w: f32, h: f32, cats: &[String], seri
                 }
             }
             _ => {
-                let pts: Vec<[f32; 2]> = values.iter().enumerate().map(|(i, v)| {
-                    let p = at(i, *v);
-                    [p.0, p.1]
-                }).collect();
+                let pts: Vec<[f32; 2]> = values
+                    .iter()
+                    .enumerate()
+                    .map(|(i, v)| {
+                        let p = at(i, *v);
+                        [p.0, p.1]
+                    })
+                    .collect();
                 prims.push(Prim::Line { pts: pts.clone(), color, width: 2.2, dash: false });
                 for p in pts {
-                    prims.push(Prim::Circle { cx: p[0], cy: p[1], r: 3.2, fill: Some([1.0, 1.0, 1.0, 1.0]), stroke: Some((color, 1.8)) });
+                    prims.push(Prim::Circle {
+                        cx: p[0],
+                        cy: p[1],
+                        r: 3.2,
+                        fill: Some([1.0, 1.0, 1.0, 1.0]),
+                        stroke: Some((color, 1.8)),
+                    });
                 }
             }
         }
@@ -122,8 +186,25 @@ fn plot(prims: &mut Vec<Prim>, kind: Kind, w: f32, h: f32, cats: &[String], seri
         let total: f32 = widths.iter().sum();
         let mut x = (w - total) * 0.5;
         for (i, (name, _)) in series.iter().enumerate() {
-            prims.push(Prim::Circle { cx: x + 4.0, cy: h - 14.0, r: 3.5, fill: Some(series_color(i)), stroke: None });
-            prims.push(text(*name, MUTED, 9.0, false, TextAlign::Left, TextBase::Middle, x + 11.0, h - 14.0));
+            prims.push(Prim::Circle {
+                cx: x + 4.0,
+                cy: h - 14.0,
+                r: 3.5,
+                fill: Some(series_color(i)),
+                stroke: None,
+            });
+            prims.push(text(
+                *name,
+                &Words {
+                    color: MUTED,
+                    size: 9.0,
+                    bold: false,
+                    align: TextAlign::Left,
+                    valign: TextBase::Middle,
+                },
+                x + 11.0,
+                h - 14.0,
+            ));
             x += widths[i];
         }
     }
@@ -151,7 +232,12 @@ fn pie(prims: &mut Vec<Prim>, w: f32, h: f32, cats: &[String], values: &[f64]) {
         });
         a += sweep;
     }
-    prims.push(text(short(total), INK, 13.0, true, TextAlign::Center, TextBase::Middle, cx, cy));
+    prims.push(text(
+        short(total),
+        &Words { color: INK, size: 13.0, bold: true, align: TextAlign::Center, valign: TextBase::Middle },
+        cx,
+        cy,
+    ));
     // The legend runs down the right side.
     let rows = cats.len().min(10);
     let step = ((h - 56.0) / rows as f32).min(17.0);
@@ -160,6 +246,11 @@ fn pie(prims: &mut Vec<Prim>, w: f32, h: f32, cats: &[String], values: &[f64]) {
         let yy = y0 + step * i as f32;
         let share = (values.get(i).copied().unwrap_or(0.0) / total * 100.0).round();
         prims.push(Prim::Circle { cx: w * 0.66, cy: yy, r: 3.5, fill: Some(series_color(i)), stroke: None });
-        prims.push(text(format!("{name} {share}%"), MUTED, 9.0, false, TextAlign::Left, TextBase::Middle, w * 0.66 + 9.0, yy));
+        prims.push(text(
+            format!("{name} {share}%"),
+            &Words { color: MUTED, size: 9.0, bold: false, align: TextAlign::Left, valign: TextBase::Middle },
+            w * 0.66 + 9.0,
+            yy,
+        ));
     }
 }

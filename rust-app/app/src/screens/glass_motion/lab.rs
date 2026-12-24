@@ -18,6 +18,41 @@ const MATERIALS: [(&str, Material); 4] = [
     ("Lens", Material::LENS),
 ];
 
+/// The glass of the Kotlin app's Crystal (`GlassStyle.Crystal`): blur 0.3, lens
+/// 1.5 high and 1.6 strong, domed, a prismatic rim, milkiness 0.6. Kotlin's
+/// saturation is absolute (default 1.5, Crystal 1.7); rust-glass's multiplies.
+pub const LEGACY: GlassStyle = GlassStyle {
+    blur: 0.3,
+    refraction_height: 1.5,
+    refraction_amount: 1.6,
+    depth_effect: true,
+    chromatic_aberration: true,
+    saturation: 1.7 / 1.5,
+    brightness: 0.0,
+    tint: 0.6,
+    highlight: 1.0,
+};
+
+/// Kotlin's own saturation slider runs 0.5 to 2.5 (default 1.5); as rust-glass's multiplier.
+const LEGACY_SATURATION: (f32, f32) = (0.5 / 1.5, 2.5 / 1.5);
+
+/// What Legacy leaves out, because the Kotlin app has no such setting: the
+/// system wide clear-to-tinted glass, Increase Contrast and the Material lab's
+/// materials are put back to the library's defaults, and the page greys
+/// their controls. Called every frame while Legacy is on.
+pub fn enforce_legacy(ctx: &mut Context) {
+    let d = Theme::default();
+    let t = &mut ctx.theme;
+    t.glass_tint = d.glass_tint;
+    t.increase_contrast = false;
+    t.regular = d.regular;
+    t.clear = d.clear;
+    t.thick = d.thick;
+    t.lens = d.lens;
+    t.blob = d.blob;
+    t.blob_labels = d.blob_labels;
+}
+
 /// Height of the stage the lens moves on.
 const STAGE_HEIGHT: f32 = 250.0;
 
@@ -49,20 +84,29 @@ impl Lab {
 
 /// The glass style of every glass: the four presets, a fold with the numbers
 /// behind them to tune by hand, and Adapt glass to background.
-pub fn glass_section(lab: &mut Lab, ui: &mut Ui) {
-    let custom = !GlassStyle::PRESETS.iter().any(|p| p.1 == ui.ctx.theme.glass_style);
+pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
+    let custom = if *legacy {
+        ui.ctx.theme.glass_style != LEGACY
+    } else {
+        !GlassStyle::PRESETS.iter().any(|p| p.1 == ui.ctx.theme.glass_style)
+    };
     section(ui, "Glass", custom, |ui| {
-        hint(ui, "The glass every control, bar and sheet is made of. Lite draws fastest.");
+        hint(ui, "The glass every control, bar and sheet is made of. Lite draws fastest. Legacy is the Kotlin app's Crystal glass, with only the settings that app had.");
         ui.caption("Glass style of every glass");
         let width = ui.available_width();
-        let names = GlassStyle::PRESETS.map(|p| p.0);
+        let names = ["Default", "Frosted", "Crystal", "Lite", "Legacy"];
         // A style tuned by hand keeps the last one picked lit.
-        let mut picked = GlassStyle::PRESETS
-            .iter()
-            .position(|p| p.1 == ui.ctx.theme.glass_style)
-            .unwrap_or(lab.last_style);
+        let mut picked = if *legacy {
+            4
+        } else {
+            GlassStyle::PRESETS.iter().position(|p| p.1 == ui.ctx.theme.glass_style).unwrap_or(lab.last_style.min(3))
+        };
         if ui.add(Segmented::new(&mut picked, &names).width(width)).changed() {
-            ui.ctx.theme.glass_style = GlassStyle::PRESETS[picked].1;
+            *legacy = picked == 4;
+            ui.ctx.theme.glass_style = if *legacy { LEGACY } else { GlassStyle::PRESETS[picked].1 };
+            if *legacy {
+                enforce_legacy(ui.ctx);
+            }
         }
         lab.last_style = picked;
     });
@@ -71,19 +115,19 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui) {
         ui.collapsing("Fine-tune", |ui| {
             ui.spacing = 4.0;
             // The system wide transparency setting: clear to tinted.
-            ui.caption("Glass: clear to tinted");
+            ui.caption(if *legacy { "Glass: clear to tinted (not in Legacy)" } else { "Glass: clear to tinted" });
             let mut tint = ui.ctx.theme.glass_tint;
-            if ui.slider(&mut tint, 0.0..=1.0).changed() {
+            if ui.add_enabled(!*legacy, |ui| ui.slider(&mut tint, 0.0..=1.0)).changed() {
                 ui.ctx.theme.glass_tint = tint;
             }
             let mut style = ui.ctx.theme.glass_style;
             let mut sliders: Vec<Param> = vec![
                 ("Blur", &mut style.blur, 0.0, 3.0),
-                ("Bend width", &mut style.refraction_height, 0.0, 2.0),
-                ("Bend", &mut style.refraction_amount, 0.0, 2.0),
-                ("Color", &mut style.saturation, 0.0, 2.0),
-                ("Brightness", &mut style.brightness, -0.5, 0.5),
-                ("Milkiness", &mut style.tint, 0.0, 3.0),
+                ("Bend width", &mut style.refraction_height, 0.0, if *legacy { 2.5 } else { 2.0 }),
+                ("Bend", &mut style.refraction_amount, 0.0, if *legacy { 2.5 } else { 2.0 }),
+                ("Color", &mut style.saturation, if *legacy { LEGACY_SATURATION.0 } else { 0.0 }, if *legacy { LEGACY_SATURATION.1 } else { 2.0 }),
+                ("Brightness", &mut style.brightness, if *legacy { -0.3 } else { -0.5 }, if *legacy { 0.3 } else { 0.5 }),
+                ("Milkiness", &mut style.tint, 0.0, if *legacy { 2.5 } else { 3.0 }),
                 ("Highlight", &mut style.highlight, 0.0, 2.0),
             ];
             group(ui, "Glass style, every glass", &mut sliders);
@@ -124,7 +168,7 @@ fn inset_separator(ui: &mut Ui, inset: f32) {
 /// Reduce Transparency, Reduce Motion and Increase Contrast, as the
 /// showcase's Settings page has them (Adapt Glass to Background is under
 /// Glass).
-pub fn accessibility_section(ui: &mut Ui) {
+pub fn accessibility_section(ui: &mut Ui, legacy: bool) {
     /// Where the text of a row starts, after the icon.
     const TEXT_AT: f32 = 40.0;
     section(ui, "Accessibility", false, |ui| {
@@ -138,8 +182,9 @@ pub fn accessibility_section(ui: &mut Ui) {
             ui.add(Toggle::new(&mut theme.reduce_motion));
         });
         inset_separator(ui, TEXT_AT);
-        SettingsRow::new("Increase Contrast").icon(Icon::Moon, Color::gray(0.35)).show(ui, |ui| {
-            ui.add(Toggle::new(&mut theme.increase_contrast));
+        let name = if legacy { "Increase Contrast (not in Legacy)" } else { "Increase Contrast" };
+        SettingsRow::new(name).icon(Icon::Moon, Color::gray(0.35)).show(ui, |ui| {
+            ui.add_enabled(!legacy, |ui| ui.add(Toggle::new(&mut theme.increase_contrast)));
         });
         ui.ctx.theme = theme;
     });
@@ -147,8 +192,15 @@ pub fn accessibility_section(ui: &mut Ui) {
 
 /// The Material Lab: a lens to drag over a picture, and a slider for every
 /// parameter of its material.
-pub fn material_section(lab: &mut Lab, ui: &mut Ui) {
+pub fn material_section(lab: &mut Lab, ui: &mut Ui, legacy: bool) {
     text::section_heading(ui, "Material lab", false);
+    if legacy {
+        hint(ui, "Not in Legacy: the Kotlin app has no material lab.");
+    }
+    ui.add_enabled(!legacy, |ui| material_lab(lab, ui));
+}
+
+fn material_lab(lab: &mut Lab, ui: &mut Ui) {
     stage(lab, ui);
     ui.card(|ui| {
         ui.spacing = 6.0;

@@ -42,6 +42,20 @@ pub enum Action {
 
 /// Space between a bar and the edge of the screen.
 const MARGIN: f32 = 12.0;
+
+/// The widest the glass over the canvas gets. On a tablet or a desktop window
+/// the bars sit in a column in the middle, as on a phone, not stretched from
+/// edge to edge; the paper still fills the screen.
+pub const COLUMN: f32 = 640.0;
+
+/// The part of `area` the bars use: all of it on a phone, a centred column of
+/// [`COLUMN`] points when it is wider.
+pub fn column(area: Rect) -> Rect {
+    if area.width() <= COLUMN {
+        return area;
+    }
+    Rect { min: vec2(area.center().x - COLUMN * 0.5, area.min.y), max: vec2(area.center().x + COLUMN * 0.5, area.max.y) }
+}
 /// Space under the bar at the foot.
 const FOOT: f32 = 10.0;
 
@@ -311,7 +325,8 @@ const TOOLS_PAD: f32 = 6.0;
 const TOOLS_H: f32 = 70.0;
 
 fn tools_rect(area: Rect, t: &Tools) -> Rect {
-    let w = CELL * t.cells().len() as f32 + 2.0 * TOOLS_PAD;
+    // As wide as its tools, but never past the screen: a narrow phone squeezes the cells.
+    let w = (CELL * t.cells().len() as f32 + 2.0 * TOOLS_PAD).min((area.width() - 24.0).max(120.0));
     Rect::from_min_size(vec2(area.center().x - w * 0.5, area.max.y - FOOT - TOOLS_H), vec2(w, TOOLS_H))
 }
 
@@ -329,8 +344,10 @@ fn face_of(tool: Tool, folded: bool) -> (Face, &'static str) {
 
 /// The tools of the selected idea, each in its cell.
 fn tools_content(ui: &mut Ui, inner: Rect, t: &Tools, out: &mut Vec<Action>) {
-    for (k, tool) in t.cells().iter().enumerate() {
-        let cell = Rect::from_min_size(inner.min + vec2(CELL * k as f32, 0.0), vec2(CELL, inner.height()));
+    let cells = t.cells();
+    let width = (inner.width() / cells.len() as f32).min(CELL);
+    for (k, tool) in cells.iter().enumerate() {
+        let cell = Rect::from_min_size(inner.min + vec2(width * k as f32, 0.0), vec2(width, inner.height()));
         let (face, label) = face_of(*tool, t.folded);
         let id = ui.make_id(("tool", k));
         match tool {
@@ -352,8 +369,10 @@ fn tools_content(ui: &mut Ui, inner: Rect, t: &Tools, out: &mut Vec<Action>) {
 
 /// The tools as they were, drawn still while they fade away.
 fn tools_static(ui: &mut Ui, inner: Rect, t: &Tools) {
-    for (k, tool) in t.cells().iter().enumerate() {
-        let cell = Rect::from_min_size(inner.min + vec2(CELL * k as f32, 0.0), vec2(CELL, inner.height()));
+    let cells = t.cells();
+    let width = (inner.width() / cells.len() as f32).min(CELL);
+    for (k, tool) in cells.iter().enumerate() {
+        let cell = Rect::from_min_size(inner.min + vec2(width * k as f32, 0.0), vec2(width, inner.height()));
         let (face, label) = face_of(*tool, t.folded);
         let ink = if *tool == Tool::Delete { Color::RED } else { ui.surface.text_color() };
         draw_face(ui, circle_of(cell).center(), 19.0, &face, ink);
@@ -677,4 +696,59 @@ pub fn foot(ctx: &mut Context, area: Rect, foot: Foot, out: &mut Vec<Action>) ->
         _ => {}
     }
     field
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    #[test]
+    fn the_tools_never_run_past_a_narrow_screen() {
+        let t = Tools { centre: false, has_kids: true, folded: false, colour: Color::RED, palette_slot: None };
+        for w in [298.0, 320.0, 360.0, 412.0] {
+            let area = Rect::from_min_size(Vec2::ZERO, vec2(w, 800.0));
+            let r = tools_rect(area, &t);
+            assert!(r.min.x >= 11.9 && r.max.x <= w - 11.9, "{w}: {r:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::*;
+
+    #[test]
+    fn a_phone_keeps_all_of_it_and_a_wide_window_gets_a_centred_column() {
+        let phone = Rect::from_min_size(Vec2::ZERO, vec2(412.0, 800.0));
+        assert_eq!(column(phone), phone);
+        let desktop = Rect::from_min_size(vec2(0.0, 0.0), vec2(1600.0, 900.0));
+        let c = column(desktop);
+        assert_eq!(c.width(), COLUMN);
+        assert_eq!(c.center().x, 800.0);
+        assert_eq!((c.min.y, c.max.y), (0.0, 900.0));
+    }
+}
+
+#[cfg(test)]
+mod wide_tests {
+    use super::*;
+    use crate::shell::Route;
+    use crate::soft::Soft;
+    use rust_glass::accessibility::Role;
+
+    /// On a tablet and a desktop window every button of the glass sits in the
+    /// middle column, none at the far edges of the window.
+    #[test]
+    fn the_bars_keep_to_a_column_on_wide_windows() {
+        for (w, h) in [(820.0, 1180.0), (1280.0, 800.0), (1920.0, 1080.0)] {
+            let mut s = Soft::open_sized(Route::MindMap(crate::mock::MapId(1)), vec2(w, h));
+            s.wait(120);
+            let (lo, hi) = (w * 0.5 - COLUMN * 0.5 - 1.0, w * 0.5 + COLUMN * 0.5 + 1.0);
+            let buttons: Vec<_> = s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
+            assert!(buttons.len() >= 5, "{w}: {} buttons", buttons.len());
+            for r in &buttons {
+                assert!(w <= COLUMN || (r.min.x >= lo && r.max.x <= hi), "{w}x{h}: {r:?}");
+            }
+        }
+    }
 }

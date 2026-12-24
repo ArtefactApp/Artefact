@@ -119,7 +119,10 @@ impl ChartView {
                 Prim::Line { pts, color: col, width, dash } => {
                     let w = width.max(0.5);
                     if pts.len() == 2 && !dash {
-                        let (a, b) = (at + vec2(pts[0][0], pts[0][1]) * scale, at + vec2(pts[1][0], pts[1][1]) * scale);
+                        let (a, b) = (
+                            at + vec2(pts[0][0], pts[0][1]) * scale,
+                            at + vec2(pts[1][0], pts[1][1]) * scale,
+                        );
                         p.line(a, b, w * scale, color(*col));
                     } else if let Some(path) = &self.paths[i] {
                         let mut pen = Stroke::new(w).cap(LineCap::Round).join(LineJoin::Round);
@@ -153,7 +156,8 @@ impl ChartView {
                     }
                 }
                 Prim::Circle { cx, cy, r, fill, stroke } => {
-                    let r = Rect::from_center_size(at + vec2(*cx, *cy) * scale, Vec2::splat(*r * 2.0 * scale));
+                    let r =
+                        Rect::from_center_size(at + vec2(*cx, *cy) * scale, Vec2::splat(*r * 2.0 * scale));
                     if let Some(f) = fill {
                         p.fill(r, Corner::Capsule, color(*f));
                     }

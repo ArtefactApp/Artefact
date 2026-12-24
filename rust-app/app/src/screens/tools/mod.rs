@@ -97,10 +97,8 @@ fn chips(state: &mut State, ui: &mut Ui) {
             ui.spacing = 8.0;
             ui.space(MARGIN + 4.0);
             for f in Filter::ALL {
-                let b = Button::new(f.label())
-                    .selected(f == state.filter)
-                    .id(ui.make_id(("tools chip", f as u32)));
-                if crate::kit::chips::add(ui, b, f.label(), f == state.filter).clicked() {
+                let id = ui.make_id(("tools chip", f as u32));
+                if crate::kit::chips::add(ui, id, f.label(), f == state.filter, false).clicked() {
                     picked = Some(f);
                 }
             }

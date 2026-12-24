@@ -140,6 +140,7 @@ pub fn open(nav: &mut Nav, data: &mut Data, doc: DocId) {
     data.touch_recent(doc);
     match data.doc(doc).map(|d| d.kind) {
         Some(DocKind::Sheets) => nav.push(Route::Sheet(doc)),
+        Some(DocKind::Word | DocKind::Slides | DocKind::Text) => nav.push(Route::Office(doc)),
         _ => nav.push(Route::Viewer(doc)),
     }
 }

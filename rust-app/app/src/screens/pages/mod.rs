@@ -12,9 +12,10 @@
 //! (and a margin) and taken as they are drawn, `page_op` for the edits with
 //! their tickets, `undo` and `redo`. Nothing blocks the frame.
 //!
-//! Other screens drive it with [`State::open`] (before pushing
-//! `Route::Pages`) and read what it leaves with [`State::take_jump`] and
-//! [`State::take_follow_up`]. The viewer's page menu is [`PageMenu`].
+//! Other screens drive it with [`request`] (right before pushing
+//! `Route::Pages`: the mode to open in and the page being read) and read what
+//! it leaves with [`take_jump`], [`take_follow_up`] and
+//! [`take_insert_scan_at`]. The viewer's page menu is [`PageMenu`].
 
 mod bar;
 mod export;
@@ -52,6 +53,59 @@ pub use menu::{PageMenu, PageMenuSpec, PageTool};
 
 /// The id of the scroll area of the grid.
 const GRID: &str = "pages grid";
+
+/// What another screen asks of Pages before pushing `Route::Pages`, and what
+/// Pages leaves for it after it closes. They are kept per thread (the UI's),
+/// so a screen that has no access to this one's state can still use them.
+type Request = (DocId, usize, Mode);
+
+#[derive(Clone, Copy, Default)]
+struct Outbox {
+    jump: Option<(DocId, usize)>,
+    follow: Option<(DocId, FollowUp)>,
+    scan_at: Option<(DocId, usize)>,
+}
+
+thread_local! {
+    static INBOX: std::cell::Cell<Option<Request>> = const { std::cell::Cell::new(None) };
+    static OUTBOX: std::cell::Cell<Outbox> = const { std::cell::Cell::new(Outbox { jump: None, follow: None, scan_at: None }) };
+}
+
+/// Asks for Pages to open on `doc` at `page` (the page being read) in
+/// `mode`. Call it right before `nav.push(Route::Pages(doc))`.
+pub fn request(doc: DocId, page: usize, mode: Mode) {
+    INBOX.set(Some((doc, page, mode)));
+}
+
+/// The page the user tapped to go to in `doc`, once, after Pages closed.
+pub fn take_jump(doc: DocId) -> Option<usize> {
+    let mut o = OUTBOX.get();
+    let page = o.jump.take().filter(|j| j.0 == doc).map(|j| j.1);
+    OUTBOX.set(o);
+    page
+}
+
+/// What the viewer of `doc` is to do after Pages closed, once.
+pub fn take_follow_up(doc: DocId) -> Option<FollowUp> {
+    let mut o = OUTBOX.get();
+    let f = o.follow.take().filter(|f| f.0 == doc).map(|f| f.1);
+    OUTBOX.set(o);
+    f
+}
+
+/// Where the pages of a scan are to go in `doc`, once Scan is done, 0-based.
+pub fn take_insert_scan_at(doc: DocId) -> Option<usize> {
+    let mut o = OUTBOX.get();
+    let at = o.scan_at.take().filter(|s| s.0 == doc).map(|s| s.1);
+    OUTBOX.set(o);
+    at
+}
+
+fn leave(f: impl FnOnce(&mut Outbox)) {
+    let mut o = OUTBOX.get();
+    f(&mut o);
+    OUTBOX.set(o);
+}
 
 /// What the screen is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -133,37 +187,32 @@ pub struct State {
     export_out: Option<export::Outcome>,
     /// Where extracted files and pictures go, instead of the usual folders.
     out_dir: Option<PathBuf>,
-    request: Option<(DocId, usize, Mode)>,
     scroll_to: Option<usize>,
     closed_at: Option<f64>,
-    jump: Option<usize>,
-    follow: Option<FollowUp>,
-    insert_scan_at: Option<usize>,
     failure: Option<String>,
     #[cfg(test)]
     seen: Vec<(usize, Rect)>,
 }
 
 impl State {
-    /// Asks for Pages to open on `doc` at `page` (the page being read) in
-    /// `mode`. Call it, then push `Route::Pages(doc)`.
+    /// [`request`], from the state.
     pub fn open(&mut self, doc: DocId, page: usize, mode: Mode) {
-        self.request = Some((doc, page, mode));
+        request(doc, page, mode);
     }
 
     /// The page the user tapped to go to, once, after Pages closed.
     pub fn take_jump(&mut self) -> Option<usize> {
-        self.jump.take()
+        self.doc.and_then(take_jump)
     }
 
     /// What the viewer is to do after Pages closed, once.
     pub fn take_follow_up(&mut self) -> Option<FollowUp> {
-        self.follow.take()
+        self.doc.and_then(take_follow_up)
     }
 
     /// Where the pages of a scan are to go, once Scan is done, 0-based.
     pub fn take_insert_scan_at(&mut self) -> Option<usize> {
-        self.insert_scan_at.take()
+        self.doc.and_then(take_insert_scan_at)
     }
 
     /// Sends extracted files and pictures to `dir` instead of Downloads and
@@ -234,9 +283,9 @@ impl State {
         if self.closed_at.is_some_and(|t| ctx.time - t > 0.8) {
             self.reset(ctx);
         }
-        if self.request.is_some_and(|r| r.0 == doc)
-            && let Some((_, page, mode)) = self.request.take()
-        {
+        let asked = INBOX.get().filter(|r| r.0 == doc);
+        if let Some((_, page, mode)) = asked {
+            INBOX.set(None);
             self.reset(ctx);
             self.doc = Some(doc);
             self.current = page;
@@ -604,7 +653,7 @@ impl State {
                 busy: !self.pending.is_empty(),
                 viewport: view,
             };
-            ScrollArea::new().id(GRID).hide_bars().height(view.height()).fade(14.0, 30.0).insets(4.0, plan.room).show(
+            ScrollArea::new().id(GRID).hide_bars().height(view.height()).fade(14.0, plan.room - 6.0).insets(4.0, plan.room).show(
                 ui,
                 |ui| {
                     self.grid.show(ui, &v, &mut grid_acts);
@@ -757,7 +806,9 @@ impl State {
                 if self.selecting() {
                     self.toggle(ctx, page);
                 } else {
-                    self.jump = Some(page);
+                    if let Some(doc) = self.doc {
+                        leave(|o| o.jump = Some((doc, page)));
+                    }
                     self.close(ctx, nav);
                 }
             }
@@ -802,7 +853,9 @@ impl State {
         let ticked: Vec<u32> = self.ticks.iter().map(|p| *p as u32).collect();
         match (self.mode, i) {
             (Mode::Viewing, 0) => {
-                self.follow = Some(FollowUp::EditPdf);
+                if let Some(doc) = self.doc {
+                    leave(|o| o.follow = Some((doc, FollowUp::EditPdf)));
+                }
                 self.close(ctx, nav);
             }
             (Mode::Viewing, _) => {
@@ -846,7 +899,9 @@ impl State {
                 Source::Blank => self.run(ctx, backend, PageOp::InsertBlank { at: at as u32 }),
                 Source::File => ctx.toast(Some(Icon::Folder), "The file picker opens here"),
                 Source::Scan => {
-                    self.insert_scan_at = Some(at);
+                    if let Some(doc) = self.doc {
+                        leave(|o| o.scan_at = Some((doc, at)));
+                    }
                     nav.push(Route::ToolScreen(ToolKind::Scan));
                 }
             }

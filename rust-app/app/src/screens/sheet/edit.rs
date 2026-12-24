@@ -48,7 +48,12 @@ impl Core {
             && self.text != self.text_orig
             && let Some(s) = self.grid.sel
         {
-            self.actions.push(Act::Commit { sheet: self.grid.current, row: s.active.0, col: s.active.1, text: self.text.clone() });
+            self.actions.push(Act::Commit {
+                sheet: self.grid.current,
+                row: s.active.0,
+                col: s.active.1,
+                text: self.text.clone(),
+            });
         } else {
             // What the cell holds comes back from the workbook.
             self.text_for = None;
@@ -189,7 +194,9 @@ impl Core {
                 if self.stats_for != Some(key) {
                     let since = self.stats_since.unwrap_or(now);
                     if now - since < STATS_WAIT {
-                        ctx.request_repaint_after(Duration::from_secs_f64(STATS_WAIT - (now - since) + 0.002));
+                        ctx.request_repaint_after(Duration::from_secs_f64(
+                            STATS_WAIT - (now - since) + 0.002,
+                        ));
                     } else {
                         match book.stats(key.0, key.1) {
                             Fetch::Ready(s) => {

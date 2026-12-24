@@ -166,40 +166,37 @@ impl Core {
         let ended = r.released || (!r.held && !r.pressed);
         let slop = (at - self.motion.origin).length() > TOUCH_SLOP;
 
-        match self.motion.mode {
-            Mode::Pending => {
-                if slop {
-                    self.motion.mode = match (touch, self.motion.down) {
-                        (true, _) => Mode::Pan,
-                        (false, Hit::Cell(row, col)) => {
-                            self.grid.choose(Span::cell(row, col), (row, col));
-                            Mode::Select
-                        }
-                        (false, Hit::Col(col)) => {
-                            self.grid.choose_line(None, Some(col));
-                            Mode::Lines(true)
-                        }
-                        (false, Hit::Row(row)) => {
-                            self.grid.choose_line(Some(row), None);
-                            Mode::Lines(false)
-                        }
-                        (false, _) => Mode::Pan,
-                    };
-                    if matches!(self.motion.mode, Mode::Select | Mode::Lines(_)) {
-                        ui.ctx.haptic(Feel::Press);
+        if self.motion.mode == Mode::Pending {
+            if slop {
+                self.motion.mode = match (touch, self.motion.down) {
+                    (true, _) => Mode::Pan,
+                    (false, Hit::Cell(row, col)) => {
+                        self.grid.choose(Span::cell(row, col), (row, col));
+                        Mode::Select
                     }
-                } else if touch
-                    && !ended
-                    && ui.ctx.claim_after_long_press(&r)
-                    && let Hit::Cell(row, col) = self.motion.down
-                {
-                    // Held still: the cell is the anchor of a range.
-                    self.grid.choose(Span::cell(row, col), (row, col));
-                    self.motion.mode = Mode::Select;
+                    (false, Hit::Col(col)) => {
+                        self.grid.choose_line(None, Some(col));
+                        Mode::Lines(true)
+                    }
+                    (false, Hit::Row(row)) => {
+                        self.grid.choose_line(Some(row), None);
+                        Mode::Lines(false)
+                    }
+                    (false, _) => Mode::Pan,
+                };
+                if matches!(self.motion.mode, Mode::Select | Mode::Lines(_)) {
                     ui.ctx.haptic(Feel::Press);
                 }
+            } else if touch
+                && !ended
+                && ui.ctx.claim_after_long_press(&r)
+                && let Hit::Cell(row, col) = self.motion.down
+            {
+                // Held still: the cell is the anchor of a range.
+                self.grid.choose(Span::cell(row, col), (row, col));
+                self.motion.mode = Mode::Select;
+                ui.ctx.haptic(Feel::Press);
             }
-            _ => {}
         }
 
         match self.motion.mode {
@@ -271,6 +268,10 @@ impl Core {
     /// A drag near an edge scrolls the grid, towards the right and the
     /// bottom always, towards the left and the top once it has scrolled.
     fn edge_scroll(&mut self, ui: &mut Ui, geo: &Geo, at: Vec2, safe: Rect, room: f32) {
+        // Not until the finger has moved: a press held at an edge does not run away.
+        if (at - self.motion.origin).length() <= TOUCH_SLOP {
+            return;
+        }
         let step = EDGE_SPEED * ui.ctx.dt.min(0.05);
         let body = geo.body();
         let mut d = Vec2::ZERO;
@@ -346,33 +347,41 @@ impl Core {
             // A throw that reaches an end loses its speed on that axis.
             if (clamped.x - pan.x).abs() > 0.01 {
                 self.motion.fling.x = 0.0;
-                if let Some(g) = &mut self.motion.goal {
-                    g.x = clamped.x;
-                }
             }
             if (clamped.y - pan.y).abs() > 0.01 {
                 self.motion.fling.y = 0.0;
-                if let Some(g) = &mut self.motion.goal {
-                    g.y = clamped.y;
-                }
+            }
+            // A goal beyond the ends that the pan cannot get nearer to is let go.
+            if self.motion.goal.is_some()
+                && self.motion.fling == Vec2::ZERO
+                && (clamped - geo.pan).length() < 0.01
+            {
+                self.motion.goal = None;
             }
             self.grid.pan = clamped;
             ctx.request_repaint();
         }
     }
 
-    /// Scrolls the cell into the part of the grid nothing covers.
+    /// Scrolls the cell into the part of the grid nothing covers once the
+    /// bars have come or gone. `safe` begins where the grid will begin then;
+    /// the cells stay where they are while the bars move, so the cell is
+    /// judged where it is, against the grid as it will be.
     pub(super) fn reveal(&mut self, view: Rect, safe: Rect, row: u32, col: u32, room: f32) {
-        let Some(geo) = self.make_geo(view) else { return };
+        let Some(now) = self.make_geo(view) else { return };
         let layout = self.layout();
         if row as usize + 1 >= layout.row_y.len() || col as usize + 1 >= layout.col_x.len() {
             return;
         }
-        let pan = geo.bring_into(layout, row, col, safe, 6.0);
-        let pan = geo.clamp_pan(pan, layout, room);
-        if (pan - geo.pan).length() > 0.5 {
+        // The grid after the bars: its top moves, and its pan moves back by as much.
+        let shift = safe.min.y - view.min.y;
+        let later_view = Rect { min: vec2(view.min.x, safe.min.y), max: view.max };
+        let later = Geo::new(later_view, now.z, now.pan - vec2(0.0, shift), (now.fr, now.fc), layout);
+        let pan = later.clamp_pan(later.bring_into(layout, row, col, safe, 6.0), layout, room);
+        let goal = pan + vec2(0.0, shift);
+        if (goal - now.pan).length() > 0.5 {
             self.motion.fling = Vec2::ZERO;
-            self.motion.goal = Some(pan);
+            self.motion.goal = Some(goal);
         }
     }
 
@@ -386,7 +395,15 @@ impl Core {
             return (0, 0);
         };
         // The pan goes negative as the sheet moves forward.
-        let sign = |x: f32| if x < -15.0 { 1 } else if x > 15.0 { -1 } else { 0 };
+        let sign = |x: f32| {
+            if x < -15.0 {
+                1
+            } else if x > 15.0 {
+                -1
+            } else {
+                0
+            }
+        };
         (sign(v.x), sign(v.y))
     }
 }

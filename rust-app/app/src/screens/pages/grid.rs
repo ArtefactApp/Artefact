@@ -412,7 +412,16 @@ impl Grid {
             p.stroke(place, Corner::Radius(corner(geo.card)), 2.0, accent.fade(0.55));
         }
         ui.painter().shadow(shown.translate(vec2(0.0, 10.0)), Corner::Radius(corner(geo.card)), 26.0, Color::black(0.24 * lift.min(1.0)));
-        let _ = ui.interact(cid, lifted, Sense::Click);
+        let hit = ui.interact(cid, lifted, Sense::Click);
+        // The menu the long press opened folds away under the lifted card.
+        // It keeps being drawn, or its fold would wait for the drop.
+        let spec = GridMenu {
+            organizing: v.organizing,
+            ticked: v.ticks.contains(&page),
+            editable: v.editable,
+            can_delete: n > 1,
+        };
+        let _ = menu::grid(ui.ctx, &hit, spec);
         let look = Look {
             selected: v.ticks.contains(&page),
             current: false,
@@ -525,7 +534,9 @@ fn draw_card(ui: &mut Ui, v: &View, pv: PageView, rect: Rect, cid: Id, look: &Lo
     let (wash, rim) = if dark { (Color::white(0.10), Color::white(0.16)) } else { (Color::white(0.34), Color::white(0.62)) };
     {
         let mut p = ui.painter();
-        p.fill(rect, Corner::Radius(radius), wash.lerp(wash.alpha(wash.a + 0.1), look.lifted));
+        // A card in the air is solid, so its shadow does not show through it.
+        let solid = if dark { Color::gray(0.22) } else { Color::white(0.94) };
+        p.fill(rect, Corner::Radius(radius), wash.lerp(solid, look.lifted));
         p.stroke(rect, Corner::Radius(radius), 1.0, rim);
         if sel > 0.002 {
             p.fill(rect, Corner::Radius(radius), accent.fade(0.13 * sel));

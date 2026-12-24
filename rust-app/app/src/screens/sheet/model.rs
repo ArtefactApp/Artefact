@@ -9,9 +9,9 @@ use rust_glass::prelude::*;
 use rust_glass::text::TextLayout;
 
 use super::chart::ChartView;
-use super::picture::PictureView;
 use super::data::{Axes, Book, Cell, DocState, Fetch, Reply, SheetInfo, Span, col_name};
 use super::geo::Pane;
+use super::picture::PictureView;
 
 /// Cells are fetched in blocks of this many rows and columns.
 pub const BLOCK_ROWS: u32 = 50;
@@ -62,7 +62,8 @@ impl Layout {
     pub fn new(axes: &Axes, merges: Vec<Span>) -> Self {
         let col_x = cumulative(&axes.col_widths);
         let row_y = cumulative(&axes.row_heights);
-        let area: u64 = merges.iter().map(|m| u64::from(m.row1 - m.row0 + 1) * u64::from(m.col1 - m.col0 + 1)).sum();
+        let area: u64 =
+            merges.iter().map(|m| u64::from(m.row1 - m.row0 + 1) * u64::from(m.col1 - m.col0 + 1)).sum();
         let searched = area > MERGE_MAP_CELLS;
         let mut covered = HashMap::new();
         if !searched {
@@ -121,7 +122,8 @@ impl Layout {
         for _ in 0..4 {
             let before = span;
             for m in &self.merges {
-                let apart = m.row1 < span.row0 || m.row0 > span.row1 || m.col1 < span.col0 || m.col0 > span.col1;
+                let apart =
+                    m.row1 < span.row0 || m.row0 > span.row1 || m.col1 < span.col0 || m.col0 > span.col1;
                 if !apart {
                     span = span.union(m);
                 }

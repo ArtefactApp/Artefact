@@ -148,7 +148,8 @@ pub fn prepare(g: &mut Grid, geo: &Geo, text: &mut TextEngine) -> Heads {
     let panes = geo.panes(layout);
     for pane in panes.iter().filter(|p| !p.is_empty()) {
         // Text of the cells just left of the view may run into it.
-        let cols = (if pane.sx { pane.cols.0.saturating_sub(SPILL).max(geo.fc) } else { pane.cols.0 }, pane.cols.1);
+        let cols =
+            (if pane.sx { pane.cols.0.saturating_sub(SPILL).max(geo.fc) } else { pane.cols.0 }, pane.cols.1);
         for br in pane.rows.0 / BLOCK_ROWS..=(pane.rows.1 - 1) / BLOCK_ROWS {
             for bc in cols.0 / BLOCK_COLS..=(cols.1 - 1) / BLOCK_COLS {
                 let Some(b) = blocks.get_mut(&(br, bc)) else { continue };
@@ -168,10 +169,16 @@ pub fn prepare(g: &mut Grid, geo: &Geo, text: &mut TextEngine) -> Heads {
     if layout.merges.len() <= 4000 {
         for m in &layout.merges {
             for pane in panes.iter().filter(|p| !p.is_empty()) {
-                let reaches = m.row1 >= pane.rows.0 && m.row0 < pane.rows.1 && m.col1 >= pane.cols.0 && m.col0 < pane.cols.1;
+                let reaches = m.row1 >= pane.rows.0
+                    && m.row0 < pane.rows.1
+                    && m.col1 >= pane.cols.0
+                    && m.col0 < pane.cols.1;
                 if reaches && let Some(b) = blocks.get_mut(&(m.row0 / BLOCK_ROWS, m.col0 / BLOCK_COLS)) {
                     for s in &mut b.slots {
-                        if s.laid.is_none() && !s.cell.text.is_empty() && (s.cell.row, s.cell.col) == (m.row0, m.col0) {
+                        if s.laid.is_none()
+                            && !s.cell.text.is_empty()
+                            && (s.cell.row, s.cell.col) == (m.row0, m.col0)
+                        {
                             s.laid = Some(super::model::Laid { layout: lay(text, &s.cell, layout) });
                         }
                     }
@@ -285,7 +292,15 @@ fn near(r: Rect, pane: &Pane) -> Rect {
     r.intersect(pane.clip.expand(8.0))
 }
 
-fn paint_pane(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, pane: &Pane, sel_hit: Option<(u32, u32)>, charts: bool) {
+fn paint_pane(
+    p: &mut Painter,
+    g: &Grid,
+    geo: &Geo,
+    look: &Look,
+    pane: &Pane,
+    sel_hit: Option<(u32, u32)>,
+    charts: bool,
+) {
     let Some(layout) = &g.layout else { return };
     let z = geo.z;
     p.clip = pane.clip;
@@ -300,19 +315,36 @@ fn paint_pane(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, pane: &Pane, se
         for c in pane.cols.0..=pane.cols.1.min(layout.cols) {
             let xx = x(c);
             if xx >= pane.clip.min.x - 1.0 && xx <= pane.clip.max.x + 1.0 {
-                bar(p, vec2(xx, y(pane.rows.0).max(pane.clip.min.y)), vec2(xx, bottom), look.px, look.line, look);
+                bar(
+                    p,
+                    vec2(xx, y(pane.rows.0).max(pane.clip.min.y)),
+                    vec2(xx, bottom),
+                    look.px,
+                    look.line,
+                    look,
+                );
             }
         }
         for r in pane.rows.0..=pane.rows.1.min(layout.rows) {
             let yy = y(r);
             if yy >= pane.clip.min.y - 1.0 && yy <= pane.clip.max.y + 1.0 {
-                bar(p, vec2(x(pane.cols.0).max(pane.clip.min.x), yy), vec2(right, yy), look.px, look.line, look);
+                bar(
+                    p,
+                    vec2(x(pane.cols.0).max(pane.clip.min.x), yy),
+                    vec2(right, yy),
+                    look.px,
+                    look.line,
+                    look,
+                );
             }
         }
         // A merged area shows no grid line through it.
         if layout.merges.len() <= 4000 {
             for m in &layout.merges {
-                let reaches = m.row1 >= pane.rows.0 && m.row0 < pane.rows.1 && m.col1 >= pane.cols.0 && m.col0 < pane.cols.1;
+                let reaches = m.row1 >= pane.rows.0
+                    && m.row0 < pane.rows.1
+                    && m.col1 >= pane.cols.0
+                    && m.col0 < pane.cols.1;
                 if reaches {
                     let r = near(geo.span_rect(layout, pane, *m), pane).shrink(look.px * 0.5);
                     p.fill(r, 0.0, look.paper);
@@ -339,7 +371,10 @@ fn paint_pane(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, pane: &Pane, se
             p.fill(near(r, pane).snap(1.0 / look.px), 0.0, hex(f));
         }
         if c.bar > 0.0 {
-            let inner = Rect { min: r.min + Vec2::splat(z), max: vec2(r.min.x + z + (r.width() - 2.0 * z) * c.bar, r.max.y - z) };
+            let inner = Rect {
+                min: r.min + Vec2::splat(z),
+                max: vec2(r.min.x + z + (r.width() - 2.0 * z) * c.bar, r.max.y - z),
+            };
             p.fill(near(inner, pane), 0.0, hex(c.bar_color).fade(0.55));
         }
     });
@@ -388,7 +423,8 @@ fn paint_pane(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, pane: &Pane, se
             p.fill(r, 0.0, a.fade(0.08));
             p.stroke(r, 0.0, 2.0, a);
         } else {
-            let act = layout.merge_of(sel.active.0, sel.active.1).unwrap_or(Span::cell(sel.active.0, sel.active.1));
+            let act =
+                layout.merge_of(sel.active.0, sel.active.1).unwrap_or(Span::cell(sel.active.0, sel.active.1));
             let hole = near(geo.span_rect(layout, pane, act), pane);
             let tint = a.fade(0.13);
             let parts = [
@@ -416,14 +452,17 @@ fn paint_pane(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, pane: &Pane, se
         }
     }
     // Text last, over everything.
-    let cols = (if pane.sx { pane.cols.0.saturating_sub(SPILL).max(geo.fc) } else { pane.cols.0 }, pane.cols.1);
+    let cols =
+        (if pane.sx { pane.cols.0.saturating_sub(SPILL).max(geo.fc) } else { pane.cols.0 }, pane.cols.1);
     each(g, pane.rows, cols, |s| paint_text(p, g, layout, geo, look, pane, s));
     p.clip = pane.clip;
 }
 
 /// How far, on the screen, a text that does not fit its cell runs on over
 /// empty cells: the edge it reaches in direction `dir` (1 right, -1 left).
-fn reach(g: &Grid, layout: &Layout, geo: &Geo, pane: &Pane, row: u32, col: u32, dir: i32, until: f32) -> f32 {
+fn reach(g: &Grid, geo: &Geo, pane: &Pane, at: (u32, u32), dir: i32, until: f32) -> f32 {
+    let (row, col) = at;
+    let layout = g.layout.as_ref().expect("text is drawn on a grid with a layout");
     let mut c = col as i64;
     let mut edge = if dir > 0 { geo.x(layout, pane.sx, col + 1) } else { geo.x(layout, pane.sx, col) };
     for _ in 0..(SPILL * 4) {
@@ -453,7 +492,10 @@ fn paint_text(p: &mut Painter, g: &Grid, layout: &Layout, geo: &Geo, look: &Look
         None => Span::cell(cell.row, cell.col),
     };
     let rect = geo.span_rect(layout, pane, span);
-    if rect.width() < 2.0 || rect.height() < 2.0 || !rect.expand(SPILL as f32 * 60.0 * z).intersects(&pane.clip) {
+    if rect.width() < 2.0
+        || rect.height() < 2.0
+        || !rect.expand(SPILL as f32 * 60.0 * z).intersects(&pane.clip)
+    {
         return;
     }
     let l = &laid.layout;
@@ -474,11 +516,19 @@ fn paint_text(p: &mut Painter, g: &Grid, layout: &Layout, geo: &Geo, look: &Look
     if !cell.wrap && tw > inner && span.is_cell() {
         let (left_edge, right_edge) = (pane.clip.min.x - 4.0, pane.clip.max.x + 4.0);
         match cell.align {
-            HAlign::Left => clip.max.x = reach(g, layout, geo, pane, cell.row, cell.col, 1, right_edge.min(x + tw + pad)).max(rect.max.x),
-            HAlign::Right => clip.min.x = reach(g, layout, geo, pane, cell.row, cell.col, -1, left_edge.max(x - pad)).min(rect.min.x),
+            HAlign::Left => {
+                clip.max.x =
+                    reach(g, geo, pane, (cell.row, cell.col), 1, right_edge.min(x + tw + pad)).max(rect.max.x)
+            }
+            HAlign::Right => {
+                clip.min.x =
+                    reach(g, geo, pane, (cell.row, cell.col), -1, left_edge.max(x - pad)).min(rect.min.x)
+            }
             HAlign::Center => {
-                clip.max.x = reach(g, layout, geo, pane, cell.row, cell.col, 1, right_edge.min(x + tw + pad)).max(rect.max.x);
-                clip.min.x = reach(g, layout, geo, pane, cell.row, cell.col, -1, left_edge.max(x - pad)).min(rect.min.x);
+                clip.max.x = reach(g, geo, pane, (cell.row, cell.col), 1, right_edge.min(x + tw + pad))
+                    .max(rect.max.x);
+                clip.min.x =
+                    reach(g, geo, pane, (cell.row, cell.col), -1, left_edge.max(x - pad)).min(rect.min.x);
             }
         }
     }
@@ -527,7 +577,8 @@ fn paint_handles(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, lift: f32) {
     let cells = [(s.row0, s.col0), (s.row1 + 1, s.col1 + 1)];
     for (at, (row, col)) in pts.into_iter().zip(cells) {
         p.clip = Rect {
-            min: geo.origin + vec2(if col > geo.fc { geo.fx } else { 0.0 }, if row > geo.fr { geo.fy } else { 0.0 }),
+            min: geo.origin
+                + vec2(if col > geo.fc { geo.fx } else { 0.0 }, if row > geo.fr { geo.fy } else { 0.0 }),
             max: geo.view.max,
         };
         let r = 8.0 + 1.5 * lift;
@@ -567,12 +618,20 @@ fn paint_heads(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, heads: &Heads)
             let a = if which { s.col0.max(geo.fc) } else { s.col0 };
             let b = if which { s.col1 + 1 } else { (s.col1 + 1).min(geo.fc) };
             if a < b {
-                p.fill(Rect { min: vec2(x(a), cols.min.y), max: vec2(x(b), cols.max.y) }.intersect(clip), 0.0, tint);
+                p.fill(
+                    Rect { min: vec2(x(a), cols.min.y), max: vec2(x(b), cols.max.y) }.intersect(clip),
+                    0.0,
+                    tint,
+                );
             }
         }
         // Separators and letters.
         let (lo, hi) = if which { (geo.fc, layout.cols) } else { (0, geo.fc) };
-        let first = lo.max(if which { heads.cols.iter().map(|h| h.0).filter(|c| *c >= geo.fc).min().unwrap_or(lo).saturating_sub(1) } else { 0 });
+        let first = lo.max(if which {
+            heads.cols.iter().map(|h| h.0).filter(|c| *c >= geo.fc).min().unwrap_or(lo).saturating_sub(1)
+        } else {
+            0
+        });
         let mut c = first;
         while c <= hi.min(layout.cols) {
             let xx = x(c);
@@ -598,11 +657,19 @@ fn paint_heads(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, heads: &Heads)
             let a = if which { s.row0.max(geo.fr) } else { s.row0 };
             let b = if which { s.row1 + 1 } else { (s.row1 + 1).min(geo.fr) };
             if a < b {
-                p.fill(Rect { min: vec2(rows.min.x, y(a)), max: vec2(rows.max.x, y(b)) }.intersect(clip), 0.0, tint);
+                p.fill(
+                    Rect { min: vec2(rows.min.x, y(a)), max: vec2(rows.max.x, y(b)) }.intersect(clip),
+                    0.0,
+                    tint,
+                );
             }
         }
         let (lo, hi) = if which { (geo.fr, layout.rows) } else { (0, geo.fr) };
-        let first = lo.max(if which { heads.rows.iter().map(|h| h.0).filter(|r| *r >= geo.fr).min().unwrap_or(lo).saturating_sub(1) } else { 0 });
+        let first = lo.max(if which {
+            heads.rows.iter().map(|h| h.0).filter(|r| *r >= geo.fr).min().unwrap_or(lo).saturating_sub(1)
+        } else {
+            0
+        });
         let mut r = first;
         while r <= hi.min(layout.rows) {
             let yy = y(r);
@@ -628,7 +695,15 @@ fn paint_heads(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, heads: &Heads)
 }
 
 /// Paints the whole grid.
-pub fn draw(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, heads: &Heads, hit: Option<(u32, u32)>, lift: f32) {
+pub fn draw(
+    p: &mut Painter,
+    g: &Grid,
+    geo: &Geo,
+    look: &Look,
+    heads: &Heads,
+    hit: Option<(u32, u32)>,
+    lift: f32,
+) {
     let Some(layout) = &g.layout else { return };
     p.clip = geo.view;
     let panes = geo.panes(layout);

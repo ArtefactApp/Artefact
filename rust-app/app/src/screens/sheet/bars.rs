@@ -189,7 +189,8 @@ impl Core {
     /// Where the bars are, with Find and the formula bar coming and going.
     pub(super) fn measure(&mut self, ctx: &mut Context, area: Rect) -> Bars {
         let find_p = ctx.animate_bool(Id::new("sheet find presence"), self.searching, Tuning::SNAP);
-        let formula_p = ctx.animate_bool(Id::new("sheet formula presence"), self.grid.sel.is_some(), Tuning::SNAP);
+        let formula_p =
+            ctx.animate_bool(Id::new("sheet formula presence"), self.grid.sel.is_some(), Tuning::SNAP);
         let top = area.min.y + 6.0 + TOP_ROW + 6.0 + find_p * (FIND_H + GAP) + formula_p * (FORMULA_H + GAP);
         let top_final = area.min.y
             + 6.0
@@ -324,7 +325,12 @@ impl Core {
             let id = Id::new("sheet find capsule");
             let s = glass_bar(ui, id, r, m, p);
             let ink = if none { Color::hex(0xFF5B4F) } else { s.text_color() };
-            ui.painter().icon(vec2(r.min.x + 25.0, r.center().y), 18.0, Icon::Search, if none { ink } else { s.secondary_color() });
+            ui.painter().icon(
+                vec2(r.min.x + 25.0, r.center().y),
+                18.0,
+                Icon::Search,
+                if none { ink } else { s.secondary_color() },
+            );
             // The field, then what it found.
             let status = if none {
                 Some(("Not found".to_string(), ink))
@@ -333,9 +339,9 @@ impl Core {
             } else {
                 None
             };
-            let status_w = status.as_ref().map_or(0.0, |(t, _)| {
-                ui.layout_text(t, &Face::Outfit(600).at(12.0)).size.x + 10.0
-            });
+            let status_w = status
+                .as_ref()
+                .map_or(0.0, |(t, _)| ui.layout_text(t, &Face::Outfit(600).at(12.0)).size.x + 10.0);
             let clear_w = if self.query.is_empty() { 0.0 } else { 30.0 };
             let field = Rect {
                 min: vec2(r.min.x + 42.0, r.min.y + 6.0),
@@ -366,7 +372,12 @@ impl Core {
             if clear_w > 0.0 {
                 let c = Rect::from_center_size(vec2(r.max.x - 22.0, r.center().y), Vec2::splat(24.0));
                 let cr = ui.interact(Id::new("sheet find clear"), c, Sense::Click);
-                ui.painter().icon(c.center(), 15.0, Icon::Close, if none { ink } else { s.secondary_color() });
+                ui.painter().icon(
+                    c.center(),
+                    15.0,
+                    Icon::Close,
+                    if none { ink } else { s.secondary_color() },
+                );
                 if let Some(n) = ui.access(cr.id, Role::Button, c) {
                     n.label("Clear");
                 }
@@ -426,7 +437,10 @@ impl Core {
             // The name box.
             let style = Face::Outfit(600).at(13.0);
             let l = ui.layout_text(&name, &style);
-            let box_ = Rect::from_min_size(vec2(r.min.x + 6.0, r.min.y + 6.0), vec2((l.size.x + 22.0).max(44.0), r.height() - 12.0));
+            let box_ = Rect::from_min_size(
+                vec2(r.min.x + 6.0, r.min.y + 6.0),
+                vec2((l.size.x + 22.0).max(44.0), r.height() - 12.0),
+            );
             self.rects.name_box = box_;
             ui.painter().fill(box_, Corner::Capsule, accent.fade(0.22));
             ui.painter().text_centered(box_, &l, s.text_color(), 1.0);
@@ -443,8 +457,17 @@ impl Core {
                     let pill = Rect::from_min_size(vec2(end - w, r.center().y - 17.0), vec2(w, 34.0));
                     let pr = ui.interact(id.with("link"), pill, Sense::Click);
                     ui.painter().fill(pill, Corner::Capsule, accent);
-                    ui.painter().icon(vec2(pill.min.x + 18.0, pill.center().y), 15.0, Icon::Link, Color::WHITE);
-                    ui.painter().text(vec2(pill.min.x + 30.0, pill.center().y - t.size.y * 0.5), &t, Color::WHITE);
+                    ui.painter().icon(
+                        vec2(pill.min.x + 18.0, pill.center().y),
+                        15.0,
+                        Icon::Link,
+                        Color::WHITE,
+                    );
+                    ui.painter().text(
+                        vec2(pill.min.x + 30.0, pill.center().y - t.size.y * 0.5),
+                        &t,
+                        Color::WHITE,
+                    );
                     if pr.clicked {
                         asked = Some(Act::Link(link.clone()));
                     }
@@ -456,12 +479,16 @@ impl Core {
                 } else if editing {
                     // Typing: the field, then Done.
                     let done = Rect::from_center_size(vec2(end - 18.0, r.center().y), Vec2::splat(36.0));
-                    let field = Rect { min: vec2(x, r.min.y + 6.0), max: vec2(done.min.x - 4.0, r.max.y - 6.0) };
+                    let field =
+                        Rect { min: vec2(x, r.min.y + 6.0), max: vec2(done.min.x - 4.0, r.max.y - 6.0) };
                     let fid = ui.make_id("sheet formula field");
                     let focus = std::mem::take(&mut self.focus);
                     if focus {
-                        ui.ctx.input.ime_edit =
-                            Some(ImeState { text: self.text.clone(), selection: (self.text.len(), self.text.len()), composing: None });
+                        ui.ctx.input.ime_edit = Some(ImeState {
+                            text: self.text.clone(),
+                            selection: (self.text.len(), self.text.len()),
+                            composing: None,
+                        });
                     }
                     ui.in_rect("field", field, |ui| {
                         let out = Field::new(fid, &mut self.text)
@@ -489,7 +516,12 @@ impl Core {
                 x += 2.0;
                 let words = match stats {
                     Some(s) if s.numbers > 0 => {
-                        format!("Sum {} · Average {} · Count {}", say(s.sum), say(s.sum / f64::from(s.numbers)), s.numbers)
+                        format!(
+                            "Sum {} · Average {} · Count {}",
+                            say(s.sum),
+                            say(s.sum / f64::from(s.numbers)),
+                            s.numbers
+                        )
                     }
                     Some(s) => format!("Count {}", s.filled),
                     None => String::new(),
@@ -515,7 +547,8 @@ impl Core {
         let id = ui.make_id("sheet formula text");
         let ink = ui.surface.text_color();
         let empty = self.text.trim().is_empty();
-        let words = if empty { "Tap to type a value or =formula".to_string() } else { self.text.replace('\n', " ") };
+        let words =
+            if empty { "Tap to type a value or =formula".to_string() } else { self.text.replace('\n', " ") };
         let l = ui.layout_text(&words, &Face::Outfit(400).at(15.0).truncate((room.width() - 12.0).max(20.0)));
         if tappable {
             let r = ui.interact(id, room, Sense::Click);
@@ -543,7 +576,8 @@ impl Core {
             let labels: Vec<&str> = visible.iter().map(|(_, n, _)| n.as_str()).collect();
             let color = visible.get(current).and_then(|v| v.2).map_or(accent, |c| Color::hex(c & 0xFF_FFFF));
             // The thumb takes the tab's colour, softened so the name reads on it.
-            let color = if ctx.theme.dark { color.lerp(Color::BLACK, 0.4) } else { color.lerp(Color::WHITE, 0.62) };
+            let color =
+                if ctx.theme.dark { color.lerp(Color::BLACK, 0.4) } else { color.lerp(Color::WHITE, 0.62) };
             let mut idx = current;
             Panel::new("sheet tabs", rect).corner(Corner::Capsule).padding(5.0).show(ctx, |ui| {
                 let w = ui.available_width();
@@ -555,7 +589,8 @@ impl Core {
         } else {
             let name = visible.get(current).map_or("", |v| v.1.as_str());
             let label = format!("{name}  {} of {}", current + 1, visible.len());
-            let pill = Rect::from_min_size(vec2(rect.min.x, rect.min.y + 2.0), vec2(rect.width().min(260.0), 40.0));
+            let pill =
+                Rect::from_min_size(vec2(rect.min.x, rect.min.y + 2.0), vec2(rect.width().min(260.0), 40.0));
             on_bar(ctx, "sheets", rect, |ui| {
                 ui.in_rect("pill", pill, |ui| {
                     let mut chosen = None;
@@ -700,16 +735,21 @@ impl Core {
         }
         // Done: leave the choice.
         if done_p > 0.01 {
-            let r = Rect::from_center_size(vec2(right - DOCK_H * 0.5, top + DOCK_H * 0.5), Vec2::splat(DOCK_H));
+            let r =
+                Rect::from_center_size(vec2(right - DOCK_H * 0.5, top + DOCK_H * 0.5), Vec2::splat(DOCK_H));
             self.rects.done = r;
             let mut done = false;
             on_bar(ctx, "done", r.expand(20.0), |ui| {
                 ui.opacity *= done_p;
-                ui.in_rect("done button", Rect::from_center_size(r.center(), Vec2::splat(ui.ctx.theme.control_height * 1.36)), |ui| {
-                    if ui.add(Button::icon_only(Icon::Check).large().prominent()).clicked() {
-                        done = true;
-                    }
-                });
+                ui.in_rect(
+                    "done button",
+                    Rect::from_center_size(r.center(), Vec2::splat(ui.ctx.theme.control_height * 1.36)),
+                    |ui| {
+                        if ui.add(Button::icon_only(Icon::Check).large().prominent()).clicked() {
+                            done = true;
+                        }
+                    },
+                );
             });
             if done {
                 self.leave_text(ctx);

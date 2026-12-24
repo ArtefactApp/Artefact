@@ -7,7 +7,7 @@ use rust_glass::prelude::*;
 
 use super::{Format, Mode};
 use crate::ArtefactApp;
-use crate::backend::{Backend, Fetch, MockBackend};
+use crate::backend::{Fetch, MockBackend};
 use crate::capture::{PHONE, Rig};
 use crate::mock::{DocId, DocKind, Document, Stamp};
 use crate::shell::Route;
@@ -188,8 +188,8 @@ fn pages_drag_reorder() -> Result<(), String> {
 #[test]
 #[ignore = "renders on the GPU and writes rust-app/captures"]
 fn pages_drag_scrolls_at_the_edge() -> Result<(), String> {
-    // The deck has eighteen pages: more than the screen holds.
-    let mut r = rig(5, 0, Mode::Viewing, false, PHONE)?;
+    // Twelve pages: more than the screen holds.
+    let mut r = rig(1, 0, Mode::Viewing, false, PHONE)?;
     r.step(&[Event::Touch(true)]);
     let first = visible(&r);
     let from = card(&r, 0);
@@ -229,10 +229,26 @@ fn pages_long_press_menu() -> Result<(), String> {
         r.release();
         r.wait(50);
         shoot(&r, &format!("menu{tag}"))?;
-        // Choose "Select pages": organizing, with that page ticked.
-        r.key(Key::Escape);
-        r.settle(1.0);
-        let _ = r.app.screens.pages.mode();
+        // Choose "Select pages": organizing, with that page ticked. The title,
+        // the lead button and the bar change over, frame by frame.
+        r.click(vec2(195.0, 197.0));
+        // The choice runs once the menu has folded back into its place.
+        r.wait(16);
+        let mut frames = Vec::new();
+        for _ in 0..21 {
+            r.wait(1);
+            frames.push(r.grab(0.0, 0.2));
+        }
+        crate::capture::sheet(&frames, 7, &format!("{DIR}/pages-select-transition{tag}.png"))?;
+        land(&mut r);
+        assert_eq!(r.app.screens.pages.mode(), Mode::Organizing);
+        assert_eq!(r.app.screens.pages.ticked(), vec![1]);
+        shoot(&r, &format!("menu-selected{tag}"))?;
+        // Done goes back to looking, with the ticks gone.
+        r.click(vec2(30.0, 26.0));
+        land(&mut r);
+        assert_eq!(r.app.screens.pages.mode(), Mode::Viewing);
+        assert!(r.app.screens.pages.ticked().is_empty());
     }
     Ok(())
 }
@@ -247,7 +263,7 @@ fn pages_insert_sheet() -> Result<(), String> {
     shoot(&r, "insert-sheet")?;
     let before = r.app.screens.pages.page_count();
     // "Blank page", the first row.
-    r.click(vec2(150.0, 690.0));
+    r.click(vec2(150.0, 699.0));
     land(&mut r);
     shoot(&r, "insert-done")?;
     println!("pages {} -> {}", before, r.app.screens.pages.page_count());
@@ -311,5 +327,39 @@ fn pages_a_long_document_only_loads_what_is_near() -> Result<(), String> {
     let held = r.app.screens.pages.held_pictures();
     println!("pictures held far down: {held}, on screen {:?}", visible(&r));
     assert!(held <= 64);
+    Ok(())
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn pages_loading_and_touch_scroll() -> Result<(), String> {
+    // The first frames: paper where the pictures are still coming.
+    let mut app = ArtefactApp::over_home(Route::Pages(DocId(1)));
+    app.screens.pages.open(DocId(1), 0, Mode::Viewing);
+    let mut r = Rig::new(app, PHONE)?;
+    r.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+    r.wait(24);
+    let mut frames = Vec::new();
+    for _ in 0..14 {
+        r.wait(2);
+        std::thread::sleep(std::time::Duration::from_millis(12));
+        frames.push(r.grab(60.0, 0.3));
+    }
+    crate::capture::sheet(&frames, 7, &format!("{DIR}/pages-loading-frames.png"))?;
+    land(&mut r);
+
+    // A finger that swipes scrolls the grid: no page is taken, none opened.
+    r.step(&[Event::Touch(true)]);
+    let from = vec2(300.0, 600.0);
+    let first = visible(&r);
+    r.press(from);
+    r.drag(from, vec2(300.0, 200.0), 8);
+    r.release();
+    land(&mut r);
+    shoot(&r, "touch-scrolled")?;
+    println!("on screen before {first:?}, after the swipe {:?}", visible(&r));
+    assert!(visible(&r).iter().min() > first.iter().min(), "the swipe scrolled the grid");
+    assert_eq!(r.app.nav.current(), Route::Pages(DocId(1)), "a swipe is not a tap");
+    assert!(r.app.screens.pages.take_jump().is_none());
     Ok(())
 }

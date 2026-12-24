@@ -1,0 +1,287 @@
+//! The voice comment sheet: it records as soon as it opens (a mock: levels
+//! from a timer), stops on the red button, then lets you listen to the
+//! recording on its waveform (tap or drag to seek) before Post, Delete or
+//! Record again. Closing the sheet while recording posts what was recorded;
+//! closing after stopping throws it away.
+
+use rust_glass::prelude::*;
+use rust_glass::widgets::dialog;
+
+use super::waveform::{self, SKY, TOMATO, Wave};
+use crate::kit::line_group::LineButton;
+use crate::kit::line_icons::Line;
+
+/// The longest a comment can be, in milliseconds, and when the warning comes.
+pub const MAX_MS: f32 = 30.0 * 60.0 * 1000.0;
+pub const WARN_MS: f32 = 29.0 * 60.0 * 1000.0;
+
+/// What the sheet is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Phase {
+    #[default]
+    Closed,
+    Recording,
+    Recorded,
+}
+
+#[derive(Default)]
+pub struct VoiceSheet {
+    pub phase: Phase,
+    pub open: bool,
+    /// Milliseconds recorded.
+    pub elapsed: f32,
+    levels: Vec<f32>,
+    next_level: f32,
+    seed: u32,
+    warned: bool,
+    /// Playback.
+    pub playing: bool,
+    pub position: f32,
+}
+
+/// What the sheet gave back this frame.
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    None,
+    /// Post: the length and the levels.
+    Posted {
+        ms: u32,
+    },
+    Deleted,
+}
+
+impl VoiceSheet {
+    /// Opens the sheet and starts recording at once.
+    pub fn begin(&mut self, ctx: &mut Context) {
+        *self = Self {
+            open: true,
+            phase: Phase::Recording,
+            seed: (ctx.time * 10.0) as u32 % 97 + 1,
+            ..Self::default()
+        };
+        ctx.haptic(Feel::Rise);
+    }
+
+    /// Stops recording; a recording with nothing in it is thrown away.
+    pub fn stop(&mut self, ctx: &mut Context) {
+        if self.phase != Phase::Recording {
+            return;
+        }
+        if self.elapsed < 300.0 {
+            self.phase = Phase::Closed;
+            self.open = false;
+            ctx.toast(Some(Icon::Warning), "Nothing was recorded.");
+            ctx.haptic(Feel::Reject);
+        } else {
+            self.phase = Phase::Recorded;
+            self.position = 0.0;
+            self.playing = false;
+        }
+    }
+
+    pub fn levels(&self) -> &[f32] {
+        &self.levels
+    }
+
+    fn progress(&self) -> f32 {
+        if self.elapsed <= 0.0 { 0.0 } else { (self.position / self.elapsed).clamp(0.0, 1.0) }
+    }
+}
+
+fn subtitle(phase: Phase, playing: bool) -> &'static str {
+    match (phase, playing) {
+        (Phase::Recording, _) => "Recording\u{2026}",
+        (Phase::Recorded, true) => "Playing\u{2026}",
+        (Phase::Recorded, false) => "Listen to your recording before posting it",
+        _ => "",
+    }
+}
+
+/// Runs the sheet for one frame.
+pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
+    if st.phase == Phase::Closed && !st.open {
+        return Outcome::None;
+    }
+    let dt_ms = ctx.dt * 1000.0;
+    let mut out = Outcome::None;
+    // The mock microphone.
+    if st.phase == Phase::Recording {
+        st.elapsed += dt_ms;
+        st.next_level -= dt_ms;
+        while st.next_level <= 0.0 {
+            st.next_level += 50.0;
+            let t = st.elapsed / 1000.0;
+            st.levels.push(waveform::level_at(st.seed, t));
+        }
+        if !st.warned && st.elapsed >= WARN_MS {
+            st.warned = true;
+            ctx.toast(Some(Icon::Info), "Recording stops at 30 minutes.");
+        }
+        if st.elapsed >= MAX_MS {
+            st.stop(ctx);
+        }
+        ctx.request_repaint();
+    }
+    if st.phase == Phase::Recorded && st.playing {
+        st.position += dt_ms;
+        if st.position >= st.elapsed {
+            st.playing = false;
+            st.position = 0.0;
+        }
+        ctx.request_repaint();
+    }
+
+    let was_open = st.open;
+    let mut open = st.open;
+    let phase = st.phase;
+    let (mut post, mut stop, mut delete, mut again, mut toggle) = (false, false, false, false, false);
+    let mut seek = None;
+    let playing = st.playing;
+    let elapsed = st.elapsed;
+    let position = st.position;
+    let progress = st.progress();
+    let levels = std::mem::take(&mut st.levels);
+    dialog::sheet(ctx, Id::new("voice comment sheet"), &mut open, 380.0, 330.0, |ui| {
+        let w = ui.available_width();
+        let ink = ui.surface.text_color();
+        // The header: the title centred, Post at the end.
+        let head = ui.allocate(vec2(w, 44.0));
+        let title = ui.layout_text("Record voice comment", &TextStyle::new(17.0).weight(Weight::Semibold));
+        let sub = ui.layout_text(subtitle(phase, playing), &TextStyle::new(12.0));
+        let total = title.size.y + if sub.size.x > 0.0 { sub.size.y } else { 0.0 };
+        let ty = head.center().y - total * 0.5;
+        ui.painter().text(vec2(head.center().x - title.size.x * 0.5, ty), &title, ink);
+        if sub.size.x > 0.0 {
+            ui.painter().text(
+                vec2(head.center().x - sub.size.x * 0.5, ty + title.size.y),
+                &sub,
+                ink.fade(0.6),
+            );
+        }
+        let pill = Rect::from_min_size(vec2(head.max.x - 64.0, head.center().y - 21.0), vec2(64.0, 42.0));
+        let ready = phase == Phase::Recorded;
+        let r = ui.interact(ui.make_id("post"), pill, Sense::Click);
+        let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
+        let shown = pill.scale_from_center(sink, sink);
+        ui.painter().fill(shown, Corner::Capsule, if ready { SKY } else { ink.fade(0.1) });
+        let l = ui.layout_text("Post", &TextStyle::new(15.0).weight(Weight::Semibold));
+        ui.painter().text_centered(shown, &l, if ready { Color::WHITE } else { ink.fade(0.35) }, 1.0);
+        post = r.clicked && ready;
+        ui.space(12.0);
+        // The waveform: live while recording, whole after.
+        let wave = ui.allocate(vec2(w, 56.0));
+        match phase {
+            Phase::Recording => {
+                waveform::show(ui, wave, Wave::Live(&levels), false, SKY, ink.fade(0.1));
+            }
+            _ => {
+                let mut bars = levels.clone();
+                if bars.is_empty() {
+                    bars.push(0.1);
+                }
+                seek = waveform::show(ui, wave, Wave::Played(&bars, progress), true, SKY, ink.fade(0.1));
+            }
+        }
+        ui.space(8.0);
+        let clock = if phase == Phase::Recording {
+            waveform::clock(elapsed as u32)
+        } else {
+            format!("{} / {}", waveform::clock(position as u32), waveform::clock(elapsed as u32))
+        };
+        let l = ui.layout_text(&clock, &TextStyle::new(15.0));
+        let r = ui.allocate(vec2(w, l.size.y));
+        ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.min.y), &l, ink);
+        ui.space(12.0);
+        let row = ui.allocate(vec2(w, 72.0));
+        let cy = row.min.y + 32.0;
+        if phase == Phase::Recording {
+            let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(56.0));
+            stop = ui.in_rect("stop recording", b, |ui| {
+                ui.add(
+                    LineButton::new(Line::Stop, "Stop recording")
+                        .diameter(56.0)
+                        .icon_size(24.0)
+                        .tinted(TOMATO),
+                )
+                .clicked()
+            });
+        } else {
+            let quarter = w / 4.0;
+            let labelled = |ui: &mut Ui, x: f32, icon: Line, label: &str| -> bool {
+                let slot = Rect::from_center_size(vec2(x, row.min.y + 30.0), vec2(88.0, 64.0));
+                let r = ui.interact(ui.make_id(("labelled", label)), slot, Sense::Click);
+                let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
+                crate::kit::line_icons::draw(
+                    ui,
+                    vec2(slot.center().x, slot.min.y + 14.0),
+                    24.0 * sink,
+                    icon,
+                    ink,
+                );
+                let l = ui.layout_text(label, &TextStyle::new(12.0));
+                ui.painter().text(vec2(slot.center().x - l.size.x * 0.5, slot.min.y + 34.0), &l, ink);
+                r.clicked
+            };
+            delete = labelled(ui, row.min.x + quarter * 0.7, Line::Trash, "Delete");
+            again = labelled(ui, row.max.x - quarter * 0.7, Line::RotateCcw, "Record again");
+            let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(56.0));
+            toggle = ui.in_rect("play recording", b, |ui| {
+                ui.add(
+                    LineButton::new(
+                        if playing { Line::Pause } else { Line::Play },
+                        if playing { "Pause" } else { "Play" },
+                    )
+                    .diameter(56.0)
+                    .icon_size(24.0)
+                    .tinted(SKY),
+                )
+                .clicked()
+            });
+        }
+    });
+    st.levels = levels;
+    // Closing: while recording it posts, after stopping it throws away.
+    if was_open && !open {
+        match phase {
+            Phase::Recording => {
+                st.stop(ctx);
+                if st.phase == Phase::Recorded {
+                    out = Outcome::Posted { ms: st.elapsed as u32 };
+                    ctx.haptic(Feel::Confirm);
+                }
+            }
+            _ => out = Outcome::Deleted,
+        }
+        st.open = false;
+        st.phase = Phase::Closed;
+        return out;
+    }
+    st.open = open;
+    if let Some(f) = seek {
+        st.position = f * st.elapsed;
+    }
+    if stop {
+        st.stop(ctx);
+        ctx.haptic(Feel::Tap);
+    }
+    if toggle {
+        st.playing = !st.playing;
+    }
+    if delete {
+        st.open = false;
+        st.phase = Phase::Closed;
+        ctx.haptic(Feel::Fall);
+        return Outcome::Deleted;
+    }
+    if again {
+        st.begin(ctx);
+    }
+    if post {
+        let ms = st.elapsed as u32;
+        st.open = false;
+        st.phase = Phase::Closed;
+        ctx.haptic(Feel::Confirm);
+        return Outcome::Posted { ms };
+    }
+    out
+}

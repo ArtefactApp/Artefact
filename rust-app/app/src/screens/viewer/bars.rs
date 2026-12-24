@@ -362,7 +362,7 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
         }
         row(ui, "Print", Some(Icon::Download), MenuAction::Print);
         row(ui, "View settings", Some(Icon::Gear), MenuAction::ViewSettings);
-        row(ui, if bar.night { "Night mode off" } else { "Night mode on" }, Some(Icon::Moon), MenuAction::Night);
+        row(ui, if bar.night { "Night mode on" } else { "Night mode off" }, Some(Icon::Moon), MenuAction::Night);
         row(ui, "Pages", Some(Icon::Grid), MenuAction::Pages);
         row(ui, "Bookmarks & Table of Contents", Some(Icon::Layers), MenuAction::Bookmarks);
         if bar.pdf {

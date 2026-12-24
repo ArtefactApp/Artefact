@@ -68,7 +68,7 @@ pub fn show(ctx: &mut Context, st: &mut Insert, spot: Spot) -> Option<(Source, u
     let mut after = st.after as usize;
     let mut open = st.open;
     let mut closed = false;
-    sheet(ctx, id, &mut open, width, 326.0, |ui| {
+    sheet(ctx, id, &mut open, width, 372.0, |ui| {
         ui.spacing = 8.0;
         // The title, with Close at the end.
         let w = ui.available_width();

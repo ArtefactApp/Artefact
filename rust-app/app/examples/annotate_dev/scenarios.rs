@@ -5,13 +5,38 @@
 use artefact_app::backend::Fetch;
 use rust_glass::prelude::*;
 
+use super::annotate::model::{Annot, Kind};
 use super::annotate::{CommentMode, MarkupKind, Tool};
 use super::{PHONE, Rig};
 
 pub const ALL: &[&str] = &[
-    "viewer", "highlight", "draw", "snap", "pinch", "comment", "text", "select", "forms", "fillsign", "pad",
-    "digital", "dark",
+    "viewer", "highlight", "draw", "snap", "pinch", "comment", "text", "select", "move", "list", "reply", "palette", "forms", "fillsign",
+    "pad", "digital", "sign", "dark",
 ];
+
+/// A note, a highlight and a drawing on the first page, put in the document.
+fn seed(rig: &mut Rig) {
+    let l = line(rig, 0, 1);
+    let mut note = Annot::new(0, Kind::Note);
+    note.rect = Rect { min: vec2(300.0, 150.0), max: vec2(300.0, 150.0) };
+    note.text = "Check this figure".into();
+    note.author = "Ada".into();
+    note.rgb = 0xFFD800;
+    let mut hi = Annot::new(0, Kind::Highlight);
+    hi.rect = Rect { min: l.min + vec2(40.0, 0.0), max: l.min + vec2(260.0, l.height()) };
+    hi.quads = vec![hi.rect];
+    hi.author = "Ada".into();
+    let mut ink = Annot::new(0, Kind::Ink);
+    ink.strokes = vec![vec![vec2(80.0, 460.0), vec2(150.0, 480.0), vec2(220.0, 450.0), vec2(280.0, 500.0)]];
+    ink.rgb = 0xE52237;
+    ink.width = 2.0;
+    ink.author = "Ada".into();
+    let h = rig.app.annot.host();
+    h.add(note);
+    h.add(hi);
+    h.add(ink);
+    rig.settle(2.0);
+}
 
 /// The box of line `n` of `page`, in page points.
 fn line(rig: &mut Rig, page: usize, n: usize) -> Rect {
@@ -59,7 +84,7 @@ pub fn run(name: &str, out: &str, dark: bool) -> Result<(), String> {
         Ok(rig)
     };
     match name {
-        "list" => {
+        "all" => {
             for n in ALL {
                 println!("{n}");
             }
@@ -197,6 +222,82 @@ pub fn run(name: &str, out: &str, dark: bool) -> Result<(), String> {
             rig.tap(o + vec2(60.0, 30.0));
             rig.settle(2.0);
             save(&rig, "select-panel")?;
+            Ok(())
+        }
+        "move" => {
+            let mut rig = new(1)?;
+            seed(&mut rig);
+            // Select the drawing, then carry it.
+            let from = at(&rig, 0, vec2(150.0, 480.0));
+            rig.tap(from);
+            rig.settle(2.0);
+            rig.down(from);
+            rig.drag_to(from + vec2(30.0, 20.0));
+            rig.drag_to(from + vec2(70.0, 50.0));
+            rig.wait(3);
+            save(&rig, "move-dragging")?;
+            rig.up(from + vec2(70.0, 50.0));
+            rig.settle(2.0);
+            save(&rig, "move-dropped")?;
+            // A pull on a corner of a box resizes it: draw a box mark first.
+            Ok(())
+        }
+        "list" => {
+            let mut rig = new(1)?;
+            seed(&mut rig);
+            rig.app.annot.open_comments();
+            rig.settle(2.0);
+            save(&rig, "list")?;
+            Ok(())
+        }
+        "reply" => {
+            let mut rig = new(1)?;
+            seed(&mut rig);
+            rig.tap(at(&rig, 0, vec2(300.0, 150.0)));
+            rig.settle(2.0);
+            // The reply box, typed in, then Post.
+            rig.tap(vec2(150.0, 840.0));
+            rig.settle(1.0);
+            rig.text("Fixed in the next draft");
+            rig.settle(1.0);
+            save(&rig, "reply-typed")?;
+            rig.tap(vec2(366.0, 840.0));
+            rig.settle(2.5);
+            save(&rig, "reply-posted")?;
+            // The list shows the thread with its reply.
+            rig.app.annot.open_comments();
+            rig.settle(2.5);
+            save(&rig, "reply-list")?;
+            Ok(())
+        }
+        "palette" => {
+            let mut rig = new(1)?;
+            seed(&mut rig);
+            rig.tap(at(&rig, 0, vec2(150.0, 480.0)));
+            rig.settle(2.0);
+            // The colour button of the panel.
+            rig.tap(vec2(368.0, 543.0));
+            rig.settle(2.5);
+            save(&rig, "palette")?;
+            Ok(())
+        }
+        "sign" => {
+            let mut rig = new(8)?;
+            start(&mut rig, Tool::FillSign);
+            rig.tap(vec2(45.0 + 46.0 * 7.0, 856.0));
+            rig.settle(2.0);
+            // Sign with a digital ID, from the panel.
+            rig.tap(vec2(206.0, 778.0));
+            rig.settle(2.0);
+            save(&rig, "sign-placing")?;
+            rig.down(vec2(80.0, 560.0));
+            rig.drag_to(vec2(200.0, 600.0));
+            rig.drag_to(vec2(320.0, 640.0));
+            rig.wait(3);
+            save(&rig, "sign-dragging")?;
+            rig.up(vec2(320.0, 640.0));
+            rig.settle(2.5);
+            save(&rig, "sign-screen")?;
             Ok(())
         }
         "forms" => {

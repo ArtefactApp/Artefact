@@ -275,6 +275,22 @@ pub struct Photo {
     pub seed: u32,
 }
 
+/// What the photo editor saved for a picture (the mock keeps the recipe, not
+/// the pixels).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PhotoEdit {
+    pub adj: [f32; 12],
+    pub turns: u8,
+    pub mirror: bool,
+    pub angle: f32,
+    /// x0, y0, x1, y1 of the crop, 0 to 1.
+    pub crop: [f32; 4],
+    /// How many strokes and words were put on it.
+    pub marks: u32,
+    /// How many times it was saved.
+    pub saved: u32,
+}
+
 /// One line of a to-do list.
 #[derive(Clone, Debug)]
 pub struct TodoItem {
@@ -406,6 +422,25 @@ pub struct Data {
     pub maps: Vec<MindMap>,
     pub voices: Vec<Voice>,
     pub photos: Vec<Photo>,
+    /// The last saved edit of each picture, from the photo editor.
+    pub photo_edits: HashMap<PhotoId, PhotoEdit>,
+    /// Files another app handed over, shown by Quick Preview; its card closes
+    /// and expands through the platform when this is set.
+    pub preview_external: bool,
+    /// Whether a file another app opens shows in the floating card first.
+    pub quick_preview: bool,
+    /// The app's own folder, where the choices are kept (Android).
+    pub data_dir: Option<std::path::PathBuf>,
+    /// The system is in dark mode (what `ThemeChoice::System` follows).
+    pub system_dark: bool,
+    /// The remembered glass settings, put on the theme in the first frame.
+    pub pending_look: Option<crate::launch::Look>,
+    /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
+    pub glass_legacy: bool,
+    /// The content of Word and slide documents, made when first opened.
+    pub office: HashMap<DocId, crate::mock_office::OfficeDoc>,
+    /// The document the Read aloud screen reads, set by whoever opens it.
+    pub read_aloud_doc: Option<DocId>,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -460,6 +495,41 @@ impl Data {
     }
     pub fn photo(&self, id: PhotoId) -> Option<&Photo> {
         self.photos.iter().find(|n| n.id == id)
+    }
+
+    /// A file another app handed over: it becomes a document of the app, named
+    /// and sized as the file is, its kind from its extension.
+    pub fn add_external(&mut self, name: &str, size_kb: u32) -> DocId {
+        let ext = name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+        let kind = match ext.as_str() {
+            "doc" | "docx" | "docm" | "dotx" | "dotm" | "odt" | "ott" | "rtf" => DocKind::Word,
+            "ppt" | "pptx" | "pptm" | "pps" | "ppsx" | "pot" | "potx" => DocKind::Slides,
+            "xls" | "xlsx" | "xlsm" | "csv" | "ods" => DocKind::Sheets,
+            "txt" | "md" | "markdown" => DocKind::Text,
+            _ => DocKind::Pdf,
+        };
+        let id = DocId(self.new_id());
+        self.documents.push(Document {
+            id,
+            name: name.to_string(),
+            kind,
+            // The page count comes from the engine; a handed file shows what a typical one has.
+            pages: if kind == DocKind::Sheets || kind == DocKind::Text { 1 } else { 4 },
+            size_kb: size_kb.max(1),
+            modified: Stamp::NOW,
+            starred: false,
+            folder: "Opened".into(),
+        });
+        id
+    }
+
+    /// The office content of `id`, made on first use.
+    pub fn office(&mut self, id: DocId) -> Option<&mut crate::mock_office::OfficeDoc> {
+        if !self.office.contains_key(&id) {
+            let made = crate::mock_office::OfficeDoc::make(self.doc(id)?);
+            self.office.insert(id, made);
+        }
+        self.office.get_mut(&id)
     }
 
     /// The recent documents, newest first.
@@ -666,13 +736,11 @@ impl Data {
             updated: Stamp::hours(2),
             pinned: false,
         }];
-        let voices = vec![Voice {
-            id: VoiceId(1),
-            title: "Voice note 1".into(),
-            duration_ms: 42_000,
-            updated: Stamp::hours(5),
-            pinned: false,
-        }];
+        let voices = vec![
+            Voice { id: VoiceId(1), title: "Voice note 1".into(), duration_ms: 42_000, updated: Stamp::hours(5), pinned: false },
+            Voice { id: VoiceId(2), title: "Ideas for the launch".into(), duration_ms: 95_000, updated: Stamp::days(2), pinned: true },
+            Voice { id: VoiceId(3), title: "Shopping list".into(), duration_ms: 18_000, updated: Stamp::days(6), pinned: false },
+        ];
 
         let category_order = vec![
             Category::Notes,
@@ -692,6 +760,15 @@ impl Data {
             maps,
             voices,
             photos,
+            photo_edits: HashMap::new(),
+            glass_legacy: false,
+            pending_look: None,
+            preview_external: false,
+            quick_preview: true,
+            data_dir: None,
+            system_dark: false,
+            office: HashMap::new(),
+            read_aloud_doc: None,
             recents,
             thought: Thought {
                 quote: "Every day is a fresh start. Embrace it with hope and courage.".into(),

@@ -234,7 +234,7 @@ impl Annotator {
         ctx.set(id.with("last"), shown.clone());
         let Some(c) = shown else { return };
         modal(ctx, id, &mut open, 300.0, |ui| {
-            ScrollArea::new().id("choice rows").height(ui.available_height().min(340.0).max(120.0)).fade(10.0, 10.0).hide_bars().show(ui, |ui| {
+            ScrollArea::new().id("choice rows").height(ui.available_height().clamp(120.0, 340.0)).fade(10.0, 10.0).hide_bars().show(ui, |ui| {
                 for (value, label) in &c.options {
                     let on = c.value.as_deref() == Some(value.as_str());
                     let text = if label.is_empty() { value } else { label };

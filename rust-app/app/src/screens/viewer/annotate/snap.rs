@@ -53,7 +53,7 @@ pub fn recognise(points: &[Vec2]) -> Option<Shape> {
     if n == 4 && rect_error < 0.05 && rect_error < oval_error {
         return Some(Shape::Rectangle(bbox));
     }
-    if oval_error < 0.09 && (n > 4 || n < 3 || oval_error < 0.7 * rect_error) {
+    if oval_error < 0.09 && (n > 4 || !(3..=4).contains(&n) || oval_error < 0.7 * rect_error) {
         return Some(Shape::Oval(bbox));
     }
     if (3..=6).contains(&n) && polygon_error(&ring, &corners) < 0.045 * diag {

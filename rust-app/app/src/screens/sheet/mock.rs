@@ -6,13 +6,12 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use super::mock_chart;
 use super::data::{
-    Axes, Book, Cell, Chart, Command, Deliver, DocState, Edge, Fetch, HAlign, Op, Picture, Reply, SheetInfo, Span, Stats,
-    VAlign,
-    cell_name,
+    Axes, Book, Cell, Chart, Command, Deliver, DocState, Edge, Fetch, HAlign, Op, Picture, Reply, SheetInfo,
+    Span, Stats, VAlign, cell_name,
 };
 use super::formula::{self, Cells, Value};
+use super::mock_chart;
 
 /// Points: a default column and a default row.
 const COL_W: f32 = 48.0;
@@ -211,7 +210,15 @@ impl MockBook {
             0,
             0,
             format!("{name} · plan"),
-            Look { fill: Some(0x1E3A5F), ink: 0xFFFFFF, bold: true, size: 15.0, valign: Some(VAlign::Center), indent: 1, ..Look::default() },
+            Look {
+                fill: Some(0x1E3A5F),
+                ink: 0xFFFFFF,
+                bold: true,
+                size: 15.0,
+                valign: Some(VAlign::Center),
+                indent: 1,
+                ..Look::default()
+            },
         );
         let head = ["Category", "Q1", "Q2", "Q3", "Q4", "Total", "Share"];
         for (c, h) in head.iter().enumerate() {
@@ -221,7 +228,12 @@ impl MockBook {
                 bold: true,
                 align: Some(if c == 0 { HAlign::Left } else { HAlign::Right }),
                 valign: Some(VAlign::Center),
-                edges: [Edge::default(), Edge::default(), Edge::default(), Edge { weight: 2, color: 0x1E3A5F, line: 0 }],
+                edges: [
+                    Edge::default(),
+                    Edge::default(),
+                    Edge::default(),
+                    Edge { weight: 2, color: 0x1E3A5F, line: 0 },
+                ],
                 ..Look::default()
             };
             s.put(1, c as u32, *h, look);
@@ -243,7 +255,12 @@ impl MockBook {
             let band = if i % 2 == 1 { Some(BAND) } else { None };
             s.put(r, 0, *cat, Look { fill: band, ink: INK, bold: true, ..Look::default() });
             for (k, v) in q.iter().enumerate() {
-                s.put(r, 1 + k as u32, format!("{v}"), Look { fill: band, fmt: Fmt::Comma(0), ..Look::default() });
+                s.put(
+                    r,
+                    1 + k as u32,
+                    format!("{v}"),
+                    Look { fill: band, fmt: Fmt::Comma(0), ..Look::default() },
+                );
             }
             s.put(
                 r,
@@ -259,7 +276,16 @@ impl MockBook {
             );
         }
         let top = Edge { weight: 2, color: 0x1E3A5F, line: 0 };
-        s.put(12, 0, "Total", Look { bold: true, edges: [Edge::default(), top, Edge::default(), Edge::default()], ..Look::default() });
+        s.put(
+            12,
+            0,
+            "Total",
+            Look {
+                bold: true,
+                edges: [Edge::default(), top, Edge::default(), Edge::default()],
+                ..Look::default()
+            },
+        );
         for c in 1..=5u32 {
             let col = (b'A' + c as u8) as char;
             s.put(
@@ -274,15 +300,41 @@ impl MockBook {
                 },
             );
         }
-        s.put(12, 6, "=SUM(G3:G12)", Look { bold: true, fmt: Fmt::Percent(0), edges: [Edge::default(), top, Edge::default(), Edge::default()], ..Look::default() });
+        s.put(
+            12,
+            6,
+            "=SUM(G3:G12)",
+            Look {
+                bold: true,
+                fmt: Fmt::Percent(0),
+                edges: [Edge::default(), top, Edge::default(), Edge::default()],
+                ..Look::default()
+            },
+        );
 
         s.put(14, 0, "Assumptions", Look { bold: true, size: 13.0, ink: 0x1E3A5F, ..Look::default() });
         s.text(15, 0, "Growth");
-        s.put(15, 1, "0.04", Look { fmt: Fmt::Percent(1), ink: 0x0A60C8, fill: Some(0xFFF8D6), edges: [thin(0xD0B000); 4], ..Look::default() });
+        s.put(
+            15,
+            1,
+            "0.04",
+            Look {
+                fmt: Fmt::Percent(1),
+                ink: 0x0A60C8,
+                fill: Some(0xFFF8D6),
+                edges: [thin(0xD0B000); 4],
+                ..Look::default()
+            },
+        );
         s.text(16, 0, "Next year");
         s.put(16, 1, "=F13*(1+B16)", Look { fmt: Fmt::Currency(0), bold: true, ..Look::default() });
         s.text(17, 0, "Check");
-        s.put(17, 1, "=IF(F13>400000,\"Over plan\",\"On plan\")", Look { bold: true, ink: 0x1B7F3B, ..Look::default() });
+        s.put(
+            17,
+            1,
+            "=IF(F13>400000,\"Over plan\",\"On plan\")",
+            Look { bold: true, ink: 0x1B7F3B, ..Look::default() },
+        );
         s.put(
             19,
             0,
@@ -306,10 +358,33 @@ impl MockBook {
             24,
             0,
             "Old figures",
-            Look { strike: true, ink: 0x9CA3AF, edges: [Edge { weight: 1, color: 0x9CA3AF, line: 1 }; 4], ..Look::default() },
+            Look {
+                strike: true,
+                ink: 0x9CA3AF,
+                edges: [Edge { weight: 1, color: 0x9CA3AF, line: 1 }; 4],
+                ..Look::default()
+            },
         );
-        s.put(24, 1, "dashed", Look { edges: [Edge { weight: 1, color: 0x9CA3AF, line: 2 }; 4], align: Some(HAlign::Center), ..Look::default() });
-        s.put(24, 2, "double", Look { edges: [Edge { weight: 1, color: 0x1E3A5F, line: 3 }; 4], align: Some(HAlign::Center), ..Look::default() });
+        s.put(
+            24,
+            1,
+            "dashed",
+            Look {
+                edges: [Edge { weight: 1, color: 0x9CA3AF, line: 2 }; 4],
+                align: Some(HAlign::Center),
+                ..Look::default()
+            },
+        );
+        s.put(
+            24,
+            2,
+            "double",
+            Look {
+                edges: [Edge { weight: 1, color: 0x1E3A5F, line: 3 }; 4],
+                align: Some(HAlign::Center),
+                ..Look::default()
+            },
+        );
         s.put(24, 3, "serif", Look { face: 1, size: 12.0, ..Look::default() });
         s.put(24, 4, "mono", Look { face: 2, ..Look::default() });
         s.charts.push(ChartSpec {
@@ -366,8 +441,25 @@ impl MockBook {
     fn big(s: &mut MSheet, rows: u32, cols: u32) {
         s.col_w.insert(0, 64.0);
         for c in 0..cols {
-            let title = if c == 0 { "Row".to_string() } else if c == cols - 1 { "Total".to_string() } else { format!("Series {c}") };
-            s.put(0, c, title, Look { bold: true, fill: Some(HEAD), ink: INK, align: Some(HAlign::Center), ..Look::default() });
+            let title = if c == 0 {
+                "Row".to_string()
+            } else if c == cols - 1 {
+                "Total".to_string()
+            } else {
+                format!("Series {c}")
+            };
+            s.put(
+                0,
+                c,
+                title,
+                Look {
+                    bold: true,
+                    fill: Some(HEAD),
+                    ink: INK,
+                    align: Some(HAlign::Center),
+                    ..Look::default()
+                },
+            );
         }
         for r in 1..rows {
             s.put(r, 0, format!("Item {r}"), Look { ink: INK, bold: true, ..Look::default() });
@@ -376,11 +468,21 @@ impl MockBook {
                 if (r + c) % 11 == 0 {
                     s.put(r, c, format!("n/a {x}"), Look::default());
                 } else {
-                    s.put(r, c, format!("{}", f64::from(x) / 4.0), Look { fmt: Fmt::Fixed(2), ..Look::default() });
+                    s.put(
+                        r,
+                        c,
+                        format!("{}", f64::from(x) / 4.0),
+                        Look { fmt: Fmt::Fixed(2), ..Look::default() },
+                    );
                 }
             }
             let last = (b'A' + (cols - 2) as u8) as char;
-            s.put(r, cols - 1, format!("=SUM(B{0}:{last}{0})", r + 1), Look { bold: true, fmt: Fmt::Comma(1), ..Look::default() });
+            s.put(
+                r,
+                cols - 1,
+                format!("=SUM(B{0}:{last}{0})", r + 1),
+                Look { bold: true, fmt: Fmt::Comma(1), ..Look::default() },
+            );
         }
     }
 
@@ -391,11 +493,22 @@ impl MockBook {
         let mut over = MSheet::new("Overview");
         over.tab = Some(0x5856D6);
         over.col_w.insert(0, 90.0);
+        over.col_w.insert(1, 72.0);
         over.put(0, 0, "Region", Look { bold: true, fill: Some(HEAD), ..Look::default() });
-        over.put(0, 1, "Sales", Look { bold: true, fill: Some(HEAD), align: Some(HAlign::Right), ..Look::default() });
+        over.put(
+            0,
+            1,
+            "Sales",
+            Look { bold: true, fill: Some(HEAD), align: Some(HAlign::Right), ..Look::default() },
+        );
         for (i, r) in regions.iter().enumerate() {
             over.text(1 + i as u32, 0, *r);
-            over.put(1 + i as u32, 1, format!("=SUM({r}!B2:B7)"), Look { fmt: Fmt::Currency(0), ..Look::default() });
+            over.put(
+                1 + i as u32,
+                1,
+                format!("=SUM({r}!B2:B7)"),
+                Look { fmt: Fmt::Currency(0), ..Look::default() },
+            );
         }
         over.put(5, 0, "All regions", Look { bold: true, ..Look::default() });
         over.put(5, 1, "=SUM(B2:B5)", Look { bold: true, fmt: Fmt::Currency(0), ..Look::default() });
@@ -405,7 +518,12 @@ impl MockBook {
             s.frozen = (1, 0);
             s.col_w.insert(0, 80.0);
             s.put(0, 0, "Month", Look { bold: true, fill: Some(HEAD), ..Look::default() });
-            s.put(0, 1, "Sales", Look { bold: true, fill: Some(HEAD), align: Some(HAlign::Right), ..Look::default() });
+            s.put(
+                0,
+                1,
+                "Sales",
+                Look { bold: true, fill: Some(HEAD), align: Some(HAlign::Right), ..Look::default() },
+            );
             for (m, month) in ["Jan", "Feb", "Mar", "Apr", "May", "Jun"].iter().enumerate() {
                 s.text(1 + m as u32, 0, *month);
                 let v = 12000 + (i as u32 * 3100) + (m as u32 * 1700) % 5300;
@@ -441,7 +559,9 @@ impl MockBook {
                 return Value::Err("#REF!");
             }
         }
-        let Some(cell) = self.sheets.get(sheet).and_then(|s| s.cells.get(&(row, col))) else { return Value::Empty };
+        let Some(cell) = self.sheets.get(sheet).and_then(|s| s.cells.get(&(row, col))) else {
+            return Value::Empty;
+        };
         let value = match cell.raw.strip_prefix('=') {
             Some(src) => {
                 self.cache.borrow_mut().open.push(key);
@@ -550,7 +670,8 @@ impl MockBook {
         if count > 4000 {
             return s.cells.iter().filter(|(k, _)| area.contains(k.0, k.1)).all(|(_, c)| f(&c.look));
         }
-        (area.row0..=area.row1).all(|r| (area.col0..=area.col1).all(|c| s.cells.get(&(r, c)).is_some_and(|m| f(&m.look))))
+        (area.row0..=area.row1)
+            .all(|r| (area.col0..=area.col1).all(|c| s.cells.get(&(r, c)).is_some_and(|m| f(&m.look))))
     }
 
     fn shift(&mut self, sheet: usize, at: u32, by: u32, rows: bool) {
@@ -596,7 +717,12 @@ impl MockBook {
         let mut out = Vec::new();
         for r in span.row0..=span.row1 {
             for c in span.col0..=span.col1 {
-                let look = self.sheets.get(sheet).and_then(|s| s.cells.get(&(r, c))).map(|m| m.look.clone()).unwrap_or_default();
+                let look = self
+                    .sheets
+                    .get(sheet)
+                    .and_then(|s| s.cells.get(&(r, c)))
+                    .map(|m| m.look.clone())
+                    .unwrap_or_default();
                 out.push(self.shown(sheet, r, c, &look));
             }
         }
@@ -831,7 +957,9 @@ impl Book for MockBook {
     }
 
     fn input(&mut self, sheet: usize, row: u32, col: u32) -> Fetch<String> {
-        let Some(cell) = self.sheets.get(sheet).and_then(|s| s.cells.get(&(row, col))) else { return Fetch::Ready(String::new()) };
+        let Some(cell) = self.sheets.get(sheet).and_then(|s| s.cells.get(&(row, col))) else {
+            return Fetch::Ready(String::new());
+        };
         if cell.raw.starts_with('=') {
             return Fetch::Ready(cell.raw.clone());
         }

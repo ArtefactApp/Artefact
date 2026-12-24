@@ -320,7 +320,7 @@ impl Annotator {
         };
         let mut back = false;
         ui.padded(vec2(12.0, 4.0), |ui| {
-            ui.horizontal_centered(|ui| {
+            ui.horizontal(|ui| {
                 back = ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked;
                 ui.space(10.0);
                 let c = ui.surface.text_color();
@@ -562,7 +562,7 @@ impl Annotator {
             // The thread, and the reply box under it.
             let box_h = if can_edit { 66.0 } else { 6.0 };
             let room = (ui.available_height() - box_h).max(60.0);
-            let off = ScrollArea::new().id("comment thread").height(room).fade(8.0, 12.0).hide_bars().show(ui, |ui| {
+            ScrollArea::new().id("comment thread").height(room).fade(8.0, 12.0).hide_bars().show(ui, |ui| {
                 ui.spacing = 0.0;
                 for (i, row) in rows.iter().enumerate() {
                     if panel.editing == Some(row.id) {
@@ -595,7 +595,6 @@ impl Annotator {
             });
             let scrolled_y = off_y(ui, "comment thread");
             ui.ctx.set(id.with("scrolled"), scrolled_y);
-            let _ = off;
             if can_edit {
                 // The reply box: an outlined field, Post once something is typed.
                 ui.padded(vec2(16.0, 6.0), |ui| {

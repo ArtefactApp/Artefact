@@ -188,6 +188,26 @@ fn viewer_captures() -> Result<(), String> {
     assert_eq!(rig.app.screens.viewer.canvas().current_page(), 6, "Go to page 7");
     save(&rig, "13-page-7")?;
 
+    // Find: the search button stretches into a bar, matches are painted.
+    let mut rig = start(1, false)?;
+    rig.app.screens.viewer.find.start();
+    rig.wait(40);
+    rig.step(&[Event::Text("glass".into())]);
+    pump(&mut rig, 1.5);
+    rig.wait(30);
+    save(&rig, "26-find")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+
+    // A long press selects a word: handles, and Copy / Share above it.
+    let at = vec2(150.0, 230.0);
+    rig.step(&[finger(9, Started, at), Event::PointerMoved(at), Event::PointerDown]);
+    rig.wait(40);
+    rig.step(&[finger(9, Ended, at), Event::PointerUp]);
+    pump(&mut rig, 0.6);
+    println!("selected: {}", rig.app.screens.viewer.select.is_active());
+    save(&rig, "27-selection")?;
+
     // Single page and two pages, Night Mode.
     let mut rig = start(1, false)?;
     rig.app.screens.viewer.canvas_mut().set_mode(Mode::Single);
