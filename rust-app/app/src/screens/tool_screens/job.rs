@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use rust_glass::prelude::*;
 
-use crate::backend::{Backend, DocId, Ticket};
+use crate::backend::{Backend, BackendError, DocId, Ticket};
 
 /// Work in progress.
 #[derive(Clone, Debug)]
@@ -102,17 +102,48 @@ impl Job {
         }
     }
 
-    fn progress(&self, now: f64) -> f32 {
+    fn progress(&self, now: f64) -> Option<f32> {
         if self.ended.is_some() {
-            return 1.0;
+            return Some(1.0);
+        }
+        // Real backend tickets don't report incremental progress yet: show an
+        // indeterminate spinner rather than a bar that creeps and stalls at 92%.
+        if self.ticket.is_some() {
+            return None;
         }
         let elapsed = (now - self.started).max(0.0);
-        if self.ticket.is_some() {
-            // Smooth asymptotic progress while the worker thread finishes.
-            (1.0 - (-elapsed as f32 * 0.9).exp()).min(0.92)
-        } else {
-            let t = (elapsed / self.seconds).clamp(0.0, 1.0) as f32;
-            t * t * (3.0 - 2.0 * t)
+        let t = (elapsed / self.seconds).clamp(0.0, 1.0) as f32;
+        Some(t * t * (3.0 - 2.0 * t))
+    }
+}
+
+/// Maps engine/backend errors to plain user-facing text while logging the raw
+/// error for debugging.
+fn friendly_error(err: &BackendError) -> String {
+    log::warn!("tool job failed: {err}");
+    match err {
+        BackendError::NeedsPassword => "This PDF is password-protected.".into(),
+        BackendError::WrongPassword => "That password didn't work.".into(),
+        BackendError::NoDocument => "Couldn't read this file.".into(),
+        BackendError::Failed(msg) => {
+            let low = msg.to_ascii_lowercase();
+            if low.contains("wrong password") || low.contains("bad password") {
+                "That password didn't work.".into()
+            } else if low.contains("password") || low.contains("encrypted") {
+                "This PDF is password-protected.".into()
+            } else if low.contains("no space") || low.contains("enospc") || low.contains("disk full") {
+                "Not enough storage space to save this file.".into()
+            } else if low.contains("permission") || low.contains("access is denied") {
+                "Permission denied. Couldn't access this file.".into()
+            } else if low.contains("not found") || low.contains("no such file") || low.contains("cannot find") {
+                "Couldn't read this file.".into()
+            } else if low.contains("signed") {
+                "Signed PDFs can't be changed this way.".into()
+            } else if low.contains("ocr") || low.contains("model") {
+                "Text recognition isn't available yet.".into()
+            } else {
+                "Something went wrong. Please try again.".into()
+            }
         }
     }
 }
@@ -127,7 +158,7 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
     if j.ended.is_none() {
         let done = if let Some(ticket) = j.ticket {
             backend.take_done(ticket)
-        } else if j.progress(now) >= 1.0 {
+        } else if j.progress(now).is_some_and(|p| p >= 1.0) {
             Some(Ok("{}".into()))
         } else {
             None
@@ -166,7 +197,12 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
                 }
                 Err(e) => {
                     ctx.haptic(Feel::Reject);
-                    Finished { ok: false, icon: Icon::Warning, message: e.to_string(), output: None }
+                    Finished {
+                        ok: false,
+                        icon: Icon::Warning,
+                        message: friendly_error(&e),
+                        output: None,
+                    }
                 }
             };
             j.finished = Some(fin.clone());
@@ -184,7 +220,9 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
             ui.spinner();
             ui.strong(&busy);
         });
-        ui.progress(p);
+        if let Some(p) = p {
+            ui.progress(p);
+        }
     });
     // The panel leaves on its spring before the job is dropped.
     match j.ended {
@@ -220,4 +258,28 @@ pub fn free_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
         }
     }
     first
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_common_errors_to_plain_messages() {
+        assert_eq!(friendly_error(&BackendError::NeedsPassword), "This PDF is password-protected.");
+        assert_eq!(friendly_error(&BackendError::WrongPassword), "That password didn't work.");
+        assert_eq!(friendly_error(&BackendError::NoDocument), "Couldn't read this file.");
+        assert_eq!(
+            friendly_error(&BackendError::Failed("No space left on device (ENOSPC)".into())),
+            "Not enough storage space to save this file."
+        );
+        assert_eq!(
+            friendly_error(&BackendError::Failed("os error 2: No such file or directory".into())),
+            "Couldn't read this file."
+        );
+        assert_eq!(
+            friendly_error(&BackendError::Failed("unexpected internal panic 0x42".into())),
+            "Something went wrong. Please try again."
+        );
+    }
 }
