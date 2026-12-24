@@ -656,6 +656,38 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             sheet(&frames, 8, &format!("{dir}/menu-dots{suffix}.png"))?;
             Ok(())
         }
+        "chips-row" => {
+            // The Home chip row: at rest, a fling sideways, and a new choice.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            let y = 118.0;
+            let strip = |rig: &Rig| {
+                let f = rig.grab(0.0, 0.6);
+                image::imageops::crop_imm(&f, 0, (y * 0.6 * 2.0 - 50.0) as u32, f.width(), 100).to_image()
+            };
+            let mut frames = vec![strip(&rig)];
+            rig.press(vec2(300.0, y));
+            for i in 1..=14 {
+                rig.move_to(vec2(300.0 - 18.0 * i as f32, y));
+                frames.push(strip(&rig));
+            }
+            rig.release();
+            for _ in 0..14 {
+                rig.wait(2);
+                frames.push(strip(&rig));
+            }
+            rig.settle(2.0);
+            frames.push(strip(&rig));
+            rig.click(vec2(60.0, y));
+            for _ in 0..12 {
+                rig.wait(2);
+                frames.push(strip(&rig));
+            }
+            rig.settle(2.0);
+            frames.push(strip(&rig));
+            sheet(&frames, 4, &format!("{dir}/chips-row{suffix}.png"))?;
+            Ok(())
+        }
         "dots-slide" => {
             // The top strip while Home slides to Thoughts and back, and while
             // the menu opens and closes: one set of dots, always.

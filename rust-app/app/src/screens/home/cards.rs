@@ -618,6 +618,15 @@ thread_local! {
     });
 }
 
+thread_local! {
+    /// A haptic the voice cards owe, played by the next card drawn (it holds a context).
+    static FEEL: std::cell::Cell<Option<Feel>> = const { std::cell::Cell::new(None) };
+}
+
+fn tap_feel(f: Feel) {
+    FEEL.with(|c| c.set(Some(f)));
+}
+
 /// A tap on a voice card: play it, pause it, or resume it, in place.
 pub fn toggle_inline(id: VoiceId) {
     INLINE.with(|c| {
@@ -627,6 +636,7 @@ pub fn toggle_inline(id: VoiceId) {
             if s.real {
                 if s.playing { s.player.play() } else { s.player.pause() }
             }
+            tap_feel(Feel::Tap);
             return;
         }
         s.player.close();
@@ -637,6 +647,7 @@ pub fn toggle_inline(id: VoiceId) {
         if s.real {
             s.player.play();
         }
+        tap_feel(Feel::Tap);
     });
 }
 
@@ -670,6 +681,7 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
                     s.level = s.level * 0.7 + s.player.level().min(1.0) * 0.3;
                     if !s.player.is_playing() {
                         s.playing = false; // the end of the file
+                        tap_feel(Feel::Fall);
                         s.pos_ms = v.duration_ms as f32;
                     }
                 } else {
@@ -678,6 +690,7 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
                     if s.pos_ms >= v.duration_ms as f32 {
                         s.playing = false;
                         s.pos_ms = v.duration_ms as f32;
+                        tap_feel(Feel::Fall);
                     }
                 }
             }
@@ -697,6 +710,9 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
         }
         (on, if s.id == Some(id) { s.amp } else { 0.0 }, s.level, s.t, s.pos_ms)
     });
+    if let Some(f) = FEEL.with(|c| c.take()) {
+        ui.ctx.haptic(f);
+    }
     if playing || amp > 0.0 {
         ui.ctx.request_repaint();
     }

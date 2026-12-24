@@ -33,6 +33,26 @@ with the existing Rust engine. Work in `D:\Artefact-rust-ui` (git worktree, bran
 - One task at a time; keep the build green between tasks; short notes of what you did in this file's
   "Progress" section at the end.
 
+## First: check what is already done
+Before starting, run `git log --oneline -15` and read the "Progress" section at the end of this file.
+These were being done when this handoff was written; if their commits are there, skip them:
+- Voice card haptics (Feel::Tap on play/pause, Feel::Fall at the end) in screens/home/cards.rs.
+- Four-dot menu: a `FourDots` icon in rust-glass and `kit/header.rs` `dots_menu` as the library's
+  plain `MenuButton` (no hand-drawn dots, no flicker).
+- Filter chip fusion on Home and Tools (chips fuse like the dock's + and mic while moving, look
+  unchanged at rest).
+- My QR sheet fully above the keyboard (rust-glass usable_area / IME inset) and the QR scanner page
+  slide without lag (still preview during slides, camera stops at once when leaving).
+- QUICK PREVIEW: the Kotlin Quick Preview ported as is into rust-app/android (Compose card,
+  engine through its Kotlin UniFFI bindings, floats over the app that opened the file, ~84% height,
+  Open hands the file to the Rust main app). If any of these is missing or half done, finish it
+  first, in that order.
+
+## Quality rule the owner repeats most
+FADES EVERYWHERE: nothing pops in or out; every element that appears, disappears or changes fades
+with a short rust-glass transition; content scrolling under bars dissolves with edge fades; no
+scrollbars; no ghost text. Scrub open/close/change captures frame by frame before calling anything done.
+
 ## The work, in this order
 1. **Engine wiring** (UI exists, uses mock data):
    - Word & slides (`screens/office/`): use backend `paragraphs`, `set_paragraph_text`, `word_command`,

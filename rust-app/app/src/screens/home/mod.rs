@@ -390,10 +390,11 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     row.fade_sides(28.0, 28.0).show(ui, |ui| {
         ui.spacing = 10.0;
         ui.space(MARGIN + 4.0);
+        let mut chips = crate::kit::chips::Row::new(ui, "desk");
         for c in &shown {
             let selected = *c == state.filter;
             let id = ui.make_id(("desk chip", *c as u32));
-            let r = crate::kit::chips::add(ui, id, c.chip(), selected, *c != Category::All);
+            let r = chips.add(ui, id, c.chip(), selected, *c != Category::All);
             if r.clicked {
                 picked = Some(*c);
             }
@@ -414,6 +415,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 });
             }
         }
+        chips.finish(ui);
         ui.space(MARGIN);
     });
     if let Some(c) = picked

@@ -99,12 +99,14 @@ fn chips(state: &mut State, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.spacing = 8.0;
             ui.space(MARGIN + 4.0);
+            let mut row = crate::kit::chips::Row::new(ui, "tools");
             for f in Filter::ALL {
                 let id = ui.make_id(("tools chip", f as u32));
-                if crate::kit::chips::add(ui, id, f.label(), f == state.filter, false).clicked() {
+                if row.add(ui, id, f.label(), f == state.filter, false).clicked() {
                     picked = Some(f);
                 }
             }
+            row.finish(ui);
             ui.space(MARGIN);
         });
     if let Some(f) = picked
