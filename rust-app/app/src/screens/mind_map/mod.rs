@@ -99,19 +99,26 @@ struct Doc<'a> {
 /// The words the desk gives the centre of a map made on the spot.
 const PLACEHOLDER: &str = "Main idea";
 
+/// The root is not one of the 400 ideas Kotlin keeps when opening a map.
+const MAX_IDEAS: usize = 400;
+
 /// How much one tap of the zoom buttons zooms.
 const ZOOM_STEP: f32 = 1.25;
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let Route::MindMap(id) = nav.current() else { return };
     let at = data.maps.iter().position(|m| m.id == id);
+    let entering = state.current != Some(id) || ctx.time - state.seen > 1.0;
+    if entering && let Some(i) = at {
+        cap_loaded_map(&mut data.maps[i]);
+    }
     // A map dropped because it was left empty is drawn from its last look
     // until the page has slid away.
     let mut ghost = state.ghost.take().filter(|g| g.id == id);
     let present = at.map(|i| &data.maps[i]).or(ghost.as_ref());
     let Some(present) = present else { return };
     // A new visit, or another map: start from a fitted view.
-    if state.current != Some(id) || ctx.time - state.seen > 1.0 {
+    if entering {
         state.open(id, present);
     }
     state.seen = ctx.time;
@@ -138,6 +145,34 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     if at.is_none() || leave {
         state.ghost = ghost;
+    }
+}
+
+fn cap_loaded_map(map: &mut MindMap) {
+    map.nodes.truncate(MAX_IDEAS + 1);
+}
+
+#[cfg(test)]
+mod load_cap_tests {
+    use super::*;
+
+    #[test]
+    fn opening_a_map_keeps_400_ideas_after_its_root() {
+        let mut data = Data::new();
+        let id = data.new_map();
+        let map = data.map_mut(id).unwrap();
+        map.nodes.extend((0..450).map(|i| crate::mock::MapNode {
+            text: format!("Idea {i}"),
+            parent: Some(0),
+            side: 1,
+            color: 0x0A84FF,
+        }));
+
+        cap_loaded_map(map);
+
+        assert_eq!(map.nodes.len(), MAX_IDEAS + 1);
+        assert_eq!(map.nodes[0].parent, None);
+        assert_eq!(map.nodes[MAX_IDEAS].text, "Idea 399");
     }
 }
 
