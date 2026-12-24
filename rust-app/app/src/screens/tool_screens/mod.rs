@@ -13,6 +13,7 @@ mod export;
 mod frame;
 mod glyph_button;
 mod job;
+mod ocr;
 mod password;
 mod scan;
 mod swap;
@@ -34,6 +35,7 @@ pub struct State {
     create: create::State,
     combine: combine::State,
     crop: crop::State,
+    ocr: ocr::State,
     scan: scan::State,
 }
 
@@ -50,7 +52,7 @@ pub fn show(
         *state = State::default();
     }
     state.last_frame = ctx.frame;
-    let State { job, compress, encryption, export, create, combine, crop, scan, .. } = state;
+    let State { job, compress, encryption, export, create, combine, crop, ocr, scan, .. } = state;
     match kind {
         ToolKind::Compress => compress::show(compress, job, ctx, area, nav, data),
         ToolKind::Protect | ToolKind::Unlock => encryption::show(encryption, job, ctx, area, nav, data),
@@ -60,7 +62,8 @@ pub fn show(
         ToolKind::Create | ToolKind::ImagesToPdf => create::show(create, job, ctx, area, nav, data, false),
         ToolKind::TextToPdf => create::show(create, job, ctx, area, nav, data, true),
         ToolKind::Merge => combine::show(combine, job, ctx, area, nav, data),
-        ToolKind::Crop => crop::show(crop, ctx, area, nav, data),
+        ToolKind::Crop => crop::show(crop, job, ctx, area, nav, data),
+        ToolKind::Ocr => ocr::show(ocr, job, ctx, area, nav, data),
         ToolKind::Scan => scan::show(scan, job, ctx, area, nav, data),
         other => super::placeholder(ctx, area, nav, Route::ToolScreen(other)),
     }

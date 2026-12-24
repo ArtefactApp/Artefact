@@ -70,31 +70,35 @@ pub fn show(
         nav.back();
     }
     if out.action {
-        let (picked, pictures) = (
-            &if state.tab == 0 { DOCUMENTS[state.format[0]] } else { IMAGES[state.format[1]] },
-            state.tab == 1,
+        let picked = if state.tab == 0 { DOCUMENTS[state.format[0]] } else { IMAGES[state.format[1]] };
+        if state.tab == 1 {
+            // Image export chooses pages from the Pages grid.
+            nav.replace(crate::shell::Route::Pages(doc.id));
+            ctx.toast(Some(Icon::Photo), format!("Choose pages to export as {}", picked.1.to_uppercase()));
+            return;
+        }
+        let dir = job::out_dir(data.backend.as_ref(), doc.id);
+        let path = job::free_path(&dir, &doc.title(), picked.1);
+        let busy_text = format!("Exporting to {}\u{2026}", picked.1.to_uppercase());
+        let done = format!(
+            "Saved as {}.{} ({})",
+            doc.title(),
+            picked.1,
+            common::size_text((doc.size_kb * 3 / 4).max(1))
         );
-        let (busy_text, done) = if pictures {
-            let n = doc.pages;
-            (
-                format!("Exporting {} images\u{2026}", picked.1.to_uppercase()),
-                format!("{n} images saved to Pictures/Artefact"),
-            )
-        } else {
-            (
-                format!("Exporting to {}\u{2026}", picked.1.to_uppercase()),
-                format!(
-                    "Saved as {}.{} in Downloads ({})",
-                    doc.title(),
-                    picked.1,
-                    common::size_text(doc.size_kb * 3 / 4)
-                ),
-            )
-        };
-        *job = Some(Job::new(ctx, busy_text, 1.8, Icon::Check, done));
+        let ticket = data.backend.export(doc.id, picked.1, &path);
+        *job = Some(Job::ticket(ctx, busy_text, ticket, Icon::Check, done).with_output(path));
     }
-    if let Some(done) = job::show(ctx, job) {
-        nav.back();
+    if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
+        if let Some(path) = done.output.as_deref()
+            && path.exists()
+        {
+            let _ = data.backend.add_path(path);
+            data.backend.rescan();
+        }
+        if done.ok {
+            nav.back();
+        }
         ctx.toast(Some(done.icon), done.message);
     }
 }

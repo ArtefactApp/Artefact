@@ -5,6 +5,7 @@ use rust_glass::prelude::*;
 
 use super::common;
 use super::frame::{self, Action, Foot, Title};
+use super::job::{self, Job};
 use crate::kit::rows;
 use crate::mock::Data;
 use crate::shell::Nav;
@@ -126,12 +127,20 @@ impl State {
     }
 }
 
-pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+pub fn show(
+    state: &mut State,
+    job: &mut Option<Job>,
+    ctx: &mut Context,
+    area: Rect,
+    nav: &mut Nav,
+    data: &mut Data,
+) {
     let Some(doc) = common::picked(data).cloned() else { return };
     let pages = doc.pages.max(1) as i32;
     state.page = state.page.clamp(1, pages);
     let title = if state.all { "All pages" } else { "Current page" };
-    let changed = state.changed();
+    let busy = job.is_some();
+    let changed = state.changed() && !busy;
     let action = Action { label: "", enabled: false, foot: Foot::None };
     let mut save = false;
     let out = frame::show(
@@ -143,15 +152,25 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         |ui| save = frame::bar_action(ui, "Save", changed),
         |ui, room| body(state, ui, room, pages),
     );
-    if out.back {
+    if out.back && !busy {
         nav.back();
     }
     if save {
-        ctx.toast(
-            Some(Icon::Check),
-            if state.all { "Every page is cropped." } else { "The page is cropped." },
-        );
-        nav.back();
+        let mut args = serde_json::json!({
+            "rect_fractions": state.rect.iter().map(|v| *v as f64).collect::<Vec<_>>(),
+        });
+        if !state.all {
+            args["pages"] = serde_json::json!([state.page]);
+        }
+        let ticket = data.backend.tool(doc.id, "page_set_box", &args.to_string());
+        let msg = if state.all { "Every page is cropped." } else { "The page is cropped." };
+        *job = Some(Job::ticket(ctx, "Cropping\u{2026}", ticket, Icon::Check, msg));
+    }
+    if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
+        if done.ok {
+            nav.back();
+        }
+        ctx.toast(Some(done.icon), done.message);
     }
 }
 

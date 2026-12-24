@@ -26,15 +26,15 @@ pub fn ink(ctx: &Context) -> Color {
 
 /// Where the toolbar of `n` buttons goes: centered, at the foot of `area`.
 pub fn toolbar_rect(ctx: &Context, area: Rect, n: usize) -> Rect {
-    let h = ctx.theme.control_height + 4.0;
-    let w = (h + 4.0) * n as f32;
+    let (h, cell, _) = super::glyph_button::group_metrics(ctx, true);
+    let w = cell * n as f32;
     let bottom = area.max.y - TOOLBAR_GAP;
     Rect::from_min_size(vec2(area.center().x - w * 0.5, bottom - h), vec2(w, h))
 }
 
 /// How far the page keeps clear of the toolbar at its foot.
 pub fn toolbar_clearance(ctx: &Context) -> f32 {
-    ctx.theme.control_height + 4.0 + TOOLBAR_GAP + 24.0
+    super::glyph_button::group_metrics(ctx, true).0 + TOOLBAR_GAP + 24.0
 }
 
 /// The toolbar: one piece of glass with a button per item (glyph, label,
@@ -44,7 +44,7 @@ pub fn toolbar(ctx: &mut Context, area: Rect, items: &[(Glyph, &str, bool)]) -> 
     let id = Id::new("editor toolbar");
     let layer = ctx.layer(id, Order::Bar);
     let mut ui = Ui::new(ctx, layer, id, rect);
-    GlyphGroup::new(items).show(&mut ui)
+    GlyphGroup::new(items).large().show(&mut ui)
 }
 
 /// The scrolling page of an editor in `area`. `f` draws the content; it may

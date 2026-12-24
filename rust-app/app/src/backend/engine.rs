@@ -730,13 +730,206 @@ impl Source for EngineSource {
     }
 
     fn tool(&self, doc: DocId, name: &str, args_json: &str) -> Result<String> {
-        let args: Value = if args_json.trim().is_empty() {
+        let mut args: Value = if args_json.trim().is_empty() {
             json!({})
         } else {
             serde_json::from_str(args_json)
                 .map_err(|e| BackendError::Failed(format!("{name}: bad arguments: {e}")))?
         };
-        self.run(doc, name, args)
+        match name {
+            // Document-less tools: do not require `doc` to be open or inject it.
+            "doc_combine" | "doc_create" | "doc_create_multiple" | "ocr_status" => {
+                self.session.execute(name.into(), args.to_string()).map_err(err)
+            }
+            // Write a protected or unlocked copy without modifying the open document.
+            "doc_protect" | "doc_unprotect" if args.get("path").and_then(Value::as_str).is_some() => {
+                let out_path = args["path"].as_str().unwrap_or_default().to_string();
+                let id = self.id(doc)?;
+                let info = self.session.document(id).map_err(err)?;
+                let src = info
+                    .path
+                    .ok_or_else(|| BackendError::Failed("the document has no file".into()))?;
+                let opened = self
+                    .session
+                    .execute("doc_open".into(), json!({ "path": src }).to_string())
+                    .map_err(err)?;
+                let copy = serde_json::from_str::<Value>(&opened)
+                    .ok()
+                    .and_then(|v| v.get("doc").and_then(Value::as_u64))
+                    .ok_or_else(|| BackendError::Failed("could not open a copy".into()))?;
+                let mut tool_args = args.clone();
+                if let Some(o) = tool_args.as_object_mut() {
+                    o.remove("path");
+                    o.insert("doc".into(), json!(copy));
+                }
+                let res = (|| {
+                    self.session.execute(name.into(), tool_args.to_string()).map_err(err)?;
+                    self.session
+                        .execute(
+                            "doc_save".into(),
+                            json!({ "doc": copy, "path": out_path, "full": true }).to_string(),
+                        )
+                        .map_err(err)?;
+                    Ok(json!({ "path": out_path }).to_string())
+                })();
+                let _ = self.session.execute(
+                    "doc_close".into(),
+                    json!({ "doc": copy, "discard_changes": true }).to_string(),
+                );
+                res
+            }
+            // Convert typed or pasted text (Markdown/plain) into a saved PDF.
+            "artefact_text_to_pdf" => {
+                let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
+                let out_path = args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| BackendError::Failed("missing output path".into()))?;
+                let title = args.get("title").and_then(Value::as_str).unwrap_or("Text");
+                let tmp = std::env::temp_dir().join(format!(
+                    "artefact-text-{}.txt",
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_nanos())
+                ));
+                std::fs::write(&tmp, text)
+                    .map_err(|e| BackendError::Failed(format!("could not write text: {e}")))?;
+                let res = (|| {
+                    let created = self
+                        .session
+                        .execute(
+                            "doc_create".into(),
+                            json!({ "from": "text", "path": tmp.to_string_lossy(), "name": title })
+                                .to_string(),
+                        )
+                        .map_err(err)?;
+                    let id = serde_json::from_str::<Value>(&created)
+                        .ok()
+                        .and_then(|v| v.get("doc").and_then(Value::as_u64))
+                        .ok_or_else(|| BackendError::Failed("could not create PDF".into()))?;
+                    let saved = self
+                        .session
+                        .execute(
+                            "doc_save".into(),
+                            json!({ "doc": id, "path": out_path, "full": true }).to_string(),
+                        )
+                        .map_err(err);
+                    let _ = self.session.execute(
+                        "doc_close".into(),
+                        json!({ "doc": id, "discard_changes": true }).to_string(),
+                    );
+                    saved?;
+                    Ok(json!({ "path": out_path }).to_string())
+                })();
+                let _ = std::fs::remove_file(&tmp);
+                res
+            }
+            // Build a PDF from scan image paths, apply crop/look, run OCR if available, and save.
+            "artefact_scan_save" => {
+                let out_path = args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| BackendError::Failed("missing output path".into()))?
+                    .to_string();
+                let paths = args
+                    .get("paths")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .ok_or_else(|| BackendError::Failed("no scan pages".into()))?;
+                if paths.is_empty() {
+                    return Err(BackendError::Failed("no scan pages".into()));
+                }
+                let title = args.get("title").and_then(Value::as_str).unwrap_or("Scan");
+                let mode = args.get("mode").and_then(Value::as_str).unwrap_or("auto");
+                let level = args.get("level").and_then(Value::as_f64).unwrap_or(0.0);
+                let corners = args.get("corners").and_then(Value::as_array).cloned().unwrap_or_default();
+                let created = self
+                    .session
+                    .execute(
+                        "doc_create".into(),
+                        json!({ "from": "images", "paths": paths, "name": title }).to_string(),
+                    )
+                    .map_err(err);
+                for p in &paths {
+                    if let Some(s) = p.as_str()
+                        && s.contains("artefact-scan-")
+                    {
+                        let _ = std::fs::remove_file(s);
+                    }
+                }
+                let created = created?;
+                let id = serde_json::from_str::<Value>(&created)
+                    .ok()
+                    .and_then(|v| v.get("doc").and_then(Value::as_u64))
+                    .ok_or_else(|| BackendError::Failed("could not create scan PDF".into()))?;
+                let res = (|| {
+                    let info = self.session.execute("doc_info".into(), json!({ "doc": id }).to_string()).ok();
+                    let page_sizes = info
+                        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                        .and_then(|v| v.get("pages").and_then(Value::as_array).cloned())
+                        .unwrap_or_default();
+                    for (i, sz) in page_sizes.iter().enumerate() {
+                        let w = sz.get("width").and_then(Value::as_f64).unwrap_or(0.0);
+                        let h = sz.get("height").and_then(Value::as_f64).unwrap_or(0.0);
+                        let c = corners.get(i).and_then(Value::as_array);
+                        let whole = c.is_none_or(|arr| arr.len() < 8);
+                        if mode == "original" && whole {
+                            continue;
+                        }
+                        let mut pts = Vec::with_capacity(8);
+                        if let Some(arr) = c.filter(|a| a.len() >= 8) {
+                            for (k, v) in arr.iter().take(8).enumerate() {
+                                pts.push(v.as_f64().unwrap_or(0.0) * if k % 2 == 0 { w } else { h });
+                            }
+                        } else {
+                            pts.extend([0.0, 0.0, w, 0.0, w, h, 0.0, h]);
+                        }
+                        let _ = self.session.execute(
+                            "page_enhance_camera".into(),
+                            json!({
+                                "doc": id,
+                                "page": i + 1,
+                                "corners": pts,
+                                "mode": mode,
+                                "level": level
+                            })
+                            .to_string(),
+                        );
+                    }
+                    let ocr_ok = self
+                        .session
+                        .execute("ocr_status".into(), "{}".into())
+                        .ok()
+                        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                        .and_then(|v| v.get("available").and_then(Value::as_bool))
+                        .unwrap_or(false);
+                    if ocr_ok {
+                        let _ = self
+                            .session
+                            .execute("ocr_recognize".into(), json!({ "doc": id }).to_string());
+                    }
+                    self.session
+                        .execute(
+                            "doc_save".into(),
+                            json!({ "doc": id, "path": out_path, "full": true }).to_string(),
+                        )
+                        .map_err(err)?;
+                    Ok(json!({ "path": out_path }).to_string())
+                })();
+                let _ = self.session.execute(
+                    "doc_close".into(),
+                    json!({ "doc": id, "discard_changes": true }).to_string(),
+                );
+                res
+            }
+            // Strip any accidental null fields before forwarding to `run`.
+            _ => {
+                if let Some(o) = args.as_object_mut() {
+                    o.retain(|_, v| !v.is_null());
+                }
+                self.run(doc, name, args)
+            }
+        }
     }
 
     fn sheets(&self, doc: DocId) -> Result<Vec<SheetInfo>> {

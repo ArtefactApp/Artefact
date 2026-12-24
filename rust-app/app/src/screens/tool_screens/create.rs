@@ -25,7 +25,7 @@ pub fn show(
     ctx: &mut Context,
     area: Rect,
     nav: &mut Nav,
-    _data: &mut Data,
+    data: &mut Data,
     open_text: bool,
 ) {
     // Text to PDF starts on its panel, once.
@@ -77,8 +77,14 @@ pub fn show(
         nav.replace(Route::ToolScreen(ToolKind::Scan));
     }
     if let Some(file) = start {
-        let done = format!("Saved as {file} in Downloads (1.1 MB)");
-        *job = Some(Job::new(ctx, "Creating PDF\u{2026}", 1.8, Icon::Check, done));
+        let dir = std::env::temp_dir();
+        let stem = file.strip_suffix(".pdf").unwrap_or(&file);
+        let path = job::free_path(&dir, stem, "pdf");
+        let args = serde_json::json!({ "from": "blank", "pages": 1, "name": stem });
+        let doc = super::common::picked(data).map_or(crate::mock::DocId(1), |d| d.id);
+        let ticket = data.backend.tool(doc, "doc_create", &args.to_string());
+        let done = format!("Saved as {file} (1.1 MB)");
+        *job = Some(Job::ticket(ctx, "Creating PDF\u{2026}", ticket, Icon::Check, done).with_output(path));
     }
     // The text panel.
     let mut create = false;
@@ -91,13 +97,34 @@ pub fn show(
         } else {
             state.name.trim().to_string()
         };
-        let done = format!("Saved as {title}.pdf in Downloads (18 KB)");
-        *job = Some(Job::new(ctx, "Creating PDF\u{2026}", 1.4, Icon::Check, done));
+        let doc = super::common::picked(data).map_or(crate::mock::DocId(1), |d| d.id);
+        let dir = job::out_dir(data.backend.as_ref(), doc);
+        let path = job::free_path(&dir, &title, "pdf");
+        let args = serde_json::json!({
+            "text": state.body,
+            "title": title,
+            "path": path.to_string_lossy(),
+        });
+        let ticket = data.backend.tool(doc, "artefact_text_to_pdf", &args.to_string());
+        let done = format!("Saved as {title}.pdf");
+        *job = Some(Job::ticket(ctx, "Creating PDF\u{2026}", ticket, Icon::Check, done).with_output(path));
         state.name.clear();
         state.body.clear();
     }
-    if let Some(done) = job::show(ctx, job) {
-        nav.back();
+    if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
+        if let Some(path) = done.output.as_deref()
+            && path.exists()
+            && let Ok(id) = data.backend.add_path(path)
+        {
+            data.backend.rescan();
+            data.touch_recent(id);
+            nav.replace(Route::Viewer(id));
+            ctx.toast(Some(done.icon), done.message);
+            return;
+        }
+        if done.ok {
+            nav.back();
+        }
         ctx.toast(Some(done.icon), done.message);
     }
 }

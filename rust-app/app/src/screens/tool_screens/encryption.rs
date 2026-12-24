@@ -109,22 +109,44 @@ pub fn show(
         nav.back();
     }
     if out.action {
-        let (busy_text, suffix) = if tab == 0 {
-            ("Setting password\u{2026}", "protected")
+        let dir = job::out_dir(data.backend.as_ref(), doc.id);
+        let (busy_text, suffix, tool_name, args) = if tab == 0 {
+            let path = job::free_path(&dir, &format!("{}_protected", doc.title()), "pdf");
+            (
+                "Setting password\u{2026}",
+                "protected",
+                "doc_protect",
+                serde_json::json!({
+                    "path": path.to_string_lossy(),
+                    "open_password": state.new,
+                }),
+            )
         } else {
-            ("Removing password\u{2026}", "unlocked")
+            let path = job::free_path(&dir, &format!("{}_unlocked", doc.title()), "pdf");
+            (
+                "Removing password\u{2026}",
+                "unlocked",
+                "doc_unprotect",
+                serde_json::json!({ "path": path.to_string_lossy() }),
+            )
         };
-        let done = format!(
-            "Saved as {}_{suffix}.pdf in Downloads ({})",
-            doc.title(),
-            common::size_text(doc.size_kb)
-        );
-        *job = Some(Job::new(ctx, busy_text, 1.6, Icon::Check, done));
+        let path = std::path::PathBuf::from(args["path"].as_str().unwrap_or_default());
+        let ticket = data.backend.tool(doc.id, tool_name, &args.to_string());
+        let done = format!("Saved as {}_{suffix}.pdf ({})", doc.title(), common::size_text(doc.size_kb));
+        *job = Some(Job::ticket(ctx, busy_text, ticket, Icon::Check, done).with_output(path));
     }
     let body = "The copy is encrypted with AES-256. Keep the password safe: it can't be recovered. To remove the password later, open the copy with it and choose Remove password.";
     alert(ctx, Id::new("about passwords"), &mut state.info, "About passwords", body, &["OK"]);
-    if let Some(done) = job::show(ctx, job) {
-        nav.back();
+    if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
+        if let Some(path) = done.output.as_deref()
+            && path.exists()
+        {
+            let _ = data.backend.add_path(path);
+            data.backend.rescan();
+        }
+        if done.ok {
+            nav.back();
+        }
         ctx.toast(Some(done.icon), done.message);
     }
 }

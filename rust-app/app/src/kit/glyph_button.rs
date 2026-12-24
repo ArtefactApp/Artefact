@@ -118,17 +118,35 @@ impl Widget for GlyphButton<'_> {
 /// one that has not is drawn faint and still takes the tap.
 pub struct GlyphGroup<'a> {
     items: &'a [(Glyph, &'a str, bool)],
+    large: bool,
+}
+
+/// The size of a [`GlyphGroup`]: bar height, the width of each item, the glyph.
+pub fn group_metrics(ctx: &Context, large: bool) -> (f32, f32, f32) {
+    let h = ctx.theme.control_height + 4.0;
+    if large {
+        // A toolbar at the foot of a page, as iOS draws one: taller, roomier, larger glyphs.
+        let h = (h * 1.25).round();
+        (h, h + 18.0, 22.0)
+    } else {
+        (h, h + 4.0, 18.0)
+    }
 }
 
 impl<'a> GlyphGroup<'a> {
     pub fn new(items: &'a [(Glyph, &'a str, bool)]) -> Self {
-        Self { items }
+        Self { items, large: false }
+    }
+
+    /// The larger size, for a page's toolbar.
+    pub fn large(mut self) -> Self {
+        self.large = true;
+        self
     }
 
     /// Returns the index of the item tapped.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
-        let h = ui.ctx.theme.control_height + 4.0;
-        let cell = h + 4.0;
+        let (h, cell, glyph) = group_metrics(ui.ctx, self.large);
         let n = self.items.len() as f32;
         let rect = ui.allocate(vec2(cell * n, h));
         let id = ui.next_id();
@@ -174,7 +192,7 @@ impl<'a> GlyphGroup<'a> {
         }
         for (i, (g, _)) in gels.iter().enumerate() {
             let dim = if self.items[i].2 { 1.0 } else { 0.4 };
-            glyphs::draw(ui, g.rect.center(), 18.0 * g.scale, self.items[i].0, color.fade(dim));
+            glyphs::draw(ui, g.rect.center(), glyph * g.scale, self.items[i].0, color.fade(dim));
         }
         clicked
     }

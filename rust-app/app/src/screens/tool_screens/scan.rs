@@ -14,8 +14,15 @@ use crate::kit::tool_icons::{self, ToolGlyph};
 use crate::mock::{Data, DocId, Stamp};
 use crate::shell::{Nav, Route};
 
-/// The looks of a scan, applied to every page.
+/// The looks of a scan, applied to every page: label, engine mode, level.
 const LOOKS: [&str; 5] = ["Original", "Auto colour", "Grayscale", "Whiteboard", "Light text"];
+const LOOK_MODES: [(&str, i32); 5] = [
+    ("original", 0),
+    ("colour", 50),
+    ("greyscale", 40),
+    ("colour", 85),
+    ("bw", 60),
+];
 /// Most pages of one scan.
 const MOST: usize = 8;
 /// A photo's width over its height.
@@ -162,14 +169,68 @@ pub fn show(
         state.naming = true;
     }
     if out.action {
-        let done = format!("Saved as {}.pdf in Downloads ({} KB)", state.name, 140 * state.pages.len());
-        *job = Some(Job::new(ctx, "Saving scan\u{2026}", 2.0, Icon::Check, done));
+        let dir = std::env::temp_dir();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let mut paths = Vec::with_capacity(state.pages.len());
+        let mut corners = Vec::with_capacity(state.pages.len());
+        for (i, page) in state.pages.iter().enumerate() {
+            let img_path = dir.join(format!("artefact-scan-{stamp}-{i}.jpg"));
+            // Write a simple page image for the engine until camera capture is wired.
+            let mut img = image::RgbImage::from_pixel(600, 810, image::Rgb([252, 252, 250]));
+            let seed = page.seed;
+            for y in 70..730 {
+                let row = (y - 70) / 36;
+                if (y - 70) % 36 < 8 && row % 5 != 4 {
+                    let max_x = if row == 0 { 320 } else { 520 - ((seed + row) % 7 * 18) };
+                    for x in 64..max_x.min(536) {
+                        let tone = if row == 0 { 42 } else { 118 };
+                        img.put_pixel(x, y, image::Rgb([tone, tone, tone + 4]));
+                    }
+                }
+            }
+            if img.save(&img_path).is_ok() {
+                paths.push(img_path.to_string_lossy().into_owned());
+                corners.push(
+                    page.corners
+                        .iter()
+                        .flat_map(|c| [c.x as f64, c.y as f64])
+                        .collect::<Vec<_>>(),
+                );
+            }
+        }
+        let doc = common::picked(data).map_or(DocId(1), |d| d.id);
+        let out_dir = job::out_dir(data.backend.as_ref(), doc);
+        let out_path = job::free_path(&out_dir, &state.name, "pdf");
+        let (mode, level) = LOOK_MODES[state.look.min(4)];
+        let args = serde_json::json!({
+            "paths": paths,
+            "corners": corners,
+            "mode": mode,
+            "level": level,
+            "title": state.name,
+            "path": out_path.to_string_lossy(),
+        });
+        let ticket = data.backend.tool(doc, "artefact_scan_save", &args.to_string());
+        let done = format!("Saved as {}.pdf ({} KB)", state.name, 140 * state.pages.len());
+        *job = Some(Job::ticket(ctx, "Saving scan\u{2026}", ticket, Icon::Check, done).with_output(out_path));
     }
     name_panel(ctx, &mut state.naming, &mut state.name_edit, &mut state.name);
-    if let Some(done) = job::show(ctx, job) {
-        // The new PDF opens.
-        data.touch_recent(DocId(2));
-        nav.replace(Route::Viewer(DocId(2)));
+    if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
+        if let Some(path) = done.output.as_deref()
+            && path.exists()
+            && let Ok(id) = data.backend.add_path(path)
+        {
+            data.backend.rescan();
+            data.touch_recent(id);
+            nav.replace(Route::Viewer(id));
+            ctx.toast(Some(done.icon), done.message);
+            return;
+        }
+        if done.ok {
+            nav.back();
+        }
         ctx.toast(Some(done.icon), done.message);
     }
 }

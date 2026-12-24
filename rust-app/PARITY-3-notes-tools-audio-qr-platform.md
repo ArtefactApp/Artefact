@@ -31,14 +31,14 @@ Big picture
 | Result toasts: "Saved as X in Downloads (size)" with Open action, 6 s with action / 3.2 s without | AppViewModel.kt:111, 2386 | 🟡 text shown with a made-up size; no Open action (nothing was written) | tool_screens/job.rs |
 | `deliver()`: write to MediaStore Downloads, IS_PENDING, delete temp, Open chooser | AppViewModel.kt:2386 | ❌ no Downloads writer, no ACTION_VIEW | none |
 | `copyIn(uri)` picked file to cache, "couldn't be read" message | AppViewModel.kt:2349 | ❌ no file pickers at all (see L) | none |
-| `job()` error path: exception message to a toast, busy cleared | AppViewModel.kt:2360 | ❌ jobs cannot fail | tool_screens/job.rs |
+| `job()` error path: exception message to a toast, busy cleared | AppViewModel.kt:2360 | ✅ | tool_screens/job.rs |
 
 ### A1. Compress
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
 | UI: file card, "Compression level:", three radios (High / Medium default / Low) with descriptions, "Compress" pill always enabled | ToolScreens.kt:274, doc 50 §1 | ✅ | tool_screens/compress.rs |
-| Engine: `doc_optimize` at 72/150/300 ppi, JPEG q 40/60/80, discard thumbnails | AppViewModel.kt:2388 | ❌ UI only, engine not wired | tool_screens/compress.rs |
-| "This file is already as small as it can be." when no gain | msg_compress_no_gain | ❌ | none |
+| Engine: `doc_optimize` at 72/150/300 ppi, JPEG q 40/60/80, discard thumbnails | AppViewModel.kt:2388 | ✅ | tool_screens/compress.rs |
+| "This file is already as small as it can be." when no gain | msg_compress_no_gain | ✅ | tool_screens/job.rs |
 | Output `<title>_compressed.pdf` to Downloads + Open action | AppViewModel.kt:2402 | ❌ | none |
 
 ### A2. Encryption (Set / Remove password)
@@ -49,9 +49,9 @@ Big picture
 | Rule: 6..128 printable ASCII, no space; mismatch message; "canSet" gating | ToolScreens.kt:358 | ✅ | tool_screens/encryption.rs:28 |
 | Info button, "About passwords" dialog (AES-256, cannot be recovered) | ToolScreens.kt:366 | ✅ | tool_screens/encryption.rs |
 | Remove tab: body text or "This PDF has no password to remove", pill enabled only when encrypted | ToolScreens.kt:363 | ✅ | tool_screens/encryption.rs |
-| Engine: `doc_protect` / `doc_unprotect` on a second copy, save full, deliver | AppViewModel.kt:2421, 2439 | ❌ UI only, engine not wired | tool_screens/encryption.rs |
+| Engine: `doc_protect` / `doc_unprotect` on a second copy, save full, deliver | AppViewModel.kt:2421, 2439 | 🟡 engine wired (copy saved beside doc); Downloads writer pending | tool_screens/encryption.rs, backend/engine.rs |
 | Certificate-secured file fails to unlock message | doc 50 §2 | ❌ | none |
-| Screenless "Unlock" tool (`FileTool.Unlock`) | AppViewModel.kt:3534 | ❌ routes to a placeholder | tool_screens/mod.rs (`placeholder`) |
+| Screenless "Unlock" tool (`FileTool.Unlock`) | AppViewModel.kt:3534 | ✅ | tool_screens/mod.rs |
 
 ### A3. Export PDF
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
@@ -59,8 +59,8 @@ Big picture
 | UI: Document / Image tabs (underlined), format radios (docx, rtf, xlsx, pptx, txt; jpeg, png), "Export" pill | ToolScreens.kt:417 | 🟡 UI done with pill tabs; format list matches | tool_screens/export.rs |
 | Not-allowed text when encrypted and copying disallowed | ToolScreens.kt:450 | ✅ (shown by the encrypted flag) | tool_screens/export.rs |
 | Last image format remembered (`app/imageFormat`) | AppViewModel.kt:2514 | ❌ | none |
-| Document export engine (`doc_export_office`, txt via page text, "no text to export") | AppViewModel.kt:2486 | ❌ UI only, engine not wired | none |
-| Image tab: close tool and open Pages grid to pick pages, then `writeImages` | AppViewModel.kt:2516 | 🟡 Pages screen has an image-export mode (`pages/export.rs`); link from this screen to it not verified | screens/pages/export.rs |
+| Document export engine (`doc_export_office`, txt via page text, "no text to export") | AppViewModel.kt:2486 | 🟡 wired via `backend.export` | tool_screens/export.rs |
+| Image tab: close tool and open Pages grid to pick pages, then `writeImages` | AppViewModel.kt:2516 | ✅ | tool_screens/export.rs, pages/export.rs |
 
 ### A4. Create PDF and Text to PDF
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
@@ -78,7 +78,7 @@ Big picture
 | Drag reorder (grip only, drag offset, 2 dp Sky border, auto-scroll near edges) | ToolScreens.kt:572 | ✅ (edge auto-scroll constant present) | tool_screens/combine.rs |
 | Name dialog "Name the combined file", prefilled "Combine <long date>" | ToolScreens.kt:530 | ✅ | tool_screens/combine.rs:153 |
 | Entry from Files multi-select (first 12), viewer More, quick tool, Tools tile with picker | AppViewModel.kt:3561 | 🟡 Files "Combine files" and Tools tile push the screen; list comes from mock docs | screens/files/mod.rs:227 |
-| `doc_combine` engine + safeName + deliver | AppViewModel.kt:2411 | ❌ UI only, engine not wired | none |
+| `doc_combine` engine + safeName + deliver | AppViewModel.kt:2411 | 🟡 engine wired (saves beside first file, opens viewer); Downloads writer pending | tool_screens/combine.rs |
 | Duplicate uri skipped, PickedFile size read | AppViewModel.kt:2320 | ❌ | none |
 
 ### A6. Crop pages
@@ -89,7 +89,7 @@ Big picture
 | Drag modes: corners then edges then move, "near" within 0.08 | ToolScreens.kt:667 | ✅ | tool_screens/crop.rs |
 | Page pill, prev/next circles when All pages, "All pages" toggle, Reset pill | ToolScreens.kt:752 | ✅ | tool_screens/crop.rs |
 | Real page bitmap at 1200 px (`renderPage`) | ToolScreens.kt:640 | ❌ mock page art | tool_screens/crop.rs |
-| `page_set_box` engine call (points = fraction x page) and close | AppViewModel.kt:2476 | ❌ UI only, engine not wired | none |
+| `page_set_box` engine call (points = fraction x page) and close | AppViewModel.kt:2476 | ✅ | tool_screens/crop.rs |
 
 ### A7. Split PDF (new since the docs)
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
@@ -100,7 +100,7 @@ Big picture
 ### A8. Screenless tools
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| OCR "Recognize text" (model prep, `ocr_recognize`) | AppViewModel.kt:1271 | ❌ `ToolKind::Ocr` is a placeholder | tool_screens/mod.rs |
+| OCR "Recognize text" (model prep, `ocr_recognize`) | AppViewModel.kt:1271 | 🟡 UI wired to `ocr_recognize`; model prep/download pending | tool_screens/ocr.rs |
 | PDF to text, Find form fields, Extract pages from the tools list | AppViewModel.kt:3532, 2609 | 🟡 Extract/Organize live in the Pages screen; the others are placeholders | screens/pages/mod.rs |
 | Other catalog tiles: Rotate, Sign, Watermark, Page numbers, Redact, Compare | catalog | ❌ placeholders (not in the Kotlin tool list either except Sign) | tool_screens/mod.rs |
 
@@ -127,7 +127,7 @@ Big picture
 | EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ❌ | none |
 | Edge detection `photo_find_document` on each photo | AppViewModel.kt:2660 | ❌ | none |
 | Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | ❌ | none |
-| Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | ❌ UI only, engine not wired (toast "Saved as ... (140 KB x pages)" is invented) | tool_screens/scan.rs:164 |
+| Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | 🟡 engine wired and opens real DocId (placeholder page images until camera capture is wired) | tool_screens/scan.rs, backend/engine.rs |
 | Pages ▸ Insert ▸ "From a scan" (`insertScanAt`) | PagesScreen.kt:308 | ❌ | none |
 | Process-death restore (`ScanSession` text format, SCAN_STATE) | ScanSession.kt:19 | ❌ | none |
 | Back discards pages with no confirmation | ToolScreens.kt:824 | ✅ | tool_screens/scan.rs |

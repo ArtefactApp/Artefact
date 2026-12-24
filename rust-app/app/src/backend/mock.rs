@@ -1456,12 +1456,28 @@ impl Source for MockSource {
         })
     }
 
-    fn tool(&self, doc: DocId, name: &str, _args_json: &str) -> Result<String> {
-        self.with(doc, |_, _| Ok(()))?;
+    fn tool(&self, doc: DocId, name: &str, args_json: &str) -> Result<String> {
+        let v: serde_json::Value = serde_json::from_str(args_json).unwrap_or_default();
         match name {
-            "edit_undo" => self.undo(doc),
-            "edit_redo" => self.redo(doc),
-            _ => Ok("{}".into()),
+            "doc_combine" | "doc_create" | "doc_create_multiple" | "artefact_text_to_pdf"
+            | "artefact_scan_save" => {
+                let path = v.get("path").or_else(|| v.get("out")).and_then(|x| x.as_str()).unwrap_or("");
+                Ok(format!(r#"{{"path":{}}}"#, serde_json::to_string(path).unwrap_or_else(|_| "\"\"".into())))
+            }
+            "ocr_status" => Ok(r#"{"available":true}"#.into()),
+            "ocr_recognize" => Ok(r#"{"pages":[]}"#.into()),
+            "edit_undo" => {
+                self.with(doc, |_, _| Ok(()))?;
+                self.undo(doc)
+            }
+            "edit_redo" => {
+                self.with(doc, |_, _| Ok(()))?;
+                self.redo(doc)
+            }
+            _ => {
+                self.with(doc, |_, _| Ok(()))?;
+                Ok("{}".into())
+            }
         }
     }
 

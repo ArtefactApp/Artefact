@@ -159,12 +159,38 @@ pub fn show(
     if save {
         let name =
             if state.name.trim().is_empty() { "Combine".to_string() } else { state.name.trim().to_string() };
+        let paths: Vec<String> = state
+            .files
+            .iter()
+            .filter_map(|f| data.backend.path(crate::mock::DocId(f.id)))
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        let first_doc = state.files.first().map_or(crate::mock::DocId(1), |f| crate::mock::DocId(f.id));
+        let dir = job::out_dir(data.backend.as_ref(), first_doc);
+        let out_path = job::free_path(&dir, &name, "pdf");
+        let args = serde_json::json!({
+            "paths": paths,
+            "out": out_path.to_string_lossy(),
+        });
+        let ticket = data.backend.tool(first_doc, "doc_combine", &args.to_string());
         let total: u32 = state.files.iter().map(|f| f.size_kb).sum();
-        let done = format!("Saved as {name}.pdf in Downloads ({})", common::size_text(total * 4 / 5));
-        *job = Some(Job::new(ctx, "Combining\u{2026}", 1.8, Icon::Check, done));
+        let done = format!("Saved as {name}.pdf ({})", common::size_text((total * 4 / 5).max(1)));
+        *job = Some(Job::ticket(ctx, "Combining\u{2026}", ticket, Icon::Check, done).with_output(out_path));
     }
-    if let Some(done) = job::show(ctx, job) {
-        nav.back();
+    if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
+        if let Some(path) = done.output.as_deref()
+            && path.exists()
+            && let Ok(id) = data.backend.add_path(path)
+        {
+            data.backend.rescan();
+            data.touch_recent(id);
+            nav.replace(crate::shell::Route::Viewer(id));
+            ctx.toast(Some(done.icon), done.message);
+            return;
+        }
+        if done.ok {
+            nav.back();
+        }
         ctx.toast(Some(done.icon), done.message);
     }
 }
