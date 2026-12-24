@@ -29,7 +29,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ❌ | n/a |
 | Keyboard shortcuts in the viewer (setting) | doc 00 §4.6 | 🟡 setting row exists, viewer keys not audited here | screens/settings/mod.rs |
 | Keep screen on (setting, 30 min idle) | doc 00 §4.7 | 🟡 setting row exists, behaviour not audited here | screens/settings/mod.rs |
-| Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | 🟡 desk done (columns()), Tools bento not width-adaptive, Settings/Files not centred columns | screens/home/mod.rs:40, screens/tools/mod.rs |
+| Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
 | RTL, TalkBack labels, large font | doc 00 §7 | 🟡 some `ui.access` labels, no RTL | kit/ |
 
 ## 2. Onboarding (doc 01) and What's new
@@ -43,10 +43,10 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Finish: onboarded flag, distortion wave from the button, desk opens as it passes | Onboarding.kt | ✅ (rust-glass DistortionWave) | screens/onboarding/mod.rs:35 |
 | Choose a theme card / Customize your toolbar card (toolbar cards on the pages) | Onboarding.kt | ✅ as drawn cards | screens/onboarding/cards.rs |
 | Seed content on first run (seed note and list titles) | Onboarding.kt seed_note_title, seed_list_* | 🟡 mock seed data, not the Kotlin seed strings | mock.rs |
-| Page-change haptics (Tick/Tap/Confirm/Fall) | Onboarding.kt Feel.* | 🟡 not audited per page; mascot tap plays Rise | screens/onboarding/mod.rs |
+| Page-change haptics (Tick/Tap/Confirm/Fall) | Onboarding.kt Feel.* | ✅ Tick on page change, Tap on Continue, Confirm on Get started, Fall on Skip; mascot tap plays Rise | screens/onboarding/mod.rs |
 | Back on the welcome leaves the app | doc 00 §4.5 | ✅ | shell.rs |
 | Show the welcome again (Settings) | Settings settings_show_welcome | ✅ | screens/settings/mod.rs:246 |
-| What's new screen (list of news rows, hello bot, Done, opened from Settings and after update) | onboarding/WhatsNew.kt, vm.openWhatsNew | ❌ | n/a |
+| What's new screen | none: no WhatsNew in the Kotlin tree (checked 2026-12-24, no source, strings or route) | ✅ n/a | n/a |
 
 ## 3. Mascot (doc 02)
 
@@ -56,8 +56,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Moods: Idle, Thinking, Working, NeedsYou, Happy, Sad, Sleeping | Mascot.kt:63 | 🟡 only Idle and Happy | kit/mascot.rs:23 |
 | Breathing, hop now and then (Happy), jump + squash + thud on tap, tap haptic | Mascot.kt, LocalMascotHop | ✅ (Feel::Rise on tap) | kit/mascot.rs:305-340 |
 | Face: blink, eye look-around, blush, sparkles | MascotFace.kt | 🟡 round eyes, smile, blush, sparkles; no blink/look-around/other mouths | kit/mascot.rs:172-230 |
-| Mascots on desk empty states (flower, clover, ghost, cloud, pill, square, star) | HomeScreen.kt:593 DeskEmpty | ❌ Rust empty states use a glass disc with an icon | screens/home/mod.rs:893 |
-| Mascots on Files empty states | FilesScreen EmptyHero | ❌ glass disc + icon | screens/files/empty.rs |
+| Mascots on desk empty states (flower, clover, ghost, cloud, pill, star) | HomeScreen.kt:565 DeskEmpty | ✅ bot per shelf, Idle/Happy mood (other moods missing, see above) | screens/home/mod.rs:893 |
+| Mascots on Files empty states | FilesScreen EmptyHero (Kotlin draws three tilted papers, no mascot) | ✅ glass disc (no rotated layers in rust-glass) | screens/files/empty.rs |
 | Mascot on What's new / Welcome pages | WhatsNew.kt, Onboarding.kt PagedMascot | 🟡 Welcome has two bots (flower, star), What's new missing | screens/onboarding/cards.rs:79 |
 
 ## 4. Home desk (doc 10)
@@ -79,7 +79,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Chip row edge fade, chips fuse like dock drops while moving, Tick haptic on pick | :549 chipRowFade | ✅ | mod.rs:383-440, kit/chips.rs |
 | Chips from Settings > Home categories, order, hide; filter falls back to All when hidden | HomeScreen.kt:218-223 | ✅ | mod.rs:420 |
 | Long-press a chip: Hide this category / Arrange categories | n/a in Kotlin | ✅ Rust extra | mod.rs:395 |
-| Swipe the desk sideways to change chip (Tick haptic, RTL aware) | DeskCategorySwipe.kt | ❌ | n/a |
+| Swipe the desk sideways to change chip (Tick haptic) | DeskCategorySwipe.kt | ✅ swipe_shelf (not RTL aware) | mod.rs |
 | Cards rise in when desk or chip first shows them (not while scrolling), 700 ms | HomeScreen.kt:262-267 | ✅ | mod.rs intro_start |
 | Staggered bento, 2 columns, tablet columns follow width | HomeScreen.kt:290 deskColumns | ✅ | mod.rs:40-47 |
 | Chip change scrolls to top | :257 | ✅ | mod.rs:432 |
@@ -98,7 +98,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Drag to reorder: long press lifts, others glide, edge auto-scroll, Press haptic on lift, Confirm on drop, order saved per shelf | DeskDrag.kt, HomeScreen.kt:285-305 | ✅ | mod.rs:55-77,744; store.rs |
 | Long-press menu for a note: Open | HomeScreen.kt:643 | ✅ | mod.rs:818 |
 | ...Pin / Unpin | :640 | ✅ (Rust label "Pin to the top") | mod.rs:826 |
-| ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ❌ | n/a |
+| ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ✅ Rename dialog (voice cards) | mod.rs voice_rename |
 | ...Export voice note | :638 | ❌ | n/a |
 | ...Move to folder (picker unfolds where the menu was) | :641 | 🟡 "Add to folder" / "Move to folder" opens a picker sheet (folders with tick, New folder…, Take out of folder), not a menu-anchored picker | home/mod.rs card_menu, folders/mod.rs |
 | ...Copy text | :642 | ✅ | mod.rs |
@@ -130,7 +130,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Fan item: QR scanner | :469 | ✅ | dock.rs:163, mod.rs |
 | Fan item: My QR (sheet above keyboard) | :470 | ✅ | dock.rs:168,354 |
 | Fan item: New scan | :471 | ✅ | dock.rs:169 |
-| Fan item: Open file (system picker) | :472 | 🟡 toast "The file picker opens here" | dock.rs:588 |
+| Fan item: Open file (system picker) | :472 | ✅ host::pick_documents | dock.rs:588 |
 | Fan item: Photos to PDF | :473 | ✅ opens the tool screen | dock.rs |
 | Fan item: Combine files | :474 | ✅ opens the tool screen | dock.rs |
 | Fan cascade haptic (`cascade(10)`), items one after another, shrink on short phone | :476 | ✅ | dock.rs |
@@ -153,7 +153,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Search: capsule that stretches out of a button, clear button, IME Search, hint "Search your files" | SearchCapsule :342 | ✅ (rust-glass stretch; Kotlin shows a plain capsule) | mod.rs:246-290 |
 | Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 results grouped with count; starts-with first done (model.rs:125) | files/model.rs |
 | Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ❌ (saved but not shown in Kotlin either; low) | n/a |
-| Kind chips under the search (All files, PDFs, Word, Slides, Sheets, Text, Pictures, Mind maps) | :180-190 | ❌ kinds only in the ⋯ menu | files/model.rs Kind |
+| Kind chips under the search | none in Kotlin: kinds are only in the ⋯ menu (FilesScreen.kt:225) | ✅ n/a | files/model.rs Kind |
 | Tabs Recent / Starred / On device (glass tabs, accent colours), clears selection on change | :192-203 | ✅ | mod.rs:246 |
 | Tabs hidden while searching | :192 | ✅ | mod.rs:258 |
 | Recent grouped Today / Yesterday / This week / Earlier with counts; flat when sorted by name | :228-235 | ✅ | model.rs, mod.rs:300-340 |

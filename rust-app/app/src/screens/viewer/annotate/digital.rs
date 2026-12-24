@@ -52,6 +52,10 @@ pub(super) struct SignScreen {
     pub open: bool,
     /// Signing is under way.
     pub busy: bool,
+    /// A digital ID file the picker returned, and its password.
+    pub adding: Option<std::path::PathBuf>,
+    pub add_pw: String,
+    pub picking: bool,
 }
 
 /// The screen that makes an ID.
@@ -311,6 +315,13 @@ impl Annotator {
         };
         let mut create = false;
         let mut remove = None;
+        if s.picking
+            && let Some(picked) = crate::host::take_digital_id()
+        {
+            s.picking = false;
+            s.adding = picked;
+            s.add_pw.clear();
+        }
         let out = screen::frame(ctx, id, s.open, &header, |ui| {
             ScrollArea::new().id("sign screen").fade(8.0, 16.0).hide_bars().show(ui, |ui| {
                 ui.spacing = 6.0;
@@ -347,7 +358,26 @@ impl Annotator {
                     }
                 }
                 if row(ui, "Add a digital ID file", Icon::Folder) {
-                    ui.ctx.toast(Some(Icon::Info), "Choosing a file isn't wired in yet.");
+                    crate::host::pick_digital_id(ui.ctx);
+                    s.picking = true;
+                }
+                if let Some(p) = s.adding.clone() {
+                    let file = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    section(ui, &format!("Password of {file}"));
+                    ui.padded(vec2(16.0, 0.0), |ui| {
+                        ui.add(TextEdit::new(&mut s.add_pw).hint("Password of the file").password());
+                    });
+                    if row(ui, "Add this digital ID", Icon::Check) {
+                        match host.add_id_file(&p, &s.add_pw) {
+                            Ok(()) => {
+                                s.adding = None;
+                                s.add_pw.clear();
+                                s.error = None;
+                                s.id = ids.len();
+                            }
+                            Err(e) => s.error = Some(e),
+                        }
+                    }
                 }
                 if row(ui, "Create a digital ID", Icon::Plus) {
                     create = true;

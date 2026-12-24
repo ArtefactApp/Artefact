@@ -71,6 +71,8 @@ enum Act {
     ExportPdf,
     SaveAs,
     Print,
+    Share,
+    Downloads,
     Star,
     Notes,
     QuickPreview,
@@ -293,7 +295,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         Some(Act::ExportPdf) => write_copy(state, data.backend.as_mut(), &info, id, &title, "pdf"),
         Some(Act::SaveAs) => state.save_as = true,
-        Some(Act::Print) => ctx.toast(Some(Icon::Check), "Sent to the printer"),
+        Some(Act::Print) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Print),
+        Some(Act::Share) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Share),
+        Some(Act::Downloads) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Downloads),
         Some(Act::Star) => {
             if let Some(d) = data.documents.iter_mut().find(|d| d.id == id) {
                 d.starred = !d.starred;
@@ -432,6 +436,14 @@ fn header(
                 }
                 if ui.add(MenuItem::new("Quick preview").icon(Icon::Eye)).clicked() {
                     *act = Some(Act::QuickPreview);
+                    close = true;
+                }
+                if ui.add(MenuItem::new("Share").icon(Icon::Share)).clicked() {
+                    *act = Some(Act::Share);
+                    close = true;
+                }
+                if ui.add(MenuItem::new("Save to Downloads").icon(Icon::Download)).clicked() {
+                    *act = Some(Act::Downloads);
                     close = true;
                 }
                 if ui.add(MenuItem::new("Print").icon(Icon::Share)).clicked() {

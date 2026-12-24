@@ -429,6 +429,11 @@ impl State {
         self.tools.open_comments();
     }
 
+    /// Tells the host where the app keeps its files (digital IDs).
+    pub fn set_data_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        self.host.set_data_dir(dir);
+    }
+
     /// Opens the Signatures sheet (More menu).
     pub fn open_signatures(&mut self) {
         self.tools.open_signatures();

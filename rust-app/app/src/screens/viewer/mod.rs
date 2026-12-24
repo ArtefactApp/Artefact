@@ -254,6 +254,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let kind = info.kind;
     let count = state.sizes.len();
     remember::sync(state, data, doc);
+    if let Some(a) = &mut state.annot {
+        a.set_data_dir(data.data_dir.clone());
+    }
     let title = title_of(data, doc, Some(&info));
     let below = screen.max.y - area.max.y;
 
@@ -670,6 +673,8 @@ fn act(
             state.scrubbed_at = ctx.time;
         }
         Action::Customize => state.customize.open = true,
+        Action::Tool(QuickTool::Print) => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
+        Action::Tool(QuickTool::SaveAs) => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
         Action::Tool(t) => tool(state, ctx, nav, doc, t),
         Action::Menu(m) => match m {
             MenuAction::Star => {
