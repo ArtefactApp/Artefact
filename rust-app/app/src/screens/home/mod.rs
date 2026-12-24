@@ -207,7 +207,7 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     ui.in_rect("header menu", at, |ui| {
         let mut close = false;
         let dark_theme = data.theme == ThemeChoice::Dark;
-        let menu = MenuButton::new("").icon(Icon::Ellipsis).menu_width(236.0).show(ui, |ui| {
+        let menu = crate::kit::header::dots_menu(ui, 236.0, |ui| {
             if ui.add(MenuItem::new("Today").icon(Icon::Sun)).clicked() {
                 nav.push(Route::Today);
                 close = true;
@@ -367,11 +367,8 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ui.space(MARGIN + 4.0);
         for c in &shown {
             let selected = *c == state.filter;
-            let mut b = Button::new(c.chip()).selected(selected).id(ui.make_id(("desk chip", *c as u32)));
-            if *c != Category::All {
-                b = b.long_press();
-            }
-            let r = crate::kit::chips::add(ui, b, c.chip(), selected);
+            let id = ui.make_id(("desk chip", *c as u32));
+            let r = crate::kit::chips::add(ui, id, c.chip(), selected, *c != Category::All);
             if r.clicked {
                 picked = Some(*c);
             }

@@ -80,8 +80,7 @@ fn top_row(ui: &mut Ui, back_button: bool, menu: impl FnOnce(&mut Ui) -> bool) -
         Rect::from_min_size(vec2(rect.max.x - h - 2.0, rect.center().y - h * 0.5), Vec2::splat(h)),
         |ui| {
             let mut close = false;
-            let b =
-                MenuButton::new("").icon(Icon::Ellipsis).menu_width(236.0).show(ui, |ui| close = menu(ui));
+            let b = crate::kit::header::dots_menu(ui, 236.0, |ui| close = menu(ui));
             if close {
                 ui.ctx.set_popup(b.id, false);
             }
