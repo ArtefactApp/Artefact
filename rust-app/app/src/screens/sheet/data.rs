@@ -421,9 +421,9 @@ pub fn parse_ref(target: &str) -> Option<(Option<String>, u32, u32)> {
     let cell = cell.split(':').next()?.replace('$', "");
     let split = cell.find(|c: char| c.is_ascii_digit())?;
     let (letters, digits) = cell.split_at(split);
-    let col = col_index(letters)?;
+    let col = col_index(&letters.to_ascii_uppercase())?;
     let row: u32 = digits.parse().ok()?;
-    (row >= 1).then_some((sheet, row - 1, col))
+    (row >= 1).then(|| (sheet, row - 1, col))
 }
 
 #[cfg(test)]

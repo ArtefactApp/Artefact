@@ -122,7 +122,14 @@ pub fn suggestions(word: &str) -> Vec<String> {
             (k >= 1 && k <= limit).then_some((k, *d))
         })
         .collect();
-    found.sort();
+    // Among equals, the same letters in another order (a typo) come first.
+    let letters = |w: &str| {
+        let mut c: Vec<char> = w.chars().collect();
+        c.sort_unstable();
+        c
+    };
+    let mine = letters(&lower);
+    found.sort_by_key(|(k, w)| (*k, letters(w) != mine, *w));
     let upper = word.chars().next().is_some_and(char::is_uppercase);
     let all_upper = word.chars().count() > 1 && word.chars().all(|c| !c.is_lowercase());
     found

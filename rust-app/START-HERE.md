@@ -2,15 +2,15 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-25 00:10 IST.
+**Last updated:** 2026-12-25 (cloud-viewer run; PARITY-2 counted after it).
 
 ## Current status (2026-12-25 00:10 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
-| PARITY-1 | 171 | 39 | 28 |
-| PARITY-2 | 165 | 60 | 19 |
-| PARITY-3 | 152 | 53 | 64 |
-| **Total** | **488** | **152** | **111** |
+| PARITY-1 | 178 | 43 | 19 |
+| PARITY-2 | 229 | 13 | 2 |
+| PARITY-3 | 153 | 52 | 64 |
+| **Total** | **560** | **108** | **85** |
 
 **Lanes running:**
 - Claude (Sonnet): PDF text editing, all remaining (images, lists, underline, partial styles, spell check, paper colour) - screens/viewer/edit/**

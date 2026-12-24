@@ -332,7 +332,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 Counted from the Rust status column of the tables above:
 
-Done ✅ 140, partial 🟡 65, missing ❌ 39, n/a 17 (counted by the Rust status column; 261 rows).
+Done ✅ 229, partial 🟡 13, missing ❌ 2 (counted 2026-12-25 by the Rust status column).
 
 ## Prioritized Missing / partial list
 
