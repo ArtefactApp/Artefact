@@ -118,6 +118,10 @@ fn greeting(hour: u32) -> &'static str {
 }
 
 pub fn today(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    let trash_label = match data.backend.recently_deleted().len() {
+        0 => "Recently Deleted".to_string(),
+        n => format!("Recently Deleted ({n})"),
+    };
     let page = Rect { min: vec2(area.min.x, ctx.screen.min.y), max: vec2(area.max.x, ctx.screen.max.y) };
     let top = area.min.y - ctx.screen.min.y;
     let bottom = ctx.screen.max.y - area.max.y;
@@ -147,6 +151,10 @@ pub fn today(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, da
                     }
                     if ui.add(MenuItem::new("Settings").icon(Icon::Gear)).clicked() {
                         go = Some(Route::Settings);
+                        close = true;
+                    }
+                    if ui.add(MenuItem::new(&trash_label).icon(Icon::Trash)).clicked() {
+                        crate::screens::files::open_trash(ui.ctx);
                         close = true;
                     }
                     close
@@ -411,6 +419,10 @@ fn lead_and_rest(body: &str) -> (String, String) {
 }
 
 pub fn thoughts(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    let trash_label = match data.backend.recently_deleted().len() {
+        0 => "Recently Deleted".to_string(),
+        n => format!("Recently Deleted ({n})"),
+    };
     let page = Rect { min: vec2(area.min.x, ctx.screen.min.y), max: vec2(area.max.x, ctx.screen.max.y) };
     let top = area.min.y - ctx.screen.min.y;
     let bottom = ctx.screen.max.y - area.max.y;
@@ -440,6 +452,10 @@ pub fn thoughts(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav,
                     }
                     if ui.add(MenuItem::new("Settings").icon(Icon::Gear)).clicked() {
                         go = Some(Route::Settings);
+                        close = true;
+                    }
+                    if ui.add(MenuItem::new(&trash_label).icon(Icon::Trash)).clicked() {
+                        crate::screens::files::open_trash(ui.ctx);
                         close = true;
                     }
                     close
