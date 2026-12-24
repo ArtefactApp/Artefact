@@ -49,6 +49,8 @@ pub struct State {
     alive: bool,
     /// The search button was tapped: Files opens with its search focused.
     search: bool,
+    /// A finger is down on the + or the microphone's drop.
+    pressing: bool,
 }
 
 impl Default for State {
@@ -59,6 +61,7 @@ impl Default for State {
             open: false,
             alive: false,
             search: false,
+            pressing: false,
         }
     }
 }
@@ -70,8 +73,13 @@ impl State {
 
     /// The dock is moving the glass around: the desk under it can be held
     /// as one picture until it stops.
+    ///
+    /// It also holds while a finger is down on the +: a finger is down for a
+    /// few frames before the items start to leave, and the desk is put into
+    /// its picture then, so the one frame that costs is not the first of the
+    /// animation.
     pub fn holds_still(&self) -> bool {
-        self.open || self.alive || (self.morph.value > 0.001 && self.morph.value < 0.999)
+        self.pressing || self.open || self.alive || (self.morph.value > 0.001 && self.morph.value < 0.999)
     }
 
     pub fn is_recording(&self) -> bool {
@@ -191,6 +199,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let plus = ui.interact(ui.make_id("dock plus"), plus_rest, Sense::Click);
     let mic =
         ui.interact(ui.make_id("dock mic"), if recording { Rect::NOTHING } else { mic_rest }, Sense::Click);
+    state.pressing = plus.held || plus.pressed || mic.held || mic.pressed;
     let stop_rest =
         Rect::from_center_size(vec2(mic_rest.max.x - 4.0 - 22.0, mic_rest.center().y), Vec2::splat(44.0));
     let stop = ui.interact(
@@ -509,4 +518,36 @@ fn recorder(ui: &mut Ui, pill: Rect, stop: Rect, elapsed: f64, ink: Color) {
     p.shadow(stop.translate(vec2(0.0, 1.5)), Corner::Capsule, 4.0, Color::black(0.12));
     p.fill(stop, Corner::Capsule, Color::WHITE);
     p.fill(Rect::from_center_size(stop.center(), Vec2::splat(16.0)), 5.0, Color::RED);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::soft::Soft;
+
+    /// The + of the dock, on a 412 by 892 point phone with the insets of the rig.
+    fn plus_at() -> Vec2 {
+        let (w, h) = (412.0, 892.0 - 18.0);
+        let left = w * 0.5 - (D * 2.0 + GAP) * 0.5;
+        vec2(left + D * 0.5, h - BOTTOM - PAD - D * 0.5)
+    }
+
+    #[test]
+    fn the_desk_is_held_as_a_picture_from_the_press_not_the_tap() {
+        let mut s = Soft::open(Route::Home);
+        s.app.data.onboarded = true;
+        s.wait(30);
+        assert!(!s.app.screens.home.dock.holds_still());
+        s.press(plus_at());
+        s.wait(2);
+        assert!(s.app.screens.home.dock.holds_still(), "held while the finger is down");
+        assert!(!s.app.screens.home.dock.is_open());
+        s.release();
+        s.wait(5);
+        assert!(s.app.screens.home.dock.is_open());
+        // Closed again and settled: the desk is drawn directly again.
+        s.click(plus_at());
+        s.wait(240);
+        assert!(!s.app.screens.home.dock.holds_still());
+    }
 }
