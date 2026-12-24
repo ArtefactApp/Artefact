@@ -305,12 +305,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     state.hidden = false;
                     state.travel = 0.0;
                 }
+                // Scrolled back to the very top, the bars always show.
+                if state.view == View::Pages && state.canvas.at_start() {
+                    state.hidden = false;
+                }
             }
             Event::LongPress(_) => {}
             _ => {}
         }
     }
-    if (state.view == View::Pages && state.canvas.at_start()) || state.find.is_shown() {
+    if state.find.is_shown() {
         state.hidden = false;
     }
 

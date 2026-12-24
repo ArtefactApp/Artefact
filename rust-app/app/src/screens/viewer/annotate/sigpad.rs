@@ -47,6 +47,11 @@ impl Annotator {
         self.pad = Some(Pad { initials, save: true, open: true, ..Default::default() });
     }
 
+    /// Opens the pad, for captures.
+    pub fn open_pad_for_capture(&mut self) {
+        self.open_pad(false);
+    }
+
     pub(super) fn signature_pad(&mut self, ctx: &mut Context, host: &mut dyn EditHost) {
         let Some(mut pad) = self.pad.take() else { return };
         let id = Id::new("annotate signature pad");
@@ -119,7 +124,7 @@ impl Annotator {
                 ui.horizontal_centered(|ui| {
                     let label = ui.layout_text("Save to device", &TextStyle::new(15.0));
                     let c = ui.surface.text_color();
-                    let r = ui.allocate(vec2(ui.available_width() - 60.0, 44.0));
+                    let r = ui.allocate(vec2(ui.available_width() - 76.0, 44.0));
                     ui.painter().text(vec2(r.min.x + 4.0, r.center().y - label.size.y * 0.5), &label, c);
                     ui.add(Toggle::new(&mut pad.save));
                 });

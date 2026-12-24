@@ -159,11 +159,11 @@ pub fn run(name: &str, out: &str, dark: bool) -> Result<(), String> {
             rig.settle(1.0);
             save(&rig, "comment-typing")?;
             // Post (the paper plane at the right of the bar).
-            rig.tap(vec2(412.0 - 40.0, 892.0 - 36.0));
+            rig.tap(vec2(295.0, 830.0));
             rig.settle(2.0);
             save(&rig, "comment-posted")?;
             // Leave the tool, tap the note: its panel.
-            rig.tap(vec2(36.0, 36.0 + 30.0));
+            rig.tap(vec2(32.0, 66.0));
             rig.settle(2.0);
             rig.tap(p);
             rig.wait(5);
@@ -186,18 +186,99 @@ pub fn run(name: &str, out: &str, dark: bool) -> Result<(), String> {
         }
         "select" => {
             let mut rig = new(1)?;
-            // Two marks to select, move and delete.
             start(&mut rig, Tool::Draw);
-            let o = vec2(120.0, 360.0);
-            rig.stroke(&[o, o + vec2(150.0, 40.0), o + vec2(40.0, 100.0)]);
+            let o = vec2(120.0, 400.0);
+            rig.stroke(&[o, o + vec2(60.0, 30.0), o + vec2(120.0, 10.0), o + vec2(160.0, 70.0)]);
+            rig.settle(1.0);
             rig.app.annot.leave_tool();
             rig.settle(3.0);
-            save(&rig, "select-before")?;
+            save(&rig, "select-none")?;
+            // Tap the stroke: its panel rises.
+            rig.tap(o + vec2(60.0, 30.0));
+            rig.settle(2.0);
+            save(&rig, "select-panel")?;
             Ok(())
         }
-        "forms" | "fillsign" | "pad" | "digital" => {
-            let rig = new(1)?;
-            save(&rig, name)
+        "forms" => {
+            let mut rig = new(7)?;
+            rig.app.canvas.go_to_page(8);
+            rig.settle(3.0);
+            let doc = rig.app.doc;
+            let fields = loop {
+                if let Fetch::Ready(f) = rig.app.data.backend.form_fields(doc) {
+                    break f;
+                }
+                rig.wait(3);
+            };
+            save(&rig, "forms-page")?;
+            let f = fields.iter().find(|f| f.name == "Full name").map(|f| f.rect).unwrap_or_default();
+            let c = at(&rig, 8, vec2((f.x0 + f.x1) * 0.5, (f.y0 + f.y1) * 0.5));
+            rig.tap(c);
+            rig.settle(1.5);
+            rig.text("Ada Lovelace");
+            rig.settle(1.0);
+            save(&rig, "forms-editing")?;
+            rig.tap(vec2(206.0, 700.0));
+            rig.settle(2.0);
+            save(&rig, "forms-filled")?;
+            Ok(())
+        }
+        "fillsign" => {
+            let mut rig = new(8)?;
+            start(&mut rig, Tool::FillSign);
+            save(&rig, "fillsign-tool")?;
+            let x = |i: usize| 45.0 + 46.0 * i as f32;
+            let y = 856.0;
+            rig.tap(vec2(160.0, 330.0));
+            rig.settle(1.0);
+            rig.text("Ada Lovelace");
+            rig.settle(1.0);
+            save(&rig, "fillsign-typing")?;
+            rig.tap(vec2(330.0, 560.0));
+            rig.settle(1.5);
+            rig.tap(vec2(x(1), y));
+            rig.settle(0.5);
+            rig.tap(vec2(120.0, 420.0));
+            rig.settle(0.5);
+            rig.tap(vec2(x(2), y));
+            rig.tap(vec2(200.0, 420.0));
+            rig.tap(vec2(x(4), y));
+            rig.tap(vec2(280.0, 470.0));
+            rig.settle(1.5);
+            rig.tap(vec2(280.0, 470.0));
+            rig.settle(1.5);
+            save(&rig, "fillsign-marks")?;
+            rig.tap(vec2(x(7), y));
+            rig.settle(2.0);
+            save(&rig, "fillsign-panel")?;
+            Ok(())
+        }
+        "pad" => {
+            let mut rig = new(8)?;
+            start(&mut rig, Tool::FillSign);
+            rig.app.annot.tools.open_pad_for_capture();
+            rig.settle(2.0);
+            save(&rig, "pad-empty")?;
+            let c = vec2(206.0, 380.0);
+            let pts: Vec<Vec2> = (0..50)
+                .map(|i| {
+                    let t = i as f32 / 49.0;
+                    c + vec2(-130.0 + 260.0 * t, (t * 14.0).sin() * 30.0 - t * 20.0)
+                })
+                .collect();
+            rig.stroke(&pts);
+            rig.settle(0.5);
+            save(&rig, "pad-drawn")?;
+            Ok(())
+        }
+        "digital" => {
+            let mut rig = new(7)?;
+            rig.app.canvas.go_to_page(8);
+            rig.settle(3.0);
+            rig.app.annot.open_signatures();
+            rig.settle(2.0);
+            save(&rig, "signatures-sheet")?;
+            Ok(())
         }
         other => Err(format!("no scenario named {other}")),
     }

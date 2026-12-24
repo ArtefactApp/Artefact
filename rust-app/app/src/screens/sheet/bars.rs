@@ -28,6 +28,8 @@ const KEY: f32 = 40.0;
 pub(super) struct Bars {
     /// Where the grid begins: under the top row, Find and the formula bar.
     pub top: f32,
+    /// Where it will begin once Find and the formula bar have come or gone.
+    pub top_final: f32,
     pub find_p: f32,
     pub formula_p: f32,
     pub dock_top: f32,
@@ -189,10 +191,16 @@ impl Core {
         let find_p = ctx.animate_bool(Id::new("sheet find presence"), self.searching, Tuning::SNAP);
         let formula_p = ctx.animate_bool(Id::new("sheet formula presence"), self.grid.sel.is_some(), Tuning::SNAP);
         let top = area.min.y + 6.0 + TOP_ROW + 6.0 + find_p * (FIND_H + GAP) + formula_p * (FORMULA_H + GAP);
+        let top_final = area.min.y
+            + 6.0
+            + TOP_ROW
+            + 6.0
+            + f32::from(self.searching) * (FIND_H + GAP)
+            + f32::from(self.grid.sel.is_some()) * (FORMULA_H + GAP);
         let tabs = self.grid.visible().len() > 1;
         let dock_top = area.max.y - 8.0 - DOCK_H;
         let covered_top = if tabs { dock_top - GAP - TABS_H } else { dock_top };
-        Bars { top, find_p, formula_p, dock_top, covered_top, tabs }
+        Bars { top, top_final, find_p, formula_p, dock_top, covered_top, tabs }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -534,10 +542,12 @@ impl Core {
         if visible.len() <= 4 {
             let labels: Vec<&str> = visible.iter().map(|(_, n, _)| n.as_str()).collect();
             let color = visible.get(current).and_then(|v| v.2).map_or(accent, |c| Color::hex(c & 0xFF_FFFF));
+            // The thumb takes the tab's colour, softened so the name reads on it.
+            let color = if ctx.theme.dark { color.lerp(Color::BLACK, 0.4) } else { color.lerp(Color::WHITE, 0.62) };
             let mut idx = current;
             Panel::new("sheet tabs", rect).corner(Corner::Capsule).padding(5.0).show(ctx, |ui| {
                 let w = ui.available_width();
-                ui.add(Segmented::new(&mut idx, &labels).width(w).thumb_color(color.lerp(Color::WHITE, 0.0)));
+                ui.add(Segmented::new(&mut idx, &labels).width(w).thumb_color(color));
             });
             if idx != current {
                 picked = Some(visible[idx].0);

@@ -1,0 +1,2 @@
+[patch."https://github.com/ArtefactApp/rust-glass"]
+rust-glass = { path = "D:/glass/rust-glass-app/crates/rust-glass" }

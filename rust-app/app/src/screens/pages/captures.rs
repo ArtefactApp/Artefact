@@ -110,7 +110,7 @@ fn pages_organize() -> Result<(), String> {
         shoot(&r, &format!("organize-selected{tag}"))?;
         // Turn them right: the pages swap their sizes.
         let before = visible(&r).len();
-        r.click(vec2(206.0 + 62.0, 840.0));
+        r.click(vec2(330.0, 840.0));
         land(&mut r);
         shoot(&r, &format!("organize-rotated{tag}"))?;
         let _ = before;
@@ -242,7 +242,7 @@ fn pages_long_press_menu() -> Result<(), String> {
 fn pages_insert_sheet() -> Result<(), String> {
     let mut r = rig(1, 2, Mode::Organizing, false, PHONE)?;
     // Insert Page, the first of the bar.
-    r.click(vec2(206.0 - 124.0 + 31.0, 840.0));
+    r.click(vec2(82.0, 840.0));
     r.wait(80);
     shoot(&r, "insert-sheet")?;
     let before = r.app.screens.pages.page_count();

@@ -34,7 +34,7 @@ impl Annotator {
     /// Adds `annot` to the document, and keeps a copy to draw until the
     /// tiles show it.
     pub(super) fn add(&mut self, host: &mut dyn EditHost, annot: Annot, now: f64) {
-        if host.tiles_show_annotations() {
+        if host.tiles_will_show(annot.kind) {
             let mut shown = annot.clone();
             // Indexes no real annotation has, one for each.
             self.pending_seq += 1;

@@ -285,8 +285,10 @@ impl Annotator {
             ],
             Tool::FillSign => self.fill_items(host),
         };
-        // The sub-toolbar leaves room for the pickers' morphs to land above.
-        let bar_out = bar::sub_bar(ctx, info.area, Id::new("annotate sub bar"), &items, appear);
+        // The note bar takes the foot of the screen: the sub-toolbar steps
+        // aside while it is there.
+        let aside = ctx.animate_bool(Id::new("annotate sub aside"), self.note.is_some(), Tuning::new(0.34, 0.9));
+        let bar_out = bar::sub_bar(ctx, info.area, Id::new("annotate sub bar"), &items, appear * (1.0 - aside));
         if let Some(i) = bar_out.tapped {
             self.bar_tap(ctx, host, tool, &items, i);
         }

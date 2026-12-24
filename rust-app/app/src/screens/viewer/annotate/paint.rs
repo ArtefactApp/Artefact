@@ -268,9 +268,10 @@ pub fn dashed_frame(ui: &mut Ui, r: Rect) {
 }
 
 /// The round handle on a corner of a resizable annotation.
-pub fn handle(ui: &mut Ui, at: Vec2, lift: f32) {
+pub fn handle(ui: &mut Ui, at: Vec2, lift: f32, room: f32) {
     let mut p = ui.painter();
-    let r = 9.0 + 2.0 * lift;
+    // Small marks get small handles, or they would cover them.
+    let r = (9.0f32.min(room * 0.3).max(5.0)) + 2.0 * lift;
     p.shadow(Rect::from_center_size(at + vec2(0.0, 1.0), Vec2::splat(r * 2.0)), Corner::Capsule, 4.0, Color::black(0.25));
     p.fill(Rect::from_center_size(at, Vec2::splat(r * 2.0)), Corner::Capsule, Color::WHITE);
     p.stroke(Rect::from_center_size(at, Vec2::splat(r * 2.0)), Corner::Capsule, 2.0, Color::hex(0x448AFF));

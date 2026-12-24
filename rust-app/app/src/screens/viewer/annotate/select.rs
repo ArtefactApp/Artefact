@@ -117,7 +117,8 @@ impl Annotator {
                 {
                     self.drag = Some(Drag { id, mode: Mode::Corner(i), origin: p, rect: base, now: base, moved: false });
                 }
-                paint::handle(ui, c, lift);
+                let room = map.rect_to_screen(page, at).size();
+                paint::handle(ui, c, lift, room.x.min(room.y));
             }
         }
         let Some(mut d) = self.drag.filter(|d| d.id == id) else { return };

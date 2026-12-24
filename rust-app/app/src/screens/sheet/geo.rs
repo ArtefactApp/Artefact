@@ -215,14 +215,16 @@ impl Geo {
     }
 
     /// The pan that brings the cell `(row, col)` inside `safe`, with `margin`
-    /// to spare, moving the grid as little as it can. Frozen cells stay.
+    /// to spare, moving the grid as little as it can. `safe` is the grid as
+    /// it will be once its bars have come: its top left is where the strips
+    /// will begin. Frozen cells stay.
     pub fn bring_into(&self, layout: &Layout, row: u32, col: u32, safe: Rect, margin: f32) -> Vec2 {
         let mut pan = self.pan;
         let (x0, x1) = (layout.col_x[col as usize] * self.z, layout.col_x[col as usize + 1] * self.z);
         let (y0, y1) = (layout.row_y[row as usize] * self.z, layout.row_y[row as usize + 1] * self.z);
         if col >= self.fc {
             let (left, right) = (self.origin.x + x0 + pan.x, self.origin.x + x1 + pan.x);
-            let lo = safe.min.x.max(self.origin.x + self.fx) + margin;
+            let lo = safe.min.x + self.head.x + self.fx + margin;
             let hi = safe.max.x - margin;
             if left < lo {
                 pan.x += lo - left;
@@ -232,7 +234,7 @@ impl Geo {
         }
         if row >= self.fr {
             let (top, bottom) = (self.origin.y + y0 + pan.y, self.origin.y + y1 + pan.y);
-            let lo = safe.min.y.max(self.origin.y + self.fy) + margin;
+            let lo = safe.min.y + self.head.y + self.fy + margin;
             let hi = safe.max.y - margin;
             if top < lo {
                 pan.y += lo - top;

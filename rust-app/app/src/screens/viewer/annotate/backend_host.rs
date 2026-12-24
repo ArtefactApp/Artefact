@@ -60,6 +60,7 @@ pub struct BackendHost {
     redo_history: Vec<Origin>,
     /// What the backend has no call for.
     local: MemoryHost,
+    author: String,
     /// Backend "mock": the replies, fill marks and signatures stay local.
     mock: bool,
 }
@@ -84,6 +85,7 @@ impl BackendHost {
             history: Vec::new(),
             redo_history: Vec::new(),
             local: MemoryHost::empty(),
+            author: String::new(),
             mock: true,
         }
     }
@@ -284,6 +286,9 @@ impl EditHost for BackendHost {
 
     fn flush(&mut self, be: &mut dyn Backend) {
         let doc = self.doc;
+        if !self.outbox.is_empty() && !self.author.is_empty() {
+            be.set_author(&self.author);
+        }
         for cmd in std::mem::take(&mut self.outbox) {
             let t = match cmd {
                 Cmd::Add(n) => be.add_annotation(doc, n),
@@ -320,6 +325,20 @@ impl EditHost for BackendHost {
 
     fn tiles_show_annotations(&self) -> bool {
         true
+    }
+
+    fn tiles_show(&self, a: &Annot) -> bool {
+        // What the backend holds; the local replies, marks of Fill & Sign and
+        // signature boxes the overlay draws itself.
+        a.id.index < self.backend_count(a.id.page)
+    }
+
+    fn tiles_will_show(&self, kind: Kind) -> bool {
+        matches!(kind, Kind::Highlight | Kind::Underline | Kind::StrikeOut | Kind::Ink | Kind::FreeText | Kind::Note)
+    }
+
+    fn set_author(&mut self, name: &str) {
+        self.author = name.to_string();
     }
 
     fn annots(&mut self) -> Shared<Annot> {
@@ -528,7 +547,31 @@ impl EditHost for BackendHost {
     }
 
     fn signatures(&mut self) -> Shared<SigInfo> {
-        self.local.signatures()
+        // The signature fields of the document that nobody signed yet are
+        // listed too.
+        let signed = self.local.signatures();
+        let mut all: Vec<SigInfo> = signed.iter().cloned().collect();
+        for f in self.fields.iter().filter(|f| f.kind == FieldKind::Signature) {
+            if !all.iter().any(|s| s.field == f.name) {
+                all.push(SigInfo {
+                    field: f.name.clone(),
+                    status: SigStatus::Unsigned,
+                    signer: String::new(),
+                    date: String::new(),
+                    reason: String::new(),
+                    location: String::new(),
+                    page: Some(f.page),
+                    rect: Some(f.rect),
+                    certified: false,
+                    self_signed: false,
+                    issuer: String::new(),
+                    valid_until: String::new(),
+                    trusted: false,
+                    details: Vec::new(),
+                });
+            }
+        }
+        Arc::new(all)
     }
 
     fn digital_ids(&mut self) -> Shared<DigitalId> {

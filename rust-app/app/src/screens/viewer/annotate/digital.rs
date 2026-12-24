@@ -487,7 +487,9 @@ impl Annotator {
         let mut trust: Option<(String, bool)> = None;
         let mut sign_field = None;
         let width = (ctx.screen.width() - 16.0).min(560.0);
-        let height = (ctx.screen.height() * 0.8).min(620.0);
+        let rows = sigs.len().max(1) as f32;
+        let extra = if self.cert.expanded.is_some() { 170.0 } else { 0.0 };
+        let height = (150.0 + 62.0 * rows + extra + 84.0).clamp(280.0, (ctx.screen.height() * 0.85).min(660.0));
         let expanded = &mut self.cert.expanded;
         sheet(ctx, id, &mut open, width, height, |ui| {
             let ink = ui.surface.text_color();

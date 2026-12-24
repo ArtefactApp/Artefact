@@ -128,6 +128,8 @@ struct Core {
     /// A cell to scroll into view, and to choose, once the layout is here.
     want_cell: Option<(u32, u32, bool)>,
     text_orig: String,
+    last_active: Option<(usize, (u32, u32))>,
+    last_covered: f32,
     stats_want: Option<(usize, Span, u32)>,
     find_reset: bool,
     save_anchor: Rect,
@@ -263,11 +265,28 @@ impl Core {
             && (bars.top - last).abs() > 0.01
         {
             self.grid.pan.y -= bars.top - last;
+            if let Some(g) = &mut self.motion.goal {
+                g.y -= bars.top - last;
+            }
         }
         self.rects.view = view;
         self.bottom_bars = view.max.y - bars.dock_top;
         let room = self.bottom_bars + 40.0;
-        let safe = Rect { min: vec2(view.min.x, view.min.y), max: vec2(view.max.x, bars.covered_top) };
+        // The part of the grid nothing covers once the bars have settled.
+        let safe = Rect { min: vec2(view.min.x, bars.top_final), max: vec2(view.max.x, bars.covered_top) };
+        // A cell chosen is brought into view if the bars would hide it.
+        let active = self.grid.sel.map(|s| (self.grid.current, s.active));
+        let quiet = matches!(self.motion.mode, input::Mode::Idle | input::Mode::Pending);
+        if active != self.last_active || (self.editing && (bars.covered_top - self.last_covered).abs() > 1.0) {
+            if quiet
+                && let Some((_, (row, col))) = active
+                && self.want_cell.is_none()
+            {
+                self.want_cell = Some((row, col, false));
+            }
+            self.last_active = active;
+        }
+        self.last_covered = bars.covered_top;
         let look = view::Look::new(ctx);
 
         // Paper under everything, edge to edge.

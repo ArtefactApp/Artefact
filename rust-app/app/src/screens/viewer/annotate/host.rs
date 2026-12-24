@@ -120,10 +120,27 @@ pub trait EditHost {
     }
 
     /// Whether the tiles of the pages already show every annotation. When
-    /// `false` the overlay draws them, as the mock does.
+    /// `false` the overlay draws them, as [`MemoryHost`](super::MemoryHost)
+    /// does.
     fn tiles_show_annotations(&self) -> bool {
         true
     }
+
+    /// Whether the tiles show this annotation: a host that keeps some
+    /// itself (replies, the marks of Fill & Sign) says no for those, and the
+    /// overlay draws them.
+    fn tiles_show(&self, _a: &Annot) -> bool {
+        self.tiles_show_annotations()
+    }
+
+    /// Whether a new annotation of `kind` will be in the tiles once added
+    /// (so a hand drawn copy bridges the time until then).
+    fn tiles_will_show(&self, _kind: Kind) -> bool {
+        self.tiles_show_annotations()
+    }
+
+    /// The name that goes on new annotations.
+    fn set_author(&mut self, _name: &str) {}
 
     // ----- annotations
 

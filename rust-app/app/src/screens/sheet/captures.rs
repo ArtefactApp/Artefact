@@ -70,6 +70,19 @@ fn sheet_backend() -> Result<(), String> {
     println!("backend edit: {before:?} -> {after:?}");
     assert_ne!(before, after, "the edit reached the backend and came back");
     shot(&rig, "02-backend-edited")?;
+    // The backend's chart is on the first sheet, below the cells; its picture
+    // is on the second, to the right of them.
+    rig.click(rig.app.screens.sheet.rects().done.center());
+    rig.settle(1.0);
+    rig.step(&[Event::PointerMoved(vec2(200.0, 400.0)), Event::Scroll(vec2(0.0, -260.0))]);
+    rig.settle(1.5);
+    shot(&rig, "03-backend-chart")?;
+    let t = rig.app.screens.sheet.rects().tabs;
+    rig.click(vec2(t.min.x + t.width() * 0.75, t.center().y));
+    rig.settle(2.0);
+    rig.step(&[Event::PointerMoved(vec2(200.0, 400.0)), Event::Scroll(vec2(-560.0, 0.0))]);
+    rig.settle(1.5);
+    shot(&rig, "04-backend-picture")?;
     Ok(())
 }
 
@@ -218,7 +231,7 @@ fn sheet_many_tabs_and_charts() -> Result<(), String> {
 
 #[test]
 #[ignore = "renders on the GPU and writes rust-app/captures"]
-fn sheet_touch() -> Result<(), String> {
+fn sheet_touch_pan() -> Result<(), String> {
     let mut rig = open(false, 4, "Budget 2027.xlsx")?;
     rig.step(&[Event::Touch(true)]);
     // One finger pans and throws.
@@ -236,17 +249,54 @@ fn sheet_touch() -> Result<(), String> {
     assert!(end.y < at_lift.y - 5.0, "and was thrown on");
     shot(&rig, "60-panned")?;
     assert_eq!(rig.app.screens.sheet.chosen(), "", "a pan chooses nothing");
+    // A tap on a cell chooses it, and brings it out from under the bars.
+    rig.click(cell(&rig, 20, 2));
+    rig.settle(1.5);
+    assert_eq!(rig.app.screens.sheet.chosen(), "C21");
+    shot(&rig, "61-touch-tap")?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn sheet_touch_range() -> Result<(), String> {
+    let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    rig.step(&[Event::Touch(true)]);
     // A held finger chooses a range that follows it.
-    rig.press(cell(&rig, 14, 1));
+    let (a, b) = (cell(&rig, 6, 1), cell(&rig, 9, 3));
+    rig.press(a);
     rig.wait(36);
-    rig.drag(cell(&rig, 14, 1), cell(&rig, 17, 3), 10);
-    shot(&rig, "61-long-press-range")?;
+    rig.drag(a, b, 10);
+    shot(&rig, "65-long-press-range")?;
     rig.release();
     rig.settle(1.5);
     let name = rig.app.screens.sheet.chosen();
     println!("range by long press: {name}");
-    assert!(name.contains(':'), "a range was chosen: {name}");
-    // Two fingers zoom.
+    assert_eq!(name, "B7:D10", "the range follows the finger");
+    shot(&rig, "66-range-chosen")?;
+    // Drag the bottom right handle one cell further.
+    let handle = {
+        let s = &rig.app.screens.sheet;
+        let r = s.cell_rect(s.rects().view, 9, 3).ok_or("the last cell is on screen")?;
+        r.max
+    };
+    let target = cell(&rig, 11, 4);
+    rig.press(handle);
+    rig.drag(handle, target, 8);
+    rig.release();
+    rig.settle(1.0);
+    let name = rig.app.screens.sheet.chosen();
+    println!("after the handle: {name}");
+    assert_eq!(name, "B7:E12", "the handle drags the corner");
+    shot(&rig, "67-handle-dragged")?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn sheet_pinch() -> Result<(), String> {
+    let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    rig.step(&[Event::Touch(true)]);
     let before = rig.app.screens.sheet.zoom();
     let (a0, b0) = (vec2(150.0, 400.0), vec2(250.0, 480.0));
     rig.step(&[finger(1, TouchPhase::Started, a0), Event::PointerMoved(a0), Event::PointerDown]);
@@ -269,6 +319,116 @@ fn sheet_touch() -> Result<(), String> {
     let after = rig.app.screens.sheet.zoom();
     println!("zoom {before} -> {after}");
     assert!(after > before * 1.5, "spreading zooms in");
+    assert_eq!(rig.app.screens.sheet.chosen(), "", "a pinch is not a tap");
     shot(&rig, "63-zoomed")?;
+    // And back out, past the least zoom.
+    let (c0, d0) = (vec2(100.0, 400.0), vec2(320.0, 500.0));
+    rig.step(&[Event::Touch(true), finger(3, TouchPhase::Started, c0), Event::PointerMoved(c0), Event::PointerDown]);
+    rig.step(&[finger(4, TouchPhase::Started, d0)]);
+    let (c1, d1) = (vec2(195.0, 440.0), vec2(215.0, 460.0));
+    for i in 1..=30 {
+        let t = i as f32 / 30.0;
+        let (c, d) = (c0.lerp(c1, t), d0.lerp(d1, t));
+        rig.step(&[finger(3, TouchPhase::Moved, c), Event::PointerMoved(c), finger(4, TouchPhase::Moved, d)]);
+    }
+    rig.step(&[
+        finger(3, TouchPhase::Ended, c1),
+        Event::PointerMoved(c1),
+        Event::PointerUp,
+        Event::PointerLeft,
+        finger(4, TouchPhase::Ended, d1),
+    ]);
+    rig.settle(1.0);
+    let out = rig.app.screens.sheet.zoom();
+    println!("zoom out to {out}");
+    assert!((out - 0.4).abs() < 0.01, "the least zoom is 0.4");
+    shot(&rig, "64-zoomed-out")?;
+    Ok(())
+}
+
+/// Milliseconds of the UI thread a frame took, from the host's own timing.
+fn ui_ms(rig: &Rig) -> f32 {
+    rig.host.info.last.ui_ms
+}
+
+fn summary(name: &str, mut ms: Vec<f32>) -> (f32, f32, f32) {
+    ms.sort_by(|a, b| a.total_cmp(b));
+    let avg = ms.iter().sum::<f32>() / ms.len().max(1) as f32;
+    let p95 = ms[(ms.len() * 95 / 100).min(ms.len() - 1)];
+    let max = ms.last().copied().unwrap_or(0.0);
+    println!("{name}: {} frames, ui avg {avg:.2} ms, p95 {p95:.2} ms, max {max:.2} ms", ms.len());
+    (avg, p95, max)
+}
+
+#[test]
+#[ignore = "renders on the GPU: run with --release for real numbers"]
+fn sheet_perf() -> Result<(), String> {
+    let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    // The Data sheet: four hundred rows of twenty-six columns.
+    let t = rig.app.screens.sheet.rects().tabs;
+    rig.click(vec2(t.min.x + t.width() * 0.84, t.center().y));
+    rig.settle(2.0);
+    assert_eq!(rig.app.screens.sheet.sheet(), 2);
+    rig.step(&[Event::Touch(true)]);
+    // A throw down the sheet, frame by frame.
+    let mut down = Vec::new();
+    let from = vec2(250.0, 700.0);
+    rig.press(from);
+    for i in 1..=8 {
+        rig.move_to(from - vec2(0.0, 55.0 * i as f32));
+        down.push(ui_ms(&rig));
+    }
+    rig.release();
+    for _ in 0..150 {
+        rig.step(&[]);
+        down.push(ui_ms(&rig));
+    }
+    println!("pan after the throw down: {:?}", rig.app.screens.sheet.pan());
+    summary("throw down", down.clone());
+    shot(&rig, "70-data-thrown")?;
+    // A throw across.
+    let mut across = Vec::new();
+    let from = vec2(330.0, 500.0);
+    rig.press(from);
+    for i in 1..=8 {
+        rig.move_to(from - vec2(45.0 * i as f32, 0.0));
+        across.push(ui_ms(&rig));
+    }
+    rig.release();
+    for _ in 0..150 {
+        rig.step(&[]);
+        across.push(ui_ms(&rig));
+    }
+    summary("throw across", across.clone());
+    // The wheel.
+    let mut wheel = Vec::new();
+    for _ in 0..60 {
+        rig.step(&[Event::PointerMoved(vec2(200.0, 450.0)), Event::Scroll(vec2(0.0, 24.0))]);
+        wheel.push(ui_ms(&rig));
+    }
+    summary("wheel", wheel.clone());
+    // A pinch from 1 to 3.
+    let mut pinch = Vec::new();
+    let (a0, b0) = (vec2(180.0, 450.0), vec2(230.0, 450.0));
+    rig.step(&[finger(1, TouchPhase::Started, a0), Event::PointerMoved(a0), Event::PointerDown]);
+    rig.step(&[finger(2, TouchPhase::Started, b0)]);
+    for i in 1..=40 {
+        let k = 1.0 + 0.05 * i as f32;
+        let (a, b) = (vec2(205.0 - 25.0 * k, 450.0), vec2(205.0 + 25.0 * k, 450.0));
+        rig.step(&[finger(1, TouchPhase::Moved, a), Event::PointerMoved(a), finger(2, TouchPhase::Moved, b)]);
+        pinch.push(ui_ms(&rig));
+    }
+    rig.step(&[
+        finger(1, TouchPhase::Ended, a0),
+        Event::PointerUp,
+        Event::PointerLeft,
+        finger(2, TouchPhase::Ended, b0),
+    ]);
+    summary("pinch", pinch.clone());
+    println!("zoom after the pinch: {}", rig.app.screens.sheet.zoom());
+    shot(&rig, "71-data-pinched")?;
+    // 120 frames a second is 8.3 ms: the UI thread must leave the GPU its share.
+    let worst = [down, across, wheel, pinch].iter().map(|v| v.iter().sum::<f32>() / v.len() as f32).fold(0.0, f32::max);
+    assert!(worst < 8.0, "the average UI frame while moving was {worst:.2} ms");
     Ok(())
 }

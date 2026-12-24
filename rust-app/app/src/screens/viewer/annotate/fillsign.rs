@@ -316,7 +316,7 @@ impl Annotator {
         let ini = host.scribble(true);
         let mut act: Option<u8> = None;
         let width = (ctx.screen.width() - 16.0).min(560.0);
-        sheet(ctx, id, &mut open, width, 300.0, |ui| {
+        sheet(ctx, id, &mut open, width, 350.0, |ui| {
             let ink = ui.surface.text_color();
             let h = ui.layout_text("Fill & Sign", &TextStyle::new(20.0).weight(Weight::Semibold));
             let r = ui.allocate(h.size);

@@ -520,9 +520,16 @@ pub fn handles(g: &Grid, geo: &Geo) -> Option<[Vec2; 2]> {
 }
 
 fn paint_handles(p: &mut Painter, g: &Grid, geo: &Geo, look: &Look, lift: f32) {
-    let Some(pts) = handles(g, geo) else { return };
-    p.clip = Rect { min: geo.origin, max: geo.view.max };
-    for at in pts {
+    let (Some(pts), Some(sel)) = (handles(g, geo), g.sel) else { return };
+    let s = sel.span;
+    // A handle is clipped below and right of the strips, and of the frozen
+    // panes when its cell scrolls under them.
+    let cells = [(s.row0, s.col0), (s.row1 + 1, s.col1 + 1)];
+    for (at, (row, col)) in pts.into_iter().zip(cells) {
+        p.clip = Rect {
+            min: geo.origin + vec2(if col > geo.fc { geo.fx } else { 0.0 }, if row > geo.fr { geo.fy } else { 0.0 }),
+            max: geo.view.max,
+        };
         let r = 8.0 + 1.5 * lift;
         let box_ = Rect::from_center_size(at, Vec2::splat(r * 2.0));
         if !box_.intersects(&p.clip) {

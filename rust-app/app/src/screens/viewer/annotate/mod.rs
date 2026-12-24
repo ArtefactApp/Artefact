@@ -237,10 +237,12 @@ impl Annotator {
         self.sync(ui.ctx.time, map, host);
         let generation = host.generation();
         let annots = host.annots();
-        let tiles_show = host.tiles_show_annotations();
-        if !tiles_show {
-            paint::annotations(ui, map, &annots, generation, &mut self.ink_cache, |_| true);
-        } else if !self.pending.is_empty() {
+        {
+            // What the tiles do not show: drawn by hand.
+            let h: &dyn EditHost = &*host;
+            paint::annotations(ui, map, &annots, generation, &mut self.ink_cache, |a| !h.tiles_show(a));
+        }
+        if !self.pending.is_empty() {
             let shown: Vec<Annot> = self.pending.iter().map(|p| p.annot.clone()).collect();
             paint::annotations(ui, map, &shown, self.pending_rev, &mut self.pending_cache, |_| true);
             paint::notes(ui, map, &shown, None);
@@ -257,6 +259,12 @@ impl Annotator {
             paint::signature_badges(ui, map, &sigs);
         }
 
+        // Markup needs the text of the pages in view before a finger lands.
+        if matches!(self.tool, Some(Tool::Markup(_))) {
+            for page in map.visible() {
+                host.page_glyphs(page);
+            }
+        }
         if let Some(tool) = self.tool {
             self.tool_layer(ui, map, host, tool);
             match tool {
@@ -340,6 +348,7 @@ impl State {
     /// Sends what the user did to the backend. Once a frame, after the
     /// chrome.
     pub fn flush(&mut self, backend: &mut dyn Backend) {
+        self.host.set_author(self.tools.prefs.author_name().unwrap_or_default());
         self.host.flush(backend);
     }
 
