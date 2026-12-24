@@ -26,7 +26,7 @@ use super::payload::{self, Kind};
 use crate::kit::glyphs::{self, Glyph};
 use crate::kit::{qr, rows};
 use crate::mock::Data;
-use crate::shell::Nav;
+use crate::shell::{Nav, Route, ToolKind};
 
 /// How long the sweep takes down and back up, in seconds.
 const SWEEP: f64 = 2.8;
@@ -203,6 +203,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     st.poll(ctx);
     let since = *st.since.get_or_insert(ctx.time);
     let mut back = false;
+    let mut make = false;
     let mut pick = false;
     region(ctx, "qr scanner", area, |ui| {
         let screen = ui.ctx.screen;
@@ -225,6 +226,15 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             .in_rect("qr back", Rect::from_min_size(bar.min + vec2(16.0, 2.0), vec2(44.0, 44.0)), |ui| {
                 ui.add(Button::icon_only(Icon::ChevronLeft).back_beat())
             })
+            .clicked;
+
+        // The maker of codes, at the other end of the bar.
+        make = ui
+            .in_rect(
+                "qr make",
+                Rect::from_min_size(vec2(bar.max.x - 16.0 - 112.0, bar.min.y + 7.0), vec2(112.0, 34.0)),
+                |ui| ui.add(Button::new("Make a code").small().width(112.0)),
+            )
             .clicked;
 
         // The viewfinder, a little above the middle.
@@ -274,6 +284,9 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     }
     if back {
         nav.back();
+    }
+    if make {
+        nav.push(Route::ToolScreen(ToolKind::Qr));
     }
     result_dialog(st, ctx, data);
 }

@@ -41,7 +41,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut crate::s
 ```
 `Nav`: `push(Route)`, `back()`, `replace(Route)`, `current()`. Routes: Home, Files, Tools, Settings,
 GlassAndMotion (Material Lab + Motion & Haptics), Onboarding, Viewer(DocId), Pages(DocId), Note(NoteId),
-Todo(ListId), MindMap(MapId), PhotoEditor(PhotoId), Sheet(DocId), ToolScreen(ToolKind), Thoughts.
+Todo(ListId), MindMap(MapId), PhotoEditor(PhotoId), Sheet(DocId), ToolScreen(ToolKind), Thoughts, QrScanner.
+My QR code is a sheet over the desk, asked for through the context (`screens::qr::request_my_qr`) and drawn by
+`screens::qr::overlays`; the QR maker (types, library) is `ToolScreen(ToolKind::Qr)`.
 Unfinished routes show a placeholder page.
 
 ## Quality rules (non-negotiable, every screen and component)

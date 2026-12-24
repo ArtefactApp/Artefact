@@ -5,6 +5,7 @@
 //! context ([`request_my_qr`]); [`overlays`] answers once a frame, from the
 //! shell, over whatever page is shown.
 
+mod codes;
 mod my_qr;
 mod payload;
 mod scanner;
@@ -27,6 +28,7 @@ pub use payload::{Kind, vcard, web_link};
 pub struct State {
     pub my_qr: my_qr::MyQr,
     pub scanner: scanner::State,
+    pub codes: codes::State,
 }
 
 /// What someone asked the QR screens to open.
@@ -50,6 +52,11 @@ pub fn request_my_qr(ctx: &mut Context) {
 /// The scanner page.
 pub fn show_scanner(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     scanner::show(&mut state.scanner, ctx, area, nav, data);
+}
+
+/// The QR maker and its library (Tools, QR codes).
+pub fn show_codes(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    codes::show(&mut state.codes, ctx, area, nav, data);
 }
 
 /// My QR code, its wave, and what was asked of it: once a frame, after the

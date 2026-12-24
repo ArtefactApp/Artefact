@@ -656,6 +656,7 @@ impl State {
             if let (Some(doc), Some(info)) = (doc, self.info.clone())
                 && self.synced
                 && self.pending.is_empty()
+                && !self.ask_open
                 && !self.export.active()
             {
                 let visible = plan.geo.slots_between(off, off + view.height(), n);

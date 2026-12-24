@@ -76,12 +76,12 @@ impl Screens {
             Route::Office(_) => office::show(&mut self.office, ctx, area, nav, data),
             Route::ToolScreen(ToolKind::ReadAloud) => audio::show_read_aloud(&mut self.audio, ctx, area, nav, data),
             Route::ToolScreen(ToolKind::VoiceNotes) => audio::show_voice_notes(&mut self.audio, ctx, area, nav, data),
+            Route::ToolScreen(ToolKind::Qr) => qr::show_codes(&mut self.qr, ctx, area, nav, data),
             Route::QrScanner => qr::show_scanner(&mut self.qr, ctx, area, nav, data),
             Route::QuickPreview(_) => quick_preview::show(&mut self.quick_preview, ctx, area, nav, data),
             Route::Tools => tools::show(&mut self.tools, ctx, area, nav, data),
             Route::ToolScreen(kind) => tool_screens::show(&mut self.tool_screens, kind, ctx, area, nav, data),
             Route::Viewer(doc) => viewer::show(&mut self.viewer, ctx, area, nav, data, doc),
-            _ => placeholder(ctx, area, nav, route),
         }
         // What the desk asked of the Files screen.
         if from_desk {

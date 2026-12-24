@@ -40,6 +40,7 @@ pub fn route_named(name: &str) -> Option<Route> {
         "today" => Route::Today,
         "thoughts" => Route::Thoughts,
         "qrscanner" | "scanner" => Route::QrScanner,
+        "qr" | "codes" => Route::ToolScreen(ToolKind::Qr),
         "files" => Route::Files,
         "tools" => Route::Tools,
         "settings" => Route::Settings,

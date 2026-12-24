@@ -341,6 +341,16 @@ pub struct Folder {
     pub created: Stamp,
 }
 
+/// A code saved in the QR library.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedQr {
+    pub id: u32,
+    pub name: String,
+    /// What the code holds (a link, a Wi-Fi network, a vCard...).
+    pub content: String,
+    pub favorite: bool,
+}
+
 /// What My QR code holds: the details of the owner, saved on the device.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Contact {
@@ -474,6 +484,8 @@ pub struct Data {
     pub folders: Vec<Folder>,
     /// The details My QR code holds.
     pub contact: Contact,
+    /// The codes saved from the QR screen, in the order they were made.
+    pub qr_library: Vec<SavedQr>,
     pub theme: ThemeChoice,
     /// Categories hidden from the desk.
     pub hidden_categories: Vec<Category>,
@@ -823,6 +835,20 @@ impl Data {
             owner_name: String::new(),
             folders: Vec::new(),
             contact: Contact::default(),
+            qr_library: vec![
+                SavedQr {
+                    id: 1,
+                    name: "Studio Wi-Fi".into(),
+                    content: "WIFI:T:WPA;S:Studio guest;P:artefact-2026;;".into(),
+                    favorite: true,
+                },
+                SavedQr {
+                    id: 2,
+                    name: "Portfolio".into(),
+                    content: "https://artefact.app/portfolio".into(),
+                    favorite: false,
+                },
+            ],
             theme: ThemeChoice::Light,
             hidden_categories: Vec::new(),
             category_order,

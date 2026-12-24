@@ -175,8 +175,9 @@ fn pages_drag_reorder() -> Result<(), String> {
         // The page shows in its new place while the question is asked.
         r.wait(60);
         shoot(&r, &format!("drag-confirm{tag}"))?;
-        let order_asked = visible(&r);
-        println!("on screen while asked {order_asked:?}");
+        // The pictures went with their pages: the new second card is the old third,
+        // which has a chart. (They are not drawn again from the unchanged document.)
+        println!("held while asked: {}", r.app.screens.pages.held_pictures());
         r.click(vec2(273.0, 480.0));
         land(&mut r);
         shoot(&r, &format!("drag-dropped{tag}"))?;

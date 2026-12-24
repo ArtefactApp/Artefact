@@ -4,7 +4,8 @@
 //! they move.
 //!
 //! The + turns into a cross and fans the ways to make something up out of
-//! the dock, one glass capsule each, nearest first. The microphone's drop
+//! the dock, one glass capsule each, nearest first: the Kotlin app's ten, in
+//! its order. The capsules shrink to fit a short phone (down to 640 points). The microphone's drop
 //! widens into the recorder while the + becomes its cancel button; the drops
 //! only move, none of them fades.
 //!
@@ -19,7 +20,9 @@ use rust_glass::motion;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 
+use crate::kit::field::Field;
 use crate::kit::glyphs::{self, Glyph};
+use crate::kit::rows;
 use crate::mock::{Category, Data, Stamp, Voice, VoiceId};
 use crate::shell::{Nav, Route, ToolKind};
 
@@ -27,10 +30,13 @@ use crate::shell::{Nav, Route, ToolKind};
 const D: f32 = 52.0;
 /// Space between the two pills.
 const GAP: f32 = 8.0;
-/// Height of a fan capsule, the disc in it and the space between capsules.
+/// Height of a fan capsule, the disc in it and the space between capsules,
+/// when there is room for all of them; on a short screen the capsules shrink
+/// to [`CHIP_MIN`] and the gap to [`GAP_MIN`].
 const CHIP_H: f32 = 54.0;
-const DISC: f32 = 38.0;
+const CHIP_MIN: f32 = 40.0;
 const CHIP_GAP: f32 = 10.0;
+const GAP_MIN: f32 = 6.0;
 /// Space between the dock capsule and the drops in it.
 const PAD: f32 = 6.0;
 /// Space between the dock and the nearest item, and the bottom of the screen.
@@ -51,6 +57,11 @@ pub struct State {
     search: bool,
     /// A finger is down on the + or the microphone's drop.
     pressing: bool,
+    /// The New folder dialog is open, what was typed, and for how many frames
+    /// its field has been asked for focus.
+    naming: bool,
+    folder_name: String,
+    focus: u32,
 }
 
 impl Default for State {
@@ -62,6 +73,9 @@ impl Default for State {
             alive: false,
             search: false,
             pressing: false,
+            naming: false,
+            folder_name: String::new(),
+            focus: 0,
         }
     }
 }
@@ -110,7 +124,7 @@ struct Item {
 }
 
 /// The ways to make something, top to bottom. The last one is nearest the +.
-const ITEMS: [Item; 7] = [
+const ITEMS: [Item; 10] = [
     Item {
         face: Face::Icon(Icon::Pencil),
         label: "New note",
@@ -132,16 +146,37 @@ const ITEMS: [Item; 7] = [
         action: 2,
         needs: Some(Category::Notes),
     },
-    Item { face: Face::Icon(Icon::Camera), label: "New scan", color: Color::RED, action: 3, needs: None },
-    Item { face: Face::Icon(Icon::Folder), label: "Open file", color: Color::PURPLE, action: 4, needs: None },
+    Item {
+        face: Face::Glyph(Glyph::FolderPlus),
+        label: "New folder",
+        color: Color::GREEN,
+        action: 3,
+        needs: None,
+    },
+    Item {
+        face: Face::Glyph(Glyph::QrScan),
+        label: "QR scanner",
+        color: Color::BLUE,
+        action: 4,
+        needs: None,
+    },
+    Item {
+        face: Face::Glyph(Glyph::UserRound),
+        label: "My QR",
+        color: Color::TEAL,
+        action: 5,
+        needs: None,
+    },
+    Item { face: Face::Icon(Icon::Camera), label: "New scan", color: Color::RED, action: 6, needs: None },
+    Item { face: Face::Icon(Icon::Folder), label: "Open file", color: Color::PURPLE, action: 7, needs: None },
     Item {
         face: Face::Icon(Icon::Photo),
         label: "Photos to PDF",
         color: Color::ORANGE,
-        action: 5,
+        action: 8,
         needs: None,
     },
-    Item { face: Face::Icon(Icon::Copy), label: "Combine files", color: Color::PINK, action: 6, needs: None },
+    Item { face: Face::Icon(Icon::Copy), label: "Combine files", color: Color::PINK, action: 9, needs: None },
 ];
 
 /// Draws the dock at the bottom of `area`.
@@ -158,6 +193,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.open = false;
         ctx.haptic(Feel::Fall);
     }
+
+    folder_dialog(state, ctx, data);
 
     let layer = ctx.layer(Id::new("create dock"), Order::Bar);
     let screen = ctx.screen;
@@ -234,7 +271,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             ui.ctx.haptic(if state.open { Feel::Rise } else { Feel::Fall });
             if state.open {
                 // A tick for each item as it leaves.
-                ui.ctx.haptic_cascade(ITEMS.len() as u32, 28);
+                ui.ctx.haptic_cascade(shown.len() as u32, 28);
             }
         }
     }
@@ -272,7 +309,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     if let Some(i) = chosen {
         state.open = false;
-        create(i, nav, data, ui.ctx);
+        match i {
+            // The name is asked for first; the folder is made on Create.
+            3 => {
+                state.naming = true;
+                state.folder_name.clear();
+                state.focus = 0;
+            }
+            // My QR code opens as a sheet over the desk (screens::qr).
+            5 => crate::screens::qr::request_my_qr(ui.ctx),
+            _ => create(i, nav, data, ui.ctx),
+        }
     }
 
     // The capsule that holds the drops.
@@ -315,13 +362,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         ui.opacity = old * k;
         let s = d.gel.scale * d.grow;
         let r = d.gel.rect;
-        let disc_c = vec2(r.min.x + (8.0 + DISC * 0.5) * s, r.center().y);
-        ui.painter().fill(Rect::from_center_size(disc_c, Vec2::splat(DISC * s)), Corner::Capsule, d.item.color);
+        let disc = fan.chip_h - 16.0;
+        let disc_c = vec2(r.min.x + (8.0 + disc * 0.5) * s, r.center().y);
+        ui.painter().fill(Rect::from_center_size(disc_c, Vec2::splat(disc * s)), Corner::Capsule, d.item.color);
         match d.item.face {
-            Face::Icon(icon) => ui.painter().icon(disc_c, 19.0 * s, icon, Color::WHITE),
-            Face::Glyph(gl) => glyphs::draw(ui, disc_c, 19.0 * s, gl, Color::WHITE),
+            Face::Icon(icon) => ui.painter().icon(disc_c, disc * 0.5 * s, icon, Color::WHITE),
+            Face::Glyph(gl) => glyphs::draw(ui, disc_c, disc * 0.5 * s, gl, Color::WHITE),
         }
-        let at = vec2(r.min.x + (8.0 + DISC + 12.0) * s, r.center().y - d.label.size.y * 0.5 * s);
+        let at = vec2(r.min.x + (8.0 + disc + 12.0) * s, r.center().y - d.label.size.y * 0.5 * s);
         ui.painter().text_scaled(at, &d.label, ink, s, at);
         ui.opacity = old;
     }
@@ -399,6 +447,8 @@ struct Fan<'a> {
     tail: f32,
     /// Some item is still out or on its way.
     alive: bool,
+    /// The height of each capsule: smaller when the screen is short.
+    chip_h: f32,
 }
 
 /// The create items as the split button's drops (see the library's
@@ -417,10 +467,15 @@ fn fan_drops<'a>(
 ) -> Fan<'a> {
     let n = items.len();
     let center_x = ui.ctx.screen.center().x;
-    // Items a little closer where the screen is short.
-    let room = bottom - (ui.ctx.safe_area.min.y + 8.0) - CHIP_H;
-    let pitch = (room / (n.max(2) - 1) as f32).clamp(CHIP_H - 4.0, CHIP_H + CHIP_GAP);
-    let mut fan = Fan { drops: Vec::with_capacity(n), lead: 0.0, tail: 1.0, alive: false };
+    // All of them between the status bar and the dock: where the screen is
+    // short the capsules get lower and closer, never overlapping. The first
+    // keeps 8 points under the bar for its swing past rest.
+    let room = bottom - (ui.ctx.safe_area.min.y + 8.0);
+    let gaps = n.max(2) - 1;
+    let chip_h = ((room - gaps as f32 * GAP_MIN) / n.max(1) as f32).clamp(CHIP_MIN, CHIP_H);
+    let pitch = ((room - chip_h) / gaps as f32).clamp(chip_h + GAP_MIN, chip_h + CHIP_GAP);
+    let disc = chip_h - 16.0;
+    let mut fan = Fan { drops: Vec::with_capacity(n), lead: 0.0, tail: 1.0, alive: false, chip_h };
     for (i, item) in items.iter().enumerate() {
         // Nearest the + first, each a little later than the one before.
         let rank = n - 1 - i;
@@ -438,14 +493,14 @@ fn fan_drops<'a>(
         }
         fan.alive = true;
         let label = ui.ctx.text.layout(item.label, &TextStyle::new(15.0).weight(Weight::Semibold));
-        let w_full = 8.0 + DISC + 12.0 + label.size.x + 22.0;
-        let slot = vec2(center_x, bottom - CHIP_H * 0.5 - rank as f32 * pitch);
+        let w_full = 8.0 + disc + 12.0 + label.size.x + 22.0;
+        let slot = vec2(center_x, bottom - chip_h * 0.5 - rank as f32 * pitch);
         // Closing, a spring that swings past 0 must not push the drop out the
         // other side of the +: it would show as a wedge at its foot.
         let c = plus.lerp(slot, t.max(0.0));
         // A drop inside the +, growing into its capsule as it pulls away.
         let drop = D * 0.45;
-        let size = vec2(lerp(drop, w_full, tc), lerp(drop, CHIP_H, tc));
+        let size = vec2(lerp(drop, w_full, tc), lerp(drop, chip_h, tc));
         let rect = Rect::from_center_size(c, size);
         let live = open && t > 0.85;
         let r = ui.interact(key, if live { rect } else { Rect::NOTHING }, Sense::Click);
@@ -477,11 +532,79 @@ fn create(item: usize, nav: &mut Nav, data: &mut Data, ctx: &mut Context) {
             let id = data.new_map();
             nav.push(Route::MindMap(id));
         }
-        3 => nav.push(Route::ToolScreen(ToolKind::Scan)),
-        4 => ctx.toast(Some(Icon::Folder), "The file picker opens here"),
-        5 => nav.push(Route::ToolScreen(ToolKind::ImagesToPdf)),
+        4 => nav.push(Route::QrScanner),
+        6 => nav.push(Route::ToolScreen(ToolKind::Scan)),
+        7 => ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+        8 => nav.push(Route::ToolScreen(ToolKind::ImagesToPdf)),
         _ => nav.push(Route::ToolScreen(ToolKind::Merge)),
     }
+}
+
+/// The New folder dialog, as Kotlin's: a name, Cancel and Create. Create makes
+/// a mock folder in the data (there is no folder page yet to open on it).
+fn folder_dialog(state: &mut State, ctx: &mut Context, data: &mut Data) {
+    let mut open = state.naming;
+    let mut name = std::mem::take(&mut state.folder_name);
+    let first = state.focus < 4;
+    if open {
+        state.focus += 1;
+    }
+    let mut answer = None;
+    rust_glass::widgets::dialog::modal(ctx, Id::new("new folder dialog"), &mut open, 320.0, |ui| {
+        ui.spacing = 12.0;
+        ui.align = Align::Center;
+        let tile = ui.allocate(Vec2::splat(rows::TILE + 8.0));
+        rows::icon_tile(ui, tile.center(), Icon::Folder, Color::GREEN);
+        let ink = ui.surface.text_color();
+        ui.styled_text("New folder", TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center), ink);
+        ui.align = Align::Start;
+        let width = ui.available_width();
+        let field = ui.allocate(vec2(width, 46.0));
+        ui.painter().fill(field, 14.0, ink.fade(0.08));
+        let valid = !name.trim().is_empty();
+        ui.in_rect("new folder field", field.shrink2(vec2(14.0, 0.0)), |ui| {
+            let id = ui.make_id("new folder name");
+            let out = Field::new(id, &mut name)
+                .style(TextStyle::new(16.0))
+                .hint("Folder name")
+                .focus(first)
+                .caret_at_end(true)
+                .width(width - 28.0)
+                .show(ui);
+            if out.enter && valid {
+                answer = Some(true);
+            }
+        });
+        if name.chars().count() > 80 {
+            name = name.chars().take(80).collect();
+        }
+        ui.space(2.0);
+        let gap = 10.0;
+        let each = (width - gap) / 2.0;
+        ui.spacing = gap;
+        ui.horizontal(|ui| {
+            if ui.add(Button::new("Cancel").width(each)).clicked {
+                answer = Some(false);
+            }
+            let create = ui.add_enabled(valid, |ui| ui.add(Button::new("Create").prominent().width(each)));
+            if create.clicked {
+                answer = Some(true);
+            }
+        });
+    });
+    if answer.is_some() {
+        open = false;
+    }
+    if answer == Some(true)
+        && let Some(id) = data.new_folder(&name)
+    {
+        let made = data.folders.iter().find(|f| f.id == id).map_or_else(String::new, |f| f.name.clone());
+        ctx.haptic(Feel::Confirm);
+        ctx.toast(Some(Icon::Folder), format!("Folder \u{201c}{made}\u{201d} created"));
+        name.clear();
+    }
+    state.naming = open;
+    state.folder_name = name;
 }
 
 /// What the widened pill shows: the pulse, the time, the live wave and the

@@ -200,7 +200,7 @@ fn viewer_captures() -> Result<(), String> {
     pump(&mut rig, 1.0);
 
     // A long press selects a word: handles, and Copy / Share above it.
-    let at = vec2(150.0, 230.0);
+    let at = vec2(150.0, 268.0);
     rig.step(&[finger(9, Started, at), Event::PointerMoved(at), Event::PointerDown]);
     rig.wait(40);
     rig.step(&[finger(9, Ended, at), Event::PointerUp]);

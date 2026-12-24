@@ -1,0 +1,133 @@
+//! Renders the QR screens and the ten item fan to `rust-app/captures` without
+//! a window: `cargo test -p artefact-app qr_captures -- --ignored --nocapture`.
+//! The folder can be set with the ARTEFACT_CAPTURES variable.
+
+use rust_glass::input::Event;
+use rust_glass::prelude::*;
+
+use super::Phase;
+use crate::capture::{PHONE, Rig, rig_at};
+use crate::mock::Contact;
+use crate::shell::Route;
+
+/// 360 by 640 points at 2 pixels a point.
+const SMALL: (u32, u32, f32) = (720, 1280, 2.0);
+
+fn dir() -> String {
+    std::env::var("ARTEFACT_CAPTURES")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../captures").into())
+}
+
+fn shoot(rig: &Rig, name: &str) -> Result<(), String> {
+    let path = format!("{}/{name}.png", dir());
+    rig.save(&path)?;
+    println!("{path}");
+    Ok(())
+}
+
+fn rig(route: Route, dark: bool, size: (u32, u32, f32)) -> Result<Rig, String> {
+    let mut r = rig_at(route, dark, size)?;
+    r.host.ctx.set_insets([0.0, 28.0, 0.0, 18.0, 0.0]);
+    r.app.data.onboarded = true;
+    r.settle(1.0);
+    Ok(r)
+}
+
+/// The + of the dock, in points.
+fn plus(size: (u32, u32, f32)) -> Vec2 {
+    let (w, h) = (size.0 as f32 / size.2, size.1 as f32 / size.2);
+    vec2(w * 0.5 - 30.0, h - 68.0)
+}
+
+fn node(r: &Rig, label: &str) -> Option<Vec2> {
+    r.host.ctx.access_nodes().iter().find(|n| n.label == label).map(|n| n.rect.center())
+}
+
+fn tap(r: &mut Rig, label: &str) {
+    let at = node(r, label).unwrap_or_else(|| panic!("no {label} on screen"));
+    r.click(at);
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn qr_captures() -> Result<(), String> {
+    std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
+    for dark in [false, true] {
+        let tag = if dark { "-dark" } else { "" };
+
+        // The fan with its ten items, on the smallest phone and on a big one.
+        for (name, size) in [("small", SMALL), ("phone", PHONE)] {
+            let mut r = rig(Route::Home, dark, size)?;
+            r.click(plus(size));
+            r.settle(3.0);
+            shoot(&r, &format!("qr-fan-{name}{tag}"))?;
+        }
+
+        // My QR: the wave halfway, then settled.
+        let mut r = rig(Route::Home, dark, PHONE)?;
+        r.app.data.contact = Contact {
+            name: "Asha Rao".into(),
+            phone: "+91 98450 12345".into(),
+            email: "asha@artefact.app".into(),
+            link: "https://artefact.app/asha".into(),
+        };
+        r.click(plus(PHONE));
+        r.settle(2.0);
+        tap(&mut r, "My QR");
+        // The sheet rises, then the wave leaves the buttons.
+        let mut frames = 0;
+        while r.app.screens.qr.my_qr.phase() != Phase::Waving && frames < 300 {
+            r.wait(1);
+            frames += 1;
+        }
+        r.wait(75);
+        shoot(&r, &format!("qr-myqr-wave-early{tag}"))?;
+        r.wait(40);
+        shoot(&r, &format!("qr-myqr-wave-mid{tag}"))?;
+        r.wait(40);
+        shoot(&r, &format!("qr-myqr-wave-late{tag}"))?;
+        r.settle(6.0);
+        assert_eq!(r.app.screens.qr.my_qr.phase(), Phase::Settled);
+        shoot(&r, &format!("qr-myqr-settled{tag}"))?;
+        if !dark {
+            // The form it opens on the first time.
+            let mut f = rig(Route::Home, dark, PHONE)?;
+            f.click(plus(PHONE));
+            f.settle(2.0);
+            tap(&mut f, "My QR");
+            f.settle(2.0);
+            shoot(&f, "qr-myqr-form")?;
+        }
+
+        // The scanner: without a camera, with one, and a result.
+        let mut r = rig(Route::QrScanner, dark, PHONE)?;
+        shoot(&r, &format!("qr-scanner{tag}"))?;
+        r.app.screens.qr.scanner.set_camera(true);
+        r.wait(100);
+        shoot(&r, &format!("qr-scanner-camera{tag}"))?;
+        r.app.screens.qr.scanner.set_camera(false);
+        tap(&mut r, "Scan from image");
+        r.wait(20);
+        shoot(&r, &format!("qr-scanner-reading{tag}"))?;
+        for _ in 0..400 {
+            r.wait(2);
+            if r.app.screens.qr.scanner.result().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        r.settle(2.0);
+        shoot(&r, &format!("qr-scanner-result{tag}"))?;
+
+        // The New folder dialog.
+        let mut r = rig(Route::Home, dark, PHONE)?;
+        r.click(plus(PHONE));
+        r.settle(2.0);
+        tap(&mut r, "New folder");
+        r.wait(30);
+        r.step(&[Event::Text("Trips 2026".into())]);
+        r.settle(1.5);
+        shoot(&r, &format!("qr-folder-dialog{tag}"))?;
+    }
+    Ok(())
+}
