@@ -48,6 +48,10 @@ pub enum Ask {
     Comment(usize, Vec<Rect>),
     /// Read aloud from the selection's first glyph: page, glyph.
     Read(usize, usize),
+    /// Edit PDF at the selection's first line: page, a point of it (page points).
+    EditText(usize, Vec2),
+    /// Bold for the selected words (#127): page, a rectangle per line, the words.
+    Bold(usize, Vec<Rect>, String),
 }
 
 /// What text selection remembers.
@@ -231,6 +235,29 @@ impl Overlay for Select {
                             4 => Ask::Comment(sel.page, page_rects.clone()),
                             5 => Ask::Share(words.clone()),
                             _ => Ask::Read(sel.page, sel.range().start),
+                        });
+                    }
+                });
+            }
+            // Edit text and Bold in a second capsule over the first (a phone
+            // is too narrow for nine cells in one).
+            let (w2, y2) = (176.0, y - h - 6.0);
+            let y2 = if y2 > area.min.y + 60.0 { y2 } else { y + h + 6.0 };
+            let menu2 = Rect::from_min_size(vec2((x + (w - w2) * 0.5).max(area.min.x + 12.0), y2), vec2(w2, h));
+            let layer2 = mu.ctx.layer(id.with("menu2"), Order::Popup);
+            let mut m2 = Ui::new(mu.ctx, layer2, id.with("menu2"), menu2);
+            let g2 = m2.glass(id.with("menu2 glass"), menu2, Corner::Capsule, m2.ctx.theme.regular, true);
+            m2.surface = g2;
+            for (i, label) in ["Edit text", "Bold"].iter().enumerate() {
+                let r = Rect::from_min_size(vec2(menu2.min.x + w2 * 0.5 * i as f32, menu2.min.y), vec2(w2 * 0.5, h))
+                    .shrink(3.0);
+                m2.in_rect(("sel menu 2", i), r, |ui| {
+                    if ui.add(Button::new(label).plain().width(r.width())).clicked() {
+                        self.asks.push(if i == 0 {
+                            let at = page_rects.first().map_or(Vec2::ZERO, |r| r.center());
+                            Ask::EditText(sel.page, at)
+                        } else {
+                            Ask::Bold(sel.page, page_rects.clone(), words.clone())
                         });
                     }
                 });

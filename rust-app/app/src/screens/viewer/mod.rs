@@ -344,6 +344,27 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             }
                             state.select.clear();
                         }
+                        select::Ask::EditText(page, at) => {
+                            if let Some(why) = info.read_only.as_deref().filter(|w| !w.is_empty()) {
+                                ctx.haptic(Feel::Reject);
+                                ctx.toast(Some(Icon::Warning), why.to_string());
+                            } else {
+                                state.edit.edit_at(page, at);
+                            }
+                            state.select.clear();
+                        }
+                        select::Ask::Bold(page, rects, words) => {
+                            let pt: Vec<crate::backend::PtRect> =
+                                rects.iter().map(|r| crate::backend::PtRect::new(r.min.x, r.min.y, r.max.x, r.max.y)).collect();
+                            match edit::bold_selection(data.backend.as_mut(), doc, page as u32, &words, &pt) {
+                                Ok(_) => ctx.haptic(Feel::Tap),
+                                Err(msg) => {
+                                    ctx.haptic(Feel::Reject);
+                                    ctx.toast(Some(Icon::Warning), msg);
+                                }
+                            }
+                            state.select.clear();
+                        }
                         select::Ask::Comment(page, rects) => {
                             if let Some(a) = &mut state.annot {
                                 a.comment_on_text(page, rects);
