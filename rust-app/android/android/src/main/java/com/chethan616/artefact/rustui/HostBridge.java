@@ -149,6 +149,12 @@ final class HostBridge {
                     case "share":
                         share(uri.getQueryParameter("path"), uri.getQueryParameter("mime"), uri.getQueryParameter("text"));
                         break;
+                    case "share_text":
+                        shareText(uri.getQueryParameter("text"));
+                        break;
+                    case "translate":
+                        translate(uri.getQueryParameter("text"));
+                        break;
                     case "save":
                         save(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
                         break;
@@ -292,6 +298,29 @@ final class HostBridge {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Plain text to the share sheet (the selected words of a page). */
+    private void shareText(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        activity.startActivity(Intent.createChooser(send, null));
+    }
+
+    /** Apps that translate a piece of text: those answering a plain translate request first. */
+    private void translate(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        Intent process = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                .putExtra(Intent.EXTRA_PROCESS_TEXT, text)
+                .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
+        Intent translate = new Intent("android.intent.action.TRANSLATE").putExtra(Intent.EXTRA_TEXT, text);
+        Intent chooser = Intent.createChooser(process, "Translate");
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] {translate});
+        activity.startActivity(chooser);
     }
 
     private void share(String path, String mime, String text) {

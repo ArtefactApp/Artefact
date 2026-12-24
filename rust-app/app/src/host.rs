@@ -65,6 +65,31 @@ pub fn share(ctx: &mut Context, path: &Path, mime: &str, text: &str) {
     }
 }
 
+/// Opens the system share sheet with plain `text` (the selected words of a page).
+/// On a desktop the text is copied and a toast says so.
+pub fn share_text(ctx: &mut Context, text: &str) {
+    let text: String = text.chars().take(50_000).collect();
+    if ANDROID {
+        ask(ctx, "share_text", &[("text", &text)]);
+    } else {
+        ctx.copy_text(text);
+        ctx.toast(Some(Icon::Share), "The share sheet opens here. The text is copied.");
+    }
+}
+
+/// Offers `text` to the apps that translate it (the process-text chooser, with
+/// the ones that answer a plain translate request first). On a desktop the
+/// text is copied and a toast says so.
+pub fn translate(ctx: &mut Context, text: &str) {
+    let text: String = text.chars().take(50_000).collect();
+    if ANDROID {
+        ask(ctx, "translate", &[("text", &text)]);
+    } else {
+        ctx.copy_text(text);
+        ctx.toast(Some(Icon::Share), "Translate opens here. The text is copied.");
+    }
+}
+
 /// Puts the picture at `path` (in `share/` of the app's files, as for [`share`]) in the gallery as `name` (Pictures/Artefact on
 /// Android, no storage permission needed) and says so. On a desktop it goes
 /// to the user's Pictures folder.

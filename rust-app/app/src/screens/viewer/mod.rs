@@ -276,6 +276,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 state.select.prefetch(data.backend.as_mut(), doc, visible.clone(), info.generation);
                 state.edit.prefetch(data.backend.as_mut(), doc, visible, info.generation);
                 let from = state.canvas.current_page();
+                state.select.set_perms(select::Perms {
+                    copy: info.can_copy,
+                    annotate: info.can_annotate,
+                    edit: info.read_only.as_deref().is_none_or(|w| w.is_empty()),
+                    reading: state.aloud.is_some(),
+                });
+                state.find.show_count = data.prefs.search_count;
                 state.find.update(ctx, data.backend.as_mut(), doc, from);
                 if state.find.untold_empty() {
                     let mut pictures = count > 0;
@@ -286,11 +293,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                         }
                     }
                     if pictures {
-                        ctx.toast(
+                        ctx.toast_with_action(
                             Some(Icon::Search),
-                            "These words are pictures. Use Recognize text from More tools to search them.",
+                            "These words are pictures.",
+                            "Recognize text",
+                            "viewer recognize",
                         );
                     }
+                }
+                if ctx.toast_taken("viewer recognize") {
+                    nav.push(Route::ToolScreen(ToolKind::Ocr));
                 }
                 if let Some(search::Ask::Reveal(page, r)) = state.find.take_reveal() {
                     let map = state.canvas.map();
@@ -343,7 +355,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             }
                             state.select.clear();
                         }
-                        select::Ask::Share(_) => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
                         select::Ask::Mark(kind, page, rects) => {
                             if let Some(a) = &mut state.annot {
                                 a.mark_text(kind, page, rects);

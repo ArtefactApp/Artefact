@@ -32,7 +32,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Double tap then drag to zoom | PageCanvas.kt:184-237 | ✅ | viewer/canvas.rs |
 | Ctrl + wheel zoom, Ctrl +/- | 30 §4.7 | 🟡 ctrl+wheel found; Ctrl +/- and other keyboard shortcuts (AppViewModel.kt:636) not found | viewer/canvas.rs |
 | Desktop / Samsung DeX on-screen zoom buttons with hover | ZoomButtons.kt | ❌ | none |
-| Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ❌ only long press selects | viewer/select.rs |
+| Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ✅ drag that starts on text selects (tool overlays win); a drag elsewhere still pans | viewer/select.rs |
 | Tiled rendering: base level + detail levels, 512 px tiles, LRU budget, cancel off-screen | ViewerState.kt:285-342, PageImages.kt | ✅ | viewer/tiles.rs, source.rs |
 | Half-scale render below zoom 0.6 | 30 §4.9 | 🟡 not verified in tiles.rs | viewer/tiles.rs |
 | Night Mode (inverts pages / dark paper) toggled from More and View settings | ViewerSheets.kt:202-276 | ✅ | viewer/mod.rs (`night`) |
@@ -85,29 +85,29 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Glass magnifier lens above the finger (132x52 capsule, 1.4x, refraction) | ViewerScreen.kt:749-784 | ✅ (header says lens magnifies; not pixel verified) | viewer/select.rs |
 | Selection highlight rects | 31 §2.1 | ✅ | viewer/select.rs |
 | Selection menu placement: below/above, centred, 8 dp from edges | ViewerOverlays.kt:203-213 | ✅ | viewer/select.rs:195 |
-| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | 🟡 not verified | viewer/select.rs |
-| Menu hides while a handle drags | ViewerScreen.kt:501 | 🟡 not verified | viewer/select.rs |
+| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | ✅ spring from the selection edge, wide first, fades in 1.6x | viewer/select.rs |
+| Menu hides while a handle drags | ViewerScreen.kt:501 | ✅ (and while a mouse drag selects); unfolds afresh on release | viewer/select.rs |
 | Menu actions: Copy | AppViewModel.kt:1225 | ✅ | viewer/mod.rs:260 |
 | Menu action: Add comment on the selection (note bar) | ViewerOverlays.kt:240 | ✅ (`Ask::Comment`) | viewer/select.rs |
 | Menu actions: Highlight / Underline / Strikethrough with saved colour+opacity | ViewerOverlays.kt:216-219 | ✅ | viewer/select.rs |
-| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ❌ | none |
-| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ❌ | none |
-| Menu row: Translate (ACTION_PROCESS_TEXT chooser) | AppViewModel.kt:1202 | ❌ | none |
-| Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ❌ | none |
-| Menu: Share (Rust-only addition) | n/a | 🟡 toast only | viewer/select.rs:210 |
-| Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | 🟡 different layout | viewer/select.rs |
+| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ✅ | viewer/select.rs |
+| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ✅ | viewer/select.rs |
+| Menu row: Translate (ACTION_PROCESS_TEXT chooser) | AppViewModel.kt:1202 | ✅ `host::translate` (chooser with ACTION_TRANSLATE first); desktop copies the text. Needs a phone test | viewer/select.rs, host.rs, HostBridge.java |
+| Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ✅ label follows Read aloud running | viewer/select.rs |
+| Menu: Share (Rust-only addition) | n/a | ✅ `host::share_text` share sheet with the selected words. Needs a phone test | viewer/select.rs, host.rs |
+| Menu is icon row + divider + text rows card (236 wide, 61 icon row, inset divider, 44 rows with glyph at the end) | ViewerOverlays.kt:238-265 | ✅ placed below the selection (29 margin), above if no room | viewer/select.rs |
 | Haptic: Bloom on first selection | ViewerScreen.kt:196-209 | ✅ | viewer/mod.rs:359 |
 | Haptic: Tick per glyph change while dragging a handle (35 ms floor) | ViewerScreen.kt:198 | ✅ | viewer/select.rs |
 | Tap anywhere clears the selection; opening Find clears it | ViewerScreen.kt:254, 414 | ✅ | viewer/select.rs, mod.rs |
-| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ❌ not found | none |
+| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ✅ copy rows hidden without copy flag, annotate icons dimmed and dead without annotate flag, Edit text/Bold only when the text can be edited | viewer/select.rs, mod.rs |
 | Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ | viewer/search.rs |
 | Previous / Next, wrap around | Search.kt | ✅ | viewer/search.rs |
-| Count text "n/m" and "No matches"; Kotlin shows count only if Extra Features "search count" is on | AppViewModel.kt:1001 | 🟡 always shown; setting not wired | viewer/search.rs:177 |
-| Clear (X) button in field | ViewerBars.kt | 🟡 not verified | viewer/search.rs |
+| Count text; Kotlin shows count only if Extra Features "search count" is on | AppViewModel.kt:1001 | ✅ "n of m" only with the setting; "No matches" always | viewer/search.rs |
+| Clear (X) button in field | ViewerBars.kt | ✅ round X at the field end while there is a query, clears it and keeps Find open | viewer/search.rs |
 | Search runs page by page from the current page, hits stream in | Search.kt:48-84 | ✅ | viewer/search.rs |
-| Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | 🟡 not verified | viewer/search.rs |
+| Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | ✅ | viewer/search.rs |
 | Case sensitive / whole words | Search.kt (never set) | ❌ not in either UI (Kotlin never exposes them) | n/a |
-| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | 🟡 toast when Find finds nothing and the first pages have no text; no action button | viewer/search.rs, mod.rs |
+| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | ✅ toast with a Recognize text button that opens the OCR tool | viewer/mod.rs |
 | Back closes Find first | ViewerScreen.kt:221 | ✅ | viewer/mod.rs |
 
 ## 4. Pages screen (doc 32)

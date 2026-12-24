@@ -37,6 +37,8 @@ pub struct Search {
     alive: bool,
     /// Go to the current match on the next frame.
     reveal: bool,
+    /// Settings, Extra Features: show which match of how many (set each frame).
+    pub show_count: bool,
 }
 
 /// What Find asks of the screen.
@@ -183,14 +185,41 @@ impl Search {
         if before && !self.open {
             closed = true;
         }
-        // How many, under the bar.
+        // The clear button at the end of the field, while there is a query.
+        let fill = ui.ctx.animate_bool(id.with("clear shown"), self.open && !self.query.is_empty(), Tuning::new(0.2, 1.0));
+        if fill > 0.01 {
+            let field_end = bar.min.x + bar.width() - bars::BUTTON - 8.0;
+            let c = vec2(field_end - 22.0, bar.center().y);
+            let hit = Rect::from_center_size(c, Vec2::splat(34.0));
+            let res = ui.interact(id.with("clear"), if self.open { hit } else { Rect::NOTHING }, Sense::Click);
+            if let Some(n) = ui.access(res.id, rust_glass::accessibility::Role::Button, hit) {
+                n.label("Clear");
+            }
+            let ink = ui.surface.secondary_color();
+            let k = fill * if res.held { 0.9 } else { 1.0 };
+            ui.painter().fill(Rect::from_center_size(c, Vec2::splat(18.0 * k)), Corner::Capsule, ink.alpha(0.22 * fill));
+            ui.painter().icon(c, 10.0 * k, Icon::Close, ink.fade(fill));
+            if res.clicked && self.open {
+                self.query.clear();
+                self.changed_at = ui.ctx.time;
+                self.hits = Arc::new(Vec::new());
+                self.current = None;
+                ui.ctx.haptic(Feel::Tap);
+            }
+        }
+        // How many, under the bar: "n of m" only when Extra Features asks
+        // for it; "No matches" always.
         if self.open && !self.asked.is_empty() {
             let text = match (self.hits.len(), self.current) {
                 (0, _) if self.done => "No matches".to_string(),
-                (0, _) => "Searching...".to_string(),
-                (n, Some(c)) => format!("{} of {}{}", c + 1, n, if self.done { "" } else { "+" }),
+                (0, _) => String::new(),
+                (_, _) if !self.show_count => String::new(),
+                (n, Some(c)) => format!("{} of {}", c + 1, n),
                 (n, None) => format!("{n} matches"),
             };
+            if text.is_empty() {
+                return closed;
+            }
             let l = ui.layout_text(&text, &TextStyle::new(12.5).weight(Weight::Medium));
             let r = Rect::from_min_size(vec2(bar.min.x, row.max.y + 2.0), l.size + vec2(24.0, 12.0));
             let s = ui.glass(id.with("count"), r, Corner::Capsule, ui.ctx.theme.regular, true);
@@ -223,7 +252,7 @@ impl Overlay for Hits<'_> {
                 continue;
             }
             let current = Some(i) == self.search.current;
-            let c = if current { Color::hex(0xFF9500).alpha(0.5) } else { Color::hex(0xFFD60A).alpha(0.38) };
+            let c = if current { Color::hex(0xE8461E).alpha(0.6) } else { Color::hex(0xFFE24D).alpha(0.4) };
             for r in &h.rects {
                 let s = map.rect_to_screen(page, Rect { min: vec2(r.x0, r.y0), max: vec2(r.x1, r.y1) });
                 p.fill(s.expand(1.0), 2.0, c);
