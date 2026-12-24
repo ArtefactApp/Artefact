@@ -63,6 +63,7 @@ pub enum MenuAction {
     Night,
     Pages,
     Bookmarks,
+    Tabs,
     Comments,
     Signatures,
     ExportAs,
@@ -217,6 +218,8 @@ pub struct Top<'a> {
     pub undo: Option<&'a str>,
     pub redo: Option<&'a str>,
     pub pdf: bool,
+    /// Open PDF tabs.
+    pub tabs: usize,
     pub slides: bool,
     pub starred: bool,
     pub bookmarked: bool,
@@ -381,6 +384,10 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
             Some(Icon::Moon),
             MenuAction::Night,
         );
+        if bar.pdf && bar.tabs > 0 {
+            let label = format!("PDF tabs ({})", bar.tabs);
+            row(ui, &label, Some(Icon::Copy), MenuAction::Tabs);
+        }
         row(ui, "Pages", Some(Icon::Grid), MenuAction::Pages);
         row(ui, "Bookmarks & Table of Contents", Some(Icon::Layers), MenuAction::Bookmarks);
         if bar.pdf {

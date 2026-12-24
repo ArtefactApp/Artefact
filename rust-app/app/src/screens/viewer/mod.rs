@@ -17,7 +17,9 @@ pub mod icons;
 pub mod present;
 pub mod quick;
 pub mod reading;
+mod remember;
 pub mod search;
+pub mod tabs;
 pub mod select;
 pub mod source;
 pub mod tiles;
@@ -73,6 +75,7 @@ pub struct State {
     reading: reading::State,
     present: present::State,
     night: bool,
+    remember: remember::Mem,
     /// The bars are hidden by a tap or a scroll.
     hidden: bool,
     bars: Spring,
@@ -98,6 +101,9 @@ pub struct State {
     reading_blocked: bool,
     bookmarks: Vec<usize>,
     contents: contents::Contents,
+    tabs: tabs::Tabs,
+    /// The page to show once this tab's document is laid out.
+    restore: Option<usize>,
     /// A tool of the page the annotation tools are asked to start.
     pending_tool: Option<QuickTool>,
     /// The annotation tools, over the pages.
@@ -172,6 +178,31 @@ fn title_of(data: &Data, doc: DocId, info: Option<&DocInfo>) -> String {
     name.rsplit_once('.').map_or(name, |(s, _)| s).replace('_', " ")
 }
 
+/// A tap on a link of the page: jumps to its page or opens its address.
+fn follow_link(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, page: usize, pt: Vec2) -> bool {
+    let Fetch::Ready(links) = data.backend.links(doc, page as u32) else { return false };
+    let Some(link) = links.iter().find(|l| pt.x >= l.rect.x0 && pt.x <= l.rect.x1 && pt.y >= l.rect.y0 && pt.y <= l.rect.y1)
+    else {
+        return false;
+    };
+    if let Some(p) = link.page {
+        ctx.haptic(Feel::Tap);
+        state.canvas.go_to_point(p as usize, vec2(0.0, link.top.unwrap_or(0.0)), 24.0);
+        return true;
+    }
+    if let Some(u) = &link.uri {
+        let lower = u.to_ascii_lowercase();
+        if (lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:"))
+            && !crate::host::is_command(u)
+        {
+            ctx.haptic(Feel::Tap);
+            ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(u.clone()));
+            return true;
+        }
+    }
+    false
+}
+
 /// Draws the viewer of `doc`.
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data, doc: DocId) {
     // Word documents, slides and text files have their own screen.
@@ -181,6 +212,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         return;
     }
     state.open(doc);
+    if state.opened_at.is_none() {
+        state.restore = data.pdf_tabs.iter().find(|t| t.0 == doc).map(|t| t.1).filter(|p| *p > 0);
+    }
     data.backend.poll();
     let now = ctx.time;
     let opened = *state.opened_at.get_or_insert(now);
@@ -209,6 +243,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     state.canvas.set_night(ctx, state.night);
     let kind = info.kind;
     let count = state.sizes.len();
+    remember::sync(state, data, doc);
     let title = title_of(data, doc, Some(&info));
     let below = screen.max.y - area.max.y;
 
@@ -333,6 +368,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     for e in events {
         match e {
             Event::Tap(at) if !locked => {
+                let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on();
+                if state.view == View::Pages && !tooled && !state.select.is_active() {
+                    if let Some((pg, pt)) = state.canvas.map().hit(at) {
+                        if follow_link(state, ctx, data, doc, pg, pt) {
+                            continue;
+                        }
+                    }
+                }
                 let c = &mut state.canvas;
                 let strip = (screen.width() * 0.18).min(150.0);
                 let edge = state.view == View::Pages && c.mode() == Mode::Single && c.zoom() <= 1.01;
@@ -397,7 +440,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.hidden = false;
         shown = 0.0;
     }
+    let restored = state.restore.take();
+    if let Some(p) = restored {
+        state.canvas.go_to_page(p.min(count.saturating_sub(1)));
+    }
     let page = state.page().min(count.saturating_sub(1));
+    if restored.is_none() && data.doc(doc).is_some_and(|d| d.kind == DocKind::Pdf) {
+        tabs::track(data, doc, page);
+    }
     let subtitle = format!("Page {} of {}", page + 1, count.max(1));
     let starred = data.doc(doc).is_some_and(|d| d.starred);
     let undo = info.undo.clone();
@@ -409,6 +459,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         undo: undo.as_deref(),
         redo: redo.as_deref(),
         pdf: kind == DocKind::Pdf,
+        tabs: data.pdf_tabs.len(),
         slides: kind == DocKind::Slides,
         starred,
         bookmarked: state.bookmarks.contains(&page),
@@ -519,7 +570,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
-    dialogs(state, ctx, data, doc, &info, &title);
+    dialogs(state, ctx, nav, data, doc, &info, &title);
 }
 
 /// What a bar asked for.
@@ -548,7 +599,7 @@ fn act(
             state.select.clear();
             state.find.start();
         }
-        Action::Share => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
+        Action::Share => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Share),
         Action::Undo => {
             data.backend.undo(doc);
         }
@@ -590,16 +641,17 @@ fn act(
                 }
             }
             MenuAction::ReadAloud => {
-                state.aloud = Some(aloud::Aloud::new(state.page(), None))
+                state.aloud = Some(remember::aloud_new(state))
             }
             MenuAction::EditPdf => tool(state, ctx, nav, doc, QuickTool::Edit),
             MenuAction::Present => enter_present(state, ctx),
             MenuAction::SlideNotes => state.notes_open = true,
-            MenuAction::Print => ctx.toast(Some(Icon::Download), "The print dialog opens here"),
+            MenuAction::Print => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
             MenuAction::ViewSettings => state.settings_open = true,
             MenuAction::Night => state.night = !state.night,
             MenuAction::Pages => nav.push(Route::Pages(doc)),
             MenuAction::Bookmarks => state.contents.show(),
+            MenuAction::Tabs => state.tabs.show(),
             MenuAction::Comments => match &mut state.annot {
                 Some(a) => a.open_comments(),
                 None => ctx.toast(Some(Icon::Mail), "The comment list opens here"),
@@ -612,7 +664,7 @@ fn act(
             MenuAction::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
             MenuAction::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
             MenuAction::SetPassword => nav.push(Route::ToolScreen(ToolKind::Protect)),
-            MenuAction::SaveCopy => ctx.toast(Some(Icon::Download), "Saved a copy"),
+            MenuAction::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
             MenuAction::Undo => {
                 data.backend.undo(doc);
             }
@@ -638,7 +690,7 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
     match t {
         QuickTool::Present => enter_present(state, ctx),
         QuickTool::ReadAloud => {
-            state.aloud = Some(aloud::Aloud::new(state.page(), None))
+            state.aloud = Some(remember::aloud_new(state))
         }
         QuickTool::Export | QuickTool::ExportPdf => nav.push(Route::ToolScreen(ToolKind::Export)),
         QuickTool::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
@@ -787,6 +839,7 @@ fn not_open(
         undo: None,
         redo: None,
         pdf: false,
+        tabs: 0,
         slides: false,
         starred: false,
         bookmarked: false,
@@ -930,6 +983,7 @@ fn password_prompt(
 fn dialogs(
     state: &mut State,
     ctx: &mut Context,
+    nav: &mut Nav,
     data: &mut Data,
     doc: DocId,
     info: &Arc<DocInfo>,
@@ -999,6 +1053,14 @@ fn dialogs(
             Some(None) => state.go_to = false,
             None => state.go_to = open,
         }
+    }
+
+    // ----- PDF tabs
+    if let tabs::Out::Switch(d) = state.tabs.ui(ctx, data, doc) {
+        if !data.pdf_tabs.iter().any(|t| t.0 == d) {
+            data.pdf_tabs.push((d, 0));
+        }
+        nav.replace(Route::Viewer(d));
     }
 
     // ----- Bookmarks & contents
