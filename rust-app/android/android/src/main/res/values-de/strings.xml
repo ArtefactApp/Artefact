@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artefact's text, in German. The English original is values/strings.xml.
+-->
+<resources>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_share">Teilen</string>
+    <string name="common_more_options">Weitere Optionen</string>
+    <string name="common_password">Passwort</string>
+    <string name="common_file_unreadable">Die Datei konnte nicht gelesen werden.</string>
+    <string name="common_wrong_password">Das Passwort ist falsch.</string>
+    <string name="home_open_with">Öffnen mit</string>
+    <string name="root_enter_password">Passwort eingeben</string>
+    <string name="ui_show_password">Passwort anzeigen</string>
+    <string name="ui_hide_password">Passwort ausblenden</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="one">%1$d Byte</item>
+        <item quantity="other">%1$d Bytes</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">Artefact konnte nicht gestartet werden.</string>
+    <string name="msg_file_access_lost">Artefact kann diese Datei nicht mehr öffnen. Öffne sie erneut in der App, in der sie sich befindet, oder über „Datei öffnen“.</string>
+    <string name="files_error_needs_password">Dieses Dokument ist passwortgeschützt.</string>
+    <string name="files_error_generic">Ein Fehler ist aufgetreten.</string>
+    <string name="files_error_no_path">Die Datei hat keinen Pfad.</string>
+    <string name="files_error_write">Die Datei konnte nicht geschrieben werden.</string>
+    <string name="files_error_share">Die Datei konnte nicht geteilt werden.</string>
+    <string name="files_error_share_no_space">Nicht genügend freier Speicherplatz zum Teilen. Schaffe Speicherplatz und versuche es erneut.</string>
+    <string name="files_error_save_downloads">Die Datei konnte nicht in „Downloads“ gespeichert werden.</string>
+    <string name="files_error_save_image">Das Bild konnte nicht gespeichert werden.</string>
+    <string name="files_location_internal_storage">Interner Speicher</string>
+    <string name="files_location_this_device">Dieses Gerät</string>
+    <string name="files_location_downloads">Downloads</string>
+    <string name="files_location_media">Medien</string>
+    <string name="files_location_another_app">Andere App</string>
+    <string name="preview_title">Schnellansicht</string>
+    <string name="preview_close">Schließen</string>
+    <string name="preview_expand">In Artefact öffnen</string>
+    <string name="preview_open_in_app">In Artefact öffnen</string>
+    <string name="preview_open">Öffnen</string>
+    <string name="preview_save_downloads">In Downloads speichern</string>
+    <string name="preview_saved_downloads">In Downloads gespeichert</string>
+    <string name="preview_locked_body">Dieses PDF ist gesperrt. Gib sein Passwort ein, um hineinzuschauen.</string>
+    <string name="preview_unlock">Entsperren</string>
+    <string name="preview_failed_title">Das lässt sich nicht öffnen</string>
+    <plurals name="preview_pages">
+        <item quantity="one">%1$d Seite</item>
+        <item quantity="other">%1$d Seiten</item>
+    </plurals>
+    <string name="files_kind_all">Alle Dateien</string>
+    <string name="files_kind_pdf">PDFs</string>
+    <string name="files_kind_word">Word-Dokumente</string>
+    <string name="files_kind_slides">Präsentationen</string>
+    <string name="files_kind_sheets">Tabellen</string>
+    <string name="files_kind_text">Textdateien</string>
+    <string name="files_kind_images">Bilder</string>
+    <string name="mindmap_title">Mindmap</string>
+    <string name="mindmap_root_hint">Zentrale Idee</string>
+    <string name="mindmap_node_hint">Neue Idee</string>
+    <string name="preview_edit">Bearbeiten</string>
+    <string name="preview_edit_picture">Bild bearbeiten</string>
+    <string name="files_kind_mindmaps">Mindmaps</string>
+    <plurals name="preview_ideas">
+        <item quantity="one">%d Idee</item>
+        <item quantity="other">%d Ideen</item>
+    </plurals>
+    <string name="kind_short_pdf">PDFs</string>
+    <string name="kind_short_word">Dokumente</string>
+    <string name="kind_short_slides">Folien</string>
+    <string name="kind_short_sheets">Tabellen</string>
+    <string name="kind_short_text">Text</string>
+    <string name="kind_short_images">Bilder</string>
+    <string name="kind_short_maps">Mindmaps</string>
+    <string name="msg_not_map">Diese Datei ist keine Mindmap (OPML oder Excalidraw).</string>
+</resources>

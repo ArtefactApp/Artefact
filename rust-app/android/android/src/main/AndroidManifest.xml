@@ -26,6 +26,7 @@
     </queries>
 
     <application
+        android:name="com.chethan616.clearpdf.ArtefactApplication"
         android:allowBackup="false"
         android:hasCode="true"
         android:icon="@mipmap/ic_launcher"
@@ -59,10 +60,11 @@
             </intent-filter>
         </activity>
 
-        <!-- Quick Preview: files other apps open with Artefact show first in a floating card.
-             Its own task, not in Recents, translucent over the app that opened the file. -->
+        <!-- Quick Preview (the Kotlin app's, ported): files other apps open with Artefact show first in
+             a floating card, translucent over the app that opened them. Its own task and process, not
+             in Recents; Open hands the file to ArtefactActivity. -->
         <activity
-            android:name=".QuickPreviewActivity"
+            android:name="com.chethan616.clearpdf.preview.QuickPreviewActivity"
             android:process=":preview"
             android:autoRemoveFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
@@ -74,9 +76,6 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Artefact.Preview"
             android:windowSoftInputMode="adjustResize">
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="artefact_android" />
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

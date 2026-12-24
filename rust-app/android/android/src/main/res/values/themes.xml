@@ -12,12 +12,17 @@
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
 
-    <!-- The quick preview card: translucent, so the app that opened the file can show behind it
-         once the library draws with alpha; until then the card's own dimmed sky is there. -->
-    <style name="Theme.Artefact.Preview" parent="Theme.Artefact">
+    <!-- Quick Preview: a floating window over the app that opened the file. Translucent, so that app
+         stays drawn behind it; no dim of the system's (the card draws its own scrim and animates it). -->
+    <style name="Theme.Artefact.Preview" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">true</item>
     </style>
 </resources>

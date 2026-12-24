@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artefact's Arabic translation. The English original is values/strings.xml.
+  Resource names and format arguments follow the upstream English catalog.
+  Arabic plurals include zero, one, two, few, many and other.
+-->
+<resources>
+    <string name="common_cancel">إلغاء</string>
+    <string name="common_share">مشاركة</string>
+    <string name="common_more_options">خيارات إضافية</string>
+    <string name="common_password">كلمة المرور</string>
+    <string name="common_file_unreadable">تعذّرت قراءة الملف.</string>
+    <string name="common_wrong_password">كلمة المرور غير صحيحة.</string>
+    <string name="home_open_with">فتح باستخدام</string>
+    <string name="root_enter_password">أدخل كلمة المرور</string>
+    <string name="ui_show_password">إظهار كلمة المرور</string>
+    <string name="ui_hide_password">إخفاء كلمة المرور</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="zero">صفر بايت</item>
+        <item quantity="one">بايت واحد</item>
+        <item quantity="two">بايتان</item>
+        <item quantity="few">%1$d بايتات</item>
+        <item quantity="many">%1$d بايتًا</item>
+        <item quantity="other">%1$d بايت</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">تعذّر بدء Artefact.</string>
+    <string name="msg_file_access_lost">تعذّر على Artefact فتح هذا الملف. افتحه مجددًا من التطبيق الموجود فيه أو باستخدام «فتح ملف».</string>
+    <string name="files_error_needs_password">هذا المستند محمي بكلمة مرور.</string>
+    <string name="files_error_generic">حدث خطأ ما.</string>
+    <string name="files_error_no_path">لا يوجد مسار للملف.</string>
+    <string name="files_error_write">تعذّرت الكتابة إلى الملف.</string>
+    <string name="files_error_share">تعذّرت مشاركة الملف.</string>
+    <string name="files_error_share_no_space">لا توجد مساحة تخزين كافية للمشاركة. حرّر بعض المساحة ثم حاول مجددًا.</string>
+    <string name="files_error_save_downloads">تعذّر حفظ الملف في التنزيلات.</string>
+    <string name="files_error_save_image">تعذّر حفظ الصورة.</string>
+    <string name="files_location_internal_storage">وحدة التخزين الداخلية</string>
+    <string name="files_location_this_device">هذا الجهاز</string>
+    <string name="files_location_downloads">التنزيلات</string>
+    <string name="files_location_media">الوسائط</string>
+    <string name="files_location_another_app">تطبيق آخر</string>
+    <string name="preview_title">معاينة سريعة</string>
+    <string name="preview_close">إغلاق</string>
+    <string name="preview_expand">فتح في Artefact</string>
+    <string name="preview_open_in_app">فتح في Artefact</string>
+    <string name="preview_open">فتح</string>
+    <string name="preview_save_downloads">حفظ في التنزيلات</string>
+    <string name="preview_saved_downloads">حُفظ في التنزيلات</string>
+    <string name="preview_locked_body">ملف PDF هذا مقفل. اكتب كلمة المرور لترى محتواه.</string>
+    <string name="preview_unlock">فتح القفل</string>
+    <string name="preview_failed_title">تعذّر فتح هذا الملف</string>
+    <plurals name="preview_pages">
+        <item quantity="zero">لا صفحات</item>
+        <item quantity="one">صفحة واحدة</item>
+        <item quantity="two">صفحتان</item>
+        <item quantity="few">%1$d صفحات</item>
+        <item quantity="many">%1$d صفحة</item>
+        <item quantity="other">%1$d صفحة</item>
+    </plurals>
+    <string name="files_kind_all">كل الملفات</string>
+    <string name="files_kind_pdf">ملفات PDF</string>
+    <string name="files_kind_word">مستندات Word</string>
+    <string name="files_kind_slides">العروض التقديمية</string>
+    <string name="files_kind_sheets">جداول البيانات</string>
+    <string name="files_kind_text">الملفات النصية</string>
+    <string name="files_kind_images">الصور</string>
+    <string name="mindmap_title">خريطة ذهنية</string>
+    <string name="mindmap_root_hint">الفكرة المركزية</string>
+    <string name="mindmap_node_hint">فكرة جديدة</string>
+    <string name="preview_edit">تعديل</string>
+    <string name="preview_edit_picture">تعديل الصورة</string>
+    <string name="files_kind_mindmaps">الخرائط الذهنية</string>
+    <plurals name="preview_ideas">
+        <item quantity="zero">%d فكرة</item>
+        <item quantity="one">%d فكرة</item>
+        <item quantity="two">%d فكرتان</item>
+        <item quantity="few">%d أفكار</item>
+        <item quantity="many">%d فكرة</item>
+        <item quantity="other">%d فكرة</item>
+    </plurals>
+    <string name="kind_short_pdf">PDF</string>
+    <string name="kind_short_word">مستندات</string>
+    <string name="kind_short_slides">شرائح</string>
+    <string name="kind_short_sheets">جداول</string>
+    <string name="kind_short_text">نص</string>
+    <string name="kind_short_images">صور</string>
+    <string name="kind_short_maps">خرائط</string>
+    <string name="msg_not_map">هذا الملف ليس خريطة ذهنية (OPML أو Excalidraw).</string>
+</resources>

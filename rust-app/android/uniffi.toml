@@ -1,0 +1,8 @@
+# UniFFI bindings of the engine as linked into libartefact_android.so (no libartefact.so of its own).
+[crates.artefact_mobile.bindings.kotlin]
+package_name = "com.chethan616.clearpdf.core"
+cdylib_name = "artefact_android"
+
+[crates.artefact.bindings.kotlin]
+package_name = "com.chethan616.clearpdf.core"
+cdylib_name = "artefact_android"

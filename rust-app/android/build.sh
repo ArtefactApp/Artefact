@@ -6,6 +6,7 @@
 #   rust-app/android/build.sh install    # and install with adb
 #   ABIS="arm64-v8a x86_64" rust-app/android/build.sh   # and for the emulator
 #
+# Quick Preview is Kotlin (Compose): Gradle compiles it with the rest.
 # Needs ANDROID_HOME (or the SDK at D:/Android/Sdk), an NDK, JDK 17+ and
 # cargo-ndk. Builds with -j 4 to stay within memory on a 16 GB machine.
 set -euo pipefail
@@ -23,6 +24,15 @@ cd "$root"
 targets=""
 for abi in ${ABIS:-arm64-v8a}; do targets="$targets -t $abi"; done
 cargo ndk $targets -P 29 -o "$here/android/src/main/jniLibs" build --release -p artefact-android -j "$jobs"
+
+# cargo-ndk also copies the dylibs cargo left behind (the engine's own libartefact.so and a few
+# dependencies'); the app's library links all of that statically, so only it ships.
+find "$here/android/src/main/jniLibs" -type f ! -name libartefact_android.so -delete
+
+# Quick Preview (Kotlin) reaches the engine inside libartefact_android.so: its bindings come from
+# the library just built (the same for every ABI, so the first one's will do).
+first_abi="${ABIS:-arm64-v8a}"; first_abi="${first_abi%% *}"
+JOBS="$jobs" "$here/gen-bindings.sh" "$here/android/src/main/jniLibs/$first_abi/libartefact_android.so"
 
 # The library's Java part (GlassActivity) ships inside the rust-glass crate.
 glass_dir="$(cargo metadata --format-version 1 --manifest-path "$root/Cargo.toml" | python -c "import json,sys,os; d=json.load(sys.stdin); print(os.path.dirname(next(p['manifest_path'] for p in d['packages'] if p['name']=='rust-glass')))")"

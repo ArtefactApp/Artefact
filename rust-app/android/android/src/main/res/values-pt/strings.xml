@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_cancel">Cancelar</string>
+    <string name="common_share">Partilhar</string>
+    <string name="common_more_options">Mais opções</string>
+    <string name="common_password">Palavra-passe</string>
+    <string name="common_file_unreadable">Não foi possível ler o ficheiro.</string>
+    <string name="common_wrong_password">A palavra-passe está incorreta.</string>
+    <string name="home_open_with">Abrir com</string>
+    <string name="root_enter_password">Introduza a palavra-passe</string>
+    <string name="ui_show_password">Mostrar palavra-passe</string>
+    <string name="ui_hide_password">Esconder palavra-passe</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d bytes</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">Não foi possível iniciar o Artefact.</string>
+    <string name="msg_file_access_lost">O Artefact já não consegue abrir este ficheiro. Abra-o de novo na app onde está, ou com Abrir ficheiro.</string>
+    <string name="files_error_needs_password">Este documento está protegido por palavra-passe.</string>
+    <string name="files_error_generic">Algo correu mal.</string>
+    <string name="files_error_no_path">O ficheiro não tem caminho.</string>
+    <string name="files_error_write">Não foi possível escrever o ficheiro.</string>
+    <string name="files_error_share">Não foi possível partilhar o ficheiro.</string>
+    <string name="files_error_share_no_space">Não há espaço livre suficiente para partilhar. Liberte algum espaço e tente de novo.</string>
+    <string name="files_error_save_downloads">Não foi possível guardar o ficheiro em Transferências.</string>
+    <string name="files_error_save_image">Não foi possível guardar a imagem.</string>
+    <string name="files_location_internal_storage">Armazenamento interno</string>
+    <string name="files_location_this_device">Este dispositivo</string>
+    <string name="files_location_downloads">Transferências</string>
+    <string name="files_location_media">Multimédia</string>
+    <string name="files_location_another_app">Outra app</string>
+    <string name="preview_title">Pré-visualização rápida</string>
+    <string name="preview_close">Fechar</string>
+    <string name="preview_expand">Abrir no Artefact</string>
+    <string name="preview_open_in_app">Abrir no Artefact</string>
+    <string name="preview_open">Abrir</string>
+    <string name="preview_save_downloads">Guardar em Transferências</string>
+    <string name="preview_saved_downloads">Guardado em Transferências</string>
+    <string name="preview_locked_body">Este PDF está bloqueado. Escreva a palavra-passe para ver o conteúdo.</string>
+    <string name="preview_unlock">Desbloquear</string>
+    <string name="preview_failed_title">Este não abre</string>
+    <plurals name="preview_pages">
+        <item quantity="one">%1$d página</item>
+        <item quantity="other">%1$d páginas</item>
+    </plurals>
+    <string name="files_kind_all">Todos os ficheiros</string>
+    <string name="files_kind_pdf">PDF</string>
+    <string name="files_kind_word">Documentos do Word</string>
+    <string name="files_kind_slides">Apresentações</string>
+    <string name="files_kind_sheets">Folhas de cálculo</string>
+    <string name="files_kind_text">Ficheiros de texto</string>
+    <string name="files_kind_images">Imagens</string>
+    <string name="mindmap_title">Mapa mental</string>
+    <string name="mindmap_root_hint">Ideia central</string>
+    <string name="mindmap_node_hint">Nova ideia</string>
+    <string name="preview_edit">Editar</string>
+    <string name="preview_edit_picture">Editar a imagem</string>
+    <string name="files_kind_mindmaps">Mapas mentais</string>
+    <plurals name="preview_ideas">
+        <item quantity="one">%d ideia</item>
+        <item quantity="other">%d ideias</item>
+    </plurals>
+    <string name="kind_short_pdf">PDF</string>
+    <string name="kind_short_word">Documentos</string>
+    <string name="kind_short_slides">Diapositivos</string>
+    <string name="kind_short_sheets">Folhas</string>
+    <string name="kind_short_text">Texto</string>
+    <string name="kind_short_images">Fotos</string>
+    <string name="kind_short_maps">Mapas</string>
+    <string name="msg_not_map">Este ficheiro não é um mapa mental (OPML ou Excalidraw).</string>
+</resources>

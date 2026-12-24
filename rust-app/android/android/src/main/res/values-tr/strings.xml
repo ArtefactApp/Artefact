@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artefact's text, in Turkish. The English original is values/strings.xml.
+-->
+<resources>
+    <string name="common_cancel">İptal</string>
+    <string name="common_share">Paylaş</string>
+    <string name="common_more_options">Diğer seçenekler</string>
+    <string name="common_password">Şifre</string>
+    <string name="common_file_unreadable">Dosya okunamadı.</string>
+    <string name="common_wrong_password">Şifre yanlış.</string>
+    <string name="home_open_with">Birlikte aç</string>
+    <string name="root_enter_password">Şifreyi girin</string>
+    <string name="ui_show_password">Şifreyi göster</string>
+    <string name="ui_hide_password">Şifreyi gizle</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="one">%1$d bayt</item>
+        <item quantity="other">%1$d bayt</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">Artefact başlatılamadı.</string>
+    <string name="msg_file_access_lost">Artefact bu dosyayı artık açamıyor. Dosyayı bulunduğu uygulamadan ya da Dosya aç ile tekrar açın.</string>
+    <string name="files_kind_all">Tüm dosyalar</string>
+    <string name="files_kind_pdf">PDF\'ler</string>
+    <string name="files_kind_word">Word belgeleri</string>
+    <string name="files_kind_slides">Sunular</string>
+    <string name="files_kind_sheets">Elektronik tablolar</string>
+    <string name="files_kind_text">Metin dosyaları</string>
+    <string name="files_kind_images">Resimler</string>
+    <string name="files_error_needs_password">Bu belge şifreyle korunuyor.</string>
+    <string name="files_error_generic">Bir şeyler ters gitti.</string>
+    <string name="files_error_no_path">Dosyanın yolu yok.</string>
+    <string name="files_error_write">Dosya yazılamadı.</string>
+    <string name="files_error_share">Dosya paylaşılamadı.</string>
+    <string name="files_error_share_no_space">Paylaşmak için yeterli boş alan yok. Biraz yer açıp tekrar deneyin.</string>
+    <string name="files_error_save_downloads">Dosya İndirilenler klasörüne kaydedilemedi.</string>
+    <string name="files_error_save_image">Görüntü kaydedilemedi.</string>
+    <string name="files_location_internal_storage">Dahili depolama</string>
+    <string name="files_location_this_device">Bu cihaz</string>
+    <string name="files_location_downloads">İndirilenler</string>
+    <string name="files_location_media">Medya</string>
+    <string name="files_location_another_app">Başka bir uygulama</string>
+    <string name="mindmap_title">Zihin haritası</string>
+    <string name="mindmap_root_hint">Ana fikir</string>
+    <string name="mindmap_node_hint">Yeni fikir</string>
+    <string name="preview_title">Hızlı Önizleme</string>
+    <string name="preview_close">Kapat</string>
+    <string name="preview_expand">Artefact\'ta aç</string>
+    <string name="preview_open_in_app">Artefact\'ta aç</string>
+    <string name="preview_open">Aç</string>
+    <string name="preview_edit">Düzenle</string>
+    <string name="preview_edit_picture">Resmi düzenle</string>
+    <string name="preview_save_downloads">İndirilenler\'e kaydet</string>
+    <string name="preview_saved_downloads">İndirilenler\'e kaydedildi</string>
+    <string name="preview_locked_body">Bu PDF kilitli. İçine bakmak için şifresini yazın.</string>
+    <string name="preview_unlock">Kilidi aç</string>
+    <string name="preview_failed_title">Bu dosya açılmıyor</string>
+    <plurals name="preview_pages">
+        <item quantity="one">%1$d sayfa</item>
+        <item quantity="other">%1$d sayfa</item>
+    </plurals>
+    <string name="files_kind_mindmaps">Zihin haritaları</string>
+    <plurals name="preview_ideas">
+        <item quantity="one">%d fikir</item>
+        <item quantity="other">%d fikir</item>
+    </plurals>
+    <string name="kind_short_pdf">PDF\'ler</string>
+    <string name="kind_short_word">Belgeler</string>
+    <string name="kind_short_slides">Slaytlar</string>
+    <string name="kind_short_sheets">Tablolar</string>
+    <string name="kind_short_text">Metin</string>
+    <string name="kind_short_images">Fotoğraflar</string>
+    <string name="kind_short_maps">Haritalar</string>
+    <string name="msg_not_map">Bu dosya bir zihin haritası (OPML veya Excalidraw) değil.</string>
+    <string name="preview_no_preferred">Tercih ettiğiniz uygulamaların hiçbiri bu dosyayı açamıyor.</string>
+</resources>

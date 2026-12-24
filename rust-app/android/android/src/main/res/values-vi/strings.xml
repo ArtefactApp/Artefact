@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Artefact strings in Vietnamese. Untranslated strings fall back to US English. -->
+<resources>
+    <string name="common_cancel">Hủy</string>
+    <string name="common_share">Chia sẻ</string>
+    <string name="common_more_options">Tùy chọn khác</string>
+    <string name="common_password">Mật khẩu</string>
+    <string name="common_file_unreadable">Không thể đọc tệp.</string>
+    <string name="common_wrong_password">Mật khẩu không chính xác.</string>
+    <string name="home_open_with">Mở bằng</string>
+    <string name="root_enter_password">Nhập mật khẩu</string>
+    <string name="ui_show_password">Hiện mật khẩu</string>
+    <string name="ui_hide_password">Ẩn mật khẩu</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d byte</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">Artefact không khởi động được.</string>
+    <string name="msg_file_access_lost">Artefact không còn mở được tệp này. Hãy mở lại nó từ ứng dụng chứa nó, hoặc bằng Mở tệp.</string>
+    <string name="files_kind_all">Tất cả tệp</string>
+    <string name="files_kind_pdf">PDF</string>
+    <string name="files_kind_word">Tài liệu Word</string>
+    <string name="files_kind_slides">Bài trình chiếu</string>
+    <string name="files_kind_sheets">Bảng tính</string>
+    <string name="files_kind_text">Tệp văn bản</string>
+    <string name="files_kind_images">Hình ảnh</string>
+    <string name="files_error_needs_password">Tài liệu này được bảo vệ bằng mật khẩu.</string>
+    <string name="files_error_generic">Đã xảy ra lỗi.</string>
+    <string name="files_error_no_path">Tệp không có đường dẫn.</string>
+    <string name="files_error_write">Không ghi được tệp.</string>
+    <string name="files_error_share">Không chia sẻ được tệp.</string>
+    <string name="files_error_share_no_space">Không đủ bộ nhớ trống để chia sẻ. Hãy giải phóng bớt dung lượng rồi thử lại.</string>
+    <string name="files_error_save_downloads">Không lưu được tệp vào Downloads.</string>
+    <string name="files_error_save_image">Không lưu được hình ảnh.</string>
+    <string name="files_location_internal_storage">Bộ nhớ trong</string>
+    <string name="files_location_this_device">Thiết bị này</string>
+    <string name="files_location_downloads">Downloads</string>
+    <string name="files_location_media">Phương tiện</string>
+    <string name="files_location_another_app">Ứng dụng khác</string>
+    <string name="mindmap_title">Sơ đồ tư duy</string>
+    <string name="mindmap_root_hint">Ý tưởng trung tâm</string>
+    <string name="mindmap_node_hint">Ý tưởng mới</string>
+    <string name="preview_title">Xem trước nhanh</string>
+    <string name="preview_close">Đóng</string>
+    <string name="preview_expand">Mở trong Artefact</string>
+    <string name="preview_open_in_app">Mở trong Artefact</string>
+    <string name="preview_open">Mở</string>
+    <string name="preview_edit">Sửa</string>
+    <string name="preview_edit_picture">Sửa ảnh</string>
+    <string name="preview_save_downloads">Lưu vào Downloads</string>
+    <string name="preview_saved_downloads">Đã lưu vào Downloads</string>
+    <string name="preview_locked_body">PDF này đã bị khóa. Nhập mật khẩu để xem bên trong.</string>
+    <string name="preview_unlock">Mở khóa</string>
+    <string name="preview_failed_title">Tệp này không mở được</string>
+    <plurals name="preview_pages">
+        <item quantity="one">%1$d trang</item>
+        <item quantity="other">%1$d trang</item>
+    </plurals>
+    <string name="files_kind_mindmaps">Sơ đồ tư duy</string>
+    <plurals name="preview_ideas">
+        <item quantity="one">%d ý tưởng</item>
+        <item quantity="other">%d ý tưởng</item>
+    </plurals>
+    <string name="kind_short_pdf">PDF</string>
+    <string name="kind_short_word">Tài liệu</string>
+    <string name="kind_short_slides">Trình chiếu</string>
+    <string name="kind_short_sheets">Bảng tính</string>
+    <string name="kind_short_text">Văn bản</string>
+    <string name="kind_short_images">Ảnh</string>
+    <string name="kind_short_maps">Sơ đồ</string>
+    <string name="msg_not_map">Tệp này không phải sơ đồ tư duy (OPML hoặc Excalidraw).</string>
+</resources>

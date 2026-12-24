@@ -144,7 +144,7 @@ impl Row {
         let want = rust_glass::geometry::smoothstep(30.0, 600.0, speed).max(kick);
         // Ease toward it: quick to gather, slower to part.
         let rate = if want > s.moving { 14.0 } else { 7.0 };
-        s.moving += (want - s.moving) * (1.0 - (-dt as f32 * rate).exp());
+        s.moving += (want - s.moving) * (1.0 - (-dt * rate).exp());
         if s.moving < 0.004 && want == 0.0 {
             s.moving = 0.0;
         }
@@ -165,14 +165,18 @@ impl Row {
         if shown.is_empty() {
             return;
         }
+        let pull = rust_glass::geometry::smoothstep(0.02, 0.5, moving);
         let shapes: Vec<GlassShape> = shown
             .iter()
             .map(|i| {
-                let r = if i.selected { i.gel.rect } else { i.gel.rect.shrink(OVERHANG) };
+                let mut r = if i.selected { i.gel.rect } else { i.gel.rect.shrink(OVERHANG) };
+                // Drawn a little wider toward both neighbours: they draw together.
+                r.min.x -= 4.5 * pull;
+                r.max.x += 4.5 * pull;
                 GlassShape::new(r, Corner::Capsule).tint(i.selected.then(|| CHIP.alpha(0.86)))
             })
             .collect();
-        let fuse = 14.0 * rust_glass::geometry::smoothstep(0.02, 0.5, moving);
+        let fuse = 14.0 * pull;
         let mut g = Glass::group(shapes, ui.ctx.theme.regular).fuse(fuse.max(0.001));
         let a = ui.ctx.prepare_glass(shown[0].id, &mut g, true);
         g.glow = shown.iter().filter_map(|i| i.gel.glow).max_by(|a, b| a.1.total_cmp(&b.1));

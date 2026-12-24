@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_cancel">Cancelar</string>
+    <string name="common_share">Compartilhar</string>
+    <string name="common_more_options">Mais opções</string>
+    <string name="common_password">Senha</string>
+    <string name="common_file_unreadable">Não foi possível ler o arquivo.</string>
+    <string name="common_wrong_password">A senha está incorreta.</string>
+    <string name="home_open_with">Abrir com</string>
+    <string name="root_enter_password">Digite a senha</string>
+    <string name="ui_show_password">Mostrar senha</string>
+    <string name="ui_hide_password">Ocultar senha</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d bytes</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">Não foi possível iniciar o Artefact.</string>
+    <string name="msg_file_access_lost">O Artefact não consegue mais abrir este arquivo. Abra-o novamente no app em que ele está ou use Abrir arquivo.</string>
+    <string name="files_error_needs_password">Este documento está protegido por uma senha.</string>
+    <string name="files_error_generic">Algo deu errado.</string>
+    <string name="files_error_no_path">O arquivo não tem um caminho.</string>
+    <string name="files_error_write">Não foi possível gravar o arquivo.</string>
+    <string name="files_error_share">Não foi possível compartilhar o arquivo.</string>
+    <string name="files_error_share_no_space">Não há espaço de armazenamento suficiente para compartilhar. Libere espaço e tente novamente.</string>
+    <string name="files_error_save_downloads">Não foi possível salvar o arquivo em Downloads.</string>
+    <string name="files_error_save_image">Não foi possível salvar a imagem.</string>
+    <string name="files_location_internal_storage">Armazenamento interno</string>
+    <string name="files_location_this_device">Este dispositivo</string>
+    <string name="files_location_downloads">Downloads</string>
+    <string name="files_location_media">Mídia</string>
+    <string name="files_location_another_app">Outro app</string>
+    <string name="preview_title">Visualização rápida</string>
+    <string name="preview_close">Fechar</string>
+    <string name="preview_expand">Abrir no Artefact</string>
+    <string name="preview_open_in_app">Abrir no Artefact</string>
+    <string name="preview_open">Abrir</string>
+    <string name="preview_save_downloads">Salvar em Downloads</string>
+    <string name="preview_saved_downloads">Salvo em Downloads</string>
+    <string name="preview_locked_body">Este PDF está bloqueado. Digite a senha para ver o conteúdo.</string>
+    <string name="preview_unlock">Desbloquear</string>
+    <string name="preview_failed_title">Este não abre</string>
+    <plurals name="preview_pages">
+        <item quantity="one">%1$d página</item>
+        <item quantity="other">%1$d páginas</item>
+    </plurals>
+    <string name="files_kind_all">Todos os arquivos</string>
+    <string name="files_kind_pdf">PDFs</string>
+    <string name="files_kind_word">Documentos do Word</string>
+    <string name="files_kind_slides">Apresentações</string>
+    <string name="files_kind_sheets">Planilhas</string>
+    <string name="files_kind_text">Arquivos de texto</string>
+    <string name="files_kind_images">Imagens</string>
+    <string name="mindmap_title">Mapa mental</string>
+    <string name="mindmap_root_hint">Ideia central</string>
+    <string name="mindmap_node_hint">Nova ideia</string>
+    <string name="preview_edit">Editar</string>
+    <string name="preview_edit_picture">Editar a imagem</string>
+    <string name="files_kind_mindmaps">Mapas mentais</string>
+    <plurals name="preview_ideas">
+        <item quantity="one">%d ideia</item>
+        <item quantity="other">%d ideias</item>
+    </plurals>
+    <string name="kind_short_pdf">PDFs</string>
+    <string name="kind_short_word">Documentos</string>
+    <string name="kind_short_slides">Slides</string>
+    <string name="kind_short_sheets">Planilhas</string>
+    <string name="kind_short_text">Texto</string>
+    <string name="kind_short_images">Fotos</string>
+    <string name="kind_short_maps">Mapas</string>
+    <string name="msg_not_map">Este arquivo não é um mapa mental (OPML ou Excalidraw).</string>
+</resources>

@@ -660,10 +660,10 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             // The Home chip row: at rest, a fling sideways, and a new choice.
             let mut rig = rig_at(Route::Home, dark, size)?;
             rig.step(&[Event::Touch(true)]);
-            let y = 118.0;
+            let y = 180.0;
             let strip = |rig: &Rig| {
                 let f = rig.grab(0.0, 0.6);
-                image::imageops::crop_imm(&f, 0, (y * 0.6 * 2.0 - 50.0) as u32, f.width(), 100).to_image()
+                image::imageops::crop_imm(&f, 0, (y * 0.6 * 2.0 - 40.0) as u32, f.width(), 100).to_image()
             };
             let mut frames = vec![strip(&rig)];
             rig.press(vec2(300.0, y));

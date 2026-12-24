@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Artefact strings in Simplified Chinese. -->
+<resources>
+    <string name="common_cancel">取消</string>
+    <string name="common_share">分享</string>
+    <string name="common_more_options">更多选项</string>
+    <string name="common_password">密码</string>
+    <string name="common_file_unreadable">无法读取文件。</string>
+    <string name="common_wrong_password">密码不正确。</string>
+    <string name="home_open_with">用其他应用打开</string>
+    <string name="root_enter_password">输入密码</string>
+    <string name="ui_show_password">显示密码</string>
+    <string name="ui_hide_password">隐藏密码</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="one">%1$d 字节</item>
+        <item quantity="other">%1$d 字节</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">Artefact 无法启动。</string>
+    <string name="msg_file_access_lost">现在打不开这个文件。请回到原来的应用再次打开，或用“打开文件”重新选择。</string>
+    <string name="files_kind_all">所有文件</string>
+    <string name="files_kind_pdf">PDF</string>
+    <string name="files_kind_word">Word 文档</string>
+    <string name="files_kind_slides">演示文稿</string>
+    <string name="files_kind_sheets">电子表格</string>
+    <string name="files_kind_text">文本文件</string>
+    <string name="files_kind_images">图片</string>
+    <string name="files_error_needs_password">输入密码才能打开这份文档。</string>
+    <string name="files_error_generic">出了点问题。</string>
+    <string name="files_error_no_path">找不到文件的位置。</string>
+    <string name="files_error_write">无法写入文件。</string>
+    <string name="files_error_share">无法分享文件。</string>
+    <string name="files_error_share_no_space">空间不足，暂时无法分享。清理一些空间后再试。</string>
+    <string name="files_error_save_downloads">无法将文件保存到下载文件夹。</string>
+    <string name="files_error_save_image">无法保存图片。</string>
+    <string name="files_location_internal_storage">内部存储</string>
+    <string name="files_location_this_device">本机</string>
+    <string name="files_location_downloads">下载</string>
+    <string name="files_location_media">媒体</string>
+    <string name="files_location_another_app">其他应用</string>
+    <string name="mindmap_title">思维导图</string>
+    <string name="mindmap_root_hint">中心主题</string>
+    <string name="mindmap_node_hint">新想法</string>
+    <string name="preview_title">快速预览</string>
+    <string name="preview_close">关闭</string>
+    <string name="preview_expand">在 Artefact 中打开</string>
+    <string name="preview_open_in_app">在 Artefact 中打开</string>
+    <string name="preview_open">打开</string>
+    <string name="preview_edit">编辑</string>
+    <string name="preview_edit_picture">编辑图片</string>
+    <string name="preview_save_downloads">保存到下载文件夹</string>
+    <string name="preview_saved_downloads">已保存到下载文件夹</string>
+    <string name="preview_locked_body">这个 PDF 上了锁，输入密码就能预览。</string>
+    <string name="preview_unlock">解锁</string>
+    <string name="preview_failed_title">这个文件打不开</string>
+    <plurals name="preview_pages">
+        <item quantity="one">%1$d 页</item>
+        <item quantity="other">%1$d 页</item>
+    </plurals>
+    <string name="files_kind_mindmaps">思维导图</string>
+    <plurals name="preview_ideas">
+        <item quantity="one">%d 个想法</item>
+        <item quantity="other">%d 个想法</item>
+    </plurals>
+    <string name="kind_short_pdf">PDF</string>
+    <string name="kind_short_word">文档</string>
+    <string name="kind_short_slides">幻灯片</string>
+    <string name="kind_short_sheets">表格</string>
+    <string name="kind_short_text">文本</string>
+    <string name="kind_short_images">照片</string>
+    <string name="kind_short_maps">导图</string>
+    <string name="msg_not_map">此文件不是思维导图（OPML 或 Excalidraw）。</string>
+</resources>

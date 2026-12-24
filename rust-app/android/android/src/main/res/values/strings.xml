@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artefact's text, in US English.
+
+  To translate Artefact: copy this file to res/values-<language>/strings.xml (values-es for
+  Spanish, values-pt-rBR for Brazilian Portuguese, values-zh-rCN for simplified Chinese) and
+  translate the text between the tags. Keep each name, every placeholder (%1$s, %2$d: the
+  number says which value goes there, so a translation may move them), escapes such as \' and
+  \n, and the "one" and "other" items of plurals (add the items your language needs: zero, two,
+  few, many). A string left out shows in English.
+-->
+<resources>
+    <string name="app_name" translatable="false">Artefact</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_share">Share</string>
+    <string name="common_more_options">More options</string>
+    <string name="common_password">Password</string>
+    <string name="common_file_unreadable">The file couldn\'t be read.</string>
+    <string name="common_wrong_password">The password is incorrect.</string>
+    <string name="home_open_with">Open with</string>
+    <string name="root_enter_password">Enter password</string>
+    <string name="ui_show_password">Show password</string>
+    <string name="ui_hide_password">Hide password</string>
+    <plurals name="sheet_size_bytes">
+        <item quantity="one">%1$d byte</item>
+        <item quantity="other">%1$d bytes</item>
+    </plurals>
+    <string name="sheet_size_kb">%1$.1f KB</string>
+    <string name="sheet_size_mb">%1$.1f MB</string>
+    <string name="msg_engine_not_started">Artefact couldn\'t start.</string>
+    <string name="msg_file_access_lost">Artefact can\'t open this file any more. Open it again from the app it\'s in, or with Open file.</string>
+    <string name="files_kind_all">All files</string>
+    <string name="files_kind_pdf">PDFs</string>
+    <string name="files_kind_word">Word documents</string>
+    <string name="files_kind_slides">Presentations</string>
+    <string name="files_kind_sheets">Spreadsheets</string>
+    <string name="files_kind_text">Text files</string>
+    <string name="files_kind_images">Pictures</string>
+    <string name="files_error_needs_password">This document is protected by a password.</string>
+    <string name="files_error_generic">Something went wrong.</string>
+    <string name="files_error_no_path">The file has no path.</string>
+    <string name="files_error_write">The file couldn\'t be written.</string>
+    <string name="files_error_share">The file couldn\'t be shared.</string>
+    <string name="files_error_share_no_space">Not enough free storage to share. Free up some space and try again.</string>
+    <string name="files_error_save_downloads">The file couldn\'t be saved to Downloads.</string>
+    <string name="files_error_save_image">The image couldn\'t be saved.</string>
+    <string name="files_location_internal_storage">Internal storage</string>
+    <string name="files_location_this_device">This device</string>
+    <string name="files_location_downloads">Downloads</string>
+    <string name="files_location_media">Media</string>
+    <string name="files_location_another_app">Another app</string>
+    <string name="mindmap_title">Mind map</string>
+    <string name="mindmap_root_hint">Central idea</string>
+    <string name="mindmap_node_hint">New idea</string>
+    <string name="preview_title">Quick Preview</string>
+    <string name="preview_close">Close</string>
+    <string name="preview_expand">Open in Artefact</string>
+    <string name="preview_open_in_app">Open in Artefact</string>
+    <string name="preview_open">Open</string>
+    <string name="preview_edit">Edit</string>
+    <string name="preview_edit_picture">Edit the picture</string>
+    <string name="preview_save_downloads">Save to Downloads</string>
+    <string name="preview_saved_downloads">Saved to Downloads</string>
+    <string name="preview_locked_body">This PDF is locked. Type its password to look inside.</string>
+    <string name="preview_unlock">Unlock</string>
+    <string name="preview_failed_title">This one won\'t open</string>
+    <plurals name="preview_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="files_kind_mindmaps">Mind maps</string>
+    <plurals name="preview_ideas">
+        <item quantity="one">%d idea</item>
+        <item quantity="other">%d ideas</item>
+    </plurals>
+    <string name="kind_short_pdf">PDFs</string>
+    <string name="kind_short_word">Docs</string>
+    <string name="kind_short_slides">Slides</string>
+    <string name="kind_short_sheets">Sheets</string>
+    <string name="kind_short_text">Text</string>
+    <string name="kind_short_images">Photos</string>
+    <string name="kind_short_maps">Maps</string>
+    <string name="msg_not_map">This file isn\'t a mind map (OPML or Excalidraw).</string>
+    <string name="preview_no_preferred">None of your preferred apps can open this file.</string>
+</resources>

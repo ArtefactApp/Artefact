@@ -171,7 +171,7 @@ final class HostBridge {
             String pkg = activity.getPackageName();
             chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] {
                 new ComponentName(pkg, pkg + ".ArtefactActivity"),
-                new ComponentName(pkg, pkg + ".QuickPreviewActivity"),
+                new ComponentName(pkg, "com.chethan616.clearpdf.preview.QuickPreviewActivity"),
             });
         }
         activity.startActivity(chooser);
