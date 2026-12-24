@@ -426,6 +426,15 @@ final class HostBridge {
                 buf.get(grey, row * w, w);
             }
             int turn = (s.sensor - displayDegrees() + 360) % 360;
+            // The picture must stand the way the screen does: portrait screen,
+            // portrait picture. When the rotation the display reports leaves it
+            // on its side, turn it a quarter more.
+            android.util.DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+            boolean screenPortrait = dm.heightPixels >= dm.widthPixels;
+            boolean picturePortrait = (turn % 180 == 0) ? h >= w : w >= h;
+            if (screenPortrait != picturePortrait) {
+                turn = (turn + 90) % 360;
+            }
             byte[] out = grey;
             int ow = w;
             int oh = h;

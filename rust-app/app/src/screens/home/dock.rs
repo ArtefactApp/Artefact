@@ -178,6 +178,11 @@ const ITEMS: [Item; 10] = [
     Item { face: Face::Icon(Icon::Copy), label: "Combine files", color: Color::PINK, action: 9, needs: None },
 ];
 
+/// Narrower windows than this are phones.
+const PHONE_WIDTH: f32 = 600.0;
+/// What a phone leaves out of the fan: New folder, Photos to PDF, Combine files.
+const PHONE_HIDES: [usize; 3] = [3, 8, 9];
+
 /// Draws the dock at the bottom of `area`.
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     // The recorder: one calm spring, no bounce.
@@ -252,8 +257,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // springs.
     let mut chosen = None;
     let was_alive = std::mem::take(&mut state.alive);
-    let shown: Vec<&Item> =
-        ITEMS.iter().filter(|i| i.needs.is_none_or(|c| !data.hidden_categories.contains(&c))).collect();
+    // A phone (under 600 points) offers seven; wide windows all ten.
+    let phone = ui.ctx.screen.width() < PHONE_WIDTH;
+    let shown: Vec<&Item> = ITEMS
+        .iter()
+        .filter(|i| !(phone && PHONE_HIDES.contains(&i.action)))
+        .filter(|i| i.needs.is_none_or(|c| !data.hidden_categories.contains(&c)))
+        .collect();
     let mut fan = Fan::default();
     if open || was_alive || scrim > 0.003 {
         fan = fan_drops(ui, &shown, open, plus_gel.rect.center(), capsule.min.y - FAN_GAP, &mut chosen);
@@ -504,6 +514,15 @@ fn fan_drops<'a>(
     let pitch = ((room - chip_h) / gaps as f32).clamp(chip_h + GAP_MIN, chip_h + CHIP_GAP);
     let disc = chip_h - 16.0;
     let mut fan = Fan { drops: Vec::with_capacity(n), lead: 0.0, tail: 1.0, alive: false, chip_h };
+    // On a phone the capsules are one width, so they rest as a clean column
+    // (different widths about one centre left their edges ragged).
+    let uniform = (ui.ctx.screen.width() < PHONE_WIDTH).then(|| {
+        let widest = items
+            .iter()
+            .map(|i| ui.ctx.text.layout(i.label, &TextStyle::new(15.0).weight(Weight::Semibold)).size.x)
+            .fold(0.0_f32, f32::max);
+        8.0 + disc + 12.0 + widest + 22.0
+    });
     for (i, item) in items.iter().enumerate() {
         // Nearest the + first, each a little later than the one before.
         let rank = n - 1 - i;
@@ -525,7 +544,7 @@ fn fan_drops<'a>(
         }
         fan.alive = true;
         let label = ui.ctx.text.layout(item.label, &TextStyle::new(15.0).weight(Weight::Semibold));
-        let w_full = 8.0 + disc + 12.0 + label.size.x + 22.0;
+        let w_full = uniform.unwrap_or(8.0 + disc + 12.0 + label.size.x + 22.0);
         let slot = vec2(center_x, bottom - chip_h * 0.5 - rank as f32 * pitch);
         // Closing, a spring that swings past 0 must not push the drop out the
         // other side of the +: it would show as a wedge at its foot.
