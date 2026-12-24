@@ -48,6 +48,11 @@ struct Saved {
     qr: Option<crate::mock::QrShelf>,
     #[serde(default)]
     viewer: Option<crate::mock::ViewerPrefs>,
+    /// Read aloud screen: paragraph, word and speed per document.
+    #[serde(default)]
+    aloud_screen: Vec<(String, [u32; 3])>,
+    #[serde(default)]
+    prefs: Option<crate::mock::SettingsPrefs>,
 }
 
 impl Saved {
@@ -80,6 +85,8 @@ impl Saved {
                 keep_history: d.qr_keep_history,
             }),
             viewer: Some(d.viewer_prefs.clone()),
+            aloud_screen: d.aloud_screen.clone(),
+            prefs: Some(d.prefs.clone()),
         }
     }
 
@@ -120,6 +127,10 @@ impl Saved {
         }
         if let Some(v) = self.viewer {
             d.viewer_prefs = v;
+        }
+        d.aloud_screen = self.aloud_screen;
+        if let Some(p) = self.prefs {
+            d.prefs = p;
         }
     }
 }

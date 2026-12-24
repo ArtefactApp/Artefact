@@ -732,6 +732,8 @@ pub struct Data {
     /// The system is in dark mode (what `ThemeChoice::System` follows).
     pub system_dark: bool,
     /// The remembered glass settings, put on the theme in the first frame.
+    /// What Settings keeps (switches, language, name on comments, OCR models).
+    pub prefs: SettingsPrefs,
     pub pending_look: Option<crate::launch::Look>,
     /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
     pub glass_legacy: bool,
@@ -1202,6 +1204,7 @@ impl Data {
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
             qr_library: vec![
+            prefs: SettingsPrefs::default(),
                 SavedQr {
                     id: 1,
                     name: "Studio Wi-Fi".into(),
@@ -1225,6 +1228,68 @@ impl Data {
             onboarded: true,
             photo_files: HashMap::new(),
             next_id: 100,
+        }
+    }
+}
+
+/// What Settings keeps between starts. Rows that only the phone can act on
+/// (app lock, Recents cards, preferred apps) keep their choice here for the host.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SettingsPrefs {
+    pub night_mode: bool,
+    pub keep_copies: bool,
+    pub keep_screen_on: bool,
+    pub status_bar: bool,
+    pub search_count: bool,
+    pub shortcuts: bool,
+    pub offer_suggestions: bool,
+    pub dock_search: bool,
+    pub toolbar_labels: bool,
+    pub open_button: bool,
+    pub pdf_recents_cards: bool,
+    pub app_lock: bool,
+    /// Solid surfaces instead of Liquid Glass.
+    pub clean: bool,
+    /// The language chosen for the app (index into Settings' list); none: the phone's.
+    pub language: Option<usize>,
+    /// The read aloud voice; none: the phone's.
+    pub voice: Option<usize>,
+    /// Your name on comments.
+    pub author: String,
+    /// Text recognition: the chosen language file, none for English.
+    pub ocr_model: Option<String>,
+    /// The language files imported (file names in the app's `ocr/` folder).
+    pub ocr_models: Vec<String>,
+    /// Apps Quick Preview's Open offers (package names), the host fills it.
+    pub preferred_apps: Vec<String>,
+    /// The picture chosen for the Gallery wallpaper, in the app's files.
+    pub wallpaper_picture: Option<String>,
+}
+
+impl Default for SettingsPrefs {
+    fn default() -> Self {
+        Self {
+            night_mode: false,
+            keep_copies: false,
+            keep_screen_on: false,
+            status_bar: false,
+            search_count: false,
+            shortcuts: false,
+            offer_suggestions: true,
+            dock_search: false,
+            toolbar_labels: false,
+            open_button: false,
+            pdf_recents_cards: false,
+            app_lock: false,
+            clean: false,
+            language: None,
+            voice: None,
+            author: String::new(),
+            ocr_model: None,
+            ocr_models: Vec::new(),
+            preferred_apps: Vec::new(),
+            wallpaper_picture: None,
         }
     }
 }

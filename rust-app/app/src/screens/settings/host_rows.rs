@@ -1,0 +1,83 @@
+//! Settings rows that act on the phone: they ask the host (`artefact.app/host/…`
+//! commands the activity answers), or on a desktop say what the phone would do.
+//! Also the answers that come back: a language file, a gallery picture.
+
+use rust_glass::context::HostCommand;
+use rust_glass::prelude::*;
+
+use super::State;
+use crate::host;
+use crate::mock::Data;
+
+/// Asks the activity for `what`; on a desktop a toast says so instead.
+pub fn ask(ctx: &mut Context, what: &str, desktop: &str) {
+    if host::ANDROID {
+        ctx.host_commands.push(HostCommand::OpenUrl(format!("{}{what}", host::PREFIX)));
+    } else {
+        ctx.toast(Some(Icon::Phone), desktop);
+    }
+}
+
+/// Like [`ask`] with one value, such as `app_lock?on=1`.
+pub fn tell(ctx: &mut Context, what: &str, on: bool) {
+    if host::ANDROID {
+        ctx.host_commands.push(HostCommand::OpenUrl(format!("{}{what}?on={}", host::PREFIX, on as u8)));
+    }
+}
+
+/// The name a language file is shown by.
+pub fn model_label(file: &str) -> String {
+    match file {
+        "srp.traineddata" => "Serbian (Cyrillic)".into(),
+        "srp_latn.traineddata" => "Serbian (Latin)".into(),
+        other => other.trim_end_matches(".traineddata").to_string(),
+    }
+}
+
+/// The picker answers: a language file for text recognition, a wallpaper picture.
+pub fn poll(state: &mut State, ctx: &mut Context, data: &mut Data) {
+    if state.ocr_pending {
+        if let Some(files) = host::take_files("ocr") {
+            state.ocr_pending = false;
+            for from in files {
+                let Some(name) = from.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+                if !name.ends_with(".traineddata") {
+                    ctx.toast(Some(Icon::Warning), "Choose a .traineddata language file");
+                    continue;
+                }
+                let kept = data.data_dir.as_ref().is_some_and(|dir| {
+                    let to = dir.join("ocr");
+                    std::fs::create_dir_all(&to).is_ok() && std::fs::copy(&from, to.join(&name)).is_ok()
+                });
+                if kept || data.data_dir.is_none() {
+                    if !data.prefs.ocr_models.contains(&name) {
+                        data.prefs.ocr_models.push(name.clone());
+                    }
+                    data.prefs.ocr_model = Some(name);
+                    ctx.toast(Some(Icon::Check), "Language file imported");
+                } else {
+                    ctx.toast(Some(Icon::Warning), "Couldn’t import this file");
+                }
+            }
+        }
+    }
+    if state.gallery_pending {
+        if let Some(p) = host::take_picked() {
+            state.gallery_pending = false;
+            match p {
+                host::Picked::Image { w, h, rgba } => {
+                    let saved = data.data_dir.as_ref().is_some_and(|dir| {
+                        image::RgbaImage::from_raw(w as u32, h as u32, rgba)
+                            .is_some_and(|img| img.save(dir.join("wallpaper.png")).is_ok())
+                    });
+                    if saved {
+                        data.prefs.wallpaper_picture = Some("wallpaper.png".into());
+                        ctx.toast(Some(Icon::Photo), "Wallpaper picture set");
+                    }
+                }
+                host::Picked::Cancelled => {}
+                host::Picked::Failed => ctx.toast(Some(Icon::Warning), "Couldn’t read this picture."),
+            }
+        }
+    }
+}

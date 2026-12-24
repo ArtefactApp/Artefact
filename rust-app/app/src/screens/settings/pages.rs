@@ -16,54 +16,54 @@ fn choice_icon(selected: bool, other: Icon) -> Icon {
 }
 
 /// App language: the phone's, or one of the nine the interface is translated to.
-pub fn language(state: &mut State, ui: &mut Ui) {
+pub fn language(ui: &mut Ui, data: &mut Data) {
     text::intro(ui, "Choose the language used throughout Artefact.");
     text::section_heading(ui, "App language", false);
     rows::panel(ui, |ui, list| {
         let system = format!("System default ({SYSTEM_LANGUAGE})");
-        let on = state.language.is_none();
+        let on = data.prefs.language.is_none();
         let row = Row::new(&system).note_if(on.then_some("Selected"));
         let row = if on { row.icon(Icon::Check, Color::BLUE) } else { row.globe(Color::BLUE) };
         if list.nav(ui, row).clicked {
-            state.language = None;
+            data.prefs.language = None;
         }
         for (i, language) in LANGUAGES.iter().enumerate() {
-            let on = state.language == Some(i);
+            let on = data.prefs.language == Some(i);
             let tile = if on { Color::BLUE } else { Color::INDIGO };
             let row = Row::new(language.name).note_if(on.then_some("Selected"));
             let row = if on { row.icon(Icon::Check, tile) } else { row.globe(tile) };
             if list.nav(ui, row).clicked {
-                state.language = Some(i);
+                data.prefs.language = Some(i);
             }
         }
     });
 }
 
 /// Read aloud language: the phone's, or one of the voices it has.
-pub fn read_aloud(state: &mut State, ui: &mut Ui) {
+pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
     text::intro(ui, "Choose the language used when reading documents aloud.");
     text::section_heading(ui, "Read aloud", false);
     rows::panel(ui, |ui, list| {
         let system = format!("System default ({SYSTEM_LANGUAGE})");
-        let on = state.voice.is_none();
+        let on = data.prefs.voice.is_none();
         let row = Row::new(&system)
             .icon(choice_icon(on, Icon::Volume), Color::BLUE)
             .note_if(on.then_some("Selected"));
         if list.nav(ui, row).clicked {
-            state.voice = None;
+            data.prefs.voice = None;
         }
         for (i, name) in VOICES.iter().enumerate() {
-            let on = state.voice == Some(i);
+            let on = data.prefs.voice == Some(i);
             let tile = if on { Color::BLUE } else { Color::INDIGO };
             let row =
                 Row::new(name).icon(choice_icon(on, Icon::Volume), tile).note_if(on.then_some("Selected"));
             if list.nav(ui, row).clicked {
-                state.voice = Some(i);
+                data.prefs.voice = Some(i);
             }
         }
         let row = Row::new("Voice settings").icon(Icon::Gear, Color::TEAL);
         if list.nav(ui, row).clicked {
-            ui.ctx.toast(Some(Icon::Volume), "Opens the voice settings of the phone");
+            super::host_rows::ask(ui.ctx, "voice_settings", "Voice settings open on the phone");
         }
     });
 }
@@ -80,6 +80,7 @@ fn category_icon(category: Category) -> Icon {
         Category::Slides => Icon::Window,
         Category::Images => Icon::Photo,
         Category::Audio => Icon::Music,
+        Category::Folders => Icon::Folder,
     }
 }
 
@@ -222,5 +223,53 @@ pub fn licences(state: &mut State, ui: &mut Ui) {
                 ui.painter().icon(arrow.center(), 18.0, Icon::Link, tone);
             }
         });
+    }
+}
+
+/// Text recognition language: English, the language files imported, and Import.
+pub fn ocr(state: &mut State, ui: &mut Ui, data: &mut Data) {
+    text::intro(
+        ui,
+        "Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.",
+    );
+    let mut remove = None;
+    let mut choose = None;
+    rows::panel(ui, |ui, list| {
+        let on = data.prefs.ocr_model.is_none();
+        let row = Row::new("English").icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some("Selected"));
+        if list.nav(ui, row).clicked {
+            choose = Some(None);
+        }
+        for name in &data.prefs.ocr_models {
+            let on = data.prefs.ocr_model.as_deref() == Some(name.as_str());
+            let label = super::host_rows::model_label(name);
+            let row = Row::new(&label).icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some("Selected"));
+            if list.nav(ui, row).clicked {
+                choose = Some(Some(name.clone()));
+            }
+            let remove_label = format!("Remove {label}");
+            let row = Row::new(&remove_label).icon(Icon::Trash, Color::RED);
+            if list.nav(ui, row).clicked {
+                remove = Some(name.clone());
+            }
+        }
+        let row = Row::new("Import language file").icon(Icon::Folder, Color::BLUE);
+        if list.nav(ui, row).clicked {
+            state.ocr_pending = true;
+            crate::host::pick_files(ui.ctx, "ocr", &[], false);
+        }
+    });
+    if let Some(c) = choose {
+        data.prefs.ocr_model = c;
+    }
+    if let Some(name) = remove {
+        data.prefs.ocr_models.retain(|n| *n != name);
+        if data.prefs.ocr_model.as_deref() == Some(name.as_str()) {
+            data.prefs.ocr_model = None;
+        }
+        if let Some(dir) = &data.data_dir {
+            let _ = std::fs::remove_file(dir.join("ocr").join(&name));
+        }
+        ui.ctx.haptic(Feel::Tick);
     }
 }

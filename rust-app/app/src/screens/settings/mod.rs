@@ -11,14 +11,18 @@
 mod captures;
 mod data;
 mod dialogs;
+mod export;
+mod host_rows;
 mod pages;
 mod pickers;
+mod whatsnew;
 
 use rust_glass::context::HostCommand;
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 
+use crate::host;
 use crate::kit::header;
 use crate::kit::rows::{self, Row};
 use crate::kit::text;
@@ -37,35 +41,8 @@ pub enum Page {
     ReadAloud,
     Categories,
     Licences,
-}
-
-/// The switches of Settings that nothing else in the mock app reads yet.
-struct Switches {
-    night_mode: bool,
-    quick_preview: bool,
-    keep_copies: bool,
-    keep_screen_on: bool,
-    status_bar: bool,
-    search_count: bool,
-    shortcuts: bool,
-    offer_suggestions: bool,
-    dock_search: bool,
-}
-
-impl Default for Switches {
-    fn default() -> Self {
-        Self {
-            night_mode: false,
-            quick_preview: true,
-            keep_copies: false,
-            keep_screen_on: false,
-            status_bar: false,
-            search_count: false,
-            shortcuts: false,
-            offer_suggestions: true,
-            dock_search: false,
-        }
-    }
+    Ocr,
+    WhatsNew,
 }
 
 pub struct State {
@@ -79,13 +56,6 @@ pub struct State {
     pub wallpaper: Wallpaper,
     /// The interface font, for the shell to read.
     pub font: AppFont,
-    /// The app language: an index into the nine, or the phone's.
-    language: Option<usize>,
-    /// The read aloud voice: an index into the voices, or the phone's.
-    voice: Option<usize>,
-    switches: Switches,
-    /// Your name on comments.
-    author: String,
     name_open: bool,
     name_text: String,
     author_open: bool,
@@ -95,6 +65,9 @@ pub struct State {
     /// The credit whose licence is open.
     licence: Option<&'static str>,
     logo: Option<ImageId>,
+    /// A language file or a gallery picture was asked for and has not come back.
+    ocr_pending: bool,
+    gallery_pending: bool,
 }
 
 impl Default for State {
@@ -105,10 +78,6 @@ impl Default for State {
             slide: Spring::new(0.0),
             wallpaper: Wallpaper::Aurora,
             font: AppFont::Outfit,
-            language: None,
-            voice: None,
-            switches: Switches::default(),
-            author: String::new(),
             name_open: false,
             name_text: String::new(),
             author_open: false,
@@ -117,6 +86,8 @@ impl Default for State {
             leaving_url: "",
             licence: None,
             logo: None,
+            ocr_pending: false,
+            gallery_pending: false,
         }
     }
 }
@@ -140,6 +111,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if state.logo.is_none() {
         state.logo = load_logo(ctx);
     }
+    host_rows::poll(state, ctx, data);
     // A sub-page slides in over the root page, which moves back a little.
     if state.page != Page::Root {
         state.shown = state.page;
@@ -181,16 +153,22 @@ fn root_screen(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, 
 fn sub_screen(state: &mut State, ctx: &mut Context, area: Rect, data: &mut Data) {
     let back = match state.shown {
         Page::AppLanguage => {
-            header::page(ctx, area, "settings language page", "App language", |ui| pages::language(state, ui))
+            header::page(ctx, area, "settings language page", "App language", |ui| pages::language(ui, data))
         }
         Page::ReadAloud => header::page(ctx, area, "settings read aloud page", "Read aloud language", |ui| {
-            pages::read_aloud(state, ui)
+            pages::read_aloud(ui, data)
         }),
         Page::Categories => header::page(ctx, area, "settings categories page", "Categories", |ui| {
             pages::categories(ui, data)
         }),
         Page::Licences => header::page(ctx, area, "settings licences page", "Open-source licences", |ui| {
             pages::licences(state, ui)
+        }),
+        Page::Ocr => header::page(ctx, area, "settings ocr page", "Text recognition language", |ui| {
+            pages::ocr(state, ui, data)
+        }),
+        Page::WhatsNew => header::page(ctx, area, "settings whats new page", "What’s new", |ui| {
+            whatsnew::page(ui)
         }),
         Page::Root => false,
     };
@@ -221,12 +199,35 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         if let Some(i) = ui.padded(vec2(14.0, 10.0), |ui| pickers::theme_tiles(ui, theme)) {
             data.theme = [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark][i];
         }
+        ui.padded(vec2(18.0, 2.0), |ui| ui.caption("App appearance"));
+        list.block();
+        for (clean, name, note) in
+            [(false, "Liquid Glass", "Default · Translucent surfaces"), (true, "Clean", "Solid surfaces")]
+        {
+            let on = data.prefs.clean == clean;
+            let icon = if on { Icon::Check } else { Icon::Layers };
+            let row = Row::new(name).icon(icon, if on { Color::BLUE } else { Color::INDIGO }).note(note);
+            if list.nav(ui, row).clicked && !on {
+                data.prefs.clean = clean;
+                // Clean is solid surfaces: the glass setting that does that.
+                ui.ctx.theme.reduce_transparency = clean;
+            }
+        }
         ui.padded(vec2(18.0, 2.0), |ui| ui.caption("App font"));
         if let Some(i) = ui.padded(vec2(14.0, 6.0), |ui| pickers::font_tiles(ui, state.font as usize)) {
             state.font = AppFont::ALL[i];
         }
         list.block();
-        let language = state.language.map_or(data::SYSTEM_LANGUAGE, |i| data::LANGUAGES[i].name);
+        let row = Row::new("Toolbar labels")
+            .icon(Icon::Keyboard, Color::TEAL)
+            .note("Name each tool under its glyph in the bars.")
+            .tint(Color::TEAL);
+        list.toggle(ui, row, &mut data.prefs.toolbar_labels);
+        let quick = Row::new("To-do tile in Quick Settings").icon(Icon::Check, Color::TEAL);
+        if host::ANDROID && list.nav(ui, quick).clicked {
+            host_rows::ask(ui.ctx, "quick_todo_tile", "");
+        }
+        let language = data.prefs.language.map_or(data::SYSTEM_LANGUAGE, |i| data::LANGUAGES[i].name);
         let row = Row::new("App language").globe(Color::BLUE).note(language).chevron();
         if list.nav(ui, row).clicked {
             state.page = Page::AppLanguage;
@@ -256,12 +257,34 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             state.name_text = data.owner_name.clone();
             state.name_open = true;
         }
-        ui.padded(vec2(18.0, 2.0), |ui| ui.caption("Wallpaper"));
+        let row = Row::new("App lock")
+            .icon(Icon::Eye, Color::PURPLE)
+            .note("Ask for your fingerprint, face or phone PIN when Artefact opens")
+            .tint(Color::TEAL);
+        if list.toggle(ui, row, &mut data.prefs.app_lock) {
+            host_rows::tell(ui.ctx, "app_lock", data.prefs.app_lock);
+            if !host::ANDROID {
+                ui.ctx.toast(Some(Icon::Phone), "App lock asks for your fingerprint, face or PIN on the phone");
+            }
+        }
+        if !data.prefs.clean {
+            ui.padded(vec2(18.0, 2.0), |ui| ui.caption("Wallpaper"));
+        }
         let selected = Wallpaper::ALL.iter().position(|w| *w == state.wallpaper).unwrap_or(0);
-        if let Some(i) = ui.padded(vec2(14.0, 6.0), |ui| pickers::wallpaper_tiles(ui, selected)) {
+        let picked = if data.prefs.clean {
+            None
+        } else {
+            ui.padded(vec2(14.0, 6.0), |ui| pickers::wallpaper_tiles(ui, selected))
+        };
+        if let Some(i) = picked {
             state.wallpaper = Wallpaper::ALL[i];
             if state.wallpaper == Wallpaper::Gallery {
-                ui.ctx.toast(Some(Icon::Photo), "Pick a picture from your gallery");
+                if host::ANDROID {
+                    state.gallery_pending = true;
+                    host::pick_image(ui.ctx);
+                } else {
+                    ui.ctx.toast(Some(Icon::Photo), "Gallery pictures come from the phone");
+                }
             }
         }
         list.block();
@@ -282,7 +305,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                     data.hidden_categories.push(category);
                 }
             }
-            state.switches.dock_search = documents_only;
+            data.prefs.dock_search = documents_only;
         }
         let shown = pages::shown_names(data);
         let row = Row::new("Categories").icon(Icon::Sliders, Color::INDIGO).note_if(Some(&shown)).chevron();
@@ -293,7 +316,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             .icon(Icon::Search, Color::ORANGE)
             .note("Instead of the microphone that records a voice note")
             .tint(Color::TEAL);
-        list.toggle(ui, row, &mut state.switches.dock_search);
+        list.toggle(ui, row, &mut data.prefs.dock_search);
         let names = ["Voice note", "Scan QR code", "New note", "None"];
         let row = Row::new("Home shortcut")
             .icon(Icon::Sliders, Color::PURPLE)
@@ -308,7 +331,12 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     // ---- Reading
     text::section_heading(ui, "Reading", false);
     rows::panel(ui, |ui, list| {
-        let voice = state.voice.map_or_else(
+        let ocr = data.prefs.ocr_model.as_deref().map_or("English".to_string(), host_rows::model_label);
+        let row = Row::new("Text recognition language").icon(Icon::Keyboard, Color::BLUE).note(&ocr).chevron();
+        if list.nav(ui, row).clicked {
+            state.page = Page::Ocr;
+        }
+        let voice = data.prefs.voice.map_or_else(
             || format!("System default ({})", data::SYSTEM_LANGUAGE),
             |i| data::VOICES[i].to_string(),
         );
@@ -316,9 +344,9 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         if list.nav(ui, row).clicked {
             state.page = Page::ReadAloud;
         }
-        state.switches.quick_preview = data.quick_preview;
-        let s = &mut state.switches;
-        let toggles: [(&str, &str, Icon, Color, &mut bool); 7] = [
+        let s = &mut data.prefs;
+        let mut quick_preview = data.quick_preview;
+        let toggles: [(&str, &str, Icon, Color, &mut bool); 9] = [
             (
                 "Always open PDFs and documents in night mode",
                 "Open each PDF and document with night mode enabled.",
@@ -331,7 +359,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 "Files other apps open show in a floating card over them first",
                 Icon::Window,
                 Color::BLUE,
-                &mut s.quick_preview,
+                &mut quick_preview,
             ),
             (
                 "Keep copies for Recent",
@@ -339,6 +367,20 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 Icon::Copy,
                 Color::TEAL,
                 &mut s.keep_copies,
+            ),
+            (
+                "Open button in documents",
+                "In a document, the Share button becomes Open, for another file. Hold it to share.",
+                Icon::Folder,
+                Color::BLUE,
+                &mut s.open_button,
+            ),
+            (
+                "Separate PDF cards in Android Recents",
+                "Open each PDF in its own card on Android’s recent apps screen.",
+                Icon::Window,
+                Color::BLUE,
+                &mut s.pdf_recents_cards,
             ),
             (
                 "Keep the screen on",
@@ -370,37 +412,68 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             ),
         ];
         for (label, body, icon, tile, on) in toggles {
-            list.toggle(ui, Row::new(label).icon(icon, tile).note(body).tint(Color::TEAL), on);
+            if list.toggle(ui, Row::new(label).icon(icon, tile).note(body).tint(Color::TEAL), on)
+                && label.starts_with("Separate PDF")
+            {
+                host_rows::tell(ui.ctx, "pdf_recents_cards", *on);
+            }
+            if label == "Quick Preview" && *on {
+                let row = Row::new("Preferred apps for Quick Preview").icon(Icon::Folder, Color::BLUE).chevron();
+                if list.nav(ui, row).clicked {
+                    host_rows::ask(ui.ctx, "preferred_apps", "Choose the apps on the phone");
+                }
+            }
         }
-        data.quick_preview = state.switches.quick_preview;
+        data.quick_preview = quick_preview;
     });
 
     // ---- Forms
     text::section_heading(ui, "Forms", false);
     rows::panel(ui, |ui, list| {
-        let author = if state.author.is_empty() {
+        let author = if data.prefs.author.is_empty() {
             "Tap to enter your name, to show on your comments"
         } else {
-            state.author.as_str()
+            data.prefs.author.as_str()
         };
         let row = Row::new("Your name on comments").icon(Icon::User, Color::BLUE).note(author).chevron();
         if list.nav(ui, row).clicked {
-            state.author_text = state.author.clone();
+            state.author_text = data.prefs.author.clone();
             state.author_open = true;
         }
         let row = Row::new("Offer words you used before when filling in forms")
             .icon(Icon::Pencil, Color::ORANGE)
             .tint(Color::TEAL);
-        list.toggle(ui, row, &mut state.switches.offer_suggestions);
+        list.toggle(ui, row, &mut data.prefs.offer_suggestions);
         let row = Row::new("Clear suggestions").icon(Icon::Trash, Color::RED);
         if list.nav(ui, row).clicked {
             ui.ctx.toast(Some(Icon::Check), "Suggestions cleared");
         }
     });
 
+    // ---- Export
+    ui.space(12.0);
+    rows::panel(ui, |ui, list| {
+        let row = Row::new("Export library").icon(Icon::Download, Color::BLUE);
+        if list.nav(ui, row).clicked {
+            match export::write(data) {
+                Some(zip) => {
+                    host::hand_file(ui.ctx, data.data_dir.as_deref(), &zip, "Artefact-library.zip", host::Hand::Downloads)
+                }
+                None => ui.ctx.toast(Some(Icon::Warning), "Could not export the library."),
+            }
+        }
+        ui.padded(vec2(18.0, 6.0), |ui| {
+            ui.caption("Save notes, folders and their media as a ZIP. Locked notes, linked documents and settings are excluded.")
+        });
+        list.block();
+    });
+
     // ---- About
     text::section_heading(ui, "About", false);
     rows::panel(ui, |ui, list| {
+        if list.nav(ui, Row::new("What’s new").icon(Icon::Star, Color::PINK)).clicked {
+            state.page = Page::WhatsNew;
+        }
         if list.nav(ui, Row::new("Show the welcome again").icon(Icon::Star, Color::BLUE)).clicked {
             data.onboarded = false;
             nav.home();
@@ -485,7 +558,7 @@ fn dialogs_of(state: &mut State, ctx: &mut Context, data: &mut Data) {
         &mut state.author_text,
     );
     if asked == Some(Answer::Confirm) {
-        state.author = state.author_text.trim().to_string();
+        data.prefs.author = state.author_text.trim().to_string();
     }
     dialogs::leaving(ctx, &mut state.leaving_open, state.leaving_url);
 }

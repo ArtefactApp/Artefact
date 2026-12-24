@@ -71,6 +71,13 @@ ust-glass-app`), reviews, milestone APKs.
 Word & slides, Kotlin data migration, Folders and Recently Deleted (one agent), Android hooks and widgets (another).
 **Owner, 23:10: Antigravity is out. Only Claude and Codex work on the app now.** QR extras go to a Claude agent.
 
+## For cloud sessions: finish the local work too (owner, 2026-12-25)
+Everything the local swarm did is pushed to `rust-ui`, so it's all in your checkout. When your focus is done, finish
+whatever the local lanes left: read the newest HANDOFF "Progress" notes (each local lane lists what it left) and the
+PARITY 🟡/❌ rows, and do them. Things that need a real device or the Android SDK (APK builds, emulator, phone tests)
+can't be done in the cloud: write the code, compile-check what you can, and list them in your Progress note so the
+next local session tests them.
+
 ## APKs only at milestones (owner's rule)
 Do NOT build an Android APK for each fix. Check every fix with the desktop build, the tests and headless captures.
 APKs are built by Claude only: once after the small fixes, once after the medium pieces, once per big feature,
