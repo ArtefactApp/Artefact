@@ -63,6 +63,8 @@ enum Found {
 }
 
 pub struct State {
+    /// The last text put in the scan history.
+    recorded: Option<String>,
     /// When the scanner was last drawn, and since when it has been on screen:
     /// the camera starts once the page has finished sliding in.
     seen_at: f64,
@@ -101,6 +103,7 @@ struct Preview {
 impl Default for State {
     fn default() -> Self {
         Self {
+            recorded: None,
             seen_at: -1.0,
             shown_since: 0.0,
             camera: false,
@@ -301,6 +304,15 @@ impl State {
 /// Draws the scanner into `area`.
 pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     st.poll(ctx);
+    // A new code goes in the history, when the owner keeps one (newest first, 100).
+    if data.qr_keep_history
+        && let Some(text) = st.result.clone().filter(|t| st.recorded.as_deref() != Some(t.as_str()))
+    {
+        data.qr_history.retain(|h| *h != text);
+        data.qr_history.insert(0, text.clone());
+        data.qr_history.truncate(100);
+        st.recorded = Some(text);
+    }
     let since = *st.since.get_or_insert(ctx.time);
     let mut back = false;
     let mut make = false;

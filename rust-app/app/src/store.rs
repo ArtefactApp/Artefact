@@ -6,7 +6,10 @@
 //! written atomically (temp file, then rename) about a second after the last
 //! change and when the window closes. It is read before the first frame. With
 //! no file (the first run) the mock content stays as the seed, or, if the
-//! Kotlin app's `notes/notes.json` is reachable, that is imported instead.
+//! Kotlin app's `notes/notes.json` is reachable, that is imported instead:
+//! notes, lists, maps, voice notes, their photos, `notes/folders.json` (with
+//! which notes are in each folder) and My QR's contact from
+//! `shared_prefs/my_contact_qr.xml`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -41,6 +44,8 @@ struct Saved {
     hidden_categories: Vec<Category>,
     category_order: Vec<Category>,
     desk_order: Vec<(Category, Vec<String>)>,
+    #[serde(default)]
+    qr: Option<crate::mock::QrShelf>,
 }
 
 impl Saved {
@@ -66,6 +71,12 @@ impl Saved {
             hidden_categories: d.hidden_categories.clone(),
             category_order: d.category_order.clone(),
             desk_order,
+            qr: Some(crate::mock::QrShelf {
+                library: d.qr_library.clone(),
+                designs: d.qr_designs.clone(),
+                history: d.qr_history.clone(),
+                keep_history: d.qr_keep_history,
+            }),
         }
     }
 
@@ -98,6 +109,12 @@ impl Saved {
             d.category_order = self.category_order;
         }
         d.desk_order = self.desk_order.into_iter().collect::<HashMap<_, _>>();
+        if let Some(q) = self.qr {
+            d.qr_library = q.library;
+            d.qr_designs = q.designs;
+            d.qr_history = q.history;
+            d.qr_keep_history = q.keep_history;
+        }
     }
 }
 
@@ -395,7 +412,10 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
     let media = file.parent().map(|p| p.join("media"));
     let (mut notes, mut todos, mut maps, mut voices) = (vec![], vec![], vec![], vec![]);
     let mut photos: Vec<Photo> = vec![];
+    // The desk key of each thing made, by the Kotlin folder it was in.
+    let mut in_folder: Vec<(String, String)> = vec![];
     for r in &rows {
+        let folder = s(r, "folder").to_string();
         let updated = ago(r.get("updated").and_then(Value::as_i64).unwrap_or(0));
         let pinned = r.get("pinned").and_then(Value::as_bool).unwrap_or(false);
         let title = s(r, "title").to_string();
@@ -432,15 +452,20 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                 for p in &pictures {
                     photos.push(mk(*p, NoteId(0), Some(owner.1)));
                 }
+                in_folder.push((folder, format!("l-{}", owner.1.0)));
                 todos.push(TodoList { id: owner.1, title, items, updated, pinned, pictures });
             }
-            "Voice" => voices.push(Voice {
-                id: VoiceId(data.new_id()),
-                title,
-                duration_ms: r.get("duration").and_then(Value::as_u64).unwrap_or(0) as u32,
-                updated,
-                pinned,
-            }),
+            "Voice" => {
+                let id = VoiceId(data.new_id());
+                in_folder.push((folder, format!("v-{}", id.0)));
+                voices.push(Voice {
+                    id,
+                    title,
+                    duration_ms: r.get("duration").and_then(Value::as_u64).unwrap_or(0) as u32,
+                    updated,
+                    pinned,
+                })
+            }
             "Map" => {
                 let mut nodes = Vec::new();
                 if let Ok(m) = serde_json::from_str::<Value>(s(r, "map"))
@@ -451,12 +476,15 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                 if nodes.is_empty() {
                     nodes.push(MapNode { text: title.clone(), parent: None, side: 0, color: 0x1C2433 });
                 }
-                maps.push(MindMap { id: MapId(data.new_id()), title, nodes, updated, pinned });
+                let id = MapId(data.new_id());
+                in_folder.push((folder, format!("m-{}", id.0)));
+                maps.push(MindMap { id, title, nodes, updated, pinned });
             }
             _ => {
                 for p in &pictures {
                     photos.push(mk(*p, owner.0, None));
                 }
+                in_folder.push((folder, format!("n-{}", owner.0.0)));
                 notes.push(Note {
                     id: owner.0,
                     title,
@@ -469,6 +497,8 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
             }
         }
     }
+    let folders = file.parent().map(|d| kotlin_folders(&d.join("folders.json"), &in_folder, data)).unwrap_or_default();
+    let contact = file.parent().and_then(Path::parent).and_then(Path::parent).and_then(kotlin_contact);
     let any = !(notes.is_empty() && todos.is_empty() && maps.is_empty() && voices.is_empty());
     if any {
         data.notes = notes;
@@ -478,7 +508,76 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
         data.photos = photos;
         data.photo_edits.clear();
     }
-    any
+    if any || !folders.is_empty() {
+        data.folders = folders;
+    }
+    if let Some(c) = &contact {
+        data.contact = c.clone();
+    }
+    any || !data.folders.is_empty() || contact.is_some()
+}
+
+/// The Kotlin `folders.json` (newest first) as folders, newest last, holding
+/// the things made from the notes that were in them (`in_folder`: the Kotlin
+/// folder id and the desk key).
+fn kotlin_folders(file: &Path, in_folder: &[(String, String)], data: &mut Data) -> Vec<Folder> {
+    let Ok(text) = std::fs::read_to_string(file) else { return vec![] };
+    let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(&text) else { return vec![] };
+    let mut out: Vec<Folder> = rows
+        .iter()
+        .filter_map(|r| {
+            let kid = s(r, "id");
+            let name: String = s(r, "name").trim().chars().take(80).collect();
+            if kid.is_empty() || name.is_empty() {
+                return None;
+            }
+            let icon = s(r, "icon");
+            // A picture of the owner's own is not carried over: the plain folder icon.
+            let icon = if FOLDER_ICONS.contains(&icon) { icon } else { FOLDER_ICONS[0] };
+            let files = r
+                .get("files")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|f| !s(f, "uri").is_empty())
+                .map(|f| FolderFile {
+                    name: s(f, "name").to_string(),
+                    path: s(f, "uri").to_string(),
+                    size: f.get("size").and_then(Value::as_u64).unwrap_or(0),
+                })
+                .collect();
+            Some(Folder {
+                id: FolderId(data.new_id()),
+                name,
+                created: ago(r.get("created").and_then(Value::as_i64).unwrap_or(0)),
+                icon: icon.to_string(),
+                notes: in_folder.iter().filter(|(f, _)| f == kid).map(|(_, k)| k.clone()).collect(),
+                files,
+            })
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
+/// My QR's contact from the Kotlin app's `shared_prefs/my_contact_qr.xml`
+/// under its app folder `app`.
+fn kotlin_contact(app: &Path) -> Option<Contact> {
+    let text = std::fs::read_to_string(app.join("shared_prefs").join("my_contact_qr.xml")).ok()?;
+    let get = |key: &str| -> String {
+        let open = format!("<string name=\"{key}\">");
+        let Some(at) = text.find(&open) else { return String::new() };
+        let rest = &text[at + open.len()..];
+        let raw = &rest[..rest.find("</string>").unwrap_or(rest.len())];
+        raw.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
+    };
+    let c = Contact { name: get("name"), phone: get("phone"), email: get("email"), link: get("link") };
+    (!c.name.trim().is_empty()).then_some(c)
 }
 
 #[cfg(test)]
@@ -589,6 +688,57 @@ mod tests {
         assert_eq!(a.maps[0].nodes.len(), 3);
         assert_eq!(a.photo_files.len(), 1);
         assert!(d.join(FILE).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn imports_kotlin_folders_and_contact() {
+        // The Kotlin app's layout: files/notes/{notes,folders}.json and shared_prefs.
+        let d = dir("kotlin-folders");
+        let files = d.join("files");
+        let k = files.join("notes");
+        std::fs::create_dir_all(&k).unwrap();
+        std::fs::create_dir_all(d.join("shared_prefs")).unwrap();
+        let notes = r#"[{"id":"a","kind":"Text","title":"Loose","body":"","updated":0},
+          {"id":"b","kind":"Text","title":"Kept","body":"x","folder":"F1","updated":0},
+          {"id":"c","kind":"List","title":"Shop","items":[],"folder":"F1"},
+          {"id":"e","kind":"Voice","title":"Memo","duration":4200,"folder":"F2"}]"#;
+        std::fs::write(k.join("notes.json"), notes).unwrap();
+        let folders = r#"[{"id":"F2","name":"Newer","icon":"🎨","created":0,"files":[]},
+          {"id":"F1","name":"School","icon":"pic.jpg","created":0,
+           "files":[{"uri":"content://x/Report.pdf","name":"Report.pdf","size":1200,"added":0}]}]"#;
+        std::fs::write(k.join("folders.json"), folders).unwrap();
+        let prefs = r#"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="name">Ada &amp; Co</string>
+    <string name="phone">+1 555</string>
+    <string name="email">ada@example.com</string>
+    <string name="link"></string>
+</map>"#;
+        std::fs::write(d.join("shared_prefs").join("my_contact_qr.xml"), prefs).unwrap();
+        let mut a = Data::new();
+        assert_eq!(Store::new(&files).load(&mut a), Loaded::Imported);
+        assert_eq!(a.folders.len(), 2);
+        // Kotlin keeps the newest first; here the newest is last.
+        let school = &a.folders[0];
+        assert_eq!(school.name, "School");
+        assert_eq!(school.icon, FOLDER_ICONS[0]);
+        assert_eq!(school.files[0].name, "Report.pdf");
+        assert_eq!(school.files[0].size, 1200);
+        let kept = a.notes.iter().find(|n| n.title == "Kept").unwrap().id;
+        let shop = a.todos[0].id;
+        assert_eq!(school.notes, vec![format!("n-{}", kept.0), format!("l-{}", shop.0)]);
+        assert_eq!(a.folders[1].icon, "🎨");
+        assert_eq!(a.folders[1].notes, vec![format!("v-{}", a.voices[0].id.0)]);
+        assert_eq!(a.folder_holding(&format!("n-{}", kept.0)), Some(school.id));
+        assert_eq!(a.contact.name, "Ada & Co");
+        assert_eq!(a.contact.email, "ada@example.com");
+        // Saved: a second start reads the store, not the Kotlin files.
+        let mut b = Data::new();
+        assert_eq!(Store::new(&files).load(&mut b), Loaded::Saved);
+        assert_eq!(b.folders.len(), 2);
+        assert_eq!(b.folders[0].notes.len(), 2);
+        assert_eq!(b.contact.phone, "+1 555");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

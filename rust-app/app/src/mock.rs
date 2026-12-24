@@ -63,6 +63,13 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
     ((y + (m <= 2) as i64) as i32, m, d)
 }
 
+/// A day as the Kotlin app's medium date shows it ("Jan 23, 2027"), from
+/// seconds since 1970 (UTC).
+pub fn date_of_secs(secs: u64) -> String {
+    let (y, m, d) = civil_from_days((secs / 86_400) as i64);
+    format!("{} {d}, {y}", MONTHS[(m - 1) as usize])
+}
+
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 /// The app runs on the wall clock; captures and tests on a fixed "now"
@@ -534,16 +541,57 @@ pub struct Folder {
     pub id: FolderId,
     pub name: String,
     pub created: Stamp,
+    /// One of [`FOLDER_ICONS`] (the Kotlin app's emoji, drawn as a line icon).
+    #[serde(default = "folder_icon")]
+    pub icon: String,
+    /// The notes, lists, maps and voice notes in it, by desk card key ("n-3").
+    #[serde(default)]
+    pub notes: Vec<String>,
+    /// The documents in it, the newest first.
+    #[serde(default)]
+    pub files: Vec<FolderFile>,
+}
+
+/// A document kept in a folder: its name (and path, when it has one) when it went in.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FolderFile {
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub size: u64,
+}
+
+/// The icons a folder can wear, as the Kotlin app's `FolderIcons.All`.
+pub const FOLDER_ICONS: [&str; 16] = [
+    "📁", "📚", "📝", "🎓", "🔬", "🧪", "📐", "🧮", "🧠", "💡", "🎨", "🎵", "💼", "🏠", "✈️", "❤️",
+];
+
+fn folder_icon() -> String {
+    FOLDER_ICONS[0].to_string()
 }
 
 /// A code saved in the QR library.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SavedQr {
     pub id: u32,
     pub name: String,
     /// What the code holds (a link, a Wi-Fi network, a vCard...).
     pub content: String,
     pub favorite: bool,
+    /// How it looks (the logo is not kept).
+    #[serde(default)]
+    pub style: crate::screens::qr::Style,
+}
+
+/// The QR tools' own saved things: the library, saved designs and the scan
+/// history (newest first, at most 100) with whether it is kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct QrShelf {
+    pub library: Vec<SavedQr>,
+    pub designs: Vec<(String, crate::screens::qr::Style)>,
+    pub history: Vec<String>,
+    pub keep_history: bool,
 }
 
 /// What My QR code holds: the details of the owner, saved on the device.
@@ -652,6 +700,8 @@ pub struct Data {
     /// Files another app handed over, shown by Quick Preview; its card closes
     /// and expands through the platform when this is set.
     pub preview_external: bool,
+    /// PDFs open as tabs in the viewer, with the page each shows.
+    pub pdf_tabs: Vec<(DocId, usize)>,
     /// Whether a file another app opens shows in the floating card first.
     pub quick_preview: bool,
     /// The app's own folder, where the choices are kept (Android).
@@ -681,6 +731,11 @@ pub struct Data {
     pub contact: Contact,
     /// The codes saved from the QR screen, in the order they were made.
     pub qr_library: Vec<SavedQr>,
+    pub qr_designs: Vec<(String, crate::screens::qr::Style)>,
+    pub qr_history: Vec<String>,
+    pub qr_keep_history: bool,
+    /// What the viewer remembers: Reading Mode and the read-aloud position.
+    pub viewer_prefs: ViewerPrefs,
     pub theme: ThemeChoice,
     /// Categories hidden from the desk.
     pub hidden_categories: Vec<Category>,
@@ -807,8 +862,71 @@ impl Data {
             return None;
         }
         let id = FolderId(self.new_id());
-        self.folders.push(Folder { id, name, created: Stamp::now() });
+        self.folders.push(Folder {
+            id,
+            name,
+            created: Stamp::now(),
+            icon: folder_icon(),
+            notes: Vec::new(),
+            files: Vec::new(),
+        });
         Some(id)
+    }
+
+    pub fn folder(&self, id: FolderId) -> Option<&Folder> {
+        self.folders.iter().find(|f| f.id == id)
+    }
+
+    pub fn folder_mut(&mut self, id: FolderId) -> Option<&mut Folder> {
+        self.folders.iter_mut().find(|f| f.id == id)
+    }
+
+    /// The folder the note with desk key `key` is in.
+    pub fn folder_holding(&self, key: &str) -> Option<FolderId> {
+        self.folders.iter().find(|f| f.notes.iter().any(|k| k == key)).map(|f| f.id)
+    }
+
+    /// The folder document `name` is in.
+    pub fn folder_holding_file(&self, name: &str) -> Option<FolderId> {
+        self.folders.iter().find(|f| f.files.iter().any(|d| d.name == name)).map(|f| f.id)
+    }
+
+    /// Puts the note with desk key `key` in folder `to` and out of any other
+    /// (a note is in one folder at most); `None` takes it out.
+    pub fn put_in_folder(&mut self, key: &str, to: Option<FolderId>) {
+        for f in &mut self.folders {
+            f.notes.retain(|k| k != key);
+        }
+        if let Some(f) = to.and_then(|id| self.folder_mut(id)) {
+            f.notes.insert(0, key.to_string());
+        }
+    }
+
+    /// Puts document `file` in folder `to` and out of any other; `None` takes it out.
+    pub fn put_file_in_folder(&mut self, file: FolderFile, to: Option<FolderId>) {
+        for f in &mut self.folders {
+            f.files.retain(|d| d.name != file.name);
+        }
+        if let Some(f) = to.and_then(|id| self.folder_mut(id)) {
+            f.files.insert(0, file);
+        }
+    }
+
+    /// Renames folder `id` (trimmed, at most 80 characters); false for a blank name.
+    pub fn rename_folder(&mut self, id: FolderId, name: &str) -> bool {
+        let name: String = name.trim().chars().take(80).collect();
+        match self.folder_mut(id) {
+            Some(f) if !name.is_empty() => {
+                f.name = name;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Deletes folder `id`; what was in it goes back to the desk.
+    pub fn delete_folder(&mut self, id: FolderId) {
+        self.folders.retain(|f| f.id != id);
     }
 
     /// Creates an empty text note and returns its id.
@@ -1034,6 +1152,7 @@ impl Data {
             glass_custom: crate::launch::default_glasses(),
             pending_look: None,
             preview_external: false,
+            pdf_tabs: Vec::new(),
             quick_preview: true,
             data_dir: None,
             system_dark: false,
@@ -1044,18 +1163,24 @@ impl Data {
             owner_name: String::new(),
             folders: Vec::new(),
             contact: Contact::default(),
+            qr_designs: Vec::new(),
+            qr_history: Vec::new(),
+            qr_keep_history: false,
+            viewer_prefs: ViewerPrefs::default(),
             qr_library: vec![
                 SavedQr {
                     id: 1,
                     name: "Studio Wi-Fi".into(),
                     content: "WIFI:T:WPA;S:Studio guest;P:artefact-2026;;".into(),
                     favorite: true,
+                    style: Default::default(),
                 },
                 SavedQr {
                     id: 2,
                     name: "Portfolio".into(),
                     content: "https://artefact.app/portfolio".into(),
                     favorite: false,
+                    style: Default::default(),
                 },
             ],
             theme: ThemeChoice::Light,

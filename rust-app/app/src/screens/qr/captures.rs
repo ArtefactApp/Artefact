@@ -169,6 +169,9 @@ fn qr_captures() -> Result<(), String> {
         tap(&mut r, "QR library");
         r.settle(1.5);
         shoot(&r, &format!("qr-codes-library{tag}"))?;
+        tap(&mut r, "Batch");
+        r.settle(1.5);
+        shoot(&r, &format!("qr-codes-batch{tag}"))?;
 
         // The New folder dialog (wide windows only: a phone's fan has no New folder).
         let mut r = rig(Route::Home, dark, WIDE)?;
