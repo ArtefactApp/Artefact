@@ -12,6 +12,10 @@ use crate::shell::{Route, ToolKind};
 
 /// 360 by 640 points at 2 pixels a point.
 const SMALL: (u32, u32, f32) = (720, 1280, 2.0);
+/// A desktop window, 1280 by 800 points.
+const WIDE: (u32, u32, f32) = (1280, 800, 1.0);
+/// The phone of the owner's screenshots, 360 by 800 points.
+const NARROW: (u32, u32, f32) = (720, 1600, 2.0);
 
 fn dir() -> String {
     std::env::var("ARTEFACT_CAPTURES")
@@ -58,7 +62,7 @@ fn qr_captures() -> Result<(), String> {
         let tag = if dark { "-dark" } else { "" };
 
         // The fan with its ten items, on the smallest phone and on a big one.
-        for (name, size) in [("small", SMALL), ("phone", PHONE)] {
+        for (name, size) in [("small", SMALL), ("phone", PHONE), ("narrow", NARROW), ("wide", WIDE)] {
             let mut r = rig(Route::Home, dark, size)?;
             r.click(plus(size));
             r.settle(3.0);
@@ -108,6 +112,10 @@ fn qr_captures() -> Result<(), String> {
         }
 
         // The scanner: without a camera, with one, and a result.
+        let r = rig(Route::QrScanner, dark, NARROW)?;
+        shoot(&r, &format!("qr-scanner-narrow{tag}"))?;
+        let r = rig(Route::QrScanner, dark, WIDE)?;
+        shoot(&r, &format!("qr-scanner-wide{tag}"))?;
         let mut r = rig(Route::QrScanner, dark, PHONE)?;
         shoot(&r, &format!("qr-scanner{tag}"))?;
         r.app.screens.qr.scanner.set_camera(true);
@@ -146,9 +154,9 @@ fn qr_captures() -> Result<(), String> {
         r.settle(1.5);
         shoot(&r, &format!("qr-codes-library{tag}"))?;
 
-        // The New folder dialog.
-        let mut r = rig(Route::Home, dark, PHONE)?;
-        r.click(plus(PHONE));
+        // The New folder dialog (wide windows only: a phone's fan has no New folder).
+        let mut r = rig(Route::Home, dark, WIDE)?;
+        r.click(plus(WIDE));
         r.settle(2.0);
         tap(&mut r, "New folder");
         r.wait(30);

@@ -206,6 +206,16 @@ pub fn show(st: &mut MyQr, ctx: &mut Context, data: &mut Data) {
     let mut open = st.open;
     let mut act = Act::None;
     let height = st.height.value;
+    // A scrim under the sheet, over the desk: the library's own dim is light,
+    // and the desk's cards must not read through the sheet.
+    let dim = ctx.animate(Id::new("my qr scrim"), open as u32 as f32, Tuning::new(0.35, 1.0));
+    if dim > 0.003 {
+        let layer = ctx.layer(Id::new("my qr scrim layer"), Order::Window);
+        let screen = ctx.screen;
+        let mut p = ctx.painter(layer, screen.expand(64.0));
+        p.fill(screen.expand(64.0), 0.0, Color::black(0.34 * dim.clamp(0.0, 1.0)));
+        ctx.request_repaint();
+    }
     dialog::sheet(ctx, Id::new("my qr sheet"), &mut open, WIDTH, height, |ui| {
         act = body(st, ui, ppp);
     });
@@ -323,6 +333,14 @@ impl MyQr {
 
 /// The sheet's content.
 fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
+    // A frosted wash over the glass, so the fields and text sit on a calm,
+    // even ground whatever is behind the sheet.
+    let sheet = {
+        let a = ui.available();
+        Rect { min: a.min - vec2(24.0, 34.0), max: vec2(a.max.x + 24.0, a.max.y + 20.0) }
+    };
+    let wash = if ui.ctx.theme.dark { Color::gray(0.10).fade(0.72) } else { Color::gray(0.97).fade(0.74) };
+    ui.painter().fill(sheet, 34.0, wash);
     let w = ui.available_width();
     let ink = ui.surface.text_color();
     let soft = ui.surface.secondary_color();
