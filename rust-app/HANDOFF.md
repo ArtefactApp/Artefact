@@ -1,5 +1,7 @@
 # Handoff: finishing Artefact in Rust
 
+> New here? Read [START-HERE.md](START-HERE.md) first: every file, doc, branch and worker in one page.
+
 You are continuing the rebuild of the Artefact Android app's UI in Rust, on the rust-glass UI library,
 with the existing Rust engine. Work in `D:\Artefact-rust-ui` (git worktree, branch `rust-ui`).
 
