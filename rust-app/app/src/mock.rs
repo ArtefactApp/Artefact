@@ -746,6 +746,8 @@ pub struct Data {
     pub read_aloud_doc: Option<DocId>,
     /// The file the Tools picker chose for the tool screen being opened.
     pub tool_doc: Option<DocId>,
+    /// The button beside +: 0 voice note, 1 scan a QR code, 2 new note, 3 none.
+    pub home_shortcut: usize,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -1189,6 +1191,7 @@ impl Data {
             office: HashMap::new(),
             read_aloud_doc: None,
             tool_doc: None,
+            home_shortcut: 0,
             recents,
             thought: thought_for_day(Stamp::now().epoch_day()),
             owner_name: String::new(),

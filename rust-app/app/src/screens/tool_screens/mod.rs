@@ -16,6 +16,7 @@ mod job;
 mod ocr;
 mod password;
 mod scan;
+mod split;
 mod swap;
 
 use rust_glass::prelude::*;
@@ -37,6 +38,7 @@ pub struct State {
     crop: crop::State,
     ocr: ocr::State,
     scan: scan::State,
+    split: split::State,
 }
 
 pub fn show(
@@ -52,7 +54,7 @@ pub fn show(
         *state = State::default();
     }
     state.last_frame = ctx.frame;
-    let State { job, compress, encryption, export, create, combine, crop, ocr, scan, .. } = state;
+    let State { job, compress, encryption, export, create, combine, crop, ocr, scan, split, .. } = state;
     match kind {
         ToolKind::Compress => compress::show(compress, job, ctx, area, nav, data),
         ToolKind::Protect | ToolKind::Unlock => encryption::show(encryption, job, ctx, area, nav, data),
@@ -64,6 +66,7 @@ pub fn show(
         ToolKind::Merge => combine::show(combine, job, ctx, area, nav, data),
         ToolKind::Crop => crop::show(crop, job, ctx, area, nav, data),
         ToolKind::Ocr => ocr::show(ocr, job, ctx, area, nav, data),
+        ToolKind::Split => split::show(split, job, ctx, area, nav, data),
         ToolKind::Scan => scan::show(scan, job, ctx, area, nav, data),
         other => super::placeholder(ctx, area, nav, Route::ToolScreen(other)),
     }

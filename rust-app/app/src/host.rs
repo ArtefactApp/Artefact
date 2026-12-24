@@ -463,6 +463,7 @@ fn extensions(types: &[&str]) -> Vec<&'static str> {
             "text/csv" | "text/comma-separated-values" => &["csv"],
             "text/plain" => &["txt"],
             "text/markdown" => &["md"],
+            "audio/*" => &["mp3", "wav", "m4a", "ogg", "flac", "aac"],
             "image/png" => &["png"],
             "image/jpeg" => &["jpg", "jpeg"],
             "image/*" => &["png", "jpg", "jpeg", "webp"],

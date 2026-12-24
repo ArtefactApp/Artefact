@@ -499,6 +499,7 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                     pinned,
                     thought: r.get("thought").and_then(Value::as_i64).unwrap_or(0) != 0,
                     pictures,
+                    locked: false,
                 });
             }
         }

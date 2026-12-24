@@ -36,6 +36,8 @@ pub use model::{Kind, Tab};
 
 /// Space at both sides of the page.
 const MARGIN: f32 = 16.0;
+/// The widest the lists grow on a wide window; they stay centred.
+const COLUMN_MAX: f32 = 760.0;
 /// Room under the last row.
 const CLEARANCE: f32 = 40.0;
 /// How long "Looking for PDFs" shows after the folders changed, in seconds.
@@ -100,7 +102,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             .show(ui, |ui| {
                 ui.spacing = 0.0;
                 ui.space(top + 8.0);
-                ui.padded(vec2(MARGIN, 0.0), |ui| {
+                let margin = MARGIN.max((page.width() - COLUMN_MAX) * 0.5);
+                ui.padded(vec2(margin, 0.0), |ui| {
                     if selection > 0 {
                         selection_row(state, ui, nav, data, selection);
                     } else {
@@ -109,7 +112,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     }
                     controls(state, ui);
                 });
-                ui.padded(vec2(MARGIN, 0.0), |ui| content(state, ui, nav, data, &groups, &ticked));
+                ui.padded(vec2(margin, 0.0), |ui| content(state, ui, nav, data, &groups, &ticked));
             });
     });
     overlays(ctx, nav, data);
@@ -435,7 +438,7 @@ fn no_rows(state: &mut State, ui: &mut Ui, data: &Data, searching: bool) {
         } else {
             match state.tab {
                 Tab::Device => add_folder(state, ui.ctx),
-                _ => ui.ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+                _ => crate::host::pick_documents(ui.ctx),
             }
         }
     }

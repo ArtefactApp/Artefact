@@ -222,9 +222,10 @@ struct NoteContent {
 fn note_content(ui: &mut Ui, note: &Note, inner: f32) -> NoteContent {
     let title_text = note.display_title();
     let title = card_title(ui, &title_text, inner, 4);
-    // The body shows under a short, real title only.
-    let body = (!note.title.trim().is_empty() && note.title.trim().chars().count() < 40)
-        .then(|| note.preview())
+    // The body shows under a short, real title only; a locked note shows its
+    // title and "Locked", never what is in it.
+    let body = (note.locked || (!note.title.trim().is_empty() && note.title.trim().chars().count() < 40))
+        .then(|| if note.locked { "Locked".to_string() } else { note.preview() })
         .filter(|b| !b.is_empty())
         .map(|b| {
             // A thought's quote is slanted, as Kotlin sets it.
@@ -235,7 +236,7 @@ fn note_content(ui: &mut Ui, note: &Note, inner: f32) -> NoteContent {
     if let Some(b) = &body {
         total += 8.0 + b.size.y;
     }
-    if !note.pictures.is_empty() {
+    if !note.pictures.is_empty() && !note.locked {
         total += 12.0 + 86.0;
     }
     total += 12.0 + 14.0 + PAD;
@@ -497,7 +498,7 @@ fn note(ui: &mut Ui, data: &Data, id: crate::mock::NoteId, rect: Rect) {
         ui.painter().text(vec2(x, y), b, soft);
         y += b.size.y;
     }
-    if let Some(first) = n.pictures.first() {
+    if let Some(first) = n.pictures.first().filter(|_| !n.locked) {
         y += 12.0;
         let thumb = Thumb::first(data, &n.pictures).unwrap_or(NO_PHOTO);
         let _ = first;

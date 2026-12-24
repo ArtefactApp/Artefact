@@ -59,7 +59,7 @@ pub struct Tool {
 }
 
 /// In the order of the bento.
-pub const TOOLS: [Tool; 13] = [
+pub const TOOLS: [Tool; 14] = [
     Tool {
         key: "edit",
         label: "Edit PDF",
@@ -122,6 +122,15 @@ pub const TOOLS: [Tool; 13] = [
         tone: Color::INDIGO,
         filters: &[Filter::Edit],
         go: Go::Pages,
+    },
+    Tool {
+        key: "split",
+        label: "Split PDF",
+        about: "Cut a PDF into several files",
+        glyph: ToolGlyph::Combine,
+        tone: Color::PINK,
+        filters: &[Filter::Edit],
+        go: Go::Screen(ToolKind::Split),
     },
     Tool {
         key: "compress",

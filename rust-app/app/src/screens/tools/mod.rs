@@ -25,6 +25,9 @@ const MARGIN: f32 = 16.0;
 const GAP: f32 = 12.0;
 /// Room under the last tile.
 const FOOT: f32 = 40.0;
+/// The narrowest a tile column gets, and the widest the page grows.
+const MIN_COLUMN: f32 = 170.0;
+const CONTENT_MAX: f32 = 1100.0;
 /// How far the tiles dissolve into the top and the foot of the page.
 const FADE_TOP: f32 = 20.0;
 const FADE_FOOT: f32 = 28.0;
@@ -33,11 +36,13 @@ pub struct State {
     pub filter: Filter,
     /// The tiles rise in from here.
     intro_start: f64,
+    /// The tool waiting for the file the picker is choosing.
+    pending: Option<&'static str>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { filter: Filter::All, intro_start: f64::NEG_INFINITY }
+        Self { filter: Filter::All, intro_start: f64::NEG_INFINITY, pending: None }
     }
 }
 
@@ -49,6 +54,21 @@ impl State {
 }
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    // The picker answered: the tool opens on the file chosen.
+    if let Some(key) = state.pending
+        && let Some(files) = crate::host::take_files("tool")
+    {
+        state.pending = None;
+        if let Some(path) = files.first()
+            && let Ok(id) = data.backend.add_path(path)
+        {
+            data.backend.rescan();
+            data.tool_doc = Some(id);
+            if let Some(tool) = catalog::TOOLS.iter().find(|t| t.key == key) {
+                open(tool, nav, data);
+            }
+        }
+    }
     if state.intro_start == f64::NEG_INFINITY {
         state.intro_start = ctx.time;
     }
@@ -119,31 +139,44 @@ fn chips(state: &mut State, ui: &mut Ui) {
     }
 }
 
-/// Where each tile goes: tool `i` of the shown list is in column `i % 2`, as
+/// How many columns fit in `width`: two on a phone, more on a tablet or a
+/// wide window, so a tile is about as wide everywhere.
+fn columns(width: f32) -> usize {
+    (((width + GAP) / (MIN_COLUMN + GAP)).floor() as usize).clamp(2, 6)
+}
+
+fn column_width(width: f32, n: usize) -> f32 {
+    ((width - GAP * (n as f32 - 1.0)) / n as f32).floor()
+}
+
+/// Where each tile goes: tool `i` of the shown list is in column `i % n`, as
 /// tall as the rhythm says. Returns the rectangles and the height of the
 /// taller column.
 fn masonry(count: usize, width: f32) -> (Vec<Rect>, f32) {
-    let col_w = ((width - GAP) / 2.0).floor();
-    let mut col_y = [0.0f32; 2];
+    let n = columns(width);
+    let col_w = column_width(width, n);
+    let mut col_y = vec![0.0f32; n];
     let mut slots = Vec::with_capacity(count);
     for i in 0..count {
-        let col = i % 2;
-        let h = tile::RHYTHM[(i / 2 + col * 3) % tile::RHYTHM.len()];
+        let col = i % n;
+        let h = tile::RHYTHM[(i / n + col * 3) % tile::RHYTHM.len()];
         slots.push(Rect::from_min_size(vec2(col as f32 * (col_w + GAP), col_y[col]), vec2(col_w, h)));
         col_y[col] += h + GAP;
     }
-    let total = col_y[0].max(col_y[1]) - if count == 0 { 0.0 } else { GAP };
+    let total = col_y.iter().cloned().fold(0.0, f32::max) - if count == 0 { 0.0 } else { GAP };
     (slots, total.max(0.0))
 }
 
 fn bento(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     ui.space(6.0);
-    let width = ui.available_width();
+    let avail = ui.available_width();
+    let width = avail.min(CONTENT_MAX);
     let tools = catalog::shown(state.filter);
     let (slots, total) = masonry(tools.len(), width);
-    let area = ui.allocate(vec2(width, total + 6.0));
+    let mut area = ui.allocate(vec2(avail, total + 6.0));
+    area.min.x += (avail - width) * 0.5;
     // One size for every name, whatever the chip: from the whole catalog.
-    let col_w = ((width - GAP) / 2.0).floor();
+    let col_w = column_width(width, columns(width));
     let name_size = tile::name_size(ui, col_w);
     let now = ui.ctx.time;
     let curve = ui.ctx.theme.motion_curve;
@@ -172,13 +205,34 @@ fn bento(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ui.opacity = old;
         if hit.clicked {
             ui.ctx.haptic(Feel::Tap);
-            open(tool, nav, data);
+            if needs_file(tool) && !cfg!(test) {
+                // A document picker first, as in the Kotlin app.
+                state.pending = Some(tool.key);
+                crate::host::pick_files(ui.ctx, "tool", &["application/pdf"], false);
+            } else {
+                open(tool, nav, data);
+            }
         }
+    }
+}
+
+/// Whether a tool works on one PDF, which the picker chooses.
+fn needs_file(tool: &Tool) -> bool {
+    match tool.go {
+        Go::Screen(k) => !matches!(
+            k,
+            ToolKind::Scan | ToolKind::Merge | ToolKind::Create | ToolKind::ImagesToPdf | ToolKind::TextToPdf
+        ),
+        Go::Photo => false,
+        _ => true,
     }
 }
 
 /// The newest PDF: what a file picker would have returned.
 fn picked_pdf(data: &Data) -> Option<DocId> {
+    if let Some(id) = data.tool_doc {
+        return Some(id);
+    }
     data.recent_docs().into_iter().find(|d| d.kind == DocKind::Pdf).map(|d| d.id)
 }
 

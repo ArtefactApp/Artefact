@@ -294,6 +294,15 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             .note("Instead of the microphone that records a voice note")
             .tint(Color::TEAL);
         list.toggle(ui, row, &mut state.switches.dock_search);
+        let names = ["Voice note", "Scan QR code", "New note", "None"];
+        let row = Row::new("Home shortcut")
+            .icon(Icon::Sliders, Color::PURPLE)
+            .note(names[data.home_shortcut.min(3)])
+            .tint(Color::TEAL);
+        if list.nav(ui, row).clicked {
+            data.home_shortcut = (data.home_shortcut + 1) % names.len();
+            ui.ctx.haptic(Feel::Tick);
+        }
     });
 
     // ---- Reading
