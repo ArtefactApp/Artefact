@@ -211,6 +211,14 @@ pub struct State {
     scroll_to: Option<usize>,
     closed_at: Option<f64>,
     failure: Option<String>,
+    /// The app's files folder (where files handed to the platform are staged).
+    data_dir: Option<PathBuf>,
+    /// The last extracted file and its name, for the toast's Open.
+    extracted: Option<(PathBuf, String)>,
+    /// Where the file picked for Insert goes, while the picker is out.
+    insert_at: Option<usize>,
+    /// The last words of the busy dialog, kept while it fades out.
+    busy_last: String,
     #[cfg(test)]
     seen: Vec<(usize, Rect)>,
 }
@@ -297,6 +305,7 @@ impl State {
         self.scroll_to = None;
         self.closed_at = None;
         self.failure = None;
+        self.insert_at = None;
     }
 
     fn enter(&mut self, ctx: &mut Context, doc: DocId) {
@@ -438,8 +447,19 @@ impl State {
                 }
                 What::Edit(PageOp::Extract { out, .. }) => {
                     let name = out.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
-                    let place = if self.out_dir.is_some() { "the output folder" } else { "Downloads" };
-                    ctx.toast(Some(Icon::Check), format!("Saved {name} to {place}"));
+                    if self.out_dir.is_some() {
+                        ctx.toast(Some(Icon::Check), format!("Saved {name} to the output folder"));
+                    } else if crate::host::ANDROID {
+                        crate::host::hand_file(ctx, self.data_dir.as_deref(), &out, &name, crate::host::Hand::Downloads);
+                    } else {
+                        ctx.toast_with_action(
+                            Some(Icon::Check),
+                            format!("Saved as {name} in Downloads"),
+                            "Open",
+                            "pages open extracted",
+                        );
+                    }
+                    self.extracted = Some((out, name));
                 }
                 _ => {}
             },
@@ -572,7 +592,13 @@ impl State {
         if pages.is_empty() {
             return;
         }
-        let dir = self.out_dir.clone().unwrap_or_else(downloads_dir);
+        // On a phone the file is staged for the platform, which puts it in
+        // Downloads when the extract is done.
+        let dir = self.out_dir.clone().unwrap_or_else(|| match (&self.data_dir, crate::host::ANDROID) {
+            (Some(d), true) => d.join("share"),
+            _ => downloads_dir(),
+        });
+        let _ = std::fs::create_dir_all(&dir);
         let out = dir.join(format!("Pages from {}.pdf", self.doc_title()));
         self.run(ctx, backend, PageOp::Extract { pages, out });
     }
@@ -593,7 +619,12 @@ impl State {
             return;
         }
         let pages: Vec<u32> = self.ticks.iter().map(|p| *p as u32).collect();
-        let dir = self.out_dir.clone().unwrap_or_else(|| {
+        // Pictures for the platform are staged in `share/` of the app's files.
+        let staged = match (&self.data_dir, crate::host::ANDROID) {
+            (Some(d), true) => Some(d.join("share")),
+            _ => None,
+        };
+        let dir = self.out_dir.clone().or(staged).unwrap_or_else(|| {
             if share { std::env::temp_dir().join("Artefact").join("Share") } else { export::pictures_dir() }
         });
         let wake = ctx.waker().map(|w| Arc::new(move || w.wake()) as Arc<dyn Fn() + Send + Sync>);
@@ -757,10 +788,16 @@ impl State {
         if let Some(i) = bar::show(ui, "pages bar", area, key, &items) {
             acts.push(Act::Bar(i));
         }
-        // What is taking its time, above the bar.
-        if let Some(text) = self.busy_text() {
-            busy(ui.ctx, area, plan.room, &text);
+        // What is taking its time: an extract holds the screen in a dialog
+        // (Kotlin's busy dialog); a picture export is a capsule above the bar.
+        let text = self.busy_text();
+        let modal = self.pending.iter().any(|p| matches!(p.what, What::Edit(PageOp::Extract { .. })));
+        match (&text, modal) {
+            (Some(t), false) => busy(ui.ctx, area, plan.room, t),
+            (Some(t), true) => self.busy_last = t.clone(),
+            _ => {}
         }
+        busy_dialog(ui.ctx, &self.busy_last, modal && text.is_some());
     }
 
     /// Back or Done, the title, and what is at the far end.
@@ -987,7 +1024,10 @@ impl State {
         if let Some((source, at)) = insert::show(ctx, &mut self.insert, spot) {
             match source {
                 Source::Blank => self.run(ctx, backend, PageOp::InsertBlank { at: at as u32 }),
-                Source::File => ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+                Source::File => {
+                    self.insert_at = Some(at);
+                    crate::host::pick_files(ctx, "pages insert", &["application/pdf"], false);
+                }
                 Source::Scan => {
                     if let Some(doc) = self.doc {
                         leave(|o| o.scan_at = Some((doc, at)));
@@ -997,14 +1037,45 @@ impl State {
             }
         }
 
+        // The file picked to insert, once the picker answers.
+        if self.insert_at.is_some()
+            && let Some(files) = crate::host::take_files("pages insert")
+        {
+            let at = self.insert_at.take().unwrap_or(0);
+            match files.into_iter().next() {
+                Some(path) => self.run(ctx, backend, PageOp::InsertFile { path, at: at as u32 }),
+                None => {}
+            }
+        }
+        if ctx.toast_taken("pages open extracted")
+            && let Some((path, name)) = self.extracted.clone()
+        {
+            crate::host::hand_file(ctx, self.data_dir.as_deref(), &path, &name, crate::host::Hand::OpenWith);
+        }
+
         if let Some(out) = self.export_out.take() {
             match out {
                 export::Outcome::Done { files, share } => {
-                    let n = files.len();
-                    let what = if n == 1 { "picture".to_string() } else { format!("{n} pictures") };
+                    let mime = match self.mode {
+                        Mode::PickImages(Format::Png) => "image/png",
+                        _ => "image/jpeg",
+                    };
                     if share {
-                        ctx.toast(Some(Icon::Share), format!("Share sheet opens here with {what}"));
+                        match files.as_slice() {
+                            [one] => {
+                                crate::host::share(ctx, one, mime, "");
+                            }
+                            _ => crate::host::share_files(ctx, &files, mime),
+                        }
+                    } else if self.out_dir.is_some() {
+                        let n = files.len();
+                        let what = if n == 1 { "picture".to_string() } else { format!("{n} pictures") };
+                        ctx.toast(Some(Icon::Photo), format!("Saved {what} to the output folder"));
+                    } else if crate::host::ANDROID {
+                        crate::host::save_images(ctx, &files);
                     } else {
+                        let n = files.len();
+                        let what = if n == 1 { "picture".to_string() } else { format!("{n} pictures") };
                         ctx.toast(Some(Icon::Photo), format!("Saved {what} to Pictures"));
                     }
                     self.close(ctx, nav);
@@ -1050,6 +1121,34 @@ fn downloads_dir() -> PathBuf {
         Some(h) if !cfg!(target_os = "android") => h.join("Downloads"),
         _ => std::env::temp_dir().join("Artefact").join("Downloads"),
     }
+}
+
+/// A dialog that holds the screen while it works: a spinner and what is being
+/// done, on glass over a scrim, fading in and out.
+fn busy_dialog(ctx: &mut Context, text: &str, on: bool) {
+    let id = Id::new("pages busy dialog");
+    let a = ctx.animate_bool(id, on, Tuning::SMOOTH);
+    if a < 0.01 {
+        return;
+    }
+    let style = Face::Outfit(600).at(16.0);
+    let l = ctx.text.layout(text, &style);
+    let screen = ctx.screen;
+    let r = Rect::from_center_size(screen.center(), vec2(l.size.x + 48.0 + 16.0 + 48.0, 96.0));
+    let layer = ctx.layer(id.with("layer"), Order::Modal);
+    ctx.interact(id.with("block"), screen, Rect::EVERYTHING, layer, Sense::Drag);
+    let mut g = Glass::new(r, Corner::Radius(28.0), ctx.theme.thick).presence(a);
+    let look = ctx.prepare_glass(id.with("glass"), &mut g, true);
+    ctx.painter(layer, Rect::EVERYTHING).fill(screen, 0.0, Color::black(0.30 * a));
+    ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+    let mut ui = Ui::new(ctx, layer, id.with("content"), r.shrink2(vec2(24.0, 0.0)));
+    ui.surface = look.surface();
+    ui.opacity = a;
+    ui.horizontal_centered(|ui| {
+        ui.spinner();
+        ui.label(text);
+    });
+    ctx.request_repaint();
 }
 
 /// A small glass capsule above the bar that says what is taking time.
@@ -1121,6 +1220,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let Route::Pages(doc) = nav.current() else { return };
     state.enter(ctx, doc);
     state.pump(ctx, data, doc);
+    state.data_dir = data.data_dir.clone();
     let mut acts: Vec<Act> = Vec::new();
     {
         let backend: &mut dyn Backend = &mut *data.backend;

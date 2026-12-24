@@ -152,6 +152,9 @@ final class HostBridge {
                     case "share_text":
                         shareText(uri.getQueryParameter("text"));
                         break;
+                    case "share_many":
+                        shareMany(uri.getQueryParameter("paths"), uri.getQueryParameter("mime"));
+                        break;
                     case "translate":
                         translate(uri.getQueryParameter("text"));
                         break;
@@ -298,6 +301,46 @@ final class HostBridge {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Several of the app's shared files (one path per line) to the share sheet. */
+    private void shareMany(String paths, String mime) {
+        if (paths == null || paths.isEmpty()) {
+            return;
+        }
+        ArrayList<Uri> uris = new ArrayList<>();
+        ClipData clip = null;
+        for (String path : paths.split("\n")) {
+            File file = shared(path);
+            if (file == null) {
+                Log.w(TAG, "share: not a shared file: " + path);
+                continue;
+            }
+            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".share", file);
+            uris.add(uri);
+            if (clip == null) {
+                clip = ClipData.newRawUri(file.getName(), uri);
+            } else {
+                clip.addItem(new ClipData.Item(uri));
+            }
+        }
+        if (uris.isEmpty()) {
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE)
+                .setType(mime == null || mime.isEmpty() ? "*/*" : mime)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(clip);
+        Intent chooser = Intent.createChooser(send, null);
+        if (Build.VERSION.SDK_INT >= 24) {
+            String pkg = activity.getPackageName();
+            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] {
+                new ComponentName(pkg, pkg + ".ArtefactActivity"),
+                new ComponentName(pkg, "com.chethan616.clearpdf.preview.QuickPreviewActivity"),
+            });
+        }
+        activity.startActivity(chooser);
     }
 
     /** Plain text to the share sheet (the selected words of a page). */

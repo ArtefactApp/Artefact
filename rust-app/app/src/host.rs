@@ -90,6 +90,42 @@ pub fn translate(ctx: &mut Context, text: &str) {
     }
 }
 
+/// Opens the share sheet with several files (in `share/` of the app's files,
+/// all of type `mime`). On a desktop the paths are copied and a toast says so.
+pub fn share_files(ctx: &mut Context, paths: &[PathBuf], mime: &str) {
+    if ANDROID {
+        let joined = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\n");
+        ask(ctx, "share_many", &[("paths", &joined), ("mime", mime)]);
+    } else {
+        let joined = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\n");
+        ctx.copy_text(joined);
+        ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The pictures\u{2019} paths are copied.");
+    }
+}
+
+/// Puts several pictures (in `share/` of the app's files on Android) in the
+/// gallery and says so once. On a desktop they go to the Pictures folder.
+pub fn save_images(ctx: &mut Context, paths: &[PathBuf]) {
+    let mut saved = 0;
+    for path in paths {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if ANDROID {
+            ask(ctx, "save", &[("path", &path.to_string_lossy()), ("name", &name)]);
+            saved += 1;
+        } else if pictures_dir().and_then(|dir| save_to(&dir, path, &name)).is_some() {
+            saved += 1;
+        }
+    }
+    let place = if ANDROID { "Photos" } else { "Pictures" };
+    if saved == 0 {
+        ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t save the pictures.");
+    } else if saved == 1 {
+        ctx.toast(Some(Icon::Check), format!("Saved the picture to {place}"));
+    } else {
+        ctx.toast(Some(Icon::Check), format!("Saved {saved} pictures to {place}"));
+    }
+}
+
 /// Puts the picture at `path` (in `share/` of the app's files, as for [`share`]) in the gallery as `name` (Pictures/Artefact on
 /// Android, no storage permission needed) and says so. On a desktop it goes
 /// to the user's Pictures folder.

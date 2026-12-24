@@ -117,18 +117,18 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Header: Back (viewing) / Done tick (organizing), 300 ms beat, title "Pages" / "N selected" | PagesScreen.kt:123-143 | ✅ | pages/mod.rs |
 | Undo menu button (Undo Delete pages / Redo Move page) | PagesScreen.kt, UndoMenuButton | ✅ | pages/undo.rs |
 | Thumbnail grid: 2 columns portrait, 4 landscape, lazy, nearest-first requests, cancel on scroll | PagesScreen.kt:144-243 | ✅ (more columns on wide screens, up to 8) | pages/grid.rs, thumbs.rs |
-| Card spec (136 dp wide, 162 dp tall, spacing 24/12) | PagesScreen.kt:89-155 | 🟡 Rust uses its own side/gap (20/16 portrait, 48/22 landscape) | pages/grid.rs:59 |
+| Card spec (136 dp wide, 162 dp tall, spacing 24/12) | PagesScreen.kt:89-155 | ✅ 136 x 162 (narrower only on a narrow screen), 24 gap and sides (22 / 54 sideways), 12 between rows, columns by width on big screens | pages/grid.rs |
 | Tap card: go to page (viewing) / toggle tick (organizing) | PagesScreen.kt:213-220 | ✅ | pages/grid.rs |
 | Hold and drag to move a page; autoscroll near edges; one undo step | PagesScreen.kt:175-212 | ✅ (springs, plus live reflow) | pages/grid.rs, mod.rs |
 | Round mint tick on cards; organizing starts with current page ticked | PagesScreen.kt | ✅ | pages/grid.rs, mod.rs |
-| Viewing bar: Edit PDF, Crop pages | PagesScreen.kt:264 | 🟡 bar exists; Edit PDF target is the missing Edit PDF | pages/bar.rs |
+| Viewing bar: Edit PDF, Crop pages | PagesScreen.kt:264 | ✅ Edit PDF closes Pages and the viewer enters Edit PDF (`take_follow_up` read in viewer/mod.rs); the viewer also opens Pages on the page being read and goes to a tapped page (`take_jump`) | pages/bar.rs, viewer/mod.rs |
 | Organizing bar: Insert Page, Extract, Delete (not all pages), Left, Right | PagesScreen.kt:256-263 | ✅ with disabled states and Reject haptic | pages/bar.rs |
 | Bar morph between rows on a spring | doc 32 §3.5 | ✅ | pages/bar.rs |
-| Insert sheet: Blank page, From another file, From a scan, position (before/after) | PagesScreen.kt:277-311 | 🟡 sheet done; "From another file" is a toast "The file picker opens here" and scan source not wired | pages/insert.rs, mod.rs:990 |
-| Extract to "Pages from <title>.pdf" in Downloads with busy dialog | AppViewModel extractPages | 🟡 toast "Saved ... to ..." (mock backend); busy dialog not verified | pages/mod.rs:442 |
-| Image export (JPEG 90 on white / PNG at 200 dpi), Save to Pictures / Share | AppViewModel.kt:2511-2523 | 🟡 encode and write done off-thread; Share is a toast, Save path | pages/export.rs, mod.rs:1006 |
+| Insert sheet: Blank page, From another file, From a scan, position (before/after) | PagesScreen.kt:277-311 | 🟡 From another file opens the host file picker (PDF) and inserts it at the chosen spot (`PageOp::InsertFile`); From a scan pushes Scan and leaves `take_insert_scan_at`, but the Scan screen (tool_screens/scan.rs, not this lane) does not read it yet | pages/insert.rs, mod.rs |
+| Extract to "Pages from <title>.pdf" in Downloads with busy dialog | AppViewModel extractPages | ✅ modal glass busy dialog "Extracting…" (spinner, scrim, fades); the file goes to Downloads (staged and handed to the platform on a phone) with a toast "Saved as X in Downloads" and Open | pages/mod.rs |
+| Image export (JPEG 90 on white / PNG at 200 dpi), Save to Pictures / Share | AppViewModel.kt:2511-2523 | ✅ encode off-thread; Share hands the file(s) to the share sheet (`host::share` / `share_files`, ACTION_SEND_MULTIPLE), Save puts them in Pictures/Artefact (`host::save_images`). Needs a phone test | pages/export.rs, mod.rs, host.rs, HostBridge.java |
 | Long-press menu on a thumbnail: Select, Rotate left/right, Insert after, Extract, Delete | PageMenu / PagesScreen | ✅ (Rust addition, richer) | pages/menu.rs |
-| Page menu for the viewer: Add comment, Draw, Add text, Sign, Recognize text, Crop, Edit PDF, Add image | PageMenu.kt:91-111 | 🟡 defined in `PageMenu` (also Edit document, Read aloud) but the viewer does not use it | pages/menu.rs |
+| Page menu for the viewer: Add comment, Draw, Add text, Sign, Recognize text, Crop, Edit PDF, Add image | PageMenu.kt:91-111 | ✅ used by the viewer's long press (`page_menu` in viewer/mod.rs) | pages/menu.rs |
 | Haptics (press, tick on reorder, confirm) | Haptics.kt | ✅ | pages/grid.rs, bar.rs |
 | Rotate +/- 90, delete, move, insert via engine tools | PagesScreen.kt:259-306 | ✅ via backend | pages/mod.rs |
 | Page order helpers (PageOrder.kt, PageDrag.kt) | PageOrder.kt | ✅ | pages/grid.rs |
