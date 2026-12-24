@@ -53,9 +53,9 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
 | 18 bot bodies with glossy light (key light, belly shade, rim) | mascot/MascotShapes.kt | ✅ (CPU-rasterised once) | kit/mascot.rs, kit/mascot_bodies.rs |
-| Moods: Idle, Thinking, Working, NeedsYou, Happy, Sad, Sleeping | Mascot.kt:63 | 🟡 only Idle and Happy | kit/mascot.rs:23 |
+| Moods: Idle, Thinking, Working, NeedsYou, Happy, Sad, Sleeping | Mascot.kt:63 | ✅ all seven moods (face drawn per mood, Kotlin gaze per mood) | kit/mascot.rs |
 | Breathing, hop now and then (Happy), jump + squash + thud on tap, tap haptic | Mascot.kt, LocalMascotHop | ✅ (Feel::Rise on tap) | kit/mascot.rs:305-340 |
-| Face: blink, eye look-around, blush, sparkles | MascotFace.kt | 🟡 round eyes, smile, blush, sparkles; no blink/look-around/other mouths | kit/mascot.rs:172-230 |
+| Face: blink, eye look-around, blush, sparkles | MascotFace.kt | ✅ lively moods are drawn as three cached layers (body, cheeks and mouth, eyes): the eyes shut by squashing (blink every 2 to 5 s, odd double blink), the face glances round on a spring (Kotlin timings, Thinking drifts up and aside); Happy and Sleeping keep their baked arcs | kit/mascot.rs |
 | Mascots on desk empty states (flower, clover, ghost, cloud, pill, star) | HomeScreen.kt:565 DeskEmpty | ✅ bot per shelf, Idle/Happy mood (other moods missing, see above) | screens/home/mod.rs:893 |
 | Mascots on Files empty states | FilesScreen EmptyHero (Kotlin draws three tilted papers, no mascot) | ✅ glass disc (no rotated layers in rust-glass) | screens/files/empty.rs |
 | Mascot on What's new / Welcome pages | WhatsNew.kt, Onboarding.kt PagedMascot | 🟡 Welcome has two bots (flower, star), What's new missing | screens/onboarding/cards.rs:79 |
@@ -110,7 +110,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Folder card long press menu (rename, change icon, delete) | DeskFolders.kt | ✅ Open, Rename, Change icon, Delete folder | folders/mod.rs `folder_menu` |
 | Folder page: back, folder title, its notes then documents, own order, Take out of folder, empty state, deleted-in-other-window guard | HomeScreen.kt:211, folderItems, DeskFolders.kt | ✅ `Route::Folder`: Back, ⋯ menu, fitted Outfit title, cards fade in, long press Open / Move / Take out, drag a card to reorder (long press then move; notes then documents keep the order; no edge auto-scroll), mascot empty state, leaves when deleted | folders/mod.rs |
 | Folder dialogs: New folder (name), Change icon (picture or glyph), Delete this folder? | folder_new, folder_icon_*, folder_delete_* | ✅ New / Rename dialog, icon sheet (16 glyphs or Choose a picture: photo picker, square crop kept in folder-icons, drawn on the desk card), Delete alert | folders/mod.rs, home/cards.rs |
-| Empty shelf: hero text, button per shelf (Note, List, Open file, Photo note, Record, New folder) | HomeScreen.kt:593 | 🟡 text + button per shelf, glass disc instead of mascot; buttons for Open file are toasts | mod.rs:893 |
+| Empty shelf: hero text, button per shelf (Note, List, Open file, Photo note, Record, New folder) | HomeScreen.kt:593 | ✅ shelf bot (Kotlin moods) + text + button per shelf (Note, List, Open file via the picker, Photo note, Record starts the recorder, New folder) | mod.rs empty |
 | Today page: greeting (Morning/Afternoon/Evening/Night), owner name above, Thought card, picture card, Daily Overview card (nothing left to do), menu | DeskPages.kt Today | ✅ | pages.rs |
 | Today's picture card opens the Images shelf (`deskShelf`) | HomeScreen.kt:219 | ✅ | pages.rs:picture_card |
 | Thought of the day page: deck of notes to swipe, Text/Images/Audios entries, Create new, empty "Nothing here yet" | DeskPages.kt Thoughts | ✅ | pages.rs:deck |

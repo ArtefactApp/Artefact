@@ -1130,7 +1130,7 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                     let id = data.new_todo();
                     nav.push(Route::Todo(id));
                 }
-                Category::Audio => ui.ctx.toast(Some(Icon::Music), "Recording starts with the microphone"),
+                Category::Audio => state.dock.start_recording(ui.ctx),
                 Category::Folders => crate::screens::folders::ask_new(ui.ctx),
                 _ => crate::host::pick_documents(ui.ctx),
             }

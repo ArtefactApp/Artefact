@@ -95,6 +95,15 @@ impl State {
         self.recording.is_some()
     }
 
+    /// Starts a voice note (the microphone's drop widens into the recorder).
+    pub fn start_recording(&mut self, ctx: &mut Context) {
+        if self.recording.is_none() {
+            self.recording = Some(ctx.time);
+            self.real = self.rec.start().is_ok();
+            ctx.haptic(Feel::Rise);
+        }
+    }
+
     /// Whether the search button was tapped since the last call.
     pub fn take_search(&mut self) -> bool {
         std::mem::take(&mut self.search)
@@ -292,9 +301,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             nav.push(Route::Files);
             ui.ctx.haptic(Feel::Tap);
         } else {
-            state.recording = Some(ui.ctx.time);
-            state.real = state.rec.start().is_ok();
-            ui.ctx.haptic(Feel::Rise);
+            state.start_recording(ui.ctx);
         }
     }
     let mut elapsed = state.recording.map_or(0.0, |s| (ui.ctx.time - s).max(0.0));

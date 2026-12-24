@@ -37,6 +37,21 @@ pub enum Mood {
     Sleeping,
 }
 
+/// Which part of the bot a picture holds: all of it, or one of the three layers
+/// of a bot whose face moves (the body, the cheeks and mouth, the eyes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Layer {
+    All,
+    Body,
+    Face,
+    Eyes,
+}
+
+/// Moods whose round eyes blink and whose face looks around.
+fn lively(mood: Mood) -> bool {
+    !matches!(mood, Mood::Happy | Mood::Sleeping)
+}
+
 /// A body by name, `flower` when there is none of that name.
 pub fn body(name: &str) -> &'static Body {
     BODIES.iter().find(|b| b.name == name).unwrap_or(&BODIES[1])
@@ -150,26 +165,29 @@ fn ellipse(rx: f32, ry: f32) -> String {
 }
 
 /// Draws a bot of `body` with `mood`, `px` pixels across.
-fn render(body: &Body, mood: Mood, px: u32) -> Vec<u8> {
+fn render(body: &Body, mood: Mood, px: u32, layer: Layer) -> Vec<u8> {
+    let with = |l: Layer| layer == Layer::All || layer == l;
     let mut c = Canvas::new(px);
     let base = hex(body.color);
     let unit = c.unit();
 
-    // Parts behind the body, a little darker.
-    if let Some(parts) = body.parts {
-        let cov = c.coverage(parts, unit, None);
-        c.flat(&cov, mix(base, [0.0; 3], 0.18), 1.0);
+    if with(Layer::Body) {
+        // Parts behind the body, a little darker.
+        if let Some(parts) = body.parts {
+            let cov = c.coverage(parts, unit, None);
+            c.flat(&cov, mix(base, [0.0; 3], 0.18), 1.0);
+        }
+        // The body, lit from the top left and shaded at the belly.
+        let cov = c.coverage(body.path, unit, None);
+        c.flat(&cov, base, 1.0);
+        c.paint(&cov, |u, v| {
+            let d = ((u - 34.0).powi(2) + (v - 26.0).powi(2)).sqrt() / 52.0;
+            ([1.0; 3], 0.42 * (1.0 - d).clamp(0.0, 1.0))
+        });
+        c.paint(&cov, |_, v| ([0.0; 3], 0.20 * ((v - 48.0) / 48.0).clamp(0.0, 1.0)));
+        let rim = c.coverage(body.path, unit, Some(0.9));
+        c.flat(&rim, [1.0; 3], 0.18);
     }
-    // The body, lit from the top left and shaded at the belly.
-    let cov = c.coverage(body.path, unit, None);
-    c.flat(&cov, base, 1.0);
-    c.paint(&cov, |u, v| {
-        let d = ((u - 34.0).powi(2) + (v - 26.0).powi(2)).sqrt() / 52.0;
-        ([1.0; 3], 0.42 * (1.0 - d).clamp(0.0, 1.0))
-    });
-    c.paint(&cov, |_, v| ([0.0; 3], 0.20 * ((v - 48.0) / 48.0).clamp(0.0, 1.0)));
-    let rim = c.coverage(body.path, unit, Some(0.9));
-    c.flat(&rim, [1.0; 3], 0.18);
 
     // The face.
     let (fx, fy, fs) = body.face;
@@ -183,6 +201,9 @@ fn render(body: &Body, mood: Mood, px: u32) -> Vec<u8> {
 
     // Cheeks.
     for side in [-1.0f32, 1.0] {
+        if !with(Layer::Face) {
+            break;
+        }
         let tf = c.face((at.0 + side * 19.0 * s, at.1 + 9.0 * s), s);
         let cov = c.coverage(&ellipse(4.4, 2.5), tf, None);
         c.flat(&cov, hex(0xFF7096), 0.85 * blush);
@@ -190,6 +211,9 @@ fn render(body: &Body, mood: Mood, px: u32) -> Vec<u8> {
     // Eyes.
     let (rx, ry) = (6.3, 8.6);
     for side in [-1.0f32, 1.0] {
+        if !with(Layer::Eyes) {
+            break;
+        }
         let tf = c.face((at.0 + side * 12.5 * s, at.1), s);
         match mood {
             Mood::Happy => {
@@ -229,6 +253,9 @@ fn render(body: &Body, mood: Mood, px: u32) -> Vec<u8> {
         }
     }
     // Mouth, under the eyes.
+    if !with(Layer::Face) {
+        return c.rgba();
+    }
     let tf = c.face((at.0, at.1 + 13.5 * s), s);
     match mood {
         Mood::Happy => {
@@ -286,20 +313,34 @@ fn sparkle() -> Vec<u8> {
 
 #[derive(Clone, Default)]
 struct Images {
-    bots: HashMap<(usize, Mood, u32), ImageId>,
+    bots: HashMap<(usize, Layer, Mood, u32), ImageId>,
     sparkle: Option<ImageId>,
 }
 
-fn images(ctx: &mut Context, bot: usize, mood: Mood, px: u32) -> (ImageId, ImageId) {
+/// The picture of one layer. The body and the eyes look the same in every
+/// lively mood, so they are drawn once for all of them.
+fn layer_image(all: &mut Images, ctx: &mut Context, bot: usize, layer: Layer, mood: Mood, px: u32) -> ImageId {
+    let mood = if matches!(layer, Layer::Body | Layer::Eyes) { Mood::Idle } else { mood };
+    *all.bots.entry((bot, layer, mood, px)).or_insert_with(|| {
+        ctx.add_image(px, px, render(&BODIES[bot], mood, px, layer))
+    })
+}
+
+/// The pictures of a bot: one (all of it), or three (body, face, eyes) for a
+/// bot whose face moves.
+fn images(ctx: &mut Context, bot: usize, mood: Mood, px: u32) -> ([ImageId; 3], bool, ImageId) {
     let key = Id::new("artefact mascot images");
     let mut all: Images = ctx.get(key);
-    let image = match all.bots.get(&(bot, mood, px)) {
-        Some(i) => *i,
-        None => {
-            let i = ctx.add_image(px, px, render(&BODIES[bot], mood, px));
-            all.bots.insert((bot, mood, px), i);
-            i
-        }
+    let layered = lively(mood);
+    let pics = if layered {
+        [
+            layer_image(&mut all, ctx, bot, Layer::Body, mood, px),
+            layer_image(&mut all, ctx, bot, Layer::Face, mood, px),
+            layer_image(&mut all, ctx, bot, Layer::Eyes, mood, px),
+        ]
+    } else {
+        let i = layer_image(&mut all, ctx, bot, Layer::All, mood, px);
+        [i, i, i]
     };
     let sparkle = match all.sparkle {
         Some(i) => i,
@@ -310,7 +351,7 @@ fn images(ctx: &mut Context, bot: usize, mood: Mood, px: u32) -> (ImageId, Image
         }
     };
     ctx.set(key, all);
-    (image, sparkle)
+    (pics, layered, sparkle)
 }
 
 // ------------------------------------------------------------ motion
@@ -325,11 +366,53 @@ struct Motion {
     next_hop: f64,
     /// Waiting to play the heavy landing after a tap.
     thud: bool,
+    /// Where the face looks (units of the box), where it is going, when it next
+    /// glances elsewhere.
+    look: Vec2,
+    look_to: Vec2,
+    next_look: f64,
+    /// When the next blink starts, when the one under way started, and whether
+    /// it is followed by a second.
+    next_blink: f64,
+    blink_from: Option<f64>,
+    double: bool,
+    /// A small random state, so every bot blinks and glances on its own time.
+    seed: u32,
+}
+
+impl Motion {
+    /// A random number in 0 to 1.
+    fn rand(&mut self) -> f32 {
+        self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.seed >> 8) as f32 / (1u32 << 24) as f32
+    }
+}
+
+/// Where a bot of `mood` rests its eyes (Kotlin `Mascot.kt`).
+fn gaze(mood: Mood) -> Vec2 {
+    match mood {
+        Mood::Sad => vec2(-1.0, 2.2),
+        Mood::NeedsYou => vec2(0.0, -0.5),
+        Mood::Thinking => vec2(2.6, -2.4),
+        _ => Vec2::ZERO,
+    }
 }
 
 impl Default for Motion {
     fn default() -> Self {
-        Self { hop_from: None, squash: Spring::new(1.0), next_hop: 0.0, thud: false }
+        Self {
+            hop_from: None,
+            squash: Spring::new(1.0),
+            next_hop: 0.0,
+            thud: false,
+            look: Vec2::ZERO,
+            look_to: Vec2::ZERO,
+            next_look: 0.0,
+            next_blink: 0.0,
+            blink_from: None,
+            double: false,
+            seed: 0,
+        }
     }
 }
 
@@ -351,7 +434,8 @@ pub fn show(
     let ppp = ui.ctx.pixels_per_point;
     let size = rect.width();
     let px = ((size * ppp).round() as u32).clamp(16, 1024);
-    let (image, sparkle) = images(ui.ctx, index_of(name), mood, px);
+    let bot = index_of(name);
+    let ([image, face_image, eyes_image], layered, sparkle) = images(ui.ctx, bot, mood, px);
     let unit = size / 100.0;
     let m = ui.ctx.motion();
     let now = ui.ctx.time;
@@ -374,6 +458,67 @@ pub fn show(
             motion.hop_from = Some((now, 10.0));
             motion.next_hop = now + 2.6;
         }
+    }
+
+    // Blinking and glancing around, as the Kotlin bot: a blink every 2 to 5
+    // seconds (now and then a double one), a glance every 1.4 to 4 seconds.
+    let mut eye_open = 1.0f32;
+    if layered && !paused {
+        if motion.seed == 0 {
+            motion.seed = {
+                use std::hash::Hasher;
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                id.hash(&mut h);
+                (h.finish() as u32) | 1
+            };
+            motion.look = gaze(mood);
+            motion.look_to = motion.look;
+            motion.next_blink = now + 0.8 + 3.0 * motion.rand() as f64;
+            motion.next_look = now + 1.4 + 2.6 * motion.rand() as f64;
+        }
+        if let Some(t0) = motion.blink_from {
+            let t = (now - t0) as f32;
+            eye_open = if t < 0.07 {
+                1.0 - 0.92 * t / 0.07
+            } else if t < 0.19 {
+                0.08 + 0.92 * (t - 0.07) / 0.12
+            } else {
+                1.0
+            };
+            if t >= 0.19 {
+                motion.blink_from = None;
+                motion.next_blink = if motion.double {
+                    motion.double = false;
+                    now + 0.12
+                } else {
+                    now + 2.2 + 3.2 * motion.rand() as f64
+                };
+            }
+        } else if now >= motion.next_blink {
+            motion.blink_from = Some(now);
+            motion.double = motion.rand() < 0.2;
+        }
+        if now >= motion.next_look {
+            let r = (motion.rand(), motion.rand());
+            motion.look_to = match mood {
+                Mood::Thinking => vec2(2.4 + r.0 * 0.8, -2.6 + r.1 * 0.6),
+                Mood::Sad | Mood::NeedsYou => gaze(mood),
+                _ => vec2((r.0 * 2.0 - 1.0) * 3.2, (r.1 * 2.0 - 1.0) * 1.8),
+            };
+            let wait = if mood == Mood::Thinking { 1.8 + 1.4 * motion.rand() } else { 1.4 + 2.6 * motion.rand() };
+            motion.next_look = now + wait as f64;
+        }
+        let k = 1.0 - (-ui.ctx.dt * 7.0).exp();
+        motion.look = motion.look + (motion.look_to - motion.look) * k;
+        let animating = motion.blink_from.is_some() || (motion.look_to - motion.look).length() > 0.02;
+        if animating {
+            ui.ctx.request_repaint();
+        } else {
+            let next = motion.next_blink.min(motion.next_look);
+            ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64((next - now).clamp(0.02, 5.0)));
+        }
+    } else if layered {
+        motion.look = gaze(mood);
     }
 
     // The hop: up and down on a parabola, stretched while it flies and
@@ -421,7 +566,22 @@ pub fn show(
     );
     let mut p = ui.painter();
     p.fill(shadow, Corner::Capsule, Color::black(0.16 * fade * opacity));
-    p.image(body, 0.0, image, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE.fade(opacity));
+    let whole = rust_glass::rect(0.0, 0.0, 1.0, 1.0);
+    p.image(body, 0.0, image, whole, Color::WHITE.fade(opacity));
+    if layered {
+        // The face rides over the body: it looks round, and the eyes shut by
+        // squashing about their own line.
+        let look = motion.look * (body.width() / 100.0);
+        let face = body.translate(look);
+        p.image(face, 0.0, face_image, whole, Color::WHITE.fade(opacity));
+        let cy = face.min.y + (BODIES[bot].face.1 - 3.0) / 100.0 * face.height();
+        let open = eye_open.clamp(0.05, 1.0);
+        let eyes = Rect {
+            min: vec2(face.min.x, cy + (face.min.y - cy) * open),
+            max: vec2(face.max.x, cy + (face.max.y - cy) * open),
+        };
+        p.image(eyes, 0.0, eyes_image, whole, Color::WHITE.fade(opacity));
+    }
 
     // Sparkles, lifted with the body but not squashed.
     if mood == Mood::Happy && size >= 24.0 {
@@ -450,4 +610,39 @@ pub fn show(
         ui.ctx.request_repaint();
     }
     jumped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The three layers of a lively bot put together look like the whole bot.
+    #[test]
+    fn the_layers_make_the_whole_bot() {
+        for mood in [Mood::Idle, Mood::Thinking, Mood::Sad, Mood::NeedsYou, Mood::Working] {
+            let px = 96;
+            let whole = render(&BODIES[1], mood, px, Layer::All);
+            let parts = [
+                render(&BODIES[1], Mood::Idle, px, Layer::Body),
+                render(&BODIES[1], mood, px, Layer::Face),
+                render(&BODIES[1], Mood::Idle, px, Layer::Eyes),
+            ];
+            let mut worst = 0i32;
+            for i in 0..(px * px) as usize {
+                // Composite the layers over black, straight alpha.
+                let mut acc = [0f32; 3];
+                for part in &parts {
+                    let a = part[i * 4 + 3] as f32 / 255.0;
+                    for j in 0..3 {
+                        acc[j] = part[i * 4 + j] as f32 * a + acc[j] * (1.0 - a);
+                    }
+                }
+                let a = whole[i * 4 + 3] as f32 / 255.0;
+                for j in 0..3 {
+                    worst = worst.max((whole[i * 4 + j] as f32 * a - acc[j]).abs() as i32);
+                }
+            }
+            assert!(worst <= 3, "{mood:?}: {worst}");
+        }
+    }
 }
