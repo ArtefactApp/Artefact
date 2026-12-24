@@ -10,6 +10,7 @@
 pub mod annotate;
 pub mod bars;
 pub mod canvas;
+pub mod edit;
 pub mod icons;
 pub mod present;
 pub mod quick;
@@ -98,6 +99,8 @@ pub struct State {
     pending_tool: Option<QuickTool>,
     /// The annotation tools, over the pages.
     annot: Option<annotate::State>,
+    /// Edit PDF, over the pages.
+    edit: edit::EditPdf,
     find: search::Search,
     select: select::Select,
     /// The page menu of a long press: page, page point, screen point.
@@ -134,6 +137,11 @@ impl State {
 
     pub fn canvas_mut(&mut self) -> &mut Canvas {
         &mut self.canvas
+    }
+
+    /// Edit PDF (captures and tests drive it).
+    pub fn edit_mut(&mut self) -> &mut edit::EditPdf {
+        &mut self.edit
     }
 
     pub fn view(&self) -> View {
@@ -224,7 +232,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     a.sync(data.backend.as_mut());
                 }
                 let visible = state.canvas.map().visible();
-                state.select.prefetch(data.backend.as_mut(), doc, visible, info.generation);
+                state.select.prefetch(data.backend.as_mut(), doc, visible.clone(), info.generation);
+                state.edit.prefetch(data.backend.as_mut(), doc, visible, info.generation);
                 let from = state.canvas.current_page();
                 state.find.update(ctx, data.backend.as_mut(), doc, from);
                 if let Some(search::Ask::Reveal(page, r)) = state.find.take_reveal() {
@@ -246,10 +255,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                         screen,
                         pads,
                         &mut tiles,
-                        &mut [&mut state.select as &mut dyn canvas::Overlay, &mut hits, a],
+                        &mut [&mut state.select as &mut dyn canvas::Overlay, &mut hits, &mut state.edit, a],
                     ),
                     None => {
-                        state.canvas.show(ctx, screen, pads, &mut tiles, &mut [&mut state.select, &mut hits])
+                        state.canvas.show(ctx, screen, pads, &mut tiles, &mut [&mut state.select, &mut hits, &mut state.edit])
                     }
                 }
                 events = state.canvas.take_events();
@@ -379,7 +388,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     let mut shown = if ctx.theme.reduce_motion { (!state.hidden) as u8 as f32 } else { state.bars.value };
     // A tool has the bars: its own top bar and sub-toolbar take their place.
-    let tool_bars = state.view == View::Pages && state.annot.as_ref().is_some_and(|a| a.owns_bars());
+    let tool_bars = state.view == View::Pages
+        && (state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on());
     if tool_bars {
         state.hidden = false;
         shown = 0.0;
@@ -468,8 +478,22 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     {
         if let Some(t) = state.pending_tool.take() {
             match annot_tool(t) {
-                Some(tool) => a.start(tool),
-                None => ctx.toast(Some(Icon::Pencil), "Edit PDF opens here"),
+                Some(tool) => {
+                    state.edit.leave();
+                    a.start(tool)
+                }
+                None if t == QuickTool::Edit => match &info.read_only {
+                    Some(why) => {
+                        ctx.haptic(Feel::Reject);
+                        ctx.toast(Some(Icon::Warning), why.clone());
+                    }
+                    None => {
+                        a.leave_tool();
+                        state.select.clear();
+                        state.edit.start();
+                    }
+                },
+                None => {}
             }
         }
         let chrome = annotate::Chrome { area, title: &title, subtitle: &subtitle };
@@ -477,6 +501,18 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         a.flush(data.backend.as_mut());
         if let Some(g) = a.take_goto() {
             state.canvas.go_to_point(g.page, g.at, g.from_top);
+        }
+    }
+    if state.view == View::Pages {
+        state.edit.chrome(ctx, area, undo.is_some(), redo.is_some());
+        state.edit.flush(ctx, data.backend.as_mut(), doc);
+        if let Some((page, at, from_top)) = state.edit.take_goto() {
+            state.canvas.go_to_point(page, at, from_top);
+        }
+        for o in state.edit.take_outs() {
+            match o {
+                edit::Out::Organize => nav.push(Route::Pages(doc)),
+            }
         }
     }
 
@@ -498,7 +534,7 @@ fn act(
         Action::Back => {
             if state.find.is_shown() {
                 state.find.close(data.backend.as_mut(), doc);
-            } else if state.annot.as_mut().is_some_and(|a| a.back()) {
+            } else if state.edit.back() || state.annot.as_mut().is_some_and(|a| a.back()) {
                 // The tools took it.
             } else {
                 nav.back();

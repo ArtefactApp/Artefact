@@ -229,6 +229,10 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         Ok(())
     };
     match name {
+        "edit-pdf" => {
+            let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+            crate::screens::viewer::edit::capture::run(&mut rig, &save)
+        }
         "glass-lab" => {
             let mut rig = rig_at(Route::GlassAndMotion, dark, size)?;
             rig.app.data.glass_advanced = true;
