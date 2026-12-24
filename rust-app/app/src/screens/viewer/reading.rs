@@ -94,14 +94,7 @@ impl State {
                 Fetch::Pending => None,
                 // No paragraphs: the page's text, a line break per line.
                 _ => match backend.page_text(doc, page as u32) {
-                    Fetch::Ready(t) => Some(
-                        t.plain_text()
-                            .split("\n\n")
-                            .map(|s| s.replace('\n', " "))
-                            .filter(|s| !s.trim().is_empty())
-                            .map(|text| Para { text, rel: 1.0, bold: false })
-                            .collect(),
-                    ),
+                    Fetch::Ready(t) => Some(reflow(&t.plain_text())),
                     Fetch::Pending => None,
                     Fetch::Failed(_) => Some(Vec::new()),
                 },
@@ -110,6 +103,40 @@ impl State {
         }
         self.pages[page].as_ref()
     }
+}
+
+/// A page's text layer reflowed into paragraphs, as the Kotlin app does: lines
+/// join until one ends a sentence well short of the line width or is short
+/// enough to stand alone; a hyphen at a line's end joins the word.
+fn reflow(text: &str) -> Vec<Para> {
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let longest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0).max(1) as f32;
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let flush = |cur: &mut String, out: &mut Vec<Para>| {
+        if !cur.trim().is_empty() {
+            out.push(Para { text: cur.trim().to_string(), rel: 1.0, bold: false });
+        }
+        cur.clear();
+    };
+    for line in lines {
+        if line.is_empty() {
+            flush(&mut cur, &mut out);
+            continue;
+        }
+        if cur.ends_with('-') {
+            cur.pop();
+        } else if !cur.is_empty() {
+            cur.push(' ');
+        }
+        cur.push_str(line);
+        let n = line.chars().count() as f32;
+        if n < longest * 0.6 && (line.ends_with(['.', '!', '?', ':']) || n < longest * 0.35) {
+            flush(&mut cur, &mut out);
+        }
+    }
+    flush(&mut cur, &mut out);
+    out
 }
 
 /// Draws Reading Mode in `area` (the whole screen), its text starting under
@@ -255,4 +282,23 @@ pub fn show(
     state.current = state.tops.iter().rposition(|t| *t <= line).unwrap_or(0);
     out.at_top = offset < 24.0;
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reflow_joins_lines_and_hyphens() {
+        let t = "A long line that runs the full width of the
+column and carries on with a hy-
+phen across.
+Short.
+
+Next";
+        let ps = reflow(t);
+        assert_eq!(ps.len(), 3);
+        assert!(ps[0].text.contains("hyphen across."));
+        assert_eq!(ps[1].text, "Short.");
+    }
 }

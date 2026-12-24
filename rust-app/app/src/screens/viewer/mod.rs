@@ -10,7 +10,9 @@
 pub mod annotate;
 pub mod bars;
 pub mod canvas;
+pub mod contents;
 pub mod edit;
+pub mod aloud;
 pub mod icons;
 pub mod present;
 pub mod quick;
@@ -95,6 +97,7 @@ pub struct State {
     notes_open: bool,
     reading_blocked: bool,
     bookmarks: Vec<usize>,
+    contents: contents::Contents,
     /// A tool of the page the annotation tools are asked to start.
     pending_tool: Option<QuickTool>,
     /// The annotation tools, over the pages.
@@ -106,21 +109,8 @@ pub struct State {
     /// The page menu of a long press: page, page point, screen point.
     page_menu: Option<(usize, Vec2, Vec2)>,
     /// Read aloud, while its bar shows.
-    aloud: Option<Aloud>,
+    aloud: Option<aloud::Aloud>,
 }
-
-/// Read aloud over the pages: which page, how far into its text, how fast.
-struct Aloud {
-    page: usize,
-    /// Characters read of the page's text.
-    at: f32,
-    playing: bool,
-    speed: usize,
-    shown: f32,
-}
-
-/// Characters a voice reads in a second at 1x.
-const ALOUD_RATE: f32 = 15.0;
 
 impl State {
     fn open(&mut self, doc: DocId) {
@@ -249,16 +239,22 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 }
                 let mut tiles = DocTiles { backend: data.backend.as_mut(), doc };
                 let mut hits = state.find.overlay();
+                let mut spoken = state.aloud.as_ref().and_then(|a| a.highlight());
+                let mut none = aloud::Highlight::none();
+                let spoken: &mut dyn canvas::Overlay = match &mut spoken {
+                    Some(h) => h,
+                    None => &mut none,
+                };
                 match &mut state.annot {
                     Some(a) => state.canvas.show(
                         ctx,
                         screen,
                         pads,
                         &mut tiles,
-                        &mut [&mut state.select as &mut dyn canvas::Overlay, &mut hits, &mut state.edit, a],
+                        &mut [&mut state.select as &mut dyn canvas::Overlay, &mut hits, spoken, &mut state.edit, a],
                     ),
                     None => {
-                        state.canvas.show(ctx, screen, pads, &mut tiles, &mut [&mut state.select, &mut hits, &mut state.edit])
+                        state.canvas.show(ctx, screen, pads, &mut tiles, &mut [&mut state.select, &mut hits, spoken, &mut state.edit])
                     }
                 }
                 events = state.canvas.take_events();
@@ -271,6 +267,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             } else {
                                 ctx.haptic(Feel::Reject);
                                 ctx.toast(Some(Icon::Warning), "Copying isn't allowed in this document.");
+                            }
+                            state.select.clear();
+                        }
+                        select::Ask::Read(page, glyph) => {
+                            match &mut state.aloud {
+                                Some(a) => a.restart_at(page, glyph),
+                                None => state.aloud = Some(aloud::Aloud::new(page, Some(glyph))),
                             }
                             state.select.clear();
                         }
@@ -326,7 +329,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
 
     // ----- what the pages did to the bars
-    let locked = state.go_to || state.settings_open || state.info_open || state.find.is_shown();
+    let locked = state.go_to || state.settings_open || state.info_open || state.contents.open || state.find.is_shown();
     for e in events {
         match e {
             Event::Tap(at) if !locked => {
@@ -587,7 +590,7 @@ fn act(
                 }
             }
             MenuAction::ReadAloud => {
-                state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 })
+                state.aloud = Some(aloud::Aloud::new(state.page(), None))
             }
             MenuAction::EditPdf => tool(state, ctx, nav, doc, QuickTool::Edit),
             MenuAction::Present => enter_present(state, ctx),
@@ -596,7 +599,7 @@ fn act(
             MenuAction::ViewSettings => state.settings_open = true,
             MenuAction::Night => state.night = !state.night,
             MenuAction::Pages => nav.push(Route::Pages(doc)),
-            MenuAction::Bookmarks => ctx.toast(Some(Icon::Layers), "Bookmarks & contents open here"),
+            MenuAction::Bookmarks => state.contents.show(),
             MenuAction::Comments => match &mut state.annot {
                 Some(a) => a.open_comments(),
                 None => ctx.toast(Some(Icon::Mail), "The comment list opens here"),
@@ -635,7 +638,7 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
     match t {
         QuickTool::Present => enter_present(state, ctx),
         QuickTool::ReadAloud => {
-            state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 })
+            state.aloud = Some(aloud::Aloud::new(state.page(), None))
         }
         QuickTool::Export | QuickTool::ExportPdf => nav.push(Route::ToolScreen(ToolKind::Export)),
         QuickTool::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
@@ -652,8 +655,7 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
     }
 }
 
-/// Read aloud: the player bar over the pages, reading the page's text and
-/// turning the pages as it goes.
+/// Read aloud: the player bar over the pages ([`aloud`]).
 fn read_aloud(
     state: &mut State,
     ctx: &mut Context,
@@ -664,57 +666,7 @@ fn read_aloud(
     count: usize,
 ) {
     let Some(a) = &mut state.aloud else { return };
-    let len = match data.backend.page_text(doc, a.page as u32) {
-        Fetch::Ready(t) => t.len() as f32,
-        Fetch::Pending => {
-            ctx.request_repaint_after(std::time::Duration::from_millis(40));
-            1.0
-        }
-        Fetch::Failed(_) => 0.0,
-    }
-    .max(1.0);
-    let speed = crate::screens::audio::player::SPEEDS[a.speed.min(6)];
-    if a.playing {
-        a.at += ctx.dt * ALOUD_RATE * speed;
-        if a.at >= len {
-            if a.page + 1 < count {
-                a.page += 1;
-                a.at = 0.0;
-                state.canvas.go_to_page(a.page);
-            } else {
-                a.at = len;
-                a.playing = false;
-            }
-        }
-        ctx.request_repaint();
-    }
-    a.shown += (a.at / len - a.shown) * (1.0 - (-ctx.dt * 12.0).exp());
-    let caption = format!("Page {} of {}", a.page + 1, count);
-    let bar = crate::screens::audio::player::Bar {
-        title,
-        caption: &caption,
-        playing: a.playing,
-        finished: !a.playing && a.page + 1 >= count && a.at >= len,
-        speed: a.speed,
-        progress: a.shown.clamp(0.0, 1.0),
-        phase: (ctx.time as f32 * 2.0) % std::f32::consts::TAU,
-        problem: None,
-    };
-    let out = bar.show(ctx, area);
-    if out.toggle {
-        a.playing = !a.playing;
-    }
-    let step = 15.0 * ALOUD_RATE * speed;
-    if out.back {
-        a.at = (a.at - step).max(0.0);
-    }
-    if out.forward {
-        a.at = (a.at + step).min(len);
-    }
-    if let Some(sp) = out.speed {
-        a.speed = sp;
-    }
-    if out.stop {
+    if a.show(ctx, area, data.backend.as_mut(), doc, title, count, &mut state.canvas) {
         state.aloud = None;
     }
 }
@@ -1046,6 +998,22 @@ fn dialogs(
             }
             Some(None) => state.go_to = false,
             None => state.go_to = open,
+        }
+    }
+
+    // ----- Bookmarks & contents
+    if state.contents.open || ctx.popup_open(Id::new("viewer contents")) {
+        let outline = match data.backend.outline(doc) {
+            Fetch::Ready(o) => Some(o),
+            _ => None,
+        };
+        let (out, remove) = state.contents.ui(ctx, outline.as_ref(), &state.bookmarks);
+        if let Some(p) = remove {
+            state.bookmarks.retain(|b| *b != p);
+        }
+        if let contents::Out::Page(p) = out {
+            state.canvas.go_to_page(p);
+            state.contents.open = false;
         }
     }
 
