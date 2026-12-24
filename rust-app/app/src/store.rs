@@ -46,6 +46,8 @@ struct Saved {
     desk_order: Vec<(Category, Vec<String>)>,
     #[serde(default)]
     qr: Option<crate::mock::QrShelf>,
+    #[serde(default)]
+    viewer: Option<crate::mock::ViewerPrefs>,
 }
 
 impl Saved {
@@ -77,6 +79,7 @@ impl Saved {
                 history: d.qr_history.clone(),
                 keep_history: d.qr_keep_history,
             }),
+            viewer: Some(d.viewer_prefs.clone()),
         }
     }
 
@@ -114,6 +117,9 @@ impl Saved {
             d.qr_designs = q.designs;
             d.qr_history = q.history;
             d.qr_keep_history = q.keep_history;
+        }
+        if let Some(v) = self.viewer {
+            d.viewer_prefs = v;
         }
     }
 }

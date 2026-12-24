@@ -425,6 +425,20 @@ impl Document {
     }
 }
 
+/// What the viewer keeps between sessions. Documents are keyed by their path
+/// (or name when they have none).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ViewerPrefs {
+    /// Reading Mode's text size, 0 for the default.
+    pub reading_size: f32,
+    /// Night Mode.
+    pub night: bool,
+    /// Documents last left in Reading Mode.
+    pub reading_docs: Vec<String>,
+    /// Read aloud's place per document: page, paragraph, word.
+    pub aloud_pos: Vec<(String, [u32; 3])>,
+}
+
 // ---------------------------------------------------------------- notes
 
 /// A text note. A thought of the day is a note with `thought` set.
