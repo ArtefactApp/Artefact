@@ -19,7 +19,7 @@ debug = false
 
 [profile.release]
 lto = "thin"
-codegen-units = 4
+codegen-units = 1
 
 # The engine's patched crates (backend::EngineBackend links engine/mobile).
 # Cargo applies [patch] only from the workspace root, so these are copies of

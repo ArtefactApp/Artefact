@@ -6,13 +6,16 @@ import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
+import android.util.Log;
 import android.provider.Settings;
 import android.system.Os;
 import android.view.Choreographer;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.AnimationUtils;
 import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
 
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.splashscreen.SplashScreenViewProvider;
@@ -45,7 +48,7 @@ public class ArtefactActivity extends GlassActivity {
     private static final float MARK_Y_DP = 34f;
     private static final float MARK_SIZE_DP = 44f;
     /** The handover, in milliseconds. */
-    private static final long HANDOVER_MS = 360;
+    private static final long HANDOVER_MS = 380;
 
     /**
      * The library's open-link channel is also how the Rust app asks for the
@@ -89,7 +92,10 @@ public class ArtefactActivity extends GlassActivity {
         super.onCreate(savedInstanceState);
         sky = new View(this);
         sky.setBackgroundColor(getColor(R.color.window_background));
-        addContentView(sky, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // On the decor itself: setContentView (the activity's own) must not take it away.
+        ((ViewGroup) getWindow().getDecorView()).addView(sky, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mark("created");
         host.setFirstFrameListener(this::firstFrame);
         // Never hold the splash for ever, if the library cannot start.
         main.postDelayed(() -> setReady(), 8000);
@@ -105,6 +111,7 @@ public class ArtefactActivity extends GlassActivity {
 
     /** Rust drew its first frame; a refresh or two later it is on the display. */
     private void firstFrame() {
+        mark("first frame told");
         Choreographer c = Choreographer.getInstance();
         c.postFrameCallback(t -> c.postFrameCallback(t2 -> setReady()));
     }
@@ -114,6 +121,7 @@ public class ArtefactActivity extends GlassActivity {
             return;
         }
         ready = true;
+        mark("splash released");
         // Without a splash to leave (it is not shown for every start), the sky fades by itself.
         main.postDelayed(() -> {
             if (!splashLeaving) {
@@ -122,14 +130,21 @@ public class ArtefactActivity extends GlassActivity {
         }, 250);
     }
 
+    /** The start's log: milliseconds since the process began. */
+    private static void mark(String what) {
+        Log.i("ArtefactStart", what + " at " + (SystemClock.uptimeMillis() - Process.getStartUptimeMillis()) + " ms");
+    }
+
     private void revealSky(long ms) {
         View s = sky;
         if (s == null) {
             return;
         }
         sky = null;
-        if (ms <= 0) {
-            ((ViewGroup) s.getParent()).removeView(s);
+        if (ms <= 0 || s.getParent() == null) {
+            if (s.getParent() != null) {
+                ((ViewGroup) s.getParent()).removeView(s);
+            }
             return;
         }
         s.animate().alpha(0f).setDuration(ms).withEndAction(() -> {
@@ -145,13 +160,16 @@ public class ArtefactActivity extends GlassActivity {
      */
     private void leaveSplash(SplashScreenViewProvider splash) {
         splashLeaving = true;
+        mark("splash leaving");
         // The splash is opaque over the sky: the sky can go at once.
         revealSky(0);
         View view = splash.getView();
         View icon = splash.getIconView();
         boolean still = reduceMotion();
         long ms = still ? 200 : HANDOVER_MS;
-        Interpolator curve = AnimationUtils.loadInterpolator(this, R.interpolator.ui_curve);
+        // The mark's flight: a standard ease (the sheet curve is too front-loaded to be seen at this size).
+        Interpolator curve = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+        Interpolator soft = new PathInterpolator(0.3f, 0f, 0.4f, 1f);
         float density = getResources().getDisplayMetrics().density;
         if (icon != null && !still && icon.getWidth() > 0) {
             WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
@@ -167,10 +185,10 @@ public class ArtefactActivity extends GlassActivity {
             ObjectAnimator fade = ObjectAnimator.ofFloat(icon, View.ALPHA, 1f, 0f);
             fade.setStartDelay(ms * 35 / 100);
             fade.setDuration(ms * 65 / 100);
-            fade.setInterpolator(curve);
+            fade.setInterpolator(soft);
             fade.start();
         }
-        view.animate().alpha(0f).setDuration(ms).setInterpolator(curve).withEndAction(splash::remove).start();
+        view.animate().alpha(0f).setDuration(ms).setInterpolator(soft).withEndAction(splash::remove).start();
     }
 
     /** Reduce Motion in Settings, or no animations in the system's developer options. */

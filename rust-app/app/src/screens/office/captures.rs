@@ -4,11 +4,11 @@
 use rust_glass::input::Event;
 use rust_glass::prelude::*;
 
+use crate::ArtefactApp;
 use crate::backend::{self, AppDirs};
 use crate::capture::{PHONE, Rig};
 use crate::mock::{DocKind, ThemeChoice};
 use crate::shell::Route;
-use crate::ArtefactApp;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../captures");
 
@@ -50,16 +50,30 @@ fn office_real_word_and_deck() {
     for dark in [false, true] {
         let mut word = rig(&folder, DocKind::Word, ".docx", dark).unwrap();
         shoot(&word, "word", dark).unwrap();
-        // Edit, tap the first paragraph, type, bold, Done.
-        word.click(vec2(206.0, 800.0));
+        // Edit, tap the first paragraph, type, bold, Done: saved to the file.
+        word.click(vec2(118.0, 857.0));
         word.wait(20);
-        word.click(vec2(150.0, 190.0));
+        word.click(vec2(150.0, 113.0));
         word.wait(20);
         word.step(&[Event::Text(" (edited)".into())]);
         word.wait(10);
+        word.click(vec2(182.0, 858.0));
+        word.wait(10);
         shoot(&word, "word-editing", dark).unwrap();
-        let text = word.app.screens.office.test_first_text();
-        println!("first paragraph: {text:?}");
+        word.click(vec2(36.0, 858.0));
+        for _ in 0..20 {
+            word.wait(10);
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        shoot(&word, "word-saved", dark).unwrap();
+        println!(
+            "after Done: {:?} {}",
+            word.app.screens.office.test_first_text(),
+            word.app.screens.office.test_state()
+        );
+        // A fresh open reads the saved file.
+        let again = rig(&folder, DocKind::Word, ".docx", dark).unwrap();
+        println!("reopened: {:?}", again.app.screens.office.test_first_text());
 
         let deck = rig(&folder, DocKind::Slides, ".pptx", dark).unwrap();
         shoot(&deck, "deck", dark).unwrap();

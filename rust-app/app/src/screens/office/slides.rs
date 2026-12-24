@@ -8,9 +8,9 @@ use rust_glass::prelude::*;
 use super::content::Pics;
 use super::word::Cx;
 use crate::kit::fonts::Face;
-use crate::mock_office::Slide;
 use crate::kit::line_icons::{self, Line};
 use crate::kit::pager::Pager;
+use crate::mock_office::Slide;
 
 /// A slide is 16 by 9 unless the deck says otherwise.
 const RATIO: f32 = 16.0 / 9.0;
@@ -166,7 +166,8 @@ fn pictures(st: &mut State, ctx: &mut Context, cx: &mut Cx, page: usize, width: 
         ctx.request_repaint();
     }
     let n = cx.info.pages.len();
-    let near: Vec<u32> = [page, page + 1, page.wrapping_sub(1)].into_iter().filter(|p| *p < n).map(|p| p as u32).collect();
+    let near: Vec<u32> =
+        [page, page + 1, page.wrapping_sub(1)].into_iter().filter(|p| *p < n).map(|p| p as u32).collect();
     st.pics.want(ctx, cx.be, cx.id, cx.info, &near, width);
     if cx.be.busy() {
         ctx.request_repaint();

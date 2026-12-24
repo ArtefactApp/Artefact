@@ -9,11 +9,11 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::panel::Panel;
 use rust_glass::widgets::scroll::scroll_offset;
 
+use super::content::{Align, Para, ParaStyle, Words};
+use crate::backend::{Backend, DocId, DocInfo, Ticket};
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
 use crate::kit::line_icons::{self, Line};
-use super::content::{Align, Para, ParaStyle, Words};
-use crate::backend::{Backend, DocId, DocInfo, Ticket};
 
 /// The accent of the office tools.
 pub const SKY: Color = Color::rgb(0.039, 0.518, 1.0);
@@ -163,7 +163,15 @@ fn number_of(paras: &[Para], i: usize) -> usize {
 
 /// Draws the pages in a scroll area filling `area`, with `top` and `bottom`
 /// left clear for the bars. Returns nothing; the state keeps the page shown.
-pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32, doc: &mut Words, cx: &mut Cx) {
+pub fn show(
+    st: &mut State,
+    ctx: &mut Context,
+    area: Rect,
+    top: f32,
+    bottom: f32,
+    doc: &mut Words,
+    cx: &mut Cx,
+) {
     let keep = st.open.and_then(|i| doc.paras.get(i)).map(|p| (p.src, p.text.clone()));
     doc.pump(cx.be, cx.id, cx.info, keep.as_ref().map(|(s, t)| (*s, t.as_str())));
     if doc.version != st.seen {
@@ -197,6 +205,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32
         let dock = Rect { min: vec2(area.min.x, area.max.y - 10.0 - 48.0), max: area.max }.expand(6.0);
         crate::kit::field::keep_focus(ctx, Id::new(("office word field", i)), dock);
     }
+    let dock_zone = Rect { min: vec2(area.min.x, area.max.y - 10.0 - 48.0), max: area.max }.expand(6.0);
     region(ctx, "office word", area, |ui| {
         ScrollArea::new()
             .id("office word scroll")
@@ -223,7 +232,9 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32
                         let box_rect = Rect::from_min_size(origin, vec2(content.x, at.h));
                         if editing {
                             let r = ui.interact(ui.make_id(("para", i)), box_rect, Sense::Click);
-                            if r.clicked && open != Some(i) {
+                            // The dock floats over the page: a tap on it is the dock's.
+                            let on_dock = ui.ctx.input.pointer.is_some_and(|p| dock_zone.contains(p));
+                            if r.clicked && open != Some(i) && !on_dock {
                                 tapped = Some(i);
                             }
                         }
@@ -278,7 +289,6 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32
         st.focus_frames = st.focus_frames.saturating_add(1);
     }
     if let Some(i) = tapped {
-        eprintln!("TAPPED {i}");
         open_paragraph(st, doc, cx, i);
     }
 }
@@ -451,7 +461,8 @@ fn apply(st: &mut State, doc: &mut Words, cx: &mut Cx, key: Key2) {
                     l.style = if l.style == ParaStyle::Bullet { ParaStyle::Body } else { ParaStyle::Bullet }
                 }
                 Key2::Numbering => {
-                    l.style = if l.style == ParaStyle::Numbered { ParaStyle::Body } else { ParaStyle::Numbered }
+                    l.style =
+                        if l.style == ParaStyle::Numbered { ParaStyle::Body } else { ParaStyle::Numbered }
                 }
                 Key2::Left => l.align = Align::Left,
                 Key2::Center => l.align = Align::Center,
@@ -496,9 +507,10 @@ pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut Words, cx: 
     let mut finished = false;
     let mut pressed: Option<Key2> = None;
 
-    region(ctx, "office dock done", done, |ui| {
-        finished = ui.add(Button::icon_only(Icon::Check).tinted(SKY).large().back_beat()).clicked();
-    });
+    // Above the page, which paragraphs under the button would otherwise share.
+    let layer = ctx.layer(Id::new("office dock done"), Order::Bar);
+    let mut ui = Ui::new(ctx, layer, Id::new("office dock done"), done);
+    finished = ui.add(Button::icon_only(Icon::Check).tinted(SKY).large().back_beat()).clicked();
     let keys: Vec<(Key2, Line, &str, bool, bool)> = KEYS
         .iter()
         .map(|(k, icon, label)| {

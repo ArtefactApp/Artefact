@@ -18,11 +18,11 @@ use rust_glass::input::Key;
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::{MenuButton, MenuItem};
 
+use crate::backend::{Backend, DocInfo, Fetch, Ticket};
 use crate::kit::editor;
 use crate::kit::fonts::Face;
 use crate::kit::line_group::LineGroup;
 use crate::kit::line_icons::{self, Line};
-use crate::backend::{Backend, DocInfo, Fetch, Ticket};
 use crate::mock::{Data, DocId, DocKind, Document};
 use crate::shell::{Nav, Route, ToolKind};
 use word::Cx;
@@ -93,6 +93,12 @@ fn formats(kind: DocKind) -> &'static [(&'static str, &'static str)] {
 }
 
 impl State {
+    /// Where editing and saving stand (for the real-file captures).
+    #[cfg(test)]
+    pub(crate) fn test_state(&self) -> String {
+        format!("editing {} tickets {}", self.word.editing, self.tickets.len())
+    }
+
     /// The text of the first paragraph read (for the real-file captures).
     #[cfg(test)]
     pub(crate) fn test_first_text(&self) -> Option<String> {
@@ -110,7 +116,8 @@ fn notes_of(be: &mut dyn Backend, id: DocId, page: usize) -> String {
 
 /// Where a copy of the file goes: next to it, under `title` and `ext`.
 fn out_path(info: &DocInfo, title: &str, ext: &str) -> std::path::PathBuf {
-    let dir = info.path.as_deref().and_then(|p| p.parent()).map_or_else(std::env::temp_dir, |p| p.to_path_buf());
+    let dir =
+        info.path.as_deref().and_then(|p| p.parent()).map_or_else(std::env::temp_dir, |p| p.to_path_buf());
     let name: String = title.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect();
     let path = dir.join(format!("{name}.{ext}"));
     if info.path.as_deref() == Some(path.as_path()) { dir.join(format!("{name} copy.{ext}")) } else { path }
@@ -200,7 +207,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.deck_len = count;
         state.slides.pics.clear(ctx);
         state.slides = slides::State::for_deck(count.max(1));
-        state.slides.ratio = info.page(0).map_or(16.0 / 9.0, |p| (p.width / p.height.max(1.0)).clamp(0.5, 3.0));
+        state.slides.ratio =
+            info.page(0).map_or(16.0 / 9.0, |p| (p.width / p.height.max(1.0)).clamp(0.5, 3.0));
     }
     settle(state, ctx, data.backend.as_mut());
     let mut cx = Cx { be: data.backend.as_mut(), id, info: &info };
@@ -227,7 +235,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // The bottom: the office bar, or the format dock while editing.
     if !deck && state.word.editing {
         if word::dock(&mut state.word, ctx, area, &mut state.paras, &mut cx) {
-            eprintln!("DONE");
             if let Some(t) = word::finish(&mut state.word, &mut state.paras, &mut cx) {
                 state.tickets.push((t, Task::Saved));
             }
@@ -441,12 +448,19 @@ fn header(
 
 /// The Save as sheet: a row for each format of the engine.
 /// Returns the extension picked.
-fn save_as_sheet(state: &mut State, ctx: &mut Context, doc: &Document, info: &DocInfo) -> Option<&'static str> {
+fn save_as_sheet(
+    state: &mut State,
+    ctx: &mut Context,
+    doc: &Document,
+    info: &DocInfo,
+) -> Option<&'static str> {
     let mut open = state.save_as;
     let mut picked: Option<&'static str> = None;
     let fmts: Vec<_> = formats(doc.kind)
         .iter()
-        .filter(|(_, e)| *e == "pdf" || info.export_formats.is_empty() || info.export_formats.iter().any(|f| f == e))
+        .filter(|(_, e)| {
+            *e == "pdf" || info.export_formats.is_empty() || info.export_formats.iter().any(|f| f == e)
+        })
         .collect();
     let height = 120.0 + fmts.len() as f32 * 52.0;
     rust_glass::widgets::dialog::sheet(ctx, Id::new("office save as"), &mut open, 380.0, height, |ui| {

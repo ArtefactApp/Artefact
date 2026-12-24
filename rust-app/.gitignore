@@ -8,3 +8,4 @@
 /android/android/local.properties
 /AGENTS.local.md
 /.cargo/config.local
+/android/.build.lock/

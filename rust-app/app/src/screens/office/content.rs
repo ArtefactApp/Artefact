@@ -75,7 +75,13 @@ impl Words {
     /// Reads the pages that are out of date, in order, until one is still
     /// coming. `keep` is the paragraph being typed in and its text, which a
     /// reload must not take away.
-    pub fn pump(&mut self, be: &mut dyn Backend, id: DocId, info: &DocInfo, keep: Option<((u32, u32), &str)>) {
+    pub fn pump(
+        &mut self,
+        be: &mut dyn Backend,
+        id: DocId,
+        info: &DocInfo,
+        keep: Option<((u32, u32), &str)>,
+    ) {
         let n = info.pages.len();
         self.pages.resize(n, None);
         let mut changed = false;
@@ -193,7 +199,9 @@ impl Pics {
             }
             let new = ctx.add_dynamic_image(image.width, image.height, image.rgba);
             let born = if self.pics.contains_key(&key.page) { ctx.time - 1.0 } else { ctx.time };
-            if let Some(old) = self.pics.insert(key.page, Pic { image: new, generation, scale: key.scale, born }) {
+            if let Some(old) =
+                self.pics.insert(key.page, Pic { image: new, generation, scale: key.scale, born })
+            {
                 ctx.remove_image(old.image);
             }
             any = true;
@@ -202,7 +210,15 @@ impl Pics {
     }
 
     /// Asks for `pages` (the one in front first), each to fill `width` points.
-    pub fn want(&mut self, ctx: &Context, be: &mut dyn Backend, id: DocId, info: &DocInfo, pages: &[u32], width: f32) {
+    pub fn want(
+        &mut self,
+        ctx: &Context,
+        be: &mut dyn Backend,
+        id: DocId,
+        info: &DocInfo,
+        pages: &[u32],
+        width: f32,
+    ) {
         let ppp = ctx.pixels_per_point;
         let keys: Vec<TileKey> = pages
             .iter()
@@ -211,7 +227,8 @@ impl Pics {
                 // In quarter steps, so a slide is not drawn again for a few points.
                 let s = ((width * ppp / w) * 4.0).ceil() / 4.0;
                 let scale = Scale::new(s.clamp(0.25, 4.0));
-                let have = self.pics.get(&page).is_some_and(|p| p.generation == info.generation && p.scale >= scale);
+                let have =
+                    self.pics.get(&page).is_some_and(|p| p.generation == info.generation && p.scale >= scale);
                 (!have).then_some(TileKey { page, scale, rect: None, generation: info.generation })
             })
             .collect();

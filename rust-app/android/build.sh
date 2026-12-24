@@ -20,6 +20,11 @@ if [ -z "${ANDROID_NDK_HOME:-}" ] || [ ! -d "$ANDROID_NDK_HOME" ]; then
 fi
 jobs="${JOBS:-4}"
 
+# One build at a time: two builds writing the same APK leave it broken (no code in it).
+lock="$here/.build.lock"
+until mkdir "$lock" 2>/dev/null; do echo "another build is running; waiting..."; sleep 15; done
+trap 'rmdir "$lock" 2>/dev/null' EXIT
+
 cd "$root"
 targets=""
 for abi in ${ABIS:-arm64-v8a}; do targets="$targets -t $abi"; done

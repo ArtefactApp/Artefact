@@ -4,9 +4,9 @@
 use rust_glass::input::Event;
 use rust_glass::prelude::*;
 
+use super::content::ParaStyle;
 use super::*;
 use crate::mock::DocId;
-use super::content::ParaStyle;
 use crate::soft::Soft;
 
 fn open(doc: u32) -> Soft {
@@ -57,9 +57,7 @@ fn editing_a_paragraph_keeps_the_text_and_one_undo_step() {
     s.wait(3);
     // The key turns bold on (the engine's paragraphs say nothing of it).
     let bold = vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * 2.5 + 4.0, 874.0 - 10.0 - 24.0);
-    eprintln!("A open {:?} n {}", st(&s).word.open, st(&s).paras.paras.len());
     s.click(bold);
-    eprintln!("B open {:?} n {} {:?}", st(&s).word.open, st(&s).paras.paras.len(), st(&s).paras.paras.iter().take(8).map(|p| p.src).collect::<Vec<_>>());
     assert!(st(&s).paras.paras[0].look.bold, "bold on after the key");
     // Done.
     s.click(vec2(12.0 + 24.0, 874.0 - 10.0 - 24.0));
