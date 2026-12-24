@@ -236,7 +236,7 @@ fn swipe_shelf(state: &mut State, ctx: &mut Context, area: Rect, data: &Data) {
     if d.x.abs() < 90.0 || d.y.abs() > d.x.abs() * 0.45 {
         return;
     }
-    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.shown_categories()).collect();
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.desk_categories()).collect();
     let at = shown.iter().position(|c| *c == state.filter).unwrap_or(0);
     // Swiping left shows the next shelf.
     let to = if d.x < 0.0 { at + 1 } else { at.wrapping_sub(1) };
@@ -364,6 +364,7 @@ fn title_face(c: Category) -> Face {
         Category::Slides => Face::FrauncesSlides,
         Category::Images => Face::JakartaItalic(300),
         Category::Audio => Face::BricolageAudio,
+        Category::Folders => Face::Outfit(500),
     }
 }
 
@@ -378,7 +379,7 @@ struct TitleBox {
 /// largest that lets the widest fit, so switching chips moves nothing below.
 fn title_room(ui: &mut Ui, data: &Data) -> TitleBox {
     let width = ui.available_width();
-    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.shown_categories()).collect();
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.desk_categories()).collect();
     let mut size = 44.0;
     while size > 24.0 {
         let widest = shown
@@ -445,7 +446,7 @@ fn access_title(state: &State, ui: &mut Ui, rect: Rect) {
 
 fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     ui.space(8.0);
-    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.shown_categories()).collect();
+    let shown: Vec<Category> = std::iter::once(Category::All).chain(data.desk_categories()).collect();
     let mut picked = None;
     let mut hide = None;
     let mut arrange = false;
@@ -1053,6 +1054,7 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         Category::All | Category::Notes => {
             ("A clean desk", "Jot down a thought, a plan, anything at all.", "New note")
         }
+        Category::Folders => ("No folders yet", "Gather notes and files that belong together.", "New folder"),
         Category::Todo => ("No lists yet",
             "Shopping, packing, today's jobs: tick them off right on the card.",
             "To-do list",
@@ -1087,14 +1089,14 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let w = ui.available_width();
     // Each shelf has its bot, as in the Kotlin app.
     let (bot, mood) = match state.filter {
-        Category::All => ("star", Mood::Happy),
-        Category::Notes => ("flower", Mood::Happy),
-        Category::Todo | Category::Sheets => ("clover", Mood::Idle),
-        Category::Pdfs => ("ghost", Mood::Idle),
-        Category::Word => ("flower", Mood::Idle),
-        Category::Slides => ("star", Mood::Happy),
-        Category::Images => ("cloud", Mood::Idle),
+        Category::All => ("star", Mood::NeedsYou),
+        Category::Notes => ("flower", Mood::NeedsYou),
+        Category::Todo => ("clover", Mood::Idle),
+        Category::Pdfs => ("ghost", Mood::Thinking),
+        Category::Word | Category::Sheets | Category::Slides => ("flower", Mood::Sleeping),
+        Category::Images => ("cloud", Mood::Sleeping),
         Category::Audio => ("pill", Mood::Happy),
+        Category::Folders => ("clover", Mood::Idle),
     };
     let disc = ui.allocate(vec2(w, 110.0));
     let tap = ui.ctx.input.pressed.then_some(ui.ctx.input.pointer).flatten();
@@ -1129,6 +1131,7 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                     nav.push(Route::Todo(id));
                 }
                 Category::Audio => ui.ctx.toast(Some(Icon::Music), "Recording starts with the microphone"),
+                Category::Folders => crate::screens::folders::ask_new(ui.ctx),
                 _ => crate::host::pick_documents(ui.ctx),
             }
         }
