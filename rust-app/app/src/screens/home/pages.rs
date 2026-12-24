@@ -455,11 +455,8 @@ the day",
                 ui.horizontal_centered(|ui| {
                     ui.spacing = 10.0;
                     for (i, label) in ["Text", "Images", "Audios"].iter().enumerate() {
-                        let r = ui.add(
-                            Button::new(label)
-                                .selected(state.pages.shelf == i)
-                                .id(ui.make_id(("thought shelf", i))),
-                        );
+                        let id = ui.make_id(("thought shelf", i));
+                        let r = crate::kit::chips::add(ui, id, label, state.pages.shelf == i, false);
                         if r.clicked && state.pages.shelf != i {
                             state.pages.shelf = i;
                             state.pages.front = 0;

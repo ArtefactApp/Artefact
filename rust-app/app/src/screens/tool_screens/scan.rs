@@ -271,13 +271,13 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask) {
     }
 
     // The looks.
-    ScrollArea::horizontal().id("scan looks").height(46.0).fade_sides(20.0, 20.0).hide_bars().show(
+    ScrollArea::horizontal().id("scan looks").height(crate::kit::chips::ROW).fade_sides(20.0, 20.0).hide_bars().show(
         ui,
         |ui| {
             ui.spacing = 10.0;
             for (i, name) in LOOKS.iter().enumerate() {
-                let b = Button::new(name).selected(i == state.look).id(ui.make_id(("scan look", i)));
-                if ui.add(b).clicked() {
+                let id = ui.make_id(("scan look", i));
+                if crate::kit::chips::add(ui, id, name, i == state.look, false).clicked {
                     state.look = i;
                 }
             }

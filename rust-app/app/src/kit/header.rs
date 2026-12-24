@@ -52,6 +52,11 @@ pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
     let t = rust_glass::widgets::popup::popup_progress(ui.ctx, r.id);
     let fade = 1.0 - rust_glass::geometry::smoothstep(0.0, 0.22, t);
     let ink = ui.surface.text_color().fade(fade);
-    super::glyphs::draw(ui, r.rect.center(), 17.0, super::glyphs::Glyph::FourDots, ink);
+    // Four dots of 2 points radius, 4.2 points from the middle (the Kotlin canvas).
+    let c = r.rect.center();
+    let mut p = ui.painter();
+    for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        p.fill(Rect::from_center_size(c + vec2(dx, dy) * 4.2, Vec2::splat(4.0)), Corner::Capsule, ink);
+    }
     r
 }
