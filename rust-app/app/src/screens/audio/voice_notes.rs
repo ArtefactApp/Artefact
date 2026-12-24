@@ -575,7 +575,7 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
     let (title, sub) = match kind {
         Naming::New => (
             "Name this voice note",
-            format!("{}  \u{b7}  {}", Stamp::NOW.short_date(), waveform::clock(st.name_ms)),
+            format!("{}  \u{b7}  {}", Stamp::now().short_date(), waveform::clock(st.name_ms)),
         ),
         Naming::Rename(_) => ("Rename voice note", String::new()),
     };
@@ -626,7 +626,7 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
                 st.waves.insert(id, wave);
                 data.voices.insert(
                     0,
-                    Voice { id, title, duration_ms: st.name_ms, updated: Stamp::NOW, pinned: false },
+                    Voice { id, title, duration_ms: st.name_ms, updated: Stamp::now(), pinned: false },
                 );
             }
             Naming::Rename(id) => {
@@ -654,7 +654,7 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
             let wave = st.keep_pending(id);
             st.waves.insert(id, wave);
             data.voices
-                .insert(0, Voice { id, title, duration_ms: st.name_ms, updated: Stamp::NOW, pinned: false });
+                .insert(0, Voice { id, title, duration_ms: st.name_ms, updated: Stamp::now(), pinned: false });
             ctx.haptic(Feel::Confirm);
         }
         st.naming = None;

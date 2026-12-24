@@ -176,7 +176,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             .caret_at_end(want.is_some_and(|w| w.1))
             .show(ui);
         if out.changed {
-            list.updated = Stamp::NOW;
+            list.updated = Stamp::now();
             reveal = true;
         }
         title_enter = out.enter;
@@ -198,7 +198,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     let mut done = list.items[i].done;
                     if ui.checkbox(&mut done, "").changed {
                         list.items[i].done = done;
-                        list.updated = Stamp::NOW;
+                        list.updated = Stamp::now();
                     }
                     let t = ui.ctx.animate_bool(rid.with("done"), done, Tuning::SMOOTH);
                     let width = ui.available_width();
@@ -212,7 +212,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                         .caret_at_end(want.is_some_and(|w| w.1))
                         .show(ui);
                     if out.changed {
-                        list.updated = Stamp::NOW;
+                        list.updated = Stamp::now();
                         reveal = true;
                     }
                     if out.enter {
@@ -235,7 +235,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             Some(Picture::Open(i)) => acts.push(Act::OpenPhoto(pics[i].0)),
             Some(Picture::Remove(i)) => {
                 list.pictures.retain(|p| *p != pics[i].0);
-                list.updated = Stamp::NOW;
+                list.updated = Stamp::now();
             }
             None => {}
         }
@@ -289,7 +289,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             if removed == 0 {
                 ctx.toast(Some(Icon::Check), "Nothing is ticked yet");
             } else {
-                list.updated = Stamp::NOW;
+                list.updated = Stamp::now();
                 ctx.toast(
                     Some(Icon::Check),
                     if removed == 1 { "1 item cleared".into() } else { format!("{removed} items cleared") },
@@ -310,13 +310,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             let at = (i + 1).min(list.items.len());
             list.items.insert(at, empty_item());
             keys.insert(at, state.fresh());
-            list.updated = Stamp::NOW;
+            list.updated = Stamp::now();
             state.focus = Some((Target::Item(at), false));
         }
         Some(Rows::Remove(i)) if list.items.len() > 1 => {
             list.items.remove(i);
             keys.remove(i);
-            list.updated = Stamp::NOW;
+            list.updated = Stamp::now();
             if i > 0 {
                 state.focus = Some((Target::Item(i - 1), true));
             } else {
@@ -428,12 +428,15 @@ fn close(data: &mut Data, id: ListId) {
 /// A new picture on the list: the camera and the picker are the phone's, so
 /// the mock makes one up.
 fn add_photo(ctx: &mut Context, data: &mut Data, list: ListId) {
+    if crate::store::request_photo(ctx, data, crate::store::Target::List(list)) {
+        return;
+    }
     let id = PhotoId(data.new_id());
     let seed = id.0.wrapping_mul(37) % 97 + 3;
     data.photos.push(Photo { id, note: NoteId(0), list: Some(list), seed });
     if let Some(l) = data.todo_mut(list) {
         l.pictures.push(id);
-        l.updated = Stamp::NOW;
+        l.updated = Stamp::now();
     }
     ctx.toast(Some(Icon::Photo), "Photo added");
 }
@@ -447,7 +450,7 @@ mod tests {
             id: ListId(1),
             title: "Groceries".into(),
             items: items.iter().map(|(t, d)| TodoItem { text: (*t).into(), done: *d }).collect(),
-            updated: Stamp::NOW,
+            updated: Stamp::now(),
             pinned: false,
             pictures: Vec::new(),
         }

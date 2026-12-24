@@ -9,8 +9,10 @@
 //! Kotlin app's `notes/notes.json` is reachable, that is imported instead.
 
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 
+use rust_glass::prelude::{Context, Icon};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -18,8 +20,8 @@ use crate::mock::*;
 
 const FILE: &str = "artefact-data.json";
 /// The file format. Bump when a field changes meaning; older files are read by
-/// `Saved`'s defaults.
-pub const VERSION: u32 = 1;
+/// version 1 kept times as minutes ago, which `Saved::put` converts.
+pub const VERSION: u32 = 2;
 const DEBOUNCE: f64 = 1.0;
 const CHECK_EVERY: f64 = 0.25;
 
@@ -67,7 +69,15 @@ impl Saved {
         }
     }
 
-    fn put(self, d: &mut Data) {
+    fn put(mut self, d: &mut Data) {
+        if self.version < 2 {
+            let up = |s: &mut Stamp| *s = Stamp::minutes(s.0);
+            self.notes.iter_mut().for_each(|n| up(&mut n.updated));
+            self.todos.iter_mut().for_each(|n| up(&mut n.updated));
+            self.maps.iter_mut().for_each(|n| up(&mut n.updated));
+            self.voices.iter_mut().for_each(|n| up(&mut n.updated));
+            self.folders.iter_mut().for_each(|n| up(&mut n.created));
+        }
         d.next_id = d.next_id.max(self.next_id);
         d.notes = self.notes;
         d.todos = self.todos;
@@ -75,6 +85,11 @@ impl Saved {
         d.voices = self.voices;
         d.photos = self.photos;
         d.photo_files = self.photo_files.into_iter().collect();
+        if let Some(dir) = &d.data_dir {
+            for (id, name) in &d.photo_files {
+                register(*id, dir, name);
+            }
+        }
         d.photo_edits = self.photo_edits.into_iter().collect();
         d.folders = self.folders;
         d.contact = self.contact;
@@ -208,25 +223,143 @@ impl Store {
     }
 }
 
-/// Copies a picture into the data dir and remembers it for `id`. Returns false
-/// if the file could not be copied.
+/// Longest side of the picture the cards and notes draw.
+const THUMB: u32 = 512;
+
+static THUMBS: Mutex<Option<HashMap<PhotoId, PathBuf>>> = Mutex::new(None);
+
+fn register(id: PhotoId, dir: &Path, name: &str) {
+    let stem = name.rsplit_once('.').map_or(name, |p| p.0);
+    let mut g = THUMBS.lock().unwrap_or_else(|e| e.into_inner());
+    g.get_or_insert_with(HashMap::new).insert(id, dir.join("photos").join(format!("{stem}.t.jpg")));
+}
+
+/// The small picture (a JPEG, 512 px) of a kept photo, if there is one.
+pub fn thumb_path(id: PhotoId) -> Option<PathBuf> {
+    THUMBS.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&id).cloned()
+}
+
+fn make_thumb(img: &image::DynamicImage, to: &Path) {
+    let _ = img.thumbnail(THUMB, THUMB).to_rgb8().save_with_format(to, image::ImageFormat::Jpeg);
+}
+
+/// Copies a picture into the data dir and remembers it for `id`, with a small
+/// copy to draw. Returns false if the file could not be copied.
 pub fn keep_photo(data: &mut Data, id: PhotoId, src: &Path) -> bool {
     let Some(dir) = data.data_dir.clone() else { return false };
-    let dir = dir.join("photos");
+    let to = dir.join("photos");
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("jpg");
     let name = format!("{}.{ext}", id.0);
-    if std::fs::create_dir_all(&dir).is_ok() && std::fs::copy(src, dir.join(&name)).is_ok() {
-        data.photo_files.insert(id, name);
-        true
-    } else {
-        false
+    if std::fs::create_dir_all(&to).is_err() || std::fs::copy(src, to.join(&name)).is_err() {
+        return false;
     }
+    if let Ok(img) = image::open(src) {
+        make_thumb(&img, &to.join(format!("{}.t.jpg", id.0)));
+    }
+    data.photo_files.insert(id, name.clone());
+    register(id, &dir, &name);
+    true
+}
+
+/// Keeps pixels (what the Android picker hands over) as a JPEG.
+pub fn keep_pixels(data: &mut Data, id: PhotoId, w: usize, h: usize, rgba: Vec<u8>) -> bool {
+    let Some(dir) = data.data_dir.clone() else { return false };
+    let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, rgba) else { return false };
+    let img = image::DynamicImage::ImageRgba8(buf);
+    let to = dir.join("photos");
+    let name = format!("{}.jpg", id.0);
+    if std::fs::create_dir_all(&to).is_err()
+        || img.to_rgb8().save_with_format(to.join(&name), image::ImageFormat::Jpeg).is_err()
+    {
+        return false;
+    }
+    make_thumb(&img, &to.join(format!("{}.t.jpg", id.0)));
+    data.photo_files.insert(id, name.clone());
+    register(id, &dir, &name);
+    true
 }
 
 /// Where a kept photo's file is.
 pub fn photo_path(data: &Data, id: PhotoId) -> Option<PathBuf> {
     let name = data.photo_files.get(&id)?;
     Some(data.data_dir.as_ref()?.join("photos").join(name))
+}
+
+/// What a picked photo goes to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Note(NoteId),
+    List(ListId),
+}
+
+static PENDING: Mutex<Option<Target>> = Mutex::new(None);
+#[cfg(not(target_os = "android"))]
+static DIALOG: Mutex<Option<Option<PathBuf>>> = Mutex::new(None);
+
+/// Asks the user for a picture for `target`: the system picker on Android, a
+/// file dialog on desktop. False when nothing is kept on disk (captures, mock):
+/// the caller makes a mock picture instead.
+pub fn request_photo(ctx: &mut Context, data: &Data, target: Target) -> bool {
+    if data.data_dir.is_none() || PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        return data.data_dir.is_some();
+    }
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(target);
+    #[cfg(target_os = "android")]
+    crate::host::pick_image(ctx);
+    #[cfg(not(target_os = "android"))]
+    {
+        let waker = ctx.waker();
+        std::thread::spawn(move || {
+            let path = rfd::FileDialog::new()
+                .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "bmp", "gif"])
+                .pick_file();
+            *DIALOG.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+            if let Some(w) = waker {
+                w.wake();
+            }
+        });
+    }
+    true
+}
+
+/// Takes in the picture the user chose, once it comes (every frame).
+pub fn poll_photo(ctx: &mut Context, data: &mut Data) {
+    let Some(target) = *PENDING.lock().unwrap_or_else(|e| e.into_inner()) else { return };
+    let id = PhotoId(data.new_id());
+    #[cfg(target_os = "android")]
+    let kept = match crate::host::take_picked() {
+        None => return,
+        Some(crate::host::Picked::Image { w, h, rgba }) => keep_pixels(data, id, w, h, rgba),
+        Some(_) => false,
+    };
+    #[cfg(not(target_os = "android"))]
+    let kept = match DIALOG.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        None => return,
+        Some(None) => false,
+        Some(Some(p)) => keep_photo(data, id, &p),
+    };
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    if !kept {
+        return;
+    }
+    let seed = id.0.wrapping_mul(37) % 97 + 3;
+    match target {
+        Target::Note(n) => {
+            data.photos.push(Photo { id, note: n, list: None, seed });
+            if let Some(n) = data.note_mut(n) {
+                n.pictures.push(id);
+                n.updated = Stamp::now();
+            }
+        }
+        Target::List(l) => {
+            data.photos.push(Photo { id, note: NoteId(0), list: Some(l), seed });
+            if let Some(l) = data.todo_mut(l) {
+                l.pictures.push(id);
+                l.updated = Stamp::now();
+            }
+        }
+    }
+    ctx.toast(Some(Icon::Photo), "Photo added");
 }
 
 // ------------------------------------------------------------ Kotlin import
@@ -275,6 +408,10 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
             let ext = Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or("jpg");
             let kept = format!("{}.{ext}", id.0);
             if std::fs::create_dir_all(&to).is_ok() && std::fs::copy(&src, to.join(&kept)).is_ok() {
+                if let Ok(img) = image::open(&src) {
+                    make_thumb(&img, &to.join(format!("{}.t.jpg", id.0)));
+                }
+                register(id, dir, &kept);
                 data.photo_files.insert(id, kept);
                 pictures.push(id);
             }
@@ -394,6 +531,31 @@ mod tests {
         assert!(!s.tick(&a, 2.1));
         assert!(d.join(FILE).exists());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn version_one_minutes_ago_become_real_times() {
+        let d = dir("v1");
+        let mut a = Data::new();
+        let mut s = Store::new(&d);
+        s.load(&mut a);
+        a.new_note();
+        s.flush(&a);
+        let mut v: Value = serde_json::from_str(&std::fs::read_to_string(d.join(FILE)).unwrap()).unwrap();
+        v["version"] = 1.into();
+        v["notes"][0]["updated"] = 90.into();
+        std::fs::write(d.join(FILE), v.to_string()).unwrap();
+        let mut b = Data::new();
+        Store::new(&d).load(&mut b);
+        assert_eq!(b.notes[0].updated.age(), 90);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stamps_read_relative_to_now() {
+        assert_eq!(Stamp::minutes(5).when_label(), "5 min ago");
+        assert_eq!(Stamp::days(1).when_label(), "Yesterday");
+        assert_eq!(Stamp::now().when_label(), "Just now");
     }
 
     #[test]

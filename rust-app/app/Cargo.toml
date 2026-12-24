@@ -17,6 +17,8 @@ qrcode = { version = "0.15", default-features = false }
 rqrr = { version = "0.11", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The local time zone, for dates and times.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The engine, called directly (crate `artefact`; no UniFFI on this path).
 artefact-mobile = { path = "../../engine/mobile", optional = true }
 
@@ -29,4 +31,6 @@ engine = ["dep:artefact-mobile"]
 # hooks through the Java bridge instead.
 [target.'cfg(not(target_os = "android"))'.dependencies]
 tts = "0.26"
+# The native file dialog (Android has the system picker through the host bridge).
+rfd = "0.15"
 cpal = "0.18"

@@ -93,7 +93,7 @@ fn note_captures() -> Result<(), String> {
         assert_eq!(n.title, "Design review");
         assert!(n.body.starts_with("# Agenda\nThe glass desk"), "{:?}", n.body);
         assert!(n.body.contains("**Important:** ship"), "{:?}", n.body);
-        assert_eq!(n.updated, crate::mock::Stamp::NOW);
+        assert_eq!(n.updated, crate::mock::Stamp::now());
     }
 
     // Back hides the keyboard first.

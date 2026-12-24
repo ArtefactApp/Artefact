@@ -12,6 +12,8 @@ plugins {
 android {
     namespace = "com.chethan616.artefact.rustui"
     compileSdk = 37
+    // Gradle strips the native libraries' symbols in release builds with this NDK's llvm-strip.
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.chethan616.artefact.rustui"

@@ -139,7 +139,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             .caret_at_end(want.is_some_and(|w| w.1))
             .show(ui);
         if out.changed {
-            note.updated = Stamp::NOW;
+            note.updated = Stamp::now();
             reveal = true;
         }
         title_enter = out.enter;
@@ -165,7 +165,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             .caret_at_end(want.is_some_and(|w| w.1))
             .show(ui);
         if out.changed {
-            note.updated = Stamp::NOW;
+            note.updated = Stamp::now();
             reveal = true;
         }
         focused |= out.response.focused;
@@ -178,7 +178,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             Some(Picture::Open(i)) => acts.push(Act::OpenPhoto(pics[i].0)),
             Some(Picture::Remove(i)) => {
                 note.pictures.retain(|p| *p != pics[i].0);
-                note.updated = Stamp::NOW;
+                note.updated = Stamp::now();
             }
             None => {}
         }
@@ -202,12 +202,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     match editor::toolbar(ctx, area, &items) {
         Some(0) => {
             field::apply(ctx, body_id, &mut note.body, markdown::toggle_bold);
-            note.updated = Stamp::NOW;
+            note.updated = Stamp::now();
             state.focus = Some((Target::Body, false));
         }
         Some(1) => {
             field::apply(ctx, body_id, &mut note.body, markdown::toggle_heading);
-            note.updated = Stamp::NOW;
+            note.updated = Stamp::now();
             state.focus = Some((Target::Body, false));
         }
         Some(2) => acts.push(Act::MindMap),
@@ -274,12 +274,15 @@ fn close(data: &mut Data, id: NoteId) {
 /// A new picture in the note: the camera and the picker are the phone's, so
 /// the mock makes one up.
 fn add_photo(ctx: &mut Context, data: &mut Data, note: NoteId) {
+    if crate::store::request_photo(ctx, data, crate::store::Target::Note(note)) {
+        return;
+    }
     let id = PhotoId(data.new_id());
     let seed = id.0.wrapping_mul(37) % 97 + 3;
     data.photos.push(Photo { id, note, list: None, seed });
     if let Some(n) = data.note_mut(note) {
         n.pictures.push(id);
-        n.updated = Stamp::NOW;
+        n.updated = Stamp::now();
     }
     ctx.toast(Some(Icon::Photo), "Photo added");
 }

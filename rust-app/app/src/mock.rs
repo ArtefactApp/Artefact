@@ -36,9 +36,6 @@ ids! {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Stamp(pub u32);
 
-/// Now: 23 Dec 2026, 14:30.
-const NOW: (i32, u32, u32) = (2026, 12, 23);
-const NOW_MINUTE_OF_DAY: i64 = 14 * 60 + 30;
 const MONTHS: [&str; 12] =
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -66,27 +63,81 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
     ((y + (m <= 2) as i64) as i32, m, d)
 }
 
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+
+/// The app runs on the wall clock; captures and tests on a fixed "now"
+/// (23 Dec 2026, 14:30) so they do not change from day to day.
+static REAL_CLOCK: AtomicBool = AtomicBool::new(false);
+static OFFSET: AtomicI64 = AtomicI64::new(0);
+fn fixed_now() -> i64 {
+    days_from_civil(2026, 12, 23) * 1440 + 14 * 60 + 30
+}
+
+/// From now on `Stamp`s follow the real clock and the local time zone.
+pub fn use_real_clock() {
+    let off = chrono::Local::now().offset().local_minus_utc() as i64 / 60;
+    OFFSET.store(off, Ordering::Relaxed);
+    REAL_CLOCK.store(true, Ordering::Relaxed);
+}
+
+/// Unix minutes now.
+fn now_minutes() -> i64 {
+    if REAL_CLOCK.load(Ordering::Relaxed) {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(fixed_now(), |d| (d.as_secs() / 60) as i64)
+    } else {
+        fixed_now()
+    }
+}
+
+fn offset() -> i64 {
+    OFFSET.load(Ordering::Relaxed)
+}
+
+/// The hour now (local), for the greeting of Today.
+pub fn now_hour() -> u32 {
+    ((now_minutes() + offset()).rem_euclid(1440) / 60) as u32
+}
+
 impl Stamp {
-    pub const NOW: Stamp = Stamp(0);
-    pub const fn minutes(m: u32) -> Stamp {
-        Stamp(m)
+    /// A moment, in minutes since 1970 (UTC).
+    pub fn now() -> Stamp {
+        Stamp(now_minutes() as u32)
     }
-    pub const fn hours(h: u32) -> Stamp {
-        Stamp(h * 60)
+    /// `m` minutes ago.
+    pub fn minutes(m: u32) -> Stamp {
+        Stamp((now_minutes() - m as i64).max(0) as u32)
     }
-    pub const fn days(d: u32) -> Stamp {
-        Stamp(d * 1440)
+    pub fn hours(h: u32) -> Stamp {
+        Stamp::minutes(h * 60)
+    }
+    pub fn days(d: u32) -> Stamp {
+        Stamp::minutes(d * 1440)
+    }
+    /// From unix seconds.
+    pub fn from_secs(secs: u64) -> Stamp {
+        Stamp((secs / 60).min(u32::MAX as u64) as u32)
     }
 
-    /// Day offset from today (0 today, -1 yesterday) and minute of that day.
+    /// Minutes since this moment (0 for the future).
+    pub fn age(self) -> i64 {
+        (now_minutes() - self.0 as i64).max(0)
+    }
+
+    /// Days before today by the calendar (0 today, 1 yesterday).
+    pub fn days_ago(self) -> i64 {
+        -self.parts().0
+    }
+
+    /// Day offset from today (0 today, -1 yesterday) and minute of that day, local.
     fn parts(self) -> (i64, i64) {
-        let total = NOW_MINUTE_OF_DAY - self.0 as i64;
-        (total.div_euclid(1440), total.rem_euclid(1440))
+        let l = self.0 as i64 + offset();
+        (l.div_euclid(1440) - (now_minutes() + offset()).div_euclid(1440), l.rem_euclid(1440))
     }
 
     fn civil(self) -> (i32, u32, u32) {
-        let today = days_from_civil(NOW.0, NOW.1, NOW.2);
-        civil_from_days(today + self.parts().0)
+        civil_from_days((self.0 as i64 + offset()).div_euclid(1440))
     }
 
     /// "Dec 23, 2026".
@@ -103,8 +154,11 @@ impl Stamp {
 
     /// "Just now", the time today, "Yesterday", or the date.
     pub fn when_label(self) -> String {
-        if self.0 < 1 {
+        let age = self.age();
+        if age < 1 {
             "Just now".into()
+        } else if age < 60 {
+            format!("{age} min ago")
         } else {
             match self.parts().0 {
                 0 => self.time(),
@@ -121,7 +175,7 @@ impl Stamp {
 
     /// The weekday, "Wednesday".
     pub fn weekday(self) -> &'static str {
-        let today = days_from_civil(NOW.0, NOW.1, NOW.2) + self.parts().0;
+        let today = (self.0 as i64 + offset()).div_euclid(1440);
         // 1970-01-01 was a Thursday.
         WEEKDAYS[(today + 3).rem_euclid(7) as usize]
     }
@@ -133,8 +187,6 @@ impl Stamp {
     }
 }
 
-/// The hour now, for the greeting of Today.
-pub const NOW_HOUR: u32 = 14;
 
 // ---------------------------------------------------------------- documents
 
@@ -559,7 +611,7 @@ impl Data {
             // The page count comes from the engine; a handed file shows what a typical one has.
             pages: if kind == DocKind::Sheets || kind == DocKind::Text { 1 } else { 4 },
             size_kb: size_kb.max(1),
-            modified: Stamp::NOW,
+            modified: Stamp::now(),
             starred: false,
             folder: "Opened".into(),
         });
@@ -612,7 +664,7 @@ impl Data {
             return None;
         }
         let id = FolderId(self.new_id());
-        self.folders.push(Folder { id, name, created: Stamp::NOW });
+        self.folders.push(Folder { id, name, created: Stamp::now() });
         Some(id)
     }
 
@@ -623,7 +675,7 @@ impl Data {
             id,
             title: String::new(),
             body: String::new(),
-            updated: Stamp::NOW,
+            updated: Stamp::now(),
             pinned: false,
             thought: false,
             pictures: Vec::new(),
@@ -638,7 +690,7 @@ impl Data {
             id,
             title: String::new(),
             items: Vec::new(),
-            updated: Stamp::NOW,
+            updated: Stamp::now(),
             pinned: false,
             pictures: Vec::new(),
         });
@@ -652,7 +704,7 @@ impl Data {
             id,
             title: String::new(),
             nodes: vec![MapNode { text: "Main idea".into(), parent: None, side: 0, color: 0x1C2433 }],
-            updated: Stamp::NOW,
+            updated: Stamp::now(),
             pinned: false,
         });
         id

@@ -20,6 +20,8 @@ pub struct Thumb {
     pub id: PhotoId,
     pub seed: u32,
     pub edit: Option<PhotoEdit>,
+    /// A picture the user added: drawn from its file.
+    pub real: bool,
 }
 
 impl Thumb {
@@ -28,6 +30,7 @@ impl Thumb {
             id: photo.id,
             seed: photo.seed,
             edit: data.photo_edits.get(&photo.id).copied().filter(|e| e.saved > 0),
+            real: data.photo_files.contains_key(&photo.id),
         }
     }
 
@@ -53,6 +56,9 @@ impl Thumb {
 
 /// The edited image of `t`, developed once per change; none when it has no edits.
 pub fn prepare(ctx: &mut Context, t: &Thumb) -> Option<(ImageId, f32)> {
+    if t.real {
+        return real(ctx, t.id);
+    }
     let look = t.look()?;
     let key = look.key(1);
     let id = Id::new("artefact photo thumbs");
@@ -75,6 +81,26 @@ pub fn prepare(ctx: &mut Context, t: &Thumb) -> Option<(ImageId, f32)> {
     cache.insert(t.id, (key, img, ratio));
     ctx.set(id, cache);
     Some((img, ratio))
+}
+
+/// The user's own picture, decoded once from its small copy and kept as an
+/// image; none (the placeholder) when the file cannot be read.
+fn real(ctx: &mut Context, id: PhotoId) -> Option<(ImageId, f32)> {
+    let key = Id::new("artefact real photos");
+    let mut cache: HashMap<PhotoId, Option<(ImageId, f32)>> = ctx.get(key);
+    match cache.get(&id) {
+        Some(c) => *c,
+        None => {
+            let made = crate::store::thumb_path(id).and_then(|p| image::open(p).ok()).map(|img| {
+                let img = img.to_rgba8();
+                let (w, h) = img.dimensions();
+                (ctx.add_image(w, h, img.into_raw()), w as f32 / h.max(1) as f32)
+            });
+            cache.insert(id, made);
+            ctx.set(key, cache);
+            made
+        }
+    }
 }
 
 /// Draws `t` filling `rect` (cover), from `ready` when it has edits, else the plain scene.

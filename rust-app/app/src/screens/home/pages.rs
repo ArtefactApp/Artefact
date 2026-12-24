@@ -11,7 +11,7 @@ use super::model::Card;
 use super::{State, dock};
 use crate::kit::glyphs::{self, Glyph};
 use crate::kit::text::{backdrop_dark, hero_text, shaded_text};
-use crate::mock::{Category, Data, NOW_HOUR, NoteId, Stamp, VoiceId};
+use crate::mock::{Category, Data, NoteId, Stamp, VoiceId, now_hour};
 use crate::shell::{Nav, Route};
 
 /// Space at both sides of a page.
@@ -226,7 +226,7 @@ fn today_body(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         state.pages.name_open = true;
     }
     ui.space(6.0);
-    centered(ui, greeting(NOW_HOUR), 56.0, Weight::Medium, 0.62);
+    centered(ui, greeting(now_hour()), 56.0, Weight::Medium, 0.62);
     ui.space(26.0);
 
     // Three cards: the thought, the picture, the day.
@@ -260,7 +260,7 @@ fn thought_card(ui: &mut Ui, rect: Rect, data: &Data, nav: &mut Nav) {
     let inner = rect.width() - 30.0;
     let title =
         ui.layout_text("Thought of the day", &TextStyle::new(14.0).weight(Weight::Medium).truncate(inner));
-    let today = ui.layout_text(&Stamp::NOW.short_date(), &TextStyle::new(10.5).truncate(inner));
+    let today = ui.layout_text(&Stamp::now().short_date(), &TextStyle::new(10.5).truncate(inner));
     let text = format!("{} {}", data.thought.quote, data.thought.reflection).replace("**", "");
     let body = ui.layout_text(&text, &TextStyle::new(12.0).wrap(inner).max_lines(5));
     let mut p = ui.painter();
@@ -278,7 +278,7 @@ fn picture_card(ui: &mut Ui, _state: &mut State, rect: Rect, data: &mut Data, na
     let rect = rect.scale_from_center(s, s);
     let newest = data.notes.iter().filter(|n| !n.pictures.is_empty()).min_by_key(|n| n.updated);
     let seed = newest.and_then(|n| n.pictures.first()).and_then(|p| data.photo(*p)).map_or(7, |p| p.seed);
-    let date = newest.map_or(Stamp::NOW.short_date(), |n| n.updated.short_date());
+    let date = newest.map_or(Stamp::now().short_date(), |n| n.updated.short_date());
     {
         let mut p = ui.painter();
         p.shadow(rect.translate(vec2(0.0, 4.0)), RADIUS, 12.0, Color::black(0.14));
@@ -333,9 +333,9 @@ fn date_card(ui: &mut Ui, _state: &mut State, rect: Rect, data: &mut Data, nav: 
     let x = rect.min.x + 18.0;
     let inner = rect.width() - 30.0;
     let week =
-        ui.layout_text(Stamp::NOW.weekday(), &TextStyle::new(24.0).weight(Weight::Bold).truncate(inner));
+        ui.layout_text(Stamp::now().weekday(), &TextStyle::new(24.0).weight(Weight::Bold).truncate(inner));
     let day =
-        ui.layout_text(&Stamp::NOW.month_day(), &TextStyle::new(22.0).weight(Weight::Light).truncate(inner));
+        ui.layout_text(&Stamp::now().month_day(), &TextStyle::new(22.0).weight(Weight::Light).truncate(inner));
     let left = if open.is_empty() {
         "Nothing left to do".to_string()
     } else {

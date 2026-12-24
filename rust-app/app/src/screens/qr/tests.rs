@@ -11,6 +11,8 @@ use crate::soft::Soft;
 
 /// A 360 by 640 point phone, the smallest the fan must fit.
 const SMALL: Vec2 = Vec2 { x: 360.0, y: 640.0 };
+/// Wide enough (600 pt or more) for the whole fan.
+const WIDE: Vec2 = Vec2 { x: 700.0, y: 900.0 };
 
 /// The names of the fan's items, top to bottom (the Kotlin app's order).
 const FAN: [&str; 10] = [
@@ -62,17 +64,23 @@ fn fan_rects(s: &Soft) -> Vec<(String, Rect)> {
 
 #[test]
 fn ten_items_fit_a_small_phone_in_kotlins_order() {
-    for size in [SMALL, vec2(412.0, 892.0)] {
+    for size in [SMALL, vec2(412.0, 892.0), WIDE] {
         let mut s = home(size);
         s.click(plus(size));
         s.wait(240);
         let items = fan_rects(&s);
         let names: Vec<&str> = items.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, FAN, "all ten, in order, at {size:?}");
+        // A phone shows seven; New folder, Photos to PDF and Combine need 600 pt.
+        let want: Vec<&str> = if size.x >= 600.0 {
+            FAN.to_vec()
+        } else {
+            FAN.iter().copied().filter(|n| !["New folder", "Photos to PDF", "Combine files"].contains(n)).collect()
+        };
+        assert_eq!(names, want, "the fan, in order, at {size:?}");
         let top = s.ctx.safe_area.min.y;
         let dock_top = size.y - 18.0 - 18.0 - 12.0 - 52.0;
         assert!(items[0].1.min.y >= top, "the first clears the status bar: {:?}", items[0].1);
-        assert!(items[9].1.max.y <= dock_top, "the last clears the dock: {:?}", items[9].1);
+        assert!(items[items.len() - 1].1.max.y <= dock_top, "the last clears the dock: {:?}", items[9].1);
         for pair in items.windows(2) {
             assert!(pair[0].1.max.y <= pair[1].1.min.y + 0.5, "no overlap: {pair:?}");
         }
@@ -136,8 +144,8 @@ fn my_qr_asks_for_the_details_first_and_waves_when_they_are_shown() {
 
 #[test]
 fn a_new_folder_is_named_then_made() {
-    let mut s = home(SMALL);
-    s.click(plus(SMALL));
+    let mut s = home(WIDE);
+    s.click(plus(WIDE));
     s.wait(120);
     tap(&mut s, "New folder");
     s.wait(60);
@@ -148,7 +156,7 @@ fn a_new_folder_is_named_then_made() {
         s.ctx
             .access_nodes()
             .iter()
-            .find(|n| n.label == "Create" && n.rect.center().y < SMALL.y - 120.0)
+            .find(|n| n.label == "Create" && n.rect.center().y < WIDE.y - 120.0)
             .map(|n| n.rect.center())
     };
     s.step(&[Event::Text("Trips".into())]);

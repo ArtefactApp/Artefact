@@ -106,7 +106,7 @@ pub fn show(
         state.add_page();
         state.add_page();
         state.current = 0;
-        state.name = format!("Scan 2026-12-23 {}.00", Stamp::NOW.time().replace(':', "."));
+        state.name = format!("Scan 2026-12-23 {}.00", Stamp::now().time().replace(':', "."));
     }
     state.current = state.current.min(state.pages.len().saturating_sub(1));
     if state.cropping.is_some() {

@@ -123,7 +123,7 @@ impl Work {
     fn restore(&mut self, map: &mut MindMap, s: Snapshot) {
         map.title = s.title;
         map.nodes = s.nodes;
-        map.updated = Stamp::NOW;
+        map.updated = Stamp::now();
         self.extras = s.extras;
         self.one_sided = s.one_sided;
     }
@@ -248,7 +248,7 @@ fn restructure(map: &mut MindMap, work: &mut Work, f: impl FnOnce(&mut Tree)) ->
     flatten(root, None, 0, &mut out);
     map.nodes = out.nodes;
     work.extras = out.extras;
-    map.updated = Stamp::NOW;
+    map.updated = Stamp::now();
     (out.remap, out.created)
 }
 
@@ -393,7 +393,7 @@ pub fn set_colour(map: &mut MindMap, work: &mut Work, n: usize, colour: Option<C
             stack.extend(kids[k].iter().copied());
         }
     }
-    map.updated = Stamp::NOW;
+    map.updated = Stamp::now();
 }
 
 /// Folds or unfolds `n`. Returns `true` if it is folded now.
@@ -431,7 +431,7 @@ pub fn set_one_sided(map: &mut MindMap, work: &mut Work, one: bool) {
         e.dx = 0.0;
         e.dy = 0.0;
     }
-    map.updated = Stamp::NOW;
+    map.updated = Stamp::now();
 }
 
 /// Sets the words of `n`, and the title of the map when it is the centre.
@@ -443,7 +443,7 @@ pub fn set_text(map: &mut MindMap, n: usize, text: &str) {
     if n == 0 {
         map.title = text.trim().to_string();
     }
-    map.updated = Stamp::NOW;
+    map.updated = Stamp::now();
 }
 
 /// A file name from the centre's words: no slashes and the like, at most 60

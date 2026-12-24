@@ -278,6 +278,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32
         st.focus_frames = st.focus_frames.saturating_add(1);
     }
     if let Some(i) = tapped {
+        eprintln!("TAPPED {i}");
         open_paragraph(st, doc, cx, i);
     }
 }
@@ -331,17 +332,19 @@ fn open_paragraph(st: &mut State, doc: &mut Words, cx: &mut Cx, i: usize) {
     st.open_src = Some(p.src);
     st.started = p.text.clone();
     st.focus_frames = 0;
-    select(st, doc, cx, i);
+    select(st, doc, cx, i, true);
 }
 
 /// Puts the caret in paragraph `i` of the engine and asks how it is formatted.
-fn select(st: &mut State, doc: &Words, cx: &mut Cx, i: usize) {
+fn select(st: &mut State, doc: &Words, cx: &mut Cx, i: usize, ask: bool) {
     let Some(p) = doc.paras.get(i) else { return };
     let (x, y) = (p.rect.x0 + 2.0, p.rect.y0 + ((p.rect.y1 - p.rect.y0) * 0.5).min(6.0));
     let at = serde_json::json!({ "page": p.src.0, "x": x, "y": y }).to_string();
     cx.be.word_command(cx.id, "caret.set", &at);
     cx.be.word_command(cx.id, "select.paragraph", "{}");
-    st.asked = Some(cx.be.word_command(cx.id, "format.state", "{}"));
+    if ask {
+        st.asked = Some(cx.be.word_command(cx.id, "format.state", "{}"));
+    }
 }
 
 /// Takes the engine's answer about the open paragraph's format.
@@ -435,7 +438,7 @@ fn apply(st: &mut State, doc: &mut Words, cx: &mut Cx, key: Key2) {
         k => {
             let Some(i) = st.open else { return };
             flush(st, doc, cx);
-            select(st, doc, cx, i);
+            select(st, doc, cx, i, false);
             let (name, params) = command(k);
             cx.be.word_command(cx.id, name, params);
             st.changed = true;

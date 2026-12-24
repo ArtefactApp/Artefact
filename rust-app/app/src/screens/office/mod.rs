@@ -10,6 +10,8 @@ pub(crate) mod slides;
 mod word;
 
 #[cfg(test)]
+mod captures;
+#[cfg(test)]
 mod tests;
 
 use rust_glass::input::Key;
@@ -46,6 +48,8 @@ pub struct State {
     tickets: Vec<(Ticket, Task)>,
     /// The slide count the pagers were made for.
     deck_len: usize,
+    /// The document's info as last read, kept while a new one is coming.
+    info: Option<std::sync::Arc<DocInfo>>,
 }
 
 /// What a ticket was for.
@@ -85,6 +89,14 @@ fn formats(kind: DocKind) -> &'static [(&'static str, &'static str)] {
             ("Markdown", "md"),
             ("Plain text", "txt"),
         ],
+    }
+}
+
+impl State {
+    /// The text of the first paragraph read (for the real-file captures).
+    #[cfg(test)]
+    pub(crate) fn test_first_text(&self) -> Option<String> {
+        self.paras.paras.first().map(|p| p.text.clone())
     }
 }
 
@@ -156,9 +168,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let deck = doc.kind == DocKind::Slides;
     let mut act: Option<Act> = None;
 
-    let info = match data.backend.info(id) {
-        Fetch::Ready(i) => i,
-        other => {
+    let fetched = data.backend.info(id);
+    if let Fetch::Ready(i) = &fetched {
+        state.info = Some(i.clone());
+    }
+    let info = match (fetched, state.info.clone()) {
+        (Fetch::Ready(i), _) | (Fetch::Pending, Some(i)) => i,
+        (other, _) => {
             // Not open yet, or it would not open: the header and what happened.
             header(state, ctx, area, &doc, 0, &mut act);
             let said = match other {
@@ -211,6 +227,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // The bottom: the office bar, or the format dock while editing.
     if !deck && state.word.editing {
         if word::dock(&mut state.word, ctx, area, &mut state.paras, &mut cx) {
+            eprintln!("DONE");
             if let Some(t) = word::finish(&mut state.word, &mut state.paras, &mut cx) {
                 state.tickets.push((t, Task::Saved));
             }

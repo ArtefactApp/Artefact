@@ -918,7 +918,7 @@ impl Source for MockSource {
             kind,
             pages: 3,
             size_kb: 64,
-            modified: crate::mock::Stamp::NOW,
+            modified: crate::mock::Stamp::now(),
             starred: false,
             folder: "Downloads".into(),
         });

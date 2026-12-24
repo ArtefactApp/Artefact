@@ -136,11 +136,11 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
         vec2(w * 0.418, w * 0.52),
     );
     let day = Rect::from_min_size(vec2(area.min.x + w * 0.124, top + w * 0.475), vec2(w * 0.497, w * 0.37));
-    let (weekday, date) = (Stamp::NOW.weekday(), Stamp::NOW.month_day());
+    let (weekday, date) = (Stamp::now().weekday(), Stamp::now().month_day());
     let thought = &data.thought.quote;
     fly::card(ctx, page, "note", Fly::new(-7.0, (-200.0, 60.0), 120), |ctx| {
         region(ctx, ("welcome note", page.index), area, |ui| {
-            cards::thought(ui, note, "Thought of the day", &Stamp::NOW.short_date(), thought);
+            cards::thought(ui, note, "Thought of the day", &Stamp::now().short_date(), thought);
         });
     });
     fly::card(ctx, page, "picture", Fly::new(6.0, (220.0, 40.0), 220), |ctx| {

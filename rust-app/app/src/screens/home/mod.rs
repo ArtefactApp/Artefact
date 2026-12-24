@@ -280,7 +280,7 @@ fn import_audio(ctx: &mut Context, data: &mut Data) {
         id,
         title: "Imported audio".into(),
         duration_ms: 95_000,
-        updated: crate::mock::Stamp::NOW,
+        updated: crate::mock::Stamp::now(),
         pinned: false,
     });
     ctx.toast(Some(Icon::Check), "Audio added to your desk");

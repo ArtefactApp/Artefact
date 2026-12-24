@@ -151,7 +151,7 @@ fn duplicate(ctx: &mut Context, data: &mut Data, d: &Document) {
     data.documents.push(Document {
         id,
         name: name.clone(),
-        modified: Stamp::NOW,
+        modified: Stamp::now(),
         starred: false,
         folder: "Downloads".into(),
         ..d.clone()

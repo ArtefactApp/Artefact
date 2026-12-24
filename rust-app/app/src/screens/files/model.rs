@@ -3,7 +3,7 @@
 
 use super::State;
 use super::glyphs::{Glyph, Mark};
-use crate::mock::{Data, DocId, DocKind, Document, NOW_HOUR};
+use crate::mock::{Data, DocId, DocKind, Document};
 use rust_glass::icon::Icon;
 
 /// The three tabs.
@@ -193,16 +193,11 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
 /// 0 today, 1 yesterday, 2 within the six days before, 3 earlier. "Now" of
 /// the mock is 14:30.
 fn day_bucket(d: &Document) -> usize {
-    let minutes_into_today = (NOW_HOUR * 60 + 30) as i64;
-    let before_midnight = d.modified.0 as i64 - minutes_into_today;
-    if before_midnight < 0 {
-        0
-    } else {
-        match before_midnight / 1440 {
-            0 => 1,
-            1..=5 => 2,
-            _ => 3,
-        }
+    match d.modified.days_ago() {
+        ..=0 => 0,
+        1 => 1,
+        2..=6 => 2,
+        _ => 3,
     }
 }
 

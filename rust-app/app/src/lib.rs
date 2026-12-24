@@ -157,6 +157,8 @@ impl ArtefactApp {
     /// the first screen, so Back or Close leaves the app); a file to open
     /// shows in full above the desk.
     pub fn launched(l: launch::Launch) -> Self {
+        #[cfg(not(test))]
+        mock::use_real_clock();
         let mut app = Self::new();
         app.data.system_dark = l.system_dark;
         if let Some(dir) = &l.data_dir {
@@ -232,11 +234,15 @@ impl ArtefactApp {
 }
 
 impl App for ArtefactApp {
-    fn close_requested(&mut self, _ctx: &mut Context) -> bool {
+    fn close_requested(&mut self, ctx: &mut Context) -> bool {
+        self.paused(ctx);
+        true
+    }
+
+    fn paused(&mut self, _ctx: &mut Context) {
         if let Some(store) = &mut self.store {
             store.flush(&self.data);
         }
-        true
     }
 
     fn setup(&mut self, ctx: &mut Context) {
@@ -286,6 +292,7 @@ impl App for ArtefactApp {
             self.waking = true;
         }
         self.data.backend.poll();
+        store::poll_photo(ctx, &mut self.data);
         if let Some(store) = &mut self.store
             && store.tick(&self.data, ctx.time)
         {
@@ -345,6 +352,9 @@ impl App for ArtefactApp {
         }
         if !*waking && data.backend.busy() {
             ctx.request_repaint();
+        }
+        if self.frames <= 2 {
+            log::info!("artefact: frame {} updated at {} ms", self.frames, startup_ms());
         }
     }
 }
@@ -407,6 +417,8 @@ pub fn main_with_args(args: Vec<String>) {
     }
     // The engine on the user's documents, unless `--mock` (or the build has
     // no `engine` feature, or ARTEFACT_BACKEND=mock).
+    #[cfg(not(target_os = "android"))]
+    mock::use_real_clock();
     #[cfg(not(target_os = "android"))]
     let mut app = ArtefactApp::new();
     #[cfg(not(target_os = "android"))]

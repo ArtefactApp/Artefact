@@ -331,7 +331,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 id,
                 title: format!("Voice note {}", data.voices.len() + 1),
                 duration_ms: (elapsed * 1000.0) as u32,
-                updated: Stamp::NOW,
+                updated: Stamp::now(),
                 pinned: false,
             });
             ui.ctx.haptic(Feel::Confirm);

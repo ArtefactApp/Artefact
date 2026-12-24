@@ -150,7 +150,7 @@ pub fn show(
         ctx.toast(Some(Icon::Minus), "File removed");
     }
     if out.action {
-        state.name = format!("Combine {}", Stamp::NOW.short_date());
+        state.name = format!("Combine {}", Stamp::now().short_date());
         state.naming = true;
     }
     // The name of the new file.

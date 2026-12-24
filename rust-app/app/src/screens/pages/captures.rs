@@ -316,7 +316,7 @@ fn pages_a_long_document_only_loads_what_is_near() -> Result<(), String> {
         kind: DocKind::Pdf,
         pages: 400,
         size_kb: 9000,
-        modified: Stamp::NOW,
+        modified: Stamp::now(),
         starred: false,
         folder: "Documents".into(),
     }];

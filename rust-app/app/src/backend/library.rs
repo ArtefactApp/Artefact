@@ -373,7 +373,7 @@ fn listing(saved: &Saved) -> Vec<Document> {
                     kind,
                     pages: e.pages.max(1),
                     size_kb: (meta.len().div_ceil(1024)).min(u32::MAX as u64) as u32,
-                    modified: Stamp(minutes.min(u32::MAX as u64) as u32),
+                    modified: Stamp::minutes(minutes.min(u32::MAX as u64) as u32),
                     starred: e.starred,
                     folder,
                 },

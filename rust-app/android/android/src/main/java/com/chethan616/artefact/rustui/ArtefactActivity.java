@@ -92,7 +92,7 @@ public class ArtefactActivity extends GlassActivity {
         addContentView(sky, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         host.setFirstFrameListener(this::firstFrame);
         // Never hold the splash for ever, if the library cannot start.
-        main.postDelayed(() -> setReady(), 4000);
+        main.postDelayed(() -> setReady(), 8000);
     }
 
     @Override

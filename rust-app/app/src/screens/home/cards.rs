@@ -119,7 +119,7 @@ fn kind_color(kind: DocKind) -> Color {
 }
 
 /// No picture: the mock scene of seed 1.
-const NO_PHOTO: Thumb = Thumb { id: PhotoId(0), seed: 1, edit: None };
+const NO_PHOTO: Thumb = Thumb { id: PhotoId(0), seed: 1, edit: None, real: false };
 
 /// A page of paper with grey lines, and a badge for its kind.
 fn paper(ui: &mut Ui, rect: Rect, kind: DocKind, badge: bool) {
