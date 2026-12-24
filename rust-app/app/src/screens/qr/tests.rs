@@ -50,6 +50,18 @@ fn tap(s: &mut Soft, label: &str) {
     s.click(r.center());
 }
 
+/// Taps `label`, scrolling the page up first until it is on the screen.
+fn tap_scrolled(s: &mut Soft, label: &str) {
+    for _ in 0..30 {
+        if node(s, label).is_some_and(|r| r.center().y > 60.0 && r.center().y < 560.0) {
+            break;
+        }
+        s.step(&[Event::PointerMoved(vec2(180.0, 300.0)), Event::Scroll(vec2(0.0, -120.0))]);
+        s.wait(3);
+    }
+    tap(s, label);
+}
+
 fn fan_rects(s: &Soft) -> Vec<(String, Rect)> {
     let mut out: Vec<_> = s
         .ctx
@@ -236,7 +248,7 @@ fn a_made_code_is_checked_and_goes_into_the_library() {
     assert_eq!(s.app.screens.qr.codes.step(), Step::Preview);
     assert!(s.app.screens.qr.codes.reads(), "the made code reads back as made");
     let before = s.app.data.qr_library.len();
-    tap(&mut s, "Save to library");
+    tap_scrolled(&mut s, "Save to library");
     s.wait(40);
     s.step(&[Event::Text("Hello".into())]);
     s.wait(4);

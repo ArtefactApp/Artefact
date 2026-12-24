@@ -21,11 +21,43 @@ pub struct Style {
     /// The picture in the middle (not saved with a design).
     #[serde(skip)]
     pub logo: Option<Logo>,
+    /// Where the logo's picture is kept, so a saved code or design wears it again.
+    #[serde(default)]
+    pub logo_path: Option<std::path::PathBuf>,
+}
+
+impl Style {
+    /// Reads the logo from its kept picture, when it is not loaded yet.
+    pub fn hydrate(&mut self) {
+        if self.logo.is_none()
+            && let Some(p) = &self.logo_path
+            && let Ok(img) = image::open(p)
+        {
+            let rgba = img.to_rgba8();
+            self.logo = Logo::new(rgba.width() as usize, rgba.height() as usize, rgba.as_raw());
+        }
+    }
+
+    /// Sets the logo and keeps its picture in `dir` (nothing is kept without one).
+    pub fn set_logo(&mut self, logo: Option<Logo>, dir: Option<&std::path::Path>) {
+        self.logo_path = None;
+        if let (Some(l), Some(dir)) = (&logo, dir) {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            l.rgba.hash(&mut h);
+            let file = dir.join("qr-logos").join(format!("logo-{:016x}.png", h.finish()));
+            let _ = std::fs::create_dir_all(dir.join("qr-logos"));
+            if file.exists() || image::save_buffer(&file, &l.rgba, l.w as u32, l.h as u32, image::ColorType::Rgba8).is_ok() {
+                self.logo_path = Some(file);
+            }
+        }
+        self.logo = logo;
+    }
 }
 
 impl Default for Style {
     fn default() -> Self {
-        Self { ink: 0x17212B, paper: 0xFFFFFF, rounded: false, frame: false, caption: String::new(), logo: None }
+        Self { ink: 0x17212B, paper: 0xFFFFFF, rounded: false, frame: false, caption: String::new(), logo: None, logo_path: None }
     }
 }
 
@@ -255,7 +287,7 @@ impl Canvas {
         let mut px = strip as f32 * 0.53;
         let mut buffer = Buffer::new(fs, Metrics::new(px, px * 1.25));
         let attrs = Attrs::new().family(Family::Name("Outfit"));
-        let mut shape = |fs: &mut FontSystem, buffer: &mut Buffer, px: f32| {
+        let shape = |fs: &mut FontSystem, buffer: &mut Buffer, px: f32| {
             buffer.set_metrics(Metrics::new(px, px * 1.25));
             buffer.set_size(None, None);
             buffer.set_text(text, &attrs, Shaping::Advanced, None);

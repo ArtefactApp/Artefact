@@ -10,7 +10,7 @@ use rust_glass::prelude::*;
 
 use super::art::{self, Art, Logo, Style};
 use super::export;
-use crate::backend::{DocId, Fetch, Ticket};
+use crate::backend::{DocId, Fetch, PxRect, Scale, Ticket, TileKey};
 use crate::host;
 use crate::kit::chips;
 use crate::mock::{Data, DocKind};
@@ -37,11 +37,19 @@ struct Stamp {
     stage: Stage,
     png: PathBuf,
     out: PathBuf,
+    /// What the code holds, to check it reads once drawn on the page.
+    content: String,
+    /// Where the code is on the page (points from the top left) and how it is drawn to check it.
+    rect: [f32; 4],
+    scale: f32,
+    key: Option<TileKey>,
 }
 
 enum Stage {
     Info,
     Add(Ticket),
+    /// The page is drawn back and the code read from it.
+    Render,
     Save(Ticket),
 }
 
@@ -67,7 +75,8 @@ pub struct Editor {
 
 impl Editor {
     /// Starts on `style` for a new code.
-    pub fn open(&mut self, style: Style) {
+    pub fn open(&mut self, mut style: Style) {
+        style.hydrate();
         self.set_style(style);
         self.resolution = 768;
         self.mm = "40".into();
@@ -109,7 +118,7 @@ impl Editor {
         }
     }
 
-    fn poll_logo(&mut self, ctx: &mut Context) {
+    fn poll_logo(&mut self, ctx: &mut Context, dir: Option<&Path>) {
         if !self.logo_pending {
             return;
         }
@@ -117,7 +126,7 @@ impl Editor {
         if let Some(p) = host::take_picked() {
             self.logo_pending = false;
             match p {
-                host::Picked::Image { w, h, rgba } => self.style.logo = Logo::new(w, h, &rgba),
+                host::Picked::Image { w, h, rgba } => self.style.set_logo(Logo::new(w, h, &rgba), dir),
                 host::Picked::Cancelled => {}
                 host::Picked::Failed => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t read this image."),
             }
@@ -129,13 +138,13 @@ impl Editor {
                 match image::open(&path) {
                     Ok(img) => {
                         let rgba = img.to_rgba8();
-                        self.style.logo = Logo::new(rgba.width() as usize, rgba.height() as usize, rgba.as_raw());
+                        self.style.set_logo(Logo::new(rgba.width() as usize, rgba.height() as usize, rgba.as_raw()), dir);
                     }
                     Err(_) => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t read this image."),
                 }
             }
         }
-        let _ = ctx;
+        let _ = (ctx, dir);
     }
 
     fn pick_logo(&mut self, ctx: &mut Context) {
@@ -220,7 +229,8 @@ pub struct Asked {
 /// Draws the editor into `ui` for `content`.
 pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Asked {
     let mut asked = Asked::default();
-    ed.poll_logo(ui.ctx);
+    let dir = data.data_dir.clone();
+    ed.poll_logo(ui.ctx, dir.as_deref());
     ed.refresh(ui.ctx, content);
     work(ed, ui.ctx, data);
     let w = ui.available_width();
@@ -322,7 +332,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
         }
     });
     if ed.style.logo.is_some() && ui.add(Button::new("Remove logo").width(w)).clicked {
-        ed.style.logo = None;
+        ed.style.set_logo(None, None);
     }
     let mut caption = ed.style.caption.clone();
     ui.add(TextEdit::new(&mut caption).hint("Caption under the code").width(w));
@@ -433,7 +443,7 @@ pub fn stamp_into(ed: &mut Editor, ctx: &mut Context, data: &mut Data, doc: DocI
         return;
     }
     let out = free(&dir, "qr-copy", "pdf");
-    ed.stamp = Some(Stamp { doc, page, width: export::points(mm), at: (ed.x, ed.y), stage: Stage::Info, png, out });
+    ed.stamp = Some(Stamp { doc, page, width: export::points(mm), at: (ed.x, ed.y), stage: Stage::Info, png, out, content: content.to_string(), rect: [0.0; 4], scale: 1.0, key: None });
     let _ = data;
     ctx.request_repaint();
 }
@@ -464,14 +474,59 @@ fn work(ed: &mut Editor, ctx: &mut Context, data: &mut Data) {
                 let args = serde_json::json!({
                     "page": s.page, "path": s.png.to_string_lossy(), "rect": [x, y, x + s.width, y + h],
                 });
+                s.rect = [x, y, s.width, h];
                 s.stage = Stage::Add(data.backend.tool(s.doc, "page_add_image", &args.to_string()));
             }
         },
         Stage::Add(t) => match data.backend.take_done(t) {
             None => {}
             Some(Err(_)) => return fail(ctx, data, &s, "Couldn\u{2019}t put the code on the page."),
-            Some(Ok(_)) => s.stage = Stage::Save(data.backend.save_as(s.doc, &s.out)),
+            Some(Ok(_)) => {
+                s.scale = (720.0 / s.width).min(8.0);
+                s.stage = Stage::Render;
+            }
         },
+        Stage::Render => {
+            let Fetch::Ready(info) = data.backend.info(s.doc) else {
+                return fail(ctx, data, &s, "Couldn\u{2019}t check the code on the page.");
+            };
+            let key = match s.key {
+                Some(k) => k,
+                None => {
+                    let [x, y, w, h] = s.rect;
+                    let rect = PxRect {
+                        x: (x * s.scale).floor() as u32,
+                        y: (y * s.scale).floor() as u32,
+                        width: (w * s.scale).ceil() as u32,
+                        height: (h * s.scale).ceil() as u32,
+                    };
+                    let k = TileKey {
+                        page: s.page - 1,
+                        scale: Scale::new(s.scale),
+                        rect: Some(rect),
+                        generation: info.generation,
+                    };
+                    s.key = Some(k);
+                    k
+                }
+            };
+            data.backend.request_tiles(s.doc, &[key]);
+            if let Some((_, tile)) = data.backend.take_tiles(s.doc).into_iter().find(|(k, _)| *k == key) {
+                let read = tile.ok().and_then(|img| {
+                    let luma: Vec<u8> = img
+                        .rgba
+                        .chunks_exact(4)
+                        .map(|p| ((p[0] as u32 * 299 + p[1] as u32 * 587 + p[2] as u32 * 114) / 1000) as u8)
+                        .collect();
+                    crate::kit::qr::decode_luma(img.width as usize, img.height as usize, &luma)
+                });
+                if read.as_deref() == Some(s.content.as_str()) {
+                    s.stage = Stage::Save(data.backend.save_as(s.doc, &s.out));
+                } else {
+                    return fail(ctx, data, &s, "The code did not read on the page. Try another style.");
+                }
+            }
+        }
         Stage::Save(t) => match data.backend.take_done(t) {
             None => {}
             Some(Err(_)) => return fail(ctx, data, &s, "Couldn\u{2019}t save the copy."),

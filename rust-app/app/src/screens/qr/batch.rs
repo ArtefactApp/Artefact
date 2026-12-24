@@ -141,6 +141,8 @@ pub fn show(b: &mut Batch, ui: &mut Ui, data: &mut Data) {
             Ok(rows) => {
                 b.error = None;
                 let style = b.design.and_then(|i| data.qr_designs.get(i)).map(|d| d.1.clone()).unwrap_or_default();
+                let mut style = style;
+                style.hydrate();
                 let (done, count) = (Done::default(), Arc::new(AtomicUsize::new(0)));
                 let total = rows.len();
                 let (d2, c2, dir, sheets) = (done.clone(), count.clone(), share_dir(data), b.sheets);

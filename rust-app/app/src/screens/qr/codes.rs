@@ -554,7 +554,7 @@ fn design_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         Some(Some(i)) => {
             if let Some((_, style)) = data.qr_designs.get(i) {
                 let mut style = style.clone();
-                style.logo = st.ed.style.logo.clone();
+                style.hydrate();
                 st.ed.set_style(style);
             }
             st.designs_open = false;
