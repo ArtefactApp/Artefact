@@ -48,6 +48,28 @@ These were being done when this handoff was written; if their commits are there,
   Open hands the file to the Rust main app). If any of these is missing or half done, finish it
   first, in that order.
 
+## Who works on what (from 2026-12-24 22:20). Never edit another worker's files.
+Three workers share this repo. Each owns its files; touching another's causes clashes.
+- **Antigravity (medium pieces), in `D:\Artefact-rust-ui`:** finish Word & slides (`screens/office/`, backend office calls);
+  check the Kotlin data migration (`store.rs`); Android hooks (`host.rs`, `rust-app/android/**` incl. Java, read-aloud
+  notification and service); home-screen widgets (new Android widget code); Folders page and desk card (new
+  `screens/folders/`, plus small additions in `screens/home/cards.rs`); QR extras (`screens/qr/`); Recently Deleted
+  checked against the Kotlin page.
+- **Codex (minor gaps), in its own worktree `D:\Artefact-codex` (branch `codex-minor`), merged by Claude:**
+  small 🟡/❌ rows in `screens/note/`, `screens/mind_map/`, `screens/todo/`, `screens/settings/`, `screens/audio/`,
+  `screens/thoughts`-style home cards' small details, `kit/header.rs` (four-dot menu label "Menu").
+- **Claude (big pieces), in `D:\Artefact-rust-ui`:** everything under `screens/viewer/` and `screens/pages/` (PDF text
+  editing, PDF tabs, Find and selection gaps), app size (`Cargo.toml` profiles, `rust-app/android/build.sh`),
+  the stutter fix (rust-glass `D:\glassust-glass-app`), reviews, milestone APKs.
+- Shared files (`lib.rs`, `shell.rs`, `mock.rs`, `screens/mod.rs`, `backend/mod.rs`): small additive edits only,
+  commit them at once, pull before editing.
+
+## APKs only at milestones (owner's rule)
+Do NOT build an Android APK for each fix. Check every fix with the desktop build, the tests and headless captures.
+APKs are built by Claude only: once after the small fixes, once after the medium pieces, once per big feature,
+and 1-2 for the final test round. Android-only work (hooks, widgets, notifications) is checked on the emulator
+with one APK when the whole piece is done, not per step.
+
 ## The parity checklists (nothing may be missed)
 `rust-app/PARITY-1-home-files-settings.md`, `PARITY-2-viewer-editing-documents.md` and
 `PARITY-3-notes-tools-audio-qr-platform.md` list every feature and UX detail of the Kotlin app
