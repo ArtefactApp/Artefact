@@ -13,17 +13,23 @@ use super::line_icons::{self, Line};
 /// one that has not is drawn faint and still takes the tap.
 pub struct LineGroup<'a> {
     items: &'a [(Line, &'a str, bool)],
+    large: bool,
 }
 
 impl<'a> LineGroup<'a> {
     pub fn new(items: &'a [(Line, &'a str, bool)]) -> Self {
-        Self { items }
+        Self { items, large: false }
+    }
+
+    /// The larger size, for a page's toolbar.
+    pub fn large(mut self) -> Self {
+        self.large = true;
+        self
     }
 
     /// Returns the index of the item tapped.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
-        let h = ui.ctx.theme.control_height + 4.0;
-        let cell = h + 4.0;
+        let (h, cell, glyph) = super::glyph_button::group_metrics(ui.ctx, self.large);
         let n = self.items.len() as f32;
         let rect = ui.allocate(vec2(cell * n, h));
         let id = ui.next_id();
@@ -69,7 +75,13 @@ impl<'a> LineGroup<'a> {
         }
         for (i, (g, _)) in gels.iter().enumerate() {
             let dim = if self.items[i].2 { 1.0 } else { 0.4 };
-            line_icons::draw(ui, g.rect.center(), 20.0 * g.scale, self.items[i].0, color.fade(dim));
+            line_icons::draw(
+                ui,
+                g.rect.center(),
+                (if self.large { glyph } else { 20.0 }) * g.scale,
+                self.items[i].0,
+                color.fade(dim),
+            );
         }
         clicked
     }

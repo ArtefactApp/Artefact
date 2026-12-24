@@ -19,8 +19,7 @@ fn st(s: &Soft) -> &State {
 
 /// The middle of bar button `i` of five.
 fn bar_button(s: &Soft, i: usize) -> Vec2 {
-    let h = s.ctx.theme.control_height + 4.0;
-    let cell = h + 4.0;
+    let (h, cell, _) = crate::kit::glyph_button::group_metrics(&s.ctx, true);
     let w = cell * 5.0;
     vec2(412.0 * 0.5 - w * 0.5 + cell * (i as f32 + 0.5), 874.0 - 14.0 - h * 0.5)
 }
@@ -200,8 +199,8 @@ fn wide_windows_get_a_centred_column() {
 fn editing_works_on_a_desktop_window_too() {
     let mut s = Soft::open_sized(Route::Office(DocId(WORD)), vec2(1280.0, 800.0));
     s.wait(60);
-    let h = s.ctx.theme.control_height + 4.0;
-    let w = (h + 4.0) * 5.0;
-    s.click(vec2(640.0 - w * 0.5 + (h + 4.0) * 0.5, 800.0 - 14.0 - h * 0.5 - 0.0));
+    let (h, cell, _) = crate::kit::glyph_button::group_metrics(&s.ctx, true);
+    let w = cell * 5.0;
+    s.click(vec2(640.0 - w * 0.5 + cell * 0.5, 800.0 - 14.0 - h * 0.5));
     assert!(st(&s).word.editing);
 }

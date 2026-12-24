@@ -251,7 +251,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let rect = editor::toolbar_rect(ctx, area, items.len());
         let layer = ctx.layer(Id::new("office bar"), Order::Bar);
         let mut ui = Ui::new(ctx, layer, Id::new("office bar"), rect);
-        if let Some(i) = LineGroup::new(&items).show(&mut ui) {
+        if let Some(i) = LineGroup::new(&items).large().show(&mut ui) {
             act = Some(
                 [
                     if deck { Act::Present } else { Act::Edit },

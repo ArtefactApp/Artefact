@@ -39,7 +39,6 @@ pub struct Finished {
     pub icon: Icon,
     pub message: String,
     pub output: Option<PathBuf>,
-    pub raw: String,
 }
 
 impl Job {
@@ -136,7 +135,7 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
         if let Some(res) = done {
             j.ended = Some(now);
             let fin = match res {
-                Ok(raw) => {
+                Ok(_raw) => {
                     if j.check_smaller
                         && let (Some(orig), Some(path)) = (j.orig_bytes, j.output.as_deref())
                         && let Ok(meta) = std::fs::metadata(path)
@@ -148,7 +147,6 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
                             icon: Icon::Info,
                             message: "This file is already as small as it can be.".into(),
                             output: None,
-                            raw,
                         }
                     } else {
                         let msg = match j.output.as_deref().and_then(|p| std::fs::metadata(p).ok()) {
@@ -163,12 +161,12 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
                             }
                             None => j.done.clone(),
                         };
-                        Finished { ok: true, icon: j.icon, message: msg, output: j.output.clone(), raw }
+                        Finished { ok: true, icon: j.icon, message: msg, output: j.output.clone() }
                     }
                 }
                 Err(e) => {
                     ctx.haptic(Feel::Reject);
-                    Finished { ok: false, icon: Icon::Warning, message: e.to_string(), output: None, raw: String::new() }
+                    Finished { ok: false, icon: Icon::Warning, message: e.to_string(), output: None }
                 }
             };
             j.finished = Some(fin.clone());
