@@ -309,7 +309,7 @@ Big picture
 |---|---|---|---|
 | Dark ground, rounded picture area, glass chrome, mode switch with sliding Sky capsule (spring 0.78 / 520) | PhotoEditor.kt:240, 1150 | ✅ | screens/photo_editor/mod.rs, ui_bits.rs |
 | Cancel (X, 300 ms beat) and Done (Sky when changed) | PhotoEditor.kt:450 | ✅ | photo_editor/mod.rs |
-| Discard-changes dialog "Keep editing" (new) | PhotoEditor.kt:551 | ❌ Cancel throws the edit away at once | none |
+| Discard-changes dialog "Keep editing" (new) | PhotoEditor.kt:551 | ✅ | photo_editor/mod.rs |
 | Adjust: 12 sliders (exposure ±3 2-dec, contrast, highlights, shadows, whites, blacks, vibrance, saturation, clarity, sharpen 0..150, vignette, texture), snap to 0 within 1.2 %, signed readout with U+2212 | PhotoEditor.kt:159, 871 | ✅ (`ADJ`) | photo_editor/develop.rs |
 | Felt slider ticks every 1/40 of the range | PhotoEditor.kt:1050 | ✅ | photo_editor/mod.rs:1050 |
 | Hold the picture to compare, "Original" capsule fade | PhotoEditor.kt:522, 808 | ✅ (`compare`) | photo_editor/mod.rs |
@@ -323,8 +323,8 @@ Big picture
 | Custom font add / choose / "can't be used" (new) | PhotoEditor.kt (`photo_font_*`) | ❌ | none |
 | Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ | mod.rs:392 |
 | Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | 🟡 pinch zoom of the picture exists in every mode but Crop; no separate preview screen | mod.rs |
-| Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | ❌ develops a procedural scene on the CPU (420 px) | develop.rs |
-| Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ❌ saves a summary (`PhotoEdit`) only | mock.rs:281 |
+| Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | 🟡 real note photos use `artefact::PhotoEditor` (LightCraft `render` at 720 px, cached by edit key); mock fallback when no file on disk | photo_editor/mod.rs |
+| Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | 🟡 exports JPEG q92 via LightCraft and refreshes thumbnail for real photos; painting marks onto the saved JPEG still pending | photo_editor/mod.rs, thumb.rs |
 | Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | ❌ | none |
 | Tools tab ▸ Edit photo (pick photo, new note with it, save copy) | Common.kt, AppViewModel.kt `pickPhotoToEdit` | ❌ no Tools tile / `ToolKind` | none |
 | Desk Images shelf and long-press "Edit picture" open the editor | HomeScreen.kt:347, 607 | ✅ | home/mod.rs:489 |

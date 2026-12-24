@@ -83,6 +83,16 @@ pub fn prepare(ctx: &mut Context, t: &Thumb) -> Option<(ImageId, f32)> {
     Some((img, ratio))
 }
 
+/// Clears the cached GPU thumbnail for a real photo after editing it on disk.
+pub fn invalidate(ctx: &mut Context, id: PhotoId) {
+    let key = Id::new("artefact real photos");
+    let mut cache: HashMap<PhotoId, Option<(ImageId, f32)>> = ctx.get(key);
+    if let Some(Some((img, _))) = cache.remove(&id) {
+        ctx.remove_image(img);
+    }
+    ctx.set(key, cache);
+}
+
 /// The user's own picture, decoded once from its small copy and kept as an
 /// image; none (the placeholder) when the file cannot be read.
 fn real(ctx: &mut Context, id: PhotoId) -> Option<(ImageId, f32)> {

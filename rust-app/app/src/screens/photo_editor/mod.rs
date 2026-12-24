@@ -67,6 +67,9 @@ const SHAPES: [(&str, Option<f32>); 8] = [
 
 /// The long side of the developed preview, in pixels.
 const PREVIEW: u32 = 420;
+/// The long side of a real photo developed with LightCraft while editing.
+#[cfg(feature = "engine")]
+const PREVIEW_REAL: u32 = 720;
 
 /// A developed picture on the GPU.
 #[derive(Clone, Copy)]
@@ -150,6 +153,15 @@ pub struct State {
     fx_key: (u32, u8),
     dial_last_whole: i32,
     closing: bool,
+    discard_open: bool,
+    /// Path of the real photo file, if this note photo came from disk.
+    real_path: Option<std::path::PathBuf>,
+    /// Native aspect ratio (width / height) of the real photo, once decoded.
+    real_ratio: Option<f32>,
+    #[cfg(feature = "engine")]
+    engine: Option<std::sync::Arc<artefact::PhotoEditor>>,
+    #[cfg(not(feature = "engine"))]
+    engine: Option<()>,
 }
 
 impl Default for State {
@@ -196,6 +208,13 @@ impl Default for State {
             fx_key: (u32::MAX, 0),
             dial_last_whole: 0,
             closing: false,
+            discard_open: false,
+            real_path: None,
+            real_ratio: None,
+            #[cfg(feature = "engine")]
+            engine: None,
+            #[cfg(not(feature = "engine"))]
+            engine: None,
         }
     }
 }
@@ -213,7 +232,100 @@ impl State {
     }
 
     fn dim(&self) -> Dim {
-        self.look(Crop::WHOLE).dim()
+        if let Some(r) = self.real_ratio {
+            let base = Dim::of_ratio(r.max(0.05));
+            if self.turns % 2 == 1 { base.turned() } else { base }
+        } else {
+            self.look(Crop::WHOLE).dim()
+        }
+    }
+
+    /// LightCraft `DevelopSettings` JSON matching the Kotlin photo editor.
+    #[cfg(feature = "engine")]
+    fn settings_json(look: &Look, include_crop: bool) -> String {
+        let mut root = serde_json::Map::new();
+        let fields: [(usize, &str, &str); 12] = [
+            (0, "light", "exposure"),
+            (1, "light", "contrast"),
+            (2, "light", "highlights"),
+            (3, "light", "shadows"),
+            (4, "light", "whites"),
+            (5, "light", "blacks"),
+            (6, "color", "vibrance"),
+            (7, "color", "saturation"),
+            (8, "effects", "clarity"),
+            (9, "detail", "sharpen_amount"),
+            (10, "vignette", "amount"),
+            (11, "effects", "texture"),
+        ];
+        for (idx, sec, field) in fields {
+            let v = look.adj[idx];
+            if v != 0.0 {
+                let entry = root
+                    .entry(sec.to_string())
+                    .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+                if let serde_json::Value::Object(m) = entry {
+                    m.insert(field.to_string(), serde_json::json!(v as f64));
+                }
+            }
+        }
+        let orientation = match (look.turns % 4, look.mirror) {
+            (0, false) => "Normal",
+            (0, true) => "FlipH",
+            (1, false) => "Rotate90",
+            (1, true) => "Transverse",
+            (2, false) => "Rotate180",
+            (2, true) => "FlipV",
+            (_, false) => "Rotate270",
+            (_, true) => "Transpose",
+        };
+        if orientation != "Normal" {
+            root.insert("orientation".to_string(), serde_json::json!(orientation));
+        }
+        if include_crop && (look.angle != 0.0 || !look.crop.is_whole()) {
+            let c = look.crop;
+            root.insert(
+                "crop".to_string(),
+                serde_json::json!({
+                    "geometry": {
+                        "rect": { "x0": c.x0 as f64, "y0": c.y0 as f64, "x1": c.x1 as f64, "y1": c.y1 as f64 },
+                        "angle": look.angle as f64,
+                    }
+                }),
+            );
+        }
+        serde_json::Value::Object(root).to_string()
+    }
+
+    /// Develops `look` into RGBA pixels using LightCraft when a real photo
+    /// file exists, otherwise using the procedural mock scene.
+    #[cfg(feature = "engine")]
+    fn render_real(
+        engine: &mut Option<std::sync::Arc<artefact::PhotoEditor>>,
+        real_path: Option<&std::path::Path>,
+        look: &Look,
+        fx: Option<&Fx>,
+        include_crop: bool,
+    ) -> develop::Developed {
+        if let Some(path) = real_path {
+            let ed = engine.get_or_insert_with(artefact::PhotoEditor::new);
+            let json = Self::settings_json(look, include_crop);
+            if let Ok(img) = ed.render(path.to_string_lossy().into_owned(), json, PREVIEW_REAL) {
+                return develop::Developed { w: img.width, h: img.height, rgba: img.rgba };
+            }
+        }
+        develop(look, fx, PREVIEW)
+    }
+
+    #[cfg(not(feature = "engine"))]
+    fn render_real(
+        _engine: &mut Option<()>,
+        _real_path: Option<&std::path::Path>,
+        look: &Look,
+        fx: Option<&Fx>,
+        _include_crop: bool,
+    ) -> develop::Developed {
+        develop(look, fx, PREVIEW)
     }
 
     /// Any adjustment, a frame that is not the start, or any mark.
@@ -293,10 +405,21 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // page that is leaving is drawn with one that has not, and keeps its edit.
     let reopened = state.closing && nav.can_back();
     if state.opened != Some(id) || reopened {
+        #[cfg(feature = "engine")]
+        if let Some(ed) = state.engine.take() {
+            ed.release();
+        }
         state.free_images(ctx);
         *state = State::default();
         state.opened = Some(id);
         state.seed = data.photo(id).map_or(11, |p| p.seed);
+        state.real_path = crate::store::photo_path(data, id).filter(|p| p.is_file());
+        if let Some(path) = &state.real_path
+            && let Ok(dims) = image::image_dimensions(path)
+            && dims.1 > 0
+        {
+            state.real_ratio = Some(dims.0 as f32 / dims.1 as f32);
+        }
     }
     // The editor is always dark.
     let was_dark = ctx.theme.dark;
@@ -437,29 +560,92 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     if done && !state.closing {
         state.closing = true;
         if changed {
-            let (mut crop, marks) =
-                ([0.0; 4], state.marks.pens.len() + state.marks.smudges.len() + state.marks.labels.len());
-            crop.copy_from_slice(&[state.crop.x0, state.crop.y0, state.crop.x1, state.crop.y1]);
-            let saved = data.photo_edits.get(&id).map_or(0, |e| e.saved) + 1;
-            data.photo_edits.insert(
-                id,
-                PhotoEdit {
-                    adj: state.adj,
-                    turns: state.turns,
-                    mirror: state.mirror,
-                    angle: state.angle,
-                    crop,
-                    marks: marks as u32,
-                    saved,
-                },
-            );
-            ctx.toast(Some(Icon::Check), "Picture saved");
-            ctx.haptic(Feel::Confirm);
+            let mut saved_real = true;
+            #[cfg(feature = "engine")]
+            if let Some(path) = state.real_path.clone() {
+                let look = state.look(state.crop);
+                let json = State::settings_json(&look, true);
+                let ed = state.engine.get_or_insert_with(artefact::PhotoEditor::new);
+                let out_path = path.clone();
+                match ed.export_jpeg(
+                    path.to_string_lossy().into_owned(),
+                    json,
+                    out_path.to_string_lossy().into_owned(),
+                    92,
+                ) {
+                    Ok(()) => {
+                        if let Some(thumb) = crate::store::thumb_path(id)
+                            && let Ok(img) = image::open(&out_path)
+                        {
+                            let _ = img
+                                .thumbnail(512, 512)
+                                .to_rgb8()
+                                .save_with_format(&thumb, image::ImageFormat::Jpeg);
+                        }
+                        thumb::invalidate(ctx, id);
+                        // Reset edits since they are now baked into the JPEG.
+                        state.adj = [0.0; 12];
+                        state.turns = 0;
+                        state.mirror = false;
+                        state.angle = 0.0;
+                        state.crop = Crop::WHOLE;
+                    }
+                    Err(_) => {
+                        saved_real = false;
+                        state.closing = false;
+                        ctx.haptic(Feel::Reject);
+                        ctx.toast(Some(Icon::Warning), "The picture couldn't be saved.");
+                    }
+                }
+            }
+            if saved_real {
+                let (mut crop, marks) =
+                    ([0.0; 4], state.marks.pens.len() + state.marks.smudges.len() + state.marks.labels.len());
+                crop.copy_from_slice(&[state.crop.x0, state.crop.y0, state.crop.x1, state.crop.y1]);
+                let saved = data.photo_edits.get(&id).map_or(0, |e| e.saved) + 1;
+                data.photo_edits.insert(
+                    id,
+                    PhotoEdit {
+                        adj: state.adj,
+                        turns: state.turns,
+                        mirror: state.mirror,
+                        angle: state.angle,
+                        crop,
+                        marks: marks as u32,
+                        saved,
+                    },
+                );
+                ctx.toast(Some(Icon::Check), "Picture saved");
+                ctx.haptic(Feel::Confirm);
+                nav.back();
+            }
+        } else {
+            nav.back();
         }
-        nav.back();
     } else if close && !state.closing {
-        state.closing = true;
-        nav.back();
+        if changed {
+            state.discard_open = true;
+        } else {
+            state.closing = true;
+            nav.back();
+        }
+    }
+    if state.discard_open {
+        let mut open = state.discard_open;
+        let pick = alert(
+            ctx,
+            Id::new("photo discard alert"),
+            &mut open,
+            "Discard changes?",
+            "Your edits to this picture won't be saved.",
+            &["Keep editing", "Discard"],
+        );
+        state.discard_open = open;
+        if pick == Some(1) {
+            state.closing = true;
+            state.discard_open = false;
+            nav.back();
+        }
     }
 }
 
@@ -563,13 +749,17 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
     let key = look.key(if state.fx.is_some() { fx_bits } else { 0 });
     let normal_id = {
         let fx = state.fx.as_ref();
-        State::image(ctx, &mut state.normal, key, || develop(&look, fx, PREVIEW))
+        let real = state.real_path.as_deref();
+        let eng = &mut state.engine;
+        State::image(ctx, &mut state.normal, key, || State::render_real(eng, real, &look, fx, true))
     };
     let original_id = if comparing {
         let mut flat = look;
         flat.adj = [0.0; 12];
         let key = flat.key(7);
-        Some(State::image(ctx, &mut state.original, key, || develop(&flat, None, PREVIEW)))
+        let real = state.real_path.as_deref();
+        let eng = &mut state.engine;
+        Some(State::image(ctx, &mut state.original, key, || State::render_real(eng, real, &flat, None, true)))
     } else {
         None
     };
@@ -837,7 +1027,9 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
     state.canvas.set(1.0, area.center());
     let look = state.look(Crop::WHOLE);
     let key = look.key(3);
-    let img = State::image(ctx, &mut state.frame, key, || develop(&look, None, PREVIEW));
+    let real = state.real_path.as_deref();
+    let eng = &mut state.engine;
+    let img = State::image(ctx, &mut state.frame, key, || State::render_real(eng, real, &look, None, false));
     let frame = fit(area.shrink(22.0), dim.ratio());
     let crop_rect = state.crop.in_rect(frame);
 

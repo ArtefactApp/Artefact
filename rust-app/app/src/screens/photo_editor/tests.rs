@@ -226,6 +226,16 @@ fn cancel_throws_the_edit_away() {
     s.release();
     s.wait(10);
     s.click(vec2(14.0 + 22.0, 36.0 + 24.0));
+    s.wait(20);
+    assert!(st(&s).discard_open, "discard alert opens when edited");
+    let discard = s
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Discard")
+        .map(|n| n.rect.center())
+        .expect("Discard button");
+    s.click(discard);
     s.wait(60);
     assert_eq!(s.route(), Route::Home);
     assert!(s.app.data.photo_edits.is_empty());
@@ -250,6 +260,16 @@ fn opening_it_again_starts_afresh() {
     s.release();
     s.wait(10);
     s.click(vec2(14.0 + 22.0, 36.0 + 24.0));
+    s.wait(20);
+    assert!(st(&s).discard_open, "discard alert opens when edited");
+    let discard = s
+        .ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == "Discard")
+        .map(|n| n.rect.center())
+        .expect("Discard button");
+    s.click(discard);
     s.wait(60);
     assert_eq!(s.route(), Route::Home);
     s.app.nav.push(Route::PhotoEditor(PhotoId(1)));
