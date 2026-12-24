@@ -140,8 +140,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Recorder haptics: Rise start, Confirm save, Reject too short (<0.6 s) | CreateDock.kt:152,177,181 | ✅ | dock.rs:295-341 |
 | No-mic error: Reject + "Couldn't record" toast | :158-159 | ✅ | dock.rs:311 |
 | After save: toast "Voice note saved" with action Name it, naming sheet | :188, NameSheet | 🟡 toast only, no Name it action or naming sheet | dock.rs:338 |
-| Home shortcut beside +: Voice, Scan QR, New note, None (setting) | HomeShortcut, Settings "Home shortcut" | 🟡 only mic vs search toggle ("Search button beside +"); no QR / New note / None | dock.rs:452, screens/settings/mod.rs:143 |
-| Customize dock (Settings) | Settings.kt:192 | ❌ | n/a |
+| Home shortcut beside +: Voice, Scan QR, New note, None (setting) | HomeShortcut, Settings "Home shortcut" | ✅ Voice, Scan QR, New note, None (Settings row cycles; kept across starts in the saved data) | dock.rs:290, screens/settings/mod.rs, store.rs |
+| Customize dock (Settings) | Settings.kt:192 | ✅ Settings row opens the viewer toolbar arrangement sheet (Kotlin CustomizeDock arranges that same PDF dock; kept in ViewerPrefs::bar) | screens/settings/dock_page.rs, viewer/customize.rs |
 | On Files tab the second drop becomes Search (focuses the search bar) | n/a (Rust design) | ✅ | dock.rs:452, files/mod.rs:78 |
 | Back closes fan / cancels recording | doc 00 §4.5 | ✅ | dock.rs |
 
@@ -231,8 +231,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Look & feel: App appearance (Liquid Glass vs Clean) | AppearancePicker, vm.cleanAppearance | ✅ two rows; Clean = solid surfaces (Reduce transparency on) and hides the wallpaper picker | mod.rs |
 | Look & feel: System font toggle | settings_system_font | ✅ the System tile of App font | mod.rs:75, pickers.rs |
 | Look & feel: Toolbar labels | settings_toolbar_labels | ✅ switch, kept (prefs.toolbar_labels); the bars read it | mod.rs, mock.rs SettingsPrefs |
-| Look & feel: Customize dock | settings_customize_dock | ❌ | n/a |
-| Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | 🟡 Rust has only "Search button beside +" toggle | mod.rs:143 |
+| Look & feel: Customize dock | settings_customize_dock | ✅ see Create dock | dock_page.rs |
+| Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | ✅ row cycles, persisted | mod.rs |
 | Look & feel: Home categories (show, order, move up/down) | settings_home_categories | ✅ (page "Categories", Move up/down) | pages.rs |
 | Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | 🟡 row on Android sends host command quick_todo_tile; Java side to answer | host_rows.rs |
 | Look & feel: Reduce transparency | settings_reduce_transparency | ✅ in Glass and motion (Accessibility) | glass_motion/lab.rs |

@@ -10,6 +10,7 @@
 #[cfg(test)]
 mod captures;
 mod data;
+mod dock_page;
 mod dialogs;
 mod export;
 mod host_rows;
@@ -52,10 +53,6 @@ pub struct State {
     shown: Page,
     /// 0 on the root page, 1 on a sub-page.
     slide: Spring,
-    /// The wallpaper behind the app, for the shell to read.
-    pub wallpaper: Wallpaper,
-    /// The interface font, for the shell to read.
-    pub font: AppFont,
     name_open: bool,
     name_text: String,
     author_open: bool,
@@ -76,8 +73,6 @@ impl Default for State {
             page: Page::Root,
             shown: Page::Root,
             slide: Spring::new(0.0),
-            wallpaper: Wallpaper::Aurora,
-            font: AppFont::Outfit,
             name_open: false,
             name_text: String::new(),
             author_open: false,
@@ -214,8 +209,8 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             }
         }
         ui.padded(vec2(18.0, 2.0), |ui| ui.caption("App font"));
-        if let Some(i) = ui.padded(vec2(14.0, 6.0), |ui| pickers::font_tiles(ui, state.font as usize)) {
-            state.font = AppFont::ALL[i];
+        if let Some(i) = ui.padded(vec2(14.0, 6.0), |ui| pickers::font_tiles(ui, data.prefs.font as usize)) {
+            data.prefs.font = AppFont::ALL[i];
         }
         list.block();
         let row = Row::new("Toolbar labels")
@@ -270,21 +265,23 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         if !data.prefs.clean {
             ui.padded(vec2(18.0, 2.0), |ui| ui.caption("Wallpaper"));
         }
-        let selected = Wallpaper::ALL.iter().position(|w| *w == state.wallpaper).unwrap_or(0);
+        let selected = Wallpaper::ALL.iter().position(|w| *w == data.prefs.wallpaper).unwrap_or(0);
         let picked = if data.prefs.clean {
             None
         } else {
             ui.padded(vec2(14.0, 6.0), |ui| pickers::wallpaper_tiles(ui, selected))
         };
         if let Some(i) = picked {
-            state.wallpaper = Wallpaper::ALL[i];
-            if state.wallpaper == Wallpaper::Gallery {
+            // The Gallery tile picks a new picture every time; the others switch at once.
+            if Wallpaper::ALL[i] == Wallpaper::Gallery {
+                state.gallery_pending = true;
                 if host::ANDROID {
-                    state.gallery_pending = true;
                     host::pick_image(ui.ctx);
                 } else {
-                    ui.ctx.toast(Some(Icon::Photo), "Gallery pictures come from the phone");
+                    host::pick_files(ui.ctx, "wallpaper", &["image/*"], false);
                 }
+            } else {
+                data.prefs.wallpaper = Wallpaper::ALL[i];
             }
         }
         list.block();
@@ -317,6 +314,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             .note("Instead of the microphone that records a voice note")
             .tint(Color::TEAL);
         list.toggle(ui, row, &mut data.prefs.dock_search);
+        dock_page::row(ui, list, data);
         let names = ["Voice note", "Scan QR code", "New note", "None"];
         let row = Row::new("Home shortcut")
             .icon(Icon::Sliders, Color::PURPLE)

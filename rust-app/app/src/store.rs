@@ -53,6 +53,9 @@ struct Saved {
     aloud_screen: Vec<(String, [u32; 3])>,
     #[serde(default)]
     prefs: Option<crate::mock::SettingsPrefs>,
+    /// Home shortcut beside + (0 Voice, 1 Scan QR, 2 New note, 3 None).
+    #[serde(default)]
+    home_shortcut: usize,
 }
 
 impl Saved {
@@ -87,6 +90,7 @@ impl Saved {
             viewer: Some(d.viewer_prefs.clone()),
             aloud_screen: d.aloud_screen.clone(),
             prefs: Some(d.prefs.clone()),
+            home_shortcut: d.home_shortcut,
         }
     }
 
@@ -132,6 +136,7 @@ impl Saved {
         if let Some(p) = self.prefs {
             d.prefs = p;
         }
+        d.home_shortcut = self.home_shortcut.min(3);
     }
 }
 
