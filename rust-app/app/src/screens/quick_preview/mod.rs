@@ -136,7 +136,6 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             leave = Some(Leave::Open);
         }
     });
-    drop(ui);
 
     match more_out {
         Some(0) => ctx.toast(Some(Icon::Share), "Choose where to share"),
