@@ -144,6 +144,16 @@ enum What {
     Redo,
 }
 
+/// A change the user is asked to confirm first, as in the Kotlin app: moving
+/// a page, turning pages, deleting pages.
+#[derive(Clone, Debug, PartialEq)]
+enum Ask {
+    /// The grid already shows the move; "no" puts the page back.
+    Move { from: usize, to: usize },
+    Rotate { pages: Vec<u32>, degrees: i32 },
+    Delete { pages: Vec<u32> },
+}
+
 /// What the drawn frame asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Act {
@@ -181,8 +191,11 @@ pub struct State {
     pending: Vec<Pending>,
     insert: Insert,
     /// The pages the Delete alert is about.
-    confirm: Vec<u32>,
-    confirm_open: bool,
+    ask: Option<Ask>,
+    ask_open: bool,
+    /// The alert was open last frame: closing without Delete, Rotate or Move
+    /// is a "no".
+    ask_was_open: bool,
     export: export::Export,
     export_out: Option<export::Outcome>,
     /// Where extracted files and pictures go, instead of the usual folders.
@@ -268,8 +281,9 @@ impl State {
         self.tick_first = false;
         self.pending.clear();
         self.insert = Insert::default();
-        self.confirm.clear();
-        self.confirm_open = false;
+        self.ask = None;
+        self.ask_open = false;
+        self.ask_was_open = false;
         self.export = export::Export::default();
         self.export_out = None;
         self.scroll_to = None;
@@ -404,6 +418,9 @@ impl State {
     fn finished(&mut self, ctx: &mut Context, p: Pending, result: BackendResult<String>) {
         match result {
             Ok(_) => match p.what {
+                What::Edit(PageOp::Move { from, to }) => {
+                    ctx.toast(Some(Icon::Check), format!("Page {} moved to {}", from + 1, to + 1));
+                }
                 What::Edit(PageOp::Delete { pages }) => {
                     let n = pages.len();
                     ctx.toast(Some(Icon::Trash), if n == 1 { "Page deleted".into() } else { format!("{n} pages deleted") });
@@ -435,8 +452,13 @@ impl State {
 
     /// Shows an edit in the grid at once and asks the backend for it.
     fn run(&mut self, ctx: &mut Context, backend: &mut dyn Backend, op: PageOp) {
-        let Some(doc) = self.doc else { return };
         self.local(ctx, &op);
+        self.send(ctx, backend, op);
+    }
+
+    /// Asks the backend for an edit the grid already shows.
+    fn send(&mut self, ctx: &mut Context, backend: &mut dyn Backend, op: PageOp) {
+        let Some(doc) = self.doc else { return };
         let ticket = backend.page_op(doc, op.clone());
         self.pending.push(Pending { ticket, what: What::Edit(op) });
         ctx.request_repaint();
@@ -515,17 +537,17 @@ impl State {
         }
     }
 
-    fn rotate(&mut self, ctx: &mut Context, backend: &mut dyn Backend, pages: Vec<u32>, degrees: i32) {
+    fn rotate(&mut self, pages: Vec<u32>, degrees: i32) {
         if !pages.is_empty() {
-            ctx.haptic(Feel::Spin);
-            self.run(ctx, backend, PageOp::Rotate { pages, degrees });
+            self.ask = Some(Ask::Rotate { pages, degrees });
+            self.ask_open = true;
         }
     }
 
     fn ask_delete(&mut self, pages: Vec<u32>) {
         if !pages.is_empty() && pages.len() < self.pages.len() {
-            self.confirm = pages;
-            self.confirm_open = true;
+            self.ask = Some(Ask::Delete { pages });
+            self.ask_open = true;
         }
     }
 
@@ -579,6 +601,7 @@ impl State {
     fn title(&self) -> String {
         match self.mode {
             Mode::Viewing => "Pages".into(),
+            Mode::Organizing if self.ticks.is_empty() => "Organize".into(),
             _ if self.ticks.is_empty() => "Select pages".into(),
             _ => format!("Selected {}", self.ticks.len()),
         }
@@ -813,7 +836,11 @@ impl State {
                 }
             }
             Act::Grid(Ev::Moved(from, to)) => {
-                self.run(ctx, backend, PageOp::Move { from: from as u32, to: to as u32 });
+                // The grid shows the page in its new place while the question
+                // is asked; "no" puts it back.
+                self.local(ctx, &PageOp::Move { from: from as u32, to: to as u32 });
+                self.ask = Some(Ask::Move { from, to });
+                self.ask_open = true;
             }
             Act::Grid(Ev::Menu(page, action)) => self.menu(ctx, backend, page, action),
         }
@@ -829,11 +856,11 @@ impl State {
             GridAction::Toggle => self.toggle(ctx, page),
             GridAction::RotateLeft => {
                 let t = self.targets(page);
-                self.rotate(ctx, backend, t, -90);
+                self.rotate(t, -90);
             }
             GridAction::RotateRight => {
                 let t = self.targets(page);
-                self.rotate(ctx, backend, t, 90);
+                self.rotate(t, 90);
             }
             GridAction::InsertAfter => {
                 self.run(ctx, backend, PageOp::InsertBlank { at: page as u32 + 1 });
@@ -868,27 +895,56 @@ impl State {
             }
             (Mode::Organizing, 1) => self.extract(ctx, backend, ticked),
             (Mode::Organizing, 2) => self.ask_delete(ticked),
-            (Mode::Organizing, 3) => self.rotate(ctx, backend, ticked, -90),
-            (Mode::Organizing, _) => self.rotate(ctx, backend, ticked, 90),
+            (Mode::Organizing, 3) => self.rotate(ticked, -90),
+            (Mode::Organizing, _) => self.rotate(ticked, 90),
             (Mode::PickImages(f), i) => self.save_images(ctx, f, i == 1),
         }
     }
 
     /// The Delete alert, the Insert sheet and the end of an export.
     fn overlays(&mut self, ctx: &mut Context, nav: &mut Nav, backend: &mut dyn Backend) {
-        let n = self.confirm.len();
-        let title = match n {
-            0 => String::new(),
-            1 => format!("Delete page {}?", self.confirm[0] + 1),
-            _ => format!("Delete {n} pages?"),
+        // The question, kept while the alert folds away so its words stay.
+        let (title, message, verb) = match &self.ask {
+            Some(Ask::Move { from, to }) => {
+                (format!("Move page {} to position {}?", from + 1, to + 1), "You can move it back with Undo.", "Move")
+            }
+            Some(Ask::Rotate { pages, .. }) if pages.len() == 1 => {
+                ("Rotate this page?".to_string(), "You can turn it back with Undo.", "Rotate")
+            }
+            Some(Ask::Rotate { pages, .. }) => {
+                (format!("Rotate {} pages?", pages.len()), "You can turn them back with Undo.", "Rotate")
+            }
+            Some(Ask::Delete { pages }) if pages.len() == 1 => {
+                (format!("Delete page {}?", pages[0] + 1), "You can bring it back with Undo.", "Delete")
+            }
+            Some(Ask::Delete { pages }) => {
+                (format!("Delete {} pages?", pages.len()), "You can bring them back with Undo.", "Delete")
+            }
+            None => (String::new(), "", "OK"),
         };
-        let message = "You can bring them back with Undo.";
-        let picked = alert(ctx, Id::new("pages delete alert"), &mut self.confirm_open, &title, message, &["Cancel", "Delete"]);
+        let picked =
+            alert(ctx, Id::new("pages ask alert"), &mut self.ask_open, &title, message, &["Cancel", verb]);
+        let closed = self.ask_was_open && !self.ask_open;
+        self.ask_was_open = self.ask_open;
         if picked == Some(1) {
-            // Kept, so the alert's title stays while it folds away.
-            let pages = self.confirm.clone();
-            ctx.haptic(Feel::Reject);
-            self.run(ctx, backend, PageOp::Delete { pages });
+            match self.ask.clone() {
+                Some(Ask::Move { from, to }) => {
+                    ctx.haptic(Feel::Confirm);
+                    self.send(ctx, backend, PageOp::Move { from: from as u32, to: to as u32 });
+                }
+                Some(Ask::Rotate { pages, degrees }) => {
+                    ctx.haptic(Feel::Spin);
+                    self.run(ctx, backend, PageOp::Rotate { pages, degrees });
+                }
+                Some(Ask::Delete { pages }) => {
+                    ctx.haptic(Feel::Reject);
+                    self.run(ctx, backend, PageOp::Delete { pages });
+                }
+                None => {}
+            }
+        } else if closed && let Some(Ask::Move { from, to }) = self.ask {
+            // No: the page goes back where it was.
+            self.local(ctx, &PageOp::Move { from: to as u32, to: from as u32 });
         }
 
         let first = self.ticks.iter().next().copied();

@@ -39,6 +39,7 @@ pub fn route_named(name: &str) -> Option<Route> {
         "home" => Route::Home,
         "today" => Route::Today,
         "thoughts" => Route::Thoughts,
+        "qrscanner" | "scanner" => Route::QrScanner,
         "files" => Route::Files,
         "tools" => Route::Tools,
         "settings" => Route::Settings,
@@ -62,6 +63,8 @@ pub fn route_named(name: &str) -> Option<Route> {
         "texttopdf" => Route::ToolScreen(ToolKind::TextToPdf),
         "crop" => Route::ToolScreen(ToolKind::Crop),
         "scan" => Route::ToolScreen(ToolKind::Scan),
+        "readaloud" | "read" => Route::ToolScreen(ToolKind::ReadAloud),
+        "voice" | "voicenotes" => Route::ToolScreen(ToolKind::VoiceNotes),
         _ => return None,
     })
 }
@@ -629,6 +632,43 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                 frames.push(zoom(&rig));
             }
             sheet(&frames, 8, &format!("{dir}/menu-dots{suffix}.png"))?;
+            Ok(())
+        }
+        "dots-slide" => {
+            // The top strip while Home slides to Thoughts and back, and while
+            // the menu opens and closes: one set of dots, always.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            let strip = |rig: &Rig| {
+                let f = rig.grab(0.0, 0.5);
+                image::imageops::crop_imm(&f, 0, 0, f.width(), 110).to_image()
+            };
+            let mut frames = Vec::new();
+            rig.app.nav.push(Route::Thoughts);
+            for _ in 0..28 {
+                rig.wait(1);
+                frames.push(strip(&rig));
+            }
+            rig.settle(1.0);
+            rig.app.nav.back();
+            for _ in 0..28 {
+                rig.wait(1);
+                frames.push(strip(&rig));
+            }
+            rig.settle(1.0);
+            rig.app.nav.push(Route::Thoughts);
+            rig.settle(1.5);
+            rig.click(vec2(376.0, 33.0));
+            for _ in 0..20 {
+                rig.wait(1);
+                frames.push(strip(&rig));
+            }
+            rig.settle(1.0);
+            rig.key(Key::Escape);
+            for _ in 0..20 {
+                rig.wait(1);
+                frames.push(strip(&rig));
+            }
+            sheet(&frames, 8, &format!("{dir}/dots-slide{suffix}.png"))?;
             Ok(())
         }
         "dock-tap" => {

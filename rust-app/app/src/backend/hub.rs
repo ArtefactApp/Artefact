@@ -38,6 +38,7 @@ enum Key {
     Input(u32, u32, u32),
     Paragraphs(u32),
     SlideNotes(u32),
+    Signatures,
     Pictures(u32),
     Charts(u32),
     Stats(u32, CellSpan),
@@ -526,6 +527,18 @@ impl<S: Source> Backend for Hub<S> {
         self.src.remove(doc)
     }
 
+    fn recently_deleted(&mut self) -> Vec<Deleted> {
+        self.src.recently_deleted()
+    }
+
+    fn restore(&mut self, id: &str) -> Result<DocId> {
+        self.src.restore(id)
+    }
+
+    fn purge(&mut self, id: &str) -> Result<()> {
+        self.src.purge(id)
+    }
+
     fn add_path(&mut self, path: &Path) -> Result<DocId> {
         self.src.add_path(path)
     }
@@ -697,6 +710,23 @@ impl<S: Source> Backend for Hub<S> {
 
     fn delete_annotation(&mut self, doc: DocId, at: AnnotRef) -> Ticket {
         self.edit(doc, move |s, d| s.delete_annotation(d, at))
+    }
+
+    fn reply(&mut self, doc: DocId, to: AnnotRef, text: &str) -> Ticket {
+        let text = text.to_string();
+        self.edit(doc, move |s, d| s.reply(d, to, &text))
+    }
+
+    fn fill_sign(&mut self, doc: DocId, mark: FillSign) -> Ticket {
+        self.edit(doc, move |s, d| s.fill_sign(d, &mark))
+    }
+
+    fn signatures(&mut self, doc: DocId) -> Fetch<Arc<Vec<Signature>>> {
+        cached!(self, doc, Key::Signatures, |s, d| s.signatures(d))
+    }
+
+    fn sign(&mut self, doc: DocId, request: SignRequest) -> Ticket {
+        self.edit(doc, move |s, d| s.sign(d, &request))
     }
 
     fn form_fields(&mut self, doc: DocId) -> Fetch<Arc<Vec<FormField>>> {

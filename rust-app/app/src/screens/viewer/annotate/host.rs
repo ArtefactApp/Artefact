@@ -178,8 +178,11 @@ pub trait EditHost {
     fn signatures(&mut self) -> Shared<SigInfo>;
     /// The digital IDs on the device.
     fn digital_ids(&mut self) -> Shared<DigitalId>;
-    /// Signs. The document is saved by the host.
+    /// Starts signing; an `Err` is a refusal at once. The document is saved
+    /// by the backend. The outcome comes from [`Self::sign_result`].
     fn sign(&mut self, request: &SignRequest) -> Result<(), String>;
+    /// How the last signing ended, once.
+    fn sign_result(&mut self) -> Option<Result<(), String>>;
     /// Makes a self-signed ID.
     fn create_id(&mut self, name: &str, email: &str, organisation: &str, password: &str) -> Result<(), String>;
     fn remove_id(&mut self, index: usize);

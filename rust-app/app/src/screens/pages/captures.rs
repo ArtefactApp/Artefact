@@ -2,7 +2,7 @@
 //! its taps and drags:
 //! `cargo test -p artefact-app pages_ -- --ignored --nocapture --test-threads=1`.
 
-use rust_glass::input::{Event, Key};
+use rust_glass::input::Event;
 use rust_glass::prelude::*;
 
 use super::{Format, Mode};
@@ -111,6 +111,9 @@ fn pages_organize() -> Result<(), String> {
         // Turn them right: the pages swap their sizes.
         let before = visible(&r).len();
         r.click(vec2(330.0, 840.0));
+        r.wait(60);
+        shoot(&r, &format!("organize-rotate-alert{tag}"))?;
+        r.click(vec2(273.0, 480.0));
         land(&mut r);
         shoot(&r, &format!("organize-rotated{tag}"))?;
         let _ = before;
@@ -138,6 +141,8 @@ fn pages_undo_menu() -> Result<(), String> {
     r.drag(from, to, 20);
     r.wait(10);
     r.release();
+    r.wait(60);
+    r.click(vec2(273.0, 480.0));
     land(&mut r);
     // The Undo button appears at the far end.
     shoot(&r, "undo-button")?;
@@ -167,13 +172,12 @@ fn pages_drag_reorder() -> Result<(), String> {
         r.wait(20);
         shoot(&r, &format!("drag-carried{tag}"))?;
         r.release();
-        // The page lands where it was let go, on a spring.
-        let mut frames = Vec::new();
-        for _ in 0..14 {
-            r.wait(1);
-            frames.push(r.grab(60.0, 0.3));
-        }
-        crate::capture::sheet(&frames, 7, &format!("{DIR}/pages-drag-landing{tag}.png"))?;
+        // The page shows in its new place while the question is asked.
+        r.wait(60);
+        shoot(&r, &format!("drag-confirm{tag}"))?;
+        let order_asked = visible(&r);
+        println!("on screen while asked {order_asked:?}");
+        r.click(vec2(273.0, 480.0));
         land(&mut r);
         shoot(&r, &format!("drag-dropped{tag}"))?;
         let info = match r.app.data.backend.info(DocId(1)) {
@@ -361,5 +365,27 @@ fn pages_loading_and_touch_scroll() -> Result<(), String> {
     assert!(visible(&r).iter().min() > first.iter().min(), "the swipe scrolled the grid");
     assert_eq!(r.app.nav.current(), Route::Pages(DocId(1)), "a swipe is not a tap");
     assert!(r.app.screens.pages.take_jump().is_none());
+    Ok(())
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn pages_move_can_be_refused() -> Result<(), String> {
+    let mut r = rig(1, 0, Mode::Viewing, false, PHONE)?;
+    let (from, to) = (card(&r, 1), card(&r, 4));
+    r.press(from);
+    r.wait(40);
+    r.drag(from, to, 20);
+    r.release();
+    r.wait(60);
+    // "Cancel": the page goes back, and the backend never heard of it.
+    r.click(vec2(138.0, 480.0));
+    land(&mut r);
+    shoot(&r, "move-refused")?;
+    let info = match r.app.data.backend.info(DocId(1)) {
+        Fetch::Ready(i) => i,
+        other => return Err(format!("{other:?}")),
+    };
+    assert_eq!(info.undo, None, "nothing was done to the document");
     Ok(())
 }

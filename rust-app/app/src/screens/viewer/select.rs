@@ -39,6 +39,10 @@ impl Sel {
 pub enum Ask {
     Copy(String),
     Share(String),
+    /// Highlight the selection: its page and one rectangle per line (points).
+    Highlight(usize, Vec<Rect>),
+    /// A comment on the selection.
+    Comment(usize, Vec<Rect>),
 }
 
 /// What text selection remembers.
@@ -177,7 +181,7 @@ impl Overlay for Select {
             let top = rects.iter().map(|r| r.min.y).fold(f32::MAX, f32::min);
             let bottom = rects.iter().map(|r| r.max.y).fold(f32::MIN, f32::max);
             let cx = rects.iter().map(|r| r.center().x).sum::<f32>() / rects.len() as f32;
-            let (w, h) = (170.0, 44.0);
+            let (w, h) = (316.0, 44.0);
             let y = if top - h - 14.0 > area.min.y + 100.0 { top - h - 14.0 } else { bottom + KNOB * 2.0 + 14.0 };
             let x = (cx - w * 0.5).clamp(area.min.x + 12.0, area.max.x - 12.0 - w);
             let menu = Rect::from_min_size(vec2(x, y), vec2(w, h));
@@ -185,22 +189,28 @@ impl Overlay for Select {
             let mut mu = Ui::new(ui.ctx, layer, id.with("menu"), menu);
             let s = mu.glass(id.with("menu glass"), menu, Corner::Capsule, mu.ctx.theme.regular, true);
             mu.surface = s;
-            let half = Rect { min: menu.min, max: vec2(menu.center().x, menu.max.y) };
-            let other = Rect { min: vec2(menu.center().x, menu.min.y), max: menu.max };
             let words = self.text().unwrap_or_default();
-            mu.in_rect("copy", half.shrink(3.0), |ui| {
-                if ui.add(Button::new("Copy").plain().width(half.width() - 6.0)).clicked() {
-                    self.asks.push(Ask::Copy(words.clone()));
-                }
-            });
-            mu.in_rect("share", other.shrink(3.0), |ui| {
-                if ui.add(Button::new("Share").plain().width(other.width() - 6.0)).clicked() {
-                    self.asks.push(Ask::Share(words.clone()));
-                }
-            });
-            let sep = Rect::from_center_size(menu.center(), vec2(1.0, h * 0.5));
+            let page_rects: Vec<Rect> = text.rects(sel.range()).iter().map(rect).collect();
+            let labels = ["Copy", "Highlight", "Comment", "Share"];
+            let cell = w / labels.len() as f32;
+            for (i, label) in labels.iter().enumerate() {
+                let r = Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h)).shrink(3.0);
+                mu.in_rect(("sel menu", i), r, |ui| {
+                    if ui.add(Button::new(label).plain().width(r.width())).clicked() {
+                        self.asks.push(match i {
+                            0 => Ask::Copy(words.clone()),
+                            1 => Ask::Highlight(sel.page, page_rects.clone()),
+                            2 => Ask::Comment(sel.page, page_rects.clone()),
+                            _ => Ask::Share(words.clone()),
+                        });
+                    }
+                });
+            }
             let ink = mu.surface.separator_color();
-            mu.painter().fill(sep, 0.0, ink);
+            for i in 1..labels.len() {
+                let sx = menu.min.x + cell * i as f32;
+                mu.painter().fill(Rect::from_center_size(vec2(sx, menu.center().y), vec2(1.0, h * 0.5)), 0.0, ink);
+            }
         }
     }
 

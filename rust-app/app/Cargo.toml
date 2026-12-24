@@ -11,6 +11,9 @@ default-run = "artefact-app"
 rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 zeno = "0.3.3"
+# QR codes: the encoder draws My QR, the reader decodes a scanned image (no camera on a desktop).
+qrcode = { version = "0.15", default-features = false }
+rqrr = { version = "0.11", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The engine, called directly (crate `artefact`; no UniFFI on this path).

@@ -4,7 +4,6 @@
 
 use std::rc::Rc;
 
-use rust_glass::Painter;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 use rust_glass::text::TextLayout;
@@ -12,7 +11,8 @@ use rust_glass::text::TextLayout;
 use super::model::Card;
 use crate::kit::fonts::Face;
 use crate::kit::glyphs::{self, Glyph};
-use crate::mock::{Category, Data, DocKind, Document, MindMap, Note, Stamp, VoiceId};
+use crate::mock::{Category, Data, DocKind, Document, MindMap, Note, PhotoId, Stamp, VoiceId};
+use crate::screens::photo_editor::thumb::{self, Thumb};
 
 /// Corner radius of every card.
 pub const RADIUS: f32 = 26.0;
@@ -118,13 +118,8 @@ fn kind_color(kind: DocKind) -> Color {
     }
 }
 
-/// A picture for the mock notes: a soft gradient from the seed.
-fn mock_picture(p: &mut Painter, rect: Rect, corner: impl Into<Corner>, seed: u32) {
-    let h = (seed as f32 * 0.137).fract();
-    let a = Color::from_hsv(h, 0.42, 0.97);
-    let b = Color::from_hsv((h + 0.14).fract(), 0.6, 0.86);
-    p.gradient(rect, corner, a, b, vec2(0.7, 1.0));
-}
+/// No picture: the mock scene of seed 1.
+const NO_PHOTO: Thumb = Thumb { id: PhotoId(0), seed: 1, edit: None };
 
 /// A page of paper with grey lines, and a badge for its kind.
 fn paper(ui: &mut Ui, rect: Rect, kind: DocKind, badge: bool) {
@@ -279,11 +274,7 @@ pub fn draw(
                 Some(n) => (n.display_title(), n.updated.short_date()),
                 None => ("Images".into(), String::new()),
             };
-            let seed = data
-                .note(id)
-                .and_then(|n| n.pictures.first())
-                .and_then(|p| data.photo(*p))
-                .map_or(1, |p| p.seed);
+            let seed = data.note(id).and_then(|n| Thumb::first(data, &n.pictures)).unwrap_or(NO_PHOTO);
             let extra = data.note(id).map_or(0, |n| n.pictures.len().saturating_sub(1));
             stack(
                 ui,
@@ -302,8 +293,7 @@ pub fn draw(
         Card::Highlights => {
             let newest = data.notes.iter().filter(|n| !n.pictures.is_empty()).min_by_key(|n| n.updated);
             let sub = newest.map_or(String::new(), |n| n.updated.short_date());
-            let seed =
-                newest.and_then(|n| n.pictures.first()).and_then(|p| data.photo(*p)).map_or(1, |p| p.seed);
+            let seed = newest.and_then(|n| Thumb::first(data, &n.pictures)).unwrap_or(NO_PHOTO);
             let count: usize = data.notes.iter().map(|n| n.pictures.len()).sum();
             stack(
                 ui,
@@ -328,7 +318,7 @@ pub fn draw(
                 rect,
                 "Snapshots",
                 &sub,
-                5,
+                Thumb { seed: 5, ..NO_PHOTO },
                 [Color::YELLOW, Color::ORANGE],
                 true,
                 scans.len().saturating_sub(1),
@@ -500,9 +490,10 @@ fn note(ui: &mut Ui, data: &Data, id: crate::mock::NoteId, rect: Rect) {
     }
     if let Some(first) = n.pictures.first() {
         y += 12.0;
-        let seed = data.photo(*first).map_or(1, |p| p.seed);
+        let thumb = Thumb::first(data, &n.pictures).unwrap_or(NO_PHOTO);
+        let _ = first;
         let r = Rect::from_min_size(vec2(x, y), vec2(inner, 86.0));
-        mock_picture(&mut ui.painter(), r, 16.0, seed);
+        thumb::paint(ui, r, 16.0, &thumb);
     }
     let date = single(ui, &n.updated.short_date(), 10.5, Weight::Regular, inner);
     let pos = vec2(rect.max.x - PAD - date.size.x, rect.max.y - PAD - date.size.y);
@@ -647,13 +638,14 @@ fn stack(
     rect: Rect,
     title: &str,
     sub: &str,
-    seed: u32,
+    seed: Thumb,
     behind: [Color; 2],
     page: bool,
     extra: usize,
     shelf: Option<Category>,
     kind_chip: Option<&str>,
 ) -> Option<Action> {
+    let ready = thumb::prepare(ui.ctx, &seed);
     // Cards behind peek out below.
     {
         let mut p = ui.painter();
@@ -688,7 +680,7 @@ fn stack(
                 y += 13.0;
             }
         } else {
-            mock_picture(&mut p, rect, RADIUS, seed);
+            thumb::draw(&mut p, rect, RADIUS, &seed, ready);
         }
         // A shade at the top for the title.
         let shade = Rect::from_min_size(rect.min, vec2(rect.width(), 86.0));

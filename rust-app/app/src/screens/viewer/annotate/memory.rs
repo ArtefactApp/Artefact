@@ -88,6 +88,7 @@ pub struct MemoryHost {
     cache: Option<Shared<Annot>>,
     ids: Arc<Vec<DigitalId>>,
     scribbles: [Option<Scribble>; 2],
+    sign_done: Option<Result<(), String>>,
     glyphs: Vec<Arc<PageGlyphs>>,
     pub can_annotate: bool,
     pub can_fill: bool,
@@ -188,6 +189,7 @@ impl MemoryHost {
                 problem: None,
             }]),
             scribbles: [None, None],
+            sign_done: None,
             glyphs,
             can_annotate: true,
             can_fill: true,
@@ -566,7 +568,12 @@ impl EditHost for MemoryHost {
             stamp.id.index = list.len();
             list.push(stamp);
         }
+        self.sign_done = Some(Ok(()));
         Ok(())
+    }
+
+    fn sign_result(&mut self) -> Option<Result<(), String>> {
+        self.sign_done.take()
     }
 
     fn create_id(&mut self, name: &str, _email: &str, _organisation: &str, password: &str) -> Result<(), String> {

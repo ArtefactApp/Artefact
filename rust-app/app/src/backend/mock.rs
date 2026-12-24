@@ -55,6 +55,7 @@ struct Edits {
     /// Cell inputs by (sheet, row, col).
     cells: HashMap<(u32, u32, u32), String>,
     fields: HashMap<String, FieldValue>,
+    signatures: Vec<Signature>,
 }
 
 struct MockDoc {
@@ -73,6 +74,8 @@ struct State {
     docs: HashMap<DocId, MockDoc>,
     recents: Vec<DocId>,
     author: String,
+    /// Removed documents, for Recently Deleted.
+    deleted: Vec<Document>,
 }
 
 /// The mock's documents (see the module docs).
@@ -621,6 +624,33 @@ fn draw(
                     x += 6.0;
                 }
             }
+            // Fill & Sign: text without a box, or a mark.
+            AnnotKind::Stamp if a.subtype.starts_with("FillSign") => {
+                if a.subtype.ends_with("text") {
+                    let mut x = r.x0;
+                    for ch in a.contents.chars() {
+                        if !ch.is_whitespace() {
+                            c.fill(PtRect::new(x + 0.4, r.y0 + 3.0, x + 5.0, r.y1 - 2.0), col, 1.0);
+                        }
+                        x += 6.0;
+                    }
+                } else if a.subtype.ends_with("line") {
+                    let m = (r.y0 + r.y1) / 2.0;
+                    c.fill(PtRect::new(r.x0, m - 0.75, r.x1, m + 0.75), col, 1.0);
+                } else if a.subtype.ends_with("signature") || a.subtype.ends_with("initials") {
+                    // A scribble: a wave of dots across the box.
+                    let steps = (r.width() * 2.0) as usize;
+                    for i in 0..steps {
+                        let t = i as f32 / steps.max(1) as f32;
+                        let x = r.x0 + r.width() * t;
+                        let y = (r.y0 + r.y1) / 2.0 + (t * 18.0).sin() * r.height() * 0.3;
+                        c.fill(PtRect::new(x - 0.8, y - 0.8, x + 0.8, y + 0.8), col, 1.0);
+                    }
+                } else {
+                    let d = r.width().min(r.height()) * 0.2;
+                    c.fill(PtRect::new(r.x0 + d, r.y0 + d, r.x1 - d, r.y1 - d), col, 1.0);
+                }
+            }
             _ => {}
         }
     }
@@ -767,9 +797,45 @@ impl Source for MockSource {
 
     fn remove(&self, doc: DocId) -> Result<()> {
         let mut s = self.state.lock().map_err(|_| BackendError::Failed("poisoned".into()))?;
-        s.catalog.retain(|d| d.id != doc);
+        if let Some(i) = s.catalog.iter().position(|d| d.id == doc) {
+            let d = s.catalog.remove(i);
+            s.deleted.push(d);
+        }
         s.docs.remove(&doc);
         s.recents.retain(|d| *d != doc);
+        Ok(())
+    }
+
+    fn recently_deleted(&self) -> Vec<Deleted> {
+        let s = match self.state.lock() {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+        s.deleted
+            .iter()
+            .map(|d| Deleted {
+                id: d.id.0.to_string(),
+                name: d.name.clone(),
+                folder: d.folder.clone(),
+                original: PathBuf::from(&d.folder).join(&d.name),
+                starred: d.starred,
+                expires: 0,
+            })
+            .collect()
+    }
+
+    fn restore(&self, id: &str) -> Result<DocId> {
+        let mut s = self.state.lock().map_err(|_| BackendError::Failed("poisoned".into()))?;
+        let i = s.deleted.iter().position(|d| d.id.0.to_string() == id).ok_or(BackendError::NoDocument)?;
+        let d = s.deleted.remove(i);
+        let doc = d.id;
+        s.catalog.push(d);
+        Ok(doc)
+    }
+
+    fn purge(&self, id: &str) -> Result<()> {
+        let mut s = self.state.lock().map_err(|_| BackendError::Failed("poisoned".into()))?;
+        s.deleted.retain(|d| d.id.0.to_string() != id);
         Ok(())
     }
 
@@ -1062,6 +1128,87 @@ impl Source for MockSource {
                 m.a.at.index -= 1;
             }
             Ok(String::new())
+        })
+    }
+
+    fn reply(&self, doc: DocId, to: AnnotRef, text: &str) -> Result<String> {
+        self.edit(doc, "Reply", |e, author| {
+            let parent = e.annots.iter().find(|m| m.a.at == to).ok_or(BackendError::Failed("no such comment".into()))?;
+            let mut a = parent.a.clone();
+            a.at.index = e.annots.iter().filter(|m| m.a.at.page == to.page).count() as u32;
+            a.kind = AnnotKind::Note;
+            a.subtype = "Text".into();
+            a.contents = text.to_string();
+            a.author = author.to_string();
+            a.reply_to = Some(to.index);
+            e.annots.push(MockAnnot { a, strokes: Vec::new() });
+            Ok("{}".into())
+        })
+    }
+
+    fn fill_sign(&self, doc: DocId, m: &FillSign) -> Result<String> {
+        let pages = self.with(doc, |d, _| Ok(d.edits.pages.len() as u32))?;
+        if m.page >= pages {
+            return Err(out_of_range(m.page, pages as usize));
+        }
+        let (name, w, h) = match m.kind {
+            FillSignKind::Text => ("text", m.text.as_deref().unwrap_or("").chars().count() as f32 * 6.0, 14.0),
+            FillSignKind::Cross => ("cross", 12.0, 12.0),
+            FillSignKind::Check => ("check", 12.0, 12.0),
+            FillSignKind::Dot => ("dot", 8.0, 8.0),
+            FillSignKind::Line => ("line", 40.0, 6.0),
+            FillSignKind::Signature => ("signature", 120.0, 40.0),
+            FillSignKind::Initials => ("initials", 50.0, 30.0),
+        };
+        self.edit(doc, "Fill & Sign", |e, author| {
+            let index = e.annots.iter().filter(|x| x.a.at.page == m.page).count() as u32;
+            let a = Annotation {
+                at: AnnotRef { page: m.page, index },
+                kind: AnnotKind::Stamp,
+                subtype: format!("FillSign:{name}"),
+                rect: PtRect::new(m.at[0], m.at[1], m.at[0] + w.max(6.0), m.at[1] + h),
+                color: Some(INK),
+                contents: m.text.clone().unwrap_or_default(),
+                author: author.to_string(),
+                opacity: 1.0,
+                width: None,
+                modified: "D:20261223143000Z".into(),
+                reply_to: None,
+                locked: false,
+            };
+            e.annots.push(MockAnnot { a, strokes: Vec::new() });
+            Ok("{}".into())
+        })
+    }
+
+    fn signatures(&self, doc: DocId) -> Result<Vec<Signature>> {
+        self.with(doc, |d, _| Ok(d.edits.signatures.clone()))
+    }
+
+    fn sign(&self, doc: DocId, r: &SignRequest) -> Result<String> {
+        if r.password.is_empty() {
+            return Err(BackendError::Failed("the password is incorrect".into()));
+        }
+        if r.field.is_none() && r.page.is_none() {
+            return Err(BackendError::Failed("say which field to sign, or where".into()));
+        }
+        self.edit(doc, "Sign", |e, author| {
+            let field = r.field.clone().unwrap_or_else(|| format!("Signature{}", e.signatures.len() + 1));
+            e.signatures.push(Signature {
+                field,
+                signed: true,
+                status: "unknown".into(),
+                signer: Some(author.to_string()),
+                date: Some("D:20261223143000Z".into()),
+                reason: r.reason.clone(),
+                location: r.location.clone(),
+                page: r.page,
+                rect: r.rect,
+                certify: None,
+                modification: "none".into(),
+                json: "{}".into(),
+            });
+            Ok("{}".into())
         })
     }
 

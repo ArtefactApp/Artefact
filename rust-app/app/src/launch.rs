@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use rust_glass::prelude::*;
 
 use crate::mock::{Data, DocKind, ThemeChoice};
-use crate::shell::Route;
+use crate::shell::{Nav, Route};
 
 /// The name of the file the choices are kept in.
 const FILE: &str = "prefs.txt";
@@ -257,6 +257,14 @@ pub fn full_route(kind: DocKind, id: crate::mock::DocId) -> Route {
     }
 }
 
+/// Opens a document in the screen that shows it in full, and it moves to the
+/// top of Recent. The one rule every entry point shares.
+pub fn open_doc(nav: &mut Nav, data: &mut Data, id: crate::mock::DocId) {
+    data.touch_recent(id);
+    let route = data.doc(id).map_or(Route::Viewer(id), |d| full_route(d.kind, id));
+    nav.push(route);
+}
+
 impl Data {
     /// Applies what was remembered. The glass goes on the theme in the next
     /// frame, which has the context.
@@ -466,3 +474,18 @@ const MATERIAL_FIELDS: [Field; 19] = [
     |m| &mut m.liquidity,
     |m| &mut m.style_response,
 ];
+
+#[cfg(test)]
+mod open_doc_tests {
+    use super::*;
+    use crate::mock::DocId;
+
+    #[test]
+    fn one_rule_for_every_entry_point() {
+        let mut data = Data::default();
+        let mut nav = Nav::new(Route::Home);
+        open_doc(&mut nav, &mut data, DocId(3));
+        assert_eq!(nav.current(), Route::Office(DocId(3)));
+        assert_eq!(data.recent_docs().first().map(|d| d.id), Some(DocId(3)));
+    }
+}

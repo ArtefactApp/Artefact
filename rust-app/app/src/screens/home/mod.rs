@@ -20,9 +20,9 @@ use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 use crate::kit::fonts::Face;
 use crate::kit::glyphs::{self, Glyph};
 use crate::kit::text::{backdrop_dark, hero_text, shaded_text};
-use crate::mock::{Category, Data, DocKind, ThemeChoice};
+use crate::mock::{Category, Data, ThemeChoice};
 use crate::screens::files::Tab;
-use crate::shell::{Nav, Route};
+use crate::shell::{Nav, Route, ToolKind};
 use cards::Action;
 use model::Card;
 
@@ -472,7 +472,7 @@ fn open(
         }
         Card::Todo(id) => nav.push(Route::Todo(id)),
         Card::Map(id) => nav.push(Route::MindMap(id)),
-        Card::Voice(_) => {}
+        Card::Voice(_) => nav.push(Route::ToolScreen(ToolKind::VoiceNotes)),
         Card::Picture(id) => {
             let photo = data.note(id).and_then(|n| n.pictures.first().copied());
             match (filter, photo) {
@@ -490,13 +490,7 @@ fn open(
         }
         Card::Pdfs => nav.push(Route::Files),
         Card::Highlights => *state_filter = Some(Category::Images),
-        Card::Doc(id) => {
-            data.touch_recent(id);
-            match data.doc(id).map(|d| d.kind) {
-                Some(DocKind::Sheets) => nav.push(Route::Sheet(id)),
-                _ => nav.push(Route::Viewer(id)),
-            }
-        }
+        Card::Doc(id) => crate::launch::open_doc(nav, data, id),
     }
 }
 
@@ -605,9 +599,6 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 Action::Ticked => {}
             }
         } else if hit.clicked && !held_long {
-            if let Card::Voice(_) = card {
-                ui.ctx.toast(Some(Icon::Play), "Playing the voice note");
-            }
             let mut f = None;
             open(*card, state.filter, nav, data, &mut f, &mut state.files_tab);
             picked_filter = picked_filter.or(f);
@@ -1037,5 +1028,30 @@ mod wide_tests {
         }
         assert_eq!(outside, 0, "cards only in the column");
         assert!(inside.len() >= 5, "cards open in many columns: {inside:?}");
+    }
+}
+
+#[cfg(test)]
+mod routing {
+    use super::*;
+    use crate::mock::{DocId, VoiceId};
+
+    /// Every document card opens the screen of its kind.
+    #[test]
+    fn a_document_card_opens_the_screen_for_its_kind() {
+        let mut data = Data::default();
+        for (doc, want) in [
+            (1, Route::Viewer(DocId(1))),
+            (3, Route::Office(DocId(3))),
+            (4, Route::Sheet(DocId(4))),
+            (5, Route::Office(DocId(5))),
+        ] {
+            let mut nav = Nav::new(Route::Home);
+            open(Card::Doc(DocId(doc)), Category::All, &mut nav, &mut data, &mut None, &mut None);
+            assert_eq!(nav.current(), want, "doc {doc}");
+        }
+        let mut nav = Nav::new(Route::Home);
+        open(Card::Voice(VoiceId(1)), Category::All, &mut nav, &mut data, &mut None, &mut None);
+        assert_eq!(nav.current(), Route::ToolScreen(ToolKind::VoiceNotes));
     }
 }

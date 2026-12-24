@@ -195,6 +195,11 @@ impl State {
         &self.core.grid.hits
     }
 
+    /// Which hit the search is on.
+    pub fn hit_index(&self) -> usize {
+        self.core.grid.hit
+    }
+
     pub fn searching(&self) -> bool {
         self.core.searching
     }

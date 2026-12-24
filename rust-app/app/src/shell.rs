@@ -105,6 +105,8 @@ pub enum Route {
     ToolScreen(ToolKind),
     /// The thought of the day page.
     Thoughts,
+    /// The QR scanner (the camera, and Scan from image).
+    QrScanner,
 }
 
 impl Route {
@@ -139,6 +141,7 @@ impl Route {
             Route::QuickPreview(d) => format!("Quick preview {}", d.0),
             Route::ToolScreen(t) => t.title().into(),
             Route::Thoughts => "Thought of the day".into(),
+            Route::QrScanner => "QR Scanner".into(),
         }
     }
 }

@@ -1,0 +1,414 @@
+//! The QR scanner: a dark viewfinder with four corner brackets, a prompt and
+//! Scan from image; a decoded code opens a dialog that names what it holds
+//! and offers what fits (open a link, copy the text).
+//!
+//! There is no camera on a desktop, so the screen is built on a mock: Scan
+//! from image reads a sample picture (links, Wi-Fi, a contact, plain text, in
+//! turn) through the very reader the phone uses ([`crate::kit::qr`], `rqrr`),
+//! on a worker thread so the frame never waits for it.
+//!
+//! What the Android side must hook up:
+//! - the camera: ask for the CAMERA permission, call [`State::set_camera`]`(true)`
+//!   once it is granted, and hand every preview frame (greyscale, row by row)
+//!   to [`State::feed_frame`]; it reads on a worker and shows the result as
+//!   soon as one is found (Kotlin: ZXing's `DecoratedBarcodeView.decodeSingle`);
+//! - Scan from image: the system picker (`PickVisualMedia`, images only), then
+//!   the picked image's pixels (RGBA) to [`State::feed_image`] (Kotlin:
+//!   `QrImageDecoder`, which samples down to 2048 pixels, as the reader does).
+
+use std::sync::mpsc::{Receiver, channel};
+
+use rust_glass::geometry::{lerp, smoothstep};
+use rust_glass::prelude::*;
+use rust_glass::widgets::dialog;
+
+use super::payload::{self, Kind};
+use crate::kit::glyphs::{self, Glyph};
+use crate::kit::{qr, rows};
+use crate::mock::Data;
+use crate::shell::Nav;
+
+/// How long the sweep takes down and back up, in seconds.
+const SWEEP: f64 = 2.8;
+/// What the sample picker takes a moment over, in seconds.
+const PICKING: f64 = 0.5;
+
+/// What the status line under the prompt says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Status {
+    #[default]
+    Ready,
+    Reading,
+    NoCode,
+    Failed,
+}
+
+impl Status {
+    fn text(self, camera: bool) -> &'static str {
+        match self {
+            Status::Reading => "Scanning image\u{2026}",
+            Status::NoCode => "No QR code found. Try another image.",
+            Status::Failed => "Couldn\u{2019}t read this image. Try another image.",
+            Status::Ready if camera => "",
+            Status::Ready => "Camera unavailable. You can still scan an image.",
+        }
+    }
+}
+
+/// What a worker found in a picture.
+enum Found {
+    Code(String),
+    Nothing,
+    Broken,
+}
+
+pub struct State {
+    camera: bool,
+    status: Status,
+    /// The decoded text in the result dialog, kept while it folds away.
+    result: Option<String>,
+    /// The result dialog is open.
+    open: bool,
+    reading: Option<Receiver<Found>>,
+    /// The mock picker is "choosing": when the sample arrives.
+    picking_until: Option<f64>,
+    /// Which sample the mock picker hands over next.
+    sample: usize,
+    /// When the screen was first drawn, so the sweep starts at its top.
+    since: Option<f64>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            camera: false,
+            status: Status::Ready,
+            result: None,
+            open: false,
+            reading: None,
+            picking_until: None,
+            sample: 0,
+            since: None,
+        }
+    }
+}
+
+impl State {
+    /// The camera is running (Android, once its permission is granted).
+    pub fn set_camera(&mut self, on: bool) {
+        self.camera = on;
+    }
+
+    pub fn status(&self) -> Status {
+        self.status
+    }
+
+    /// The text of the code that was read, while the result is on screen.
+    pub fn result(&self) -> Option<&str> {
+        self.result.as_deref().filter(|_| self.open)
+    }
+
+    /// A picked image's pixels (RGBA, `w` by `h`): read on a worker.
+    pub fn feed_image(&mut self, ctx: &mut Context, w: usize, h: usize, rgba: Vec<u8>) {
+        self.status = Status::Reading;
+        self.read_on_worker(ctx, move || {
+            if rgba.len() < w * h * 4 {
+                Found::Broken
+            } else {
+                qr::decode_rgba(w, h, &rgba).map_or(Found::Nothing, Found::Code)
+            }
+        });
+    }
+
+    /// A camera preview frame (greyscale, `w` by `h`). Frames that arrive
+    /// while one is being read, or while a result is shown, are dropped.
+    pub fn feed_frame(&mut self, ctx: &mut Context, w: usize, h: usize, luma: Vec<u8>) {
+        if self.reading.is_some() || self.open {
+            return;
+        }
+        let keep = self.status;
+        self.read_on_worker(ctx, move || qr::decode_luma(w, h, &luma).map_or(Found::Nothing, Found::Code));
+        // A frame without a code says nothing: the status stays as it was.
+        self.status = keep;
+    }
+
+    fn read_on_worker(&mut self, ctx: &mut Context, work: impl FnOnce() -> Found + Send + 'static) {
+        let (tx, rx) = channel();
+        let waker = ctx.waker();
+        std::thread::spawn(move || {
+            let _ = tx.send(work());
+            if let Some(w) = waker {
+                w.wake();
+            }
+        });
+        self.reading = Some(rx);
+    }
+
+    /// The sample picture of the mock picker: a code, or (the last one) none.
+    fn sample_picture(&mut self) -> (usize, usize, Vec<u8>) {
+        const SAMPLES: [&str; 4] = [
+            "https://artefact.app/qr",
+            "WIFI:T:WPA;S:Studio guest;P:artefact-2026;;",
+            "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Asha Rao;;;;\r\nFN:Asha Rao\r\nTEL:+91 98450 12345\r\nEND:VCARD\r\n",
+            "Meet at the north gate at 9.",
+        ];
+        let text = SAMPLES[self.sample % SAMPLES.len()];
+        self.sample += 1;
+        let code = qr::Matrix::encode(text).expect("a sample fits a code");
+        let (w, h, luma) = code.render(5, 4);
+        let rgba = luma.iter().flat_map(|v| [*v, *v, *v, 255]).collect();
+        (w, h, rgba)
+    }
+
+    /// Takes what a worker found and, when it is time, the mock picker's
+    /// sample.
+    fn poll(&mut self, ctx: &mut Context) {
+        if self.picking_until.is_some_and(|t| ctx.time >= t) {
+            self.picking_until = None;
+            let (w, h, rgba) = self.sample_picture();
+            self.feed_image(ctx, w, h, rgba);
+        }
+        let Some(rx) = &self.reading else { return };
+        match rx.try_recv() {
+            Ok(Found::Code(text)) => {
+                self.reading = None;
+                self.status = Status::Ready;
+                self.result = Some(text);
+                self.open = true;
+                ctx.haptic(Feel::Confirm);
+            }
+            Ok(Found::Nothing) => {
+                self.reading = None;
+                // A camera frame without a code is not news.
+                if self.status == Status::Reading {
+                    self.status = Status::NoCode;
+                    ctx.haptic(Feel::Reject);
+                }
+            }
+            Ok(Found::Broken) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.reading = None;
+                self.status = Status::Failed;
+                ctx.haptic(Feel::Reject);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+        if self.reading.is_some() || self.picking_until.is_some() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// Draws the scanner into `area`.
+pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    st.poll(ctx);
+    let since = *st.since.get_or_insert(ctx.time);
+    let mut back = false;
+    let mut pick = false;
+    region(ctx, "qr scanner", area, |ui| {
+        let screen = ui.ctx.screen;
+        // The dark the camera shows in.
+        let mut p = ui.painter();
+        p.clip = Rect::EVERYTHING;
+        p.gradient(screen, 0.0, Color::gray(0.1), Color::gray(0.02), vec2(0.0, 1.0));
+        drop(p);
+
+        let w = area.width();
+        // The title in the middle of the top bar; Back at the left.
+        let bar = Rect::from_min_size(area.min + vec2(0.0, 8.0), vec2(w, 48.0));
+        let title = ui.layout_text("QR Scanner", &TextStyle::new(17.0).weight(Weight::Semibold));
+        ui.painter().text(
+            vec2(bar.center().x - title.size.x * 0.5, bar.center().y - title.size.y * 0.5),
+            &title,
+            Color::WHITE,
+        );
+        back = ui
+            .in_rect("qr back", Rect::from_min_size(bar.min + vec2(16.0, 2.0), vec2(44.0, 44.0)), |ui| {
+                ui.add(Button::icon_only(Icon::ChevronLeft).back_beat())
+            })
+            .clicked;
+
+        // The viewfinder, a little above the middle.
+        let side = (w * 0.7).clamp(200.0, 300.0);
+        let view = Rect::from_center_size(
+            vec2(area.center().x, area.min.y + (area.height() * 0.40).max(side * 0.5 + 72.0)),
+            Vec2::splat(side),
+        );
+        let t = ui.ctx.time - since;
+        viewfinder(ui, view, st.camera, t);
+
+        // The prompt and the status.
+        let prompt = ui.layout_text(
+            "Point the camera at a QR code",
+            &TextStyle::new(16.0).weight(Weight::Medium).align(TextAlign::Center).wrap(w - 64.0),
+        );
+        let y = view.max.y + 28.0;
+        ui.painter().text(vec2(area.center().x - prompt.size.x * 0.5, y), &prompt, Color::white(0.92));
+        let note = st.status.text(st.camera);
+        if !note.is_empty() {
+            let l = ui.layout_text(
+                note,
+                &TextStyle::new(14.0).align(TextAlign::Center).wrap(w - 64.0),
+            );
+            ui.painter().text(
+                vec2(area.center().x - l.size.x * 0.5, y + prompt.size.y + 8.0),
+                &l,
+                Color::white(0.55),
+            );
+        }
+
+        // Scan from image, at the foot.
+        let busy = st.status == Status::Reading;
+        let bw = (w - 48.0).min(320.0);
+        let slot = Rect::from_center_size(vec2(area.center().x, area.max.y - 24.0 - 26.0), vec2(bw, 52.0));
+        ui.in_rect("qr from image", slot, |ui| {
+            let r = ui.add_enabled(!busy, |ui| ui.add(Button::new("Scan from image").icon(Icon::Photo).width(bw)));
+            pick = r.clicked;
+        });
+    });
+
+    if pick {
+        // The system picker takes a moment on a phone; the mock does too.
+        st.status = Status::Reading;
+        st.picking_until = Some(ctx.time + PICKING);
+        ctx.haptic(Feel::Tap);
+    }
+    if back {
+        nav.back();
+    }
+    result_dialog(st, ctx, data);
+}
+
+/// The corner brackets, the placeholder or the live look, and the sweep.
+fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, t: f64) {
+    // Where the preview would be.
+    ui.painter().fill(view, 30.0, Color::white(0.05));
+    if camera {
+        // One calm sweep, down and back, easing at both ends.
+        let phase = ((t / SWEEP) % 1.0) as f32;
+        let tri = 1.0 - (2.0 * phase - 1.0).abs();
+        let y = lerp(view.min.y + 22.0, view.max.y - 22.0, smoothstep(0.0, 1.0, tri));
+        let mut p = ui.painter();
+        p.gradient(
+            Rect::from_center_size(vec2(view.center().x, y), vec2(view.width() - 48.0, 46.0)),
+            23.0,
+            Color::white(0.0),
+            Color::white(0.12),
+            vec2(0.0, 1.0),
+        );
+        p.fill(Rect::from_center_size(vec2(view.center().x, y), vec2(view.width() - 56.0, 2.0)), Corner::Capsule, Color::white(0.8));
+        drop(p);
+        ui.ctx.request_repaint();
+    } else {
+        // No camera: the glyph of the scanner, dim.
+        glyphs::draw(ui, view.center(), 64.0, Glyph::QrScan, Color::white(0.16));
+    }
+    let arm = 34.0;
+    let r = 30.0;
+    let width = 4.0;
+    let c = Color::white(0.96);
+    let mut p = ui.painter();
+    let (a, b) = (view.min, view.max);
+    use std::f32::consts::{FRAC_PI_2, PI};
+    // Top left, top right, bottom right, bottom left: an arc and two arms.
+    p.arc(vec2(a.x + r, a.y + r), r, width, PI, FRAC_PI_2, c, c);
+    p.line(vec2(a.x, a.y + r), vec2(a.x, a.y + r + arm - r), width, c);
+    p.line(vec2(a.x + r, a.y), vec2(a.x + arm, a.y), width, c);
+    p.arc(vec2(b.x - r, a.y + r), r, width, PI * 1.5, FRAC_PI_2, c, c);
+    p.line(vec2(b.x, a.y + r), vec2(b.x, a.y + arm), width, c);
+    p.line(vec2(b.x - r, a.y), vec2(b.x - arm, a.y), width, c);
+    p.arc(vec2(b.x - r, b.y - r), r, width, 0.0, FRAC_PI_2, c, c);
+    p.line(vec2(b.x, b.y - r), vec2(b.x, b.y - arm), width, c);
+    p.line(vec2(b.x - r, b.y), vec2(b.x - arm, b.y), width, c);
+    p.arc(vec2(a.x + r, b.y - r), r, width, FRAC_PI_2, FRAC_PI_2, c, c);
+    p.line(vec2(a.x, b.y - r), vec2(a.x, b.y - arm), width, c);
+    p.line(vec2(a.x + r, b.y), vec2(a.x + arm, b.y), width, c);
+}
+
+/// The colour of a kind's tile.
+fn tone(kind: Kind) -> Color {
+    match kind {
+        Kind::Link => Color::BLUE,
+        Kind::Wifi => Color::TEAL,
+        Kind::Contact | Kind::Phone | Kind::Sms => Color::GREEN,
+        Kind::Email => Color::INDIGO,
+        Kind::Location => Color::RED,
+        Kind::Event => Color::ORANGE,
+        Kind::Text => Color::PURPLE,
+    }
+}
+
+/// What was read: what it is, the text, and what can be done with it.
+fn result_dialog(st: &mut State, ctx: &mut Context, _data: &mut Data) {
+    let mut open = st.open;
+    let text = st.result.clone().unwrap_or_default();
+    let kind = Kind::of(&text);
+    let link = payload::web_link(&text);
+    let mut act = None;
+    dialog::modal(ctx, Id::new("qr result"), &mut open, 320.0, |ui| {
+        ui.spacing = 12.0;
+        ui.align = Align::Center;
+        let tile = ui.allocate(Vec2::splat(rows::TILE + 8.0));
+        rows::icon_tile(ui, tile.center(), kind.icon(), tone(kind));
+        let ink = ui.surface.text_color();
+        let headline = payload::headline(&text);
+        ui.styled_text(
+            &headline,
+            TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center),
+            ink,
+        );
+        let soft = ui.surface.secondary_color();
+        ui.styled_text(kind.label(), TextStyle::new(13.0).align(TextAlign::Center), soft);
+        ui.align = Align::Start;
+        // The text itself, as read.
+        let w = ui.available_width();
+        let body = ui.layout_text(&text, &TextStyle::new(14.0).wrap(w - 24.0).max_lines(5));
+        let box_ = ui.allocate(vec2(w, body.size.y + 20.0));
+        ui.painter().fill(box_, 14.0, ink.fade(0.07));
+        ui.painter().text(box_.min + vec2(12.0, 10.0), &body, ink);
+        ui.space(2.0);
+        let gap = 10.0;
+        let each = (w - gap) / 2.0;
+        if link.is_some() {
+            if ui.add(Button::new("Open link").icon(Icon::Link).prominent().width(w)).clicked {
+                act = Some(Act::Open);
+            }
+        }
+        ui.spacing = gap;
+        ui.horizontal(|ui| {
+            if ui.add(Button::new("Done").width(each)).clicked {
+                act = Some(Act::Done);
+            }
+            let mut copy = Button::new("Copy text").icon(Icon::Copy).width(each);
+            if link.is_none() {
+                copy = copy.prominent();
+            }
+            if ui.add(copy).clicked {
+                act = Some(Act::Copy);
+            }
+        });
+    });
+    match act {
+        Some(Act::Open) => {
+            if let Some(url) = link {
+                ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(url));
+            }
+            open = false;
+        }
+        Some(Act::Copy) => {
+            ctx.copy_text(text);
+            ctx.toast(Some(Icon::Check), "Copied");
+            ctx.haptic(Feel::Tap);
+            open = false;
+        }
+        Some(Act::Done) => open = false,
+        None => {}
+    }
+    // The text stays until the next code: the dialog folds away over it.
+    st.open = open;
+}
+
+enum Act {
+    Open,
+    Copy,
+    Done,
+}

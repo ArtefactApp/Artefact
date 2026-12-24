@@ -100,7 +100,24 @@ pub struct State {
     annot: Option<annotate::State>,
     find: search::Search,
     select: select::Select,
+    /// The page menu of a long press: page, page point, screen point.
+    page_menu: Option<(usize, Vec2, Vec2)>,
+    /// Read aloud, while its bar shows.
+    aloud: Option<Aloud>,
 }
+
+/// Read aloud over the pages: which page, how far into its text, how fast.
+struct Aloud {
+    page: usize,
+    /// Characters read of the page's text.
+    at: f32,
+    playing: bool,
+    speed: usize,
+    shown: f32,
+}
+
+/// Characters a voice reads in a second at 1x.
+const ALOUD_RATE: f32 = 15.0;
 
 impl State {
     fn open(&mut self, doc: DocId) {
@@ -158,6 +175,12 @@ fn title_of(data: &Data, doc: DocId, info: Option<&DocInfo>) -> String {
 
 /// Draws the viewer of `doc`.
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data, doc: DocId) {
+    // Word documents, slides and text files have their own screen.
+    if data.doc(doc).is_some_and(|d| matches!(d.kind, DocKind::Word | DocKind::Slides | DocKind::Text)) {
+        nav.replace(Route::Office(doc));
+        ctx.request_repaint();
+        return;
+    }
     state.open(doc);
     data.backend.poll();
     let now = ctx.time;
@@ -232,6 +255,18 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             state.select.clear();
                         }
                         select::Ask::Share(_) => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
+                        select::Ask::Highlight(page, rects) => {
+                            if let Some(a) = &mut state.annot {
+                                a.mark_text(annotate::MarkupKind::Highlight, page, rects);
+                            }
+                            state.select.clear();
+                        }
+                        select::Ask::Comment(page, rects) => {
+                            if let Some(a) = &mut state.annot {
+                                a.comment_on_text(page, rects);
+                            }
+                            state.select.clear();
+                        }
                     }
                 }
             }
@@ -310,7 +345,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     state.hidden = false;
                 }
             }
-            Event::LongPress(_) => {}
+            // A long press on the page, not on a word: the page menu.
+            Event::LongPress(at) if state.view == View::Pages => {
+                if let Some((page, pt)) = state.canvas.map().hit(at) {
+                    state.page_menu = Some((page, pt, at));
+                    ctx.haptic(Feel::Bloom);
+                }
+            }
             _ => {}
         }
     }
@@ -391,7 +432,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             state.find.close(data.backend.as_mut(), doc);
         }
     }
-    if state.view == View::Pages && !state.find.is_shown() {
+    read_aloud(state, ctx, area, data, doc, &title, count);
+    if state.view == View::Pages && !state.find.is_shown() && state.aloud.is_none() {
         let tools = quick::bar_for(kind);
         let pdf = kind == DocKind::Pdf;
         let more: &[QuickTool] = if pdf { &quick::PDF_MORE } else { &[] };
@@ -402,6 +444,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         act(state, ctx, nav, data, doc, kind, a);
     }
     state.actions = actions;
+
+    page_menu(state, ctx, nav, doc);
 
     // The annotation tools' bars, pickers and dialogs, then what they did.
     if state.view == View::Pages
@@ -479,7 +523,7 @@ fn act(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc
                 }
                 ctx.toast(None, format!("Page {} bookmark added", page + 1));
             }
-            MenuAction::ReadAloud => nav.push(Route::ToolScreen(ToolKind::ReadAloud)),
+            MenuAction::ReadAloud => state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 }),
             MenuAction::EditPdf => tool(state, ctx, nav, doc, QuickTool::Edit),
             MenuAction::Present => enter_present(state, ctx),
             MenuAction::SlideNotes => state.notes_open = true,
@@ -525,7 +569,7 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
     }
     match t {
         QuickTool::Present => enter_present(state, ctx),
-        QuickTool::ReadAloud => nav.push(Route::ToolScreen(ToolKind::ReadAloud)),
+        QuickTool::ReadAloud => state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 }),
         QuickTool::Export | QuickTool::ExportPdf => nav.push(Route::ToolScreen(ToolKind::Export)),
         QuickTool::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
         QuickTool::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
@@ -538,6 +582,110 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
         QuickTool::SaveAs => ctx.toast(Some(Icon::Folder), "Save as opens here"),
         QuickTool::Print => ctx.toast(Some(Icon::Download), "The print dialog opens here"),
         _ => {}
+    }
+}
+
+/// Read aloud: the player bar over the pages, reading the page's text and
+/// turning the pages as it goes.
+fn read_aloud(state: &mut State, ctx: &mut Context, area: Rect, data: &mut Data, doc: DocId, title: &str, count: usize) {
+    let Some(a) = &mut state.aloud else { return };
+    let len = match data.backend.page_text(doc, a.page as u32) {
+        Fetch::Ready(t) => t.len() as f32,
+        Fetch::Pending => {
+            ctx.request_repaint_after(std::time::Duration::from_millis(40));
+            1.0
+        }
+        Fetch::Failed(_) => 0.0,
+    }
+    .max(1.0);
+    let speed = crate::screens::audio::player::SPEEDS[a.speed.min(6)];
+    if a.playing {
+        a.at += ctx.dt * ALOUD_RATE * speed;
+        if a.at >= len {
+            if a.page + 1 < count {
+                a.page += 1;
+                a.at = 0.0;
+                state.canvas.go_to_page(a.page);
+            } else {
+                a.at = len;
+                a.playing = false;
+            }
+        }
+        ctx.request_repaint();
+    }
+    a.shown += (a.at / len - a.shown) * (1.0 - (-ctx.dt * 12.0).exp());
+    let caption = format!("Page {} of {}", a.page + 1, count);
+    let bar = crate::screens::audio::player::Bar {
+        title,
+        caption: &caption,
+        playing: a.playing,
+        finished: !a.playing && a.page + 1 >= count && a.at >= len,
+        speed: a.speed,
+        progress: a.shown.clamp(0.0, 1.0),
+        phase: (ctx.time as f32 * 2.0) % std::f32::consts::TAU,
+        problem: None,
+    };
+    let out = bar.show(ctx, area);
+    if out.toggle {
+        a.playing = !a.playing;
+    }
+    let step = 15.0 * ALOUD_RATE * speed;
+    if out.back {
+        a.at = (a.at - step).max(0.0);
+    }
+    if out.forward {
+        a.at = (a.at + step).min(len);
+    }
+    if let Some(sp) = out.speed {
+        a.speed = sp;
+    }
+    if out.stop {
+        state.aloud = None;
+    }
+}
+
+/// The menu of a long press on a page: add a comment or text there, or the
+/// page itself (Pages).
+fn page_menu(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId) {
+    let Some((page, pt, at)) = state.page_menu else { return };
+    let id = Id::new("viewer page menu");
+    let (w, h) = (330.0, 44.0);
+    let screen = ctx.screen;
+    let x = (at.x - w * 0.5).clamp(screen.min.x + 12.0, screen.max.x - 12.0 - w);
+    let y = if at.y - h - 24.0 > screen.min.y + 100.0 { at.y - h - 24.0 } else { at.y + 24.0 };
+    let menu = Rect::from_min_size(vec2(x, y), vec2(w, h));
+    if ctx.pressed_outside(menu) || ctx.input.take_key(rust_glass::input::Key::Escape) {
+        state.page_menu = None;
+        return;
+    }
+    let layer = ctx.layer(id, Order::Popup);
+    let mut ui = Ui::new(ctx, layer, id, menu);
+    let s = ui.glass(id.with("glass"), menu, Corner::Capsule, ui.ctx.theme.regular, true);
+    ui.surface = s;
+    let labels = ["Add comment", "Add text", "Pages"];
+    let cell = w / labels.len() as f32;
+    let mut chosen = None;
+    for (i, label) in labels.iter().enumerate() {
+        let r = Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h)).shrink(3.0);
+        ui.in_rect(("page menu", i), r, |ui| {
+            if ui.add(Button::new(label).plain().width(r.width())).clicked() {
+                chosen = Some(i);
+            }
+        });
+    }
+    let ink = ui.surface.separator_color();
+    for i in 1..labels.len() {
+        let sx = menu.min.x + cell * i as f32;
+        ui.painter().fill(Rect::from_center_size(vec2(sx, menu.center().y), vec2(1.0, h * 0.5)), 0.0, ink);
+    }
+    if let Some(i) = chosen {
+        state.page_menu = None;
+        match (i, &mut state.annot) {
+            (0, Some(a)) => a.note_at(page, pt),
+            (1, Some(a)) => a.text_at(page, pt),
+            (2, _) => nav.push(Route::Pages(doc)),
+            _ => {}
+        }
     }
 }
 

@@ -70,11 +70,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let body_id = Id::new(("note body", id));
 
     // The pictures of the note: their ids and what they look like.
-    let pics: Vec<(PhotoId, u32)> = data
+    let pics: Vec<(PhotoId, crate::screens::photo_editor::thumb::Thumb)> = data
         .note(id)
-        .map(|n| n.pictures.iter().filter_map(|p| data.photo(*p)).map(|p| (p.id, p.seed)).collect())
+        .map(|n| n.pictures.iter().filter_map(|p| data.photo(*p)).map(|p| (p.id, crate::screens::photo_editor::thumb::Thumb::of(data, p))).collect())
         .unwrap_or_default();
-    let seeds: Vec<u32> = pics.iter().map(|p| p.1).collect();
+    let seeds: Vec<_> = pics.iter().map(|p| p.1).collect();
 
     let live = data.note(id).is_some();
     let mut ghost = if live { None } else { state.shadow.clone() };

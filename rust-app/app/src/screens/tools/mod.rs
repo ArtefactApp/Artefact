@@ -16,7 +16,7 @@ use rust_glass::widgets::scroll::set_scroll_offset;
 use crate::kit::fonts::Face;
 use crate::kit::text;
 use crate::mock::{Data, DocId, DocKind, PhotoId};
-use crate::shell::{Nav, Route};
+use crate::shell::{Nav, Route, ToolKind};
 use catalog::{Filter, Go, Tool};
 
 /// Space at both sides of the page.
@@ -184,9 +184,12 @@ fn open(tool: &Tool, nav: &mut Nav, data: &mut Data) {
         Go::Screen(kind) => nav.push(Route::ToolScreen(kind)),
         Go::Viewer => {
             if let Some(id) = picked_pdf(data) {
-                data.touch_recent(id);
-                nav.push(Route::Viewer(id));
+                crate::launch::open_doc(nav, data, id);
             }
+        }
+        Go::ReadAloud => {
+            data.read_aloud_doc = picked_pdf(data);
+            nav.push(Route::ToolScreen(ToolKind::ReadAloud));
         }
         Go::Pages => {
             if let Some(id) = picked_pdf(data) {
@@ -194,5 +197,21 @@ fn open(tool: &Tool, nav: &mut Nav, data: &mut Data) {
             }
         }
         Go::Photo => nav.push(Route::PhotoEditor(data.photos.first().map_or(PhotoId(1), |p| p.id))),
+    }
+}
+
+#[cfg(test)]
+mod routing {
+    use super::*;
+
+    #[test]
+    fn read_aloud_hands_over_the_newest_pdf() {
+        let mut data = Data::default();
+        let tool = catalog::TOOLS.iter().find(|t| t.key == "read").unwrap();
+        let mut nav = Nav::new(Route::Tools);
+        open(tool, &mut nav, &mut data);
+        assert_eq!(nav.current(), Route::ToolScreen(ToolKind::ReadAloud));
+        assert_eq!(data.read_aloud_doc, picked_pdf(&data));
+        assert!(data.read_aloud_doc.is_some());
     }
 }

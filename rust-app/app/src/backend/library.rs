@@ -15,6 +15,22 @@ use crate::mock::Stamp;
 const FIRST_ID: u32 = 1001;
 /// How many recents are kept.
 const MAX_RECENTS: usize = 60;
+/// How long Recently Deleted keeps a file (the Kotlin app's 30 days).
+const RETENTION_SECS: u64 = 30 * 24 * 60 * 60;
+
+/// A file in Recently Deleted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deleted {
+    /// Its folder in Recently Deleted: what `restore` and `purge` take.
+    pub id: String,
+    pub name: String,
+    /// The folder it was in.
+    pub folder: String,
+    pub original: PathBuf,
+    pub starred: bool,
+    /// Unix seconds when it goes for good.
+    pub expires: u64,
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Entry {
@@ -176,12 +192,29 @@ impl Library {
         Ok(())
     }
 
-    /// Deletes a file the app owns (in its state folder); any other file is
+    /// Deletes a file: one the app owns (in its state folder) moves to
+    /// Recently Deleted for 30 days, as in the Kotlin app; any other file is
     /// only taken off the lists, never deleted.
     pub fn remove(&self, doc: DocId) -> Result<()> {
         let path = self.path(doc).ok_or(BackendError::NoDocument)?;
-        if path.starts_with(&self.dirs.state) {
-            std::fs::remove_file(&path).map_err(|e| BackendError::Failed(format!("Could not delete: {e}")))?;
+        if path.starts_with(&self.dirs.state) && !path.starts_with(self.trash()) {
+            let starred = self.documents().iter().any(|d| d.id == doc && d.starred);
+            let folder = path.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+            let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let dir = self.trash().join(format!("{stamp}-{}", doc.0));
+            let fail = |e: std::io::Error| BackendError::Failed(format!("Could not delete: {e}"));
+            std::fs::create_dir_all(&dir).map_err(fail)?;
+            let entry = Deleted {
+                id: dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                name: file_name(&path),
+                folder: folder.unwrap_or_default(),
+                original: path.clone(),
+                starred,
+                expires: stamp + RETENTION_SECS,
+            };
+            let json = serde_json::to_vec_pretty(&entry).map_err(|e| BackendError::Failed(e.to_string()))?;
+            std::fs::write(dir.join("entry.json"), json).map_err(fail)?;
+            std::fs::rename(&path, dir.join("payload")).map_err(fail)?;
         }
         self.update(doc, |e| e.hidden = true);
         if let Ok(mut inner) = self.inner.lock() {
@@ -189,6 +222,63 @@ impl Library {
             self.save(&inner.saved);
         }
         Ok(())
+    }
+
+    fn trash(&self) -> PathBuf {
+        self.dirs.state.join("Recently Deleted")
+    }
+
+    /// The files in Recently Deleted, soonest to expire first; expired ones
+    /// are deleted for good on the way.
+    pub fn deleted(&self) -> Vec<Deleted> {
+        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(self.trash()).into_iter().flatten().flatten() {
+            let entry: Option<Deleted> =
+                std::fs::read(e.path().join("entry.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+            match entry {
+                Some(d) if d.expires > now => out.push(d),
+                _ => {
+                    let _ = std::fs::remove_dir_all(e.path());
+                }
+            }
+        }
+        out.sort_by_key(|d| d.expires);
+        out
+    }
+
+    /// Puts a file back where it was (beside it with a number if that name
+    /// is taken) and returns its id.
+    pub fn restore(&self, id: &str) -> Result<DocId> {
+        let d = self.deleted().into_iter().find(|d| d.id == id).ok_or(BackendError::NoDocument)?;
+        let dir = self.trash().join(&d.id);
+        let mut target = d.original.clone();
+        let mut n = 2;
+        while target.exists() {
+            let stem = d.original.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let ext = d.original.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
+            target = d.original.with_file_name(format!("{stem} ({n}){ext}"));
+            n += 1;
+        }
+        let fail = |e: std::io::Error| BackendError::Failed(format!("Could not restore: {e}"));
+        if let Some(p) = target.parent() {
+            std::fs::create_dir_all(p).map_err(fail)?;
+        }
+        std::fs::rename(dir.join("payload"), &target).map_err(fail)?;
+        let _ = std::fs::remove_dir_all(&dir);
+        let id = self.add_path(&target)?;
+        if d.starred {
+            self.set_starred(id, true);
+        }
+        Ok(id)
+    }
+
+    /// Deletes a file in Recently Deleted for good.
+    pub fn purge(&self, id: &str) -> Result<()> {
+        if id.is_empty() || id.contains(['/', '\\', '.']) {
+            return Err(BackendError::NoDocument);
+        }
+        std::fs::remove_dir_all(self.trash().join(id)).map_err(|e| BackendError::Failed(e.to_string()))
     }
 
     fn update(&self, doc: DocId, f: impl FnOnce(&mut Entry)) {

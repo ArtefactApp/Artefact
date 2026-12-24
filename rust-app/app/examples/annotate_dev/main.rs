@@ -20,6 +20,7 @@ use rust_glass::input::{Event, Key, TouchPhase};
 use rust_glass::prelude::*;
 
 mod screens {
+    pub use artefact_app::screens::audio;
     pub mod viewer {
         pub use artefact_app::screens::viewer::{canvas, source};
     }

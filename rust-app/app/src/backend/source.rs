@@ -21,6 +21,9 @@ pub trait Source: Send + Sync + 'static {
     fn set_starred(&self, doc: DocId, starred: bool);
     fn rename(&self, doc: DocId, name: &str) -> Result<()>;
     fn remove(&self, doc: DocId) -> Result<()>;
+    fn recently_deleted(&self) -> Vec<Deleted>;
+    fn restore(&self, id: &str) -> Result<DocId>;
+    fn purge(&self, id: &str) -> Result<()>;
     fn add_path(&self, path: &Path) -> Result<DocId>;
     fn path(&self, doc: DocId) -> Option<PathBuf>;
     fn set_author(&self, name: &str);
@@ -42,6 +45,10 @@ pub trait Source: Send + Sync + 'static {
     fn add_annotation(&self, doc: DocId, a: &NewAnnotation) -> Result<String>;
     fn edit_annotation(&self, doc: DocId, at: AnnotRef, edit: &AnnotEdit) -> Result<String>;
     fn delete_annotation(&self, doc: DocId, at: AnnotRef) -> Result<String>;
+    fn reply(&self, doc: DocId, to: AnnotRef, text: &str) -> Result<String>;
+    fn fill_sign(&self, doc: DocId, mark: &FillSign) -> Result<String>;
+    fn signatures(&self, doc: DocId) -> Result<Vec<Signature>>;
+    fn sign(&self, doc: DocId, request: &SignRequest) -> Result<String>;
     fn form_fields(&self, doc: DocId) -> Result<Vec<FormField>>;
     fn set_fields(&self, doc: DocId, values: &[(String, FieldValue)]) -> Result<String>;
     fn undo(&self, doc: DocId) -> Result<String>;

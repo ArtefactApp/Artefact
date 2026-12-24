@@ -120,6 +120,28 @@ fn mock_annotation_round_trip_and_undo() {
     let t = b.undo(Q3);
     done(&mut *b, t).unwrap();
     assert_eq!(ready(b.annotations(Q3)).unwrap().len(), 1);
+
+    // A reply, a Fill & Sign tick, a signature.
+    let first = ready(b.annotations(Q3)).unwrap()[0].at;
+    let t = b.reply(Q3, first, "Agreed");
+    done(&mut *b, t).unwrap();
+    let list = ready(b.annotations(Q3)).unwrap();
+    assert!(list.iter().any(|a| a.reply_to == Some(first.index) && a.contents == "Agreed"));
+    let mark = FillSign { page: 0, kind: FillSignKind::Check, at: [100.0, 700.0], text: None, image: None, font_size: None };
+    let t = b.fill_sign(Q3, mark);
+    done(&mut *b, t).unwrap();
+    assert_eq!(ready(b.annotations(Q3)).unwrap().len(), 3);
+    assert!(ready(b.signatures(Q3)).unwrap().is_empty());
+    let req = SignRequest {
+        id: "id.p12".into(),
+        password: "pw".into(),
+        page: Some(0),
+        rect: Some(PtRect::new(50.0, 700.0, 250.0, 760.0)),
+        ..Default::default()
+    };
+    let t = b.sign(Q3, req);
+    done(&mut *b, t).unwrap();
+    assert!(ready(b.signatures(Q3)).unwrap()[0].signed);
 }
 
 #[test]

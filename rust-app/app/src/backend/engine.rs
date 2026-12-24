@@ -247,6 +247,18 @@ impl Source for EngineSource {
         self.library.remove(doc)
     }
 
+    fn recently_deleted(&self) -> Vec<Deleted> {
+        self.library.deleted()
+    }
+
+    fn restore(&self, id: &str) -> Result<DocId> {
+        self.library.restore(id)
+    }
+
+    fn purge(&self, id: &str) -> Result<()> {
+        self.library.purge(id)
+    }
+
     fn add_path(&self, path: &Path) -> Result<DocId> {
         self.library.add_path(path)
     }
@@ -452,6 +464,106 @@ impl Source for EngineSource {
 
     fn delete_annotation(&self, doc: DocId, at: AnnotRef) -> Result<String> {
         self.run(doc, "comment_delete", json!({ "page": at.page + 1, "index": at.index + 1 }))
+    }
+
+    fn reply(&self, doc: DocId, to: AnnotRef, text: &str) -> Result<String> {
+        let author = self.author.lock().map(|a| a.clone()).unwrap_or_default();
+        self.run(doc, "comment_reply", json!({ "page": to.page + 1, "index": to.index + 1, "text": text, "author": author }))
+    }
+
+    fn fill_sign(&self, doc: DocId, m: &FillSign) -> Result<String> {
+        let author = self.author.lock().map(|a| a.clone()).unwrap_or_default();
+        let kind = match m.kind {
+            FillSignKind::Text => "text",
+            FillSignKind::Cross => "cross",
+            FillSignKind::Check => "check",
+            FillSignKind::Dot => "dot",
+            FillSignKind::Line => "line",
+            FillSignKind::Signature => "signature",
+            FillSignKind::Initials => "initials",
+        };
+        let mut args = json!({ "page": m.page + 1, "type": kind, "at": m.at, "author": author });
+        let o = args.as_object_mut().expect("an object");
+        if let Some(t) = &m.text {
+            o.insert("text".into(), json!(t));
+        }
+        if let Some(p) = &m.image {
+            o.insert("path".into(), json!(p.to_string_lossy()));
+        }
+        if let Some(s) = m.font_size {
+            o.insert("font_size".into(), json!(s));
+        }
+        self.run(doc, "fill_sign_add", args)
+    }
+
+    fn signatures(&self, doc: DocId) -> Result<Vec<Signature>> {
+        let out = self.run(doc, "sign_list", json!({}))?;
+        let v: Value = serde_json::from_str(&out).unwrap_or(Value::Null);
+        let text = |s: &Value, k: &str| s.get(k).and_then(Value::as_str).filter(|t| !t.is_empty()).map(String::from);
+        Ok(v.get("signatures")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .map(|s| {
+                        let rect: Vec<f32> = s
+                            .get("rect")
+                            .and_then(Value::as_array)
+                            .map(|r| r.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect())
+                            .unwrap_or_default();
+                        let cert_name = s.get("certificate").and_then(|c| text(c, "name").or_else(|| text(c, "subject")));
+                        Signature {
+                            field: text(s, "field").unwrap_or_default(),
+                            signed: s.get("signed").and_then(Value::as_bool).unwrap_or(false),
+                            status: text(s, "status").unwrap_or_else(|| "unsigned".into()),
+                            signer: text(s, "signer").or(cert_name),
+                            date: text(s, "date"),
+                            reason: text(s, "reason"),
+                            location: text(s, "location"),
+                            page: s.get("page").and_then(Value::as_u64).filter(|p| *p >= 1).map(|p| p as u32 - 1),
+                            rect: (rect.len() == 4).then(|| rect4(&rect)),
+                            certify: s.get("certify").and_then(Value::as_u64).filter(|c| (1..=3).contains(c)).map(|c| c as u8),
+                            modification: text(s, "modification").unwrap_or_else(|| "none".into()),
+                            json: s.to_string(),
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    fn sign(&self, doc: DocId, r: &SignRequest) -> Result<String> {
+        let id = self.id(doc)?;
+        let out = self.session.document(id).map_err(err)?.path.ok_or(BackendError::Failed("the document has no file".into()))?;
+        let mut args = json!({ "id": r.id.to_string_lossy(), "password": r.password, "out": out });
+        let o = args.as_object_mut().expect("an object");
+        if let Some(t) = &r.reason {
+            o.insert("reason".into(), json!(t));
+        }
+        if let Some(t) = &r.location {
+            o.insert("location".into(), json!(t));
+        }
+        match (&r.field, r.page, r.rect) {
+            (Some(f), _, _) => {
+                o.insert("field".into(), json!(f));
+            }
+            (None, Some(p), rect) => {
+                o.insert("page".into(), json!(p + 1));
+                if let Some(q) = rect {
+                    o.insert("rect".into(), json!([q.x0, q.y0, q.x1, q.y1]));
+                }
+            }
+            _ => return Err(BackendError::Failed("say which field to sign, or where".into())),
+        }
+        match &r.look {
+            SignLook::Name => {}
+            SignLook::Text(t) => {
+                o.insert("graphic".into(), json!({ "text": t }));
+            }
+            SignLook::Image(p) => {
+                o.insert("graphic".into(), json!({ "image": p.to_string_lossy() }));
+            }
+        }
+        self.run(doc, "sign_document", args)
     }
 
     fn form_fields(&self, doc: DocId) -> Result<Vec<FormField>> {

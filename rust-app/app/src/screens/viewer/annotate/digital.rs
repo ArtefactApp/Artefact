@@ -50,6 +50,8 @@ pub(super) struct SignScreen {
     pub error: Option<String>,
     pub target: Target,
     pub open: bool,
+    /// Signing is under way.
+    pub busy: bool,
 }
 
 /// The screen that makes an ID.
@@ -170,6 +172,7 @@ impl Annotator {
             error: None,
             target,
             open: true,
+            busy: false,
         });
     }
 
@@ -271,7 +274,12 @@ impl Annotator {
         let saved = host.scribble(false).is_some();
         let chosen = ids.get(s.id);
         let usable = chosen.is_some_and(|i| i.problem.is_none());
-        let header = Header { title: "Sign with a digital ID", left: "Cancel", right: "Sign", right_enabled: usable && s.open };
+        let header = Header {
+            title: "Sign with a digital ID",
+            left: "Cancel",
+            right: if s.busy { "Signing\u{2026}" } else { "Sign" },
+            right_enabled: usable && s.open && !s.busy,
+        };
         let mut create = false;
         let mut remove = None;
         let out = screen::frame(ctx, id, s.open, &header, |ui| {
@@ -384,12 +392,28 @@ impl Annotator {
             };
             match host.sign(&req) {
                 Ok(()) => {
+                    s.busy = true;
+                    s.error = None;
+                }
+                Err(e) => s.error = Some(e),
+            }
+        }
+        // The outcome of a signing under way.
+        if s.busy {
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+            match host.sign_result() {
+                Some(Ok(())) => {
+                    s.busy = false;
                     s.open = false;
                     ctx.toast(Some(Icon::Check), "Signed and saved");
                     // Signing leaves Fill & Sign.
                     self.leave(host);
                 }
-                Err(e) => s.error = Some(e),
+                Some(Err(e)) => {
+                    s.busy = false;
+                    s.error = Some(e);
+                }
+                None => {}
             }
         }
         self.remove_id_dialog(ctx, host, &ids, &mut s);

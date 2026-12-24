@@ -13,6 +13,7 @@
 mod develop;
 mod geometry;
 mod marks;
+pub mod thumb;
 mod ui_bits;
 
 #[cfg(test)]

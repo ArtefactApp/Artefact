@@ -42,7 +42,7 @@ use std::sync::Arc;
 
 pub use crate::mock::{DocId, DocKind, Document};
 pub use hub::Hub;
-pub use library::Library;
+pub use library::{Deleted, Library};
 pub use mock::{MockSource, PROTECTED, PROTECTED_PASSWORD};
 pub use sync::LibrarySync;
 pub use text::{Glyph, PageText};
@@ -408,6 +408,78 @@ pub struct AnnotEdit {
     pub rect: Option<PtRect>,
 }
 
+/// What Fill & Sign places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FillSignKind {
+    Text,
+    Cross,
+    Check,
+    Dot,
+    Line,
+    Signature,
+    Initials,
+}
+
+/// A Fill & Sign mark at a point of a page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillSign {
+    pub page: u32,
+    pub kind: FillSignKind,
+    pub at: [f32; 2],
+    /// The text of `Text`.
+    pub text: Option<String>,
+    /// The picture (PNG) of `Signature` / `Initials`.
+    pub image: Option<PathBuf>,
+    pub font_size: Option<f32>,
+}
+
+/// How a digital signature looks on the page.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum SignLook {
+    /// The signer's name and details only.
+    #[default]
+    Name,
+    /// This text as the signature.
+    Text(String),
+    /// This picture (PNG) as the signature.
+    Image(PathBuf),
+}
+
+/// Signing a document with a digital ID (.p12/.pfx).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SignRequest {
+    pub id: PathBuf,
+    pub password: String,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    /// An existing signature field, else a new one on `page` at `rect`.
+    pub field: Option<String>,
+    pub page: Option<u32>,
+    pub rect: Option<PtRect>,
+    pub look: SignLook,
+}
+
+/// A signature field and what its signature checks out as (`sign_list`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Signature {
+    pub field: String,
+    pub signed: bool,
+    /// valid, unknown (intact, signer not trusted), invalid or unsigned.
+    pub status: String,
+    pub signer: Option<String>,
+    pub date: Option<String>,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    pub page: Option<u32>,
+    pub rect: Option<PtRect>,
+    /// 1..3 when it certifies the document.
+    pub certify: Option<u8>,
+    /// none, allowed or disallowed changes after signing.
+    pub modification: String,
+    /// The whole entry as the engine gave it (certificate, details...).
+    pub json: String,
+}
+
 // ------------------------------------------------------------------ forms
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -697,6 +769,13 @@ pub trait Backend {
     /// only taken off the lists.
     fn remove(&mut self, doc: DocId) -> Result<()>;
 
+    /// Files in Recently Deleted (kept 30 days), soonest to go first.
+    fn recently_deleted(&mut self) -> Vec<Deleted>;
+    /// Puts a deleted file back; its (new) id.
+    fn restore(&mut self, id: &str) -> Result<DocId>;
+    /// Deletes a file in Recently Deleted for good.
+    fn purge(&mut self, id: &str) -> Result<()>;
+
     /// A file at `path` (from a picker or "Open with"): its id, registered
     /// in the library. Open it with [`Backend::info`].
     fn add_path(&mut self, path: &Path) -> Result<DocId>;
@@ -761,6 +840,17 @@ pub trait Backend {
     fn add_annotation(&mut self, doc: DocId, annotation: NewAnnotation) -> Ticket;
     fn edit_annotation(&mut self, doc: DocId, at: AnnotRef, edit: AnnotEdit) -> Ticket;
     fn delete_annotation(&mut self, doc: DocId, at: AnnotRef) -> Ticket;
+    /// Adds a reply to an annotation's thread.
+    fn reply(&mut self, doc: DocId, to: AnnotRef, text: &str) -> Ticket;
+    /// Places a Fill & Sign mark.
+    fn fill_sign(&mut self, doc: DocId, mark: FillSign) -> Ticket;
+
+    // ----- digital signatures
+
+    /// The signature fields with their validation.
+    fn signatures(&mut self, doc: DocId) -> Fetch<Arc<Vec<Signature>>>;
+    /// Signs the document into its own file (save first: it rewrites it).
+    fn sign(&mut self, doc: DocId, request: SignRequest) -> Ticket;
 
     // ----- forms
 

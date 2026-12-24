@@ -1,41 +1,38 @@
 //! The tools' [`EditHost`] over the app's [`Backend`]. It reads the
-//! document's annotations, form fields and text from the backend once a frame
-//! (`sync`), keeps what the user does in an outbox, and sends it (`flush`).
-//! Nothing here blocks: the lists are the last ones the backend delivered, and
-//! an edit shows when the backend's generation moves.
+//! document's annotations, form fields, signatures and text from the backend
+//! once a frame (`sync`), keeps what the user does in an outbox, and sends it
+//! (`flush`). Nothing here blocks: the lists are the last ones the backend
+//! delivered, and an edit shows when the backend's generation moves.
 //!
-//! What the backend has no call for yet (replies, the marks of Fill & Sign,
-//! digital signatures, digital IDs) is kept in a [`MemoryHost`] beside it and
-//! shown as if the document had it; the engine's own tools take over there
-//! when they land (`comment_reply`, `fill_sign_add`, `sign_document`).
+//! Replies, Fill & Sign marks and digital signatures are the backend's
+//! (`reply`, `fill_sign`, `sign`). Only what lives on the device stays here:
+//! the saved signature and initials, the digital IDs and which signers are
+//! trusted. (Digital IDs are in memory: there is no call yet to create or
+//! import a .p12, so signing passes a placeholder path for the ID's file.)
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rust_glass::prelude::*;
 
 use super::host::EditHost;
-use super::memory::MemoryHost;
 use super::model::*;
 use crate::backend::{
-    self, AnnotEdit, AnnotKind, AnnotRef, Annotation, Backend, DocInfo, Fetch, FieldKind as BFieldKind, FormField,
-    MarkupKind as BMarkup, NewAnnotation, PtRect, Ticket,
+    self, AnnotEdit, AnnotKind, AnnotRef, Annotation, Backend, DocInfo, Fetch, FieldKind as BFieldKind, FillSign,
+    FillSignKind, FormField, MarkupKind as BMarkup, NewAnnotation, PtRect, Signature, Ticket,
 };
 use crate::mock::DocId;
-
-/// Which of the two stores took an edit, for undo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Origin {
-    Backend,
-    Local,
-}
 
 /// What the user did, until `flush` sends it.
 enum Cmd {
     Add(NewAnnotation),
     Edit(AnnotRef, AnnotEdit),
     Delete(AnnotRef),
+    Reply(AnnotRef, String),
+    Fill(FillSign),
     Fields(Vec<(String, backend::FieldValue)>),
+    Sign(backend::SignRequest),
     Undo,
     Redo,
 }
@@ -45,24 +42,26 @@ pub struct BackendHost {
     doc: DocId,
     info: Option<Arc<DocInfo>>,
     raw: Option<Arc<Vec<Annotation>>>,
-    from_backend: Vec<Annot>,
-    merged: Option<Shared<Annot>>,
-    merged_rev: u64,
+    annots: Shared<Annot>,
     rev: u64,
     fields: Shared<Field>,
     raw_fields: Option<Arc<Vec<FormField>>>,
+    sigs: Shared<SigInfo>,
+    raw_sigs: Option<Arc<Vec<Signature>>>,
     glyphs: HashMap<usize, Arc<PageGlyphs>>,
     wanted_text: HashSet<usize>,
     outbox: Vec<Cmd>,
     tickets: Vec<Ticket>,
+    sign_ticket: Option<Ticket>,
+    sign_result: Option<Result<(), String>>,
     messages: Vec<String>,
-    history: Vec<Origin>,
-    redo_history: Vec<Origin>,
-    /// What the backend has no call for.
-    local: MemoryHost,
     author: String,
-    /// Backend "mock": the replies, fill marks and signatures stay local.
-    mock: bool,
+    // What lives on the device.
+    ids: Shared<DigitalId>,
+    id_files: Vec<PathBuf>,
+    trusted: HashSet<String>,
+    scribbles: [Option<Scribble>; 2],
+    png_seq: u32,
 }
 
 impl BackendHost {
@@ -71,22 +70,25 @@ impl BackendHost {
             doc,
             info: None,
             raw: None,
-            from_backend: Vec::new(),
-            merged: None,
-            merged_rev: u64::MAX,
+            annots: Arc::new(Vec::new()),
             rev: 0,
             fields: Arc::new(Vec::new()),
             raw_fields: None,
+            sigs: Arc::new(Vec::new()),
+            raw_sigs: None,
             glyphs: HashMap::new(),
             wanted_text: HashSet::new(),
             outbox: Vec::new(),
             tickets: Vec::new(),
+            sign_ticket: None,
+            sign_result: None,
             messages: Vec::new(),
-            history: Vec::new(),
-            redo_history: Vec::new(),
-            local: MemoryHost::empty(),
             author: String::new(),
-            mock: true,
+            ids: Arc::new(Vec::new()),
+            id_files: Vec::new(),
+            trusted: HashSet::new(),
+            scribbles: [None, None],
+            png_seq: 0,
         }
     }
 
@@ -94,33 +96,35 @@ impl BackendHost {
         self.doc
     }
 
-    /// How many annotations of the backend are on `page`.
-    fn backend_count(&self, page: usize) -> usize {
-        self.from_backend.iter().filter(|a| a.id.page == page).count()
-    }
-
-    /// The merged id of the local annotation `a`.
-    fn merged_id(&self, a: &Annot) -> AnnotId {
-        AnnotId { page: a.id.page, index: self.backend_count(a.id.page) + a.id.index }
-    }
-
-    /// The local id of a merged id that is past the backend's annotations.
-    fn local_id(&self, id: AnnotId) -> Option<AnnotId> {
-        let n = self.backend_count(id.page);
-        (id.index >= n).then(|| AnnotId { page: id.page, index: id.index - n })
-    }
-
-    fn rebuild(&mut self) {
-        let local = self.local.annots();
-        let mut all = self.from_backend.clone();
-        for a in local.iter() {
-            let mut b = a.clone();
-            b.id = self.merged_id(a);
-            all.push(b);
+    /// Writes `s` as a PNG with a transparent background in the colour of
+    /// the ink, for the backend to place; returns its path.
+    fn png_of(&mut self, s: &Scribble, rgb: Rgb) -> Option<PathBuf> {
+        let h = 160u32;
+        let w = ((s.aspect * h as f32).ceil() as u32 + 24).clamp(24, 2400);
+        let (px, py) = (12.0, 12.0);
+        let k = (h as f32 - 24.0).max(1.0);
+        let mut coverage = vec![0u8; (w * h) as usize];
+        for stroke in s.strokes.iter().filter(|st| st.len() >= 2) {
+            let mut d = String::new();
+            for (i, p) in stroke.iter().enumerate() {
+                use std::fmt::Write as _;
+                let _ = write!(d, "{}{:.2} {:.2} ", if i == 0 { "M" } else { "L" }, px + p.x * k, py + p.y * k);
+            }
+            let mut buf = vec![0u8; coverage.len()];
+            zeno::Mask::new(d.as_str())
+                .size(w, h)
+                .style(zeno::Stroke::new(6.0).cap(zeno::Cap::Round).join(zeno::Join::Round))
+                .render_into(&mut buf, None);
+            for (c, b) in coverage.iter_mut().zip(&buf) {
+                *c = (*c).max(*b);
+            }
         }
-        all.sort_by_key(|a| (a.id.page, a.id.index));
-        self.merged = Some(Arc::new(all));
-        self.merged_rev = self.rev;
+        let (r, g, b) = ((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+        let rgba: Vec<u8> = coverage.iter().flat_map(|a| [r, g, b, *a]).collect();
+        self.png_seq += 1;
+        let path = std::env::temp_dir().join(format!("artefact-sign-{}-{}.png", std::process::id(), self.png_seq));
+        image::save_buffer(&path, &rgba, w, h, image::ColorType::Rgba8).ok()?;
+        Some(path)
     }
 
     fn bump(&mut self) {
@@ -136,6 +140,22 @@ impl BackendHost {
                 false
             }
         });
+        if let Some(t) = self.sign_ticket
+            && let Some(r) = be.take_done(t)
+        {
+            self.sign_ticket = None;
+            self.sign_result = Some(match r {
+                Ok(_) => Ok(()),
+                Err(e) => {
+                    let m = e.to_string();
+                    Err(if m.to_lowercase().contains("password is incorrect") {
+                        "The password is incorrect.".to_string()
+                    } else {
+                        m
+                    })
+                }
+            });
+        }
     }
 }
 
@@ -174,6 +194,20 @@ fn pdf_time(s: &str) -> i64 {
     days * 86_400 + h * 3600 + mi * 60 + sec
 }
 
+/// The kind of mark a Stamp the backend made for Fill & Sign is.
+fn fill_kind(subtype: &str) -> Option<FillKind> {
+    Some(match subtype.strip_prefix("FillSign:")?.to_ascii_lowercase().as_str() {
+        "text" => FillKind::Text,
+        "cross" => FillKind::Cross,
+        "check" => FillKind::Check,
+        "dot" => FillKind::Dot,
+        "line" => FillKind::Line,
+        "signature" => FillKind::Signature,
+        "initials" => FillKind::Initials,
+        _ => FillKind::Text,
+    })
+}
+
 fn convert(a: &Annotation) -> Annot {
     let kind = match a.kind {
         AnnotKind::Highlight => Kind::Highlight,
@@ -189,14 +223,14 @@ fn convert(a: &Annotation) -> Annot {
                 Kind::Square
             }
         }
-        AnnotKind::Stamp => Kind::Stamp,
+        AnnotKind::Stamp => fill_kind(&a.subtype).map_or(Kind::Stamp, Kind::Fill),
         AnnotKind::Sound => Kind::Sound,
         AnnotKind::Other => Kind::Other,
     };
     let rect = pt(a.rect);
     let mut out = Annot::new(a.at.page as usize, kind);
     out.id.index = a.at.index as usize;
-    out.rgb = a.color.unwrap_or(0xFFD100);
+    out.rgb = a.color.unwrap_or(if kind.is_fill() { 0x000000 } else { 0xFFD100 });
     out.opacity = a.opacity;
     out.width = a.width.unwrap_or(1.0);
     out.rect = rect;
@@ -237,35 +271,117 @@ fn convert_field(f: &FormField) -> Field {
     }
 }
 
+/// A signature as the tools show it; the engine's own entry is read for the
+/// certificate and the details.
+fn convert_sig(s: &Signature, trusted: &HashSet<String>) -> SigInfo {
+    let mut status = match s.status.as_str() {
+        "valid" => SigStatus::Valid,
+        "invalid" => SigStatus::Invalid,
+        "unknown" => SigStatus::Unknown,
+        _ => {
+            if s.signed {
+                SigStatus::Unknown
+            } else {
+                SigStatus::Unsigned
+            }
+        }
+    };
+    if !s.signed {
+        status = SigStatus::Unsigned;
+    }
+    let json: serde_json::Value = serde_json::from_str(&s.json).unwrap_or(serde_json::Value::Null);
+    let cert = json.get("certificate");
+    let text = |v: Option<&serde_json::Value>, k: &str| v.and_then(|c| c.get(k)).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let issuer = text(cert, "issuer");
+    let self_signed = cert.and_then(|c| c.get("self_signed")).and_then(|x| x.as_bool()).unwrap_or(false);
+    let details: Vec<String> = json
+        .get("details")
+        .and_then(|d| d.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let is_trusted = trusted.contains(&s.field);
+    if is_trusted && status == SigStatus::Unknown {
+        status = SigStatus::Valid;
+    }
+    SigInfo {
+        field: s.field.clone(),
+        status,
+        signer: s.signer.clone().unwrap_or_default(),
+        date: s.date.clone().unwrap_or_default(),
+        reason: s.reason.clone().unwrap_or_default(),
+        location: s.location.clone().unwrap_or_default(),
+        page: s.page.map(|p| p as usize),
+        rect: s.rect.map(pt),
+        certified: s.certify.is_some(),
+        self_signed: self_signed || issuer.is_empty(),
+        issuer,
+        valid_until: text(cert, "valid_to"),
+        trusted: is_trusted,
+        details,
+    }
+}
+
+/// The points of a rounded box 4r by 2r with corner radius 0.6r around
+/// `c`, a point every 15 degrees on the corners, closed: how Fill & Sign
+/// makes a box (an ink stroke).
+fn rounded_box(c: Vec2, r: f32) -> Vec<[f32; 2]> {
+    let (hw, hh, k) = (2.0 * r, r, 0.6 * r);
+    let corners = [
+        (vec2(c.x + hw - k, c.y - hh + k), -90.0f32),
+        (vec2(c.x + hw - k, c.y + hh - k), 0.0),
+        (vec2(c.x - hw + k, c.y + hh - k), 90.0),
+        (vec2(c.x - hw + k, c.y - hh + k), 180.0),
+    ];
+    let mut out = Vec::new();
+    for (centre, from) in corners {
+        for i in 0..=6 {
+            let a = (from + 15.0 * i as f32).to_radians();
+            out.push([centre.x + a.cos() * k, centre.y + a.sin() * k]);
+        }
+    }
+    out.push(out[0]);
+    out
+}
+
 impl EditHost for BackendHost {
     fn sync(&mut self, be: &mut dyn Backend) {
         self.done(be);
-        self.mock = be.name() == "mock";
         let doc = self.doc;
         if let Fetch::Ready(info) = be.info(doc) {
-            let changed = self.info.as_ref().is_none_or(|i| i.generation != info.generation);
-            if changed {
+            if self.info.as_ref().is_none_or(|i| i.generation != info.generation) {
                 self.bump();
             }
-            self.local.ensure_pages(info.pages.len());
             self.info = Some(info);
         }
         if let Fetch::Ready(list) = be.annotations(doc)
             && self.raw.as_ref().is_none_or(|r| !Arc::ptr_eq(r, &list))
         {
-            self.from_backend = list.iter().map(convert).collect();
-            self.from_backend.sort_by_key(|a| (a.id.page, a.id.index));
+            let mut all: Vec<Annot> = list.iter().map(convert).collect();
+            all.sort_by_key(|a| (a.id.page, a.id.index));
+            self.annots = Arc::new(all);
             self.raw = Some(list);
             self.bump();
+        }
+        if let Fetch::Ready(list) = be.signatures(doc)
+            && self.raw_sigs.as_ref().is_none_or(|r| !Arc::ptr_eq(r, &list))
+        {
+            self.raw_sigs = Some(list);
+            self.sigs = Arc::new(Vec::new());
+        }
+        if let Some(list) = &self.raw_sigs
+            && self.sigs.len() != list.len()
+        {
+            self.sigs = Arc::new(list.iter().map(|s| convert_sig(s, &self.trusted)).collect());
+            self.raw_fields = None;
         }
         if let Fetch::Ready(list) = be.form_fields(doc)
             && self.raw_fields.as_ref().is_none_or(|r| !Arc::ptr_eq(r, &list))
         {
-            let signed: HashSet<String> =
-                self.local.signatures().iter().filter(|s| s.status != SigStatus::Unsigned).map(|s| s.field.clone()).collect();
+            let signed: HashSet<&str> =
+                self.sigs.iter().filter(|s| s.status != SigStatus::Unsigned).map(|s| s.field.as_str()).collect();
             let mut fields: Vec<Field> = list.iter().map(convert_field).collect();
             for f in &mut fields {
-                f.signed = signed.contains(&f.name);
+                f.signed = signed.contains(f.name.as_str());
             }
             self.fields = Arc::new(fields);
             self.raw_fields = Some(list);
@@ -290,15 +406,23 @@ impl EditHost for BackendHost {
             be.set_author(&self.author);
         }
         for cmd in std::mem::take(&mut self.outbox) {
-            let t = match cmd {
-                Cmd::Add(n) => be.add_annotation(doc, n),
-                Cmd::Edit(at, e) => be.edit_annotation(doc, at, e),
-                Cmd::Delete(at) => be.delete_annotation(doc, at),
-                Cmd::Fields(v) => be.set_fields(doc, v),
-                Cmd::Undo => be.undo(doc),
-                Cmd::Redo => be.redo(doc),
-            };
-            self.tickets.push(t);
+            match cmd {
+                Cmd::Sign(r) => self.sign_ticket = Some(be.sign(doc, r)),
+                other => {
+                    let t = match other {
+                        Cmd::Add(n) => be.add_annotation(doc, n),
+                        Cmd::Edit(at, e) => be.edit_annotation(doc, at, e),
+                        Cmd::Delete(at) => be.delete_annotation(doc, at),
+                        Cmd::Reply(to, text) => be.reply(doc, to, &text),
+                        Cmd::Fill(m) => be.fill_sign(doc, m),
+                        Cmd::Fields(v) => be.set_fields(doc, v),
+                        Cmd::Undo => be.undo(doc),
+                        Cmd::Redo => be.redo(doc),
+                        Cmd::Sign(_) => continue,
+                    };
+                    self.tickets.push(t);
+                }
+            }
         }
         self.done(be);
     }
@@ -308,7 +432,7 @@ impl EditHost for BackendHost {
     }
 
     fn generation(&self) -> u64 {
-        self.info.as_ref().map_or(0, |i| i.generation) + self.local.generation() * 1_000_003 + self.rev
+        self.info.as_ref().map_or(0, |i| i.generation) + self.rev
     }
 
     fn can_annotate(&self) -> bool {
@@ -327,14 +451,8 @@ impl EditHost for BackendHost {
         true
     }
 
-    fn tiles_show(&self, a: &Annot) -> bool {
-        // What the backend holds; the local replies, marks of Fill & Sign and
-        // signature boxes the overlay draws itself.
-        a.id.index < self.backend_count(a.id.page)
-    }
-
-    fn tiles_will_show(&self, kind: Kind) -> bool {
-        matches!(kind, Kind::Highlight | Kind::Underline | Kind::StrikeOut | Kind::Ink | Kind::FreeText | Kind::Note)
+    fn tiles_will_show(&self, _kind: Kind) -> bool {
+        true
     }
 
     fn set_author(&mut self, name: &str) {
@@ -342,169 +460,146 @@ impl EditHost for BackendHost {
     }
 
     fn annots(&mut self) -> Shared<Annot> {
-        if self.merged.is_none() || self.merged_rev != self.rev + self.local.generation() * 7919 {
-            self.rebuild();
-            self.merged_rev = self.rev + self.local.generation() * 7919;
-        }
-        self.merged.clone().unwrap_or_default()
+        self.annots.clone()
     }
 
     fn add(&mut self, annot: Annot) {
         let page = annot.id.page as u32;
-        let n = match annot.kind {
+        match annot.kind {
             Kind::Highlight | Kind::Underline | Kind::StrikeOut => {
                 let kind = match annot.kind {
                     Kind::Highlight => BMarkup::Highlight,
                     Kind::Underline => BMarkup::Underline,
                     _ => BMarkup::Strikeout,
                 };
-                Some(NewAnnotation::Markup {
+                self.outbox.push(Cmd::Add(NewAnnotation::Markup {
                     page,
                     kind,
                     rects: annot.quads.iter().map(|q| ptr(*q)).collect(),
                     color: annot.rgb,
                     opacity: annot.opacity,
                     contents: annot.text.clone(),
-                })
+                }));
             }
             // The engine puts the icon's corner at the point: the bubble is
             // drawn on its centre.
-            Kind::Note => Some(NewAnnotation::Note {
+            Kind::Note => self.outbox.push(Cmd::Add(NewAnnotation::Note {
                 page,
                 at: [annot.rect.min.x - 10.0, annot.rect.min.y - 10.0],
                 contents: annot.text.clone(),
                 color: annot.rgb,
-            }),
-            Kind::FreeText => Some(NewAnnotation::TextBox {
+            })),
+            Kind::FreeText => self.outbox.push(Cmd::Add(NewAnnotation::TextBox {
                 page,
                 rect: ptr(annot.rect),
                 contents: annot.text.clone(),
                 color: annot.rgb,
                 font_size: annot.font_size,
-            }),
-            Kind::Ink => Some(NewAnnotation::Ink {
+            })),
+            Kind::Ink => self.outbox.push(Cmd::Add(NewAnnotation::Ink {
                 page,
                 strokes: annot.strokes.iter().map(|s| s.iter().map(|p| [p.x, p.y]).collect()).collect(),
                 color: annot.rgb,
                 opacity: annot.opacity,
                 width: annot.width,
-            }),
-            _ => None,
-        };
-        match n {
-            Some(n) => {
-                self.outbox.push(Cmd::Add(n));
-                self.history.push(Origin::Backend);
+            })),
+            Kind::Fill(FillKind::Box) => self.outbox.push(Cmd::Add(NewAnnotation::Ink {
+                page,
+                strokes: vec![rounded_box(annot.rect.center(), annot.font_size.max(3.0))],
+                color: annot.rgb,
+                opacity: 1.0,
+                width: 1.5,
+            })),
+            Kind::Fill(f) => {
+                let c = annot.rect.center();
+                let mut mark = FillSign {
+                    page,
+                    kind: FillSignKind::Text,
+                    at: [c.x, c.y],
+                    text: None,
+                    image: None,
+                    font_size: Some(annot.font_size),
+                };
+                match f {
+                    FillKind::Text => {
+                        mark.kind = FillSignKind::Text;
+                        mark.at = [annot.rect.min.x, annot.rect.min.y];
+                        mark.text = Some(annot.text.clone());
+                    }
+                    FillKind::Cross => mark.kind = FillSignKind::Cross,
+                    FillKind::Check => mark.kind = FillSignKind::Check,
+                    FillKind::Dot => mark.kind = FillSignKind::Dot,
+                    FillKind::Line => mark.kind = FillSignKind::Line,
+                    FillKind::Signature | FillKind::Initials => {
+                        mark.kind = if f == FillKind::Signature { FillSignKind::Signature } else { FillSignKind::Initials };
+                        // The strokes of the mark, as a picture.
+                        let r = annot.rect;
+                        let h = r.height().max(1.0);
+                        let s = Scribble {
+                            strokes: annot.strokes.iter().map(|st| st.iter().map(|p| (*p - r.min) / h).collect()).collect(),
+                            aspect: r.width() / h,
+                        };
+                        mark.image = self.png_of(&s, annot.rgb);
+                    }
+                    FillKind::Box => {}
+                }
+                self.outbox.push(Cmd::Fill(mark));
             }
-            None => {
-                self.local.add(annot);
-                self.history.push(Origin::Local);
-            }
+            Kind::Square | Kind::Circle | Kind::Stamp | Kind::Sound | Kind::Other => return,
         }
-        self.redo_history.clear();
         self.bump();
     }
 
     fn reply(&mut self, to: AnnotId, text: &str, author: &str) {
-        // The parent's number is the merged list's, which is the backend's
-        // for everything a reply can be to.
-        self.local.ensure_pages(to.page + 1);
-        let parent = self.annots().iter().find(|a| a.id == to).cloned();
-        let mut a = Annot::new(to.page, Kind::Note);
-        if let Some(p) = &parent {
-            a.rect = p.rect;
-            a.rgb = p.rgb;
+        if !author.is_empty() {
+            self.author = author.to_string();
         }
-        a.text = text.to_string();
-        a.author = author.to_string();
-        a.reply_to = Some(to.index);
-        self.local.add(a);
-        self.history.push(Origin::Local);
-        self.redo_history.clear();
+        self.outbox.push(Cmd::Reply(AnnotRef { page: to.page as u32, index: to.index as u32 }, text.to_string()));
         self.bump();
     }
 
     fn edit(&mut self, id: AnnotId, edit: Edit) {
-        if let Some(local) = self.local_id(id) {
-            self.local.edit(local, edit);
-            self.history.push(Origin::Local);
-        } else {
-            let at = AnnotRef { page: id.page as u32, index: id.index as u32 };
-            let rect = self.from_backend.iter().find(|a| a.id == id).map(|a| a.rect);
-            let mut e = AnnotEdit::default();
-            match edit {
-                Edit::Color(c) => e.color = Some(c),
-                Edit::Opacity(o) => e.opacity = Some(o),
-                Edit::Width(w) => e.width = Some(w),
-                Edit::Text(t) => e.contents = Some(t),
-                Edit::Move(d) => e.offset = Some([d.x, d.y]),
-                Edit::Resize(r) => e.rect = Some(ptr(r)),
-                Edit::Scale(k) => {
-                    if let Some(r) = rect {
-                        e.rect = Some(ptr(Rect { min: r.min, max: r.min + (r.max - r.min) * k }));
-                    }
+        let at = AnnotRef { page: id.page as u32, index: id.index as u32 };
+        let rect = self.annots.iter().find(|a| a.id == id).map(|a| a.rect);
+        let mut e = AnnotEdit::default();
+        match edit {
+            Edit::Color(c) => e.color = Some(c),
+            Edit::Opacity(o) => e.opacity = Some(o),
+            Edit::Width(w) => e.width = Some(w),
+            Edit::Text(t) => e.contents = Some(t),
+            Edit::Move(d) => e.offset = Some([d.x, d.y]),
+            Edit::Resize(r) => e.rect = Some(ptr(r)),
+            Edit::Scale(k) => {
+                if let Some(r) = rect {
+                    e.rect = Some(ptr(Rect { min: r.min, max: r.min + (r.max - r.min) * k }));
                 }
             }
-            self.outbox.push(Cmd::Edit(at, e));
-            self.history.push(Origin::Backend);
         }
-        self.redo_history.clear();
+        self.outbox.push(Cmd::Edit(at, e));
         self.bump();
     }
 
     fn delete(&mut self, id: AnnotId) {
-        if let Some(local) = self.local_id(id) {
-            self.local.delete(local);
-            self.history.push(Origin::Local);
-        } else {
-            self.outbox.push(Cmd::Delete(AnnotRef { page: id.page as u32, index: id.index as u32 }));
-            self.local.parent_removed(id.page, id.index);
-            self.history.push(Origin::Backend);
-        }
-        self.redo_history.clear();
+        self.outbox.push(Cmd::Delete(AnnotRef { page: id.page as u32, index: id.index as u32 }));
         self.bump();
     }
 
     fn undo(&mut self) {
-        match self.history.pop() {
-            Some(Origin::Local) => {
-                self.local.undo();
-                self.redo_history.push(Origin::Local);
-            }
-            Some(Origin::Backend) | None => {
-                self.outbox.push(Cmd::Undo);
-                self.redo_history.push(Origin::Backend);
-            }
-        }
+        self.outbox.push(Cmd::Undo);
         self.bump();
     }
 
     fn redo(&mut self) {
-        match self.redo_history.pop() {
-            Some(Origin::Local) => {
-                self.local.redo();
-                self.history.push(Origin::Local);
-            }
-            Some(Origin::Backend) | None => {
-                self.outbox.push(Cmd::Redo);
-                self.history.push(Origin::Backend);
-            }
-        }
+        self.outbox.push(Cmd::Redo);
         self.bump();
     }
 
     fn undo_label(&self) -> Option<String> {
-        match self.history.last() {
-            Some(Origin::Local) => self.local.undo_label(),
-            _ => self.info.as_ref().and_then(|i| i.undo.clone()),
-        }
+        self.info.as_ref().and_then(|i| i.undo.clone())
     }
 
     fn redo_label(&self) -> Option<String> {
-        match self.redo_history.last() {
-            Some(Origin::Local) => self.local.redo_label(),
-            _ => self.info.as_ref().and_then(|i| i.redo.clone()),
-        }
+        self.info.as_ref().and_then(|i| i.redo.clone())
     }
 
     fn page_glyphs(&mut self, page: usize) -> Option<Arc<PageGlyphs>> {
@@ -523,8 +618,6 @@ impl EditHost for BackendHost {
             FieldValue::Choice(c) => backend::FieldValue::Choice(c),
         };
         self.outbox.push(Cmd::Fields(vec![(name.to_string(), v)]));
-        self.history.push(Origin::Backend);
-        self.redo_history.clear();
         self.bump();
     }
 
@@ -542,80 +635,92 @@ impl EditHost for BackendHost {
             })
             .collect();
         self.outbox.push(Cmd::Fields(all));
-        self.history.push(Origin::Backend);
         self.bump();
     }
 
     fn signatures(&mut self) -> Shared<SigInfo> {
-        // The signature fields of the document that nobody signed yet are
-        // listed too.
-        let signed = self.local.signatures();
-        let mut all: Vec<SigInfo> = signed.iter().cloned().collect();
-        for f in self.fields.iter().filter(|f| f.kind == FieldKind::Signature) {
-            if !all.iter().any(|s| s.field == f.name) {
-                all.push(SigInfo {
-                    field: f.name.clone(),
-                    status: SigStatus::Unsigned,
-                    signer: String::new(),
-                    date: String::new(),
-                    reason: String::new(),
-                    location: String::new(),
-                    page: Some(f.page),
-                    rect: Some(f.rect),
-                    certified: false,
-                    self_signed: false,
-                    issuer: String::new(),
-                    valid_until: String::new(),
-                    trusted: false,
-                    details: Vec::new(),
-                });
-            }
-        }
-        Arc::new(all)
+        self.sigs.clone()
     }
 
     fn digital_ids(&mut self) -> Shared<DigitalId> {
-        self.local.digital_ids()
+        self.ids.clone()
     }
 
     fn sign(&mut self, request: &SignRequest) -> Result<(), String> {
-        self.local.ensure_pages(request.page + 1);
-        let r = self.local.sign(request);
-        if r.is_ok() {
-            self.history.push(Origin::Local);
-            self.redo_history.clear();
-            // The field is signed now.
-            let mut fields = (*self.fields).clone();
-            if let Some(name) = &request.field {
-                for f in fields.iter_mut().filter(|f| &f.name == name) {
-                    f.signed = true;
-                }
-            }
-            self.fields = Arc::new(fields);
-            self.bump();
+        let id = self.ids.get(request.id).cloned().ok_or("Choose a digital ID first.")?;
+        if let Some(problem) = &id.problem {
+            return Err(problem.clone());
         }
-        r
+        let file = self.id_files.get(request.id).cloned().unwrap_or_default();
+        let look = match request.look {
+            Look::NameOnly => backend::SignLook::Name,
+            Look::Typed => backend::SignLook::Text(id.name.clone()),
+            Look::Drawn => match self.scribbles[0].clone().and_then(|s| self.png_of(&s, 0x000000)) {
+                Some(p) => backend::SignLook::Image(p),
+                None => backend::SignLook::Name,
+            },
+        };
+        let blank = |s: &String| (!s.trim().is_empty()).then(|| s.trim().to_string());
+        self.sign_result = None;
+        self.outbox.push(Cmd::Sign(backend::SignRequest {
+            id: file,
+            password: request.password.clone(),
+            reason: blank(&request.reason),
+            location: blank(&request.location),
+            field: request.field.clone(),
+            page: request.field.is_none().then_some(request.page as u32),
+            rect: request.field.is_none().then(|| ptr(request.rect)),
+            look,
+        }));
+        self.bump();
+        Ok(())
     }
 
-    fn create_id(&mut self, name: &str, email: &str, organisation: &str, password: &str) -> Result<(), String> {
-        self.local.create_id(name, email, organisation, password)
+    fn sign_result(&mut self) -> Option<Result<(), String>> {
+        self.sign_result.take()
+    }
+
+    fn create_id(&mut self, name: &str, _email: &str, _organisation: &str, password: &str) -> Result<(), String> {
+        if password.chars().count() < 8 {
+            return Err("The password needs at least 8 characters.".into());
+        }
+        let mut ids = (*self.ids).clone();
+        ids.push(DigitalId {
+            name: name.into(),
+            issuer: String::new(),
+            self_signed: true,
+            valid_until: "5 years".into(),
+            problem: None,
+        });
+        self.ids = Arc::new(ids);
+        self.id_files.push(std::env::temp_dir().join(format!("artefact-id-{}.p12", name.replace(' ', "-"))));
+        Ok(())
     }
 
     fn remove_id(&mut self, index: usize) {
-        self.local.remove_id(index);
+        let mut ids = (*self.ids).clone();
+        if index < ids.len() {
+            ids.remove(index);
+            self.id_files.remove(index);
+            self.ids = Arc::new(ids);
+        }
     }
 
     fn set_trusted(&mut self, field: &str, trusted: bool) {
-        self.local.set_trusted(field, trusted);
-        self.bump();
+        if trusted {
+            self.trusted.insert(field.to_string());
+        } else {
+            self.trusted.remove(field);
+        }
+        self.sigs = Arc::new(Vec::new());
     }
 
     fn scribble(&self, initials: bool) -> Option<Scribble> {
-        self.local.scribble(initials)
+        self.scribbles[initials as usize].clone()
     }
 
     fn set_scribble(&mut self, initials: bool, scribble: Option<Scribble>) {
-        self.local.set_scribble(initials, scribble);
+        self.scribbles[initials as usize] = scribble;
     }
 }
 
@@ -628,5 +733,19 @@ mod tests {
         // 2026-12-23 14:30:00 UTC.
         assert_eq!(pdf_time("D:20261223143000Z"), 1_798_036_200);
         assert_eq!(pdf_time("nonsense"), 0);
+    }
+
+    #[test]
+    fn a_box_is_a_closed_rounded_outline() {
+        let p = rounded_box(vec2(100.0, 100.0), 12.0);
+        assert_eq!(p.first(), p.last());
+        let (min_x, max_x) = p.iter().fold((f32::MAX, f32::MIN), |(a, b), q| (a.min(q[0]), b.max(q[0])));
+        assert!((max_x - min_x - 48.0).abs() < 0.5, "4r wide: {}", max_x - min_x);
+    }
+
+    #[test]
+    fn fill_stamps_are_known() {
+        assert_eq!(fill_kind("FillSign:Check"), Some(FillKind::Check));
+        assert_eq!(fill_kind("Stamp"), None);
     }
 }

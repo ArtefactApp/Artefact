@@ -330,6 +330,26 @@ pub struct MindMap {
     pub pinned: bool,
 }
 
+/// A folder of the desk, made from the dock's New folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FolderId(pub u32);
+
+#[derive(Clone, Debug)]
+pub struct Folder {
+    pub id: FolderId,
+    pub name: String,
+    pub created: Stamp,
+}
+
+/// What My QR code holds: the details of the owner, saved on the device.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Contact {
+    pub name: String,
+    pub phone: String,
+    pub email: String,
+    pub link: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct Voice {
     pub id: VoiceId,
@@ -450,6 +470,10 @@ pub struct Data {
     pub recents: Vec<DocId>,
     pub thought: Thought,
     pub owner_name: String,
+    /// The folders made from the dock, newest last.
+    pub folders: Vec<Folder>,
+    /// The details My QR code holds.
+    pub contact: Contact,
     pub theme: ThemeChoice,
     /// Categories hidden from the desk.
     pub hidden_categories: Vec<Category>,
@@ -564,6 +588,18 @@ impl Data {
     pub fn new_id(&mut self) -> u32 {
         self.next_id += 1;
         self.next_id
+    }
+
+    /// Makes a folder called `name` (trimmed, at most 80 characters) and returns
+    /// its id, or `None` for a blank name.
+    pub fn new_folder(&mut self, name: &str) -> Option<FolderId> {
+        let name: String = name.trim().chars().take(80).collect();
+        if name.is_empty() {
+            return None;
+        }
+        let id = FolderId(self.new_id());
+        self.folders.push(Folder { id, name, created: Stamp::NOW });
+        Some(id)
     }
 
     /// Creates an empty text note and returns its id.
@@ -785,6 +821,8 @@ impl Data {
                 reflection: "Let each moment inspire you to grow and shine brighter than before.".into(),
             },
             owner_name: String::new(),
+            folders: Vec::new(),
+            contact: Contact::default(),
             theme: ThemeChoice::Light,
             hidden_categories: Vec::new(),
             category_order,

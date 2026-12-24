@@ -351,6 +351,41 @@ fn sheet_pinch() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn sheet_link_and_find_arrows() -> Result<(), String> {
+    let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    // A cell with a link shows Open link; it goes to the place.
+    rig.click(cell(&rig, 23, 0));
+    rig.settle(1.5);
+    assert_eq!(rig.app.screens.sheet.chosen(), "A24");
+    shot(&rig, "80-link-cell")?;
+    let f = rig.app.screens.sheet.rects().formula;
+    rig.click(vec2(f.max.x - 50.0, f.center().y));
+    rig.settle(2.0);
+    assert_eq!(rig.app.screens.sheet.sheet(), 1, "the link went to Summary");
+    assert_eq!(rig.app.screens.sheet.chosen(), "A1");
+    // Back to Budget, and a search with several hits.
+    let t = rig.app.screens.sheet.rects().tabs;
+    rig.click(vec2(t.min.x + t.width() * 0.16, t.center().y));
+    rig.settle(1.5);
+    rig.click(rig.app.screens.sheet.rects().find.center());
+    rig.settle(1.0);
+    rig.step(&[Event::Text("o".into())]);
+    rig.settle(1.5);
+    let n = rig.app.screens.sheet.hits().len();
+    assert!(n > 3, "several hits: {n}");
+    shot(&rig, "81-find-arrows")?;
+    assert_eq!(rig.app.screens.sheet.hit_index(), 0);
+    rig.click(vec2(382.0, 80.0));
+    rig.settle(1.2);
+    assert_eq!(rig.app.screens.sheet.hit_index(), 1, "Next went to the second hit");
+    rig.click(vec2(338.0, 80.0));
+    rig.settle(1.2);
+    assert_eq!(rig.app.screens.sheet.hit_index(), 0, "Previous came back");
+    Ok(())
+}
+
 /// Milliseconds of the UI thread a frame took, from the host's own timing.
 fn ui_ms(rig: &Rig) -> f32 {
     rig.host.info.last.ui_ms
@@ -437,6 +472,39 @@ fn sheet_perf() -> Result<(), String> {
     println!("zoom after the pinch: {zoomed}");
     assert!(zoomed > 2.5, "the pinch zoomed the sheet");
     shot(&rig, "71-data-pinched")?;
+    // Zoomed right out, a screen holds the most cells.
+    let mut out = Vec::new();
+    let from = vec2(250.0, 600.0);
+    rig.step(&[Event::PointerUp, Event::PointerLeft]);
+    rig.settle(0.5);
+    let (c0, d0) = (vec2(90.0, 450.0), vec2(330.0, 450.0));
+    rig.step(&[finger(5, TouchPhase::Started, c0), Event::PointerMoved(c0), Event::PointerDown]);
+    rig.step(&[finger(6, TouchPhase::Started, d0)]);
+    for i in 1..=40 {
+        let k = 1.0 - 0.02 * i as f32;
+        let (a, b) = (vec2(210.0 - 120.0 * k, 450.0), vec2(210.0 + 120.0 * k, 450.0));
+        rig.step(&[finger(5, TouchPhase::Moved, a), Event::PointerMoved(a), finger(6, TouchPhase::Moved, b)]);
+        out.push(ui_ms(&rig));
+    }
+    rig.step(&[
+        finger(5, TouchPhase::Ended, vec2(210.0, 450.0)),
+        Event::PointerUp,
+        Event::PointerLeft,
+        finger(6, TouchPhase::Ended, vec2(210.0, 450.0)),
+    ]);
+    println!("zoom after pinching out: {}", rig.app.screens.sheet.zoom());
+    rig.press(from);
+    for i in 1..=8 {
+        rig.move_to(from - vec2(0.0, 40.0 * i as f32));
+        out.push(ui_ms(&rig));
+    }
+    rig.release();
+    for _ in 0..120 {
+        rig.step(&[]);
+        out.push(ui_ms(&rig));
+    }
+    summary("zoomed out", out.clone());
+    shot(&rig, "72-data-zoomed-out")?;
     // 120 frames a second is 8.3 ms: the UI thread must leave the GPU its share.
     let worst = [down, across, wheel, pinch]
         .iter()

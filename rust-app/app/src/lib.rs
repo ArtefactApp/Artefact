@@ -176,6 +176,7 @@ impl App for ArtefactApp {
         // the welcome's wave, finishing over the desk.
         screens::files::overlays(ctx, nav, data);
         screens::onboarding::overlay(&mut screens.onboarding, ctx);
+        screens::qr::overlays(&mut screens.qr, ctx, data);
         // Stars, renames, removals and recents go to the backend's library.
         library.push(data);
         if !*waking && data.backend.busy() {

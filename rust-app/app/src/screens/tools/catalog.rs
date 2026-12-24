@@ -41,6 +41,8 @@ pub enum Go {
     Viewer,
     /// The pages of that file.
     Pages,
+    /// Read aloud, on the newest PDF.
+    ReadAloud,
     /// The photo editor.
     Photo,
 }
@@ -110,7 +112,7 @@ pub const TOOLS: [Tool; 13] = [
         glyph: ToolGlyph::Speaker,
         tone: Color::GREEN,
         filters: &[Filter::Read],
-        go: Go::Viewer,
+        go: Go::ReadAloud,
     },
     Tool {
         key: "organize",

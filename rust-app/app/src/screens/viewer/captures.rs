@@ -226,7 +226,7 @@ fn viewer_captures() -> Result<(), String> {
     save(&rig, "17-night")?;
 
     // View settings and Reading Mode.
-    let mut rig = start(3, false)?;
+    let mut rig = start(1, false)?;
     rig.app.screens.viewer.settings_open = true;
     rig.wait(50);
     save(&rig, "18-view-settings")?;
@@ -236,9 +236,9 @@ fn viewer_captures() -> Result<(), String> {
     assert_eq!(rig.app.screens.viewer.view(), View::Reading);
     save(&rig, "19-reading")?;
 
-    // Present, on a deck.
-    let mut rig = start(5, false)?;
-    save(&rig, "20-slides")?;
+    // Present (decks open in the office screen now; any document presents).
+    let mut rig = start(1, false)?;
+    save(&rig, "20-before-present")?;
     rig.app.screens.viewer.present.enter(&mut rig.host.ctx, 0);
     rig.app.screens.viewer.view = View::Present;
     pump(&mut rig, 1.0);

@@ -138,9 +138,7 @@ impl Annotator {
                 self.note_text.clear();
                 self.note_focus = true;
             }
-            CommentMode::Voice => {
-                self.toasts.push((Some(Icon::Info), "Voice comments need the microphone, which isn't wired in yet.".into()));
-            }
+            CommentMode::Voice => self.voice_start = Some((page, at)),
         }
     }
 
@@ -190,6 +188,7 @@ impl Annotator {
         self.note_bar(ctx, host);
         self.text_entry(ctx, map, host);
         self.author_dialog(ctx);
+        self.voice_ui(ctx);
         self.hint.draw(ctx, info.area);
 
         // Back, or Escape that nothing above took.
@@ -451,7 +450,7 @@ impl Annotator {
         } else if mic && open {
             self.note = None;
             self.note_text.clear();
-            self.toasts.push((Some(Icon::Info), "Voice comments need the microphone, which isn't wired in yet.".into()));
+            self.voice_start = Some((prompt.page, prompt.at));
         } else if cancel {
             self.note = None;
             self.note_text.clear();
@@ -502,6 +501,24 @@ impl Annotator {
         }
         if catch.clicked {
             self.finish_text(host);
+        }
+    }
+
+    // ----- voice comments
+
+    /// The voice sheet of a voice comment. Its recording is a mock (levels
+    /// from a timer) and the backend has no call for a sound annotation, so a
+    /// posted one says so instead of vanishing.
+    fn voice_ui(&mut self, ctx: &mut Context) {
+        use crate::screens::audio::voice_sheet::{self, Outcome};
+        if self.voice_start.take().is_some() {
+            self.voice.begin(ctx);
+        }
+        match voice_sheet::show(&mut self.voice, ctx) {
+            Outcome::Posted { .. } => {
+                ctx.toast(Some(Icon::Info), "Voice comments are not saved to the document yet.");
+            }
+            Outcome::Deleted | Outcome::None => {}
         }
     }
 

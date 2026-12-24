@@ -166,6 +166,20 @@ fn glass_bar(ui: &mut Ui, id: Id, rect: Rect, material: Material, presence: f32)
     a.surface()
 }
 
+/// Glass of several round shapes that fuse where they meet, as the split
+/// button's do: a drop that leaves a capsule, or goes back into it.
+fn glass_group(ui: &mut Ui, id: Id, shapes: &[Rect], material: Material, presence: f32) -> Surface {
+    for (i, r) in shapes.iter().enumerate() {
+        ui.interact(id.with(("block", i)), *r, Sense::Hover);
+    }
+    let parts = shapes.iter().map(|r| GlassShape::new(*r, Corner::Capsule)).collect();
+    let mut g = Glass::group(parts, material).fuse(18.0);
+    g.presence = presence;
+    let a = ui.ctx.prepare_glass(id, &mut g, true);
+    ui.painter().glass(&g);
+    a.surface()
+}
+
 /// Numbers as the formula bar says them: grouped, at most two decimals.
 pub(super) fn say(n: f64) -> String {
     let s = format!("{:.2}", n.abs());
@@ -310,7 +324,9 @@ impl Core {
         let hits = self.grid.hits.len();
         let none = !self.query.trim().is_empty() && self.find_done && hits == 0;
         let btn = ctx.theme.control_height;
-        let arrows = if hits > 1 { 2.0 * (btn + GAP) } else { 0.0 };
+        // The arrows come out of the capsule's end like drops.
+        let arrows_p = ctx.animate_bool(Id::new("sheet find arrows"), hits > 1, Tuning::SNAP);
+        let arrows = arrows_p * 2.0 * (btn + GAP);
         let field_rect = Rect { min: rect.min, max: vec2(rect.max.x - arrows, rect.max.y) };
         let slide = (1.0 - p) * -8.0;
         let mut asked = None;
@@ -323,7 +339,16 @@ impl Core {
                 m = m.tinted(Color::RED.alpha(0.22));
             }
             let id = Id::new("sheet find capsule");
-            let s = glass_bar(ui, id, r, m, p);
+            let drop = |i: f32| {
+                let c = vec2(rect.max.x - btn * (0.5 + i), r.center().y);
+                Rect::from_center_size(c, Vec2::splat(btn))
+            };
+            let (up, down) = (drop(1.0).translate(vec2(-GAP, slide)), drop(0.0).translate(vec2(0.0, slide)));
+            let mut shapes = vec![r];
+            if arrows_p > 0.02 {
+                shapes.extend([up, down]);
+            }
+            let s = glass_group(ui, id, &shapes, m, p);
             let ink = if none { Color::hex(0xFF5B4F) } else { s.text_color() };
             ui.painter().icon(
                 vec2(r.min.x + 25.0, r.center().y),
@@ -359,8 +384,12 @@ impl Core {
                     .width(field.width())
                     .show(ui);
                 if out.enter {
-                    // Enter goes to the next hit, and the keyboard goes away.
-                    self.find_since = Some(f64::NEG_INFINITY);
+                    // Enter looks now, or goes to the next hit; the keyboard goes away.
+                    if hits > 0 {
+                        asked = Some(Act::Hit((self.grid.hit + 1) % hits));
+                    } else {
+                        self.find_since = Some(f64::NEG_INFINITY);
+                    }
                     ui.ctx.set_focus(None);
                 }
             });
@@ -389,19 +418,29 @@ impl Core {
                     ui.ctx.haptic(Feel::Tap);
                 }
             }
-            if hits > 1 {
-                let up = Rect::from_min_size(vec2(r.max.x + GAP, r.center().y - btn * 0.5), Vec2::splat(btn));
-                let down = up.translate(vec2(btn + GAP, 0.0));
-                ui.in_rect("find previous", up, |ui| {
-                    if ui.add(Button::icon_only(Icon::ChevronUp)).clicked() {
-                        asked = Some(Act::Hit((self.grid.hit + hits - 1) % hits));
+            if arrows_p > 0.02 {
+                for (i, (rect, icon, label)) in
+                    [(up, Icon::ChevronUp, "Previous"), (down, Icon::ChevronDown, "Next")]
+                        .into_iter()
+                        .enumerate()
+                {
+                    let id = ui.make_id(("sheet find arrow", i));
+                    let r = ui.interact(id, rect, Sense::Click);
+                    if let Some(n) = ui.access(id, Role::Button, rect) {
+                        n.label(label);
                     }
-                });
-                ui.in_rect("find next", down, |ui| {
-                    if ui.add(Button::icon_only(Icon::ChevronDown)).clicked() {
-                        asked = Some(Act::Hit((self.grid.hit + 1) % hits));
+                    let hot = ui.ctx.animate_bool(id.with("hot"), r.held || r.hovered, Tuning::SNAP);
+                    ui.painter().fill(rect.shrink(3.0), Corner::Capsule, s.fill_color().fade(hot));
+                    ui.painter().icon(rect.center(), 18.0, icon, s.text_color().fade(arrows_p));
+                    if r.clicked && hits > 1 {
+                        ui.ctx.haptic(Feel::Tap);
+                        asked = Some(Act::Hit(if i == 0 {
+                            (self.grid.hit + hits - 1) % hits
+                        } else {
+                            (self.grid.hit + 1) % hits
+                        }));
                     }
-                });
+                }
             }
         });
         if let Some(a) = asked {
@@ -672,28 +711,65 @@ impl Core {
         }
         let mut asked = None;
         let mut menu_at: Option<(Key, Rect)> = None;
-        Panel::new("sheet dock", capsule).corner(Corner::Capsule).padding(6.0).show(ctx, |ui| {
-            ui.opacity *= arrive;
-            let h = ui.available_height();
-            ScrollArea::horizontal()
-                .id(if chosen { "sheet dock keys chosen" } else { "sheet dock keys idle" })
-                .height(h)
-                .fade_sides(14.0, 14.0)
-                .hide_bars()
-                .show(ui, |ui| {
-                    ui.spacing = 0.0;
-                    for (key, enabled) in &keys {
-                        let rect = ui.allocate(vec2(KEY, h));
-                        let k = Rect::from_center_size(rect.center(), Vec2::splat(KEY));
-                        if let Some(a) = dock_key(ui, *key, k, *enabled) {
-                            match a {
-                                Pressed::Act(a) => asked = Some(a),
-                                Pressed::Menu => menu_at = Some((*key, k)),
+        let circle =
+            Rect::from_center_size(vec2(right - DOCK_H * 0.5, top + DOCK_H * 0.5), Vec2::splat(DOCK_H));
+        let mut done = false;
+        let accent = ctx.theme.accent;
+        on_bar(
+            ctx,
+            "dock",
+            Rect { min: vec2(left, top), max: vec2(right, top + DOCK_H) }.expand(24.0),
+            |ui| {
+                let material = ui.ctx.theme.regular;
+                // The Done circle comes out of the dock's end like a drop, and goes back in.
+                let mut shapes = vec![capsule];
+                if done_p > 0.02 {
+                    shapes.push(circle);
+                }
+                ui.surface = glass_group(ui, Id::new("sheet dock glass"), &shapes, material, 1.0);
+                ui.in_rect("keys", capsule.shrink2(vec2(6.0, 6.0)), |ui| {
+                    ui.opacity *= arrive;
+                    let h = ui.available_height();
+                    ScrollArea::horizontal()
+                        .id(if chosen { "sheet dock keys chosen" } else { "sheet dock keys idle" })
+                        .height(h)
+                        .fade_sides(14.0, 14.0)
+                        .hide_bars()
+                        .show(ui, |ui| {
+                            ui.spacing = 0.0;
+                            for (key, enabled) in &keys {
+                                let rect = ui.allocate(vec2(KEY, h));
+                                let k = Rect::from_center_size(rect.center(), Vec2::splat(KEY));
+                                if let Some(a) = dock_key(ui, *key, k, *enabled) {
+                                    match a {
+                                        Pressed::Act(a) => asked = Some(a),
+                                        Pressed::Menu => menu_at = Some((*key, k)),
+                                    }
+                                }
                             }
-                        }
-                    }
+                        });
                 });
-        });
+                if done_p > 0.02 {
+                    let id = ui.make_id("sheet done");
+                    let r = ui.interact(id, circle, Sense::Click);
+                    if let Some(n) = ui.access(id, Role::Button, circle) {
+                        n.label("Done");
+                    }
+                    let tint = accent.lerp(Color::WHITE, if r.held { 0.18 } else { 0.0 });
+                    let bubble = circle.shrink(4.0);
+                    ui.painter().fill(bubble, Corner::Capsule, tint.fade(done_p));
+                    ui.painter().icon(bubble.center(), 20.0, Icon::Check, Color::WHITE.fade(done_p));
+                    done = r.clicked;
+                }
+            },
+        );
+        self.rects.done = if done_p > 0.02 { circle } else { Rect::default() };
+        if done {
+            self.leave_text(ctx);
+            self.grid.sel = None;
+            self.stats = None;
+            ctx.haptic(Feel::Tap);
+        }
         if let Some(a) = asked {
             // What was typed is written before the key does its work.
             self.leave_text(ctx);
@@ -732,31 +808,6 @@ impl Core {
         }
         if let Some(a) = chosen_act {
             self.actions.push(a);
-        }
-        // Done: leave the choice.
-        if done_p > 0.01 {
-            let r =
-                Rect::from_center_size(vec2(right - DOCK_H * 0.5, top + DOCK_H * 0.5), Vec2::splat(DOCK_H));
-            self.rects.done = r;
-            let mut done = false;
-            on_bar(ctx, "done", r.expand(20.0), |ui| {
-                ui.opacity *= done_p;
-                ui.in_rect(
-                    "done button",
-                    Rect::from_center_size(r.center(), Vec2::splat(ui.ctx.theme.control_height * 1.36)),
-                    |ui| {
-                        if ui.add(Button::icon_only(Icon::Check).large().prominent()).clicked() {
-                            done = true;
-                        }
-                    },
-                );
-            });
-            if done {
-                self.leave_text(ctx);
-                self.grid.sel = None;
-                self.stats = None;
-                ctx.haptic(Feel::Tap);
-            }
         }
     }
 }

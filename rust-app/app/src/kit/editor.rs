@@ -12,6 +12,7 @@ use super::glyph_button::GlyphGroup;
 use super::glyphs::Glyph;
 use super::text;
 use crate::mock::Stamp;
+use crate::screens::photo_editor::thumb::{self, Thumb};
 
 /// Space at both sides of the page.
 pub const MARGIN: f32 = 16.0;
@@ -158,8 +159,8 @@ pub enum Picture {
 }
 
 /// A row of pictures that scrolls sideways, each with a remove button.
-pub fn pictures(ui: &mut Ui, seeds: &[u32]) -> Option<Picture> {
-    if seeds.is_empty() {
+pub fn pictures(ui: &mut Ui, thumbs: &[Thumb]) -> Option<Picture> {
+    if thumbs.is_empty() {
         return None;
     }
     ui.space(16.0);
@@ -167,12 +168,12 @@ pub fn pictures(ui: &mut Ui, seeds: &[u32]) -> Option<Picture> {
     let mut done = None;
     ScrollArea::horizontal().id("editor pictures").height(h + 12.0).hide_bars().show(ui, |ui| {
         ui.spacing = 12.0;
-        for (i, seed) in seeds.iter().enumerate() {
+        for (i, thumb) in thumbs.iter().enumerate() {
             let rect = ui.allocate(vec2(w, h));
             let hit = ui.interact(ui.make_id(("picture", i)), rect, Sense::Click);
             let sink = flat_press(ui.ctx, &hit);
             let shown = rect.scale_from_center(sink, sink);
-            mock_picture(&mut ui.painter(), shown, 18.0, *seed);
+            thumb::paint(ui, shown, 18.0, thumb);
             if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, rect) {
                 n.label("Open the picture");
             }

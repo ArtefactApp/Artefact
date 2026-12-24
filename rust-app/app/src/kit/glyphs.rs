@@ -43,6 +43,13 @@ pub enum Glyph {
     Plus,
     /// A picture with a plus at its corner: add a photo.
     ImagePlus,
+    /// Four corner brackets round a small code: the QR scanner (Lucide's
+    /// scan, with the code drawn in it).
+    QrScan,
+    /// A head and shoulders: my own QR code (Lucide's user-round).
+    UserRound,
+    /// A folder with a plus: a new folder (Lucide's folder-plus).
+    FolderPlus,
 }
 
 struct Shape {
@@ -137,6 +144,24 @@ impl Glyph {
             }
             Glyph::ImagePlus => Shape {
                 path: "M12.5 4.5 L6.5 4.5 C4.8 4.5 4 5.3 4 7 L4 17 C4 18.7 4.8 19.5 6.5 19.5 L17 19.5 C18.7 19.5 19.5 18.7 19.5 17 L19.5 12.5 M4.5 17 L9 12.5 L12 15.5 L14.5 13 L19 17.5 M16.5 3.5 L16.5 9.5 M13.5 6.5 L19.5 6.5",
+                view: (24.0, 24.0),
+                stroke: 1.9,
+                fills: &[],
+            },
+            Glyph::QrScan => Shape {
+                path: "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M8 7h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z M17 12v4a1 1 0 0 1-1 1h-4 M16.5 7.5h.01 M7.5 16.5h.01",
+                view: (24.0, 24.0),
+                stroke: 1.9,
+                fills: &[],
+            },
+            Glyph::UserRound => Shape {
+                path: "M17 8A5 5 0 1 1 7 8A5 5 0 1 1 17 8Z M20 21a8 8 0 0 0-16 0",
+                view: (24.0, 24.0),
+                stroke: 1.9,
+                fills: &[],
+            },
+            Glyph::FolderPlus => Shape {
+                path: "M12 10v6 M9 13h6 M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
                 view: (24.0, 24.0),
                 stroke: 1.9,
                 fills: &[],
