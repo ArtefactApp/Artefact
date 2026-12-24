@@ -2,29 +2,44 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-24 23:39 IST.
+**Last updated:** 2026-12-24 23:54 IST.
 
-## Current status (2026-12-24 23:39 IST)
+## Current status (2026-12-24 23:54 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
 | PARITY-1 | 171 | 39 | 28 |
-| PARITY-2 | 151 | 60 | 32 |
+| PARITY-2 | 161 | 61 | 22 |
 | PARITY-3 | 147 | 54 | 68 |
-| **Total** | **469** | **153** | **128** |
+| **Total** | **479** | **154** | **118** |
 
 **Lanes running:**
-- Claude (Sonnet): finish PDF text editing (screens/viewer/edit/**, backend/edit.rs)
-- Claude (Sonnet): viewer gaps + PDF tabs (screens/viewer except edit/reading/present/select/aloud, pages, sheet)
-- Claude (Sonnet): verify read aloud + reading mode, line height, remembered state (viewer/aloud.rs, reading.rs, present.rs, select.rs)
-- Claude (Opus): Word & slides, Kotlin data migration, Folders, Recently Deleted (screens/office, store.rs, screens/folders)
-- Claude (Opus): Android hooks, widgets, immersive/keep-screen-on (rust-app/android/**, host.rs)
-- Claude (Sonnet): home desk, create dock, Files, Tools, onboarding, mascot, navigation (screens/home, files, tools, onboarding, shell.rs)
-- Claude (Sonnet): QR tools and extras (screens/qr)
-- Codex: small rows in note, mind map, to-do, settings, audio (D:\Artefact-codex, branch codex-minor, merged by Claude)
+- Claude (Sonnet): PDF text editing, all remaining (images, lists, underline, partial styles, spell check, paper colour) - screens/viewer/edit/**
+- Claude (Sonnet): viewer gaps, PDF tabs, bookmarks, digital IDs in signing - screens/viewer (not edit/aloud/reading/present), pages, sheet
+- Claude (Sonnet): read aloud + reading mode checks, line height, remembered state - viewer/aloud.rs, reading.rs, present.rs, select.rs
+- Claude (Sonnet): Word tables/images, office share/print, Folders chip, Add to folder, own-picture icons, reorder - screens/office, folders
+- Claude (Sonnet): home, Files, Tools leftovers (Split PDF, pickers, Customize dock, locked notes, toast actions, mascot, RTL) - screens/home, files, tools, onboarding
+- Claude (Sonnet): QR torch/zoom buttons, QR checks - screens/qr
+- Claude (Sonnet): Scan, read-aloud player + notification, voice notes, thought of the day - scan.rs, screens/audio, voice
+- Claude (Opus): Android - paused until the owner's APK is installed, then emulator check, background voice notes, widget polish - rust-app/android/**, host.rs
+- Codex: note, mind map, to-do, then Settings small rows (D:\Artefact-codex, branch codex-minor, merged by Claude)
 
 **Landed in the last 15 minutes:**
-- f53508c5 Viewer: read aloud speaks through the voice code with paragraph and word marks, Read from here, Reading Mode reflow like Kotlin; PARITY-2 rows 5, 6, 14
-- 177e943f Edit PDF: a tap on the picked frame opens the editor; capture checks it; PARITY-2 §9 rows, API and handoff notes
+- cacb1a77 Scan: gallery photos (EXIF turn, edge detection, looks on the real picture), Auto-detect only when edges found, no page cap
+- 47488301 Handoff: viewer lane progress
+- 86f2bd4c Edit PDF: pictures, underline, lists, partial styles, spell check, paper colour, Bold from selection
+- ff0b6991 Android: read aloud's idle checks as method references (javac)
+- 38cd0494 Viewer: tab count button, saved and renamable bookmarks, Customize toolbar, eraser in Draw, image-only Find notice; sheet column and row resize
+- 73c2781c Viewer: Reading Mode and read aloud remembered (remember.rs), line height 1.5, keep screen on; PARITY-2 rows 5, 6, 14
+- 2a4cfa65 Handoff: Android hooks and home-screen widgets
+- 274d7cf4 Handoff: office, Kotlin import, folders and Recently Deleted progress
+- 8c62737d Recently Deleted: Kotlin dialog layout (Recoverable until date, Restore and Delete permanently, Delete permanently confirm, No recently deleted files); in the Today and Thoughts menus too
+- f16f9b39 Folders: desk card, folder page (Route::Folder) with its menu, name, cards and empty state; New/Rename, icon and Delete dialogs; Add/Move to folder for notes; PARITY-1 rows
+- 6b3dc877 Office: Word page centred, headings from the engine's font size; real-file capture taps the bar and checks Export as PDF
+- fea1ba76 QR: keep the logo with codes and designs, read the stamped PDF page back, scroll the library test
+- fc5ea114 Viewer: bookmarks and contents sheet, PDF tabs sheet, link taps, Share/Print/Save a copy through the host
+- 97b13aa5 Store: the viewer's Reading Mode and read-aloud place are kept (ViewerPrefs)
+- 40578537 QR tools: styled artwork, editor, PDF and stamp output, batch tab, designs, scan history, persisted library
+- 5969e566 START-HERE: current status
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
