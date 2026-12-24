@@ -166,6 +166,8 @@ impl Annotator {
                 }
                 Tool::Text => self.tap_event(ev, map, |a, page, at| a.text_tap(page, at)),
                 Tool::FillSign => self.fill_event(ev, ui, map, host),
+                Tool::Measure => self.measure_event(ev, map),
+                Tool::AddLink => self.link_event(ev, map),
             }
         }
         if tool == Tool::Draw {

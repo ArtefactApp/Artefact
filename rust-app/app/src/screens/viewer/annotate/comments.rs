@@ -32,6 +32,8 @@ pub(super) struct PanelState {
     pub editing: Option<AnnotId>,
     pub edit_text: String,
     pub palette: bool,
+    /// The thread was scrolled once: the panel stays at 60 percent.
+    pub expanded: bool,
 }
 
 /// The state of the Comment List.
@@ -534,6 +536,7 @@ impl Annotator {
             }
             self.panel.reply.clear();
             self.panel.palette = false;
+            self.panel.expanded = false;
             self.panel.for_comment = Some(root_sel.id);
         }
         let root = root_of(&annots, &root_sel);
@@ -543,8 +546,10 @@ impl Annotator {
         let scrolled: f32 = ctx.try_get::<f32>(id.with("scrolled")).unwrap_or(0.0);
         let portrait = ctx.screen.height() >= ctx.screen.width();
         let base = if portrait { 0.40 } else { 0.50 };
+        // The first scroll of the thread opens the panel to 60 percent, and it stays.
+        self.panel.expanded |= scrolled > 1.0;
         let frac =
-            ctx.animate(id.with("frac"), if scrolled > 1.0 { 0.60 } else { base }, Tuning::new(0.4, 0.9));
+            ctx.animate(id.with("frac"), if self.panel.expanded { 0.60 } else { base }, Tuning::new(0.4, 0.9));
         let screen_h = ctx.screen.height();
         let height = (screen_h * frac).max(260.0) + if self.panel.palette { 120.0 } else { 0.0 };
         let d = Drawer { id, open, height, gap: 0.0, max_width: 620.0 };
@@ -560,6 +565,7 @@ impl Annotator {
         let mut save_edit = false;
         let mut cancel_edit = false;
         let panel = &mut self.panel;
+        let sound = &mut self.sound;
         let sel_id = root_sel.id;
         let out = drawer::show(ctx, &d, |ui| {
             let ink = ui.surface.text_color();
@@ -672,6 +678,9 @@ impl Annotator {
                     if let Some(m) = out.menu {
                         open_menu = Some((row.clone(), m));
                     }
+                    if row.kind == Kind::Sound {
+                        sound.row(ui, row);
+                    }
                 }
                 ui.space(4.0);
             });
@@ -715,6 +724,13 @@ impl Annotator {
                 });
             }
         });
+        // A voice comment's recording is taken out of the document once.
+        if let Some(job) = self.sound.take_job() {
+            self.jobs.push(job);
+        }
+        if !open {
+            self.sound.release();
+        }
         // What the panel asked for.
         if let Some(step) = nav {
             let to = pos.and_then(|p| list.get((p as isize + step).max(0) as usize)).map(|a| (*a).clone());

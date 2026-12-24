@@ -43,13 +43,19 @@ pub mod glyph;
 pub mod host;
 pub mod ink;
 mod layers;
+mod link;
+pub mod measure;
 pub mod memory;
 pub mod model;
 pub mod paint;
 pub mod pickers;
+mod reveal;
 mod screen;
 mod select;
+mod service;
 mod sigpad;
+mod spellbar;
+mod voiceplay;
 pub mod snap;
 pub mod textbox;
 pub mod tools;
@@ -62,6 +68,7 @@ use crate::screens::viewer::canvas::{self, Overlay};
 pub use backend_host::BackendHost;
 pub use commit::{NotePrompt, TextPrompt};
 pub use host::{EditHost, PageMap};
+pub use measure::MeasureMode;
 pub use memory::MemoryHost;
 pub use tools::{CommentMode, MarkupKind, Tool, ToolPrefs};
 
@@ -147,6 +154,21 @@ pub struct Annotator {
     toasts: Vec<(Option<Icon>, String)>,
     author_open: bool,
     author_text: String,
+    measure: measure::MeasureState,
+    link: link::LinkState,
+    /// Engine tool calls to make, and what they answered.
+    jobs: Vec<service::Job>,
+    answers: Vec<service::Answer>,
+    leave_after_link: bool,
+    /// Words typed into form fields before, newest first.
+    suggestions: Vec<String>,
+    offer_suggestions: bool,
+    sound: voiceplay::VoicePlayer,
+    reveal_kb: f32,
+    announced: bool,
+    announce_until: Option<f64>,
+    spell_text: spellbar::Speller,
+    spell_note: spellbar::Speller,
 }
 
 impl Default for Annotator {
@@ -195,6 +217,19 @@ impl Default for Annotator {
             toasts: Vec::new(),
             author_open: false,
             author_text: String::new(),
+            measure: Default::default(),
+            link: Default::default(),
+            jobs: Vec::new(),
+            answers: Vec::new(),
+            leave_after_link: false,
+            suggestions: Vec::new(),
+            offer_suggestions: true,
+            sound: Default::default(),
+            reveal_kb: 0.0,
+            announced: false,
+            announce_until: None,
+            spell_text: Default::default(),
+            spell_note: Default::default(),
         }
     }
 }
@@ -279,6 +314,8 @@ impl Annotator {
                 Tool::Draw => self.draw_live(ui, map),
                 Tool::Markup(kind) => self.markup_live(ui, map, kind),
                 Tool::FillSign => self.cert_overlay(ui, map),
+                Tool::Measure => self.measure_live(ui, map),
+                Tool::AddLink => self.link_live(ui, map),
                 _ => {}
             }
         }
@@ -333,17 +370,32 @@ impl Annotator {
 pub struct State {
     pub tools: Annotator,
     host: Box<dyn EditHost>,
+    /// The document, for the engine tools (measuring, links, voice comments).
+    doc: Option<crate::mock::DocId>,
+    tickets: Vec<(crate::backend::Ticket, service::Purpose)>,
+    prefs_loaded: bool,
+    /// The author as Settings and the tools last agreed on it.
+    author_seen: String,
 }
 
 impl State {
     /// Tools over `host`.
     pub fn new(host: Box<dyn EditHost>) -> Self {
-        Self { tools: Annotator::new(), host }
+        Self {
+            tools: Annotator::new(),
+            host,
+            doc: None,
+            tickets: Vec::new(),
+            prefs_loaded: false,
+            author_seen: String::new(),
+        }
     }
 
     /// Tools over the backend's document `doc`.
     pub fn for_doc(doc: crate::mock::DocId) -> Self {
-        Self::new(Box::new(BackendHost::new(doc)))
+        let mut s = Self::new(Box::new(BackendHost::new(doc)));
+        s.doc = Some(doc);
+        s
     }
 
     pub fn host(&mut self) -> &mut dyn EditHost {
@@ -361,6 +413,86 @@ impl State {
     pub fn flush(&mut self, backend: &mut dyn Backend) {
         self.host.set_author(self.tools.prefs.author_name().unwrap_or_default());
         self.host.flush(backend);
+        self.run_jobs(backend);
+    }
+
+    /// Sends the engine tool calls the tools queued and collects the answers.
+    fn run_jobs(&mut self, backend: &mut dyn Backend) {
+        for job in std::mem::take(&mut self.tools.jobs) {
+            match self.doc {
+                Some(doc) => {
+                    let t = backend.tool(doc, job.tool, &job.args.to_string());
+                    self.tickets.push((t, job.purpose));
+                }
+                None => self.tools.answers.push(service::Answer {
+                    purpose: job.purpose,
+                    result: Err("This can't be done here.".into()),
+                }),
+            }
+        }
+        if self.doc.is_none() {
+            return;
+        }
+        for (ticket, purpose) in std::mem::take(&mut self.tickets) {
+            match backend.take_done(ticket) {
+                Some(done) => {
+                    let result = done.map_err(|e| e.to_string()).map(|text| {
+                        serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
+                    });
+                    self.tools.answers.push(service::Answer { purpose, result });
+                }
+                None => self.tickets.push((ticket, purpose)),
+            }
+        }
+    }
+
+    /// Starts the Measure tool (distance, perimeter, area, scale).
+    pub fn start_measure(&mut self) {
+        self.start(Tool::Measure);
+    }
+
+    /// Starts the Add link tool (drag a box, choose where it goes).
+    pub fn start_add_link(&mut self) {
+        self.start(Tool::AddLink);
+    }
+
+    /// Keeps the tools' settings, the author's name and the form suggestions
+    /// in step with the app's saved data. Once a frame.
+    pub fn sync_prefs(&mut self, data: &mut crate::mock::Data) {
+        self.host.set_data_dir(data.data_dir.clone());
+        if !self.prefs_loaded {
+            self.prefs_loaded = true;
+            if !data.viewer_prefs.tools.is_empty() {
+                self.tools.prefs = ToolPrefs::from_json(&data.viewer_prefs.tools);
+            }
+            self.tools.suggestions = data.viewer_prefs.suggestions.clone();
+            if !data.prefs.author.trim().is_empty() {
+                self.tools.prefs.author = data.prefs.author.clone();
+                self.tools.prefs.author_asked = true;
+            }
+            self.author_seen = data.prefs.author.clone();
+        }
+        // The name is Settings' too: whichever side changed wins.
+        if data.prefs.author != self.author_seen {
+            self.tools.prefs.author = data.prefs.author.clone();
+            self.author_seen = data.prefs.author.clone();
+        } else if self.tools.prefs.author != self.author_seen {
+            data.prefs.author = self.tools.prefs.author.clone();
+            self.author_seen = self.tools.prefs.author.clone();
+        }
+        self.tools.offer_suggestions = data.prefs.offer_suggestions;
+        let json = self.tools.prefs.to_json();
+        if json != data.viewer_prefs.tools {
+            data.viewer_prefs.tools = json;
+        }
+        if data.viewer_prefs.suggestions != self.tools.suggestions {
+            if data.prefs.offer_suggestions {
+                data.viewer_prefs.suggestions = self.tools.suggestions.clone();
+            } else {
+                // Settings cleared them (or turned them off): forget ours too.
+                self.tools.suggestions = data.viewer_prefs.suggestions.clone();
+            }
+        }
     }
 
     /// Starts a tool, as from the quick toolbar. Tapping the active tool

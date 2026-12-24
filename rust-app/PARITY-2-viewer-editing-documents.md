@@ -39,7 +39,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Night Mode applied to rendered PDF pages (not just reading mode) | ViewerController nightMode | ✅ | viewer/canvas.rs, tiles.rs |
 | Page links: tap internal/external link jumps or opens (AppViewModel.kt:522-572) | 30 §6.4 | ✅ tap follows a link: page jump or http/mailto via host | viewer/mod.rs (`follow_link`) |
 | Page menu on long press of bare spot (Add comment, Draw, Add text, Sign, Recognize text, Crop pages, Edit PDF, Add image) | PageMenu.kt:91-111 | ✅ long press opens pages/menu.rs `PageMenu`: Add comment, Draw, Add text, Sign, Recognize text (only on pages without text), Crop pages, Edit PDF, Add image (starts Edit PDF; picking a picture happens there) | viewer/mod.rs (`page_menu`) |
-| Reveal: scroll the field above the keyboard | Reveal.kt | 🟡 not verified (text box in annotate) | viewer/annotate/chrome.rs |
+| Reveal: scroll the field above the keyboard | Reveal.kt | ✅ the Text tool's box scrolls the page clear of the keyboard and bar (`reveal_scroll` ported with tests); form fields scroll to the upper part | viewer/annotate/reveal.rs, chrome.rs, forms.rs |
 | PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | ✅ count button in the top bar (from two tabs) and More row open the sheet; switch keeps each tab's page; Open tab lists library PDFs (tabs are not saved between sessions) | viewer/tabs.rs, bars.rs, `Data::pdf_tabs` |
 | Reader window brightness override and restore | ReaderBrightness.kt | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |
 | Reader audio controls (volume / ducking while reading) | ReaderAudioControls.kt | ❌ needs LocalAudioService (the playlist player) which the Rust app does not have yet; belongs to the audio/Android lane | none |
@@ -174,10 +174,10 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Overflow menu morphing from the circle | ViewerBars.kt:414 | ✅ MenuButton drip morph out of the circle (glyph_menu) | viewer/bars.rs |
 | Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | ✅ sheet: drag a grip to reorder the bar, tap a row to move it between bar and More tools, other tools sway while one is carried, Reset; kept in `ViewerPrefs::bar` | viewer/customize.rs |
 | Tools: Export / Combine / Compress / Protect / Organize / Crop / Ocr / Create / Scan open tool screens | QuickTools.kt:162-194 | ✅ routes | viewer/mod.rs:579 |
-| Tool prefs: colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author | ToolPrefs.kt | 🟡 `ToolPrefs` plain data; persistence is "the app's job" and not found | viewer/annotate/tools.rs |
+| Tool prefs: colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author | ToolPrefs.kt | ✅ `ToolPrefs` (colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author) saved as JSON in `ViewerPrefs.tools` by the store; author shared with Settings | viewer/annotate/tools.rs, mod.rs (`sync_prefs`) |
 | Edit tool starts editing (PDF: Edit PDF; Word: Word editing) | QuickTools.kt:162 | ✅ Edit starts Edit PDF for a PDF, Word editing in office | viewer/mod.rs, office/word.rs |
-| Measure tool in the toolbar (distance, perimeter, area, scale) #159 | Measure.kt, ViewerTool.Measure | ✅ More tools > Measure: modes Distance, Perimeter, Area, Scale; taps add points, live reading from `measure_info`, Done adds through `measure_*`, Scale asks the real distance and unit (`measure_scale`) | viewer/measure.rs |
-| Add link tool (draw box, choose page or URL) | AddLink.kt | ✅ More tools > Add link: drag a box, choose Web address or Page, `link_add` | viewer/measure.rs |
+| Measure tool in the toolbar (distance, perimeter, area, scale) #159 | Measure.kt, ViewerTool.Measure | ✅ Distance, Perimeter, Area, Scale on the engine (`measure_info` live reading, `measure_*` to add, scale dialog with units, Undo takes a point back, Finish); entry `annotate::State::start(Tool::Measure)` / `start_measure()`; phone test for touch | viewer/annotate/measure.rs |
+| Add link tool (draw box, choose page or URL) | AddLink.kt | ✅ drag a box, dialog Web link or Page in this PDF, engine `link_add`; entry `State::start(Tool::AddLink)` / `start_add_link()` | viewer/annotate/link.rs |
 
 ## 8. Annotations: Markup, Draw, Comment, Text (doc 40)
 
@@ -185,19 +185,19 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 |---|---|---|---|
 | Tool top bar: Done, title, Undo, Redo | ViewerBars.kt:107-188 | ✅ | viewer/annotate/bar.rs |
 | Bottom sub-toolbar per tool (glass, morphs) | Tools.kt:362-406 | ✅ | viewer/annotate/bar.rs, chrome.rs |
-| Start hint with counts per tool (max 4) | ToolPrefs.kt:86 | 🟡 hints present; persisted counts not found | viewer/annotate/tools.rs |
+| Start hint with counts per tool (max 4) | ToolPrefs.kt:86 | ✅ counts are saved with the tool prefs | viewer/annotate/tools.rs |
 | Markup: Highlight / Underline / Strikethrough by dragging over text | Tools.kt:285-357 | ✅ | viewer/annotate/layers.rs, commit.rs |
 | Colour picker: 18 swatches + opacity | ToolPrefs.kt:13-21, 3.1 | ✅ | viewer/annotate/pickers.rs |
 | Line thickness picker, text size picker | 3.1 | ✅ | viewer/annotate/pickers.rs |
 | Draw (ink) with vector smoothing, chunks | Tools.kt:173-283 | ✅ | viewer/annotate/ink.rs |
 | Snap to shape (line, rect, oval, polygon) with toggle | ShapeSnap.kt | ✅ | viewer/annotate/snap.rs |
-| Snap hints counter (max 3) | ToolPrefs.kt:94 | 🟡 the counter lives in the annotation tools (annotate/chrome.rs), not in this lane | viewer/annotate/chrome.rs:66 |
-| Eraser mode in Draw (freehand eraser) | ViewerController.kt:43, DrawInkHistory.kt | ❌ no eraser found | none |
-| Draw ink history (undo of strokes) | DrawInkHistory.kt | 🟡 undo via host; stroke-level history not verified | viewer/annotate/memory.rs |
+| Snap hints counter (max 3) | ToolPrefs.kt:94 | ✅ counter (max 3) saved with the tool prefs | viewer/annotate/tools.rs |
+| Eraser mode in Draw (freehand eraser) | ViewerController.kt:43, DrawInkHistory.kt | ✅ eraser button in the Draw bar removes the pending strokes it crosses | viewer/annotate/layers.rs |
+| Draw ink history (undo of strokes) | DrawInkHistory.kt | ✅ Undo/Redo step stroke by stroke while Draw is open | viewer/annotate/layers.rs |
 | Comment tool: sticky note (text mode) with note bar, keyboard docked | ViewerOverlays.kt:312-359 | ✅ | viewer/annotate/chrome.rs |
 | Comment tool: voice comment (record, sheet) | VoiceRecorder.kt, VoiceSheet.kt | ✅ WAV recording via voice_sheet | viewer/annotate/chrome.rs:546 |
 | Text tool: free text box at tap, size measured with Helvetica widths | ViewerOverlays.kt:361-413, FreeTextLayout.kt | ✅ | viewer/annotate/textbox.rs |
-| Spell check in text entry | SpellCheck.kt | ❌ | none |
+| Spell check in text entry | SpellCheck.kt | ✅ wavy lines after a pause and up to 3 suggestions on a capsule for the Text tool and the note bar (Edit PDF's word list) | viewer/annotate/spellbar.rs |
 | Sticky notes drawn on pages (renderer omits them) | ViewerScreen.kt:664-713 | ✅ | viewer/annotate/paint.rs |
 | Select/move/resize existing annotation (corner handles, dashed frame, one undo) | 40 §4.7 | ✅ | viewer/annotate/select.rs |
 | Two-finger cancels a stroke and pans/zooms | Tools.kt:113-157 | ✅ | viewer/annotate/layers.rs |
@@ -228,14 +228,14 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 |---|---|---|---|
 | Comment List full screen: threads grouped by page, snippet picture, empty state with "Get started" | CommentList.kt:119-342 | ✅ | viewer/annotate/comments.rs |
 | Row: author ("Guest" if empty), date (Today / Yesterday / date), reply count, Reply link | CommentList.kt:243 | ✅ | comments.rs |
-| List menu (more): sort/filter/export | CommentList.kt:217-240 | 🟡 not verified | comments.rs |
+| List menu (more): sort/filter/export | CommentList.kt:217-240 | ✅ row ⋮ menu: Copy text, Edit comment, Delete (checked) | comments.rs |
 | Comment panel: floating drawer, grabber to close, colour, replies, prev/next comment | CommentPanel.kt:55-235 | ✅ | viewer/annotate/drawer.rs, comments.rs |
 | Panel menu: Copy text, Edit comment, Delete (locked comments protected) | CommentPanel.kt:179-202 | ✅ | comments.rs:482-491 |
 | Reply bar, thread replies | ViewerOverlays.kt:306 | ✅ | comments.rs |
 | Move and resize comment (drag overlay) | CommentDrag.kt | ✅ | viewer/annotate/select.rs |
 | Jump to a comment from the list scrolls page there | CommentList.kt | ✅ | canvas.rs (reveal) |
-| Voice comment playback | VoiceSheet.kt | 🟡 record done; playback of an existing audio annotation not verified | comments.rs |
-| Panel height behaviour, keyboard | 42 §4.2, §4.5 | 🟡 not verified | drawer.rs |
+| Voice comment playback | VoiceSheet.kt | ✅ the panel shows play/pause, a seek line and clock under a voice comment; engine tool `annotation_sound` takes the WAV out; phone test for sound | viewer/annotate/voiceplay.rs, backend/engine.rs |
+| Panel height behaviour, keyboard | 42 §4.2, §4.5 | ✅ 40 percent (50 landscape), 60 percent after the first scroll and it stays; rises with the keyboard | drawer.rs, comments.rs |
 
 ## 11. Forms, Fill & Sign, Signatures (doc 43)
 
@@ -244,20 +244,20 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Field tints on page | Forms.kt:191-203 | ✅ | viewer/annotate/paint.rs |
 | Tap field: checkbox toggle, radio set, text editor, combo/list choice | Forms.kt:67-168 | ✅ | viewer/annotate/forms.rs |
 | Step previous / next field; reset | Forms.kt, 43 §4.1 | ✅ | forms.rs:220-234 |
-| Suggestions (autofill from earlier entries) | AppViewModel.kt:3715-3741 | 🟡 not verified | forms.rs |
+| Suggestions (autofill from earlier entries) | AppViewModel.kt:3715-3741 | ✅ up to 3 earlier entries over the keyboard while a form field is typed (kept in `ViewerPrefs.suggestions`, off with Settings) | viewer/annotate/forms.rs, spellbar.rs |
 | Fill & Sign bar: Add text, cross, check, dot, rounded box, line, Sign or add initials, Find form fields | FillSign.kt:139-156 | ✅ | viewer/annotate/fillsign.rs:41-91 |
 | Selected element menu: smaller, bigger, colour, delete | FillSign.kt:350-389 | ✅ | fillsign.rs:284 |
 | Sign panel: Add signature / Add initials, saved ones | FillSign.kt:158-207 | ✅ | fillsign.rs:376 |
 | Signature pad (vector scribble, saved) | FillSign.kt:234-307 | ✅ | viewer/annotate/sigpad.rs |
 | Digital signature: place a box, sign with ID (look, reason, location, password), busy "Signing..." | DigitalSign.kt:213-365 | ✅ (mock host decides result) | viewer/annotate/digital.rs |
 | Create a digital ID (name, details, password twice) | DigitalSign.kt:456-505 | ✅ | digital.rs:488-510 |
-| Remove ID confirm; add ID file | DigitalSign.kt, 43 §4.7 | 🟡 remove done; add-from-file not verified | digital.rs:467 |
-| Empty signature field choice dialog | DigitalSign.kt:507 | 🟡 not verified | digital.rs |
+| Remove ID confirm; add ID file | DigitalSign.kt, 43 §4.7 | ✅ remove asks first; add ID file picks a .p12 and asks its password (checked) | digital.rs |
+| Empty signature field choice dialog | DigitalSign.kt:507 | ✅ Add your signature / Sign with a digital ID (checked) | digital.rs |
 | Signatures sheet with status Valid / Invalid / Unknown / Unsigned, Certified, go to a signature | DigitalSign.kt:516-635 | ✅ | digital.rs:563-599 |
 | Validation badges on page | DigitalSign.kt:156-203 | ✅ | paint.rs |
-| Announce signatures on opening a signed doc | AppViewModel.kt:1617 | 🟡 not verified | none found |
-| Trust handling | 43 §4.9 | 🟡 not verified | digital.rs |
-| Backend: Rust real engine wiring | n/a | 🟡 memory host plus `backend_host` (real backend) both exist; signing is mock | annotate/backend_host.rs, memory.rs |
+| Announce signatures on opening a signed doc | AppViewModel.kt:1617 | ✅ toast with a Details button (valid, invalid, unverified, count), once on opening | viewer/annotate/digital.rs |
+| Trust handling | 43 §4.9 | ✅ Trust this signer / Stop trusting in the Signatures sheet (checked) | digital.rs |
+| Backend: Rust real engine wiring | n/a | ✅ `BackendHost` runs on the backend: engine `sign_document` / `sign_list`, annotations, forms, digital IDs through `host::ids`; the memory host is only for the mock and tests (signing on a phone: device test) | annotate/backend_host.rs, memory.rs |
 
 ## 12. Sheets viewer (doc 70, SheetViewer.kt)
 

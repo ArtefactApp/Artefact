@@ -12,10 +12,12 @@ use super::bar::{self, Face, Item, Top};
 use super::commit::{NotePrompt, TextPrompt};
 use super::glyph::Mark;
 use super::host::{EditHost, PageMap};
+use super::measure;
 use super::model::*;
 use super::pickers;
+use super::spellbar;
 use super::tools::*;
-use super::{Annotator, Chrome};
+use super::{Annotator, Chrome, Goto};
 use crate::kit::field::Field;
 
 const BLOCKED: &str = "This tool is not available due to the document's security settings.";
@@ -60,6 +62,8 @@ impl Annotator {
         self.tool = Some(tool);
         self.last_tool = Some(tool);
         self.selected = None;
+        self.measure.clear();
+        self.link.reset();
         self.close_pickers(ctx);
         self.show_hint(ctx, tool);
         if tool == Tool::Draw && self.prefs.snap && self.prefs.show_snap_hint() {
@@ -106,6 +110,13 @@ impl Annotator {
                 self.cert.placing = false;
                 self.cert.drag = None;
             }
+            Tool::Measure => {
+                if self.measure.can_finish() {
+                    self.finish_measure();
+                }
+                self.measure.clear();
+            }
+            Tool::AddLink => self.link.reset(),
             _ => {}
         }
         self.text_fill = false;
@@ -180,6 +191,10 @@ impl Annotator {
             self.text_focus = true;
         }
         self.flush_toasts(ctx);
+        self.take_answers(ctx);
+        if std::mem::take(&mut self.leave_after_link) && self.tool == Some(Tool::AddLink) {
+            self.leave(host);
+        }
 
         let on = self.tool.is_some();
         let appear = ctx.animate(Id::new("annotate bars"), on as u32 as f32, Tuning::new(0.42, 0.84));
@@ -195,6 +210,7 @@ impl Annotator {
         self.fill_menu(ctx, map, host, info);
         self.sign_panel(ctx, host);
         self.signature_pad(ctx, host);
+        self.announce_signatures(ctx, host);
         self.digital_ui(ctx, info, host);
         self.comment_panel(ctx, info.area, host, map);
         self.comment_list(ctx, info.area, host);
@@ -202,6 +218,8 @@ impl Annotator {
         self.text_entry(ctx, map, host);
         self.author_dialog(ctx);
         self.voice_ui(ctx, host);
+        self.measure_dialog(ctx);
+        self.link_dialog(ctx);
         self.hint.draw(ctx, info.area);
 
         // Back, or Escape that nothing above took.
@@ -228,8 +246,13 @@ impl Annotator {
 
     /// The top bar, the sub-toolbar and the pickers of `tool`.
     fn bars(&mut self, ctx: &mut Context, info: &Chrome, host: &mut dyn EditHost, tool: Tool, appear: f32) {
-        let can_undo = (tool == Tool::Draw && self.draw.can_undo()) || host.undo_label().is_some();
-        let can_redo = (tool == Tool::Draw && self.draw.can_redo()) || host.redo_label().is_some();
+        let measuring = tool == Tool::Measure;
+        let can_undo = if measuring {
+            !self.measure.points.is_empty()
+        } else {
+            (tool == Tool::Draw && self.draw.can_undo()) || host.undo_label().is_some()
+        };
+        let can_redo = !measuring && ((tool == Tool::Draw && self.draw.can_redo()) || host.redo_label().is_some());
         let top = Top {
             title: info.title,
             subtitle: info.subtitle,
@@ -241,7 +264,11 @@ impl Annotator {
         if out.done {
             self.leave(host);
         }
-        if out.undo {
+        if out.undo && measuring {
+            if !self.measure.points.is_empty() {
+                self.measure_undo_point();
+            }
+        } else if out.undo {
             if tool == Tool::Draw && self.draw.can_undo() {
                 self.draw.undo();
             } else if let Some(label) = host.undo_label() {
@@ -249,7 +276,7 @@ impl Annotator {
                 ctx.toast(Some(Icon::Check), format!("{label} undone"));
             }
         }
-        if out.redo {
+        if out.redo && !measuring {
             if tool == Tool::Draw && self.draw.can_redo() {
                 self.draw.redo();
             } else if let Some(label) = host.redo_label() {
@@ -309,6 +336,8 @@ impl Annotator {
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
             ],
             Tool::FillSign => self.fill_items(host),
+            Tool::Measure => measure::items(&self.measure),
+            Tool::AddLink => vec![Item::Tool { face: mark(Mark::Link), label: "Add link", on: true }],
         };
         // The note bar takes the foot of the screen: the sub-toolbar steps
         // aside while it is there.
@@ -405,6 +434,7 @@ impl Annotator {
                 self.note = None;
             }
             (Tool::FillSign, _) => self.fill_bar_tap(ctx, host, items, i),
+            (Tool::Measure, Item::Tool { label, .. }) => self.measure_bar_tap(label),
             _ => {}
         }
     }
@@ -451,8 +481,11 @@ impl Annotator {
         let hint = if prompt.reply_to.is_some() { "Write a reply" } else { "Write a note" };
         let mut text = std::mem::take(&mut self.note_text);
         let field_id = ui.make_id("field");
+        spellbar::keep(ui.ctx, field_id, field_id.with("spell chips"));
+        let squiggles = self.spell_note.ranges(&text);
         ui.space(6.0);
         let out = Field::new(field_id, &mut text)
+            .squiggles(&squiggles)
             .hint(hint)
             .style(TextStyle::new(17.0))
             .newline()
@@ -461,6 +494,7 @@ impl Annotator {
             .show(&mut ui);
         let _ = out;
         self.note_focus = false;
+        spellbar::after_field(&mut self.spell_note, ui.ctx, field_id, &mut text, rect);
         ui.space(2.0);
         let blank = text.trim().is_empty();
         let mut post = false;
@@ -521,6 +555,15 @@ impl Annotator {
         let h: f32 = ctx.try_get(id.with("h")).unwrap_or(size * 1.4 + 8.0);
         let top = at.y.min(usable.max.y - h - 8.0).max(usable.min.y);
         let rect = Rect::from_min_size(vec2(at.x.min(usable.max.x - w - 8.0).max(8.0), top), vec2(w, h));
+        // The keyboard came up over the box: the page scrolls it clear.
+        let kb = ctx.keyboard_height;
+        if (kb - self.reveal_kb).abs() > 1.0 {
+            self.reveal_kb = kb;
+            let shift = super::reveal::reveal_scroll(at.y + h, ctx.screen.height(), kb, bar::bar_clearance(), 1.0e5);
+            if shift > 0.5 {
+                self.goto = Some(Goto { page: prompt.page, at: prompt.at, from_top: at.y - shift });
+            }
+        }
         // A tap anywhere else places the text.
         let catch = ctx.interact(id.with("catch"), Rect::EVERYTHING, Rect::EVERYTHING, layer, Sense::Click);
         ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
@@ -528,7 +571,11 @@ impl Annotator {
         ui.max_rect.max.y = 1.0e5;
         ui.painter().fill(rect, 4.0, Color::white(0.6));
         let mut text = std::mem::take(&mut self.text_text);
-        let _ = Field::new(ui.make_id("field"), &mut text)
+        let fid = ui.make_id("field");
+        spellbar::keep(ui.ctx, fid, fid.with("spell chips"));
+        let squiggles = self.spell_text.ranges(&text);
+        let _ = Field::new(fid, &mut text)
+            .squiggles(&squiggles)
             .hint("Add text")
             .hint_ink(color.fade(0.5))
             .ink(color)
@@ -538,6 +585,7 @@ impl Annotator {
             .focus(self.text_focus)
             .show(&mut ui);
         self.text_focus = false;
+        spellbar::after_field(&mut self.spell_text, ui.ctx, fid, &mut text, rect);
         let used = ui.used().height() + 8.0;
         self.text_text = text;
         if (used - h).abs() > 0.5 {
@@ -573,6 +621,15 @@ impl Annotator {
                 ctx.toast(Some(Icon::Info), "No microphone: the voice comment was not saved.");
             }
             Outcome::Deleted | Outcome::None => {}
+        }
+    }
+
+    /// Takes what the engine answered to the tools' jobs.
+    fn take_answers(&mut self, ctx: &mut Context) {
+        for a in std::mem::take(&mut self.answers) {
+            self.measure_answer(ctx, &a);
+            self.link_answer(ctx, &a);
+            self.sound_answer(ctx, &a);
         }
     }
 
