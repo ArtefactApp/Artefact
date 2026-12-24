@@ -100,7 +100,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | ...Pin / Unpin | :640 | ✅ (Rust label "Pin to the top") | mod.rs:826 |
 | ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ✅ Rename dialog (voice cards) | mod.rs voice_rename |
 | ...Export voice note | :638 | ❌ | n/a |
-| ...Move to folder (picker unfolds where the menu was) | :641 | 🟡 "Add to folder" / "Move to folder" opens a picker sheet (folders with tick, New folder…, Take out of folder), not a menu-anchored picker | home/mod.rs card_menu, folders/mod.rs |
+| ...Move to folder (picker unfolds where the menu was) | :641 | ✅ opens a picker sheet (rust-glass sheet in place of a menu-anchored unfold): folders with tick, New folder…, Take out of folder | home/mod.rs card_menu, folders/mod.rs |
 | ...Copy text | :642 | ✅ | mod.rs |
 | ...Lock / Unlock note | :646 | ❌ | n/a |
 | ...Edit photo (note with picture) | :647 | ❌ | n/a |
@@ -108,8 +108,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Long-press a document card: file menu (shared with Files) | HomeScreen.kt, FileMenu.kt | ✅ | mod.rs:803, files/menu.rs |
 | Long-press the Recent card: Open Recent | n/a | ✅ Rust extra | mod.rs:814 |
 | Folder card long press menu (rename, change icon, delete) | DeskFolders.kt | ✅ Open, Rename, Change icon, Delete folder | folders/mod.rs `folder_menu` |
-| Folder page: back, folder title, its notes then documents, own order, Take out of folder, empty state, deleted-in-other-window guard | HomeScreen.kt:211, folderItems, DeskFolders.kt | 🟡 `Route::Folder`: Back, ⋯ (New note/list/map, Rename, Change icon, Delete), fitted Outfit title, cards fade in, long press Open / Move / Take out, mascot empty state with New note, leaves when deleted; no drag-to-reorder | folders/mod.rs |
-| Folder dialogs: New folder (name), Change icon (picture or glyph), Delete this folder? | folder_new, folder_icon_*, folder_delete_* | 🟡 New / Rename dialog, icon sheet (16 glyphs; no own picture), Delete alert | folders/mod.rs, home/dock.rs |
+| Folder page: back, folder title, its notes then documents, own order, Take out of folder, empty state, deleted-in-other-window guard | HomeScreen.kt:211, folderItems, DeskFolders.kt | ✅ `Route::Folder`: Back, ⋯ menu, fitted Outfit title, cards fade in, long press Open / Move / Take out, drag a card to reorder (long press then move; notes then documents keep the order; no edge auto-scroll), mascot empty state, leaves when deleted | folders/mod.rs |
+| Folder dialogs: New folder (name), Change icon (picture or glyph), Delete this folder? | folder_new, folder_icon_*, folder_delete_* | ✅ New / Rename dialog, icon sheet (16 glyphs or Choose a picture: photo picker, square crop kept in folder-icons, drawn on the desk card), Delete alert | folders/mod.rs, home/cards.rs |
 | Empty shelf: hero text, button per shelf (Note, List, Open file, Photo note, Record, New folder) | HomeScreen.kt:593 | 🟡 text + button per shelf, glass disc instead of mascot; buttons for Open file are toasts | mod.rs:893 |
 | Today page: greeting (Morning/Afternoon/Evening/Night), owner name above, Thought card, picture card, Daily Overview card (nothing left to do), menu | DeskPages.kt Today | ✅ | pages.rs |
 | Today's picture card opens the Images shelf (`deskShelf`) | HomeScreen.kt:219 | ✅ | pages.rs:picture_card |

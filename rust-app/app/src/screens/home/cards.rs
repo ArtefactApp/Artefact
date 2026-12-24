@@ -996,7 +996,14 @@ fn folder(ui: &mut Ui, data: &Data, id: crate::mock::FolderId, key: &str, rect: 
     let ink = surface.text_color();
     let accent = if ui.ctx.theme.dark { tone.lerp(Color::WHITE, 0.55) } else { tone.lerp(Color::BLACK, 0.35) };
     let icon = crate::screens::folders::icon_of(&f.icon);
-    ui.painter().icon(vec2(rect.min.x + 16.0 + 24.0, rect.min.y + 14.0 + 24.0), 44.0, icon, accent);
+    let at = vec2(rect.min.x + 16.0 + 24.0, rect.min.y + 14.0 + 24.0);
+    if let Some(img) = crate::screens::folders::picture(ui.ctx, data, &f.icon) {
+        // The owner's own picture, in a rounded square where the glyph would be.
+        let r = Rect::from_center_size(at, Vec2::splat(48.0));
+        ui.painter().image(r, 12.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    } else {
+        ui.painter().icon(at, 44.0, icon, accent);
+    }
     let n = super::model::folder_count(data, id);
     let inside = if n == 1 { "1 item".to_string() } else { format!("{n} items") };
     let cap = single_in(ui, &inside, Face::Jakarta(400), 11.5, rect.width() - 30.0);

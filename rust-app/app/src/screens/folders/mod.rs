@@ -45,6 +45,43 @@ const ICONS: [Icon; 16] = [
     Icon::Heart,
 ];
 
+/// A folder icon that is the owner's own picture: `pic:` and the file's name in the
+/// app's `folder-icons` folder.
+pub const PIC: &str = "pic:";
+
+/// The picture of an own-picture icon, read once and kept in the context.
+pub fn picture(ctx: &mut Context, data: &Data, icon: &str) -> Option<ImageId> {
+    let name = icon.strip_prefix(PIC)?;
+    let key = Id::new("folder icon pictures");
+    let mut cache: std::collections::HashMap<String, Option<ImageId>> = ctx.get(key);
+    let found = *cache.entry(name.to_string()).or_insert_with(|| {
+        let path = data.data_dir.as_ref()?.join("folder-icons").join(name);
+        let img = image::open(path).ok()?.to_rgba8();
+        let side = img.width().min(img.height());
+        let square = image::imageops::crop_imm(&img, (img.width() - side) / 2, (img.height() - side) / 2, side, side)
+            .to_image();
+        let small = image::imageops::resize(&square, 192, 192, image::imageops::FilterType::Triangle);
+        Some(ctx.add_image(192, 192, small.into_raw()))
+    });
+    ctx.set(key, cache);
+    found
+}
+
+/// Keeps the picture chosen for a folder's icon and returns the icon text for it.
+fn keep_picture(data: &Data, w: u32, h: u32, rgba: Vec<u8>) -> Option<String> {
+    let dir = data.data_dir.as_ref()?.join("folder-icons");
+    std::fs::create_dir_all(&dir).ok()?;
+    let img = image::RgbaImage::from_raw(w, h, rgba)?;
+    let side = img.width().min(img.height());
+    let square = image::imageops::crop_imm(&img, (img.width() - side) / 2, (img.height() - side) / 2, side, side)
+        .to_image();
+    let small = image::imageops::resize(&square, 192, 192, image::imageops::FilterType::Triangle);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let name = format!("icon-{stamp}.png");
+    small.save(dir.join(&name)).ok()?;
+    Some(format!("{PIC}{name}"))
+}
+
 /// The icon a folder wears for its `emoji` (the plain folder for any other).
 pub fn icon_of(emoji: &str) -> Icon {
     FOLDER_ICONS.iter().position(|e| *e == emoji).map_or(Icon::Folder, |i| ICONS[i])
@@ -88,6 +125,8 @@ struct Ask {
     name: String,
     focus: u32,
     icon_for: Option<FolderId>,
+    /// A picture was asked for from the phone, for the icon of `icon_for`.
+    pic_pending: bool,
     deleting: Option<FolderId>,
     /// The picker, open for the note with this desk key.
     picking: Option<String>,
@@ -298,11 +337,17 @@ fn icon_sheet(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
     let (name, current) =
         target.and_then(|f| data.folder(f)).map_or((String::new(), String::new()), |f| (f.name.clone(), f.icon.clone()));
     let mut chosen: Option<&'static str> = None;
-    sheet(ctx, id, &mut open, 380.0, 400.0, |ui| {
+    let mut ask_picture = false;
+    sheet(ctx, id, &mut open, 380.0, 470.0, |ui| {
         ui.heading("Folder icon");
         ui.secondary(&name);
         ui.space(10.0);
         let w = ui.available_width();
+        let label = if current.starts_with(PIC) { "Choose another picture" } else { "Choose a picture" };
+        if ui.add(Button::new(label).width(w)).clicked {
+            ask_picture = true;
+        }
+        ui.space(10.0);
         let gap = 8.0;
         let cell = vec2((w - gap * 3.0) / 4.0, 58.0);
         let grid = ui.allocate(vec2(w, cell.y * 4.0 + gap * 3.0));
@@ -327,6 +372,56 @@ fn icon_sheet(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
             }
         }
     });
+    if ask_picture {
+        a.pic_pending = true;
+        if crate::host::ANDROID {
+            crate::host::pick_image(ctx);
+        } else {
+            crate::host::pick_files(ctx, "folder-icon", &["image/*"], false);
+        }
+    }
+    if a.pic_pending {
+        // The phone's photo picker answers with pixels, a desktop's file dialog with a file.
+        let answer = if crate::host::ANDROID {
+            crate::host::take_picked()
+        } else {
+            crate::host::take_files("folder-icon").map(|files| match files.first() {
+                None => crate::host::Picked::Cancelled,
+                Some(f) => match image::open(f) {
+                    Ok(img) => {
+                        let rgba = img.to_rgba8();
+                        crate::host::Picked::Image {
+                            w: rgba.width() as usize,
+                            h: rgba.height() as usize,
+                            rgba: rgba.into_raw(),
+                        }
+                    }
+                    Err(_) => crate::host::Picked::Failed,
+                },
+            })
+        };
+        match answer {
+            Some(crate::host::Picked::Image { w, h, rgba }) => {
+                a.pic_pending = false;
+                match (keep_picture(data, w as u32, h as u32, rgba), target) {
+                    (Some(icon), Some(f)) => {
+                        if let Some(folder) = data.folder_mut(f) {
+                            folder.icon = icon;
+                        }
+                        ctx.haptic(Feel::Confirm);
+                        open = false;
+                    }
+                    _ => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t use that picture"),
+                }
+            }
+            Some(crate::host::Picked::Cancelled) => a.pic_pending = false,
+            Some(crate::host::Picked::Failed) => {
+                a.pic_pending = false;
+                ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t use that picture");
+            }
+            None => {}
+        }
+    }
     if let (Some(e), Some(f)) = (chosen, target) {
         if let Some(folder) = data.folder_mut(f) {
             folder.icon = e.to_string();
