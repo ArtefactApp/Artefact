@@ -201,6 +201,28 @@ pub fn publish_recents(ctx: &mut Context, docs: &[RecentShortcut]) {
     ask(ctx, "shortcuts", &args);
 }
 
+// ----- proving it is the owner (locked notes) -----
+
+/// Asks for the fingerprint, face or phone PIN (the Kotlin app's `AppLock.ask`).
+/// Java answers `auth?title=` through the files channel with the tag `auth`:
+/// one line `/ok` when the person passed, no lines when they backed out; with
+/// no screen lock on the phone it answers `/ok` at once. The answer is read
+/// with [`take_auth`]. Desktops have nothing to ask: `false`, and the caller
+/// goes ahead.
+pub fn authenticate(ctx: &mut Context, title: &str) -> bool {
+    if !ANDROID {
+        return false;
+    }
+    remember_waker(ctx);
+    ask(ctx, "auth", &[("title", title)]);
+    true
+}
+
+/// The answer to [`authenticate`], once: passed or not.
+pub fn take_auth() -> Option<bool> {
+    take("auth").into_iter().next_back().map(|f| !f.is_empty())
+}
+
 // ----- the camera and the picker -----
 
 /// A camera frame: greyscale, upright, `w` by `h`, row by row.

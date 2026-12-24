@@ -356,6 +356,19 @@ pub fn request_photo(ctx: &mut Context, data: &Data, target: Target) -> bool {
     true
 }
 
+/// As [`request_photo`], from the camera; desktops have none and offer the
+/// file dialog.
+pub fn request_camera(ctx: &mut Context, data: &Data, target: Target) -> bool {
+    if data.data_dir.is_none() || PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        return data.data_dir.is_some();
+    }
+    if crate::host::take_photo(ctx) {
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(target);
+        return true;
+    }
+    request_photo(ctx, data, target)
+}
+
 /// Takes in the picture the user chose, once it comes (every frame).
 pub fn poll_photo(ctx: &mut Context, data: &mut Data) {
     let Some(target) = *PENDING.lock().unwrap_or_else(|e| e.into_inner()) else { return };
@@ -501,6 +514,10 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                 maps.push(MindMap { id, title, nodes, updated, pinned });
             }
             _ => {
+                let thought = r.get("thought").and_then(Value::as_i64).unwrap_or(0) != 0;
+                if thought && pictures.is_empty() && r.get("updated") == r.get("created") {
+                    continue;
+                }
                 for p in &pictures {
                     photos.push(mk(*p, owner.0, None));
                 }
@@ -511,7 +528,7 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                     body: s(r, "body").to_string(),
                     updated,
                     pinned,
-                    thought: r.get("thought").and_then(Value::as_i64).unwrap_or(0) != 0,
+                    thought,
                     pictures,
                     locked: false,
                 });

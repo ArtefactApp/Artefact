@@ -8,11 +8,13 @@
 
 #[cfg(test)]
 mod captures;
+mod links;
 mod markdown;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rust_glass::context::HostCommand;
+use rust_glass::widgets::press::flat_press;
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
@@ -44,12 +46,24 @@ pub struct State {
     /// The height of the keyboard in the last frame: when it changes the
     /// caret may be hidden.
     keyboard: f32,
+    /// Locked notes proved to be the owner's, until the app is away a while.
+    unlocked: HashSet<NoteId>,
+    /// The note whose unlock prompt is up.
+    asking: Option<NoteId>,
+    /// When the screen was last drawn.
+    seen: f64,
+    /// A thought's title and body as it was opened: unchanged, it is being read.
+    seed: Option<(String, String)>,
+    /// The link whose sheet is up, and whether it is open.
+    link: String,
+    link_open: bool,
 }
 
 /// What a tap asked for that needs more than the note itself.
 enum Act {
     Back,
     AddPhoto,
+    TakePhoto,
     MindMap,
     Delete,
     Share(String),
@@ -65,6 +79,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         // A note that opens empty takes the keyboard on its title.
         let empty = data.note(id).is_some_and(|n| n.title.is_empty() && n.body.is_empty());
         state.focus = empty.then_some((Target::Title, false));
+        state.seed = data.note(id).filter(|n| n.thought).map(|n| (n.title.clone(), n.body.clone()));
+        state.link_open = false;
+    }
+    // Away for a minute: locked notes ask again.
+    if ctx.time - state.seen > 60.0 {
+        state.unlocked.clear();
+    }
+    state.seen = ctx.time;
+    if data.note(id).is_some_and(|n| n.locked) && !state.unlocked.contains(&id) {
+        locked(state, ctx, area, nav, data, id);
+        return;
     }
     let title_id = Id::new(("note title", id));
     let body_id = Id::new(("note body", id));
@@ -152,6 +177,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let body_size = ui.ctx.theme.body_size + 2.0;
         let head_size = ui.ctx.theme.title_size;
         let ink = editor::ink(ui.ctx);
+        let reading = state
+            .seed
+            .as_ref()
+            .is_some_and(|(t, b)| *t == note.title && *b == note.body && note.pictures.is_empty());
+        let found = if note.body.contains("http") || note.body.contains("HTTP") {
+            links::web_links(&note.body)
+        } else {
+            Vec::new()
+        };
+        let ranges: Vec<(usize, usize)> = found.iter().map(|l| l.at).collect();
         let before_body = ui.ctx.input.key(Key::Enter).then(|| note.body.clone());
         let out = Field::new(body_id, &mut note.body)
             .hint("Tap here to continue…")
@@ -162,6 +197,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             .hint_ink(ink.fade(0.38))
             .shaded(true)
             .min_height(220.0)
+            .links(&ranges)
             .focus(want.is_some_and(|w| w.0 == Target::Body))
             .caret_at_end(want.is_some_and(|w| w.1))
             .show(ui);
@@ -181,6 +217,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         if out.response.focused {
             caret = out.caret;
         }
+        if let Some(l) = out.link.and_then(|i| found.get(i)) {
+            state.link.clone_from(&l.url);
+            state.link_open = true;
+            ui.ctx.haptic(Feel::Tap);
+        }
+        if continue_row(ui, reading) {
+            note.body.push_str("\n\n");
+            state.focus = Some((Target::Body, true));
+        }
 
         // Its pictures.
         match editor::pictures(ui, &seeds) {
@@ -199,6 +244,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if title_enter {
         state.focus = Some((Target::Body, false));
     }
+    link_sheet(state, ctx);
 
     // The toolbar.
     let items = [
@@ -220,6 +266,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             state.focus = Some((Target::Body, false));
         }
         Some(2) => acts.push(Act::MindMap),
+        Some(3) => acts.push(Act::TakePhoto),
         Some(_) => acts.push(Act::AddPhoto),
         None => {}
     }
@@ -248,6 +295,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 }
             }
             Act::AddPhoto => add_photo(ctx, data, id),
+            Act::TakePhoto => {
+                if !crate::store::request_camera(ctx, data, crate::store::Target::Note(id)) {
+                    add_photo(ctx, data, id);
+                }
+            }
             Act::MindMap => open_map(state, ctx, data, nav, id),
             Act::Delete => {
                 if live_nav {
@@ -257,16 +309,99 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     ctx.toast(Some(Icon::Trash), "Note deleted");
                 }
             }
-            Act::Share(text) => {
-                ctx.host_commands.push(HostCommand::Copy(text));
-                ctx.toast(Some(Icon::Share), "Copied, ready to share");
-            }
+            Act::Share(text) => crate::host::share_text(ctx, &text),
             Act::OpenPhoto(p) => {
                 if live_nav {
                     nav.push(Route::PhotoEditor(p));
                 }
             }
         }
+    }
+}
+
+/// The link's sheet: where it goes, to open or to copy.
+fn link_sheet(state: &mut State, ctx: &mut Context) {
+    let id = Id::new("note link");
+    let title = links::host(&state.link).unwrap_or("Link").to_string();
+    let url = state.link.clone();
+    let picked = alert(ctx, id, &mut state.link_open, &title, &url, &["Copy", "Open"]);
+    match picked {
+        Some(0) => {
+            ctx.copy_text(url);
+            ctx.toast(Some(Icon::Copy), "Link copied");
+        }
+        Some(_) => ctx.host_commands.push(HostCommand::OpenUrl(url)),
+        None => {}
+    }
+}
+
+/// "Tap here to continue…" under a thought still being read, fading away once
+/// it is written on. Returns `true` when tapped.
+fn continue_row(ui: &mut Ui, reading: bool) -> bool {
+    let t = ui.ctx.animate_bool(Id::new("note continue"), reading, Tuning::SMOOTH);
+    if t < 0.01 {
+        return false;
+    }
+    let rect = ui.allocate(vec2(ui.available_width(), 44.0 * t));
+    let r = ui.interact(ui.make_id("continue writing"), rect, Sense::Click);
+    let sink = flat_press(ui.ctx, &r);
+    let ink = editor::ink(ui.ctx).fade(0.6 * t);
+    let size = ui.ctx.theme.body_size + 2.0;
+    let label = ui.layout_text("Tap here to continue…", &TextStyle::new(size));
+    let at = rect.scale_from_center(sink, sink);
+    ui.painter().text(vec2(at.min.x, at.center().y - label.size.y * 0.5), &label, ink);
+    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
+        n.label("Tap here to continue");
+    }
+    r.clicked && reading
+}
+
+/// A locked note before the owner is known: its title and "Locked", with a
+/// button that asks again.
+fn locked(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data, id: NoteId) {
+    const PROMPT: &str = "Unlock this note";
+    if let Some(passed) = crate::host::take_auth()
+        && state.asking == Some(id)
+    {
+        state.asking = None;
+        if passed {
+            state.unlocked.insert(id);
+            ctx.request_repaint();
+        } else if nav.can_back() {
+            nav.back();
+            ctx.request_repaint();
+        }
+    }
+    if state.asking != Some(id) && !state.unlocked.contains(&id) {
+        if crate::host::authenticate(ctx, PROMPT) {
+            state.asking = Some(id);
+        } else {
+            // Nothing to check against: it opens.
+            state.unlocked.insert(id);
+            ctx.request_repaint();
+        }
+    }
+    let title = data.note(id).map(|n| n.display_title()).unwrap_or_default();
+    let mut back = false;
+    editor::page(ctx, area, "locked note", |ui| {
+        ui.space(10.0);
+        back = ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked();
+        ui.space(34.0);
+        let size = ui.ctx.theme.title_size + 12.0;
+        let style = TextStyle::new(size).weight(Weight::ExtraBold).wrap(ui.available_width());
+        crate::kit::text::on_wallpaper(ui, &title, style, 1.0);
+        ui.space(14.0);
+        crate::kit::text::on_wallpaper(ui, "Locked", TextStyle::new(ui.ctx.theme.body_size + 2.0), 0.6);
+        ui.space(22.0);
+        if ui.add(Button::new("Unlock").prominent()).clicked() {
+            state.asking = None;
+        }
+    });
+    if (back || ctx.input.take_key(Key::Escape)) && nav.can_back() {
+        state.asking = None;
+        nav.back();
+        ctx.request_repaint();
+        ctx.request_relayout();
     }
 }
 

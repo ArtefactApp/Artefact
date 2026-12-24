@@ -225,21 +225,21 @@ Big picture
 | Toolbar: Bold (primary white 56), Heading, Mind map, Take a photo, Add a photo | NoteEditor.kt:287 | ✅ | note/mod.rs:195 |
 | Bold toggle: `**` around the selection, unwraps when already wrapped, caret between `****` | NoteEditor.kt:390 | ✅ | note/markdown.rs |
 | Heading toggle: `# ` at line start | NoteEditor.kt:403 | ✅ | note/markdown.rs |
-| MarkdownLite styling (faint markers, bold inner, 24 sp heading line) | NoteEditor.kt:366 | 🟡 not verified in the Rust field | kit/field.rs |
-| Markdown list continuation on Enter (new) | NoteListContinuation.kt | ❌ | none |
-| Inline Markdown in card titles (`noteCardTitle`) | MarkdownInline.kt | ❌ | none |
-| Clickable web links in the body, link preview sheet (new, #243) | NoteEditor.kt:260 | ❌ | none |
-| Picture row: 150x120, 22 dp corners, tap opens the photo editor, X to remove (file kept) | NoteEditor.kt:248 | 🟡 row and open exist; remove button not verified | note/mod.rs:257 |
-| Take a photo: camera capture into notes media | AppViewModel.kt:3125 | ❌ both camera and gallery buttons call `add_photo` with a seed | note/mod.rs:276 |
-| Add a photo: PickVisualMedia, copy to `media/<uuid>.jpg` | AppViewModel.kt:3024 | ❌ (a procedural picture is made; `host::pick_image` exists but is not used here) | note/mod.rs:276 |
+| MarkdownLite styling (faint markers, bold inner, 24 sp heading line) | NoteEditor.kt:366 | ✅ `#` heading lines, `**bold**`, `*italic*`, `~~struck~~`, `code` with faint marks | kit/field.rs |
+| Markdown list continuation on Enter (new) | NoteListContinuation.kt | ✅ lists, numbers, tasks; fenced code left alone | note/mod.rs |
+| Inline Markdown in card titles (`noteCardTitle`) | MarkdownInline.kt | ✅ `Note::display_title` strips the delimiters | mock.rs |
+| Clickable web links in the body, link preview sheet (new, #243) | NoteEditor.kt:260 | ✅ links drawn blue while not writing, tap opens a sheet (Copy / Open) | note/links.rs, note/mod.rs, kit/field.rs |
+| Picture row: 150x120, 22 dp corners, tap opens the photo editor, X to remove (file kept) | NoteEditor.kt:248 | ✅ 150x120, 22 pt corners, tap edits, X removes | kit/editor.rs, note/mod.rs |
+| Take a photo: camera capture into notes media | AppViewModel.kt:3125 | ✅ `host::take_photo` (Android camera); desktop falls back to the file dialog | note/mod.rs, store.rs |
+| Add a photo: PickVisualMedia, copy to `media/<uuid>.jpg` | AppViewModel.kt:3024 | ✅ system picker (file dialog on desktop), JPEG kept in photos/ | store.rs |
 | More menu: Pin / Unpin, Share, Delete | NoteEditor.kt:297 | ✅ menu | note/mod.rs:114 |
-| Share: ACTION_SEND text with title as subject, list as ☑/☐ lines, body with `**` removed | NoteEditor.kt:418 | 🟡 text is built but only copied ("Copied, ready to share"), no share sheet | note/mod.rs:251 |
-| Delete: note and its media files removed | Notes.kt:119 | 🟡 note removed; media cleanup not applicable | note/mod.rs:243 |
+| Share: ACTION_SEND text with title as subject, list as ☑/☐ lines, body with `**` removed | NoteEditor.kt:418 | ✅ `host::share_text` | note/mod.rs, todo/mod.rs |
+| Delete: note and its media files removed | Notes.kt:119 | ✅ photo records and files removed | note/mod.rs |
 | Autosave (250 ms debounce) and updated stamp; empty note pruned on close | Notes.kt:143, 129 | ✅ (1 s debounce, atomic write) | store.rs, note/mod.rs:264 |
 | Dock to toolbar morph when opening a note | ClearApp.kt:254 | 🟡 owner of the dock; not verified for the note route | screens/home/dock.rs |
-| Legacy "thought" notes (reading hint, delete when unedited after 700 ms) | AppViewModel.kt:2990 | ❌ (legacy only) | none |
+| Legacy "thought" notes (reading hint, delete when unedited after 700 ms) | AppViewModel.kt:2990 | ✅ "Tap here to continue…" while unedited; never-written thoughts are dropped on import | note/mod.rs, store.rs |
 | Mind map overlay for a text note (Make map from the outline) | NoteEditor.kt:121 | ✅ | note/mod.rs:289 |
-| Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard | AppLock.kt, Notes.kt:90 | ❌ | none |
+| Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard | AppLock.kt, Notes.kt:90 | 🟡 locked face, Unlock gate, re-locks after a minute; `host::authenticate` needs the Java answer (`auth?title=`); desktop opens straight away | note/mod.rs, host.rs |
 | Note folders (`folder` field, Folders store) | Folders.kt | 🟡 folders exist in the data store (Files area); note-in-folder not verified | store.rs:37 |
 | Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | ❌ ("Markdown" appears only as a create format in Office) | screens/office/mod.rs:70 |
 | Markdown toolbar: Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, "Open as pages" | MarkdownNote.kt:333 | ❌ | none |
