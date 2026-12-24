@@ -424,6 +424,8 @@ pub struct Data {
     pub photos: Vec<Photo>,
     /// The last saved edit of each picture, from the photo editor.
     pub photo_edits: HashMap<PhotoId, PhotoEdit>,
+    /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
+    pub glass_legacy: bool,
     /// The content of Word and slide documents, made when first opened.
     pub office: HashMap<DocId, crate::mock_office::OfficeDoc>,
     /// The document the Read aloud screen reads, set by whoever opens it.
@@ -718,6 +720,7 @@ impl Data {
             voices,
             photos,
             photo_edits: HashMap::new(),
+            glass_legacy: false,
             office: HashMap::new(),
             read_aloud_doc: None,
             recents,

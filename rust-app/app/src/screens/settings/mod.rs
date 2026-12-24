@@ -233,7 +233,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         }
         let both = format!(
             "{} · {}",
-            glass_name(&ui.ctx.theme.glass_style),
+            if data.glass_legacy { "Legacy" } else { glass_name(&ui.ctx.theme.glass_style) },
             motion_name(&ui.ctx.theme.motion_style())
         );
         let row = Row::new("Liquid glass & motion").icon(Icon::Drop, Color::INDIGO).note(&both).chevron();
