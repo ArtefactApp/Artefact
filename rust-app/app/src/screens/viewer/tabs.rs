@@ -2,7 +2,8 @@
 //! (Kotlin `PdfTabSheet`). The list lives in `Data::pdf_tabs`.
 
 use rust_glass::prelude::*;
-use rust_glass::widgets::press::flat_press;
+
+use super::sheets::pressed;
 
 use crate::mock::{Data, DocId, DocKind};
 
@@ -106,7 +107,7 @@ fn row(ui: &mut Ui, width: f32, title: &str, sub: &str, active: bool, ink: Color
     let id = ui.next_id();
     let rect = ui.allocate(vec2(width, 58.0));
     let res = ui.interact(id, rect, Sense::Click);
-    let k = flat_press(ui.ctx, &res);
+    let k = pressed(ui.ctx, &res);
     let t = ui.layout_text(title, &TextStyle::new(15.0).weight(Weight::Semibold).truncate(width - 70.0));
     let s = ui.layout_text(sub, &TextStyle::new(12.0));
     let tick = ui.layout_text("OK", &TextStyle::new(12.0).weight(Weight::Semibold));

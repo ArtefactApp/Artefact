@@ -68,6 +68,8 @@ pub enum MenuAction {
     Tabs,
     Comments,
     Signatures,
+    Attachments,
+    ExportHighlights,
     ExportAs,
     Compress,
     Combine,
@@ -226,6 +228,10 @@ pub struct Top<'a> {
     pub starred: bool,
     pub bookmarked: bool,
     pub night: bool,
+    /// The document has files attached; More offers them.
+    pub attachments: bool,
+    /// Copying is allowed; More offers Export highlights.
+    pub highlights: bool,
     /// Fading the pill, Undo, Share and More while Find takes the bar.
     pub content: f32,
 }
@@ -364,6 +370,9 @@ fn title_pill(ui: &mut Ui, rect: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec
     }
 }
 
+/// Where the More menu's id is kept, so a sheet's back arrow can open it again.
+pub const MORE_ID: &str = "viewer more id";
+
 /// The More menu, out of its button.
 fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
     let mut chosen = None;
@@ -405,6 +414,12 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
         }
         row(ui, "Pages", Some(Icon::Grid), MenuAction::Pages);
         row(ui, "Bookmarks & Table of Contents", Some(Icon::Layers), MenuAction::Bookmarks);
+        if bar.attachments {
+            row(ui, "Attachments", Some(Icon::Link), MenuAction::Attachments);
+        }
+        if bar.highlights {
+            row(ui, "Export highlights", Some(Icon::Download), MenuAction::ExportHighlights);
+        }
         if bar.pdf {
             row(ui, "Comment List", Some(Icon::Mail), MenuAction::Comments);
             row(ui, "Signatures", Some(Icon::Check), MenuAction::Signatures);
@@ -423,6 +438,7 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
             row(ui, label.trim(), None, MenuAction::Redo);
         }
     });
+    ui.ctx.set(Id::new(MORE_ID), m.id);
     if let Some(a) = chosen {
         ui.ctx.set_popup(m.id, false);
         out.push(Action::Menu(a));

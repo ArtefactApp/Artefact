@@ -13,7 +13,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Top bar: Back (glass circle, acts a beat after press) | ViewerBars.kt:107-188, 30 §2.4 | ✅ | viewer/bars.rs |
 | Title pill with title + "Page N of M" subtitle, swap animation, tap opens Info | ViewerBars.kt, 30 §2.4 | ✅ | viewer/bars.rs (`Swap`, `title_pill`) |
 | Find glyph in pill (hidden in Reading Mode / with a tool) | ViewerBars.kt:153-157 | ✅ | viewer/bars.rs, search.rs |
-| Undo button with Undo X / Redo X menu (only when doc can undo) | ViewerBars.kt, 30 §2.4 #3 | 🟡 Undo/Redo actions exist; "Undo <action name>" labels and morph menu not verified | viewer/bars.rs, mod.rs |
+| Undo button with Undo X / Redo X menu (only when doc can undo) | ViewerBars.kt, 30 §2.4 #3 | ✅ Undo button (only when the document can undo) drips open a menu with "Undo <action>" / "Redo <action>" from the engine's labels; the More rows carry the same labels | viewer/bars.rs |
 | Share (system share of doc) | AppViewModel.kt:592-627 | ✅ `host::hand_doc` Share | viewer/mod.rs |
 | More menu morphing out of its circle (drip) | ViewerSheets.kt:83-140 | ✅ | viewer/bars.rs (`more_menu`) |
 | Bars hide after 36 pt down, show after 18 pt up, always at top; tap toggles | ViewerController.kt:88-106 | ✅ | viewer/mod.rs (HIDE_TRAVEL/SHOW_TRAVEL) |
@@ -30,51 +30,51 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Pinch about the fingers, drag, fling with edge give and spring | PageCanvas.kt:177-313 | ✅ | viewer/canvas.rs |
 | Double tap zoom (fit, 2.5, back) | PageCanvas.kt:129-140 | ✅ | viewer/canvas.rs (`double_tap`) |
 | Double tap then drag to zoom | PageCanvas.kt:184-237 | ✅ | viewer/canvas.rs |
-| Ctrl + wheel zoom, Ctrl +/- | 30 §4.7 | 🟡 ctrl+wheel found; Ctrl +/- and other keyboard shortcuts (AppViewModel.kt:636) not found | viewer/canvas.rs |
-| Desktop / Samsung DeX on-screen zoom buttons with hover | ZoomButtons.kt | ❌ | none |
+| Ctrl + wheel zoom, Ctrl +/- | 30 §4.7 | ✅ Ctrl + wheel, Ctrl +/-, Ctrl P, N / Page Down, P / Page Up, arrows scroll 10 % (ignored while a sheet, Find or a tool is up) | viewer/canvas.rs, keys.rs |
+| Desktop / Samsung DeX on-screen zoom buttons with hover | ZoomButtons.kt | ✅ desktop build only: zoom in over zoom out bottom right, with hover tips, shown with the bars or when the mouse nears the corner, dimmed at the ends; DeX (Android build) not detected | viewer/zoom.rs |
 | Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ❌ only long press selects | viewer/select.rs |
 | Tiled rendering: base level + detail levels, 512 px tiles, LRU budget, cancel off-screen | ViewerState.kt:285-342, PageImages.kt | ✅ | viewer/tiles.rs, source.rs |
-| Half-scale render below zoom 0.6 | 30 §4.9 | 🟡 not verified in tiles.rs | viewer/tiles.rs |
+| Half-scale render below zoom 0.6 | 30 §4.9 | ✅ `base_scale` renders at half below zoom 0.6, prefetch reaches less far | viewer/tiles.rs |
 | Night Mode (inverts pages / dark paper) toggled from More and View settings | ViewerSheets.kt:202-276 | ✅ | viewer/mod.rs (`night`) |
 | Night Mode applied to rendered PDF pages (not just reading mode) | ViewerController nightMode | ✅ | viewer/canvas.rs, tiles.rs |
 | Page links: tap internal/external link jumps or opens (AppViewModel.kt:522-572) | 30 §6.4 | ✅ tap follows a link: page jump or http/mailto via host | viewer/mod.rs (`follow_link`) |
-| Page menu on long press of bare spot (Add comment, Draw, Add text, Sign, Recognize text, Crop pages, Edit PDF, Add image) | PageMenu.kt:91-111 | 🟡 3 buttons "Note here / Text here / Pages" in viewer; richer `PageMenu` exists in pages/menu.rs but the viewer uses its own 3-item strip; Draw, Sign, Recognize, Crop, Edit PDF, Add image not in the viewer's menu | viewer/mod.rs:678, pages/menu.rs |
+| Page menu on long press of bare spot (Add comment, Draw, Add text, Sign, Recognize text, Crop pages, Edit PDF, Add image) | PageMenu.kt:91-111 | ✅ the eight entries (comment, draw, text, sign; Recognize text only on a page without words, Crop, Edit PDF, Add image at the pressed point), unfolds from the finger; image picker on Android not checked on a phone | viewer/pagemenu.rs, mod.rs |
 | Reveal: scroll the field above the keyboard | Reveal.kt | 🟡 not verified (text box in annotate) | viewer/annotate/chrome.rs |
 | PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | ✅ count button in the top bar (from two tabs) and More row open the sheet; switch keeps each tab's page; Open tab lists library PDFs (tabs are not saved between sessions) | viewer/tabs.rs, bars.rs, `Data::pdf_tabs` |
 | Reader window brightness override and restore | ReaderBrightness.kt | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |
-| Reader audio controls (volume / ducking while reading) | ReaderAudioControls.kt | ❌ | none |
+| Reader audio controls (volume / ducking while reading) | ReaderAudioControls.kt | n/a: `ReaderAudioControls.kt` is the player bar of Android's audio-file service (`LocalAudioService`); Java side, out of scope | none |
 | Keep screen on while reading | not in docs | ✅ `host::keep_screen_on` every frame in Reading Mode, while read aloud plays and in Present (Android window flag; untested on a device) | viewer/reading.rs, aloud.rs |
 | Back order: selection, Find, tool, close | ViewerScreen.kt:218-223 | ✅ | viewer/mod.rs (`Action::Back`) |
-| "Saved" green snackbar with Undo (8 s) | 30 §2.6 | 🟡 toasts instead; undo action not verified | viewer/mod.rs |
-| Reveal animation (document rises over the desk) | ClearApp.kt:226 | 🟡 not verified | viewer/mod.rs |
+| "Saved" green snackbar with Undo (8 s) | 30 §2.6 | ✅ "Saved" toast with Undo (the library's 6 s, not 8) after Add image from the page menu, Measure and Add link; annotation and edit tools keep their own messages | viewer/mod.rs (`saved`) |
+| Reveal animation (document rises over the desk) | ClearApp.kt:226 | ✅ the pages rise 48 pt over the desk and fade in as the document opens | viewer/mod.rs (`REVEAL`, `desk_veil`) |
 
 ## 2. More menu and viewer sheets (docs 30 §2.5, 44)
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
 | Add / Remove a star | ViewerSheets.kt:100 | ✅ | viewer/mod.rs (`MenuAction::Star`) |
-| Add / Remove bookmark for the current page (toggle, label flips) | ViewerSheets.kt:101 | 🟡 toggles in memory (`state.bookmarks`), label flips; not persisted yet | viewer/mod.rs:539 |
+| Add / Remove bookmark for the current page (toggle, label flips) | ViewerSheets.kt:101 | ✅ toggles and is saved between sessions (`ViewerPrefs::bookmarks`) | viewer/mod.rs |
 | Read aloud | ViewerSheets.kt:103 | ✅ | viewer/mod.rs (`read_aloud`) |
 | Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ | viewer/mod.rs, bars.rs |
-| Edit PDF | ViewerSheets.kt:105 | ❌ routes to a toast "Edit PDF opens here" (see section 7) | viewer/mod.rs:466 |
+| Edit PDF | ViewerSheets.kt:105 | ✅ More and the dock start Edit PDF (`viewer/edit`) | viewer/mod.rs, edit/ |
 | Print | ViewerSheets.kt:106 | ✅ `host::hand_doc` Print | viewer/mod.rs:549 |
-| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | 🟡 segmented control with 4 choices works; Kotlin uses 96 dp icon cards | viewer/mod.rs:1048 |
+| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, back arrow | viewer/sheets.rs |
 | View settings: Night Mode switch row (grape tint) | ViewerSheets.kt:202 | ✅ | viewer/mod.rs |
 | Night mode on/off item in More | ViewerSheets.kt:108 | ✅ | viewer/bars.rs |
 | Pages (opens Pages screen) | ViewerSheets.kt:113 | ✅ | viewer/mod.rs (`Route::Pages`) |
 | Bookmarks & Table of Contents sheet: tabs Contents / Bookmarks, drill-in levels, "Up a level", page numbers, empty states, rename and delete bookmark | ViewerSheets.kt:305-475 | ✅ both tabs, drill-in, Up a level, rename and delete; bookmarks kept between sessions (`ViewerPrefs::bookmarks`) | viewer/contents.rs |
-| Attachments sheet (files attached to the PDF, size, open/save) and its More item (only when PDF has attachments) | ViewerSheets.kt:477-500 | ❌ no menu item, no sheet | none |
+| Attachments sheet (files attached to the PDF, size, open/save) and its More item (only when PDF has attachments) | ViewerSheets.kt:477-500 | ✅ More item only when the PDF has attached files; name, size, tap opens, Save to Downloads (engine `attachments` / `save_attachment`; opening untested on a phone) | viewer/sheets.rs, backend |
 | Comment List (More item) | ViewerSheets.kt | ✅ | viewer/annotate/comments.rs |
-| Export highlights sheet | ViewerSheets.kt:757 | ❌ | none |
+| Export highlights sheet | ViewerSheets.kt:757 | ✅ Include notes switch, .txt / .md, written to Downloads (engine `export_highlights`); More item only when copying is allowed | viewer/sheets.rs, backend |
 | Signatures sheet (More item) | DigitalSign.kt:516-635 | ✅ | viewer/annotate/digital.rs |
 | Export as..., Compress, Combine, Set password | ViewerSheets.kt:114-118 | ✅ routed to tool screens | viewer/mod.rs |
 | Save a copy | ViewerSheets.kt | ✅ copy to Downloads (`Hand::Downloads`) | viewer/mod.rs |
-| Undo X / Redo X in More | ViewerSheets.kt | 🟡 present; labels not verified | viewer/bars.rs |
-| Document info sheet: header glyph, type chip, size, page size name, modified date, made-by, fact badges (encrypted, tagged, etc.), tiles | ViewerSheets.kt:585-735 | 🟡 plain modal: Type, Pages, Size, Author, Read only, Protected | viewer/mod.rs:1010 |
+| Undo X / Redo X in More | ViewerSheets.kt | ✅ labelled with the engine's action names | viewer/bars.rs |
+| Document info sheet: header glyph, type chip, size, page size name, modified date, made-by, fact badges (encrypted, tagged, etc.), tiles | ViewerSheets.kt:585-735 | ✅ paper glyph, type + PDF version chip, Protected chip, tiles (pages, size, page size name, folder), About rows, Protected / Signed / Accessible badges, form fields and attachments tiles (no modified date: Kotlin's sheet has none either) | viewer/sheets.rs |
 | Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ modal (not a sheet with back arrow) | viewer/mod.rs |
 | Save as sheet (format list per doc kind) | ViewerSheets.kt:776 | ✅ in office; in the PDF viewer `SaveAs` tool is a toast | office/mod.rs:63, viewer/mod.rs:603 |
-| Back arrow in each sheet header returns to More | 44 §2.x | ❌ modals have Done only | viewer/mod.rs |
-| More tools card: tile grid with gradient squares per tool group | ViewerSheets.kt:531-586 | 🟡 menu of tools from the wrench; no tile card, no groups | viewer/quick.rs |
+| Back arrow in each sheet header returns to More | 44 §2.x | ✅ Info, View settings, Attachments, Export highlights and Bookmarks & contents have a back arrow that opens More again (slide notes are office-only) | viewer/sheets.rs, contents.rs |
+| More tools card: tile grid with gradient squares per tool group | ViewerSheets.kt:531-586 | ✅ Kotlin's current More tools is a grouped morph menu: groups Edit and mark up, Pages, Convert, Security in fixed order; the gradient tool squares are in Customize toolbar | viewer/quick.rs, customize.rs |
 
 ## 3. Text selection and Find (doc 31)
 
@@ -169,15 +169,15 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Per-kind bars: PDF (Edit, Comment, Highlight, Draw, Fill & Sign), Word, Slides | QuickTools.kt:101-126 | ✅ (`bar_for`) | viewer/quick.rs:168 |
 | Slots by width (5 / 6 / 8) | ViewerBars.kt:348 | ✅ | viewer/quick.rs:177 |
 | Glass capsule dock, 54 dp items, 42 dp lit disc for 420 ms | ViewerBars.kt:355-437 | ✅ | viewer/quick.rs |
-| Press scale 0.86 | Press.kt | 🟡 not verified | viewer/quick.rs |
+| Press scale 0.86 | Press.kt | ✅ a held dock glyph sinks to 0.86 and comes back | viewer/quick.rs |
 | More tools wrench circle (turns 45 deg when open) | ViewerBars.kt | ✅ | viewer/quick.rs, icons.rs |
-| Overflow menu morphing from the circle | ViewerBars.kt:414 | 🟡 menu present; morph not verified | viewer/bars.rs |
-| Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | 🟡 sheet: tap a tool to move it between the bar and More tools, Up/Down order, Reset; kept in `ViewerPrefs::bar`; no drag or jiggle | viewer/customize.rs |
+| Overflow menu morphing from the circle | ViewerBars.kt:414 | ✅ the library's drip morph out of the wrench circle | viewer/bars.rs (`glyph_menu`) |
+| Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | ✅ drag along the capsule to reorder, jiggle, tap to remove, tool tiles in their colours to add (full bar drops its last), tick saves, cross cancels, Reset. Kotlin's "show dock" switch is not carried over | viewer/customize.rs |
 | Tools: Export / Combine / Compress / Protect / Organize / Crop / Ocr / Create / Scan open tool screens | QuickTools.kt:162-194 | ✅ routes | viewer/mod.rs:579 |
 | Tool prefs: colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author | ToolPrefs.kt | 🟡 `ToolPrefs` plain data; persistence is "the app's job" and not found | viewer/annotate/tools.rs |
-| Edit tool starts editing (PDF: Edit PDF; Word: Word editing) | QuickTools.kt:162 | 🟡 Word yes (office); PDF no | viewer/mod.rs, office/word.rs |
-| Measure tool in the toolbar (distance, perimeter, area, scale) #159 | Measure.kt, ViewerTool.Measure | ❌ | none |
-| Add link tool (draw box, choose page or URL) | AddLink.kt | ❌ | none |
+| Edit tool starts editing (PDF: Edit PDF; Word: Word editing) | QuickTools.kt:162 | ✅ PDF: Edit PDF; Word: Word editing | viewer/mod.rs, office/word.rs |
+| Measure tool in the toolbar (distance, perimeter, area, scale) #159 | Measure.kt, ViewerTool.Measure | ✅ Distance, Perimeter, Area (Add measurement button, or Done), Scale dialog with units, live reading from the engine; in More tools (not checked against a real plan on a phone) | viewer/measure.rs |
+| Add link tool (draw box, choose page or URL) | AddLink.kt | ✅ drag a box, web address or page number; in More tools (Kotlin has it inside Edit PDF) | viewer/link.rs |
 
 ## 8. Annotations: Markup, Draw, Comment, Text (doc 40)
 

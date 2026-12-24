@@ -531,6 +531,18 @@ impl Canvas {
         self.animate_zoom(ctx, z1, self.view * 0.5);
     }
 
+    /// Whether a zoom step in (`dir` > 0) or out would change anything.
+    pub fn can_zoom(&self, dir: i32) -> bool {
+        if dir > 0 { self.zoom < MAX_ZOOM - 0.01 } else { self.zoom > self.min_zoom() + 0.01 }
+    }
+
+    /// Moves the view by a share of its size (the arrow keys).
+    pub fn scroll_by(&mut self, share: Vec2) {
+        self.stop();
+        let by = mul(share, self.view);
+        self.scroll = self.clamp_scroll(self.scroll + by, self.zoom);
+    }
+
     /// Stops every motion where it is.
     pub fn stop(&mut self) {
         self.glide = [Glide::Rest; 2];
