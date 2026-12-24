@@ -45,3 +45,56 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
         log::error!("{e}");
     }
 }
+
+/// What the activity's `HostBridge` hands over: camera frames and the photo
+/// picker's answer (see `artefact_app::host`).
+#[cfg(target_os = "android")]
+mod bridge {
+    use artefact_app::host;
+    use jni::EnvUnowned;
+    use jni::errors::ThrowRuntimeExAndDefault;
+    use jni::objects::{JByteArray, JClass};
+    use jni::sys::{jboolean, jint};
+
+    /// A greyscale camera frame. True while the scanner still wants the camera.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_HostBridge_nativeFrame<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        luma: JByteArray<'l>,
+        w: jint,
+        h: jint,
+    ) -> jboolean {
+        env.with_env(|env| -> jni::errors::Result<jboolean> {
+            let luma = env.convert_byte_array(&luma)?;
+            let ok = w > 0 && h > 0 && luma.len() >= (w as usize) * (h as usize);
+            Ok(ok && host::push_frame(w as usize, h as usize, luma))
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// The photo picker's answer: 1 an image, 0 cancelled, -1 failed.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_HostBridge_nativePicked<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        status: jint,
+        rgba: JByteArray<'l>,
+        w: jint,
+        h: jint,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let picked = if status == 1 {
+                let rgba = env.convert_byte_array(&rgba)?;
+                host::Picked::Image { w: w.max(0) as usize, h: h.max(0) as usize, rgba }
+            } else if status == 0 {
+                host::Picked::Cancelled
+            } else {
+                host::Picked::Failed
+            };
+            host::push_picked(picked);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+}

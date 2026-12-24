@@ -650,7 +650,7 @@ fn front_card(
         Entry::Voice(v) => {
             cards::draw(ui, data, Card::Voice(v), moved, 0, None, true);
             if drag.clicked && pages.drag_x.abs() < 4.0 {
-                nav.push(Route::ToolScreen(crate::shell::ToolKind::VoiceNotes));
+                cards::toggle_inline(v);
             }
         }
         Entry::Note(note) => {

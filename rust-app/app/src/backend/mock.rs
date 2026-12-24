@@ -1026,6 +1026,7 @@ impl Source for MockSource {
             NewAnnotation::Note { .. } => "Add note",
             NewAnnotation::TextBox { .. } => "Add text box",
             NewAnnotation::Ink { .. } => "Add drawing",
+            NewAnnotation::Sound { .. } => "Add voice comment",
         };
         let pages = self.with(doc, |d, _| Ok(d.edits.pages.len() as u32))?;
         if a.page() >= pages {
@@ -1061,6 +1062,9 @@ impl Source for MockSource {
                 }
                 NewAnnotation::Note { at, contents, color, .. } => {
                     base(AnnotKind::Note, "Text", PtRect::new(at[0], at[1], at[0] + 20.0, at[1] + 20.0), *color, contents, 1.0, None)
+                }
+                NewAnnotation::Sound { at, .. } => {
+                    base(AnnotKind::Note, "Sound", PtRect::new(at[0], at[1], at[0] + 20.0, at[1] + 20.0), 0xFFD60A, "", 1.0, None)
                 }
                 NewAnnotation::TextBox { rect, contents, color, .. } => {
                     base(AnnotKind::TextBox, "FreeText", *rect, *color, contents, 1.0, None)

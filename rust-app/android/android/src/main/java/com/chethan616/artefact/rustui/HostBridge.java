@@ -1,0 +1,496 @@
+package com.chethan616.artefact.rustui;
+
+import android.Manifest;
+import android.content.ComponentName;
+import android.content.ClipData;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.ImageFormat;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.Image;
+import android.media.ImageReader;
+import android.graphics.ImageDecoder;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.util.Log;
+import android.util.Size;
+import android.view.Surface;
+import android.webkit.MimeTypeMap;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.FileProvider;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.util.Collections;
+
+/**
+ * What the Rust app asks of the platform through the library's open-link
+ * channel, with addresses that start with {@link #PREFIX}: the share sheet,
+ * saving a picture to the gallery, the camera for the QR scanner and the
+ * system photo picker. Camera frames and the picked image go back to Rust
+ * through the two native methods (see {@code rust-app/app/src/host.rs}).
+ *
+ * <p>Files named by a command must be in {@code files/share/}: a link from
+ * a scanned code or a document must not be able to hand other files away.
+ */
+final class HostBridge {
+    static final String PREFIX = "https://artefact.app/host/";
+    private static final String TAG = "HostBridge";
+    private static final int CAMERA_REQUEST = 4711;
+    /** A frame about every 100 ms: ten a second. */
+    private static final long FRAME_GAP_MS = 100;
+    private static final int PICK_MAX = 2048;
+
+    /** A greyscale camera frame (upright) for the scanner. False: no longer wanted, stop. */
+    private static native boolean nativeFrame(byte[] luma, int w, int h);
+
+    /** The picker's answer: 1 an image (RGBA pixels), 0 cancelled, -1 failed. */
+    private static native void nativePicked(int status, byte[] rgba, int w, int h);
+
+    private final AppCompatActivity activity;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ActivityResultLauncher<PickVisualMediaRequest> picker;
+    private boolean permissionAsked;
+
+    /** One run of the camera. All fields change on the main thread, except what the frame callback reads. */
+    private static final class Session {
+        volatile boolean dead;
+        CameraDevice device;
+        CameraCaptureSession capture;
+        ImageReader reader;
+        HandlerThread thread;
+        int sensor;
+        long last;
+    }
+
+    private Session session;
+
+    /** Must be created while the activity is being constructed (the picker registers then). */
+    HostBridge(AppCompatActivity activity) {
+        this.activity = activity;
+        picker = activity.registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::picked);
+    }
+
+    /** One command: {@code <PREFIX><what>?<arguments>}. */
+    void command(String url) {
+        Uri uri = Uri.parse(url);
+        String what = uri.getLastPathSegment();
+        if (what == null) {
+            return;
+        }
+        main.post(() -> {
+            try {
+                switch (what) {
+                    case "share":
+                        share(uri.getQueryParameter("path"), uri.getQueryParameter("mime"), uri.getQueryParameter("text"));
+                        break;
+                    case "save":
+                        save(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
+                        break;
+                    case "camera":
+                        startCamera();
+                        break;
+                    case "pick":
+                        picker.launch(new PickVisualMediaRequest.Builder()
+                                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                                .build());
+                        break;
+                    default:
+                        Log.w(TAG, "unknown command " + what);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, what, e);
+            }
+        });
+    }
+
+    // ----- share and gallery -----
+
+    /** The file, when it is in files/share/ and exists. */
+    private File shared(String path) {
+        if (path == null) {
+            return null;
+        }
+        try {
+            File dir = new File(activity.getFilesDir(), "share").getCanonicalFile();
+            File file = new File(path).getCanonicalFile();
+            return file.isFile() && file.getPath().startsWith(dir.getPath() + File.separator) ? file : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void share(String path, String mime, String text) {
+        File file = shared(path);
+        if (file == null) {
+            Log.w(TAG, "share: not a shared file: " + path);
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".share", file);
+        Intent send = new Intent(Intent.ACTION_SEND)
+                .setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .setClipData(ClipData.newRawUri(file.getName(), uri))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (text != null && !text.isEmpty()) {
+            send.putExtra(Intent.EXTRA_TEXT, text);
+        }
+        Intent chooser = Intent.createChooser(send, null);
+        if (Build.VERSION.SDK_INT >= 24) {
+            // Not offered back to ourselves.
+            String pkg = activity.getPackageName();
+            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] {
+                new ComponentName(pkg, pkg + ".ArtefactActivity"),
+                new ComponentName(pkg, pkg + ".QuickPreviewActivity"),
+            });
+        }
+        activity.startActivity(chooser);
+    }
+
+    /** Pictures/Artefact through MediaStore: no storage permission from Android 10 on. */
+    private void save(String path, String name) {
+        File file = shared(path);
+        if (file == null) {
+            Log.w(TAG, "save: not a shared file: " + path);
+            toast("Couldn’t save the picture.");
+            return;
+        }
+        String display = name == null || name.isEmpty() ? file.getName() : name.replaceAll("[\\\\/:*?\"<>|]", " ");
+        new Thread(() -> {
+            boolean ok = false;
+            Uri target = null;
+            try {
+                String ext = MimeTypeMap.getFileExtensionFromUrl(display.replace(" ", "_"));
+                String mime = ext == null ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase());
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, display);
+                values.put(MediaStore.Images.Media.MIME_TYPE, mime == null ? "image/png" : mime);
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Artefact");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                target = activity.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (target != null) {
+                    try (InputStream in = new FileInputStream(file);
+                         OutputStream out = activity.getContentResolver().openOutputStream(target)) {
+                        byte[] buf = new byte[16384];
+                        for (int n; (n = in.read(buf)) > 0; ) {
+                            out.write(buf, 0, n);
+                        }
+                    }
+                    values.clear();
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    activity.getContentResolver().update(target, values, null, null);
+                    ok = true;
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "save", e);
+                if (target != null) {
+                    try {
+                        activity.getContentResolver().delete(target, null, null);
+                    } catch (Exception ignored) {
+                        // Left pending; the system cleans it up.
+                    }
+                }
+            }
+            if (!ok) {
+                toast("Couldn’t save the picture.");
+            }
+        }, "save-image").start();
+    }
+
+    private void toast(String text) {
+        main.post(() -> Toast.makeText(activity, text, Toast.LENGTH_SHORT).show());
+    }
+
+    // ----- the photo picker -----
+
+    private void picked(Uri uri) {
+        if (uri == null) {
+            nativePicked(0, null, 0, 0);
+            return;
+        }
+        new Thread(() -> {
+            try {
+                Bitmap bitmap = ImageDecoder.decodeBitmap(
+                        ImageDecoder.createSource(activity.getContentResolver(), uri), (decoder, info, source) -> {
+                            decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                            int w = info.getSize().getWidth();
+                            int h = info.getSize().getHeight();
+                            int longest = Math.max(w, h);
+                            if (longest > PICK_MAX) {
+                                float k = (float) PICK_MAX / longest;
+                                decoder.setTargetSize(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+                            }
+                        });
+                if (bitmap.getConfig() != Bitmap.Config.ARGB_8888) {
+                    bitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false);
+                }
+                // ARGB_8888 is stored as R, G, B, A bytes.
+                byte[] rgba = new byte[bitmap.getByteCount()];
+                bitmap.copyPixelsToBuffer(ByteBuffer.wrap(rgba));
+                nativePicked(1, rgba, bitmap.getWidth(), bitmap.getHeight());
+            } catch (Throwable e) {
+                Log.w(TAG, "picked", e);
+                nativePicked(-1, null, 0, 0);
+            }
+        }, "pick-image").start();
+    }
+
+    // ----- the camera -----
+
+    /** The activity left the front: the camera goes off. */
+    void onPause() {
+        stopCamera();
+    }
+
+    void onPermissionResult(int request, int[] results) {
+        if (request != CAMERA_REQUEST) {
+            return;
+        }
+        permissionAsked = false;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            startCamera();
+        }
+    }
+
+    private void startCamera() {
+        if (session != null) {
+            return;
+        }
+        if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            if (!permissionAsked) {
+                permissionAsked = true;
+                activity.requestPermissions(new String[] {Manifest.permission.CAMERA}, CAMERA_REQUEST);
+            }
+            return;
+        }
+        Session s = new Session();
+        session = s;
+        try {
+            CameraManager manager = (CameraManager) activity.getSystemService(android.content.Context.CAMERA_SERVICE);
+            String id = null;
+            for (String candidate : manager.getCameraIdList()) {
+                CameraCharacteristics c = manager.getCameraCharacteristics(candidate);
+                Integer facing = c.get(CameraCharacteristics.LENS_FACING);
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    id = candidate;
+                    break;
+                }
+                if (id == null) {
+                    id = candidate;
+                }
+            }
+            if (id == null) {
+                session = null;
+                return;
+            }
+            CameraCharacteristics c = manager.getCameraCharacteristics(id);
+            Integer sensor = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            s.sensor = sensor == null ? 90 : sensor;
+            StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            Size size = new Size(640, 480);
+            long best = Long.MAX_VALUE;
+            if (map != null && map.getOutputSizes(ImageFormat.YUV_420_888) != null) {
+                for (Size candidate : map.getOutputSizes(ImageFormat.YUV_420_888)) {
+                    // About 640 by 480, of the 4:3 shape when there is one.
+                    long cost = Math.abs((long) candidate.getWidth() * candidate.getHeight() - 640L * 480L)
+                            + (candidate.getWidth() * 3 == candidate.getHeight() * 4 ? 0 : 200000);
+                    if (cost < best) {
+                        best = cost;
+                        size = candidate;
+                    }
+                }
+            }
+            s.thread = new HandlerThread("qr-camera");
+            s.thread.start();
+            Handler handler = new Handler(s.thread.getLooper());
+            s.reader = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
+            s.reader.setOnImageAvailableListener(r -> onImage(s, r), handler);
+            manager.openCamera(id, new CameraDevice.StateCallback() {
+                @Override
+                public void onOpened(CameraDevice device) {
+                    main.post(() -> opened(s, device, handler));
+                }
+
+                @Override
+                public void onDisconnected(CameraDevice device) {
+                    device.close();
+                    main.post(() -> end(s));
+                }
+
+                @Override
+                public void onError(CameraDevice device, int error) {
+                    Log.w(TAG, "camera error " + error);
+                    device.close();
+                    main.post(() -> end(s));
+                }
+            }, handler);
+        } catch (Exception e) {
+            Log.w(TAG, "camera", e);
+            end(s);
+        }
+    }
+
+    private void opened(Session s, CameraDevice device, Handler handler) {
+        if (s.dead) {
+            device.close();
+            return;
+        }
+        s.device = device;
+        try {
+            Surface surface = s.reader.getSurface();
+            CaptureRequest.Builder request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            request.addTarget(surface);
+            request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            device.createCaptureSession(Collections.singletonList(surface), new CameraCaptureSession.StateCallback() {
+                @Override
+                public void onConfigured(CameraCaptureSession capture) {
+                    main.post(() -> {
+                        if (s.dead) {
+                            capture.close();
+                            return;
+                        }
+                        s.capture = capture;
+                        try {
+                            capture.setRepeatingRequest(request.build(), null, handler);
+                        } catch (CameraAccessException | IllegalStateException e) {
+                            Log.w(TAG, "repeating", e);
+                            end(s);
+                        }
+                    });
+                }
+
+                @Override
+                public void onConfigureFailed(CameraCaptureSession capture) {
+                    main.post(() -> end(s));
+                }
+            }, handler);
+        } catch (Exception e) {
+            Log.w(TAG, "session", e);
+            end(s);
+        }
+    }
+
+    /** A frame: ten a second, the grey plane, turned upright, to Rust. */
+    private void onImage(Session s, ImageReader reader) {
+        Image image = reader.acquireLatestImage();
+        if (image == null) {
+            return;
+        }
+        try {
+            long now = SystemClock.uptimeMillis();
+            if (s.dead || now - s.last < FRAME_GAP_MS) {
+                return;
+            }
+            s.last = now;
+            int w = image.getWidth();
+            int h = image.getHeight();
+            Image.Plane plane = image.getPlanes()[0];
+            ByteBuffer buf = plane.getBuffer();
+            int stride = plane.getRowStride();
+            byte[] grey = new byte[w * h];
+            for (int row = 0; row < h; row++) {
+                buf.position(row * stride);
+                buf.get(grey, row * w, w);
+            }
+            int turn = (s.sensor - displayDegrees() + 360) % 360;
+            byte[] out = grey;
+            int ow = w;
+            int oh = h;
+            if (turn != 0) {
+                out = new byte[w * h];
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        byte v = grey[y * w + x];
+                        switch (turn) {
+                            case 90:
+                                out[x * h + (h - 1 - y)] = v;
+                                break;
+                            case 180:
+                                out[(h - 1 - y) * w + (w - 1 - x)] = v;
+                                break;
+                            default:
+                                out[(w - 1 - x) * h + y] = v;
+                                break;
+                        }
+                    }
+                }
+                if (turn != 180) {
+                    ow = h;
+                    oh = w;
+                }
+            }
+            if (!nativeFrame(out, ow, oh)) {
+                main.post(() -> end(s));
+            }
+        } catch (Throwable e) {
+            Log.w(TAG, "frame", e);
+        } finally {
+            image.close();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private int displayDegrees() {
+        switch (activity.getWindowManager().getDefaultDisplay().getRotation()) {
+            case Surface.ROTATION_90:
+                return 90;
+            case Surface.ROTATION_180:
+                return 180;
+            case Surface.ROTATION_270:
+                return 270;
+            default:
+                return 0;
+        }
+    }
+
+    private void stopCamera() {
+        if (session != null) {
+            end(session);
+        }
+    }
+
+    /** Closes one run of the camera, on the main thread. */
+    private void end(Session s) {
+        s.dead = true;
+        if (session == s) {
+            session = null;
+        }
+        try {
+            if (s.capture != null) {
+                s.capture.close();
+            }
+            if (s.device != null) {
+                s.device.close();
+            }
+            if (s.reader != null) {
+                s.reader.close();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "close", e);
+        }
+        if (s.thread != null) {
+            s.thread.quitSafely();
+        }
+    }
+}

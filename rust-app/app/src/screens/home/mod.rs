@@ -22,7 +22,7 @@ use crate::kit::glyphs::{self, Glyph};
 use crate::kit::text::{backdrop_dark, hero_text, shaded_text};
 use crate::mock::{Category, Data, ThemeChoice};
 use crate::screens::files::Tab;
-use crate::shell::{Nav, Route, ToolKind};
+use crate::shell::{Nav, Route};
 use cards::Action;
 use model::Card;
 
@@ -135,6 +135,11 @@ impl State {
 }
 
 /// The Today page of the desk.
+/// Plays, pauses or resumes a voice note's card in place (also for captures).
+pub fn play_voice(id: crate::mock::VoiceId) {
+    cards::toggle_inline(id);
+}
+
 pub fn show_today(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     pages::today(state, ctx, area, nav, data);
 }
@@ -472,7 +477,7 @@ fn open(
         }
         Card::Todo(id) => nav.push(Route::Todo(id)),
         Card::Map(id) => nav.push(Route::MindMap(id)),
-        Card::Voice(_) => nav.push(Route::ToolScreen(ToolKind::VoiceNotes)),
+        Card::Voice(id) => cards::toggle_inline(id),
         Card::Picture(id) => {
             let photo = data.note(id).and_then(|n| n.pictures.first().copied());
             match (filter, photo) {
@@ -1052,6 +1057,8 @@ mod routing {
         }
         let mut nav = Nav::new(Route::Home);
         open(Card::Voice(VoiceId(1)), Category::All, &mut nav, &mut data, &mut None, &mut None);
-        assert_eq!(nav.current(), Route::ToolScreen(ToolKind::VoiceNotes));
+        // A voice card plays in place: it does not leave the desk.
+        assert_eq!(nav.current(), Route::Home);
+        assert!(cards::inline_playing(VoiceId(1)));
     }
 }

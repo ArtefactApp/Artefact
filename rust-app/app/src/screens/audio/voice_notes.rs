@@ -15,6 +15,7 @@ use rust_glass::widgets::menu::{MenuButton, MenuItem};
 use rust_glass::widgets::panel::Panel;
 
 use super::voice_sheet::{self, Outcome, VoiceSheet};
+use crate::voice::{Player, Recorded, Recorder, note_path};
 use super::waveform::{self, SKY, TOMATO, Wave};
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
@@ -61,6 +62,13 @@ pub struct State {
     position: f32,
     /// The bars of each note.
     waves: HashMap<VoiceId, Vec<f32>>,
+    /// The microphone (a mock when there is none) and the player of the notes.
+    mic: Recorder,
+    real: bool,
+    player: Player,
+    real_play: bool,
+    /// The note just recorded, until it is named.
+    pending: Option<Recorded>,
     /// The voice comment sheet, opened from the menu.
     comment: VoiceSheet,
     /// How many comments were posted, for the toast and the tests.
@@ -85,6 +93,11 @@ impl Default for State {
             playing: None,
             position: 0.0,
             waves: HashMap::new(),
+            mic: Recorder::new(),
+            real: false,
+            player: Player::new(),
+            real_play: false,
+            pending: None,
             comment: VoiceSheet::default(),
             comments: 0,
         }
@@ -99,6 +112,21 @@ impl State {
             .clone()
     }
 
+    /// Files the just-recorded note under `id` and gives its bars.
+    fn keep_pending(&mut self, id: VoiceId) -> Vec<f32> {
+        let mut wave = waveform::wave_for(id.0 + 2, self.name_ms as f32 / 1000.0, 48);
+        if let Some(r) = self.pending.take() {
+            let to = note_path(id.0);
+            if std::fs::rename(&r.path, &to).is_ok() || std::fs::copy(&r.path, &to).is_ok() {
+                let _ = std::fs::remove_file(&r.path);
+                if !r.levels.is_empty() {
+                    wave = (0..48).map(|i| r.levels[i * r.levels.len() / 48].clamp(0.08, 1.0)).collect();
+                }
+            }
+        }
+        wave
+    }
+
     fn start(&mut self, ctx: &mut Context) {
         self.rec = Rec::Recording;
         self.elapsed = 0.0;
@@ -106,16 +134,34 @@ impl State {
         self.next_level = 0.0;
         self.seed = (ctx.time * 10.0) as u32 % 89 + 3;
         self.playing = None;
+        self.player.close();
+        self.real = self.mic.start().is_ok();
         ctx.haptic(Feel::Rise);
     }
 
     /// Stops; a note under 0.6 seconds is not kept.
     fn finish(&mut self, ctx: &mut Context, keep: bool, count: usize) {
         self.rec = Rec::Idle;
+        if self.real {
+            self.real = false;
+            if keep {
+                if let Some(r) = self.mic.stop() {
+                    self.elapsed = r.ms as f32;
+                    self.pending = Some(r);
+                } else {
+                    self.elapsed = 0.0;
+                }
+            } else {
+                self.mic.cancel();
+            }
+        }
         if !keep {
             return;
         }
         if self.elapsed < TOO_SHORT_MS {
+            if let Some(r) = self.pending.take() {
+                let _ = std::fs::remove_file(r.path);
+            }
             ctx.toast(Some(Icon::Warning), "Too short to keep. Hold on a little longer.");
             ctx.haptic(Feel::Reject);
             return;
@@ -140,7 +186,21 @@ fn card_colors(dark: bool) -> (Color, Color, Color) {
 pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let dt = ctx.dt;
     // The mock microphone.
-    if st.rec == Rec::Recording {
+    if st.rec == Rec::Recording && st.real {
+        st.elapsed = st.mic.elapsed_ms() as f32;
+        let bars = st.mic.new_bars();
+        st.levels.extend(bars);
+        if st.levels.len() > 600 {
+            let extra = st.levels.len() - 600;
+            st.levels.drain(..extra);
+        }
+        st.pulse += dt * (std::f32::consts::TAU / 0.7);
+        if st.mic.failed() || st.mic.capped() {
+            let n = data.voices.len();
+            st.finish(ctx, true, n);
+        }
+        ctx.request_repaint();
+    } else if st.rec == Rec::Recording {
         st.elapsed += dt * 1000.0;
         st.next_level -= dt * 1000.0;
         while st.next_level <= 0.0 {
@@ -163,11 +223,20 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     }
     // The mock player.
     if let Some(id) = st.playing {
-        st.position += dt * 1000.0;
         let ms = data.voice(id).map_or(0, |v| v.duration_ms) as f32;
-        if st.position >= ms {
-            st.playing = None;
-            st.position = 0.0;
+        if st.real_play {
+            st.position = st.player.position_ms() as f32;
+            if !st.player.is_playing() {
+                st.playing = None;
+                st.position = 0.0;
+                st.player.close();
+            }
+        } else {
+            st.position += dt * 1000.0;
+            if st.position >= ms {
+                st.playing = None;
+                st.position = 0.0;
+            }
         }
         ctx.request_repaint();
     }
@@ -303,7 +372,11 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     // Sheets.
     name_sheet(st, ctx, data);
     match voice_sheet::show(&mut st.comment, ctx) {
-        Outcome::Posted { ms } => {
+        Outcome::Posted { ms, path } => {
+            // Not in a document here: the sound is not kept.
+            if let Some(p) = path {
+                let _ = std::fs::remove_file(p);
+            }
             st.comments += 1;
             ctx.toast(Some(Icon::Check), format!("Voice comment posted ({})", waveform::clock(ms)));
         }
@@ -314,16 +387,30 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     if let Some(id) = tap_card {
         if st.playing == Some(id) {
             st.playing = None;
+            st.player.close();
         } else {
             st.playing = Some(id);
             st.position = 0.0;
+            st.real_play = st.player.open(&note_path(id.0)).is_ok();
+            if st.real_play {
+                st.player.play();
+            }
         }
         ctx.haptic(Feel::Tap);
     }
     if let Some((id, f)) = seek {
         let ms = data.voice(id).map_or(0, |v| v.duration_ms) as f32;
+        if st.playing != Some(id) {
+            st.real_play = st.player.open(&note_path(id.0)).is_ok();
+            if st.real_play {
+                st.player.play();
+            }
+        }
         st.playing = Some(id);
         st.position = f * ms;
+        if st.real_play {
+            st.player.seek_ms(st.position as u32);
+        }
     }
     if let Some((id, what)) = act {
         match what {
@@ -535,7 +622,7 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
                 let id = VoiceId(data.new_id());
                 let title =
                     if title.is_empty() { format!("Voice note {}", data.voices.len() + 1) } else { title };
-                let wave = waveform::wave_for(id.0 + 2, st.name_ms as f32 / 1000.0, 48);
+                let wave = st.keep_pending(id);
                 st.waves.insert(id, wave);
                 data.voices.insert(
                     0,
@@ -564,7 +651,8 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
             } else {
                 st.name.trim().to_string()
             };
-            st.waves.insert(id, waveform::wave_for(id.0 + 2, st.name_ms as f32 / 1000.0, 48));
+            let wave = st.keep_pending(id);
+            st.waves.insert(id, wave);
             data.voices
                 .insert(0, Voice { id, title, duration_ms: st.name_ms, updated: Stamp::NOW, pinned: false });
             ctx.haptic(Feel::Confirm);

@@ -4,6 +4,10 @@
     <!-- Haptic feedback through the vibrator. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- The QR scanner's camera (asked for when the scanner opens). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <!-- The apps that act on selected text (Translate...), listed in the text
          toolbar as in any text field. -->
     <queries>
@@ -21,8 +25,20 @@
         android:label="Artefact (Rust UI)"
         android:theme="@style/Theme.Artefact">
 
+        <!-- The share sheet reads what the app puts in files/share/ through this. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
         <activity
             android:name=".ArtefactActivity"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
@@ -39,6 +55,7 @@
              Its own task, not in Recents, translucent over the app that opened the file. -->
         <activity
             android:name=".QuickPreviewActivity"
+            android:process=":preview"
             android:autoRemoveFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
             android:documentLaunchMode="never"

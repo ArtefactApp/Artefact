@@ -1,8 +1,9 @@
 //! Read aloud, with a mock voice. The document is read paragraph by
 //! paragraph; the paragraph being read is tinted pale yellow and the word a
 //! stronger yellow, the page follows the reading, a tap on a word moves it
-//! there. A timer says the words (about 160 a minute at 1.0x): no speech is
-//! made. The player bar is [`super::player`].
+//! there. The words are spoken by [`crate::voice::Speech`] and the highlight
+//! follows its word events; with no voice a timer says them instead (about 160
+//! a minute at 1.0x). The player bar is [`super::player`].
 
 use rust_glass::prelude::*;
 use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
@@ -14,6 +15,7 @@ use crate::kit::header;
 use crate::mock::{Data, DocId};
 use crate::mock_office::OfficeDoc;
 use crate::shell::Nav;
+use crate::voice::{Speech, SpeechEvent};
 
 /// Words a minute at 1.0x.
 const WORDS_PER_SECOND: f32 = 160.0 / 60.0;
@@ -67,6 +69,13 @@ pub struct State {
     last_block: usize,
     /// Where each block began in the last frame, in content coordinates.
     block_y: Vec<f32>,
+    speech: Speech,
+    /// A voice is speaking and drives the words (else the timer does).
+    live: bool,
+    /// The speech must restart from the current word.
+    resync: bool,
+    /// Byte offset in the block text where the speech began.
+    base: usize,
 }
 
 impl Default for State {
@@ -89,6 +98,10 @@ impl Default for State {
             follow_to: 0.0,
             last_block: 0,
             block_y: Vec::new(),
+            speech: Speech::new(),
+            live: false,
+            resync: false,
+            base: 0,
         }
     }
 }
@@ -132,9 +145,62 @@ impl State {
         self.blocks.get(self.block).map_or(0, |b| b.page)
     }
 
+    /// Speaks from the current word to the end of its paragraph.
+    fn speak_here(&mut self) -> bool {
+        let Some(b) = self.blocks.get(self.block) else { return false };
+        let at = b.words.get(self.word).map_or(0, |w| w.0);
+        self.base = at;
+        let (text, rate) = (b.text[at..].to_string(), SPEEDS[self.speed]);
+        self.speech.speak(&text, rate, "")
+    }
+
+    /// Follows the voice for `dt` seconds, or the timer when there is none.
+    fn pump(&mut self, dt: f32) {
+        if !self.playing {
+            if self.live {
+                self.speech.stop();
+            }
+            return;
+        }
+        if self.resync {
+            self.resync = false;
+            self.speech.set_rate(SPEEDS[self.speed]);
+            self.live = self.speak_here();
+        }
+        if self.live {
+            for e in self.speech.poll(dt) {
+                match e {
+                    SpeechEvent::Word { start, .. } => {
+                        let abs = self.base + start;
+                        if let Some(i) = self.blocks[self.block].words.iter().position(|w| w.0 == abs) {
+                            self.word = i;
+                            self.word_t = 0.0;
+                        }
+                    }
+                    SpeechEvent::Finished => {
+                        self.block += 1;
+                        self.word = 0;
+                        if self.block >= self.blocks.len() {
+                            self.block = 0;
+                            self.playing = false;
+                            self.finished = true;
+                            self.live = false;
+                        } else {
+                            self.live = self.speak_here();
+                        }
+                    }
+                    SpeechEvent::Failed => self.live = false,
+                    SpeechEvent::Started => {}
+                }
+            }
+            return;
+        }
+        self.advance(dt);
+    }
+
     /// Reads on for `dt` seconds.
     fn advance(&mut self, dt: f32) {
-        if !self.playing {
+        if !self.playing || self.live {
             return;
         }
         self.word_t += dt * SPEEDS[self.speed] * WORDS_PER_SECOND;
@@ -210,9 +276,13 @@ impl State {
         }
         self.started = true;
         self.playing = true;
+        self.resync = true;
     }
 
     fn stop(&mut self) {
+        self.speech.stop();
+        self.live = false;
+        self.resync = false;
         self.playing = false;
         self.finished = false;
         self.block = 0;
@@ -237,7 +307,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         st.load(data, want);
     }
     let dt = ctx.dt;
-    st.advance(dt);
+    st.pump(dt);
     let target = st.progress();
     if st.shown_progress.step(target, ctx.tuning(rust_glass::motion::fluid::follow()), dt) {
         ctx.request_repaint();
@@ -397,6 +467,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         st.finished = false;
         st.started = true;
         st.last_block = b;
+        st.resync = true;
         ctx.haptic(Feel::Tick);
     }
     if out.toggle {
@@ -409,12 +480,15 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     }
     if out.back {
         st.skip(false);
+        st.resync = true;
     }
     if out.forward {
         st.skip(true);
+        st.resync = true;
     }
     if let Some(i) = out.speed {
         st.speed = i;
+        st.resync = true;
         ctx.haptic(Feel::Tick);
     }
     if out.stop {

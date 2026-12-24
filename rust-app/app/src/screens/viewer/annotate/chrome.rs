@@ -188,7 +188,7 @@ impl Annotator {
         self.note_bar(ctx, host);
         self.text_entry(ctx, map, host);
         self.author_dialog(ctx);
-        self.voice_ui(ctx);
+        self.voice_ui(ctx, host);
         self.hint.draw(ctx, info.area);
 
         // Back, or Escape that nothing above took.
@@ -506,17 +506,26 @@ impl Annotator {
 
     // ----- voice comments
 
-    /// The voice sheet of a voice comment. Its recording is a mock (levels
-    /// from a timer) and the backend has no call for a sound annotation, so a
-    /// posted one says so instead of vanishing.
-    fn voice_ui(&mut self, ctx: &mut Context) {
+    /// The voice sheet of a voice comment. It records a WAV (a mock when
+    /// there is no microphone), and Post saves it to the document as a sound
+    /// annotation at the tapped point.
+    fn voice_ui(&mut self, ctx: &mut Context, host: &mut dyn EditHost) {
         use crate::screens::audio::voice_sheet::{self, Outcome};
-        if self.voice_start.take().is_some() {
+        if let Some(at) = self.voice_start.take() {
+            self.voice_at = at;
             self.voice.begin(ctx);
         }
         match voice_sheet::show(&mut self.voice, ctx) {
-            Outcome::Posted { .. } => {
-                ctx.toast(Some(Icon::Info), "Voice comments are not saved to the document yet.");
+            Outcome::Posted { path: Some(path), .. } => {
+                let (page, at) = self.voice_at;
+                if host.add_sound(page, at, &path) {
+                    ctx.toast(Some(Icon::Check), "Voice comment added.");
+                } else {
+                    ctx.toast(Some(Icon::Info), "This document cannot keep voice comments.");
+                }
+            }
+            Outcome::Posted { path: None, .. } => {
+                ctx.toast(Some(Icon::Info), "No microphone: the voice comment was not saved.");
             }
             Outcome::Deleted | Outcome::None => {}
         }

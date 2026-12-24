@@ -463,6 +463,15 @@ impl EditHost for BackendHost {
         self.annots.clone()
     }
 
+    fn add_sound(&mut self, page: usize, at: Vec2, path: &std::path::Path) -> bool {
+        self.outbox.push(Cmd::Add(NewAnnotation::Sound {
+            page: page as u32,
+            at: [at.x - 10.0, at.y - 10.0],
+            path: path.to_string_lossy().into_owned(),
+        }));
+        true
+    }
+
     fn add(&mut self, annot: Annot) {
         let page = annot.id.page as u32;
         match annot.kind {

@@ -219,6 +219,7 @@ pub fn rig_at(route: Route, dark: bool, size: (u32, u32, f32)) -> Result<Rig, St
 /// Scripted states of screens, by name, for `--scenario NAME`. Positions are
 /// in points on a phone of 412 by 892.
 pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Result<(), String> {
+    crate::voice::disable();
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let suffix = if dark { "-dark" } else { "" };
     let save = |rig: &Rig, tag: &str| -> Result<(), String> {
@@ -263,6 +264,22 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             save(&rig, "home-notes")?;
             rig.click(vec2(40.0, 175.0));
             rig.settle(2.0);
+            Ok(())
+        }
+        "voice-card" => {
+            // The desk's voice card, at rest and playing in place.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.app.screens.home.filter = crate::mock::Category::Audio;
+            rig.settle(1.0);
+            save(&rig, "voice-card-idle")?;
+            crate::screens::home::play_voice(crate::mock::VoiceId(2));
+            rig.wait(40);
+            save(&rig, "voice-card-playing-a")?;
+            rig.wait(37);
+            save(&rig, "voice-card-playing-b")?;
+            crate::screens::home::play_voice(crate::mock::VoiceId(2));
+            rig.settle(1.0);
+            save(&rig, "voice-card-paused")?;
             Ok(())
         }
         "pages" => {
@@ -851,6 +868,7 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
 
 /// `--capture`: renders the routes to PNGs in `dir`.
 pub fn run(dir: &str, opts: &Options) -> Result<(), String> {
+    crate::voice::disable();
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let size = opts.size.unwrap_or(PHONE);
     let routes: Vec<(String, Route)> = match &opts.route {

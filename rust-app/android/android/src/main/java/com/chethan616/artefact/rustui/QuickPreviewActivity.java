@@ -67,6 +67,17 @@ public class QuickPreviewActivity extends ArtefactActivity {
         }
     }
 
+    /**
+     * The library's event loop can be made once per process (winit), so the card runs in a
+     * process of its own (":preview" in the manifest) and that process ends with the card: the
+     * next preview starts fresh instead of finding a used event loop and drawing nothing.
+     */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     /** The file a VIEW or SEND intent carries. */
     private static Uri uriOf(Intent intent) {
         if (intent == null) {
@@ -182,7 +193,7 @@ public class QuickPreviewActivity extends ArtefactActivity {
         Intent open = new Intent(this, ArtefactActivity.class)
                 .putExtra("RUST_GLASS_ARTEFACT_OPEN", copy.getPath())
                 .putExtra("RUST_GLASS_ARTEFACT_OPEN_NAME", name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(open);
         finishQuietly();
     }

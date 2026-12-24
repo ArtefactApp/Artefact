@@ -12,6 +12,34 @@ import dev.rustglass.GlassActivity;
  * the system is in dark mode (what the app's "System" theme follows).
  */
 public class ArtefactActivity extends GlassActivity {
+    /** The share sheet, the gallery, the camera and the photo picker (see HostBridge). */
+    private final HostBridge host = new HostBridge(this);
+
+    /**
+     * The library's open-link channel is also how the Rust app asks for the
+     * platform's features: addresses that start with {@code https://artefact.app/host/}.
+     */
+    @Override
+    public String glassOpenUrl(String url) {
+        if (url != null && url.startsWith(HostBridge.PREFIX)) {
+            host.command(url);
+            return null;
+        }
+        return super.glassOpenUrl(url);
+    }
+
+    @Override
+    protected void onPause() {
+        host.onPause();
+        super.onPause();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        host.onPermissionResult(requestCode, grantResults);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         handOverSystemTheme();

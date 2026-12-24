@@ -14,6 +14,7 @@ use rust_glass::wave::{DistortionWave, WavePalette, WaveStyle, WaveType};
 use rust_glass::widgets::dialog;
 
 use super::payload;
+use crate::host;
 use crate::kit::qr::Matrix;
 use crate::mock::{Contact, Data};
 
@@ -237,14 +238,7 @@ pub fn show(st: &mut MyQr, ctx: &mut Context, data: &mut Data) {
             ctx.haptic(Feel::Tap);
         }
         Act::Save => save(st, ctx, data),
-        Act::Share => {
-            // The platform's share sheet takes the PNG (Android: an
-            // ACTION_SEND of the image from the app's cache). Here the
-            // details go to the clipboard instead.
-            ctx.copy_text(payload::vcard(&st.shown));
-            ctx.haptic(Feel::Tap);
-            ctx.toast(Some(Icon::Share), "The share sheet opens here. The contact is copied.");
-        }
+        Act::Share => share(st, ctx, data),
     }
 
     // The wave, over everything, and what it brings.
@@ -269,18 +263,37 @@ enum Act {
     Share,
 }
 
-/// Writes the code as a PNG where the app keeps its files (Android: the
-/// platform's save dialog or the gallery).
+/// Writes the code as a PNG in `share/` of the app's files (what the share
+/// sheet and the gallery read), and returns where.
+fn write_png(st: &MyQr, data: &Data) -> Option<std::path::PathBuf> {
+    let png = st.code.as_ref().and_then(|m| m.png(12))?;
+    let dir = data.data_dir.clone().unwrap_or_else(std::env::temp_dir).join("share");
+    std::fs::create_dir_all(&dir).ok()?;
+    let file = dir.join("my-qr.png");
+    std::fs::write(&file, &png).ok()?;
+    Some(file)
+}
+
+/// Save: the picture goes to the gallery (Android) or the Pictures folder.
 fn save(st: &mut MyQr, ctx: &mut Context, data: &Data) {
-    let Some(png) = st.code.as_ref().and_then(|m| m.png(12)) else {
-        ctx.toast(Some(Icon::Warning), "Couldn't make the QR image.");
+    let Some(file) = write_png(st, data) else {
+        ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t make the QR image.");
         ctx.haptic(Feel::Reject);
         return;
     };
-    let written =
-        data.data_dir.as_ref().is_some_and(|dir| std::fs::write(dir.join("my-qr.png"), &png).is_ok());
     ctx.haptic(Feel::Confirm);
-    ctx.toast(Some(Icon::Check), if written { "Saved my-qr.png" } else { "The QR image is saved here" });
+    host::save_image(ctx, &file, "my-qr.png");
+}
+
+/// Share: the platform's share sheet takes the PNG and the contact text.
+fn share(st: &mut MyQr, ctx: &mut Context, data: &Data) {
+    let Some(file) = write_png(st, data) else {
+        ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t make the QR image.");
+        ctx.haptic(Feel::Reject);
+        return;
+    };
+    ctx.haptic(Feel::Tap);
+    host::share(ctx, &file, "image/png", &payload::vcard(&st.shown));
 }
 
 impl MyQr {

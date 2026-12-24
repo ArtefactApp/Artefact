@@ -434,6 +434,9 @@ impl Source for EngineSource {
                 "page": page, "type": "ink", "strokes": strokes, "color": hex(*color), "opacity": opacity,
                 "width": width, "author": author
             }),
+            NewAnnotation::Sound { at, path, .. } => {
+                json!({ "page": page, "type": "sound", "at": at, "path": path, "author": author })
+            }
         };
         self.run(doc, "comment_add", args)
     }

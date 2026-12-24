@@ -148,6 +148,12 @@ pub trait EditHost {
     fn annots(&mut self) -> Shared<Annot>;
     /// Adds `annot` (its `id.index` is ignored).
     fn add(&mut self, annot: Annot);
+
+    /// Adds a voice comment: the icon at `at` on `page` (0-based), the sound a
+    /// 16-bit PCM WAV file. False when the host keeps no sound annotations.
+    fn add_sound(&mut self, _page: usize, _at: Vec2, _path: &std::path::Path) -> bool {
+        false
+    }
     /// Replies to the annotation `to`.
     fn reply(&mut self, to: AnnotId, text: &str, author: &str);
     fn edit(&mut self, id: AnnotId, edit: Edit);

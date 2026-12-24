@@ -587,8 +587,64 @@ fn draw_map(ui: &mut Ui, m: &MindMap, area: Rect) {
 
 // ------------------------------------------------------------ voice
 
+/// The desk's inline voice player: one note plays at a time, on the desk.
+struct Inline {
+    id: Option<VoiceId>,
+    player: crate::voice::Player,
+    real: bool,
+    playing: bool,
+    pos_ms: f32,
+    /// How much the bars move, eased 0 to 1.
+    amp: f32,
+    level: f32,
+    t: f32,
+}
+
+thread_local! {
+    static INLINE: std::cell::RefCell<Inline> = std::cell::RefCell::new(Inline {
+        id: None,
+        player: crate::voice::Player::new(),
+        real: false,
+        playing: false,
+        pos_ms: 0.0,
+        amp: 0.0,
+        level: 0.0,
+        t: 0.0,
+    });
+}
+
+/// A tap on a voice card: play it, pause it, or resume it, in place.
+pub fn toggle_inline(id: VoiceId) {
+    INLINE.with(|c| {
+        let s = &mut *c.borrow_mut();
+        if s.id == Some(id) {
+            s.playing = !s.playing;
+            if s.real {
+                if s.playing { s.player.play() } else { s.player.pause() }
+            }
+            return;
+        }
+        s.player.close();
+        s.id = Some(id);
+        s.pos_ms = 0.0;
+        s.playing = true;
+        s.real = s.player.open(&crate::voice::note_path(id.0)).is_ok();
+        if s.real {
+            s.player.play();
+        }
+    });
+}
+
+/// Whether the desk is playing voice note `id` now.
+#[cfg(test)]
+pub fn inline_playing(id: VoiceId) -> bool {
+    INLINE.with(|c| {
+        let s = c.borrow();
+        s.id == Some(id) && s.playing
+    })
+}
+
 fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option<Action> {
-    let _ = id;
     let v = data.voice(id)?;
     // A vivid violet, with white content.
     let gid = ui.make_id(("desk card", key));
@@ -597,15 +653,93 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
     let ink = Color::WHITE;
     let inner = rect.width() - 30.0;
     let action = None;
-    let title = single(ui, &v.title, 12.0, Weight::Medium, inner - 60.0);
-    let secs = v.duration_ms / 1000;
+    // The playing state of this card.
+    let dt = ui.ctx.dt.min(0.1);
+    let (playing, amp, level, t, pos) = INLINE.with(|c| {
+        let s = &mut *c.borrow_mut();
+        if s.id == Some(id) {
+            s.t += dt;
+            if s.playing {
+                if s.real {
+                    s.pos_ms = s.player.position_ms() as f32;
+                    s.level = s.level * 0.7 + s.player.level().min(1.0) * 0.3;
+                    if !s.player.is_playing() {
+                        s.playing = false; // the end of the file
+                        s.pos_ms = v.duration_ms as f32;
+                    }
+                } else {
+                    s.pos_ms += dt * 1000.0;
+                    s.level = 0.55 + 0.25 * (s.t * 2.3).sin();
+                    if s.pos_ms >= v.duration_ms as f32 {
+                        s.playing = false;
+                        s.pos_ms = v.duration_ms as f32;
+                    }
+                }
+            }
+        }
+        let on = s.id == Some(id) && s.playing;
+        let target = if on { 1.0 } else { 0.0 };
+        if s.id == Some(id) || s.amp > 0.0 {
+            s.amp += (target - s.amp) * (1.0 - (-dt * 9.0).exp());
+            if !on && s.amp < 0.01 {
+                s.amp = 0.0;
+                if s.id == Some(id) && s.pos_ms >= v.duration_ms as f32 - 1.0 {
+                    s.id = None;
+                    s.pos_ms = 0.0;
+                    s.player.close();
+                }
+            }
+        }
+        (on, if s.id == Some(id) { s.amp } else { 0.0 }, s.level, s.t, s.pos_ms)
+    });
+    if playing || amp > 0.0 {
+        ui.ctx.request_repaint();
+    }
+    let title_w = inner - 60.0;
+    let secs = if playing { (v.duration_ms as f32 - pos).max(0.0) as u32 / 1000 } else { v.duration_ms / 1000 };
+    let title = single(ui, &v.title, 12.0, Weight::Medium, title_w);
     let time = single(ui, &format!("{}:{:02}", secs / 60, secs % 60), 10.5, Weight::Regular, 50.0);
     let y = rect.min.y + 13.0;
-    let mut p = ui.painter();
-    p.icon(vec2(rect.min.x + 16.0 + 6.0, y + 7.0), 13.0, Icon::Play, ink.fade(0.95));
-    p.text(vec2(rect.min.x + 16.0 + 21.0, y), &title, ink.fade(0.95));
-    p.text(vec2(rect.max.x - 14.0 - time.size.x, y + 1.0), &time, ink.fade(0.78));
-    // Fifteen bars: a bell, with a little texture.
+    let icon = if playing { Icon::Pause } else { Icon::Play };
+    {
+        let mut p = ui.painter();
+        p.icon(vec2(rect.min.x + 16.0 + 6.0, y + 7.0), 13.0, icon, ink.fade(0.95));
+        p.text(vec2(rect.max.x - 14.0 - time.size.x, y + 1.0), &time, ink.fade(0.78));
+    }
+    let tx = rect.min.x + 16.0 + 21.0;
+    let full = ui.layout_text(&v.title, &style(12.0, Weight::Medium));
+    if playing && full.size.x > title_w {
+        // A marquee: slow, looping, with soft edges.
+        let gap = 36.0;
+        let off = (t * 22.0) % (full.size.x + gap);
+        let view = Rect::from_min_size(vec2(tx, y - 2.0), vec2(title_w, full.size.y + 4.0));
+        let old = ui.clip;
+        let fade = 14.0;
+        let slice = 2.0;
+        let n = (fade / slice) as usize;
+        for i in 0..(2 * n + 1) {
+            let (x0, x1, a) = if i < n {
+                (view.min.x + i as f32 * slice, view.min.x + (i + 1) as f32 * slice, (i as f32 + 0.5) / n as f32)
+            } else if i == n {
+                (view.min.x + fade, view.max.x - fade, 1.0)
+            } else {
+                let k = i - n - 1;
+                (view.max.x - fade + k as f32 * slice, view.max.x - fade + (k + 1) as f32 * slice, 1.0 - (k as f32 + 0.5) / n as f32)
+            };
+            let r = Rect { min: vec2(x0, view.min.y), max: vec2(x1, view.max.y) };
+            ui.clip = Rect {
+                min: vec2(old.min.x.max(r.min.x), old.min.y.max(r.min.y)),
+                max: vec2(old.max.x.min(r.max.x), old.max.y.min(r.max.y)),
+            };
+            let mut p = ui.painter();
+            p.text(vec2(tx - off, y), &full, ink.fade(0.95 * a));
+            p.text(vec2(tx - off + full.size.x + gap, y), &full, ink.fade(0.95 * a));
+        }
+        ui.clip = old;
+    } else {
+        ui.painter().text(vec2(tx, y), &title, ink.fade(0.95));
+    }
+    // Fifteen bars: a bell, with a little texture. Playing, they follow the level.
     let bars = 15;
     let box_w = rect.width() * 0.46;
     let box_h = 40.0;
@@ -618,7 +752,10 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
     for i in 0..bars {
         let x = (i as f32 + 0.5) / bars as f32;
         let bell = 0.26 + 0.74 * (std::f32::consts::PI * x).sin().sqrt();
-        let h = (box_h * bell * texture[i % texture.len()]).max(bw);
+        let still = (box_h * bell * texture[i % texture.len()]).max(bw);
+        let wob = 0.5 + 0.5 * (t * 7.0 + i as f32 * 0.9).sin() * (0.6 + 0.4 * (t * 3.1 + i as f32 * 1.7).sin());
+        let live = (box_h * bell * (0.25 + 0.75 * wob * (0.35 + 0.65 * level.clamp(0.0, 1.0)))).max(bw);
+        let h = still + (live - still) * amp;
         let cx = area.min.x + bw * 0.5 + i as f32 * (bw + gap);
         p.fill(
             Rect::from_center_size(vec2(cx, area.center().y), vec2(bw, h)),

@@ -1,5 +1,5 @@
-//! The voice comment sheet: it records as soon as it opens (a mock: levels
-//! from a timer), stops on the red button, then lets you listen to the
+//! The voice comment sheet: it records as soon as it opens (the microphone,
+//! or a mock with levels from a timer when there is none), stops on the red button, then lets you listen to the
 //! recording on its waveform (tap or drag to seek) before Post, Delete or
 //! Record again. Closing the sheet while recording posts what was recorded;
 //! closing after stopping throws it away.
@@ -10,6 +10,7 @@ use rust_glass::widgets::dialog;
 use super::waveform::{self, SKY, TOMATO, Wave};
 use crate::kit::line_group::LineButton;
 use crate::kit::line_icons::Line;
+use crate::voice::{Player, Recorder};
 
 /// The longest a comment can be, in milliseconds, and when the warning comes.
 pub const MAX_MS: f32 = 30.0 * 60.0 * 1000.0;
@@ -26,6 +27,12 @@ pub enum Phase {
 
 #[derive(Default)]
 pub struct VoiceSheet {
+    /// The microphone is recording (else the mock).
+    real: bool,
+    rec: Recorder,
+    player: Player,
+    /// The WAV, once recorded with the microphone.
+    pub path: Option<std::path::PathBuf>,
     pub phase: Phase,
     pub open: bool,
     /// Milliseconds recorded.
@@ -46,6 +53,8 @@ pub enum Outcome {
     /// Post: the length and the levels.
     Posted {
         ms: u32,
+        /// The WAV (None for a mock recording).
+        path: Option<std::path::PathBuf>,
     },
     Deleted,
 }
@@ -59,6 +68,7 @@ impl VoiceSheet {
             seed: (ctx.time * 10.0) as u32 % 97 + 1,
             ..Self::default()
         };
+        self.real = self.rec.start().is_ok();
         ctx.haptic(Feel::Rise);
     }
 
@@ -66,6 +76,19 @@ impl VoiceSheet {
     pub fn stop(&mut self, ctx: &mut Context) {
         if self.phase != Phase::Recording {
             return;
+        }
+        if self.real {
+            match self.rec.stop() {
+                Some(r) => {
+                    self.elapsed = r.ms as f32;
+                    self.levels = r.levels;
+                    if self.player.open(&r.path).is_err() {
+                        self.real = false;
+                    }
+                    self.path = Some(r.path);
+                }
+                None => self.elapsed = 0.0,
+            }
         }
         if self.elapsed < 300.0 {
             self.phase = Phase::Closed;
@@ -76,6 +99,15 @@ impl VoiceSheet {
             self.phase = Phase::Recorded;
             self.position = 0.0;
             self.playing = false;
+        }
+    }
+
+    /// Throws the recording away: the file, the player, the microphone.
+    fn discard(&mut self) {
+        self.rec.cancel();
+        self.player.close();
+        if let Some(p) = self.path.take() {
+            let _ = std::fs::remove_file(p);
         }
     }
 
@@ -105,7 +137,22 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
     let dt_ms = ctx.dt * 1000.0;
     let mut out = Outcome::None;
     // The mock microphone.
-    if st.phase == Phase::Recording {
+    if st.phase == Phase::Recording && st.real {
+        st.elapsed = st.rec.elapsed_ms() as f32;
+        let bars = st.rec.new_bars();
+        st.levels.extend(bars);
+        if st.rec.failed() || st.rec.capped() {
+            if st.elapsed >= MAX_MS {
+                ctx.toast(Some(Icon::Info), "Recording stopped at 30 minutes.");
+            }
+            st.stop(ctx);
+        }
+        if st.elapsed >= WARN_MS && !st.warned {
+            st.warned = true;
+            ctx.toast(Some(Icon::Info), "Recording stops at 30 minutes.");
+        }
+        ctx.request_repaint();
+    } else if st.phase == Phase::Recording {
         st.elapsed += dt_ms;
         st.next_level -= dt_ms;
         while st.next_level <= 0.0 {
@@ -122,7 +169,17 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         }
         ctx.request_repaint();
     }
-    if st.phase == Phase::Recorded && st.playing {
+    if st.phase == Phase::Recorded && st.real && st.player.is_open() {
+        st.playing = st.player.is_playing();
+        st.position = st.player.position_ms() as f32;
+        if !st.playing && st.position >= st.elapsed - 1.0 {
+            st.position = 0.0;
+            st.player.seek_ms(0);
+        }
+        if st.playing {
+            ctx.request_repaint();
+        }
+    } else if st.phase == Phase::Recorded && st.playing {
         st.position += dt_ms;
         if st.position >= st.elapsed {
             st.playing = false;
@@ -246,11 +303,14 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
             Phase::Recording => {
                 st.stop(ctx);
                 if st.phase == Phase::Recorded {
-                    out = Outcome::Posted { ms: st.elapsed as u32 };
+                    out = Outcome::Posted { ms: st.elapsed as u32, path: st.path.take() };
                     ctx.haptic(Feel::Confirm);
                 }
             }
-            _ => out = Outcome::Deleted,
+            _ => {
+                st.discard();
+                out = Outcome::Deleted;
+            }
         }
         st.open = false;
         st.phase = Phase::Closed;
@@ -259,29 +319,44 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
     st.open = open;
     if let Some(f) = seek {
         st.position = f * st.elapsed;
+        if st.real {
+            st.player.seek_ms(st.position as u32);
+        }
     }
     if stop {
         st.stop(ctx);
         ctx.haptic(Feel::Tap);
     }
     if toggle {
-        st.playing = !st.playing;
+        if st.real && st.player.is_open() {
+            if st.player.is_playing() {
+                st.player.pause();
+            } else {
+                st.player.play();
+            }
+        } else {
+            st.playing = !st.playing;
+        }
     }
     if delete {
+        st.discard();
         st.open = false;
         st.phase = Phase::Closed;
         ctx.haptic(Feel::Fall);
         return Outcome::Deleted;
     }
     if again {
+        st.discard();
         st.begin(ctx);
     }
     if post {
         let ms = st.elapsed as u32;
+        let path = st.path.take();
+        st.player.close();
         st.open = false;
         st.phase = Phase::Closed;
         ctx.haptic(Feel::Confirm);
-        return Outcome::Posted { ms };
+        return Outcome::Posted { ms, path };
     }
     out
 }

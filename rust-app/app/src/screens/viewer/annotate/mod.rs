@@ -134,6 +134,8 @@ pub struct Annotator {
     text_fill: bool,
     voice: crate::screens::audio::voice_sheet::VoiceSheet,
     voice_start: Option<(usize, Vec2)>,
+    /// Where the open voice sheet's comment goes.
+    voice_at: (usize, Vec2),
     fill_pending_scribble: Option<Scribble>,
     list: comments::ListState,
     panel: comments::PanelState,
@@ -181,6 +183,7 @@ impl Default for Annotator {
             text_fill: false,
             voice: Default::default(),
             voice_start: None,
+            voice_at: (0, Vec2::ZERO),
             fill_pending_scribble: None,
             list: Default::default(),
             panel: Default::default(),

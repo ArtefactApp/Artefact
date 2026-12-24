@@ -18,6 +18,7 @@
 
 pub mod backend;
 pub mod capture;
+pub mod host;
 pub mod kit;
 pub mod launch;
 pub mod mock;
@@ -25,6 +26,7 @@ pub mod mock_office;
 pub mod perf;
 pub mod screens;
 pub mod shell;
+pub mod voice;
 #[cfg(test)]
 mod soft;
 pub mod wallpaper;

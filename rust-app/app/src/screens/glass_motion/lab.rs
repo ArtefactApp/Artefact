@@ -244,9 +244,15 @@ fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut [Material; 3]) {
         ui.spacing = 6.0;
         let width = ui.available_width();
         ui.caption("Glass to tune");
-        if ui.add(Segmented::new(&mut lab.target, &["Controls", "Cards & sheets", "Clear"]).width(width)).changed() {
+        if ui.add(Segmented::new(&mut lab.target, &["Controls & cards", "Menus & sheets", "Clear"]).width(width)).changed() {
             lab.material = custom[lab.target];
         }
+        // What the chosen glass is on, so a change lands where people look for it.
+        ui.caption(match lab.target {
+            0 => "Buttons, chips, the dock, bars and the desk cards.",
+            1 => "Menus as they open, sheets, dialogs, toasts and panels.",
+            _ => "Clear buttons.",
+        });
         ui.space(4.0);
         ui.caption("Start from");
         let names = MATERIALS.map(|m| m.0);

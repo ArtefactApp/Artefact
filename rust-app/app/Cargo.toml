@@ -23,3 +23,9 @@ artefact-mobile = { path = "../../engine/mobile", optional = true }
 default = ["engine"]
 # The real engine (engine/mobile) behind `backend::EngineBackend`.
 engine = ["dep:artefact-mobile"]
+
+# Voice (src/voice): speech, the microphone and playback. Android has its own
+# hooks through the Java bridge instead.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tts = "0.26"
+cpal = "0.18"

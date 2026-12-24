@@ -7,14 +7,13 @@
 //! turn) through the very reader the phone uses ([`crate::kit::qr`], `rqrr`),
 //! on a worker thread so the frame never waits for it.
 //!
-//! What the Android side must hook up:
-//! - the camera: ask for the CAMERA permission, call [`State::set_camera`]`(true)`
-//!   once it is granted, and hand every preview frame (greyscale, row by row)
-//!   to [`State::feed_frame`]; it reads on a worker and shows the result as
-//!   soon as one is found (Kotlin: ZXing's `DecoratedBarcodeView.decodeSingle`);
-//! - Scan from image: the system picker (`PickVisualMedia`, images only), then
-//!   the picked image's pixels (RGBA) to [`State::feed_image`] (Kotlin:
-//!   `QrImageDecoder`, which samples down to 2048 pixels, as the reader does).
+//! On Android the camera and the picker are the activity's ([`crate::host`]):
+//! `camera_watch` asks for the camera each frame the scanner is on screen (the
+//! activity asks for the permission, runs Camera2 at about 640 by 480 and ten
+//! frames a second, and stops by itself when the asking stops); the frames
+//! (greyscale, upright) come back through `host::take_frame`, are drawn grey in
+//! the viewfinder and go to [`State::feed_frame`]. Scan from image opens the
+//! system photo picker, and the picked pixels go to [`State::feed_image`].
 
 use std::sync::mpsc::{Receiver, channel};
 
@@ -23,6 +22,7 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::dialog;
 
 use super::payload::{self, Kind};
+use crate::host;
 use crate::kit::glyphs::{self, Glyph};
 use crate::kit::{qr, rows};
 use crate::mock::Data;
@@ -76,6 +76,18 @@ pub struct State {
     sample: usize,
     /// When the screen was first drawn, so the sweep starts at its top.
     since: Option<f64>,
+    /// The system photo picker is open (Android).
+    picking: bool,
+    /// The last camera frame, as the viewfinder's picture, and when it came.
+    preview: Option<Preview>,
+    frame_at: f64,
+}
+
+/// The camera picture in the viewfinder.
+struct Preview {
+    id: ImageId,
+    w: usize,
+    h: usize,
 }
 
 impl Default for State {
@@ -89,6 +101,9 @@ impl Default for State {
             picking_until: None,
             sample: 0,
             since: None,
+            picking: false,
+            preview: None,
+            frame_at: 0.0,
         }
     }
 }
@@ -144,6 +159,48 @@ impl State {
         self.reading = Some(rx);
     }
 
+    /// What the activity left: camera frames and the picker's answer.
+    fn poll_host(&mut self, ctx: &mut Context) {
+        if !host::ANDROID {
+            return;
+        }
+        host::camera_watch(ctx);
+        if let Some(f) = host::take_frame() {
+            self.camera = true;
+            self.frame_at = ctx.time;
+            let rgba: Vec<u8> = f.luma.iter().flat_map(|v| [*v, *v, *v, 255]).collect();
+            let (w, h) = (f.w, f.h);
+            match &self.preview {
+                Some(p) => ctx.update_image(p.id, w as u32, h as u32, rgba),
+                None => {
+                    let id = ctx.add_dynamic_image(w as u32, h as u32, rgba);
+                    self.preview = Some(Preview { id, w, h });
+                }
+            }
+            if let Some(p) = &mut self.preview {
+                (p.w, p.h) = (w, h);
+            }
+            self.feed_frame(ctx, w, h, f.luma);
+        } else if self.camera && ctx.time - self.frame_at > 1.5 {
+            // Frames stopped (the app was away, or the camera failed).
+            self.camera = false;
+        }
+        if self.camera {
+            ctx.request_repaint();
+        }
+        if let Some(p) = host::take_picked() {
+            self.picking = false;
+            match p {
+                host::Picked::Image { w, h, rgba } => self.feed_image(ctx, w, h, rgba),
+                host::Picked::Cancelled => self.status = Status::Ready,
+                host::Picked::Failed => {
+                    self.status = Status::Failed;
+                    ctx.haptic(Feel::Reject);
+                }
+            }
+        }
+    }
+
     /// The sample picture of the mock picker: a code, or (the last one) none.
     fn sample_picture(&mut self) -> (usize, usize, Vec<u8>) {
         const SAMPLES: [&str; 4] = [
@@ -163,6 +220,7 @@ impl State {
     /// Takes what a worker found and, when it is time, the mock picker's
     /// sample.
     fn poll(&mut self, ctx: &mut Context) {
+        self.poll_host(ctx);
         if self.picking_until.is_some_and(|t| ctx.time >= t) {
             self.picking_until = None;
             let (w, h, rgba) = self.sample_picture();
@@ -243,7 +301,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             Vec2::splat(side),
         );
         let t = ui.ctx.time - since;
-        viewfinder(ui, view, st.camera, t);
+        viewfinder(ui, view, st.camera, st.preview.as_ref(), t);
 
         // The prompt and the status.
         let prompt = ui.layout_text(
@@ -274,9 +332,15 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     });
 
     if pick {
-        // The system picker takes a moment on a phone; the mock does too.
         st.status = Status::Reading;
-        st.picking_until = Some(ctx.time + PICKING);
+        if host::ANDROID {
+            // The system photo picker answers through `host::take_picked`.
+            st.picking = true;
+            host::pick_image(ctx);
+        } else {
+            // The system picker takes a moment on a phone; the mock does too.
+            st.picking_until = Some(ctx.time + PICKING);
+        }
         ctx.haptic(Feel::Tap);
     }
     if back {
@@ -289,9 +353,21 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
 }
 
 /// The corner brackets, the placeholder or the live look, and the sweep.
-fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, t: f64) {
+fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, preview: Option<&Preview>, t: f64) {
     // Where the preview would be.
     ui.painter().fill(view, 30.0, Color::white(0.05));
+    if let (true, Some(p)) = (camera, preview) {
+        // The frame, grey, cropped to the square of the viewfinder.
+        let (w, h) = (p.w as f32, p.h as f32);
+        let uv = if h >= w {
+            let m = (1.0 - w / h) * 0.5;
+            Rect { min: vec2(0.0, m), max: vec2(1.0, 1.0 - m) }
+        } else {
+            let m = (1.0 - h / w) * 0.5;
+            Rect { min: vec2(m, 0.0), max: vec2(1.0 - m, 1.0) }
+        };
+        ui.painter().image(view, 30.0, p.id, uv, Color::white(0.9));
+    }
     if camera {
         // One calm sweep, down and back, easing at both ends.
         let phase = ((t / SWEEP) % 1.0) as f32;
@@ -367,7 +443,8 @@ fn result_dialog(st: &mut State, ctx: &mut Context, _data: &mut Data) {
     let mut open = st.open;
     let text = st.result.clone().unwrap_or_default();
     let kind = Kind::of(&text);
-    let link = payload::web_link(&text);
+    // A code must not be able to send the activity a host command.
+    let link = payload::web_link(&text).filter(|u| !host::is_command(u));
     let mut act = None;
     dialog::modal(ctx, Id::new("qr result"), &mut open, 320.0, |ui| {
         ui.spacing = 12.0;

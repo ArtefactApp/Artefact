@@ -382,6 +382,8 @@ pub enum NewAnnotation {
     TextBox { page: u32, rect: PtRect, contents: String, color: u32, font_size: f32 },
     /// Freehand strokes, each a list of points.
     Ink { page: u32, strokes: Vec<Vec<[f32; 2]>>, color: u32, opacity: f32, width: f32 },
+    /// A voice comment: the icon at a point, the sound a 16-bit PCM WAV file.
+    Sound { page: u32, at: [f32; 2], path: String },
 }
 
 impl NewAnnotation {
@@ -390,7 +392,8 @@ impl NewAnnotation {
             NewAnnotation::Markup { page, .. }
             | NewAnnotation::Note { page, .. }
             | NewAnnotation::TextBox { page, .. }
-            | NewAnnotation::Ink { page, .. } => *page,
+            | NewAnnotation::Ink { page, .. }
+            | NewAnnotation::Sound { page, .. } => *page,
         }
     }
 }

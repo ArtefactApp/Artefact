@@ -52,8 +52,13 @@ pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
     let t = rust_glass::widgets::popup::popup_progress(ui.ctx, r.id);
     let fade = 1.0 - rust_glass::geometry::smoothstep(0.0, 0.22, t);
     let ink = ui.surface.text_color().fade(fade);
-    // Four dots of 2 points radius, 4.2 points from the middle (the Kotlin canvas).
-    let c = r.rect.center();
+    // Four dots of 2 points radius, 4.2 points from the middle (the Kotlin canvas),
+    // on the button's glass as it is this frame: swollen by a press, they swell
+    // and move with it, as the library's own icon does.
+    let shape: Option<(u64, Rect)> = ui.ctx.get(r.id.with("shape"));
+    let glass = shape.filter(|s| s.0 == ui.ctx.frame).map_or(r.rect, |s| s.1);
+    let c = glass.center();
+    let k = (glass.width() / r.rect.width().max(1.0)).clamp(0.8, 1.4);
     // While the menu is out or moving, the dots go above its glass, as the
     // library's icon does (under it they would be blurred). The rest of the
     // time they are plain content of the page, so they slide and are held with
@@ -61,7 +66,7 @@ pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
     let morphing = ui.ctx.popup_open(r.id) || t > 0.001;
     let mut p = if morphing { rust_glass::widgets::popup::over_morph(ui, r.id) } else { ui.painter() };
     for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        p.fill(Rect::from_center_size(c + vec2(dx, dy) * 4.2, Vec2::splat(4.0)), Corner::Capsule, ink);
+        p.fill(Rect::from_center_size(c + vec2(dx, dy) * 4.2 * k, Vec2::splat(4.0 * k)), Corner::Capsule, ink);
     }
     r
 }
