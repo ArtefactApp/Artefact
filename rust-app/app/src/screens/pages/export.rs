@@ -4,8 +4,8 @@
 //! encoding is ever on the frame. Only one page is held at a time.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 use crate::backend::{Backend, DocInfo, Image, ThumbKey};
 use crate::mock::DocId;

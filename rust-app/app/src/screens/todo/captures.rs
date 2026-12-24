@@ -124,7 +124,8 @@ fn todo_captures() -> Result<(), String> {
     rig.click(t[2]);
     rig.settle(1.5);
     save(&rig, "todo-ticked")?;
-    let done: Vec<bool> = rig.app.data.todo(id).map(|l| l.items.iter().map(|i| i.done).collect()).unwrap_or_default();
+    let done: Vec<bool> =
+        rig.app.data.todo(id).map(|l| l.items.iter().map(|i| i.done).collect()).unwrap_or_default();
     assert_eq!(done, [true, false, true, false, false]);
 
     // The More menu.

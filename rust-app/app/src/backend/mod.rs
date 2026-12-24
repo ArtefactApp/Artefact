@@ -532,17 +532,33 @@ pub enum FieldValue {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageOp {
     /// Degrees: -90, 90 or 180.
-    Rotate { pages: Vec<u32>, degrees: i32 },
-    Delete { pages: Vec<u32> },
+    Rotate {
+        pages: Vec<u32>,
+        degrees: i32,
+    },
+    Delete {
+        pages: Vec<u32>,
+    },
     /// Move page `from` so it ends up at index `to` (both 0-based, `to` in
     /// the order after the move).
-    Move { from: u32, to: u32 },
+    Move {
+        from: u32,
+        to: u32,
+    },
     /// A blank page at index `at` (0 = before the first).
-    InsertBlank { at: u32 },
+    InsertBlank {
+        at: u32,
+    },
     /// Every page of another file at index `at`.
-    InsertFile { path: PathBuf, at: u32 },
+    InsertFile {
+        path: PathBuf,
+        at: u32,
+    },
     /// Copies these pages into a new PDF at `out`.
-    Extract { pages: Vec<u32>, out: PathBuf },
+    Extract {
+        pages: Vec<u32>,
+        out: PathBuf,
+    },
 }
 
 // ------------------------------------------------------------------ sheets
@@ -895,11 +911,23 @@ pub trait Backend {
     /// Count, sum, least and greatest of a range (the status bar of a selection).
     fn sheet_stats(&mut self, doc: DocId, sheet: u32, area: CellSpan) -> Fetch<Arc<SheetStats>>;
     /// The cells showing `query`, in reading order, at most `limit`.
-    fn sheet_find(&mut self, doc: DocId, sheet: u32, query: &str, case_sensitive: bool, limit: u32)
-    -> Fetch<Arc<Vec<CellSpan>>>;
+    fn sheet_find(
+        &mut self,
+        doc: DocId,
+        sheet: u32,
+        query: &str,
+        case_sensitive: bool,
+        limit: u32,
+    ) -> Fetch<Arc<Vec<CellSpan>>>;
     /// A GridCraft command ("home.bold", "edit.undo"...) on `area`.
-    fn sheet_command(&mut self, doc: DocId, sheet: u32, area: CellSpan, command: &str, params_json: &str)
-    -> Ticket;
+    fn sheet_command(
+        &mut self,
+        doc: DocId,
+        sheet: u32,
+        area: CellSpan,
+        command: &str,
+        params_json: &str,
+    ) -> Ticket;
 
     // ----- Word, slides
 

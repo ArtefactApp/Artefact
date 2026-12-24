@@ -7,10 +7,10 @@
 use rust_glass::accessibility::Role;
 use rust_glass::geometry::smoothstep;
 use rust_glass::path::{FillRule, Path, Transform};
+use rust_glass::prelude::*;
 use rust_glass::widgets::popup::{popup, popup_progress};
 use rust_glass::widgets::press::PressEffect;
 use rust_glass::widgets::slider::Stepper;
-use rust_glass::prelude::*;
 
 use super::model::PALETTE;
 use crate::kit::glyph_button::{GlyphButton, GlyphGroup};
@@ -54,7 +54,10 @@ pub fn column(area: Rect) -> Rect {
     if area.width() <= COLUMN {
         return area;
     }
-    Rect { min: vec2(area.center().x - COLUMN * 0.5, area.min.y), max: vec2(area.center().x + COLUMN * 0.5, area.max.y) }
+    Rect {
+        min: vec2(area.center().x - COLUMN * 0.5, area.min.y),
+        max: vec2(area.center().x + COLUMN * 0.5, area.max.y),
+    }
 }
 /// Space under the bar at the foot.
 const FOOT: f32 = 10.0;
@@ -99,12 +102,16 @@ pub fn top(ctx: &mut Context, area: Rect, bar: Top, out: &mut Vec<Action>) -> f3
     let wide = area.width() >= 600.0;
     let (stepper_w, stepper_h) = (92.0, 32.0);
     let stepper = if wide {
-        Rect::from_min_size(vec2(group.min.x - gap - stepper_w, y + (h - stepper_h) * 0.5), vec2(stepper_w, stepper_h))
+        Rect::from_min_size(
+            vec2(group.min.x - gap - stepper_w, y + (h - stepper_h) * 0.5),
+            vec2(stepper_w, stepper_h),
+        )
     } else {
         Rect::from_min_size(vec2(right - stepper_w, y + h + 10.0), vec2(stepper_w, stepper_h))
     };
     let name_end = if wide { stepper.min.x } else { group.min.x } - gap;
-    let name = Rect { min: vec2(back.max.x + gap, y), max: vec2(name_end.max(back.max.x + gap + 60.0), y + h) };
+    let name =
+        Rect { min: vec2(back.max.x + gap, y), max: vec2(name_end.max(back.max.x + gap + 60.0), y + h) };
 
     on_bar(ctx, "top", Rect { min: vec2(area.min.x, y), max: vec2(area.max.x, y + h) }, |ui| {
         ui.in_rect("back", back, |ui| {
@@ -153,7 +160,11 @@ fn name_capsule(ui: &mut Ui, rect: Rect, title: &str) {
     // Kotlin's ClearType.Title: Outfit 700.
     let layout = ui.layout_text(words, &TextStyle::new(size).weight(Weight::Bold).truncate(room));
     glyphs::draw(ui, vec2(rect.min.x + 26.0, rect.center().y), 18.0, Glyph::MindMap, Color::INDIGO);
-    ui.painter().text(vec2(rect.min.x + 44.0, rect.center().y - layout.size.y * 0.5), &layout, surface.text_color());
+    ui.painter().text(
+        vec2(rect.min.x + 44.0, rect.center().y - layout.size.y * 0.5),
+        &layout,
+        surface.text_color(),
+    );
     if let Some(n) = ui.access(id, Role::Label, rect) {
         n.label(words);
     }
@@ -461,7 +472,12 @@ fn colour_cell(ui: &mut Ui, cell: Rect, label: &str, t: &Tools, out: &mut Vec<Ac
     ui.painter().fill(gel.rect, Corner::Capsule, fill.fade(gel.hover * 0.8 + gel.amount.max(0.0)));
     ui.painter().fill(gel.rect, Corner::Capsule, t.colour.fade(lit * disc));
     let glyph = ink.lerp(on_colour, lit * disc);
-    ui.painter().icon(circle.center(), 19.0 * gel.scale, Icon::Palette, glyph.fade(1.0 - smoothstep(0.0, 0.22, progress)));
+    ui.painter().icon(
+        circle.center(),
+        19.0 * gel.scale,
+        Icon::Palette,
+        glyph.fade(1.0 - smoothstep(0.0, 0.22, progress)),
+    );
     label_of(ui, cell, label, ink.fade(0.85));
 
     let mut pick = None;
@@ -544,10 +560,12 @@ fn hint_content(ctx: &mut Context, area: Rect, opacity: f32, drop: f32, out: &mu
     let row_y = area.max.y - FOOT - large + drop;
     let caption = ctx.theme.caption_size + 1.0;
     let width = (area.width() - 48.0).max(120.0);
-    let text_rect = Rect { min: vec2(area.min.x + 24.0, row_y - 66.0), max: vec2(area.max.x - 24.0, row_y - 8.0) };
+    let text_rect =
+        Rect { min: vec2(area.min.x + 24.0, row_y - 66.0), max: vec2(area.max.x - 24.0, row_y - 8.0) };
     on_bar(ctx, "hint", text_rect, |ui| {
         ui.opacity = opacity;
-        let words = "Tap an idea to pick it, tap it again to type. Drag it to move it, or drop it on another idea.";
+        let words =
+            "Tap an idea to pick it, tap it again to type. Drag it to move it, or drop it on another idea.";
         let style = TextStyle::new(caption).wrap(width).align(TextAlign::Center);
         ui.space((text_rect.height() - 40.0).max(0.0));
         text::on_wallpaper(ui, words, style, 0.78);
@@ -713,7 +731,8 @@ mod fit_tests {
 
     #[test]
     fn the_tools_never_run_past_a_narrow_screen() {
-        let t = Tools { centre: false, has_kids: true, folded: false, colour: Color::RED, palette_slot: None };
+        let t =
+            Tools { centre: false, has_kids: true, folded: false, colour: Color::RED, palette_slot: None };
         for w in [298.0, 320.0, 360.0, 412.0] {
             let area = Rect::from_min_size(Vec2::ZERO, vec2(w, 800.0));
             let r = tools_rect(area, &t);
@@ -753,7 +772,8 @@ mod wide_tests {
             let mut s = Soft::open_sized(Route::MindMap(crate::mock::MapId(1)), vec2(w, h));
             s.wait(120);
             let (lo, hi) = (w * 0.5 - COLUMN * 0.5 - 1.0, w * 0.5 + COLUMN * 0.5 + 1.0);
-            let buttons: Vec<_> = s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
+            let buttons: Vec<_> =
+                s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
             assert!(buttons.len() >= 5, "{w}: {} buttons", buttons.len());
             for r in &buttons {
                 assert!(w <= COLUMN || (r.min.x >= lo && r.max.x <= hi), "{w}x{h}: {r:?}");

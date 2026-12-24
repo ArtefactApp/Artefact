@@ -80,7 +80,9 @@ fn a_drag_up_or_the_open_button_hands_the_file_to_the_full_screen() {
     s.wait(80);
     assert_eq!(s.route(), Route::Office(DocId(3)));
 
-    for (doc, expect) in [(1, Route::Viewer(DocId(1))), (4, Route::Sheet(DocId(4))), (5, Route::Office(DocId(5)))] {
+    for (doc, expect) in
+        [(1, Route::Viewer(DocId(1))), (4, Route::Sheet(DocId(4))), (5, Route::Office(DocId(5)))]
+    {
         let mut s = open(doc);
         // The Open pill at the foot of the card.
         s.click(vec2(206.0, 892.0 - 18.0 - 10.0 - 18.0 - 25.0));
@@ -93,14 +95,21 @@ fn a_drag_up_or_the_open_button_hands_the_file_to_the_full_screen() {
 fn the_card_takes_the_glass_settings_and_sits_in_a_column_on_a_wide_window() {
     // Every glass preset, and Legacy, draw it without trouble.
     let mut s = open(3);
-    for style in GlassStyle::PRESETS.iter().map(|p| p.1).chain([crate::screens::glass_motion::legacy_style()]) {
+    for style in GlassStyle::PRESETS.iter().map(|p| p.1).chain([crate::screens::glass_motion::legacy_style()])
+    {
         s.ctx.theme.glass_style = style;
         s.wait(5);
     }
     let mut s = Soft::open_sized(Route::QuickPreview(DocId(5)), vec2(1600.0, 900.0));
     s.wait(60);
     use rust_glass::accessibility::Role;
-    let buttons: Vec<_> = s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
+    let buttons: Vec<_> =
+        s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
     assert!(buttons.len() >= 3);
-    assert!(buttons.iter().all(|r| r.min.x >= 800.0 - WIDEST * 0.5 - 1.0 && r.max.x <= 800.0 + WIDEST * 0.5 + 1.0), "{buttons:?}");
+    assert!(
+        buttons
+            .iter()
+            .all(|r| r.min.x >= 800.0 - WIDEST * 0.5 - 1.0 && r.max.x <= 800.0 + WIDEST * 0.5 + 1.0),
+        "{buttons:?}"
+    );
 }

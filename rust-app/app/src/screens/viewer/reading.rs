@@ -135,7 +135,11 @@ pub fn show(
     }
     let dark = ctx.theme.dark;
     let desk = if dark { Color::rgb(0.035, 0.04, 0.094) } else { Color::rgb(0.863, 0.89, 0.933) };
-    let (paper, ink) = if night { (Color::hex(0x1E1E1E), Color::hex(0xE6E6E6)) } else { (Color::WHITE, Color::hex(0x1B1B1B)) };
+    let (paper, ink) = if night {
+        (Color::hex(0x1E1E1E), Color::hex(0xE6E6E6))
+    } else {
+        (Color::WHITE, Color::hex(0x1B1B1B))
+    };
     let id = Id::new("viewer reading mode");
     let layer = ctx.layer(id, Order::Content);
     let mut ui = Ui::new(ctx, layer, id, area);
@@ -175,53 +179,59 @@ pub fn show(
     let text_w = (width - 40.0).max(60.0);
     let mut loading = false;
     let list_top = area.min.y;
-    ScrollArea::new().id(SCROLL_ID).height(area.height()).hide_bars().fade(top - area.min.y, 0.0).show(&mut ui, |ui| {
-        ui.spacing = gap;
-        ui.space(top - area.min.y);
-        for page in 0..pages {
-            let page_top = ui.next_pos().y;
-            state.tops[page] = page_top;
-            let paras = state.load(backend, doc, page).cloned();
-            let min_h = if paras.is_none() { area.height() } else { 120.0 };
-            let start = ui.next_pos();
-            // Lay out first, then paint the paper under the text.
-            let mut lines = Vec::new();
-            let mut h = 16.0;
-            match &paras {
-                None => loading = true,
-                Some(ps) if ps.is_empty() => {
-                    let l = ui.layout_text("No text on this page to reflow.", &TextStyle::new(size).wrap(text_w));
-                    lines.push((h, l, ink.fade(0.6)));
-                    h += lines.last().map_or(0.0, |l| l.1.size.y);
-                }
-                Some(ps) => {
-                    for (i, p) in ps.iter().enumerate() {
-                        if i > 0 {
-                            h += size * 0.8;
+    ScrollArea::new().id(SCROLL_ID).height(area.height()).hide_bars().fade(top - area.min.y, 0.0).show(
+        &mut ui,
+        |ui| {
+            ui.spacing = gap;
+            ui.space(top - area.min.y);
+            for page in 0..pages {
+                let page_top = ui.next_pos().y;
+                state.tops[page] = page_top;
+                let paras = state.load(backend, doc, page).cloned();
+                let min_h = if paras.is_none() { area.height() } else { 120.0 };
+                let start = ui.next_pos();
+                // Lay out first, then paint the paper under the text.
+                let mut lines = Vec::new();
+                let mut h = 16.0;
+                match &paras {
+                    None => loading = true,
+                    Some(ps) if ps.is_empty() => {
+                        let l = ui.layout_text(
+                            "No text on this page to reflow.",
+                            &TextStyle::new(size).wrap(text_w),
+                        );
+                        lines.push((h, l, ink.fade(0.6)));
+                        h += lines.last().map_or(0.0, |l| l.1.size.y);
+                    }
+                    Some(ps) => {
+                        for (i, p) in ps.iter().enumerate() {
+                            if i > 0 {
+                                h += size * 0.8;
+                            }
+                            let mut st = TextStyle::new(size * p.rel).wrap(text_w);
+                            if p.bold {
+                                st = st.weight(Weight::Semibold);
+                            }
+                            let l = ui.layout_text(&p.text, &st);
+                            let lh = l.size.y;
+                            lines.push((h, l, ink));
+                            h += lh;
                         }
-                        let mut st = TextStyle::new(size * p.rel).wrap(text_w);
-                        if p.bold {
-                            st = st.weight(Weight::Semibold);
-                        }
-                        let l = ui.layout_text(&p.text, &st);
-                        let lh = l.size.y;
-                        lines.push((h, l, ink));
-                        h += lh;
                     }
                 }
+                let card_h = (h + 16.0).max(min_h);
+                let card = Rect::from_min_size(start, vec2(width, card_h));
+                ui.allocate(vec2(width, card_h));
+                let mut p = ui.painter();
+                p.fill(card, 0.0, paper);
+                for (y, l, c) in &lines {
+                    p.text(vec2(card.min.x + 20.0, card.min.y + y), l, *c);
+                }
+                let _ = page_top;
             }
-            let card_h = (h + 16.0).max(min_h);
-            let card = Rect::from_min_size(start, vec2(width, card_h));
-            ui.allocate(vec2(width, card_h));
-            let mut p = ui.painter();
-            p.fill(card, 0.0, paper);
-            for (y, l, c) in &lines {
-                p.text(vec2(card.min.x + 20.0, card.min.y + y), l, *c);
-            }
-            let _ = page_top;
-        }
-        ui.space(bottom);
-    });
+            ui.space(bottom);
+        },
+    );
     if loading {
         ui.ctx.request_repaint_after(std::time::Duration::from_millis(30));
     }

@@ -91,9 +91,12 @@ fn header(ui: &mut Ui) -> bool {
 fn chips(state: &mut State, ui: &mut Ui) {
     ui.space(10.0);
     let mut picked = None;
-    ScrollArea::horizontal().id("tools chips").height(crate::kit::chips::ROW).fade_sides(28.0, 28.0).hide_bars().show(
-        ui,
-        |ui| {
+    ScrollArea::horizontal()
+        .id("tools chips")
+        .height(crate::kit::chips::ROW)
+        .fade_sides(28.0, 28.0)
+        .hide_bars()
+        .show(ui, |ui| {
             ui.spacing = 8.0;
             ui.space(MARGIN + 4.0);
             for f in Filter::ALL {
@@ -103,8 +106,7 @@ fn chips(state: &mut State, ui: &mut Ui) {
                 }
             }
             ui.space(MARGIN);
-        },
-    );
+        });
     if let Some(f) = picked
         && f != state.filter
     {

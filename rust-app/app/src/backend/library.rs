@@ -186,7 +186,8 @@ impl Library {
             if new.exists() {
                 return Err(BackendError::Failed(format!("A file named {name} is already there.")));
             }
-            std::fs::rename(&old, &new).map_err(|e| BackendError::Failed(format!("Could not rename: {e}")))?;
+            std::fs::rename(&old, &new)
+                .map_err(|e| BackendError::Failed(format!("Could not rename: {e}")))?;
         }
         self.update(doc, |e| e.path = new.clone());
         Ok(())
@@ -200,7 +201,8 @@ impl Library {
         if path.starts_with(&self.dirs.state) && !path.starts_with(self.trash()) {
             let starred = self.documents().iter().any(|d| d.id == doc && d.starred);
             let folder = path.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
-            let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let stamp =
+                SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             let dir = self.trash().join(format!("{stamp}-{}", doc.0));
             let fail = |e: std::io::Error| BackendError::Failed(format!("Could not delete: {e}"));
             std::fs::create_dir_all(&dir).map_err(fail)?;
@@ -330,7 +332,8 @@ fn collect(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
     for e in rd.flatten() {
         let p = e.path();
         let Ok(t) = e.file_type() else { continue };
-        let hidden = p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.') || n.starts_with("~$"));
+        let hidden =
+            p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.') || n.starts_with("~$"));
         if hidden {
             continue;
         }

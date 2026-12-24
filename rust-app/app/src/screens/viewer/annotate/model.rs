@@ -196,10 +196,11 @@ impl Annot {
                 let reach = self.width * 0.5 + slop;
                 // Ink whose strokes are not known (the engine's) is its box.
                 self.rect.expand(reach).contains(p)
-                    && (self.strokes.is_empty() || self.strokes.iter().any(|s| {
-                        s.windows(2).any(|w| segment_distance(p, w[0], w[1]) <= reach)
-                            || s.len() == 1 && (s[0] - p).length() <= reach
-                    }))
+                    && (self.strokes.is_empty()
+                        || self.strokes.iter().any(|s| {
+                            s.windows(2).any(|w| segment_distance(p, w[0], w[1]) <= reach)
+                                || s.len() == 1 && (s[0] - p).length() <= reach
+                        }))
             }
             _ => self.rect.expand(slop).contains(p),
         }

@@ -10,8 +10,24 @@ use super::annotate::{CommentMode, MarkupKind, Tool};
 use super::{PHONE, Rig};
 
 pub const ALL: &[&str] = &[
-    "viewer", "highlight", "draw", "snap", "pinch", "comment", "text", "select", "move", "list", "reply", "palette", "forms", "fillsign",
-    "pad", "digital", "sign", "dark",
+    "viewer",
+    "highlight",
+    "draw",
+    "snap",
+    "pinch",
+    "comment",
+    "text",
+    "select",
+    "move",
+    "list",
+    "reply",
+    "palette",
+    "forms",
+    "fillsign",
+    "pad",
+    "digital",
+    "sign",
+    "dark",
 ];
 
 /// A note, a highlight and a drawing on the first page, put in the document.
@@ -142,11 +158,14 @@ pub fn run(name: &str, out: &str, dark: bool) -> Result<(), String> {
             start(&mut rig, Tool::Draw);
             // A rough rectangle, the finger held at the end.
             let o = vec2(90.0, 330.0);
-            let corners = [o, o + vec2(200.0, 4.0), o + vec2(204.0, 130.0), o + vec2(-2.0, 126.0), o + vec2(1.0, 2.0)];
+            let corners =
+                [o, o + vec2(200.0, 4.0), o + vec2(204.0, 130.0), o + vec2(-2.0, 126.0), o + vec2(1.0, 2.0)];
             rig.down(corners[0]);
             for w in corners.windows(2) {
                 for k in 1..=10 {
-                    rig.drag_to(w[0].lerp(w[1], k as f32 / 10.0) + vec2((k as f32).sin(), (k as f32 * 1.7).cos()));
+                    rig.drag_to(
+                        w[0].lerp(w[1], k as f32 / 10.0) + vec2((k as f32).sin(), (k as f32 * 1.7).cos()),
+                    );
                 }
             }
             rig.wait(45);

@@ -75,8 +75,12 @@ impl Glyph {
                 "M19 11 A1 1 0 1 0 19 13 A1 1 0 1 0 19 11 Z",
                 "M5 11 A1 1 0 1 0 5 13 A1 1 0 1 0 5 11 Z",
             ],
-            Glyph::Undo => &["M9 14 L4 9 L9 4", "M4 9 L14.5 9 A5.5 5.5 0 0 1 20 14.5 A5.5 5.5 0 0 1 14.5 20 L11 20"],
-            Glyph::Redo => &["M15 14 L20 9 L15 4", "M20 9 L9.5 9 A5.5 5.5 0 0 0 4 14.5 A5.5 5.5 0 0 0 9.5 20 L13 20"],
+            Glyph::Undo => {
+                &["M9 14 L4 9 L9 4", "M4 9 L14.5 9 A5.5 5.5 0 0 1 20 14.5 A5.5 5.5 0 0 1 14.5 20 L11 20"]
+            }
+            Glyph::Redo => {
+                &["M15 14 L20 9 L15 4", "M20 9 L9.5 9 A5.5 5.5 0 0 0 4 14.5 A5.5 5.5 0 0 0 9.5 20 L13 20"]
+            }
             Glyph::FilePen => &[
                 "M12.5 22 L18 22 A2 2 0 0 0 20 20 L20 7 L15 2 L6 2 A2 2 0 0 0 4 4 L4 13.5",
                 "M14 2 L14 8 L20 8",
@@ -87,7 +91,10 @@ impl Glyph {
                 "M13 8 L7 8",
                 "M17 12 L7 12",
             ],
-            Glyph::Highlighter => &["M9 11 L3 17 L3 20 L12 20 L15 17", "M22 12 L17.4 16.6 A2 2 0 0 1 14.6 16.6 L9.4 11.4 A2 2 0 0 1 9.4 8.6 L14 4"],
+            Glyph::Highlighter => &[
+                "M9 11 L3 17 L3 20 L12 20 L15 17",
+                "M22 12 L17.4 16.6 A2 2 0 0 1 14.6 16.6 L9.4 11.4 A2 2 0 0 1 9.4 8.6 L14 4",
+            ],
             Glyph::Pen => &["M12 20 L21 20", "M16.5 3.5 A2.12 2.12 0 0 1 19.5 6.5 L7 19 L3 20 L4 16 Z"],
             Glyph::Signature => &[
                 "M3 17 C5 15 7 9 9 9 C11 9 8 17 10 17 C12 17 13 12 14.5 12 C16 12 15 16 16.5 16 C18 16 19 14 21 14",
@@ -102,11 +109,12 @@ impl Glyph {
                 "M8 15 L15 15",
                 "M12 12 L15 15 L12 18",
             ],
-            Glyph::Combine => &[
-                "M3 3 L13 3 L13 13 L3 13 Z",
-                "M11 11 L21 11 L21 21 L11 21 Z",
+            Glyph::Combine => &["M3 3 L13 3 L13 13 L3 13 Z", "M11 11 L21 11 L21 21 L11 21 Z"],
+            Glyph::Archive => &[
+                "M3 3 L21 3 L21 8 L3 8 Z",
+                "M5 8 L5 19 A2 2 0 0 0 7 21 L17 21 A2 2 0 0 0 19 19 L19 8",
+                "M10 12 L14 12",
             ],
-            Glyph::Archive => &["M3 3 L21 3 L21 8 L3 8 Z", "M5 8 L5 19 A2 2 0 0 0 7 21 L17 21 A2 2 0 0 0 19 19 L19 8", "M10 12 L14 12"],
             Glyph::Lock => &[
                 "M5 11 L19 11 A2 2 0 0 1 21 13 L21 20 A2 2 0 0 1 19 22 L5 22 A2 2 0 0 1 3 20 L3 13 A2 2 0 0 1 5 11 Z",
                 "M7 11 L7 7 A5 5 0 0 1 17 7 L17 11",
@@ -144,7 +152,11 @@ impl Glyph {
                 "M19 15 L22 18",
                 "M17 18 L19 22",
             ],
-            Glyph::Presentation => &["M2 3 L22 3", "M3 3 L3 14 A2 2 0 0 0 5 16 L19 16 A2 2 0 0 0 21 14 L21 3", "M7 21 L12 16 L17 21"],
+            Glyph::Presentation => &[
+                "M2 3 L22 3",
+                "M3 3 L3 14 A2 2 0 0 0 5 16 L19 16 A2 2 0 0 0 21 14 L21 3",
+                "M7 21 L12 16 L17 21",
+            ],
             Glyph::Printer => &[
                 "M6 9 L6 2 L18 2 L18 9",
                 "M6 18 L4 18 A2 2 0 0 1 2 16 L2 11 A2 2 0 0 1 4 9 L20 9 A2 2 0 0 1 22 11 L22 16 A2 2 0 0 1 20 18 L18 18",
@@ -156,8 +168,15 @@ impl Glyph {
                 "M7 3 L7 8 L15 8",
             ],
             Glyph::Sliders => &[
-                "M21 4 L14 4", "M10 4 L3 4", "M21 12 L12 12", "M8 12 L3 12", "M21 20 L16 20", "M12 20 L3 20",
-                "M14 2 L14 6", "M8 10 L8 14", "M16 18 L16 22",
+                "M21 4 L14 4",
+                "M10 4 L3 4",
+                "M21 12 L12 12",
+                "M8 12 L3 12",
+                "M21 20 L16 20",
+                "M12 20 L3 20",
+                "M14 2 L14 6",
+                "M8 10 L8 14",
+                "M16 18 L16 22",
             ],
             Glyph::Star => &[
                 "M12 2 L15.09 8.26 L22 9.27 L17 14.14 L18.18 21.02 L12 17.77 L5.82 21.02 L7 14.14 L2 9.27 L8.91 8.26 Z",
@@ -172,7 +191,9 @@ impl Glyph {
                 "M8 2 L18 2 A2 2 0 0 1 20 4 L20 16 A2 2 0 0 1 18 18 L8 18 A2 2 0 0 1 6 16 L6 4 A2 2 0 0 1 8 2 Z",
                 "M6 6 L5 6 A2 2 0 0 0 3 8 L3 20 A2 2 0 0 0 5 22 L15 22 A2 2 0 0 0 17 20 L17 18",
             ],
-            Glyph::Info => &["M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z", "M12 16 L12 12", "M12 8 L12.01 8"],
+            Glyph::Info => {
+                &["M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z", "M12 16 L12 12", "M12 8 L12.01 8"]
+            }
             Glyph::Close => &["M18 6 L6 18", "M6 6 L18 18"],
             Glyph::Check => &["M20 6 L9 17 L4 12"],
             Glyph::ChevronUp => &["M18 15 L12 9 L6 15"],
@@ -207,7 +228,10 @@ type Cache = HashMap<Glyph, std::rc::Rc<Vec<Path>>>;
 fn paths(ctx: &mut Context, glyph: Glyph) -> std::rc::Rc<Vec<Path>> {
     let id = Id::new("viewer glyph paths");
     let mut cache: Cache = ctx.take(id);
-    let out = cache.entry(glyph).or_insert_with(|| std::rc::Rc::new(glyph.data().iter().map(|d| parse(d)).collect())).clone();
+    let out = cache
+        .entry(glyph)
+        .or_insert_with(|| std::rc::Rc::new(glyph.data().iter().map(|d| parse(d)).collect()))
+        .clone();
     ctx.set(id, cache);
     out
 }

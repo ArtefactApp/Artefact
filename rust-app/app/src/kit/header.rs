@@ -14,12 +14,15 @@ pub fn page(ctx: &mut Context, area: Rect, id: &'static str, title: &str, f: imp
     let rect = Rect { min: area.min + vec2(16.0, 0.0), max: area.max - vec2(16.0, 0.0) };
     let mut back = false;
     region(ctx, id, rect, |ui| {
-        ScrollArea::new().id(id).fade(20.0, 28.0).hide_bars().insets(8.0, 28.0).content_width(560.0).show(ui, |ui| {
-            ui.spacing = 6.0;
-            back = screen_header(ui, title);
-            f(ui);
-            ui.space(28.0);
-        });
+        ScrollArea::new().id(id).fade(20.0, 28.0).hide_bars().insets(8.0, 28.0).content_width(560.0).show(
+            ui,
+            |ui| {
+                ui.spacing = 6.0;
+                back = screen_header(ui, title);
+                f(ui);
+                ui.space(28.0);
+            },
+        );
     });
     back
 }
@@ -66,7 +69,11 @@ pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
     let morphing = ui.ctx.popup_open(r.id) || t > 0.001;
     let mut p = if morphing { rust_glass::widgets::popup::over_morph(ui, r.id) } else { ui.painter() };
     for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        p.fill(Rect::from_center_size(c + vec2(dx, dy) * 4.2 * k, Vec2::splat(4.0 * k)), Corner::Capsule, ink);
+        p.fill(
+            Rect::from_center_size(c + vec2(dx, dy) * 4.2 * k, Vec2::splat(4.0 * k)),
+            Corner::Capsule,
+            ink,
+        );
     }
     r
 }
@@ -78,5 +85,8 @@ pub fn column(area: Rect, max: f32) -> Rect {
     if area.width() <= max {
         return area;
     }
-    Rect { min: vec2(area.center().x - max * 0.5, area.min.y), max: vec2(area.center().x + max * 0.5, area.max.y) }
+    Rect {
+        min: vec2(area.center().x - max * 0.5, area.min.y),
+        max: vec2(area.center().x + max * 0.5, area.max.y),
+    }
 }

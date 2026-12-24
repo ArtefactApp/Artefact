@@ -141,7 +141,8 @@ pub fn show(
         let rect = Rect::from_min_size(vec2(x, screen.min.y + (screen.height() - d.y) * 0.5), d);
         let key = TileKey { page: i as u32, scale: Scale::new(fit * ppp), rect: None, generation };
         state.tiles.want(key, frame);
-        if rect.max.x > screen.min.x && rect.min.x < screen.max.x
+        if rect.max.x > screen.min.x
+            && rect.min.x < screen.max.x
             && let Some(img) = state.tiles.get(&key, frame)
         {
             ui.painter().image(rect, 0.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);

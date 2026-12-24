@@ -166,7 +166,9 @@ mod desktop {
             let mut callbacks = false;
             if features.utterance_callbacks {
                 let (a, b, c) = (flags.clone(), flags.clone(), flags.clone());
-                let ok = tts.on_utterance_begin(Some(Box::new(move |_| a.lock().unwrap().began = true))).is_ok()
+                let ok = tts
+                    .on_utterance_begin(Some(Box::new(move |_| a.lock().unwrap().began = true)))
+                    .is_ok()
                     && tts.on_utterance_end(Some(Box::new(move |_| b.lock().unwrap().ended = true))).is_ok()
                     && tts.on_utterance_stop(Some(Box::new(move |_| c.lock().unwrap().ended = true))).is_ok();
                 callbacks = ok;
@@ -193,7 +195,11 @@ mod desktop {
             if self.tts.supported_features().rate {
                 let (min, normal, max) = (self.tts.min_rate(), self.tts.normal_rate(), self.tts.max_rate());
                 let r = rate.clamp(0.5, 2.0);
-                let v = if r < 1.0 { min + (normal - min) * (r - 0.5) / 0.5 } else { normal + (max - normal) * (r - 1.0) };
+                let v = if r < 1.0 {
+                    min + (normal - min) * (r - 0.5) / 0.5
+                } else {
+                    normal + (max - normal) * (r - 1.0)
+                };
                 let _ = self.tts.set_rate(v);
             }
             {

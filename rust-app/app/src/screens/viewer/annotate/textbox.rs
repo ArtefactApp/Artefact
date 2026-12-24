@@ -13,9 +13,15 @@ fn advance(c: char) -> f32 {
         // Marks take no room, spacing marks half an em, wide scripts a full
         // one, the rest three quarters.
         let u = c as u32;
-        return if (0x0591..=0x05C7).contains(&u) || (0x0300..=0x036F).contains(&u) || (0x064B..=0x065F).contains(&u) {
+        return if (0x0591..=0x05C7).contains(&u)
+            || (0x0300..=0x036F).contains(&u)
+            || (0x064B..=0x065F).contains(&u)
+        {
             0.0
-        } else if (0x3000..=0x9FFF).contains(&u) || (0xAC00..=0xD7AF).contains(&u) || (0xFF00..=0xFFEF).contains(&u) {
+        } else if (0x3000..=0x9FFF).contains(&u)
+            || (0xAC00..=0xD7AF).contains(&u)
+            || (0xFF00..=0xFFEF).contains(&u)
+        {
             1000.0
         } else if (0x0900..=0x0DFF).contains(&u) && matches!(u & 0x7F, 0x3E..=0x4C) {
             500.0

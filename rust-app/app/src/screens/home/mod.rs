@@ -178,33 +178,36 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let held = if state.dock.holds_still() || menu { 0.998 } else { 1.0 };
     ctx.cached_layer("home page", Vec2::ZERO, held, |ctx| {
         region(ctx, "home", page, |ui| {
-        state.desk_region = Some(ui.id);
-        if let Some(to) = state.scroll_to.take() {
-            set_scroll_offset(ui, "desk", to);
-        }
-        // No bars; the cards dissolve under the status bar and the dock.
-        let scroll =
-            ScrollArea::new().id("desk").insets(0.0, DOCK_CLEARANCE + bottom).content_width(CONTENT_MAX).hide_bars();
-        scroll.fade(top + 16.0, bottom + 72.0).show(ui, |ui| {
-            ui.spacing = 0.0;
-            ui.space(top + 8.0);
-            let mut title_box = None;
-            ui.padded(vec2(MARGIN, 0.0), |ui| {
-                header(state, ui, nav, data);
-                title_box = Some(title_room(ui, data));
-            });
-            chips(state, ui, nav, data);
-            // Drawn after the chips, so a chip tapped in this frame shows its
-            // title in this frame too.
-            if let Some(b) = title_box {
-                title(state, ui, b);
+            state.desk_region = Some(ui.id);
+            if let Some(to) = state.scroll_to.take() {
+                set_scroll_offset(ui, "desk", to);
             }
-            ui.padded(vec2(MARGIN, 0.0), |ui| {
-                ui.space(10.0);
-                desk(state, ui, nav, data);
-                ui.space(6.0);
+            // No bars; the cards dissolve under the status bar and the dock.
+            let scroll = ScrollArea::new()
+                .id("desk")
+                .insets(0.0, DOCK_CLEARANCE + bottom)
+                .content_width(CONTENT_MAX)
+                .hide_bars();
+            scroll.fade(top + 16.0, bottom + 72.0).show(ui, |ui| {
+                ui.spacing = 0.0;
+                ui.space(top + 8.0);
+                let mut title_box = None;
+                ui.padded(vec2(MARGIN, 0.0), |ui| {
+                    header(state, ui, nav, data);
+                    title_box = Some(title_room(ui, data));
+                });
+                chips(state, ui, nav, data);
+                // Drawn after the chips, so a chip tapped in this frame shows its
+                // title in this frame too.
+                if let Some(b) = title_box {
+                    title(state, ui, b);
+                }
+                ui.padded(vec2(MARGIN, 0.0), |ui| {
+                    ui.space(10.0);
+                    desk(state, ui, nav, data);
+                    ui.space(6.0);
+                });
             });
-        });
         });
     });
     dock::show(&mut state.dock, ctx, Rect { min: area.min, max: area.max }, nav, data);
@@ -554,7 +557,11 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let pos = sp.value() + area.min;
         // How much the card is moving (carried, landing, or sliding to a new
         // place, not scrolling): its chips pull together as liquid glass.
-        let moving = if is_carried { 1.0 } else { rust_glass::geometry::smoothstep(8.0, 140.0, sp.velocity().length()) };
+        let moving = if is_carried {
+            1.0
+        } else {
+            rust_glass::geometry::smoothstep(8.0, 140.0, sp.velocity().length())
+        };
         let moving = ui.ctx.animate(id.with("motion"), moving, Tuning::new(0.22, 1.0));
         ui.ctx.set(cards::motion_id(&key), moving);
         let rest = Rect::from_min_size(pos, slot.size());
@@ -677,7 +684,8 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             if speed.abs() > 1.0 {
                 let off = desk_scroll_get(ui, state.desk_region);
                 // The desk ends under the dock: the last card stops above it.
-                let room = (area.max.y - (screen.max.y - DOCK_CLEARANCE - (screen.max.y - safe.max.y))).max(0.0);
+                let room =
+                    (area.max.y - (screen.max.y - DOCK_CLEARANCE - (screen.max.y - safe.max.y))).max(0.0);
                 let next = (off.y + speed * dt).clamp(0.0, off.y + room.max(0.0));
                 state.scroll_to = Some(vec2(off.x, next));
             }
@@ -774,7 +782,10 @@ fn track_press(
     }
     // The press the library claimed after its long press counts as long, on a
     // touch screen where the finger moved a little first.
-    if claimed && let Some(pr) = &mut state.press && pr.key == key {
+    if claimed
+        && let Some(pr) = &mut state.press
+        && pr.key == key
+    {
         pr.long = true;
     }
 }
@@ -971,7 +982,8 @@ mod layout_tests {
     #[test]
     fn the_columns_follow_the_width_and_a_phone_keeps_two() {
         // Phones, tablets, desktop windows: the content width after the margins.
-        let n: Vec<usize> = [300.0, 380.0, 450.0, 670.0, 800.0, 1100.0, 1208.0].iter().map(|w| columns(*w)).collect();
+        let n: Vec<usize> =
+            [300.0, 380.0, 450.0, 670.0, 800.0, 1100.0, 1208.0].iter().map(|w| columns(*w)).collect();
         assert_eq!(n, vec![2, 2, 2, 3, 4, 5, 6]);
         assert_eq!(columns(50.0), 2, "never fewer than two");
         assert_eq!(columns(10_000.0), 8, "never more than eight");
@@ -989,7 +1001,10 @@ mod layout_tests {
         for width in [380.0, 700.0, 1100.0] {
             let (slots, total) = masonry(&heights, width);
             assert_eq!(slots.len(), heights.len());
-            assert!(slots.iter().all(|r| r.min.x >= 0.0 && r.max.x <= width + 0.5 && r.max.y <= total + 0.5), "{width}");
+            assert!(
+                slots.iter().all(|r| r.min.x >= 0.0 && r.max.x <= width + 0.5 && r.max.y <= total + 0.5),
+                "{width}"
+            );
             let xs: std::collections::BTreeSet<i32> = slots.iter().map(|r| r.min.x as i32).collect();
             assert_eq!(xs.len(), columns(width).min(heights.len()), "{width}: a card in every column");
             // Nothing overlaps.
@@ -1034,7 +1049,8 @@ mod wide_tests {
     #[test]
     fn cards_open_across_the_column_of_a_wide_window() {
         let (w, h) = (1920.0, 1080.0);
-        let column = |x: f32| x > w * 0.5 - super::CONTENT_MAX * 0.5 && x < w * 0.5 + super::CONTENT_MAX * 0.5;
+        let column =
+            |x: f32| x > w * 0.5 - super::CONTENT_MAX * 0.5 && x < w * 0.5 + super::CONTENT_MAX * 0.5;
         let (mut inside, mut outside) = (std::collections::BTreeSet::new(), 0);
         for x in (20..1900).step_by(140) {
             for y in (200..930).step_by(110) {

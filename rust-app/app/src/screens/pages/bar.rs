@@ -63,7 +63,8 @@ pub fn show(ui: &mut Ui, id: &'static str, area: Rect, key: u64, items: &[Item])
     if swap.shown.is_empty() {
         swap = Swap { key, from: Vec::new(), shown: marks.clone(), changed: f64::MIN };
     } else if swap.key != key {
-        swap = Swap { key, from: std::mem::take(&mut swap.shown), shown: marks.clone(), changed: ui.ctx.time };
+        swap =
+            Swap { key, from: std::mem::take(&mut swap.shown), shown: marks.clone(), changed: ui.ctx.time };
     }
     let k = ((ui.ctx.time - swap.changed) / 0.28).clamp(0.0, 1.0) as f32;
     if k < 1.0 {
@@ -85,8 +86,7 @@ pub fn show(ui: &mut Ui, id: &'static str, area: Rect, key: u64, items: &[Item])
     let mut press = 0.0f32;
     let origin = rest_target.min.x + PAD;
     for (i, item) in items.iter().enumerate() {
-        let cell_rect =
-            Rect::from_min_size(vec2(origin + cell * i as f32, rest.min.y), vec2(cell, HEIGHT));
+        let cell_rect = Rect::from_min_size(vec2(origin + cell * i as f32, rest.min.y), vec2(cell, HEIGHT));
         let res = ui.interact(bar_id.with(("item", i)), cell_rect, Sense::Click);
         if let Some(n) = ui.access(res.id, Role::Button, cell_rect) {
             n.label(item.label);

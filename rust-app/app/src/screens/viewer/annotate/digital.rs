@@ -118,7 +118,13 @@ impl Annotator {
 
     /// The finger while the box is being dragged out. Returns `true` while
     /// placing, which takes every touch.
-    pub(super) fn cert_event(&mut self, ev: Ev, ui: &mut Ui, map: &dyn PageMap, host: &mut dyn EditHost) -> bool {
+    pub(super) fn cert_event(
+        &mut self,
+        ev: Ev,
+        ui: &mut Ui,
+        map: &dyn PageMap,
+        host: &mut dyn EditHost,
+    ) -> bool {
         if !self.cert.placing {
             return false;
         }
@@ -195,7 +201,10 @@ impl Annotator {
             return;
         }
         let w = (info.area.width() - 32.0).min(420.0);
-        let rect = Rect::from_min_size(vec2(info.area.center().x - w * 0.5, info.area.min.y + 62.0 - (1.0 - t) * 20.0), vec2(w, 56.0));
+        let rect = Rect::from_min_size(
+            vec2(info.area.center().x - w * 0.5, info.area.min.y + 62.0 - (1.0 - t) * 20.0),
+            vec2(w, 56.0),
+        );
         let layer = ctx.layer(id, Order::Bar);
         ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
         let mut g = Glass::new(rect, Corner::Radius(20.0), ctx.theme.thick).presence(t.clamp(0.0, 1.0));
@@ -205,7 +214,8 @@ impl Annotator {
         ui.surface = a.surface();
         ui.opacity = t.clamp(0.0, 1.0);
         let ink = ui.surface.text_color();
-        let text = ui.layout_text("Drag a box where the signature goes", &TextStyle::new(14.0).wrap(w - 130.0));
+        let text =
+            ui.layout_text("Drag a box where the signature goes", &TextStyle::new(14.0).wrap(w - 130.0));
         ui.painter().text(vec2(rect.min.x + 16.0, rect.center().y - text.size.y * 0.5), &text, ink);
         let cancel = Rect::from_min_size(vec2(rect.max.x - 100.0, rect.min.y + 8.0), vec2(92.0, 40.0));
         let res = ui.interact(id.with("cancel"), cancel, Sense::Click);
@@ -225,14 +235,22 @@ impl Annotator {
         let mut pick = None;
         let name = self.cert.field_choice.clone();
         modal(ctx, id, &mut open, 300.0, |ui| {
-            for (i, (label, mark)) in [("Add your signature", Mark::Signature), ("Sign with a digital ID", Mark::Shield)].iter().enumerate() {
+            for (i, (label, mark)) in
+                [("Add your signature", Mark::Signature), ("Sign with a digital ID", Mark::Shield)]
+                    .iter()
+                    .enumerate()
+            {
                 let r = ui.allocate(vec2(ui.available_width(), 50.0));
                 let res = ui.interact(ui.make_id(("choice", i)), r, Sense::Click);
                 let k = flat_press(ui.ctx, &res);
                 let ink = ui.surface.text_color();
                 let tile = Rect::from_center_size(vec2(r.min.x + 22.0, r.center().y), Vec2::splat(30.0 * k));
                 let t = ui.layout_text(label, &TextStyle::new(16.0));
-                ui.painter().fill(tile, 9.0, if i == 0 { Color::hex(0x9B7CF2) } else { Color::hex(0x5E5CE6) });
+                ui.painter().fill(
+                    tile,
+                    9.0,
+                    if i == 0 { Color::hex(0x9B7CF2) } else { Color::hex(0x5E5CE6) },
+                );
                 glyph::draw(ui, tile.center(), 17.0, *mark, Color::WHITE);
                 ui.painter().text(vec2(tile.max.x + 14.0, r.center().y - t.size.y * 0.5), &t, ink);
                 if res.clicked {
@@ -247,17 +265,28 @@ impl Annotator {
             if let Some(f) = f {
                 if i == 0 {
                     // The signature goes in the middle of the field.
-                    self.fill.place_at = Some((f.page, f.rect.center() - vec2(40.0, 10.0), FillKind::Signature));
+                    self.fill.place_at =
+                        Some((f.page, f.rect.center() - vec2(40.0, 10.0), FillKind::Signature));
                     match host.scribble(false) {
                         Some(s) => {
                             let size = self.page_size_of(f.page);
-                            self.place_scribble(host, f.page, f.rect.center() - vec2(40.0, 10.0), false, &s, size);
+                            self.place_scribble(
+                                host,
+                                f.page,
+                                f.rect.center() - vec2(40.0, 10.0),
+                                false,
+                                &s,
+                                size,
+                            );
                             self.fill.place_at = None;
                         }
                         None => self.open_pad(false),
                     }
                 } else {
-                    self.open_sign_screen(host, Target { field: Some(f.name.clone()), page: f.page, rect: f.rect });
+                    self.open_sign_screen(
+                        host,
+                        Target { field: Some(f.name.clone()), page: f.page, rect: f.rect },
+                    );
                 }
             }
         } else if !open {
@@ -422,11 +451,19 @@ impl Annotator {
         }
     }
 
-    fn remove_id_dialog(&mut self, ctx: &mut Context, host: &mut dyn EditHost, ids: &[DigitalId], s: &mut SignScreen) {
+    fn remove_id_dialog(
+        &mut self,
+        ctx: &mut Context,
+        host: &mut dyn EditHost,
+        ids: &[DigitalId],
+        s: &mut SignScreen,
+    ) {
         let id = Id::new("annotate remove id");
         let mut open = self.cert.remove.is_some();
         let name = self.cert.remove.and_then(|i| ids.get(i)).map(|d| d.name.clone()).unwrap_or_default();
-        let msg = format!("{name}'s digital ID is removed from Artefact. Documents already signed with it keep their signatures.");
+        let msg = format!(
+            "{name}'s digital ID is removed from Artefact. Documents already signed with it keep their signatures."
+        );
         let pick = alert(ctx, id, &mut open, "Remove digital ID?", &msg, &["Cancel", "Remove"]);
         if pick == Some(1)
             && let Some(i) = self.cert.remove
@@ -445,7 +482,12 @@ impl Annotator {
         let short = !c.password.is_empty() && c.password.chars().count() < 8;
         let mismatch = !c.again.is_empty() && c.again != c.password;
         let ok = !c.name.trim().is_empty() && c.password.chars().count() >= 8 && c.password == c.again;
-        let header = Header { title: "Create a digital ID", left: "Cancel", right: "Create", right_enabled: ok && c.open };
+        let header = Header {
+            title: "Create a digital ID",
+            left: "Cancel",
+            right: "Create",
+            right_enabled: ok && c.open,
+        };
         let author = self.prefs.author.clone();
         let out = screen::frame(ctx, id, c.open, &header, |ui| {
             ScrollArea::new().id("create id").fade(8.0, 16.0).hide_bars().show(ui, |ui| {
@@ -513,7 +555,8 @@ impl Annotator {
         let width = (ctx.screen.width() - 16.0).min(560.0);
         let rows = sigs.len().max(1) as f32;
         let extra = if self.cert.expanded.is_some() { 170.0 } else { 0.0 };
-        let height = (150.0 + 62.0 * rows + extra + 84.0).clamp(280.0, (ctx.screen.height() * 0.85).min(660.0));
+        let height =
+            (150.0 + 62.0 * rows + extra + 84.0).clamp(280.0, (ctx.screen.height() * 0.85).min(660.0));
         let expanded = &mut self.cert.expanded;
         sheet(ctx, id, &mut open, width, height, |ui| {
             let ink = ui.surface.text_color();
@@ -539,7 +582,11 @@ impl Annotator {
                         SigStatus::Invalid => ("Invalid", Icon::Close),
                         SigStatus::Unknown => ("Signer not verified", Icon::Warning),
                     };
-                    let color = if s.status == SigStatus::Unsigned { ui.surface.secondary_color() } else { status_color(s.status) };
+                    let color = if s.status == SigStatus::Unsigned {
+                        ui.surface.secondary_color()
+                    } else {
+                        status_color(s.status)
+                    };
                     let title = if s.status == SigStatus::Unsigned {
                         "Empty signature field".to_string()
                     } else if s.signer.is_empty() {
@@ -560,13 +607,25 @@ impl Annotator {
                         sub.push(format!("Page {}", p + 1));
                     }
                     let t1 = ui.layout_text(&title, &TextStyle::new(16.0).truncate(r.width() - 90.0));
-                    let t2 = ui.layout_text(&sub.join(" \u{00B7} "), &TextStyle::new(13.0).truncate(r.width() - 90.0));
+                    let t2 = ui.layout_text(
+                        &sub.join(" \u{00B7} "),
+                        &TextStyle::new(13.0).truncate(r.width() - 90.0),
+                    );
                     let sec = ui.surface.secondary_color();
                     let mut p = ui.painter();
                     p.icon(vec2(r.min.x + 26.0, r.min.y + 28.0), 24.0, icon, color);
                     p.text(vec2(r.min.x + 52.0, r.center().y - (t1.size.y + t2.size.y) * 0.5), &t1, ink);
-                    p.text(vec2(r.min.x + 52.0, r.center().y - (t1.size.y + t2.size.y) * 0.5 + t1.size.y), &t2, if s.status == SigStatus::Invalid { color } else { sec });
-                    p.icon(vec2(r.max.x - 22.0, r.center().y), 20.0, if open { Icon::ChevronUp } else { Icon::ChevronDown }, sec);
+                    p.text(
+                        vec2(r.min.x + 52.0, r.center().y - (t1.size.y + t2.size.y) * 0.5 + t1.size.y),
+                        &t2,
+                        if s.status == SigStatus::Invalid { color } else { sec },
+                    );
+                    p.icon(
+                        vec2(r.max.x - 22.0, r.center().y),
+                        20.0,
+                        if open { Icon::ChevronUp } else { Icon::ChevronDown },
+                        sec,
+                    );
                     if open {
                         ui.padded(vec2(52.0, 0.0), |ui| {
                             ui.spacing = 3.0;
@@ -580,7 +639,11 @@ impl Annotator {
                                 if !s.location.is_empty() {
                                     lines.push(format!("Location: {}", s.location));
                                 }
-                                lines.push(if s.self_signed { "Certificate: self-signed".into() } else { format!("Certificate: issued by {}", s.issuer) });
+                                lines.push(if s.self_signed {
+                                    "Certificate: self-signed".into()
+                                } else {
+                                    format!("Certificate: issued by {}", s.issuer)
+                                });
                                 if !s.valid_until.is_empty() {
                                     lines.push(format!("Valid until: {}", s.valid_until));
                                 }
@@ -593,16 +656,26 @@ impl Annotator {
                             }
                             ui.space(6.0);
                             ui.horizontal(|ui| {
-                                if s.page.is_some() && s.rect.is_some() && ui.add(Button::new("Go to it")).clicked {
+                                if s.page.is_some()
+                                    && s.rect.is_some()
+                                    && ui.add(Button::new("Go to it")).clicked
+                                {
                                     goto = Some((s.page.unwrap_or(0), s.rect.map_or(Vec2::ZERO, |r| r.min)));
                                 }
-                                if s.status == SigStatus::Valid && s.trusted && ui.add(Button::new("Stop trusting")).clicked {
+                                if s.status == SigStatus::Valid
+                                    && s.trusted
+                                    && ui.add(Button::new("Stop trusting")).clicked
+                                {
                                     trust = Some((s.field.clone(), false));
                                 }
-                                if s.status == SigStatus::Unknown && ui.add(Button::new("Trust this signer").prominent()).clicked {
+                                if s.status == SigStatus::Unknown
+                                    && ui.add(Button::new("Trust this signer").prominent()).clicked
+                                {
                                     trust = Some((s.field.clone(), true));
                                 }
-                                if s.status == SigStatus::Unsigned && ui.add(Button::new("Sign").prominent()).clicked {
+                                if s.status == SigStatus::Unsigned
+                                    && ui.add(Button::new("Sign").prominent()).clicked
+                                {
                                     sign_field = Some(s.clone());
                                 }
                             });

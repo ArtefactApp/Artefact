@@ -271,9 +271,12 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask) {
     }
 
     // The looks.
-    ScrollArea::horizontal().id("scan looks").height(crate::kit::chips::ROW).fade_sides(20.0, 20.0).hide_bars().show(
-        ui,
-        |ui| {
+    ScrollArea::horizontal()
+        .id("scan looks")
+        .height(crate::kit::chips::ROW)
+        .fade_sides(20.0, 20.0)
+        .hide_bars()
+        .show(ui, |ui| {
             ui.spacing = 10.0;
             for (i, name) in LOOKS.iter().enumerate() {
                 let id = ui.make_id(("scan look", i));
@@ -282,8 +285,7 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask) {
                 }
             }
             ui.space(14.0);
-        },
-    );
+        });
 
     // Retake, Crop and Delete.
     let gap = 10.0;

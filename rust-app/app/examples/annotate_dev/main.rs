@@ -236,8 +236,14 @@ impl Rig {
 
     pub fn save(&self, path: &str) -> Result<(), String> {
         let s = self.host.ctx.screen.size() * self.host.ctx.pixels_per_point;
-        image::save_buffer(path, &self.host.pixels(), s.x.round() as u32, s.y.round() as u32, image::ColorType::Rgba8)
-            .map_err(|e| e.to_string())
+        image::save_buffer(
+            path,
+            &self.host.pixels(),
+            s.x.round() as u32,
+            s.y.round() as u32,
+            image::ColorType::Rgba8,
+        )
+        .map_err(|e| e.to_string())
     }
 }
 

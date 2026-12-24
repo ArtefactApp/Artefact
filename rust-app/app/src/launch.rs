@@ -199,7 +199,8 @@ impl Prefs {
         };
         let q = if self.quick_preview { "on" } else { "off" };
         let _ = std::fs::create_dir_all(dir);
-        let _ = std::fs::write(dir.join(FILE), format!("theme={theme}\nquick_preview={q}\n{}", self.look.line()));
+        let _ =
+            std::fs::write(dir.join(FILE), format!("theme={theme}\nquick_preview={q}\n{}", self.look.line()));
         let marker = dir.join(OFF_MARKER);
         if self.quick_preview {
             let _ = std::fs::remove_file(marker);
@@ -316,16 +317,26 @@ mod tests {
         .into();
         let l = Launch::from_env(None, |k| vars.get(k).map(|v| v.to_string()));
         assert!(l.system_dark);
-        assert_eq!(l.preview, Some(Handed { path: "/cache/preview/Q3 report.pdf".into(), name: "Q3 report.pdf".into() }));
+        assert_eq!(
+            l.preview,
+            Some(Handed { path: "/cache/preview/Q3 report.pdf".into(), name: "Q3 report.pdf".into() })
+        );
         assert_eq!(l.open, None);
         // The name falls back to the file's own.
-        let l = Launch::from_env(None, |k| (k == "RUST_GLASS_ARTEFACT_OPEN").then(|| "/c/Budget.xlsx".to_string()));
+        let l = Launch::from_env(None, |k| {
+            (k == "RUST_GLASS_ARTEFACT_OPEN").then(|| "/c/Budget.xlsx".to_string())
+        });
         assert_eq!(l.open.unwrap().name, "Budget.xlsx");
     }
 
     fn launch(preview: bool, name: &str, dir: Option<PathBuf>) -> Launch {
         let h = Some(Handed { path: PathBuf::from("/nope").join(name), name: name.into() });
-        Launch { data_dir: dir, preview: h.clone().filter(|_| preview), open: h.filter(|_| !preview), ..Launch::default() }
+        Launch {
+            data_dir: dir,
+            preview: h.clone().filter(|_| preview),
+            open: h.filter(|_| !preview),
+            ..Launch::default()
+        }
     }
 
     #[test]
@@ -342,7 +353,12 @@ mod tests {
         s.wait(60);
         s.key(rust_glass::input::Key::Escape);
         s.wait(60);
-        let closes = s.ctx.host_commands.iter().filter(|c| matches!(c, rust_glass::context::HostCommand::Close)).count();
+        let closes = s
+            .ctx
+            .host_commands
+            .iter()
+            .filter(|c| matches!(c, rust_glass::context::HostCommand::Close))
+            .count();
         assert!(closes <= 1);
     }
 
@@ -415,7 +431,13 @@ mod tests {
         use crate::ArtefactApp;
         use crate::soft::Soft;
         let d = dir("glass");
-        let look = Look { style: GlassStyle::FROSTED, legacy: true, adaptive: true, reduce_motion: true, ..Look::default() };
+        let look = Look {
+            style: GlassStyle::FROSTED,
+            legacy: true,
+            adaptive: true,
+            reduce_motion: true,
+            ..Look::default()
+        };
         Prefs { look, ..Prefs::default() }.save(&d);
         assert_eq!(Prefs::load(&d).look, look, "written and read back as it was");
         // A start with a file to preview wears it.

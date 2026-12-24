@@ -790,9 +790,27 @@ impl Data {
             pinned: false,
         }];
         let voices = vec![
-            Voice { id: VoiceId(1), title: "Voice note 1".into(), duration_ms: 42_000, updated: Stamp::hours(5), pinned: false },
-            Voice { id: VoiceId(2), title: "Ideas for the launch".into(), duration_ms: 95_000, updated: Stamp::days(2), pinned: true },
-            Voice { id: VoiceId(3), title: "Shopping list".into(), duration_ms: 18_000, updated: Stamp::days(6), pinned: false },
+            Voice {
+                id: VoiceId(1),
+                title: "Voice note 1".into(),
+                duration_ms: 42_000,
+                updated: Stamp::hours(5),
+                pinned: false,
+            },
+            Voice {
+                id: VoiceId(2),
+                title: "Ideas for the launch".into(),
+                duration_ms: 95_000,
+                updated: Stamp::days(2),
+                pinned: true,
+            },
+            Voice {
+                id: VoiceId(3),
+                title: "Shopping list".into(),
+                duration_ms: 18_000,
+                updated: Stamp::days(6),
+                pinned: false,
+            },
         ];
 
         let category_order = vec![

@@ -14,8 +14,16 @@ use rust_glass::text::TextLayout;
 use crate::mock::{MapNode, MindMap, Stamp};
 
 /// The eight colours a branch takes, in the order they are given out.
-pub const PALETTE: [Color; 8] =
-    [Color::BLUE, Color::PINK, Color::TEAL, Color::ORANGE, Color::INDIGO, Color::YELLOW, Color::RED, Color::GREEN];
+pub const PALETTE: [Color; 8] = [
+    Color::BLUE,
+    Color::PINK,
+    Color::TEAL,
+    Color::ORANGE,
+    Color::INDIGO,
+    Color::YELLOW,
+    Color::RED,
+    Color::GREEN,
+];
 
 /// How many steps of undo are kept.
 const MAX_UNDO: usize = 80;
@@ -300,7 +308,8 @@ pub fn add_child(map: &mut MindMap, work: &mut Work, parent: usize) -> (usize, R
     let (remap, created) = restructure(map, work, |root| {
         let side = lighter_side(root, one_sided);
         if let Some(p) = find(root, parent) {
-            let color = if p.old == Some(0) { PALETTE[place % PALETTE.len()] } else { Color::hex(p.node.color) };
+            let color =
+                if p.old == Some(0) { PALETTE[place % PALETTE.len()] } else { Color::hex(p.node.color) };
             p.extra.collapsed = false;
             let s = if p.old == Some(0) { side } else { p.node.side };
             p.kids.push(fresh("", color, s));
@@ -443,7 +452,13 @@ pub fn file_stem(map: &MindMap) -> String {
     let root = map.nodes.first().map_or("", |n| n.text.as_str());
     let cleaned: String = root
         .chars()
-        .map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\n' | '\r') { ' ' } else { c })
+        .map(|c| {
+            if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\n' | '\r') {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     let cleaned: String = cleaned.trim().chars().take(60).collect();
     let cleaned = cleaned.trim().to_string();
@@ -514,9 +529,30 @@ struct Look {
 fn look(ctx: &Context, depth: u32) -> Look {
     let (body, title) = (ctx.theme.body_size, ctx.theme.title_size);
     match depth {
-        0 => Look { size: title - 3.0, weight: Weight::Bold, max_width: 240.0, pad: vec2(26.0, 16.0), min_width: 96.0, radius: 26.0 },
-        1 => Look { size: body + 2.0, weight: Weight::Semibold, max_width: 210.0, pad: vec2(18.0, 11.0), min_width: 56.0, radius: 18.0 },
-        _ => Look { size: body, weight: Weight::Medium, max_width: 210.0, pad: vec2(14.0, 9.0), min_width: 56.0, radius: 13.0 },
+        0 => Look {
+            size: title - 3.0,
+            weight: Weight::Bold,
+            max_width: 240.0,
+            pad: vec2(26.0, 16.0),
+            min_width: 96.0,
+            radius: 26.0,
+        },
+        1 => Look {
+            size: body + 2.0,
+            weight: Weight::Semibold,
+            max_width: 210.0,
+            pad: vec2(18.0, 11.0),
+            min_width: 56.0,
+            radius: 18.0,
+        },
+        _ => Look {
+            size: body,
+            weight: Weight::Medium,
+            max_width: 210.0,
+            pad: vec2(14.0, 9.0),
+            min_width: 56.0,
+            radius: 13.0,
+        },
     }
 }
 
@@ -544,7 +580,14 @@ impl Layout {
         // Which ideas are shown, how deep, and the order they are drawn in.
         let mut nodes = vec![Placed::default(); n];
         let mut order = Vec::with_capacity(n);
-        fn walk(i: usize, d: u32, kids: &[Vec<usize>], folded: &dyn Fn(usize) -> bool, nodes: &mut [Placed], order: &mut Vec<usize>) {
+        fn walk(
+            i: usize,
+            d: u32,
+            kids: &[Vec<usize>],
+            folded: &dyn Fn(usize) -> bool,
+            nodes: &mut [Placed],
+            order: &mut Vec<usize>,
+        ) {
             nodes[i].shown = true;
             nodes[i].depth = d;
             order.push(i);
@@ -595,8 +638,13 @@ impl Layout {
         // Spans: how much height an idea and what is under it need.
         let mut span = vec![0.0f32; n];
         for &i in order.iter().rev() {
-            let shown: Vec<usize> = if extra(i).collapsed { Vec::new() } else { kids[i].iter().copied().filter(|&k| nodes[k].shown).collect() };
-            let below: f32 = shown.iter().map(|&k| span[k]).sum::<f32>() + GAP * shown.len().saturating_sub(1) as f32;
+            let shown: Vec<usize> = if extra(i).collapsed {
+                Vec::new()
+            } else {
+                kids[i].iter().copied().filter(|&k| nodes[k].shown).collect()
+            };
+            let below: f32 =
+                shown.iter().map(|&k| span[k]).sum::<f32>() + GAP * shown.len().saturating_sub(1) as f32;
             span[i] = size[i].y.max(below);
         }
 
@@ -605,12 +653,16 @@ impl Layout {
         rect[0] = Rect::from_center_size(Vec2::ZERO, size[0]);
         let side_of = |c: usize| -> i8 { if one_sided || map.nodes[c].side >= 0 { 1 } else { -1 } };
         for side in [1i8, -1] {
-            let group: Vec<usize> =
-                if extra(0).collapsed { Vec::new() } else { kids[0].iter().copied().filter(|&c| side_of(c) == side).collect() };
+            let group: Vec<usize> = if extra(0).collapsed {
+                Vec::new()
+            } else {
+                kids[0].iter().copied().filter(|&c| side_of(c) == side).collect()
+            };
             if group.is_empty() {
                 continue;
             }
-            let total: f32 = group.iter().map(|&c| span[c]).sum::<f32>() + GAP_CENTRE * (group.len() - 1) as f32;
+            let total: f32 =
+                group.iter().map(|&c| span[c]).sum::<f32>() + GAP_CENTRE * (group.len() - 1) as f32;
             let mut y = -total * 0.5;
             let edge = if side > 0 { rect[0].max.x } else { rect[0].min.x };
             for c in group {
@@ -637,7 +689,8 @@ impl Layout {
         for i in out.order.clone() {
             if out.nodes[i].folded {
                 let c = out.badge_centre(i);
-                out.bounds = out.bounds.union(Rect::from_center_size(c, Vec2::splat(2.0 * BADGE_RADIUS + 2.0)));
+                out.bounds =
+                    out.bounds.union(Rect::from_center_size(c, Vec2::splat(2.0 * BADGE_RADIUS + 2.0)));
             }
         }
         out
@@ -660,7 +713,11 @@ impl Layout {
 
     /// The folded idea whose badge is within `reach` of `at`.
     pub fn badge_at(&self, at: Vec2, reach: f32) -> Option<usize> {
-        self.order.iter().rev().copied().find(|&i| self.nodes[i].folded && (self.badge_centre(i) - at).length() <= reach)
+        self.order
+            .iter()
+            .rev()
+            .copied()
+            .find(|&i| self.nodes[i].folded && (self.badge_centre(i) - at).length() <= reach)
     }
 
     /// Whether `i` is `root` or under it.

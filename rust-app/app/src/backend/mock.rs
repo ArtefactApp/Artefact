@@ -26,10 +26,54 @@ const INK: u32 = 0x1C2433;
 const BODY: u32 = 0x5A6272;
 
 const WORDS: [&str; 48] = [
-    "the", "glass", "desk", "holds", "every", "page", "and", "note", "with", "quiet", "light", "report", "for",
-    "quarter", "numbers", "show", "steady", "growth", "across", "regions", "team", "review", "plan", "draft", "clear",
-    "simple", "tools", "make", "work", "flow", "while", "documents", "stay", "close", "at", "hand", "a", "brief",
-    "summary", "of", "key", "points", "follows", "below", "in", "order", "each", "section",
+    "the",
+    "glass",
+    "desk",
+    "holds",
+    "every",
+    "page",
+    "and",
+    "note",
+    "with",
+    "quiet",
+    "light",
+    "report",
+    "for",
+    "quarter",
+    "numbers",
+    "show",
+    "steady",
+    "growth",
+    "across",
+    "regions",
+    "team",
+    "review",
+    "plan",
+    "draft",
+    "clear",
+    "simple",
+    "tools",
+    "make",
+    "work",
+    "flow",
+    "while",
+    "documents",
+    "stay",
+    "close",
+    "at",
+    "hand",
+    "a",
+    "brief",
+    "summary",
+    "of",
+    "key",
+    "points",
+    "follows",
+    "below",
+    "in",
+    "order",
+    "each",
+    "section",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,7 +190,12 @@ impl MockSource {
     }
 
     /// Runs an edit with an undo step.
-    fn edit(&self, doc: DocId, label: &str, f: impl FnOnce(&mut Edits, &str) -> Result<String>) -> Result<String> {
+    fn edit(
+        &self,
+        doc: DocId,
+        label: &str,
+        f: impl FnOnce(&mut Edits, &str) -> Result<String>,
+    ) -> Result<String> {
         self.with(doc, |d, author| {
             if let Some(why) = read_only(d.meta.kind) {
                 return Err(BackendError::Failed(why.into()));
@@ -163,7 +212,8 @@ impl MockSource {
 
     fn layout_of(&self, doc: DocId, page: u32) -> Result<(Layout, PageRef, (f32, f32))> {
         self.with(doc, |d, _| {
-            let r = *d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
+            let r =
+                *d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
             let size = base_size(d.meta.kind);
             let layout = match r.src {
                 Some(src) => layout(&d.meta, src, &d.edits),
@@ -288,7 +338,8 @@ fn blocks(meta: &Document, src: u32) -> Vec<Block> {
     match meta.kind {
         DocKind::Sheets => Vec::new(),
         DocKind::Slides => {
-            let head = if src == 0 { title } else { sentence(&mut next, 3).trim_end_matches('.').to_string() };
+            let head =
+                if src == 0 { title } else { sentence(&mut next, 3).trim_end_matches('.').to_string() };
             vec![
                 Block::Heading(head),
                 Block::Para(sentence(&mut next, 7)),
@@ -375,9 +426,19 @@ fn layout(meta: &Document, src: u32, edits: &Edits) -> Layout {
                 };
                 field("Full name", FieldKind::Text, PtRect::new(margin, y, margin + 260.0, y + 22.0), vec![]);
                 field("Date", FieldKind::Text, PtRect::new(margin + 280.0, y, w - margin, y + 22.0), vec![]);
-                field("I agree", FieldKind::Checkbox, PtRect::new(margin, y + 36.0, margin + 14.0, y + 50.0), vec![]);
+                field(
+                    "I agree",
+                    FieldKind::Checkbox,
+                    PtRect::new(margin, y + 36.0, margin + 14.0, y + 50.0),
+                    vec![],
+                );
                 let plans = ["Monthly", "Yearly"].iter().map(|p| (p.to_string(), p.to_string())).collect();
-                field("Plan", FieldKind::Combo, PtRect::new(margin + 280.0, y + 32.0, w - margin, y + 54.0), plans);
+                field(
+                    "Plan",
+                    FieldKind::Combo,
+                    PtRect::new(margin + 280.0, y + 32.0, w - margin, y + 54.0),
+                    plans,
+                );
                 y += 72.0;
             }
         }
@@ -721,7 +782,13 @@ fn cell_input(sheet: u32, rows: u32, row: u32, col: u32) -> Option<String> {
 }
 
 /// What a cell shows.
-fn cell_value(sheet: u32, rows: u32, row: u32, col: u32, cells: &HashMap<(u32, u32, u32), String>) -> Option<String> {
+fn cell_value(
+    sheet: u32,
+    rows: u32,
+    row: u32,
+    col: u32,
+    cells: &HashMap<(u32, u32, u32), String>,
+) -> Option<String> {
     let input = cells.get(&(sheet, row, col)).cloned().or_else(|| cell_input(sheet, rows, row, col))?;
     if input.is_empty() {
         return None;
@@ -842,7 +909,8 @@ impl Source for MockSource {
     fn add_path(&self, path: &Path) -> Result<DocId> {
         let mut s = self.state.lock().map_err(|_| BackendError::Failed("poisoned".into()))?;
         let id = DocId(5000 + s.catalog.len() as u32);
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "File".into());
+        let name =
+            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "File".into());
         let kind = super::library::kind_of(path).unwrap_or(DocKind::Pdf);
         s.catalog.push(Document {
             id,
@@ -969,7 +1037,8 @@ impl Source for MockSource {
 
     fn thumbnail(&self, doc: DocId, page: u32, max_side: u32) -> Result<Image> {
         let info = self.with(doc, |d, _| {
-            let r = *d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
+            let r =
+                *d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
             Ok(displayed(base_size(d.meta.kind), r.rot))
         })?;
         let scale = max_side.clamp(16, 2048) as f32 / info.0.max(info.1);
@@ -978,7 +1047,8 @@ impl Source for MockSource {
 
     fn page_text(&self, doc: DocId, page: u32) -> Result<PageText> {
         let (lay, r, size) = self.layout_of(doc, page)?;
-        let glyphs = lay.glyphs.iter().map(|(g, _, _)| Glyph { ch: g.ch, rect: rotate_rect(g.rect, size, r.rot) });
+        let glyphs =
+            lay.glyphs.iter().map(|(g, _, _)| Glyph { ch: g.ch, rect: rotate_rect(g.rect, size, r.rot) });
         Ok(PageText::new(page, glyphs.collect()))
     }
 
@@ -1052,7 +1122,10 @@ impl Source for MockSource {
             };
             let ann = match a {
                 NewAnnotation::Markup { kind, rects, color, opacity, contents, .. } => {
-                    let rect = rects.iter().skip(1).fold(rects.first().copied().unwrap_or_default(), |r, q| r.union(q));
+                    let rect = rects
+                        .iter()
+                        .skip(1)
+                        .fold(rects.first().copied().unwrap_or_default(), |r, q| r.union(q));
                     let (k, st) = match kind {
                         MarkupKind::Highlight => (AnnotKind::Highlight, "Highlight"),
                         MarkupKind::Underline => (AnnotKind::Underline, "Underline"),
@@ -1060,12 +1133,24 @@ impl Source for MockSource {
                     };
                     base(k, st, rect, *color, contents, *opacity, None)
                 }
-                NewAnnotation::Note { at, contents, color, .. } => {
-                    base(AnnotKind::Note, "Text", PtRect::new(at[0], at[1], at[0] + 20.0, at[1] + 20.0), *color, contents, 1.0, None)
-                }
-                NewAnnotation::Sound { at, .. } => {
-                    base(AnnotKind::Note, "Sound", PtRect::new(at[0], at[1], at[0] + 20.0, at[1] + 20.0), 0xFFD60A, "", 1.0, None)
-                }
+                NewAnnotation::Note { at, contents, color, .. } => base(
+                    AnnotKind::Note,
+                    "Text",
+                    PtRect::new(at[0], at[1], at[0] + 20.0, at[1] + 20.0),
+                    *color,
+                    contents,
+                    1.0,
+                    None,
+                ),
+                NewAnnotation::Sound { at, .. } => base(
+                    AnnotKind::Note,
+                    "Sound",
+                    PtRect::new(at[0], at[1], at[0] + 20.0, at[1] + 20.0),
+                    0xFFD60A,
+                    "",
+                    1.0,
+                    None,
+                ),
                 NewAnnotation::TextBox { rect, contents, color, .. } => {
                     base(AnnotKind::TextBox, "FreeText", *rect, *color, contents, 1.0, None)
                 }
@@ -1096,7 +1181,11 @@ impl Source for MockSource {
 
     fn edit_annotation(&self, doc: DocId, at: AnnotRef, edit: &AnnotEdit) -> Result<String> {
         self.edit(doc, "Edit comment", |e, _| {
-            let m = e.annots.iter_mut().find(|m| m.a.at == at).ok_or(BackendError::Failed("no such comment".into()))?;
+            let m = e
+                .annots
+                .iter_mut()
+                .find(|m| m.a.at == at)
+                .ok_or(BackendError::Failed("no such comment".into()))?;
             let a = &mut m.a;
             if let Some(c) = edit.color {
                 a.color = Some(c);
@@ -1126,7 +1215,11 @@ impl Source for MockSource {
 
     fn delete_annotation(&self, doc: DocId, at: AnnotRef) -> Result<String> {
         self.edit(doc, "Delete comment", |e, _| {
-            let i = e.annots.iter().position(|m| m.a.at == at).ok_or(BackendError::Failed("no such comment".into()))?;
+            let i = e
+                .annots
+                .iter()
+                .position(|m| m.a.at == at)
+                .ok_or(BackendError::Failed("no such comment".into()))?;
             e.annots.remove(i);
             for m in e.annots.iter_mut().filter(|m| m.a.at.page == at.page && m.a.at.index > at.index) {
                 m.a.at.index -= 1;
@@ -1137,7 +1230,11 @@ impl Source for MockSource {
 
     fn reply(&self, doc: DocId, to: AnnotRef, text: &str) -> Result<String> {
         self.edit(doc, "Reply", |e, author| {
-            let parent = e.annots.iter().find(|m| m.a.at == to).ok_or(BackendError::Failed("no such comment".into()))?;
+            let parent = e
+                .annots
+                .iter()
+                .find(|m| m.a.at == to)
+                .ok_or(BackendError::Failed("no such comment".into()))?;
             let mut a = parent.a.clone();
             a.at.index = e.annots.iter().filter(|m| m.a.at.page == to.page).count() as u32;
             a.kind = AnnotKind::Note;
@@ -1156,7 +1253,9 @@ impl Source for MockSource {
             return Err(out_of_range(m.page, pages as usize));
         }
         let (name, w, h) = match m.kind {
-            FillSignKind::Text => ("text", m.text.as_deref().unwrap_or("").chars().count() as f32 * 6.0, 14.0),
+            FillSignKind::Text => {
+                ("text", m.text.as_deref().unwrap_or("").chars().count() as f32 * 6.0, 14.0)
+            }
             FillSignKind::Cross => ("cross", 12.0, 12.0),
             FillSignKind::Check => ("check", 12.0, 12.0),
             FillSignKind::Dot => ("dot", 8.0, 8.0),
@@ -1391,18 +1490,26 @@ impl Source for MockSource {
             let last = info.rows - 1;
             // The Total column wears a data bar, scaled to its largest value.
             let total_of = |r: u32| {
-                cell_value(w.sheet, info.rows, r, 5, &d.edits.cells).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0)
+                cell_value(w.sheet, info.rows, r, 5, &d.edits.cells)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0)
             };
             let most = (1..last).map(total_of).fold(1.0f64, f64::max);
             for row in w.row0..(w.row0 + w.rows).min(info.rows) {
                 for col in w.col0..(w.col0 + w.cols).min(info.cols) {
-                    let Some(text) = cell_value(w.sheet, info.rows, row, col, &d.edits.cells) else { continue };
+                    let Some(text) = cell_value(w.sheet, info.rows, row, col, &d.edits.cells) else {
+                        continue;
+                    };
                     let head = row == 0;
                     let total = row == info.rows - 1;
                     out.push(Cell {
                         row,
                         col,
-                        align: if col == 0 || text.parse::<f64>().is_err() { HAlign::Left } else { HAlign::Right },
+                        align: if col == 0 || text.parse::<f64>().is_err() {
+                            HAlign::Left
+                        } else {
+                            HAlign::Right
+                        },
                         text,
                         fill: head.then_some(0xEEF2F7),
                         ink: INK,
@@ -1420,9 +1527,17 @@ impl Source for MockSource {
                         bar_color: 0x63BE7B,
                         link: (w.sheet == 0 && row == 1 && col == 0).then(|| "Data!A1".to_string()),
                         left: CellEdge::default(),
-                        top: if total { CellEdge { weight: 1, color: INK, line: LineStyle::Double } } else { CellEdge::default() },
+                        top: if total {
+                            CellEdge { weight: 1, color: INK, line: LineStyle::Double }
+                        } else {
+                            CellEdge::default()
+                        },
                         right: CellEdge::default(),
-                        bottom: if head { CellEdge { weight: 2, color: 0x8A94A6, line: LineStyle::Solid } } else { CellEdge::default() },
+                        bottom: if head {
+                            CellEdge { weight: 2, color: 0x8A94A6, line: LineStyle::Solid }
+                        } else {
+                            CellEdge::default()
+                        },
                     });
                 }
             }
@@ -1456,7 +1571,9 @@ impl Source for MockSource {
         let totals: Vec<f64> = self.with(doc, |d, _| {
             Ok((1..5)
                 .map(|c| {
-                    cell_value(0, rows, rows - 1, c, &d.edits.cells).and_then(|v| v.parse().ok()).unwrap_or(0.0)
+                    cell_value(0, rows, rows - 1, c, &d.edits.cells)
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0)
                 })
                 .collect())
         })?;
@@ -1476,9 +1593,11 @@ impl Source for MockSource {
             let x = 36.0 + slot * i as f32 + slot * 0.2;
             prims.push(serde_json::json!({ "Rect": { "x": x, "y": h - 28.0 - bh, "w": slot * 0.6, "h": bh,
                 "fill": [68, 114, 196, 255], "stroke": null, "radius": 0.0 } }));
-            prims.push(serde_json::json!({ "Text": { "x": x + slot * 0.3, "y": h - 22.0, "text": SHEET_HEAD[i + 1],
+            prims.push(
+                serde_json::json!({ "Text": { "x": x + slot * 0.3, "y": h - 22.0, "text": SHEET_HEAD[i + 1],
                 "size": 10.0, "color": [89, 89, 89, 255], "bold": false, "align": "Center", "valign": "Top",
-                "rotation": 0.0 } }));
+                "rotation": 0.0 } }),
+            );
         }
         Ok(vec![SheetChart {
             x: 500.0,
@@ -1515,7 +1634,14 @@ impl Source for MockSource {
         })
     }
 
-    fn sheet_find(&self, doc: DocId, sheet: u32, query: &str, case_sensitive: bool, limit: u32) -> Result<Vec<CellSpan>> {
+    fn sheet_find(
+        &self,
+        doc: DocId,
+        sheet: u32,
+        query: &str,
+        case_sensitive: bool,
+        limit: u32,
+    ) -> Result<Vec<CellSpan>> {
         let sheets = self.sheets(doc)?;
         let info = sheets.get(sheet as usize).ok_or(BackendError::Failed("no such sheet".into()))?.clone();
         if query.is_empty() {
@@ -1530,7 +1656,9 @@ impl Source for MockSource {
                     if out.len() as u32 >= limit {
                         return Ok(out);
                     }
-                    if cell_value(sheet, info.rows, row, col, &d.edits.cells).is_some_and(|v| fold(&v).contains(&q)) {
+                    if cell_value(sheet, info.rows, row, col, &d.edits.cells)
+                        .is_some_and(|v| fold(&v).contains(&q))
+                    {
                         out.push(CellSpan { row0: row, col0: col, row1: row, col1: col });
                     }
                 }
@@ -1548,7 +1676,12 @@ impl Source for MockSource {
         let sheets = self.sheets(doc)?;
         let rows = sheets.get(sheet as usize).map_or(1, |s| s.rows);
         self.with(doc, |d, _| {
-            Ok(d.edits.cells.get(&(sheet, row, col)).cloned().or_else(|| cell_input(sheet, rows, row, col)).unwrap_or_default())
+            Ok(d.edits
+                .cells
+                .get(&(sheet, row, col))
+                .cloned()
+                .or_else(|| cell_input(sheet, rows, row, col))
+                .unwrap_or_default())
         })
     }
 
@@ -1560,7 +1693,14 @@ impl Source for MockSource {
         })
     }
 
-    fn sheet_command(&self, doc: DocId, _sheet: u32, _area: CellSpan, command: &str, _params: &str) -> Result<String> {
+    fn sheet_command(
+        &self,
+        doc: DocId,
+        _sheet: u32,
+        _area: CellSpan,
+        command: &str,
+        _params: &str,
+    ) -> Result<String> {
         self.sheets(doc)?;
         match command {
             "edit.undo" => self.undo(doc),
@@ -1590,7 +1730,8 @@ impl Source for MockSource {
 
     fn set_paragraph_text(&self, doc: DocId, page: u32, index: u32, text: &str) -> Result<String> {
         let src = self.with(doc, |d, _| {
-            let r = d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
+            let r =
+                d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
             r.src.ok_or(BackendError::Failed("a blank page has no text".into()))
         })?;
         self.edit(doc, "Edit text", |e, _| {

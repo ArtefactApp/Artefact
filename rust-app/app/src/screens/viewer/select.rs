@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use rust_glass::accessibility::Role;
 use rust_glass::Painter;
+use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 
 use super::canvas::{Overlay, PageMap};
@@ -123,7 +123,8 @@ impl Overlay for Select {
             return;
         }
         let accent = ui.ctx.theme.accent;
-        let rects: Vec<Rect> = text.rects(sel.range()).iter().map(|r| map.rect_to_screen(sel.page, rect(r))).collect();
+        let rects: Vec<Rect> =
+            text.rects(sel.range()).iter().map(|r| map.rect_to_screen(sel.page, rect(r))).collect();
         let (Some(first), Some(last)) = (rects.first().copied(), rects.last().copied()) else { return };
         {
             let mut p = ui.painter();
@@ -131,15 +132,26 @@ impl Overlay for Select {
                 p.fill(r.expand(1.0), 2.0, accent.alpha(0.26));
             }
             // The handles: a line down the edge, the drop under it.
-            p.fill(Rect::from_min_size(vec2(first.min.x - 1.0, first.min.y), vec2(2.0, first.height())), 0.0, accent);
-            p.fill(Rect::from_min_size(vec2(last.max.x - 1.0, last.min.y), vec2(2.0, last.height())), 0.0, accent);
+            p.fill(
+                Rect::from_min_size(vec2(first.min.x - 1.0, first.min.y), vec2(2.0, first.height())),
+                0.0,
+                accent,
+            );
+            p.fill(
+                Rect::from_min_size(vec2(last.max.x - 1.0, last.min.y), vec2(2.0, last.height())),
+                0.0,
+                accent,
+            );
             handle(&mut p, vec2(first.min.x, first.max.y), false, accent);
             handle(&mut p, vec2(last.max.x, last.max.y), true, accent);
         }
         // Dragging a handle moves that end to the glyph nearest the finger.
         let id = Id::new("viewer selection");
         let mut lens_at = None;
-        for (k, at) in [(0u8, vec2(first.min.x - KNOB, first.max.y + KNOB)), (1u8, vec2(last.max.x + KNOB, last.max.y + KNOB))] {
+        for (k, at) in [
+            (0u8, vec2(first.min.x - KNOB, first.max.y + KNOB)),
+            (1u8, vec2(last.max.x + KNOB, last.max.y + KNOB)),
+        ] {
             let hid = id.with(k);
             let r = ui.interact(hid, Rect::from_center_size(at, Vec2::splat(44.0)), Sense::Drag);
             if r.pressed || r.held {
@@ -185,7 +197,8 @@ impl Overlay for Select {
             let bottom = rects.iter().map(|r| r.max.y).fold(f32::MIN, f32::max);
             let cx = rects.iter().map(|r| r.center().x).sum::<f32>() / rects.len() as f32;
             let (w, h) = (452.0_f32.min(area.width() - 24.0), 44.0);
-            let y = if top - h - 14.0 > area.min.y + 100.0 { top - h - 14.0 } else { bottom + KNOB * 2.0 + 14.0 };
+            let y =
+                if top - h - 14.0 > area.min.y + 100.0 { top - h - 14.0 } else { bottom + KNOB * 2.0 + 14.0 };
             let x = (cx - w * 0.5).clamp(area.min.x + 12.0, area.max.x - 12.0 - w);
             let menu = Rect::from_min_size(vec2(x, y), vec2(w, h));
             let layer = ui.ctx.layer(id.with("menu"), Order::Popup);
@@ -197,7 +210,8 @@ impl Overlay for Select {
             let labels = ["Copy", "Highlight", "Underline", "Strikethrough", "Comment", "Share"];
             let cell = w / labels.len() as f32;
             for (i, label) in labels.iter().enumerate() {
-                let r = Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h)).shrink(3.0);
+                let r = Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h))
+                    .shrink(3.0);
                 mu.in_rect(("sel menu", i), r, |ui| {
                     if ui.add(Button::new(label).plain().width(r.width())).clicked() {
                         self.asks.push(match i {
@@ -214,7 +228,11 @@ impl Overlay for Select {
             let ink = mu.surface.separator_color();
             for i in 1..labels.len() {
                 let sx = menu.min.x + cell * i as f32;
-                mu.painter().fill(Rect::from_center_size(vec2(sx, menu.center().y), vec2(1.0, h * 0.5)), 0.0, ink);
+                mu.painter().fill(
+                    Rect::from_center_size(vec2(sx, menu.center().y), vec2(1.0, h * 0.5)),
+                    0.0,
+                    ink,
+                );
             }
         }
     }

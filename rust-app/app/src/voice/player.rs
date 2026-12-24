@@ -98,9 +98,18 @@ impl Player {
         let w = super::wav::read(path)?;
         self.duration = w.duration_ms();
         let ch = w.channels as usize;
-        let mono: Vec<f32> =
-            w.samples.chunks(ch).map(|f| f.iter().map(|&s| s as f32 / 32768.0).sum::<f32>() / ch as f32).collect();
-        let core = Arc::new(Core { mono, rate: w.rate, pos: AtomicU64::new(0f64.to_bits()), playing: AtomicBool::new(false), level: AtomicU32::new(0) });
+        let mono: Vec<f32> = w
+            .samples
+            .chunks(ch)
+            .map(|f| f.iter().map(|&s| s as f32 / 32768.0).sum::<f32>() / ch as f32)
+            .collect();
+        let core = Arc::new(Core {
+            mono,
+            rate: w.rate,
+            pos: AtomicU64::new(0f64.to_bits()),
+            playing: AtomicBool::new(false),
+            level: AtomicU32::new(0),
+        });
         let device = cpal::default_host().default_output_device().ok_or("no speaker")?;
         let config = device.default_output_config().map_err(|e| e.to_string())?;
         let (out_rate, channels) = (config.sample_rate() as f64, config.channels() as usize);

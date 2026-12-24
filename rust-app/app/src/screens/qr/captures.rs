@@ -111,6 +111,22 @@ fn qr_captures() -> Result<(), String> {
             shoot(&f, "qr-myqr-form")?;
         }
 
+        // My QR on the 360 point phone and on a desktop window.
+        for (name, size) in [("narrow", NARROW), ("wide", WIDE)] {
+            let mut r = rig(Route::Home, dark, size)?;
+            r.app.data.contact = Contact {
+                name: "Asha Rao".into(),
+                phone: "+91 98450 12345".into(),
+                email: "asha@artefact.app".into(),
+                link: "https://artefact.app/asha".into(),
+            };
+            r.click(plus(size));
+            r.settle(2.0);
+            tap(&mut r, "My QR");
+            r.settle(6.0);
+            shoot(&r, &format!("qr-myqr-{name}{tag}"))?;
+        }
+
         // The scanner: without a camera, with one, and a result.
         let r = rig(Route::QrScanner, dark, NARROW)?;
         shoot(&r, &format!("qr-scanner-narrow{tag}"))?;

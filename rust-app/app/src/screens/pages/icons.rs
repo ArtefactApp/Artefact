@@ -138,7 +138,10 @@ fn path(glyph: Glyph) -> Path {
             p.move_to(vec2(13.5, 6.0)).line_to(vec2(20.5, 6.0));
         }
         Glyph::TextT => {
-            p.move_to(vec2(5.5, 8.0)).line_to(vec2(5.5, 5.0)).line_to(vec2(18.5, 5.0)).line_to(vec2(18.5, 8.0));
+            p.move_to(vec2(5.5, 8.0))
+                .line_to(vec2(5.5, 5.0))
+                .line_to(vec2(18.5, 5.0))
+                .line_to(vec2(18.5, 8.0));
             p.move_to(vec2(12.0, 5.0)).line_to(vec2(12.0, 19.0));
             p.move_to(vec2(9.0, 19.0)).line_to(vec2(15.0, 19.0));
         }
@@ -157,10 +160,22 @@ fn path(glyph: Glyph) -> Path {
             p.move_to(vec2(3.0, 20.5)).line_to(vec2(21.0, 20.5));
         }
         Glyph::ScanText => {
-            p.move_to(vec2(3.0, 8.0)).line_to(vec2(3.0, 5.0)).quad_to(vec2(3.0, 3.0), vec2(5.0, 3.0)).line_to(vec2(8.0, 3.0));
-            p.move_to(vec2(16.0, 3.0)).line_to(vec2(19.0, 3.0)).quad_to(vec2(21.0, 3.0), vec2(21.0, 5.0)).line_to(vec2(21.0, 8.0));
-            p.move_to(vec2(21.0, 16.0)).line_to(vec2(21.0, 19.0)).quad_to(vec2(21.0, 21.0), vec2(19.0, 21.0)).line_to(vec2(16.0, 21.0));
-            p.move_to(vec2(8.0, 21.0)).line_to(vec2(5.0, 21.0)).quad_to(vec2(3.0, 21.0), vec2(3.0, 19.0)).line_to(vec2(3.0, 16.0));
+            p.move_to(vec2(3.0, 8.0))
+                .line_to(vec2(3.0, 5.0))
+                .quad_to(vec2(3.0, 3.0), vec2(5.0, 3.0))
+                .line_to(vec2(8.0, 3.0));
+            p.move_to(vec2(16.0, 3.0))
+                .line_to(vec2(19.0, 3.0))
+                .quad_to(vec2(21.0, 3.0), vec2(21.0, 5.0))
+                .line_to(vec2(21.0, 8.0));
+            p.move_to(vec2(21.0, 16.0))
+                .line_to(vec2(21.0, 19.0))
+                .quad_to(vec2(21.0, 21.0), vec2(19.0, 21.0))
+                .line_to(vec2(16.0, 21.0));
+            p.move_to(vec2(8.0, 21.0))
+                .line_to(vec2(5.0, 21.0))
+                .quad_to(vec2(3.0, 21.0), vec2(3.0, 19.0))
+                .line_to(vec2(3.0, 16.0));
             p.move_to(vec2(7.5, 8.5)).line_to(vec2(16.5, 8.5));
             p.move_to(vec2(7.5, 12.0)).line_to(vec2(16.5, 12.0));
             p.move_to(vec2(7.5, 15.5)).line_to(vec2(13.0, 15.5));
@@ -174,7 +189,11 @@ fn path(glyph: Glyph) -> Path {
                 .line_to(vec2(18.0, 20.5))
                 .quad_to(vec2(20.0, 20.5), vec2(20.0, 18.5))
                 .line_to(vec2(20.0, 12.0));
-            p.move_to(vec2(4.5, 17.0)).line_to(vec2(9.0, 12.5)).line_to(vec2(13.0, 16.5)).line_to(vec2(15.5, 14.0)).line_to(vec2(20.0, 18.5));
+            p.move_to(vec2(4.5, 17.0))
+                .line_to(vec2(9.0, 12.5))
+                .line_to(vec2(13.0, 16.5))
+                .line_to(vec2(15.5, 14.0))
+                .line_to(vec2(20.0, 18.5));
             p.move_to(vec2(17.0, 2.5)).line_to(vec2(17.0, 9.5));
             p.move_to(vec2(13.5, 6.0)).line_to(vec2(20.5, 6.0));
         }

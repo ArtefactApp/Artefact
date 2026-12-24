@@ -19,8 +19,8 @@ use rust_glass::prelude::*;
 use super::host::EditHost;
 use super::model::*;
 use crate::backend::{
-    self, AnnotEdit, AnnotKind, AnnotRef, Annotation, Backend, DocInfo, Fetch, FieldKind as BFieldKind, FillSign,
-    FillSignKind, FormField, MarkupKind as BMarkup, NewAnnotation, PtRect, Signature, Ticket,
+    self, AnnotEdit, AnnotKind, AnnotRef, Annotation, Backend, DocInfo, Fetch, FieldKind as BFieldKind,
+    FillSign, FillSignKind, FormField, MarkupKind as BMarkup, NewAnnotation, PtRect, Signature, Ticket,
 };
 use crate::mock::DocId;
 
@@ -108,7 +108,8 @@ impl BackendHost {
             let mut d = String::new();
             for (i, p) in stroke.iter().enumerate() {
                 use std::fmt::Write as _;
-                let _ = write!(d, "{}{:.2} {:.2} ", if i == 0 { "M" } else { "L" }, px + p.x * k, py + p.y * k);
+                let _ =
+                    write!(d, "{}{:.2} {:.2} ", if i == 0 { "M" } else { "L" }, px + p.x * k, py + p.y * k);
             }
             let mut buf = vec![0u8; coverage.len()];
             zeno::Mask::new(d.as_str())
@@ -122,7 +123,8 @@ impl BackendHost {
         let (r, g, b) = ((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
         let rgba: Vec<u8> = coverage.iter().flat_map(|a| [r, g, b, *a]).collect();
         self.png_seq += 1;
-        let path = std::env::temp_dir().join(format!("artefact-sign-{}-{}.png", std::process::id(), self.png_seq));
+        let path =
+            std::env::temp_dir().join(format!("artefact-sign-{}-{}.png", std::process::id(), self.png_seq));
         image::save_buffer(&path, &rgba, w, h, image::ColorType::Rgba8).ok()?;
         Some(path)
     }
@@ -182,7 +184,8 @@ fn pdf_time(s: &str) -> i64 {
         return 0;
     }
     let (y, m, day) = (d[0] * 100 + d[1], d[2].max(1), d[3].max(1));
-    let (h, mi, sec) = (d.get(4).copied().unwrap_or(0), d.get(5).copied().unwrap_or(0), d.get(6).copied().unwrap_or(0));
+    let (h, mi, sec) =
+        (d.get(4).copied().unwrap_or(0), d.get(5).copied().unwrap_or(0), d.get(6).copied().unwrap_or(0));
     // Days from civil, as in Howard Hinnant's algorithm.
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -291,7 +294,9 @@ fn convert_sig(s: &Signature, trusted: &HashSet<String>) -> SigInfo {
     }
     let json: serde_json::Value = serde_json::from_str(&s.json).unwrap_or(serde_json::Value::Null);
     let cert = json.get("certificate");
-    let text = |v: Option<&serde_json::Value>, k: &str| v.and_then(|c| c.get(k)).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let text = |v: Option<&serde_json::Value>, k: &str| {
+        v.and_then(|c| c.get(k)).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
     let issuer = text(cert, "issuer");
     let self_signed = cert.and_then(|c| c.get("self_signed")).and_then(|x| x.as_bool()).unwrap_or(false);
     let details: Vec<String> = json
@@ -377,8 +382,12 @@ impl EditHost for BackendHost {
         if let Fetch::Ready(list) = be.form_fields(doc)
             && self.raw_fields.as_ref().is_none_or(|r| !Arc::ptr_eq(r, &list))
         {
-            let signed: HashSet<&str> =
-                self.sigs.iter().filter(|s| s.status != SigStatus::Unsigned).map(|s| s.field.as_str()).collect();
+            let signed: HashSet<&str> = self
+                .sigs
+                .iter()
+                .filter(|s| s.status != SigStatus::Unsigned)
+                .map(|s| s.field.as_str())
+                .collect();
             let mut fields: Vec<Field> = list.iter().map(convert_field).collect();
             for f in &mut fields {
                 f.signed = signed.contains(f.name.as_str());
@@ -392,7 +401,8 @@ impl EditHost for BackendHost {
                 continue;
             }
             if let Fetch::Ready(t) = be.page_text(doc, page as u32) {
-                let glyphs: Vec<Glyph> = t.glyphs.iter().map(|g| Glyph { ch: g.ch, rect: pt(g.rect) }).collect();
+                let glyphs: Vec<Glyph> =
+                    t.glyphs.iter().map(|g| Glyph { ch: g.ch, rect: pt(g.rect) }).collect();
                 let mut starts: Vec<usize> = t.lines().map(|l| l.start).collect();
                 starts.push(glyphs.len());
                 self.glyphs.insert(page, Arc::new(PageGlyphs { glyphs, line_starts: starts }));
@@ -540,12 +550,20 @@ impl EditHost for BackendHost {
                     FillKind::Dot => mark.kind = FillSignKind::Dot,
                     FillKind::Line => mark.kind = FillSignKind::Line,
                     FillKind::Signature | FillKind::Initials => {
-                        mark.kind = if f == FillKind::Signature { FillSignKind::Signature } else { FillSignKind::Initials };
+                        mark.kind = if f == FillKind::Signature {
+                            FillSignKind::Signature
+                        } else {
+                            FillSignKind::Initials
+                        };
                         // The strokes of the mark, as a picture.
                         let r = annot.rect;
                         let h = r.height().max(1.0);
                         let s = Scribble {
-                            strokes: annot.strokes.iter().map(|st| st.iter().map(|p| (*p - r.min) / h).collect()).collect(),
+                            strokes: annot
+                                .strokes
+                                .iter()
+                                .map(|st| st.iter().map(|p| (*p - r.min) / h).collect())
+                                .collect(),
                             aspect: r.width() / h,
                         };
                         mark.image = self.png_of(&s, annot.rgb);
@@ -563,7 +581,8 @@ impl EditHost for BackendHost {
         if !author.is_empty() {
             self.author = author.to_string();
         }
-        self.outbox.push(Cmd::Reply(AnnotRef { page: to.page as u32, index: to.index as u32 }, text.to_string()));
+        self.outbox
+            .push(Cmd::Reply(AnnotRef { page: to.page as u32, index: to.index as u32 }, text.to_string()));
         self.bump();
     }
 
@@ -689,7 +708,13 @@ impl EditHost for BackendHost {
         self.sign_result.take()
     }
 
-    fn create_id(&mut self, name: &str, _email: &str, _organisation: &str, password: &str) -> Result<(), String> {
+    fn create_id(
+        &mut self,
+        name: &str,
+        _email: &str,
+        _organisation: &str,
+        password: &str,
+    ) -> Result<(), String> {
         if password.chars().count() < 8 {
             return Err("The password needs at least 8 characters.".into());
         }

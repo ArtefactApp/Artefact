@@ -31,25 +31,25 @@
 
 pub mod backend_host;
 pub mod bar;
-mod drawer;
 mod canvas_map;
 mod chrome;
 mod comments;
 mod commit;
 mod digital;
+mod drawer;
+mod fillsign;
+mod forms;
 pub mod glyph;
 pub mod host;
 pub mod ink;
-mod fillsign;
-mod forms;
 mod layers;
-mod screen;
-mod select;
-mod sigpad;
 pub mod memory;
 pub mod model;
 pub mod paint;
 pub mod pickers;
+mod screen;
+mod select;
+mod sigpad;
 pub mod snap;
 pub mod textbox;
 pub mod tools;
@@ -71,7 +71,8 @@ use layers::{DrawState, MarkupState, Press};
 use model::*;
 
 /// What Markup says on a page that has no text to mark.
-pub const MARKUP_NO_TEXT: &str = "This page has no text to mark. Recognize text first (More tools \u{25B8} Recognize text).";
+pub const MARKUP_NO_TEXT: &str =
+    "This page has no text to mark. Recognize text first (More tools \u{25B8} Recognize text).";
 
 /// Where the viewer should take the reading: a page and a point on it, and
 /// how far from the top of the screen to put it, in points.
@@ -305,7 +306,10 @@ impl Annotator {
                 continue;
             }
             let hit = if a.kind.is_note() {
-                { let d = (map.to_screen(page, paint::note_center(a)) - at).abs(); d.x.max(d.y) <= 22.0 }
+                {
+                    let d = (map.to_screen(page, paint::note_center(a)) - at).abs();
+                    d.x.max(d.y) <= 22.0
+                }
             } else {
                 a.hit(pt, 4.0 / scale.clamp(0.25, 1.0))
             };

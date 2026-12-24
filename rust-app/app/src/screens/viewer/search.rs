@@ -77,7 +77,9 @@ impl Search {
                 self.hits = Arc::new(Vec::new());
                 backend.search(doc, &q, SearchOptions::default(), from_page as u32);
             } else {
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(DEBOUNCE - (ctx.time - self.changed_at) + 0.01));
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+                    DEBOUNCE - (ctx.time - self.changed_at) + 0.01,
+                ));
             }
         }
         if let Some(s) = backend.search_state(doc)
@@ -149,7 +151,10 @@ impl Search {
                 self.alive = r.open;
             });
             if self.open {
-                let group = Rect::from_min_size(vec2(row.max.x - bars::SIDE - group_w, bar.min.y - 2.0), vec2(group_w, bars::BUTTON + 4.0));
+                let group = Rect::from_min_size(
+                    vec2(row.max.x - bars::SIDE - group_w, bar.min.y - 2.0),
+                    vec2(group_w, bars::BUTTON + 4.0),
+                );
                 ui.in_rect("find steps", group, |ui| {
                     let items = [(Icon::ChevronUp, "Previous match"), (Icon::ChevronDown, "Next match")];
                     match ButtonGroup::new(&items).show(ui) {

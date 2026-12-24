@@ -184,7 +184,8 @@ fn wide_windows_get_a_centred_column() {
             let mut s = Soft::open_sized(Route::Office(DocId(doc)), vec2(w, h));
             s.wait(90);
             let (lo, hi) = (w * 0.5 - COLUMN * 0.5 - 1.0, w * 0.5 + COLUMN * 0.5 + 1.0);
-            let buttons: Vec<_> = s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
+            let buttons: Vec<_> =
+                s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
             assert!(buttons.len() >= 6, "{doc} {w}: {} buttons", buttons.len());
             for r in &buttons {
                 assert!(r.min.x >= lo && r.max.x <= hi, "{doc} {w}x{h}: {r:?}");

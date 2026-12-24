@@ -90,14 +90,21 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         {
             l.items.push(empty_item());
         }
-        let empty = data.todo(id).is_some_and(|l| l.title.is_empty() && l.items.iter().all(|i| i.text.is_empty()));
+        let empty =
+            data.todo(id).is_some_and(|l| l.title.is_empty() && l.items.iter().all(|i| i.text.is_empty()));
         state.focus = empty.then_some((Target::Title, false));
     }
     let title_id = Id::new(("list title", id));
 
     let pics: Vec<(PhotoId, crate::screens::photo_editor::thumb::Thumb)> = data
         .todo(id)
-        .map(|l| l.pictures.iter().filter_map(|p| data.photo(*p)).map(|p| (p.id, crate::screens::photo_editor::thumb::Thumb::of(data, p))).collect())
+        .map(|l| {
+            l.pictures
+                .iter()
+                .filter_map(|p| data.photo(*p))
+                .map(|p| (p.id, crate::screens::photo_editor::thumb::Thumb::of(data, p)))
+                .collect()
+        })
         .unwrap_or_default();
     let seeds: Vec<_> = pics.iter().map(|p| p.1).collect();
 
@@ -283,7 +290,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 ctx.toast(Some(Icon::Check), "Nothing is ticked yet");
             } else {
                 list.updated = Stamp::NOW;
-                ctx.toast(Some(Icon::Check), if removed == 1 { "1 item cleared".into() } else { format!("{removed} items cleared") });
+                ctx.toast(
+                    Some(Icon::Check),
+                    if removed == 1 { "1 item cleared".into() } else { format!("{removed} items cleared") },
+                );
             }
             if list.items.is_empty() {
                 list.items.push(empty_item());

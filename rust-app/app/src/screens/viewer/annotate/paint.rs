@@ -7,8 +7,8 @@
 
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use rust_glass::path::{LineCap, Path, Stroke};
 use rust_glass::Painter;
+use rust_glass::path::{LineCap, Path, Stroke};
 use rust_glass::prelude::*;
 
 use super::host::PageMap;
@@ -83,7 +83,8 @@ pub fn annotations(
                 let style = TextStyle::new((a.font_size * scale).max(1.0));
                 for (i, line) in laid.lines.iter().enumerate() {
                     let at = rect.min
-                        + (a.rect.min + vec2(textbox::PAD, textbox::PAD + 1.2 * a.font_size * i as f32)) * scale;
+                        + (a.rect.min + vec2(textbox::PAD, textbox::PAD + 1.2 * a.font_size * i as f32))
+                            * scale;
                     texts.push(Text {
                         at,
                         layout: ui.layout_text(line.trim_end(), &style),
@@ -172,7 +173,14 @@ fn oval(path: &mut Path, r: Rect) {
 
 /// The marks of Fill & Sign other than text. `r` is the mark's rectangle on
 /// screen.
-fn fill_mark(p: &mut Painter, kind: FillKind, a: &Annot, xf: rust_glass::path::Transform, scale: f32, r: Rect) {
+fn fill_mark(
+    p: &mut Painter,
+    kind: FillKind,
+    a: &Annot,
+    xf: rust_glass::path::Transform,
+    scale: f32,
+    r: Rect,
+) {
     let color = a.color().fade(a.opacity);
     let w = (a.rect.width().min(a.rect.height()) * 0.12).clamp(0.8, 3.0);
     let pen = ink::pen(w);
@@ -180,7 +188,10 @@ fn fill_mark(p: &mut Painter, kind: FillKind, a: &Annot, xf: rust_glass::path::T
         FillKind::Cross => {
             let q = a.rect.shrink(a.rect.width() * 0.12);
             let mut path = Path::new();
-            path.move_to(q.min).line_to(q.max).move_to(vec2(q.max.x, q.min.y)).line_to(vec2(q.min.x, q.max.y));
+            path.move_to(q.min)
+                .line_to(q.max)
+                .move_to(vec2(q.max.x, q.min.y))
+                .line_to(vec2(q.min.x, q.max.y));
             p.stroke_path_transformed(&path, xf, &pen, color);
         }
         FillKind::Check => {
@@ -225,7 +236,8 @@ pub fn notes(ui: &mut Ui, map: &dyn PageMap, annots: &[Annot], selected: Option<
                 for k in [0.4, 0.6] {
                     let y = c.y - NOTE_SELECTED * 0.5 + NOTE_SELECTED * k;
                     let mut l = Path::new();
-                    l.move_to(vec2(c.x - NOTE_SELECTED * 0.25, y)).line_to(vec2(c.x + NOTE_SELECTED * 0.25, y));
+                    l.move_to(vec2(c.x - NOTE_SELECTED * 0.25, y))
+                        .line_to(vec2(c.x + NOTE_SELECTED * 0.25, y));
                     p.stroke_path(&l, &line, Color::WHITE);
                 }
             } else {
@@ -272,7 +284,12 @@ pub fn handle(ui: &mut Ui, at: Vec2, lift: f32, room: f32) {
     let mut p = ui.painter();
     // Small marks get small handles, or they would cover them.
     let r = (9.0f32.min(room * 0.3).max(5.0)) + 2.0 * lift;
-    p.shadow(Rect::from_center_size(at + vec2(0.0, 1.0), Vec2::splat(r * 2.0)), Corner::Capsule, 4.0, Color::black(0.25));
+    p.shadow(
+        Rect::from_center_size(at + vec2(0.0, 1.0), Vec2::splat(r * 2.0)),
+        Corner::Capsule,
+        4.0,
+        Color::black(0.25),
+    );
     p.fill(Rect::from_center_size(at, Vec2::splat(r * 2.0)), Corner::Capsule, Color::WHITE);
     p.stroke(Rect::from_center_size(at, Vec2::splat(r * 2.0)), Corner::Capsule, 2.0, Color::hex(0x448AFF));
 }
@@ -326,7 +343,9 @@ pub fn signature_badges(ui: &mut Ui, map: &dyn PageMap, sigs: &[SigInfo]) {
         let mut g = Path::new();
         match s.status {
             SigStatus::Valid => {
-                g.move_to(c + vec2(-k, 0.05 * k)).line_to(c + vec2(-0.25 * k, 0.75 * k)).line_to(c + vec2(1.05 * k, -0.7 * k));
+                g.move_to(c + vec2(-k, 0.05 * k))
+                    .line_to(c + vec2(-0.25 * k, 0.75 * k))
+                    .line_to(c + vec2(1.05 * k, -0.7 * k));
             }
             SigStatus::Invalid => {
                 g.move_to(c + vec2(-0.8 * k, -0.8 * k)).line_to(c + vec2(0.8 * k, 0.8 * k));
@@ -338,7 +357,11 @@ pub fn signature_badges(ui: &mut Ui, map: &dyn PageMap, sigs: &[SigInfo]) {
         }
         p.stroke_path(&g, &pen, Color::WHITE);
         if matches!(s.status, SigStatus::Unknown) {
-            p.fill(Rect::from_center_size(c + vec2(0.0, 0.85 * k), Vec2::splat(0.14 * d)), Corner::Capsule, Color::WHITE);
+            p.fill(
+                Rect::from_center_size(c + vec2(0.0, 0.85 * k), Vec2::splat(0.14 * d)),
+                Corner::Capsule,
+                Color::WHITE,
+            );
         }
     }
 }

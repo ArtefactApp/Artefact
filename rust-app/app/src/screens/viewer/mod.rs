@@ -122,7 +122,8 @@ const ALOUD_RATE: f32 = 15.0;
 impl State {
     fn open(&mut self, doc: DocId) {
         if self.doc != Some(doc) {
-            *self = State { doc: Some(doc), annot: Some(annotate::State::for_doc(doc)), ..Default::default() };
+            *self =
+                State { doc: Some(doc), annot: Some(annotate::State::for_doc(doc)), ..Default::default() };
         }
     }
 
@@ -229,7 +230,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 if let Some(search::Ask::Reveal(page, r)) = state.find.take_reveal() {
                     let map = state.canvas.map();
                     let on = map.rect_to_screen(page, r);
-                    let view = Rect { min: vec2(screen.min.x, area.min.y + bars::TOP_H), max: vec2(screen.max.x, area.max.y - 40.0) };
+                    let view = Rect {
+                        min: vec2(screen.min.x, area.min.y + bars::TOP_H),
+                        max: vec2(screen.max.x, area.max.y - 40.0),
+                    };
                     if !view.contains(on.center()) {
                         state.canvas.go_to_point(page, r.min, screen.height() * 0.33);
                     }
@@ -244,7 +248,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                         &mut tiles,
                         &mut [&mut state.select as &mut dyn canvas::Overlay, &mut hits, a],
                     ),
-                    None => state.canvas.show(ctx, screen, pads, &mut tiles, &mut [&mut state.select, &mut hits]),
+                    None => {
+                        state.canvas.show(ctx, screen, pads, &mut tiles, &mut [&mut state.select, &mut hits])
+                    }
                 }
                 events = state.canvas.take_events();
                 for ask in state.select.take_asks() {
@@ -325,7 +331,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             }
             Event::DoubleTap(_) if !locked => state.set_bars(false),
             Event::Scrolled(d) if !locked => {
-                let dy = if state.canvas.mode() == Mode::Single && state.view == View::Pages { d.x } else { d.y };
+                let dy =
+                    if state.canvas.mode() == Mode::Single && state.view == View::Pages { d.x } else { d.y };
                 if dy == 0.0 {
                     continue;
                 }
@@ -387,7 +394,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         slides: kind == DocKind::Slides,
         starred,
         night: state.night,
-        content: 1.0 - ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0)),
+        content: 1.0
+            - ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0)),
     };
     let mut actions = std::mem::take(&mut state.actions);
     actions.clear();
@@ -404,7 +412,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let alpha = ctx.animate_bool(Id::new("viewer indicator"), on, fade);
         if state.canvas.mode() == Mode::Single {
             let y = area.max.y - quick::DOCK_H * shown - 12.0 - 18.0;
-            let track = Rect { min: vec2(screen.min.x + 24.0, y - 18.0), max: vec2(screen.max.x - 24.0, y + 18.0) };
+            let track =
+                Rect { min: vec2(screen.min.x + 24.0, y - 18.0), max: vec2(screen.max.x - 24.0, y + 18.0) };
             bars::page_scrubber(ctx, track, alpha, page, count, &mut actions);
         } else {
             let track = Rect {
@@ -469,7 +478,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 }
 
 /// What a bar asked for.
-fn act(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, kind: DocKind, a: Action) {
+fn act(
+    state: &mut State,
+    ctx: &mut Context,
+    nav: &mut Nav,
+    data: &mut Data,
+    doc: DocId,
+    kind: DocKind,
+    a: Action,
+) {
     let page = state.page();
     match a {
         Action::Back => {
@@ -523,7 +540,9 @@ fn act(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc
                 }
                 ctx.toast(None, format!("Page {} bookmark added", page + 1));
             }
-            MenuAction::ReadAloud => state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 }),
+            MenuAction::ReadAloud => {
+                state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 })
+            }
             MenuAction::EditPdf => tool(state, ctx, nav, doc, QuickTool::Edit),
             MenuAction::Present => enter_present(state, ctx),
             MenuAction::SlideNotes => state.notes_open = true,
@@ -569,7 +588,9 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
     }
     match t {
         QuickTool::Present => enter_present(state, ctx),
-        QuickTool::ReadAloud => state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 }),
+        QuickTool::ReadAloud => {
+            state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 })
+        }
         QuickTool::Export | QuickTool::ExportPdf => nav.push(Route::ToolScreen(ToolKind::Export)),
         QuickTool::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
         QuickTool::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
@@ -587,7 +608,15 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
 
 /// Read aloud: the player bar over the pages, reading the page's text and
 /// turning the pages as it goes.
-fn read_aloud(state: &mut State, ctx: &mut Context, area: Rect, data: &mut Data, doc: DocId, title: &str, count: usize) {
+fn read_aloud(
+    state: &mut State,
+    ctx: &mut Context,
+    area: Rect,
+    data: &mut Data,
+    doc: DocId,
+    title: &str,
+    count: usize,
+) {
     let Some(a) = &mut state.aloud else { return };
     let len = match data.backend.page_text(doc, a.page as u32) {
         Fetch::Ready(t) => t.len() as f32,
@@ -666,7 +695,8 @@ fn page_menu(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId) {
     let cell = w / labels.len() as f32;
     let mut chosen = None;
     for (i, label) in labels.iter().enumerate() {
-        let r = Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h)).shrink(3.0);
+        let r =
+            Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h)).shrink(3.0);
         ui.in_rect(("page menu", i), r, |ui| {
             if ui.add(Button::new(label).plain().width(r.width())).clicked() {
                 chosen = Some(i);
@@ -807,16 +837,31 @@ fn not_open(
             let mut ui = Ui::new(ctx, layer, id, r);
             ui.align = Align::Center;
             let ink = ui.ctx.theme.text_color();
-            ui.styled_text("This document can't be opened", TextStyle::new(18.0).weight(Weight::Semibold), ink);
+            ui.styled_text(
+                "This document can't be opened",
+                TextStyle::new(18.0).weight(Weight::Semibold),
+                ink,
+            );
             ui.space(6.0);
             let msg = e.to_string();
-            ui.styled_text(&msg, TextStyle::new(14.0).wrap(r.width()).align(TextAlign::Center), ink.fade(0.64));
+            ui.styled_text(
+                &msg,
+                TextStyle::new(14.0).wrap(r.width()).align(TextAlign::Center),
+                ink.fade(0.64),
+            );
         }
     }
 }
 
 /// "Enter password": the document's name, a masked field, Cancel and OK.
-fn password_prompt(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, title: &str) {
+fn password_prompt(
+    state: &mut State,
+    ctx: &mut Context,
+    nav: &mut Nav,
+    data: &mut Data,
+    doc: DocId,
+    title: &str,
+) {
     let mut open = state.password_open;
     let mut ok = false;
     let mut cancel = false;
@@ -827,7 +872,11 @@ fn password_prompt(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &m
         ui.styled_text("Enter password", TextStyle::new(17.0).weight(Weight::Semibold), ink);
         let body = format!("{title} is protected. Please enter the password to open the document.");
         let w = ui.available_width();
-        ui.styled_text(&body, TextStyle::new(14.0).wrap(w).align(TextAlign::Center), ui.surface.secondary_color());
+        ui.styled_text(
+            &body,
+            TextStyle::new(14.0).wrap(w).align(TextAlign::Center),
+            ui.surface.secondary_color(),
+        );
         ui.space(6.0);
         ui.align = Align::Start;
         // The field lets go of the keyboard on Enter: ask whether it had it.
@@ -879,7 +928,14 @@ fn password_prompt(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &m
 
 /// Go to page, the document's info, View settings, slide notes, and the
 /// Reading Mode notice.
-fn dialogs(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, info: &Arc<DocInfo>, title: &str) {
+fn dialogs(
+    state: &mut State,
+    ctx: &mut Context,
+    data: &mut Data,
+    doc: DocId,
+    info: &Arc<DocInfo>,
+    title: &str,
+) {
     let count = info.pages.len();
     // ----- Go to page
     if state.go_to || ctx.popup_open(Id::new("viewer go to")) {
@@ -918,7 +974,8 @@ fn dialogs(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, in
                     go = Some(None);
                 }
                 let ready = !state.go_to_text.is_empty();
-                let ok = ui.add_enabled(ready, |ui| ui.add(Button::new("OK").prominent().width(bw)).clicked());
+                let ok =
+                    ui.add_enabled(ready, |ui| ui.add(Button::new("OK").prominent().width(bw)).clicked());
                 if (ok || submit) && ready {
                     match state.go_to_text.parse::<usize>() {
                         Ok(n) if (1..=count).contains(&n) => go = Some(Some(n - 1)),
@@ -1032,7 +1089,11 @@ fn dialogs(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, in
         let mut open = state.notes_open;
         modal(ctx, Id::new("viewer notes"), &mut open, 320.0, |ui| {
             let ink = ui.surface.text_color();
-            ui.styled_text(&format!("Slide {} notes", page + 1), TextStyle::new(17.0).weight(Weight::Semibold), ink);
+            ui.styled_text(
+                &format!("Slide {} notes", page + 1),
+                TextStyle::new(17.0).weight(Weight::Semibold),
+                ink,
+            );
             ui.styled_text(&notes, TextStyle::new(14.0).wrap(280.0), ui.surface.secondary_color());
             if ui.add(Button::new("Done").prominent().width(ui.available_width())).clicked() {
                 state.notes_open = false;

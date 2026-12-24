@@ -55,8 +55,11 @@ impl Thumbs {
             Ok(img) if img.width > 0 && img.height > 0 => {
                 let (w, h) = (img.width, img.height);
                 let id = ctx.add_image(w, h, img.rgba);
-                let born = self.tex.get(&key.page).map_or(ctx.time, |t| if t.stale { t.born } else { ctx.time });
-                if let Some(old) = self.tex.insert(key.page, Tex { image: id, size: (w, h), born, stale: false }) {
+                let born =
+                    self.tex.get(&key.page).map_or(ctx.time, |t| if t.stale { t.born } else { ctx.time });
+                if let Some(old) =
+                    self.tex.insert(key.page, Tex { image: id, size: (w, h), born, stale: false })
+                {
                     ctx.remove_image(old.image);
                 }
                 self.failed.remove(&key.page);
@@ -106,7 +109,9 @@ impl Thumbs {
         let last = (visible.end + margin).min(pages);
         let middle = (visible.start + visible.end) / 2;
         let mut wanted: Vec<u32> = (first..last)
-            .filter(|p| self.tex.get(&(*p as u32)).is_none_or(|t| t.stale) && !self.failed.contains(&(*p as u32)))
+            .filter(|p| {
+                self.tex.get(&(*p as u32)).is_none_or(|t| t.stale) && !self.failed.contains(&(*p as u32))
+            })
             .map(|p| p as u32)
             .collect();
         // The visible ones before the margin, the nearest first.

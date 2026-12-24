@@ -123,7 +123,11 @@ fn viewer_captures() -> Result<(), String> {
 
     // Pulled past the top, the pages give and spring back.
     let mut rig = start(1, false)?;
-    rig.step(&[finger(7, Started, vec2(206.0, 300.0)), Event::PointerMoved(vec2(206.0, 300.0)), Event::PointerDown]);
+    rig.step(&[
+        finger(7, Started, vec2(206.0, 300.0)),
+        Event::PointerMoved(vec2(206.0, 300.0)),
+        Event::PointerDown,
+    ]);
     for i in 1..=12 {
         let p = vec2(206.0, 300.0 + 25.0 * i as f32);
         rig.step(&[finger(7, Moved, p), Event::PointerMoved(p)]);

@@ -4,12 +4,12 @@
 
 use rust_glass::prelude::*;
 
+use super::Annotator;
 use super::fillsign::draw_scribble;
 use super::host::EditHost;
 use super::ink;
 use super::model::*;
 use super::screen::{self, Header};
-use super::Annotator;
 
 /// The pad being drawn on.
 #[derive(Clone, Debug, Default)]
@@ -34,11 +34,8 @@ pub fn scribble_of(strokes: &[Vec<Vec2>]) -> Scribble {
     }
     let h = (hi.y - lo.y).max(1.0);
     let aspect = ((hi.x - lo.x) / h).clamp(0.2, 8.0);
-    let strokes = strokes
-        .iter()
-        .filter(|s| s.len() >= 2)
-        .map(|s| s.iter().map(|p| (*p - lo) / h).collect())
-        .collect();
+    let strokes =
+        strokes.iter().filter(|s| s.len() >= 2).map(|s| s.iter().map(|p| (*p - lo) / h).collect()).collect();
     Scribble { strokes, aspect }
 }
 
@@ -115,7 +112,10 @@ impl Annotator {
                 // Clear, top right.
                 let accent = ui.ctx.theme.accent;
                 let t = ui.layout_text("Clear", &TextStyle::new(16.0).weight(Weight::Medium));
-                let cr = Rect::from_min_size(vec2(rect.max.x - t.size.x - 28.0, rect.min.y + 4.0), vec2(t.size.x + 24.0, 40.0));
+                let cr = Rect::from_min_size(
+                    vec2(rect.max.x - t.size.x - 28.0, rect.min.y + 4.0),
+                    vec2(t.size.x + 24.0, 40.0),
+                );
                 let cres = ui.interact(id.with("clear"), cr, Sense::Click);
                 ui.painter().text(vec2(cr.min.x + 12.0, cr.center().y - t.size.y * 0.5), &t, accent);
                 clear = cres.clicked;
@@ -161,7 +161,11 @@ impl Annotator {
                         self.fill_pending_scribble = Some(s);
                         ctx.toast(
                             Some(Icon::Info),
-                            if initials { "Tap where you want to place your initials" } else { "Tap where you want to place your signature" },
+                            if initials {
+                                "Tap where you want to place your initials"
+                            } else {
+                                "Tap where you want to place your signature"
+                            },
                         );
                     }
                 }

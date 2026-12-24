@@ -121,7 +121,11 @@ pub struct Frame {
 /// What the photo picker came back with.
 pub enum Picked {
     /// RGBA pixels, `w` by `h`.
-    Image { w: usize, h: usize, rgba: Vec<u8> },
+    Image {
+        w: usize,
+        h: usize,
+        rgba: Vec<u8>,
+    },
     Cancelled,
     Failed,
 }

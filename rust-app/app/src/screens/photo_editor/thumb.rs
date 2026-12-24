@@ -24,7 +24,11 @@ pub struct Thumb {
 
 impl Thumb {
     pub fn of(data: &Data, photo: &Photo) -> Self {
-        Self { id: photo.id, seed: photo.seed, edit: data.photo_edits.get(&photo.id).copied().filter(|e| e.saved > 0) }
+        Self {
+            id: photo.id,
+            seed: photo.seed,
+            edit: data.photo_edits.get(&photo.id).copied().filter(|e| e.saved > 0),
+        }
     }
 
     /// The first picture of `ids`.
@@ -74,7 +78,13 @@ pub fn prepare(ctx: &mut Context, t: &Thumb) -> Option<(ImageId, f32)> {
 }
 
 /// Draws `t` filling `rect` (cover), from `ready` when it has edits, else the plain scene.
-pub fn draw(p: &mut Painter, rect: Rect, corner: impl Into<Corner>, t: &Thumb, ready: Option<(ImageId, f32)>) {
+pub fn draw(
+    p: &mut Painter,
+    rect: Rect,
+    corner: impl Into<Corner>,
+    t: &Thumb,
+    ready: Option<(ImageId, f32)>,
+) {
     let corner = corner.into();
     let Some((img, ratio)) = ready else {
         let h = (t.seed as f32 * 0.137).fract();

@@ -26,9 +26,9 @@ pub mod mock_office;
 pub mod perf;
 pub mod screens;
 pub mod shell;
-pub mod voice;
 #[cfg(test)]
 mod soft;
+pub mod voice;
 pub mod wallpaper;
 
 use rust_glass::prelude::*;
@@ -104,7 +104,8 @@ impl ArtefactApp {
         if let Some(h) = l.preview {
             let id = app.data.add_external(&h.name, size(&h.path));
             let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
-            let first = if app.data.quick_preview { Route::QuickPreview(id) } else { launch::full_route(kind, id) };
+            let first =
+                if app.data.quick_preview { Route::QuickPreview(id) } else { launch::full_route(kind, id) };
             app.data.preview_external = true;
             app.shell = Shell::new(first);
             app.nav = Nav::new(first);
@@ -134,7 +135,9 @@ impl App for ArtefactApp {
     fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
         // Finished document work comes in; workers wake the window when
         // they finish, and without a waker the frames keep coming instead.
-        if !self.waking && let Some(w) = ctx.waker() {
+        if !self.waking
+            && let Some(w) = ctx.waker()
+        {
             self.data.backend.set_waker(std::sync::Arc::new(move || w.wake()));
             self.waking = true;
         }
@@ -155,7 +158,12 @@ impl App for ArtefactApp {
         let now = launch::Prefs {
             theme: self.data.theme,
             quick_preview: self.data.quick_preview,
-            look: launch::Look::of(&ctx.theme, self.data.glass_legacy, self.data.glass_advanced, self.data.glass_custom),
+            look: launch::Look::of(
+                &ctx.theme,
+                self.data.glass_legacy,
+                self.data.glass_advanced,
+                self.data.glass_custom,
+            ),
         };
         if now != self.saved {
             self.saved = now;

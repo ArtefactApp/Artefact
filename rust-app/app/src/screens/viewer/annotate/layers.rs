@@ -151,7 +151,9 @@ impl Annotator {
             match tool {
                 Tool::Draw => self.draw_event(ev, ui, map),
                 Tool::Markup(kind) => self.markup_event(ev, ui, map, host, kind),
-                Tool::Comment(mode) => self.tap_event(ev, map, |a, page, at| a.comment_tap(mode, page, at, now)),
+                Tool::Comment(mode) => {
+                    self.tap_event(ev, map, |a, page, at| a.comment_tap(mode, page, at, now))
+                }
                 Tool::Text => self.tap_event(ev, map, |a, page, at| a.text_tap(page, at)),
                 Tool::FillSign => self.fill_event(ev, ui, map, host),
             }
@@ -197,9 +199,7 @@ impl Annotator {
                 let s = &mut self.draw.strokes[i];
                 if let Some(p) = s.preview.take() {
                     s.live = p;
-                } else if snap_on
-                    && let Some(shape) = snap::recognise(&s.live.points)
-                {
+                } else if snap_on && let Some(shape) = snap::recognise(&s.live.points) {
                     s.live.set(snap::outline(&shape));
                 }
                 if s.live.points.len() < 2 {
@@ -258,7 +258,14 @@ impl Annotator {
 
     // ----- Markup
 
-    fn markup_event(&mut self, ev: Ev, ui: &mut Ui, map: &dyn PageMap, host: &mut dyn EditHost, kind: MarkupKind) {
+    fn markup_event(
+        &mut self,
+        ev: Ev,
+        ui: &mut Ui,
+        map: &dyn PageMap,
+        host: &mut dyn EditHost,
+        kind: MarkupKind,
+    ) {
         match ev {
             Ev::Down(at) => {
                 let Some(page) = map.page_at(at) else { return };
@@ -318,7 +325,12 @@ impl Annotator {
                     p.line(vec2(r.min.x, y), vec2(r.max.x, y), 2.0, color.fade(opacity));
                 }
                 MarkupKind::Strike => {
-                    p.line(vec2(r.min.x, r.center().y), vec2(r.max.x, r.center().y), 2.0, color.fade(opacity));
+                    p.line(
+                        vec2(r.min.x, r.center().y),
+                        vec2(r.max.x, r.center().y),
+                        2.0,
+                        color.fade(opacity),
+                    );
                 }
             }
         }

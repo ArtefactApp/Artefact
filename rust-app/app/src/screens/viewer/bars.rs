@@ -87,7 +87,14 @@ pub fn sized<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
 
 /// A round glass button with one of the viewer's glyphs, like
 /// `Button::icon_only`: the same glass, press, haptic and focus ring.
-pub fn glyph_button(ui: &mut Ui, rect: Rect, id: Id, glyph: Glyph, label: &str, tint: Option<Color>) -> Response {
+pub fn glyph_button(
+    ui: &mut Ui,
+    rect: Rect,
+    id: Id,
+    glyph: Glyph,
+    label: &str,
+    tint: Option<Color>,
+) -> Response {
     let r = ui.interact(id, rect, Sense::Click);
     let gel = PressEffect::update(ui.ctx, &r, 1.0);
     if r.clicked {
@@ -362,7 +369,12 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
         }
         row(ui, "Print", Some(Icon::Download), MenuAction::Print);
         row(ui, "View settings", Some(Icon::Gear), MenuAction::ViewSettings);
-        row(ui, if bar.night { "Night mode on" } else { "Night mode off" }, Some(Icon::Moon), MenuAction::Night);
+        row(
+            ui,
+            if bar.night { "Night mode on" } else { "Night mode off" },
+            Some(Icon::Moon),
+            MenuAction::Night,
+        );
         row(ui, "Pages", Some(Icon::Grid), MenuAction::Pages);
         row(ui, "Bookmarks & Table of Contents", Some(Icon::Layers), MenuAction::Bookmarks);
         if bar.pdf {
@@ -394,7 +406,15 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
 /// The page scrubber at the right edge (continuous): a pill with the page
 /// number, flush with the screen, that rides the document's length.
 /// `track` is where it may go; `alpha` its fade.
-pub fn scrubber(ctx: &mut Context, track: Rect, alpha: f32, page: usize, count: usize, progress: f32, out: &mut Vec<Action>) {
+pub fn scrubber(
+    ctx: &mut Context,
+    track: Rect,
+    alpha: f32,
+    page: usize,
+    count: usize,
+    progress: f32,
+    out: &mut Vec<Action>,
+) {
     if alpha <= 0.004 {
         return;
     }
@@ -440,7 +460,14 @@ pub fn scrubber(ctx: &mut Context, track: Rect, alpha: f32, page: usize, count: 
 
 /// The scrubber of single page mode: a pill on a hairline along the bottom,
 /// one stop per page.
-pub fn page_scrubber(ctx: &mut Context, track: Rect, alpha: f32, page: usize, count: usize, out: &mut Vec<Action>) {
+pub fn page_scrubber(
+    ctx: &mut Context,
+    track: Rect,
+    alpha: f32,
+    page: usize,
+    count: usize,
+    out: &mut Vec<Action>,
+) {
     if alpha <= 0.004 || count < 2 {
         return;
     }
@@ -472,9 +499,14 @@ pub fn page_scrubber(ctx: &mut Context, track: Rect, alpha: f32, page: usize, co
         at = page as f32;
         ui.ctx.set(key, at);
     }
-    let lift = ui.ctx.animate_bool(id.with("lift"), r.held, ui.ctx.tuning(rust_glass::motion::glass::pop(&ui.ctx.motion())));
+    let lift = ui.ctx.animate_bool(
+        id.with("lift"),
+        r.held,
+        ui.ctx.tuning(rust_glass::motion::glass::pop(&ui.ctx.motion())),
+    );
     let x = track.min.x + at / (count - 1) as f32 * room;
-    let pill = Rect::from_min_size(vec2(x, track.center().y - h * 0.5), vec2(w, h)).scale_from_center(1.0 + 0.12 * lift, 1.0 + 0.12 * lift);
+    let pill = Rect::from_min_size(vec2(x, track.center().y - h * 0.5), vec2(w, h))
+        .scale_from_center(1.0 + 0.12 * lift, 1.0 + 0.12 * lift);
     let mut g = Glass::new(pill, Corner::Capsule, ui.ctx.theme.regular).presence(alpha);
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     ui.painter().glass(&g);
@@ -512,5 +544,9 @@ pub fn file_chip(ctx: &mut Context, at: Vec2, alpha: f32, name: &str, kind: &str
     let ink = a.surface().text_color().fade(alpha);
     let y = r.center().y;
     ui.painter().text(vec2(r.min.x + 12.0, y - name_l.size.y * 0.5), &name_l, ink);
-    ui.painter().text(vec2(r.min.x + 12.0 + name_l.size.x + 6.0, y - kind_l.size.y * 0.5), &kind_l, ink.fade(0.7));
+    ui.painter().text(
+        vec2(r.min.x + 12.0 + name_l.size.x + 6.0, y - kind_l.size.y * 0.5),
+        &kind_l,
+        ink.fade(0.7),
+    );
 }

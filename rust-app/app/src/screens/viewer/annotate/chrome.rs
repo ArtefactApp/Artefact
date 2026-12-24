@@ -27,7 +27,14 @@ fn picker_id(which: &'static str) -> Id {
 impl Annotator {
     /// Whether something of the tools would use a Back press.
     pub(crate) fn has_back_work(&self) -> bool {
-        self.tool.is_some() || self.note.is_some() || self.text.is_some() || self.author_open || self.list.open || self.selected.is_some() || self.field_edit.is_some() || self.pad.is_some()
+        self.tool.is_some()
+            || self.note.is_some()
+            || self.text.is_some()
+            || self.author_open
+            || self.list.open
+            || self.selected.is_some()
+            || self.field_edit.is_some()
+            || self.pad.is_some()
     }
 
     // ----- starting and leaving tools
@@ -150,7 +157,13 @@ impl Annotator {
     // ----- the frame
 
     /// The tools' bars, pickers and prompts above the canvas.
-    pub(crate) fn chrome(&mut self, ctx: &mut Context, info: &Chrome, map: &dyn PageMap, host: &mut dyn EditHost) {
+    pub(crate) fn chrome(
+        &mut self,
+        ctx: &mut Context,
+        info: &Chrome,
+        map: &dyn PageMap,
+        host: &mut dyn EditHost,
+    ) {
         self.clock = ctx.time;
         self.page_sizes.clear();
         self.page_sizes.extend((0..map.page_count()).map(|p| map.page_size(p)));
@@ -258,9 +271,21 @@ impl Annotator {
         let dot_rgb = style.map_or(0, |s| self.prefs.color(s));
         let items: Vec<Item> = match tool {
             Tool::Markup(k) => vec![
-                Item::Tool { face: mark(Mark::Highlighter), label: "Highlight", on: k == MarkupKind::Highlight },
-                Item::Tool { face: mark(Mark::Underline), label: "Underline", on: k == MarkupKind::Underline },
-                Item::Tool { face: mark(Mark::Strikethrough), label: "Strikethrough", on: k == MarkupKind::Strike },
+                Item::Tool {
+                    face: mark(Mark::Highlighter),
+                    label: "Highlight",
+                    on: k == MarkupKind::Highlight,
+                },
+                Item::Tool {
+                    face: mark(Mark::Underline),
+                    label: "Underline",
+                    on: k == MarkupKind::Underline,
+                },
+                Item::Tool {
+                    face: mark(Mark::Strikethrough),
+                    label: "Strikethrough",
+                    on: k == MarkupKind::Strike,
+                },
                 Item::Divider,
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
             ],
@@ -286,8 +311,10 @@ impl Annotator {
         };
         // The note bar takes the foot of the screen: the sub-toolbar steps
         // aside while it is there.
-        let aside = ctx.animate_bool(Id::new("annotate sub aside"), self.note.is_some(), Tuning::new(0.34, 0.9));
-        let bar_out = bar::sub_bar(ctx, info.area, Id::new("annotate sub bar"), &items, appear * (1.0 - aside));
+        let aside =
+            ctx.animate_bool(Id::new("annotate sub aside"), self.note.is_some(), Tuning::new(0.34, 0.9));
+        let bar_out =
+            bar::sub_bar(ctx, info.area, Id::new("annotate sub bar"), &items, appear * (1.0 - aside));
         if let Some(i) = bar_out.tapped {
             self.bar_tap(ctx, host, tool, &items, i);
         }
@@ -305,7 +332,8 @@ impl Annotator {
                     let mut chosen = None;
                     let mut moved = false;
                     popup(ctx, *id, anchor, pickers::WIDTH, |ui| {
-                        let (c, m) = pickers::color_picker(ui, title, rgb, with_opacity.then_some(&mut opacity));
+                        let (c, m) =
+                            pickers::color_picker(ui, title, rgb, with_opacity.then_some(&mut opacity));
                         chosen = c;
                         moved = m;
                     });
@@ -321,7 +349,9 @@ impl Annotator {
                     if tool == Tool::Draw {
                         let current = self.prefs.ink_width;
                         let mut chosen = None;
-                        popup(ctx, *id, anchor, pickers::WIDTH, |ui| chosen = pickers::width_picker(ui, current));
+                        popup(ctx, *id, anchor, pickers::WIDTH, |ui| {
+                            chosen = pickers::width_picker(ui, current)
+                        });
                         if let Some(w) = chosen {
                             self.prefs.ink_width = w;
                         }
@@ -357,7 +387,10 @@ impl Annotator {
             }
             (Tool::Draw, Item::Tool { label: "Snap to shape", .. }) => {
                 self.prefs.snap = !self.prefs.snap;
-                ctx.toast(Some(Icon::Check), if self.prefs.snap { "Snap to shape on" } else { "Snap to shape off" });
+                ctx.toast(
+                    Some(Icon::Check),
+                    if self.prefs.snap { "Snap to shape on" } else { "Snap to shape off" },
+                );
             }
             (Tool::Comment(_), Item::Tool { label, .. }) => {
                 let mode = if label == "Voice comment" { CommentMode::Voice } else { CommentMode::Text };
@@ -397,7 +430,9 @@ impl Annotator {
         // A tap above the bar cancels.
         let mut cancel = false;
         if open {
-            cancel = ctx.interact(id.with("catch"), Rect::EVERYTHING, Rect::EVERYTHING, layer, Sense::Click).clicked;
+            cancel = ctx
+                .interact(id.with("catch"), Rect::EVERYTHING, Rect::EVERYTHING, layer, Sense::Click)
+                .clicked;
         }
         ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
         let mut g = Glass::new(rect, Corner::Radius(28.0), ctx.theme.thick).presence(t.clamp(0.0, 1.0));
@@ -434,7 +469,8 @@ impl Annotator {
                 let c = ui.surface.fill_color();
                 ui.painter().fill(r, 0.0, c);
                 ui.space(2.0);
-                mic = bar::flat_button(ui, Face::Mark(Mark::Mic), "Record voice comment", blank, None).clicked;
+                mic =
+                    bar::flat_button(ui, Face::Mark(Mark::Mic), "Record voice comment", blank, None).clicked;
             }
         });
         let used = ui.used().height() + 20.0;
@@ -467,8 +503,11 @@ impl Annotator {
         let layer = ctx.layer(id, Order::Bar);
         let scale = map.scale(prompt.page);
         let at = map.to_screen(prompt.page, prompt.at);
-        let (size_pt, rgb) =
-            if self.text_fill { (self.prefs.fill_size, self.prefs.fill_color) } else { (self.prefs.text_size, self.prefs.color(Style::FreeText)) };
+        let (size_pt, rgb) = if self.text_fill {
+            (self.prefs.fill_size, self.prefs.fill_color)
+        } else {
+            (self.prefs.text_size, self.prefs.color(Style::FreeText))
+        };
         let size = size_pt * scale;
         let color = color_of(rgb);
         let usable = ctx.usable_area();
@@ -543,7 +582,11 @@ impl Annotator {
         modal(ctx, id, &mut open, 320.0, |ui| {
             ui.align = Align::Center;
             let c = ui.surface.text_color();
-            ui.styled_text("Your name on comments", TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center), c);
+            ui.styled_text(
+                "Your name on comments",
+                TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center),
+                c,
+            );
             let s = ui.surface.secondary_color();
             ui.styled_text(
                 "Add a name to show who made each comment. You can change it later in Preferences.",

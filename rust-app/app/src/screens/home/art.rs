@@ -123,10 +123,12 @@ impl Files {
         let r = FRONT_RADIUS - 0.6;
         let (x0, x1, y) = (front.min.x + 0.6, front.max.x - 0.6, front.min.y + 0.6);
         let mut front_edge = Path::new();
-        front_edge
-            .arc(vec2(x0 + r, y + r), r, PI * 1.2, PI * 0.3)
-            .line_to(vec2(x1 - r, y))
-            .arc(vec2(x1 - r, y + r), r, PI * 1.5, PI * 0.3);
+        front_edge.arc(vec2(x0 + r, y + r), r, PI * 1.2, PI * 0.3).line_to(vec2(x1 - r, y)).arc(
+            vec2(x1 - r, y + r),
+            r,
+            PI * 1.5,
+            PI * 0.3,
+        );
         let deg = PI / 180.0;
         Files {
             tab,
@@ -168,11 +170,7 @@ pub fn files(ui: &mut Ui, key: &str, card: Rect) {
     glass.saturation = 1.3;
     glass.light_range = (0.40, 1.0);
     glass.shadow = 0.0;
-    glass.tint = Some(if dark {
-        Color::hex(0xFFAE24).alpha(0.50)
-    } else {
-        Color::hex(0xFFBC3A).alpha(0.50)
-    });
+    glass.tint = Some(if dark { Color::hex(0xFFAE24).alpha(0.50) } else { Color::hex(0xFFBC3A).alpha(0.50) });
     let (top, bottom) = if dark {
         (Color::hex(0xC99320), Color::hex(0x9B6C12))
     } else {
@@ -196,7 +194,12 @@ pub fn files(ui: &mut Ui, key: &str, card: Rect) {
         );
         p.gradient(a.back.translate(o), Corner::Circular(9.0), top, bottom, vec2(0.0, 1.0));
         fill(&mut p, &a.tab, at, top);
-        p.stroke_path_transformed(&a.back_edge, at, &a.edge_pen, Color::white(if dark { 0.22 } else { 0.55 }));
+        p.stroke_path_transformed(
+            &a.back_edge,
+            at,
+            &a.edge_pen,
+            Color::white(if dark { 0.22 } else { 0.55 }),
+        );
         // The sheets, fanned.
         for (sheet, color) in a.sheets.iter().zip(paper) {
             let t = sheet.at.then_translate(o);
@@ -237,8 +240,18 @@ pub fn files(ui: &mut Ui, key: &str, card: Rect) {
             Color::hex(if dark { 0xE09A1A } else { 0xF2A71F }).alpha(if dark { 0.34 } else { 0.40 }),
             vec2(0.0, 1.0),
         );
-        p.stroke_path_transformed(&a.front_edge, at, &a.edge_pen, Color::white(if dark { 0.55 } else { 0.95 }));
-        p.stroke(front.shrink(0.4), Corner::Circular(FRONT_RADIUS), 0.8, Color::black(if dark { 0.30 } else { 0.07 }));
+        p.stroke_path_transformed(
+            &a.front_edge,
+            at,
+            &a.edge_pen,
+            Color::white(if dark { 0.55 } else { 0.95 }),
+        );
+        p.stroke(
+            front.shrink(0.4),
+            Corner::Circular(FRONT_RADIUS),
+            0.8,
+            Color::black(if dark { 0.30 } else { 0.07 }),
+        );
     });
 }
 

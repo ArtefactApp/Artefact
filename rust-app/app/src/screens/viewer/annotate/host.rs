@@ -190,7 +190,13 @@ pub trait EditHost {
     /// How the last signing ended, once.
     fn sign_result(&mut self) -> Option<Result<(), String>>;
     /// Makes a self-signed ID.
-    fn create_id(&mut self, name: &str, email: &str, organisation: &str, password: &str) -> Result<(), String>;
+    fn create_id(
+        &mut self,
+        name: &str,
+        email: &str,
+        organisation: &str,
+        password: &str,
+    ) -> Result<(), String>;
     fn remove_id(&mut self, index: usize);
     fn set_trusted(&mut self, field: &str, trusted: bool);
     /// The saved signature (`initials == false`) or initials.

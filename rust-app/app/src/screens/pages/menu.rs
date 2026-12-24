@@ -169,9 +169,7 @@ impl PageMenu {
                 ui.space(2.0);
                 ui.separator();
                 ui.space(2.0);
-                if !spec.page_has_text
-                    && page_row(ui, "Recognize text", Glyph::ScanText, true)
-                {
+                if !spec.page_has_text && page_row(ui, "Recognize text", Glyph::ScanText, true) {
                     chosen = Some(PageTool::RecognizeText);
                 }
                 if page_row(ui, "Crop pages", Glyph::Crop, true) {
@@ -209,7 +207,12 @@ fn page_row(ui: &mut Ui, label: &str, mark: impl Into<Mark>, enabled: bool) -> b
 
 /// The row of round tools: each a 44 point box with a 24 point glyph,
 /// spread evenly; one that is not allowed is drawn at 35 percent.
-fn icon_row(ui: &mut Ui, tools: &[&(PageTool, Mark, &str, bool)], chosen: &mut Option<PageTool>, _spec: PageMenuSpec) {
+fn icon_row(
+    ui: &mut Ui,
+    tools: &[&(PageTool, Mark, &str, bool)],
+    chosen: &mut Option<PageTool>,
+    _spec: PageMenuSpec,
+) {
     let w = ui.available_width();
     let n = tools.len().max(1) as f32;
     let rect = ui.allocate(vec2(w, 56.0));
@@ -236,7 +239,11 @@ fn icon_row(ui: &mut Ui, tools: &[&(PageTool, Mark, &str, bool)], chosen: &mut O
         let ink = ui.surface.text_color().fade(if *enabled { 1.0 } else { 0.35 });
         let wash = ui.surface.fill_color();
         let mut p = ui.painter();
-        p.fill(Rect::from_center_size(cell.center(), cell.size() * g.scale), Corner::Capsule, wash.fade(hover));
+        p.fill(
+            Rect::from_center_size(cell.center(), cell.size() * g.scale),
+            Corner::Capsule,
+            wash.fade(hover),
+        );
         icons::draw(&mut p, cell.center(), 24.0 * g.scale, *mark, ink);
     }
 }

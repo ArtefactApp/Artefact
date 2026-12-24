@@ -283,8 +283,10 @@ impl Source for EngineSource {
             return Ok(self.to_info(doc, self.session.document(id).map_err(err)?));
         }
         let path = self.library.path(doc).ok_or(BackendError::NoDocument)?;
-        let info =
-            self.session.open(path.to_string_lossy().into_owned(), password.map(String::from)).map_err(err)?;
+        let info = self
+            .session
+            .open(path.to_string_lossy().into_owned(), password.map(String::from))
+            .map_err(err)?;
         if let Ok(mut m) = self.open.lock() {
             m.insert(doc, info.id);
         }
@@ -315,7 +317,11 @@ impl Source for EngineSource {
         let id = self.id(doc)?;
         let info = self.session.document(id).map_err(err)?;
         let p = info.pages.get(page as usize).ok_or_else(|| {
-            BackendError::Failed(format!("page {} is out of range: the document has {} pages", page + 1, info.pages.len()))
+            BackendError::Failed(format!(
+                "page {} is out of range: the document has {} pages",
+                page + 1,
+                info.pages.len()
+            ))
         })?;
         let scale = max_side.clamp(16, 2048) as f32 / p.width.max(p.height).max(1.0);
         self.session.render_page(id, page, scale, None).map(on_white).map_err(err)
@@ -361,7 +367,11 @@ impl Source for EngineSource {
             .map_err(err)?;
         Ok(hits
             .into_iter()
-            .map(|h| SearchHit { page, rects: h.rects.chunks_exact(4).map(rect4).collect(), context: h.context })
+            .map(|h| SearchHit {
+                page,
+                rects: h.rects.chunks_exact(4).map(rect4).collect(),
+                context: h.context,
+            })
             .collect())
     }
 
@@ -471,7 +481,11 @@ impl Source for EngineSource {
 
     fn reply(&self, doc: DocId, to: AnnotRef, text: &str) -> Result<String> {
         let author = self.author.lock().map(|a| a.clone()).unwrap_or_default();
-        self.run(doc, "comment_reply", json!({ "page": to.page + 1, "index": to.index + 1, "text": text, "author": author }))
+        self.run(
+            doc,
+            "comment_reply",
+            json!({ "page": to.page + 1, "index": to.index + 1, "text": text, "author": author }),
+        )
     }
 
     fn fill_sign(&self, doc: DocId, m: &FillSign) -> Result<String> {
@@ -502,7 +516,8 @@ impl Source for EngineSource {
     fn signatures(&self, doc: DocId) -> Result<Vec<Signature>> {
         let out = self.run(doc, "sign_list", json!({}))?;
         let v: Value = serde_json::from_str(&out).unwrap_or(Value::Null);
-        let text = |s: &Value, k: &str| s.get(k).and_then(Value::as_str).filter(|t| !t.is_empty()).map(String::from);
+        let text =
+            |s: &Value, k: &str| s.get(k).and_then(Value::as_str).filter(|t| !t.is_empty()).map(String::from);
         Ok(v.get("signatures")
             .and_then(Value::as_array)
             .map(|list| {
@@ -513,7 +528,8 @@ impl Source for EngineSource {
                             .and_then(Value::as_array)
                             .map(|r| r.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect())
                             .unwrap_or_default();
-                        let cert_name = s.get("certificate").and_then(|c| text(c, "name").or_else(|| text(c, "subject")));
+                        let cert_name =
+                            s.get("certificate").and_then(|c| text(c, "name").or_else(|| text(c, "subject")));
                         Signature {
                             field: text(s, "field").unwrap_or_default(),
                             signed: s.get("signed").and_then(Value::as_bool).unwrap_or(false),
@@ -522,9 +538,17 @@ impl Source for EngineSource {
                             date: text(s, "date"),
                             reason: text(s, "reason"),
                             location: text(s, "location"),
-                            page: s.get("page").and_then(Value::as_u64).filter(|p| *p >= 1).map(|p| p as u32 - 1),
+                            page: s
+                                .get("page")
+                                .and_then(Value::as_u64)
+                                .filter(|p| *p >= 1)
+                                .map(|p| p as u32 - 1),
                             rect: (rect.len() == 4).then(|| rect4(&rect)),
-                            certify: s.get("certify").and_then(Value::as_u64).filter(|c| (1..=3).contains(c)).map(|c| c as u8),
+                            certify: s
+                                .get("certify")
+                                .and_then(Value::as_u64)
+                                .filter(|c| (1..=3).contains(c))
+                                .map(|c| c as u8),
                             modification: text(s, "modification").unwrap_or_else(|| "none".into()),
                             json: s.to_string(),
                         }
@@ -536,7 +560,12 @@ impl Source for EngineSource {
 
     fn sign(&self, doc: DocId, r: &SignRequest) -> Result<String> {
         let id = self.id(doc)?;
-        let out = self.session.document(id).map_err(err)?.path.ok_or(BackendError::Failed("the document has no file".into()))?;
+        let out = self
+            .session
+            .document(id)
+            .map_err(err)?
+            .path
+            .ok_or(BackendError::Failed("the document has no file".into()))?;
         let mut args = json!({ "id": r.id.to_string_lossy(), "password": r.password, "out": out });
         let o = args.as_object_mut().expect("an object");
         if let Some(t) = &r.reason {
@@ -609,10 +638,18 @@ impl Source for EngineSource {
     fn undo(&self, doc: DocId) -> Result<String> {
         let id = self.id(doc)?;
         match self.kind(doc)? {
-            DocumentKind::Word => self.session.word_command(id, "edit.undo".into(), String::new()).map_err(err),
+            DocumentKind::Word => {
+                self.session.word_command(id, "edit.undo".into(), String::new()).map_err(err)
+            }
             DocumentKind::Sheets => self
                 .session
-                .sheet_command(id, 0, artefact::CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 }, "edit.undo".into(), String::new())
+                .sheet_command(
+                    id,
+                    0,
+                    artefact::CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 },
+                    "edit.undo".into(),
+                    String::new(),
+                )
                 .map_err(err),
             _ => self.run(doc, "edit_undo", json!({})),
         }
@@ -621,10 +658,18 @@ impl Source for EngineSource {
     fn redo(&self, doc: DocId) -> Result<String> {
         let id = self.id(doc)?;
         match self.kind(doc)? {
-            DocumentKind::Word => self.session.word_command(id, "edit.redo".into(), String::new()).map_err(err),
+            DocumentKind::Word => {
+                self.session.word_command(id, "edit.redo".into(), String::new()).map_err(err)
+            }
             DocumentKind::Sheets => self
                 .session
-                .sheet_command(id, 0, artefact::CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 }, "edit.redo".into(), String::new())
+                .sheet_command(
+                    id,
+                    0,
+                    artefact::CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 },
+                    "edit.redo".into(),
+                    String::new(),
+                )
                 .map_err(err),
             _ => self.run(doc, "edit_redo", json!({})),
         }
@@ -678,14 +723,18 @@ impl Source for EngineSource {
                 self.run(doc, "doc_export_office", json!({ "path": path.to_string_lossy() }))
             };
         }
-        self.session.export_office(id, format, path.to_string_lossy().into_owned()).map_err(err).map(|_| String::new())
+        self.session
+            .export_office(id, format, path.to_string_lossy().into_owned())
+            .map_err(err)
+            .map(|_| String::new())
     }
 
     fn tool(&self, doc: DocId, name: &str, args_json: &str) -> Result<String> {
         let args: Value = if args_json.trim().is_empty() {
             json!({})
         } else {
-            serde_json::from_str(args_json).map_err(|e| BackendError::Failed(format!("{name}: bad arguments: {e}")))?
+            serde_json::from_str(args_json)
+                .map_err(|e| BackendError::Failed(format!("{name}: bad arguments: {e}")))?
         };
         self.run(doc, name, args)
     }
@@ -715,7 +764,8 @@ impl Source for EngineSource {
     }
 
     fn sheet_cells(&self, doc: DocId, w: CellWindow) -> Result<Vec<Cell>> {
-        let cells = self.session.sheet_cells(self.id(doc)?, w.sheet, w.row0, w.rows, w.col0, w.cols).map_err(err)?;
+        let cells =
+            self.session.sheet_cells(self.id(doc)?, w.sheet, w.row0, w.rows, w.col0, w.cols).map_err(err)?;
         Ok(cells
             .into_iter()
             .map(|c| Cell {
@@ -791,7 +841,14 @@ impl Source for EngineSource {
         Ok(SheetStats { filled: s.filled, numbers: s.numbers, sum: s.sum, min: s.min, max: s.max })
     }
 
-    fn sheet_find(&self, doc: DocId, sheet: u32, query: &str, case_sensitive: bool, limit: u32) -> Result<Vec<CellSpan>> {
+    fn sheet_find(
+        &self,
+        doc: DocId,
+        sheet: u32,
+        query: &str,
+        case_sensitive: bool,
+        limit: u32,
+    ) -> Result<Vec<CellSpan>> {
         Ok(self
             .session
             .sheet_find(self.id(doc)?, sheet, query.into(), case_sensitive, limit)
@@ -816,11 +873,23 @@ impl Source for EngineSource {
     }
 
     fn set_cell(&self, doc: DocId, sheet: u32, row: u32, col: u32, input: &str) -> Result<String> {
-        self.session.sheet_set_cell(self.id(doc)?, sheet, row, col, input.into()).map_err(err).map(|_| String::new())
+        self.session
+            .sheet_set_cell(self.id(doc)?, sheet, row, col, input.into())
+            .map_err(err)
+            .map(|_| String::new())
     }
 
-    fn sheet_command(&self, doc: DocId, sheet: u32, area: CellSpan, command: &str, params: &str) -> Result<String> {
-        self.session.sheet_command(self.id(doc)?, sheet, span(area), command.into(), params.into()).map_err(err)
+    fn sheet_command(
+        &self,
+        doc: DocId,
+        sheet: u32,
+        area: CellSpan,
+        command: &str,
+        params: &str,
+    ) -> Result<String> {
+        self.session
+            .sheet_command(self.id(doc)?, sheet, span(area), command.into(), params.into())
+            .map_err(err)
     }
 
     fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>> {
@@ -858,7 +927,10 @@ impl Source for EngineSource {
                             rect: (rect.len() >= 4).then(|| rect4(&rect))?,
                             size: p.get("size").and_then(Value::as_f64).unwrap_or(12.0) as f32,
                             bold: p.get("bold").and_then(Value::as_bool).unwrap_or(font.contains("Bold")),
-                            italic: p.get("italic").and_then(Value::as_bool).unwrap_or(font.contains("Italic")),
+                            italic: p
+                                .get("italic")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(font.contains("Italic")),
                             color,
                         })
                     })
@@ -883,7 +955,9 @@ impl Source for EngineSource {
                     .ok_or(BackendError::Failed("no such paragraph".into()))?;
                 let (x, y) = ((p.rect.x0 + p.rect.x1) / 2.0, (p.rect.y0 + p.rect.y1) / 2.0);
                 self.session.word_paragraph_at(id, page, x, y).map_err(err)?;
-                self.session.word_command(id, "text.insert".into(), json!({ "text": text }).to_string()).map_err(err)
+                self.session
+                    .word_command(id, "text.insert".into(), json!({ "text": text }).to_string())
+                    .map_err(err)
             }
             _ => Err(BackendError::Failed("this document has no editable text".into())),
         }

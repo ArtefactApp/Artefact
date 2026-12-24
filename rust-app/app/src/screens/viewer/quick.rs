@@ -131,7 +131,12 @@ impl QuickTool {
     pub fn on_page(self) -> bool {
         matches!(
             self,
-            QuickTool::Edit | QuickTool::Comment | QuickTool::Highlight | QuickTool::Draw | QuickTool::FillSign | QuickTool::Text
+            QuickTool::Edit
+                | QuickTool::Comment
+                | QuickTool::Highlight
+                | QuickTool::Draw
+                | QuickTool::FillSign
+                | QuickTool::Text
         )
     }
 }
@@ -237,7 +242,10 @@ fn dock_row(
     let has_more = !overflow.is_empty() || !more.is_empty() || customize;
     let wrench = Rect::from_center_size(vec2(row.max.x - bars::SIDE - WRENCH * 0.5, cy), Vec2::splat(WRENCH));
     let right = if has_more { wrench.min.x - 10.0 } else { row.max.x - bars::SIDE };
-    let capsule = Rect { min: vec2(row.min.x + bars::SIDE, cy - CAPSULE_H * 0.5), max: vec2(right, cy + CAPSULE_H * 0.5) };
+    let capsule = Rect {
+        min: vec2(row.min.x + bars::SIDE, cy - CAPSULE_H * 0.5),
+        max: vec2(right, cy + CAPSULE_H * 0.5),
+    };
 
     // The tools on one capsule: each cell presses on its own, the capsule
     // swells around the pressed one, as the library's button group does.
@@ -249,7 +257,8 @@ fn dock_row(
     let mut press: f32 = 0.0;
     let mut gels = Vec::with_capacity(shown.len());
     for (i, tool) in shown.iter().enumerate() {
-        let r = Rect::from_min_size(vec2(inner.min.x + cell * i as f32, capsule.min.y), vec2(cell, CAPSULE_H));
+        let r =
+            Rect::from_min_size(vec2(inner.min.x + cell * i as f32, capsule.min.y), vec2(cell, CAPSULE_H));
         let res = ui.interact(id.with(i), r, Sense::Click);
         if let Some(node) = ui.access(res.id, Role::Button, r) {
             node.label(tool.label());
@@ -282,7 +291,11 @@ fn dock_row(
         let lit = ui.ctx.animate_bool(id.with(("lit", i)), on, settle);
         let c = gels[i].rect.center();
         if lit > 0.001 {
-            ui.painter().fill(Rect::from_center_size(c, Vec2::splat(DISC * gels[i].scale)), Corner::Capsule, Color::BLUE.fade(lit));
+            ui.painter().fill(
+                Rect::from_center_size(c, Vec2::splat(DISC * gels[i].scale)),
+                Corner::Capsule,
+                Color::BLUE.fade(lit),
+            );
         }
         icons::draw(ui, c, 23.0 * gels[i].scale, tool.glyph(), ink.lerp(Color::WHITE, lit), 0.0);
     }
@@ -299,16 +312,23 @@ fn dock_row(
             let saved = ui.ctx.theme.control_height;
             ui.ctx.theme.control_height = WRENCH;
             let mut chosen = None;
-            let m = bars::glyph_menu(ui, Glyph::Wrench, Some(Color::BLUE), 260.0, std::f32::consts::FRAC_PI_4, |ui| {
-                for t in overflow.iter().chain(more.iter()) {
-                    if ui.add(MenuItem::new(t.title()).icon(t.icon())).clicked() {
-                        chosen = Some(Action::Tool(*t));
+            let m = bars::glyph_menu(
+                ui,
+                Glyph::Wrench,
+                Some(Color::BLUE),
+                260.0,
+                std::f32::consts::FRAC_PI_4,
+                |ui| {
+                    for t in overflow.iter().chain(more.iter()) {
+                        if ui.add(MenuItem::new(t.title()).icon(t.icon())).clicked() {
+                            chosen = Some(Action::Tool(*t));
+                        }
                     }
-                }
-                if customize && ui.add(MenuItem::new("Customize toolbar").icon(Icon::Sliders)).clicked() {
-                    chosen = Some(Action::Customize);
-                }
-            });
+                    if customize && ui.add(MenuItem::new("Customize toolbar").icon(Icon::Sliders)).clicked() {
+                        chosen = Some(Action::Customize);
+                    }
+                },
+            );
             ui.ctx.theme.control_height = saved;
             if let Some(a) = chosen {
                 ui.ctx.set_popup(m.id, false);

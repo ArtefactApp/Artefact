@@ -167,7 +167,8 @@ impl State {
             max: vec2(area.max.x - 20.0, (area.max.y - 130.0).max(area.min.y + 140.0)),
         };
         // A larger window fits the map larger: ideas stay as readable as on a phone.
-        let fit_limits = (draw::FIT.0, draw::FIT.1 * (area.width().min(area.height()) / 412.0).clamp(1.0, 1.7));
+        let fit_limits =
+            (draw::FIT.0, draw::FIT.1 * (area.width().min(area.height()) / 412.0).clamp(1.0, 1.7));
         let mut layout = Layout::new(ctx, doc.map, doc.work);
 
         // The camera: fitted at first, then following what it is told.
@@ -711,7 +712,14 @@ impl State {
     fn delete_alert(&mut self, doc: &mut Doc, ctx: &mut Context) {
         let Some(ask) = &self.ask else { return };
         let (title, message, node) = (ask.title.clone(), ask.message.clone(), ask.node);
-        let picked = alert(ctx, Id::new("mind map delete"), &mut self.ask_open, &title, &message, &["Cancel", "Delete"]);
+        let picked = alert(
+            ctx,
+            Id::new("mind map delete"),
+            &mut self.ask_open,
+            &title,
+            &message,
+            &["Cancel", "Delete"],
+        );
         if picked == Some(1) {
             if node < doc.map.nodes.len() {
                 self.remove(doc, ctx, node);

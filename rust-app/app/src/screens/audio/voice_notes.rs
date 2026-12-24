@@ -15,7 +15,6 @@ use rust_glass::widgets::menu::{MenuButton, MenuItem};
 use rust_glass::widgets::panel::Panel;
 
 use super::voice_sheet::{self, Outcome, VoiceSheet};
-use crate::voice::{Player, Recorded, Recorder, note_path};
 use super::waveform::{self, SKY, TOMATO, Wave};
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
@@ -23,6 +22,7 @@ use crate::kit::header;
 use crate::kit::line_icons::{self, Line};
 use crate::mock::{Data, Stamp, Voice, VoiceId};
 use crate::shell::Nav;
+use crate::voice::{Player, Recorded, Recorder, note_path};
 
 /// A note shorter than this is not kept.
 const TOO_SHORT_MS: f32 = 600.0;

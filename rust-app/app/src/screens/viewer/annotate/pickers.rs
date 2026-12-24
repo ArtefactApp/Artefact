@@ -31,7 +31,10 @@ pub fn color_grid(ui: &mut Ui, current: Rgb) -> Option<Rgb> {
     for (i, (rgb, name)) in PALETTE.iter().enumerate() {
         let (row, col) = (i / 6, i % 6);
         let r = Rect::from_min_size(
-            vec2(rect.min.x + 6.0 + col as f32 * (swatch + gap_x), rect.min.y + 4.0 + row as f32 * (swatch + gap_y)),
+            vec2(
+                rect.min.x + 6.0 + col as f32 * (swatch + gap_x),
+                rect.min.y + 4.0 + row as f32 * (swatch + gap_y),
+            ),
             Vec2::splat(swatch),
         );
         let res = ui.interact(ui.make_id(("swatch", i)), r, Sense::Click);
@@ -98,7 +101,8 @@ pub fn opacity_slider(ui: &mut Ui, rgb: Rgb, value: &mut f32) -> bool {
             let rows = (strip.height() / sq).ceil() as i32;
             for r in 0..rows {
                 for c in 0..cols {
-                    let cell = Rect::from_min_size(strip.min + vec2(c as f32 * sq, r as f32 * sq), Vec2::splat(sq));
+                    let cell =
+                        Rect::from_min_size(strip.min + vec2(c as f32 * sq, r as f32 * sq), Vec2::splat(sq));
                     p.fill(cell, 0.0, if (r + c) % 2 == 0 { a } else { b });
                 }
             }
@@ -106,15 +110,19 @@ pub fn opacity_slider(ui: &mut Ui, rgb: Rgb, value: &mut f32) -> bool {
         });
     }
     let before = *value;
-    ui.in_rect(ui.make_id("opacity"), Rect::from_min_size(vec2(at.x, at.y - 5.0), vec2(w + 20.0, strip_h + 10.0)), |ui| {
-        ui.add(
-            Slider::new(value, 0.25..=1.0)
-                .width(w + 20.0)
-                .tint(Color::TRANSPARENT)
-                .track_color(Color::TRANSPARENT)
-                .thumb_color(col.alpha(1.0)),
-        )
-    });
+    ui.in_rect(
+        ui.make_id("opacity"),
+        Rect::from_min_size(vec2(at.x, at.y - 5.0), vec2(w + 20.0, strip_h + 10.0)),
+        |ui| {
+            ui.add(
+                Slider::new(value, 0.25..=1.0)
+                    .width(w + 20.0)
+                    .tint(Color::TRANSPARENT)
+                    .track_color(Color::TRANSPARENT)
+                    .thumb_color(col.alpha(1.0)),
+            )
+        },
+    );
     ui.allocate(vec2(1.0, strip_h + 6.0));
     ui.space(2.0);
     before != *value
@@ -141,7 +149,8 @@ pub fn width_row(ui: &mut Ui, current: f32) -> Option<f32> {
         }
         let k = flat_press(ui.ctx, &res);
         let on = ui.ctx.animate_bool(res.id.with("on"), (*w - current).abs() < 0.01, Tuning::SMOOTH);
-        let bar = Rect::from_center_size(r.center(), vec2(26.0, 1.0 + i as f32 * 1.2).max(vec2(26.0, 1.5))).scale_from_center(k, k);
+        let bar = Rect::from_center_size(r.center(), vec2(26.0, 1.0 + i as f32 * 1.2).max(vec2(26.0, 1.5)))
+            .scale_from_center(k, k);
         let mut p = ui.painter();
         p.fill(bar, Corner::Capsule, ink);
         if on > 0.002 {
@@ -156,7 +165,10 @@ pub fn width_row(ui: &mut Ui, current: f32) -> Option<f32> {
 pub fn size_slider(ui: &mut Ui, value: &mut f32) -> bool {
     let before = *value;
     ui.horizontal(|ui| {
-        let t = ui.layout_text(&format!("{} pt", value.round() as i32), &TextStyle::new(15.0).weight(Weight::Medium));
+        let t = ui.layout_text(
+            &format!("{} pt", value.round() as i32),
+            &TextStyle::new(15.0).weight(Weight::Medium),
+        );
         let r = ui.allocate(vec2(52.0, 32.0));
         let c = ui.surface.text_color();
         ui.painter().text(vec2(r.min.x + 8.0, r.center().y - t.size.y * 0.5), &t, c);

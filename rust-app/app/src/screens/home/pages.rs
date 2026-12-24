@@ -334,7 +334,8 @@ fn date_card(ui: &mut Ui, _state: &mut State, rect: Rect, data: &mut Data, nav: 
     let inner = rect.width() - 30.0;
     let week =
         ui.layout_text(Stamp::NOW.weekday(), &TextStyle::new(24.0).weight(Weight::Bold).truncate(inner));
-    let day = ui.layout_text(&Stamp::NOW.month_day(), &TextStyle::new(22.0).weight(Weight::Light).truncate(inner));
+    let day =
+        ui.layout_text(&Stamp::NOW.month_day(), &TextStyle::new(22.0).weight(Weight::Light).truncate(inner));
     let left = if open.is_empty() {
         "Nothing left to do".to_string()
     } else {

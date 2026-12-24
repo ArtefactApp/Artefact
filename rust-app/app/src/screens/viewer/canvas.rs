@@ -932,7 +932,12 @@ impl Canvas {
             let e = if ctx.theme.reduce_motion {
                 1.0
             } else {
-                motion::tween((ctx.time - z.start) as f32, fluid::QUICK, ctx.theme.motion_duration, &Curve::STANDARD)
+                motion::tween(
+                    (ctx.time - z.start) as f32,
+                    fluid::QUICK,
+                    ctx.theme.motion_duration,
+                    &Curve::STANDARD,
+                )
             };
             let ((z0, s0), (z1, s1)) = (z.from, z.to);
             let zoom = (lerp(z0.ln(), z1.ln(), e)).exp();
@@ -1040,7 +1045,9 @@ impl Canvas {
                 self.pending_tap = None;
                 event = Some(Event::Tap(at));
             } else {
-                ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(DOUBLE_TAP - (now - t) + 0.001));
+                ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+                    DOUBLE_TAP - (now - t) + 0.001,
+                ));
             }
         }
         if self.step(ui.ctx) {
@@ -1107,7 +1114,10 @@ impl Canvas {
             let slot = self.slots[i];
             let k = self.scales[i] * self.zoom;
             let min = area.min + slot.min * self.zoom - self.scroll;
-            let r = Rect { min: vec2(snap(min.x), snap(min.y)), max: vec2(snap(min.x + slot.width() * self.zoom), snap(min.y + slot.height() * self.zoom)) };
+            let r = Rect {
+                min: vec2(snap(min.x), snap(min.y)),
+                max: vec2(snap(min.x + slot.width() * self.zoom), snap(min.y + slot.height() * self.zoom)),
+            };
             let size = self.sizes[i];
             {
                 let mut p = ui.painter();
@@ -1198,7 +1208,8 @@ impl Canvas {
             let s = self.slots[i];
             let a = self.main_axis();
             let lo = get(self.scroll, a) / self.zoom - get(self.view, a) * ahead / self.zoom;
-            let hi = (get(self.scroll, a) + get(self.view, a)) / self.zoom + get(self.view, a) * ahead / self.zoom;
+            let hi =
+                (get(self.scroll, a) + get(self.view, a)) / self.zoom + get(self.view, a) * ahead / self.zoom;
             get(s.max, a) >= lo && get(s.min, a) <= hi
         };
         let mut near = Vec::new();
@@ -1215,7 +1226,10 @@ impl Canvas {
         for i in near {
             let shown = self.scales[i] * ppp;
             let base = tiles::base_scale(self.sizes[i], shown, self.zoom);
-            self.tiles.want(TileKey { page: i as u32, scale: base, rect: None, generation: self.generation }, frame);
+            self.tiles.want(
+                TileKey { page: i as u32, scale: base, rect: None, generation: self.generation },
+                frame,
+            );
         }
     }
 }

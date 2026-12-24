@@ -233,7 +233,11 @@ impl Grid {
 
         // Which slots are on screen: the visible rows and one around them.
         let clip = ui.clip;
-        let rows = geo.slots_between(clip.min.y - origin.y - geo.row_height(), clip.max.y - origin.y + geo.row_height(), n);
+        let rows = geo.slots_between(
+            clip.min.y - origin.y - geo.row_height(),
+            clip.max.y - origin.y + geo.row_height(),
+            n,
+        );
 
         let mut start: Option<(usize, Vec2)> = None;
         let mut moving = false;
@@ -265,12 +269,7 @@ impl Grid {
         }
 
         if let Some((page, grab)) = start {
-            self.drag = Some(Drag {
-                id: v.pages[page].id,
-                from: page,
-                grab,
-                order: (0..n).collect(),
-            });
+            self.drag = Some(Drag { id: v.pages[page].id, from: page, grab, order: (0..n).collect() });
             ui.ctx.haptic(Feel::Press);
             moving = true;
         }
@@ -411,7 +410,12 @@ impl Grid {
             p.fill(place, Corner::Radius(corner(geo.card)), accent.fade(0.10));
             p.stroke(place, Corner::Radius(corner(geo.card)), 2.0, accent.fade(0.55));
         }
-        ui.painter().shadow(shown.translate(vec2(0.0, 10.0)), Corner::Radius(corner(geo.card)), 26.0, Color::black(0.24 * lift.min(1.0)));
+        ui.painter().shadow(
+            shown.translate(vec2(0.0, 10.0)),
+            Corner::Radius(corner(geo.card)),
+            26.0,
+            Color::black(0.24 * lift.min(1.0)),
+        );
         let hit = ui.interact(cid, lifted, Sense::Click);
         // The menu the long press opened folds away under the lifted card.
         // It keeps being drawn, or its fold would wait for the drop.
@@ -497,7 +501,15 @@ fn grip_rect(card: Rect) -> Rect {
 
 /// Follows a press on a card: it is a long press once it was held still for
 /// the long press time (or claimed), and a grip press at once.
-fn track(press: &mut Option<Press>, hit: &Response, id: u64, now: f64, pointer: Option<Vec2>, claimed: bool, grip: bool) {
+fn track(
+    press: &mut Option<Press>,
+    hit: &Response,
+    id: u64,
+    now: f64,
+    pointer: Option<Vec2>,
+    claimed: bool,
+    grip: bool,
+) {
     if hit.pressed {
         *press = Some(Press {
             id,
@@ -531,7 +543,11 @@ fn draw_card(ui: &mut Ui, v: &View, pv: PageView, rect: Rect, cid: Id, look: &Lo
     let tick = ui.ctx.animate_bool(cid.with("tick"), look.selected, glass::pop(&ui.ctx.motion()));
     let paper_alpha = 1.0;
     // The wash: frosted paper on the sky, as Kotlin's washPanel.
-    let (wash, rim) = if dark { (Color::white(0.10), Color::white(0.16)) } else { (Color::white(0.34), Color::white(0.62)) };
+    let (wash, rim) = if dark {
+        (Color::white(0.10), Color::white(0.16))
+    } else {
+        (Color::white(0.34), Color::white(0.62))
+    };
     {
         let mut p = ui.painter();
         // A card in the air is solid, so its shadow does not show through it.
@@ -548,7 +564,11 @@ fn draw_card(ui: &mut Ui, v: &View, pv: PageView, rect: Rect, cid: Id, look: &Lo
     let inner = Rect { min: rect.min + inset, max: rect.max - inset };
     let aspect = (pv.width / pv.height.max(1.0)).clamp(0.2, 5.0);
     let box_aspect = inner.width() / inner.height();
-    let size = if aspect > box_aspect { vec2(inner.width(), inner.width() / aspect) } else { vec2(inner.height() * aspect, inner.height()) };
+    let size = if aspect > box_aspect {
+        vec2(inner.width(), inner.width() / aspect)
+    } else {
+        vec2(inner.height() * aspect, inner.height())
+    };
     // Where it is (the index in the document) tells the picture to use.
     let page_index = look.number - 1;
     let paper = Rect::from_center_size(inner.center(), size);
@@ -556,7 +576,12 @@ fn draw_card(ui: &mut Ui, v: &View, pv: PageView, rect: Rect, cid: Id, look: &Lo
     let sheet = if dark { Color::rgb(0.96, 0.955, 0.945) } else { Color::rgb(0.995, 0.994, 0.99) };
     {
         let mut p = ui.painter();
-        p.shadow(paper.translate(vec2(0.0, 2.0)), Corner::Radius(r), 7.0, Color::black(if dark { 0.34 } else { 0.13 }));
+        p.shadow(
+            paper.translate(vec2(0.0, 2.0)),
+            Corner::Radius(r),
+            7.0,
+            Color::black(if dark { 0.34 } else { 0.13 }),
+        );
         p.fill(paper, Corner::Radius(r), sheet.fade(paper_alpha));
     }
     if let Some((image, k, _)) = v.thumbs.picture(ui.ctx, page_index as u32) {

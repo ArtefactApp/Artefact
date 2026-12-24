@@ -5,9 +5,9 @@
 use std::collections::HashSet;
 use std::f32::consts::{FRAC_PI_4, PI};
 
+use rust_glass::Painter;
 use rust_glass::input::Key;
 use rust_glass::path::Path;
-use rust_glass::Painter;
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::MenuItem;
 use rust_glass::widgets::popup::popup;
@@ -100,7 +100,8 @@ pub fn date_label(time: i64, now: i64) -> String {
         return "Yesterday".into();
     }
     let (y, m, d) = civil(day);
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: [&str; 12] =
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     format!("{} {d}, {y}", MONTHS[(m as usize - 1) % 12])
 }
 
@@ -164,12 +165,15 @@ pub(super) fn comment_row(ui: &mut Ui, a: &Annot, glyphs: Option<&PageGlyphs>, o
     let name = if a.author.trim().is_empty() { "Guest" } else { a.author.as_str() };
     let author = ui.layout_text(name, &TextStyle::new(16.0).weight(Weight::Semibold).truncate(200.0));
     let date = ui.layout_text(&date_label(a.time, now_secs()), &TextStyle::new(16.0));
-    let snippet = (!o.panel && a.kind.is_markup() && a.reply_to.is_none()).then(|| glyphs.map(|g| marked_text(g, a))).flatten();
+    let snippet = (!o.panel && a.kind.is_markup() && a.reply_to.is_none())
+        .then(|| glyphs.map(|g| marked_text(g, a)))
+        .flatten();
     // The action line: always without text; in the list, for thread starters
     // without a snippet too.
     let action = a.text.trim().is_empty() || (!o.panel && snippet.is_none() && a.reply_to.is_none());
     let action_t = action.then(|| ui.layout_text(a.kind.action(), &TextStyle::new(14.5).italic()));
-    let body = (!a.text.trim().is_empty()).then(|| ui.layout_text(&a.text, &TextStyle::new(16.0).wrap(text_w)));
+    let body =
+        (!a.text.trim().is_empty()).then(|| ui.layout_text(&a.text, &TextStyle::new(16.0).wrap(text_w)));
     let mut h = 8.0 + author.size.y + date.size.y + 6.0;
     if snippet.is_some() {
         h += 12.0 + 20.0;
@@ -182,7 +186,13 @@ pub(super) fn comment_row(ui: &mut Ui, a: &Annot, glyphs: Option<&PageGlyphs>, o
     }
     h = h.max(64.0);
     let reply_h = 40.0;
-    h += if o.reply_link { 16.0 + reply_h + if o.end_of_page { 14.0 } else { 6.0 } } else if o.end_of_page { 12.0 } else { 8.0 };
+    h += if o.reply_link {
+        16.0 + reply_h + if o.end_of_page { 14.0 } else { 6.0 }
+    } else if o.end_of_page {
+        12.0
+    } else {
+        8.0
+    };
     let rect = ui.allocate(vec2(width, h));
     let res = ui.interact(id, rect, Sense::Click);
     let k = flat_press(ui.ctx, &res);
@@ -207,7 +217,11 @@ pub(super) fn comment_row(ui: &mut Ui, a: &Annot, glyphs: Option<&PageGlyphs>, o
             p.fill(Rect::from_min_size(vec2(x - 1.0, rect.min.y), vec2(2.0, 6.0)), 0.0, line);
         }
         if !o.last {
-            p.fill(Rect::from_min_size(vec2(x - 1.0, rect.min.y + 50.0), vec2(2.0, (h - 50.0).max(0.0))), 0.0, line);
+            p.fill(
+                Rect::from_min_size(vec2(x - 1.0, rect.min.y + 50.0), vec2(2.0, (h - 50.0).max(0.0))),
+                0.0,
+                line,
+            );
         }
         avatar(&mut p, vec2(x, rect.min.y + 28.0));
         let tx = rect.min.x + 56.0;
@@ -348,62 +362,93 @@ impl Annotator {
         } else {
             let mut pages: Vec<usize> = roots.iter().map(|a| a.id.page).collect();
             pages.dedup();
-            ScrollArea::new().id("comment list").fade(14.0, 20.0).hide_bars().insets(4.0, 24.0).show(&mut ui, |ui| {
-                ui.spacing = 0.0;
-                for (n, page) in pages.iter().enumerate() {
-                    let folded = self.list.folded.contains(page);
-                    // The page header folds its threads.
-                    let hr = ui.allocate_response(vec2(ui.available_width(), 44.0 + if n > 0 { 4.0 } else { 0.0 }), Sense::Click);
-                    if hr.clicked {
+            ScrollArea::new().id("comment list").fade(14.0, 20.0).hide_bars().insets(4.0, 24.0).show(
+                &mut ui,
+                |ui| {
+                    ui.spacing = 0.0;
+                    for (n, page) in pages.iter().enumerate() {
+                        let folded = self.list.folded.contains(page);
+                        // The page header folds its threads.
+                        let hr = ui.allocate_response(
+                            vec2(ui.available_width(), 44.0 + if n > 0 { 4.0 } else { 0.0 }),
+                            Sense::Click,
+                        );
+                        if hr.clicked {
+                            if folded {
+                                self.list.folded.remove(page);
+                            } else {
+                                self.list.folded.insert(*page);
+                            }
+                        }
+                        let turn = ui.ctx.animate_bool(hr.id.with("turn"), folded, Tuning::SMOOTH);
+                        let ink = ui.surface.text_color();
+                        let line = ui.surface.strong_fill_color();
+                        let label = ui.layout_text(
+                            &format!("Page {}", page + 1),
+                            &TextStyle::new(15.0).weight(Weight::Semibold),
+                        );
+                        let mut p = ui.painter();
+                        if n > 0 {
+                            p.fill(
+                                Rect::from_min_size(
+                                    hr.rect.min + vec2(16.0, 0.0),
+                                    vec2(hr.rect.width() - 32.0, 2.0),
+                                ),
+                                0.0,
+                                line,
+                            );
+                        }
+                        let cy = hr.rect.max.y - 22.0;
+                        p.text(vec2(hr.rect.min.x + 16.0, cy - label.size.y * 0.5), &label, ink);
+                        let chev = Rect::from_center_size(vec2(hr.rect.max.x - 34.0, cy), Vec2::splat(22.0));
+                        let mut path = Path::new();
+                        let a = 1.0 - 2.0 * turn;
+                        path.move_to(chev.center() + vec2(-6.0, 3.0 * a))
+                            .line_to(chev.center() + vec2(0.0, -3.0 * a))
+                            .line_to(chev.center() + vec2(6.0, 3.0 * a));
+                        p.stroke_path(
+                            &path,
+                            &rust_glass::path::Stroke::new(2.0)
+                                .cap(rust_glass::path::LineCap::Round)
+                                .join(rust_glass::path::LineJoin::Round),
+                            ink,
+                        );
                         if folded {
-                            self.list.folded.remove(page);
-                        } else {
-                            self.list.folded.insert(*page);
+                            continue;
                         }
-                    }
-                    let turn = ui.ctx.animate_bool(hr.id.with("turn"), folded, Tuning::SMOOTH);
-                    let ink = ui.surface.text_color();
-                    let line = ui.surface.strong_fill_color();
-                    let label = ui.layout_text(&format!("Page {}", page + 1), &TextStyle::new(15.0).weight(Weight::Semibold));
-                    let mut p = ui.painter();
-                    if n > 0 {
-                        p.fill(Rect::from_min_size(hr.rect.min + vec2(16.0, 0.0), vec2(hr.rect.width() - 32.0, 2.0)), 0.0, line);
-                    }
-                    let cy = hr.rect.max.y - 22.0;
-                    p.text(vec2(hr.rect.min.x + 16.0, cy - label.size.y * 0.5), &label, ink);
-                    let chev = Rect::from_center_size(vec2(hr.rect.max.x - 34.0, cy), Vec2::splat(22.0));
-                    let mut path = Path::new();
-                    let a = 1.0 - 2.0 * turn;
-                    path.move_to(chev.center() + vec2(-6.0, 3.0 * a)).line_to(chev.center() + vec2(0.0, -3.0 * a)).line_to(chev.center() + vec2(6.0, 3.0 * a));
-                    p.stroke_path(&path, &rust_glass::path::Stroke::new(2.0).cap(rust_glass::path::LineCap::Round).join(rust_glass::path::LineJoin::Round), ink);
-                    if folded {
-                        continue;
-                    }
-                    let glyphs = host.page_glyphs(*page);
-                    let page_roots: Vec<&&Annot> = roots.iter().filter(|a| a.id.page == *page).collect();
-                    for (ri, root) in page_roots.iter().enumerate() {
-                        let rows = thread(&annots, root);
-                        let last_root = ri + 1 == page_roots.len();
-                        for (i, row) in rows.iter().enumerate() {
-                            let last = i + 1 == rows.len();
-                            let o = RowOpts { first: i == 0, last, panel: false, reply_link: last, end_of_page: last && last_root };
-                            let out = comment_row(ui, row, glyphs.as_deref(), o);
-                            if out.open {
-                                open_it = Some((***root).clone());
-                            }
-                            if let Some(m) = out.menu {
-                                menu = Some((row.clone(), m));
-                            }
-                            if out.reply {
-                                reply_to = Some((***root).clone());
+                        let glyphs = host.page_glyphs(*page);
+                        let page_roots: Vec<&&Annot> = roots.iter().filter(|a| a.id.page == *page).collect();
+                        for (ri, root) in page_roots.iter().enumerate() {
+                            let rows = thread(&annots, root);
+                            let last_root = ri + 1 == page_roots.len();
+                            for (i, row) in rows.iter().enumerate() {
+                                let last = i + 1 == rows.len();
+                                let o = RowOpts {
+                                    first: i == 0,
+                                    last,
+                                    panel: false,
+                                    reply_link: last,
+                                    end_of_page: last && last_root,
+                                };
+                                let out = comment_row(ui, row, glyphs.as_deref(), o);
+                                if out.open {
+                                    open_it = Some((***root).clone());
+                                }
+                                if let Some(m) = out.menu {
+                                    menu = Some((row.clone(), m));
+                                }
+                                if out.reply {
+                                    reply_to = Some((***root).clone());
+                                }
                             }
                         }
                     }
-                }
-            });
+                },
+            );
         }
         // Back, from the button or the key.
-        let escape = open && self.note.is_none() && self.list.menu.is_none() && ctx.input.take_key(Key::Escape);
+        let escape =
+            open && self.note.is_none() && self.list.menu.is_none() && ctx.input.take_key(Key::Escape);
         if (back || escape) && open {
             self.list.open = false;
         }
@@ -412,7 +457,12 @@ impl Annotator {
             self.open_comment(&a, 40.0);
         }
         if let Some(a) = reply_to {
-            self.note = Some(NotePrompt { page: a.id.page, at: a.rect.min, selection: Vec::new(), reply_to: Some(a.id) });
+            self.note = Some(NotePrompt {
+                page: a.id.page,
+                at: a.rect.min,
+                selection: Vec::new(),
+                reply_to: Some(a.id),
+            });
             self.note_text.clear();
             self.note_focus = true;
         }
@@ -422,7 +472,9 @@ impl Annotator {
             ctx.set_popup(id.with("menu"), true);
         }
         // The ⋮ menu: copy, edit, delete.
-        let anchor: Rect = ctx.try_get(id.with("menu anchor")).unwrap_or(Rect::from_center_size(rect.center(), Vec2::splat(40.0)));
+        let anchor: Rect = ctx
+            .try_get(id.with("menu anchor"))
+            .unwrap_or(Rect::from_center_size(rect.center(), Vec2::splat(40.0)));
         let target = self.list.menu.and_then(|m| annots.iter().find(|a| a.id == m).cloned());
         let mut act = None;
         popup(ctx, id.with("menu"), anchor, 230.0, |ui| {
@@ -430,7 +482,10 @@ impl Annotator {
             if !a.text.trim().is_empty() && ui.add(MenuItem::new("Copy text").icon(Icon::Copy)).clicked {
                 act = Some(0);
             }
-            if !a.text.trim().is_empty() && !a.locked && ui.add(MenuItem::new("Edit comment").icon(Icon::Pencil)).clicked {
+            if !a.text.trim().is_empty()
+                && !a.locked
+                && ui.add(MenuItem::new("Edit comment").icon(Icon::Pencil)).clicked
+            {
                 act = Some(1);
             }
             if !a.locked && ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked {
@@ -458,7 +513,13 @@ impl Annotator {
 
     // ----- the comment panel
 
-    pub(super) fn comment_panel(&mut self, ctx: &mut Context, area: Rect, host: &mut dyn EditHost, map: &dyn PageMap) {
+    pub(super) fn comment_panel(
+        &mut self,
+        ctx: &mut Context,
+        area: Rect,
+        host: &mut dyn EditHost,
+        map: &dyn PageMap,
+    ) {
         let id = Id::new("annotate comment panel");
         let annots = host.annots();
         let current = self.selected.and_then(|s| annots.iter().find(|a| a.id == s)).cloned();
@@ -482,7 +543,8 @@ impl Annotator {
         let scrolled: f32 = ctx.try_get::<f32>(id.with("scrolled")).unwrap_or(0.0);
         let portrait = ctx.screen.height() >= ctx.screen.width();
         let base = if portrait { 0.40 } else { 0.50 };
-        let frac = ctx.animate(id.with("frac"), if scrolled > 1.0 { 0.60 } else { base }, Tuning::new(0.4, 0.9));
+        let frac =
+            ctx.animate(id.with("frac"), if scrolled > 1.0 { 0.60 } else { base }, Tuning::new(0.4, 0.9));
         let screen_h = ctx.screen.height();
         let height = (screen_h * frac).max(260.0) + if self.panel.palette { 120.0 } else { 0.0 };
         let d = Drawer { id, open, height, gap: 0.0, max_width: 620.0 };
@@ -506,7 +568,10 @@ impl Annotator {
             let nav_rect = ui.allocate(vec2(ui.available_width(), 40.0));
             let n = list.len().max(1);
             let at = pos.map_or(1, |p| p + 1);
-            let label = ui.layout_text(&format!("{} of {}", at, if pos.is_none() { n + 1 } else { n }), &TextStyle::new(15.0).weight(Weight::Medium));
+            let label = ui.layout_text(
+                &format!("{} of {}", at, if pos.is_none() { n + 1 } else { n }),
+                &TextStyle::new(15.0).weight(Weight::Medium),
+            );
             let c = nav_rect.center();
             let prev = Rect::from_center_size(vec2(c.x - 42.0, c.y), Vec2::splat(40.0));
             let next = Rect::from_center_size(vec2(c.x + 42.0, c.y), Vec2::splat(40.0));
@@ -536,7 +601,12 @@ impl Annotator {
                 let mut p = ui.painter();
                 p.fill(r.shrink(2.0), 12.0, sec.fade(0.18 * on));
                 p.fill(Rect::from_center_size(r.center(), Vec2::splat(20.0)), Corner::Capsule, root.color());
-                p.stroke(Rect::from_center_size(r.center(), Vec2::splat(20.0)), Corner::Capsule, 1.0, Color::black(0.12));
+                p.stroke(
+                    Rect::from_center_size(r.center(), Vec2::splat(20.0)),
+                    Corner::Capsule,
+                    1.0,
+                    Color::black(0.12),
+                );
             }
             if panel.palette && can_edit {
                 ui.space(8.0);
@@ -551,7 +621,8 @@ impl Annotator {
                         }
                     }
                     if matches!(root.kind, Kind::Ink | Kind::Square | Kind::Circle) {
-                        let t = ui.layout_text("Line thickness", &TextStyle::new(15.0).weight(Weight::Semibold));
+                        let t =
+                            ui.layout_text("Line thickness", &TextStyle::new(15.0).weight(Weight::Semibold));
                         let r = ui.allocate(t.size + vec2(0.0, 4.0));
                         ui.painter().text(r.min + vec2(10.0, 2.0), &t, ink);
                         width = pickers::width_row(ui, root.width);
@@ -570,7 +641,12 @@ impl Annotator {
                         ui.padded(vec2(16.0, 6.0), |ui| {
                             let mut text = std::mem::take(&mut panel.edit_text);
                             let fid = ui.make_id("edit field");
-                            Field::new(fid, &mut text).style(TextStyle::new(16.0)).newline().min_height(70.0).focus(true).show(ui);
+                            Field::new(fid, &mut text)
+                                .style(TextStyle::new(16.0))
+                                .newline()
+                                .min_height(70.0)
+                                .focus(true)
+                                .show(ui);
                             panel.edit_text = text;
                             ui.space(6.0);
                             ui.horizontal_right(|ui| {
@@ -585,7 +661,13 @@ impl Annotator {
                         });
                         continue;
                     }
-                    let o = RowOpts { first: i == 0, last: i + 1 == rows.len(), panel: true, reply_link: false, end_of_page: i + 1 == rows.len() };
+                    let o = RowOpts {
+                        first: i == 0,
+                        last: i + 1 == rows.len(),
+                        panel: true,
+                        reply_link: false,
+                        end_of_page: i + 1 == rows.len(),
+                    };
                     let out = comment_row(ui, row, glyphs.as_deref(), o);
                     if let Some(m) = out.menu {
                         open_menu = Some((row.clone(), m));
@@ -603,14 +685,25 @@ impl Annotator {
                     let border = sec.fade(0.6);
                     ui.painter().stroke(rect, 5.0, 1.0, border);
                     let typed = !panel.reply.trim().is_empty();
-                    let inner = Rect { min: rect.min + vec2(10.0, 4.0), max: rect.max - vec2(if typed { 50.0 } else { 8.0 }, 4.0) };
+                    let inner = Rect {
+                        min: rect.min + vec2(10.0, 4.0),
+                        max: rect.max - vec2(if typed { 50.0 } else { 8.0 }, 4.0),
+                    };
                     let mut text = std::mem::take(&mut panel.reply);
                     ui.in_rect(ui.make_id("reply box"), inner, |ui| {
-                        Field::new(ui.make_id("reply field"), &mut text).hint("Reply").style(TextStyle::new(16.0)).newline().min_height(34.0).show(ui);
+                        Field::new(ui.make_id("reply field"), &mut text)
+                            .hint("Reply")
+                            .style(TextStyle::new(16.0))
+                            .newline()
+                            .min_height(34.0)
+                            .show(ui);
                     });
                     panel.reply = text;
                     if typed {
-                        let r = Rect::from_center_size(vec2(rect.max.x - 26.0, rect.center().y), Vec2::splat(40.0));
+                        let r = Rect::from_center_size(
+                            vec2(rect.max.x - 26.0, rect.center().y),
+                            Vec2::splat(40.0),
+                        );
                         let res = ui.interact(ui.make_id("post reply"), r, Sense::Click);
                         let accent = ui.ctx.theme.accent;
                         bar::face_draw(ui, r.center(), 22.0, Face::Mark(Mark::Send), accent);
@@ -656,7 +749,9 @@ impl Annotator {
             ctx.set(id.with("menu anchor"), r);
             ctx.set_popup(id.with("menu"), true);
         }
-        let anchor: Rect = ctx.try_get(id.with("menu anchor")).unwrap_or(Rect::from_center_size(area.center(), Vec2::splat(40.0)));
+        let anchor: Rect = ctx
+            .try_get(id.with("menu anchor"))
+            .unwrap_or(Rect::from_center_size(area.center(), Vec2::splat(40.0)));
         let target = self.panel_menu.and_then(|m| annots.iter().find(|a| a.id == m).cloned());
         let mut act = None;
         popup(ctx, id.with("menu"), anchor, 230.0, |ui| {
@@ -665,7 +760,11 @@ impl Annotator {
                 act = Some(0);
             }
             if can_edit && !a.locked {
-                let label = if a.text.trim().is_empty() && a.reply_to.is_none() { "Add comment" } else { "Edit comment" };
+                let label = if a.text.trim().is_empty() && a.reply_to.is_none() {
+                    "Add comment"
+                } else {
+                    "Edit comment"
+                };
                 if ui.add(MenuItem::new(label).icon(Icon::Pencil)).clicked {
                     act = Some(1);
                 }

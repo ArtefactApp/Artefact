@@ -155,7 +155,8 @@ impl PageText {
                 // A space in the query must be a gap in the text, and the
                 // reverse: compare the text of the range.
                 let text: Vec<char> = self.text(s..e).chars().map(fold).collect();
-                let spaced = text.iter().map(|c| if *c == '\n' { ' ' } else { *c }).collect::<Vec<_>>() == words;
+                let spaced =
+                    text.iter().map(|c| if *c == '\n' { ' ' } else { *c }).collect::<Vec<_>>() == words;
                 let whole = !whole_words
                     || ((s == 0 || !self.glyphs[s - 1].ch.is_alphanumeric() || self.gap_before(s))
                         && (e >= self.len() || !self.glyphs[e].ch.is_alphanumeric() || self.gap_before(e)));

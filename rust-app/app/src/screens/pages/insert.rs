@@ -75,9 +75,14 @@ pub fn show(ctx: &mut Context, st: &mut Insert, spot: Spot) -> Option<(Source, u
         let head = ui.allocate(vec2(w, 40.0));
         let ink = ui.surface.text_color();
         let title = ui.layout_text("Insert", &Face::Outfit(700).at(19.0));
-        ui.painter().text(vec2(head.center().x - title.size.x * 0.5, head.center().y - title.size.y * 0.5), &title, ink);
+        ui.painter().text(
+            vec2(head.center().x - title.size.x * 0.5, head.center().y - title.size.y * 0.5),
+            &title,
+            ink,
+        );
         let close = Rect::from_center_size(vec2(head.max.x - 18.0, head.center().y), Vec2::splat(34.0));
-        let shut = ui.in_rect("insert close", close, |ui| ui.add(Button::icon_only(Icon::Close).small()).clicked());
+        let shut =
+            ui.in_rect("insert close", close, |ui| ui.add(Button::icon_only(Icon::Close).small()).clicked());
         closed |= shut;
         ui.space(2.0);
         ui.radio(&mut after, 0, &labels[0]);

@@ -90,20 +90,25 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let top = area.min.y - ctx.screen.min.y;
     let bottom = ctx.screen.max.y - area.max.y;
     region(ctx, "files", page, |ui| {
-        ScrollArea::new().id("files").fade(top.clamp(12.0, 40.0), CLEARANCE).hide_bars().insets(0.0, CLEARANCE + bottom).show(ui, |ui| {
-            ui.spacing = 0.0;
-            ui.space(top + 8.0);
-            ui.padded(vec2(MARGIN, 0.0), |ui| {
-                if selection > 0 {
-                    selection_row(state, ui, nav, data, selection);
-                } else {
-                    header_row(state, ui, nav, data);
-                    title(ui, model::count(&groups));
-                }
-                controls(state, ui);
+        ScrollArea::new()
+            .id("files")
+            .fade(top.clamp(12.0, 40.0), CLEARANCE)
+            .hide_bars()
+            .insets(0.0, CLEARANCE + bottom)
+            .show(ui, |ui| {
+                ui.spacing = 0.0;
+                ui.space(top + 8.0);
+                ui.padded(vec2(MARGIN, 0.0), |ui| {
+                    if selection > 0 {
+                        selection_row(state, ui, nav, data, selection);
+                    } else {
+                        header_row(state, ui, nav, data);
+                        title(ui, model::count(&groups));
+                    }
+                    controls(state, ui);
+                });
+                ui.padded(vec2(MARGIN, 0.0), |ui| content(state, ui, nav, data, &groups, &ticked));
             });
-            ui.padded(vec2(MARGIN, 0.0), |ui| content(state, ui, nav, data, &groups, &ticked));
-        });
     });
     overlays(ctx, nav, data);
 

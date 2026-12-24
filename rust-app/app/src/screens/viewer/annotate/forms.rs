@@ -62,10 +62,13 @@ impl Annotator {
     fn tap_field(&mut self, host: &mut dyn EditHost, f: &Field) {
         match f.kind {
             FieldKind::Checkbox => host.set_field(&f.name, FieldValue::On(!f.on)),
-            FieldKind::Radio => host.set_field(&f.name, FieldValue::Choice(f.export.clone().unwrap_or_default())),
+            FieldKind::Radio => {
+                host.set_field(&f.name, FieldValue::Choice(f.export.clone().unwrap_or_default()))
+            }
             FieldKind::Text => self.open_field(f),
             FieldKind::Combo | FieldKind::List => {
-                self.choice = Some(Choice { name: f.name.clone(), options: f.options.clone(), value: f.value.clone() });
+                self.choice =
+                    Some(Choice { name: f.name.clone(), options: f.options.clone(), value: f.value.clone() });
             }
             FieldKind::Signature => self.sign_field_tapped(f),
             FieldKind::Button => {
@@ -119,7 +122,13 @@ impl Annotator {
 
     /// The editor of a text field, its top bar (Reset, previous and next),
     /// and the list of a combo field.
-    pub(super) fn field_ui(&mut self, ctx: &mut Context, info: &Chrome, map: &dyn PageMap, host: &mut dyn EditHost) {
+    pub(super) fn field_ui(
+        &mut self,
+        ctx: &mut Context,
+        info: &Chrome,
+        map: &dyn PageMap,
+        host: &mut dyn EditHost,
+    ) {
         self.field_editor(ctx, info, map, host);
         self.choice_list(ctx, host);
     }
@@ -134,18 +143,32 @@ impl Annotator {
         let r = map.rect_to_screen(e.page, e.rect);
         let usable = ctx.usable_area();
         if e.focus && (r.max.y > usable.max.y - 70.0 || r.min.y < info.area.min.y + 70.0) {
-            self.goto = Some(Goto { page: e.page, at: e.rect.min, from_top: usable.height() * 0.12 + info.area.min.y });
+            self.goto = Some(Goto {
+                page: e.page,
+                at: e.rect.min,
+                from_top: usable.height() * 0.12 + info.area.min.y,
+            });
         }
         let scale = map.scale(e.page);
-        let box_rect = Rect { min: r.min, max: vec2(r.max.x.max(r.min.x + 48.0), r.max.y.max(r.min.y + 14.0)) };
-        let size = if e.multiline { (box_rect.height() * 0.25).min(12.0 * scale) } else { box_rect.height() * 0.6 };
+        let box_rect =
+            Rect { min: r.min, max: vec2(r.max.x.max(r.min.x + 48.0), r.max.y.max(r.min.y + 14.0)) };
+        let size =
+            if e.multiline { (box_rect.height() * 0.25).min(12.0 * scale) } else { box_rect.height() * 0.6 };
         ctx.interact(id.with("block"), box_rect, Rect::EVERYTHING, layer, Sense::Hover);
         {
             let mut p = ctx.painter(layer, Rect::EVERYTHING);
             p.fill(box_rect, 1.0, Color::WHITE);
             p.stroke(box_rect, 1.0, 1.0, Color::hex(0x6E6E6E));
         }
-        let mut ui = Ui::new(ctx, layer, id, box_rect.shrink2(vec2(4.0, if e.multiline { 2.0 } else { (box_rect.height() - size * 1.2).max(0.0) * 0.5 })));
+        let mut ui = Ui::new(
+            ctx,
+            layer,
+            id,
+            box_rect.shrink2(vec2(
+                4.0,
+                if e.multiline { 2.0 } else { (box_rect.height() - size * 1.2).max(0.0) * 0.5 },
+            )),
+        );
         ui.max_rect.max.y = ui.max_rect.max.y.max(box_rect.max.y);
         let width = ui.available_width();
         let style = TextStyle::new(size.max(6.0));
@@ -182,7 +205,10 @@ impl Annotator {
         let reset;
         let mut step = 0;
         {
-            let row = Rect::from_min_size(vec2(info.area.min.x + 12.0, info.area.min.y + 6.0), vec2(info.area.width() - 24.0, 48.0));
+            let row = Rect::from_min_size(
+                vec2(info.area.min.x + 12.0, info.area.min.y + 6.0),
+                vec2(info.area.width() - 24.0, 48.0),
+            );
             let bid = id.with("bar");
             let blayer = ctx.layer(bid, Order::Popup);
             let mut g = Glass::new(row, Corner::Capsule, ctx.theme.regular);
@@ -194,7 +220,11 @@ impl Annotator {
             let t = ui.layout_text("Reset", &TextStyle::new(17.0).weight(Weight::Semibold));
             let rr = Rect::from_min_size(row.min + vec2(8.0, 0.0), vec2(t.size.x + 40.0, row.height()));
             let res = ui.interact(bid.with("reset"), rr, Sense::Click);
-            ui.painter().text(vec2(rr.min.x + 20.0, rr.center().y - t.size.y * 0.5), &t, ink.fade(if res.held { 0.6 } else { 1.0 }));
+            ui.painter().text(
+                vec2(rr.min.x + 20.0, rr.center().y - t.size.y * 0.5),
+                &t,
+                ink.fade(if res.held { 0.6 } else { 1.0 }),
+            );
             reset = res.clicked;
             let fields = host.fields();
             let list = fillable(&fields);
@@ -206,7 +236,10 @@ impl Annotator {
             .into_iter()
             .enumerate()
             {
-                let b = Rect::from_center_size(vec2(row.max.x - 30.0 - 46.0 * (1 - k) as f32, row.center().y), Vec2::splat(44.0));
+                let b = Rect::from_center_size(
+                    vec2(row.max.x - 30.0 - 46.0 * (1 - k) as f32, row.center().y),
+                    Vec2::splat(44.0),
+                );
                 let res = ui.interact(bid.with(label), b, Sense::Click);
                 if res.clicked && enabled {
                     step = s;
@@ -234,18 +267,23 @@ impl Annotator {
         ctx.set(id.with("last"), shown.clone());
         let Some(c) = shown else { return };
         modal(ctx, id, &mut open, 300.0, |ui| {
-            ScrollArea::new().id("choice rows").height(ui.available_height().clamp(120.0, 340.0)).fade(10.0, 10.0).hide_bars().show(ui, |ui| {
-                for (value, label) in &c.options {
-                    let on = c.value.as_deref() == Some(value.as_str());
-                    let text = if label.is_empty() { value } else { label };
-                    if ui.add(Radio::new(on, text)).clicked {
-                        picked = Some(value.clone());
+            ScrollArea::new()
+                .id("choice rows")
+                .height(ui.available_height().clamp(120.0, 340.0))
+                .fade(10.0, 10.0)
+                .hide_bars()
+                .show(ui, |ui| {
+                    for (value, label) in &c.options {
+                        let on = c.value.as_deref() == Some(value.as_str());
+                        let text = if label.is_empty() { value } else { label };
+                        if ui.add(Radio::new(on, text)).clicked {
+                            picked = Some(value.clone());
+                        }
                     }
-                }
-                if c.options.is_empty() {
-                    ui.secondary("There is nothing to choose from.");
-                }
-            });
+                    if c.options.is_empty() {
+                        ui.secondary("There is nothing to choose from.");
+                    }
+                });
         });
         if let Some(v) = picked {
             host.set_field(&c.name, FieldValue::Choice(v));
@@ -260,4 +298,3 @@ impl Annotator {
         self.field_edit.is_some()
     }
 }
-

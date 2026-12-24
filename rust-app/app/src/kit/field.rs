@@ -165,7 +165,8 @@ fn flow(ui: &mut Ui, text: &str, width: f32, st: &Styles) -> Flow {
                     let adv = layout.caret(w_text.len()).0;
                     let trimmed = w_text.trim_end_matches(' ');
                     let trail = w_text.len() - trimmed.len();
-                    let vis = if trail == 0 { adv } else { ui.layout_text(trimmed, &style).caret(trimmed.len()).0 };
+                    let vis =
+                        if trail == 0 { adv } else { ui.layout_text(trimmed, &style).caret(trimmed.len()).0 };
                     if x > 0.0 && x + vis > width + 0.5 {
                         cur.end = s0;
                         y += h;
@@ -187,7 +188,15 @@ fn flow(ui: &mut Ui, text: &str, width: f32, st: &Styles) -> Flow {
                         let head = &w_text[..cut];
                         let hl = ui.layout_text(head, &style);
                         let hadv = hl.caret(head.len()).0;
-                        cur.frags.push(Frag { start: s0, end: s0 + cut, x: 0.0, adv: hadv, trail: 0, kind, layout: hl });
+                        cur.frags.push(Frag {
+                            start: s0,
+                            end: s0 + cut,
+                            x: 0.0,
+                            adv: hadv,
+                            trail: 0,
+                            kind,
+                            layout: hl,
+                        });
                         cur.end = s0 + cut;
                         y += h;
                         let next = VLine { start: s0 + cut, end: s0 + cut, top: y, h, frags: Vec::new() };
@@ -238,7 +247,8 @@ impl Flow {
     }
 
     fn hit(&self, p: Vec2) -> usize {
-        let k = self.lines.iter().position(|l| p.y < l.top + l.h).unwrap_or(self.lines.len().saturating_sub(1));
+        let k =
+            self.lines.iter().position(|l| p.y < l.top + l.h).unwrap_or(self.lines.len().saturating_sub(1));
         let Some(line) = self.lines.get(k) else { return 0 };
         for f in &line.frags {
             if p.x < f.x + f.adv {
@@ -695,10 +705,7 @@ impl<'a> Field<'a> {
         let styles = self.markdown.map(|h| Styles::new(self.base, h));
 
         let mut shaped = self.shape(ui, self.text, width);
-        let one_line = styles.map_or_else(
-            || ui.layout_text("Ag", &self.base).size.y.ceil(),
-            |s| s.body_h,
-        );
+        let one_line = styles.map_or_else(|| ui.layout_text("Ag", &self.base).size.y.ceil(), |s| s.body_h);
         let h = shaped.size().y.max(one_line).max(self.min_height).ceil();
         let rect = ui.allocate(vec2(width, h));
         let touch = ui.ctx.input.touch;
@@ -767,13 +774,8 @@ impl<'a> Field<'a> {
         let preedit = if r.focused { ui.ctx.input.preedit.clone() } else { None };
         if r.focused && preedit.is_none() {
             let keys = ui.ctx.input.keys.clone();
-            let typed: String = ui
-                .ctx
-                .input
-                .text
-                .chars()
-                .filter(|c| !c.is_control() || (multi && *c == '\n'))
-                .collect();
+            let typed: String =
+                ui.ctx.input.text.chars().filter(|c| !c.is_control() || (multi && *c == '\n')).collect();
             for (k, m) in keys {
                 e.blink = now;
                 let word = m.ctrl || m.alt;
@@ -824,7 +826,11 @@ impl<'a> Field<'a> {
                             };
                         }
                         if e.cursor != e.anchor {
-                            let kind = if e.range().1 - e.range().0 > 4 { EditKind::Other } else { EditKind::Delete };
+                            let kind = if e.range().1 - e.range().0 > 4 {
+                                EditKind::Other
+                            } else {
+                                EditKind::Delete
+                            };
                             hist.record(kind, self.text, &e, now);
                             e.replace(self.text, "");
                         }
@@ -1045,7 +1051,11 @@ impl<'a> Field<'a> {
             // Lines of a flow are set loosely: the caret is as tall as the letters.
             let vis = if styles.is_some() { ch * 0.8 } else { ch - 2.0 };
             let top = (ch - vis) * 0.5;
-            ui.painter().fill(Rect { min: c + vec2(-1.0, top), max: c + vec2(1.0, top + vis) }, 1.0, caret_color);
+            ui.painter().fill(
+                Rect { min: c + vec2(-1.0, top), max: c + vec2(1.0, top + vis) },
+                1.0,
+                caret_color,
+            );
         }
         ui.clip = old_clip;
 

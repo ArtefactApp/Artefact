@@ -89,7 +89,9 @@ impl RenderState {
         self.file_thumbs.pop_front().map(|(d, m)| Job2::File(d, m))
     }
     fn has_work(&self) -> bool {
-        !self.in_flight.is_empty() || !self.file_thumbs.is_empty() || self.wanted.values().any(|l| !l.is_empty())
+        !self.in_flight.is_empty()
+            || !self.file_thumbs.is_empty()
+            || self.wanted.values().any(|l| !l.is_empty())
     }
 }
 
@@ -113,7 +115,13 @@ struct DocState {
 
 impl DocState {
     fn new() -> Self {
-        DocState { info: Slot::Pending, generation: 0, cache: HashMap::new(), tiles: Vec::new(), thumbs: Vec::new() }
+        DocState {
+            info: Slot::Pending,
+            generation: 0,
+            cache: HashMap::new(),
+            tiles: Vec::new(),
+            thumbs: Vec::new(),
+        }
     }
 }
 
@@ -255,7 +263,9 @@ impl<S: Source> Hub<S> {
         match self.docs.get(&doc).and_then(|d| d.cache.get(&key)) {
             Some(Slot::Ready(v)) => match v.clone().downcast::<T>() {
                 Ok(v) => Fetch::Ready(v),
-                Err(_) => Fetch::Failed(BackendError::Failed("internal: a cached value of another type".into())),
+                Err(_) => {
+                    Fetch::Failed(BackendError::Failed("internal: a cached value of another type".into()))
+                }
             },
             Some(Slot::Failed(e)) => Fetch::Failed(e.clone()),
             _ => Fetch::Pending,
@@ -355,7 +365,11 @@ impl<S: Source> Hub<S> {
                 .docs
                 .get(&doc)
                 .map(|d| {
-                    d.tiles.iter().map(|t| Px::Tile(t.0)).chain(d.thumbs.iter().map(|t| Px::Thumb(t.0))).collect()
+                    d.tiles
+                        .iter()
+                        .map(|t| Px::Tile(t.0))
+                        .chain(d.thumbs.iter().map(|t| Px::Thumb(t.0)))
+                        .collect()
                 })
                 .unwrap_or_default();
             for px in wanted.into_iter().filter(|p| !held.contains(p)).take(4) {
@@ -377,7 +391,9 @@ impl<S: Source> Hub<S> {
         let held: HashSet<Px> = self
             .docs
             .get(&doc)
-            .map(|d| d.tiles.iter().map(|t| Px::Tile(t.0)).chain(d.thumbs.iter().map(|t| Px::Thumb(t.0))).collect())
+            .map(|d| {
+                d.tiles.iter().map(|t| Px::Tile(t.0)).chain(d.thumbs.iter().map(|t| Px::Thumb(t.0))).collect()
+            })
             .unwrap_or_default();
         let fresh = wanted.into_iter().filter(|p| !held.contains(p) && !r.in_flight.contains(&(doc, *p)));
         if is_tile {
@@ -444,7 +460,9 @@ fn render_loop<S: Source>(src: &S, render: &Render, tx: &Sender<Msg>, wake: &Mut
         };
         let msg = match job {
             Job2::Px(doc, px) => Msg::Pixels { doc, px, image: render_px(src, doc, px) },
-            Job2::File(doc, max_side) => Msg::FileThumb { doc, max_side, image: src.file_thumbnail(doc, max_side) },
+            Job2::File(doc, max_side) => {
+                Msg::FileThumb { doc, max_side, image: src.file_thumbnail(doc, max_side) }
+            }
         };
         if tx.send(msg).is_err() {
             return;
@@ -663,7 +681,8 @@ impl<S: Source> Backend for Hub<S> {
             }
             return;
         }
-        let (src, tx, wake, current) = (self.src.clone(), self.tx.clone(), self.wake.clone(), self.search_serial.clone());
+        let (src, tx, wake, current) =
+            (self.src.clone(), self.tx.clone(), self.wake.clone(), self.search_serial.clone());
         let _ = std::thread::Builder::new().name("artefact-search".into()).spawn(move || {
             for (n, page) in order.iter().enumerate() {
                 if current.load(Ordering::SeqCst) != serial {

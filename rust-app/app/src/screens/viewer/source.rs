@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-pub use crate::backend::{Image, PxRect, Scale, TileKey};
 use crate::backend::Backend;
+pub use crate::backend::{Image, PxRect, Scale, TileKey};
 use crate::mock::DocId;
 
 /// The pixels of one document.

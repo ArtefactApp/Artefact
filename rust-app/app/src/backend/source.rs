@@ -3,8 +3,8 @@
 //! other calls the engine ([`super::EngineSource`]). Every method may be
 //! called from any thread at the same time.
 
-use std::path::{Path, PathBuf};
 use super::*;
+use std::path::{Path, PathBuf};
 
 pub trait Source: Send + Sync + 'static {
     fn name(&self) -> &'static str;
@@ -66,10 +66,22 @@ pub trait Source: Send + Sync + 'static {
     fn sheet_pictures(&self, doc: DocId, sheet: u32) -> Result<Vec<SheetPicture>>;
     fn sheet_charts(&self, doc: DocId, sheet: u32) -> Result<Vec<SheetChart>>;
     fn sheet_stats(&self, doc: DocId, sheet: u32, area: CellSpan) -> Result<SheetStats>;
-    fn sheet_find(&self, doc: DocId, sheet: u32, query: &str, case_sensitive: bool, limit: u32)
-    -> Result<Vec<CellSpan>>;
-    fn sheet_command(&self, doc: DocId, sheet: u32, area: CellSpan, command: &str, params: &str)
-    -> Result<String>;
+    fn sheet_find(
+        &self,
+        doc: DocId,
+        sheet: u32,
+        query: &str,
+        case_sensitive: bool,
+        limit: u32,
+    ) -> Result<Vec<CellSpan>>;
+    fn sheet_command(
+        &self,
+        doc: DocId,
+        sheet: u32,
+        area: CellSpan,
+        command: &str,
+        params: &str,
+    ) -> Result<String>;
     fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>>;
     fn set_paragraph_text(&self, doc: DocId, page: u32, index: u32, text: &str) -> Result<String>;
     fn word_command(&self, doc: DocId, command: &str, params: &str) -> Result<String>;

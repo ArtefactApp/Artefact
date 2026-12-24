@@ -2,8 +2,8 @@
 //! a box, a line), the saved signature and initials, the sign panel, the
 //! menu of a selected mark.
 
-use rust_glass::path::{Path, Stroke};
 use rust_glass::Painter;
+use rust_glass::path::{Path, Stroke};
 use rust_glass::prelude::*;
 use rust_glass::widgets::dialog::sheet;
 use rust_glass::widgets::press::flat_press;
@@ -49,7 +49,8 @@ const ELEMENTS: [(FillKind, &str); 6] = [
 impl Annotator {
     pub(super) fn fill_items(&self, host: &mut dyn EditHost) -> Vec<Item<'static>> {
         let has_fields = host.fields().iter().any(|f| f.is_fillable() || f.kind != FieldKind::Button);
-        let signing = matches!(self.fill.element, FillKind::Signature | FillKind::Initials) || self.fill.sign_panel;
+        let signing =
+            matches!(self.fill.element, FillKind::Signature | FillKind::Initials) || self.fill.sign_panel;
         let mut items = Vec::new();
         if !has_fields {
             for (kind, label) in ELEMENTS {
@@ -65,11 +66,21 @@ impl Annotator {
             }
             items.push(Item::Tool { face: Face::Mark(Mark::ScanText), label: "Find form fields", on: false });
         }
-        items.push(Item::Tool { face: Face::Mark(Mark::Signature), label: "Sign or add initials", on: signing });
+        items.push(Item::Tool {
+            face: Face::Mark(Mark::Signature),
+            label: "Sign or add initials",
+            on: signing,
+        });
         items
     }
 
-    pub(super) fn fill_bar_tap(&mut self, ctx: &mut Context, host: &mut dyn EditHost, items: &[Item], i: usize) {
+    pub(super) fn fill_bar_tap(
+        &mut self,
+        ctx: &mut Context,
+        host: &mut dyn EditHost,
+        items: &[Item],
+        i: usize,
+    ) {
         let Item::Tool { label, .. } = items[i] else { return };
         self.fill.palette = false;
         self.selected = None;
@@ -108,7 +119,11 @@ impl Annotator {
         let pt = map.to_page(page, at);
         let annots = host.annots();
         // A placed mark within 6 points is selected; another tap deselects.
-        let hit = paint::on_page(&annots, page).iter().rev().find(|a| a.kind.is_fill() && a.hit(pt, 6.0)).map(|a| a.id);
+        let hit = paint::on_page(&annots, page)
+            .iter()
+            .rev()
+            .find(|a| a.kind.is_fill() && a.hit(pt, 6.0))
+            .map(|a| a.id);
         if let Some(id) = hit {
             self.selected = Some(id);
             self.fill.palette = false;
@@ -156,7 +171,14 @@ impl Annotator {
     }
 
     /// A mark of the kind placed at `at`, its size by the Fill & Sign size.
-    pub(super) fn place_mark(&mut self, host: &mut dyn EditHost, page: usize, at: Vec2, kind: FillKind, page_size: Vec2) {
+    pub(super) fn place_mark(
+        &mut self,
+        host: &mut dyn EditHost,
+        page: usize,
+        at: Vec2,
+        kind: FillKind,
+        page_size: Vec2,
+    ) {
         let r = self.prefs.fill_size;
         let (w, h) = match kind {
             FillKind::Cross | FillKind::Check | FillKind::Dot => (r * 1.4, r * 1.4),
@@ -192,7 +214,15 @@ impl Annotator {
     }
 
     /// The saved signature or initials, as a mark centred on `at`.
-    pub(super) fn place_scribble(&mut self, host: &mut dyn EditHost, page: usize, at: Vec2, initials: bool, s: &Scribble, page_size: Vec2) {
+    pub(super) fn place_scribble(
+        &mut self,
+        host: &mut dyn EditHost,
+        page: usize,
+        at: Vec2,
+        initials: bool,
+        s: &Scribble,
+        page_size: Vec2,
+    ) {
         let h = if initials { 26.0 } else { 40.0 };
         let w = (s.aspect * h).clamp(h * 0.5, 240.0);
         let min = vec2(
@@ -200,17 +230,28 @@ impl Annotator {
             (at.y - h * 0.5).clamp(0.0, (page_size.y - h).max(0.0)),
         );
         let k = w / s.aspect.max(1e-3);
-        let mut a = self.base(page, Kind::Fill(if initials { FillKind::Initials } else { FillKind::Signature }));
+        let mut a =
+            self.base(page, Kind::Fill(if initials { FillKind::Initials } else { FillKind::Signature }));
         a.rgb = self.prefs.fill_color;
         a.rect = Rect::from_min_size(min, vec2(w, h));
-        a.strokes = s.strokes.iter().map(|st| st.iter().map(|p| min + vec2(p.x * k, p.y * k.min(h))).collect()).collect();
+        a.strokes = s
+            .strokes
+            .iter()
+            .map(|st| st.iter().map(|p| min + vec2(p.x * k, p.y * k.min(h))).collect())
+            .collect();
         self.add(host, a, self.clock);
     }
 
     // ----- the selected mark's menu
 
     /// The menu over the selected mark: smaller, bigger, colour, delete.
-    pub(super) fn fill_menu(&mut self, ctx: &mut Context, map: &dyn PageMap, host: &mut dyn EditHost, info: &Chrome) {
+    pub(super) fn fill_menu(
+        &mut self,
+        ctx: &mut Context,
+        map: &dyn PageMap,
+        host: &mut dyn EditHost,
+        info: &Chrome,
+    ) {
         let id = Id::new("annotate fill menu");
         let annots = host.annots();
         let sel = self.selected.and_then(|s| annots.iter().find(|a| a.id == s && a.kind.is_fill())).cloned();
@@ -276,7 +317,8 @@ impl Annotator {
         }
         // The colours.
         if self.fill.palette && show {
-            let prect = Rect::from_min_size(vec2(rect.min.x, rect.max.y + 6.0), vec2(4.0 * 36.0 + 16.0, 44.0));
+            let prect =
+                Rect::from_min_size(vec2(rect.min.x, rect.max.y + 6.0), vec2(4.0 * 36.0 + 16.0, 44.0));
             let pid = id.with("palette");
             let mut g = Glass::new(prect, Corner::Capsule, ctx.theme.regular);
             let b = ctx.prepare_glass(pid, &mut g, true);
@@ -286,7 +328,10 @@ impl Annotator {
             let mut chosen = None;
             let mut ui = Ui::new(ctx, pl, pid, prect);
             for (i, c) in MARK_COLORS.iter().enumerate() {
-                let r = Rect::from_center_size(vec2(prect.min.x + 26.0 + 36.0 * i as f32, prect.center().y), Vec2::splat(36.0));
+                let r = Rect::from_center_size(
+                    vec2(prect.min.x + 26.0 + 36.0 * i as f32, prect.center().y),
+                    Vec2::splat(36.0),
+                );
                 let res = ui.interact(pid.with(i), r, Sense::Click);
                 let k = flat_press(ui.ctx, &res);
                 if res.clicked {
@@ -295,7 +340,12 @@ impl Annotator {
                 let d = Rect::from_center_size(r.center(), Vec2::splat(26.0 * k));
                 let mut p = ui.painter();
                 p.fill(d, Corner::Capsule, color_of(*c));
-                p.stroke(d, Corner::Capsule, if *c == a.rgb { 2.5 } else { 1.0 }, if *c == a.rgb { Color::white(0.95) } else { Color::black(0.15) });
+                p.stroke(
+                    d,
+                    Corner::Capsule,
+                    if *c == a.rgb { 2.5 } else { 1.0 },
+                    if *c == a.rgb { Color::white(0.95) } else { Color::black(0.15) },
+                );
             }
             if let Some(c) = chosen {
                 self.prefs.fill_color = c;
@@ -322,7 +372,9 @@ impl Annotator {
             let r = ui.allocate(h.size);
             ui.painter().text(r.min, &h, ink);
             ui.space(8.0);
-            for (n, (label, saved, kind)) in [("Add signature", &sig, 0u8), ("Add initials", &ini, 1u8)].into_iter().enumerate() {
+            for (n, (label, saved, kind)) in
+                [("Add signature", &sig, 0u8), ("Add initials", &ini, 1u8)].into_iter().enumerate()
+            {
                 let _ = n;
                 let rect = ui.allocate(vec2(ui.available_width(), 64.0));
                 let res = ui.interact(ui.make_id(("sign box", kind)), rect, Sense::Click);
@@ -335,10 +387,14 @@ impl Annotator {
                 match saved {
                     Some(s) => {
                         // Always on white, so dark ink shows in the dark theme.
-                        let card = Rect::from_min_size(b.min + vec2(8.0, 6.0), vec2((s.aspect * 48.0).clamp(40.0, b.width() - 70.0) + 12.0, 52.0));
+                        let card = Rect::from_min_size(
+                            b.min + vec2(8.0, 6.0),
+                            vec2((s.aspect * 48.0).clamp(40.0, b.width() - 70.0) + 12.0, 52.0),
+                        );
                         ui.painter().fill(card, 4.0, Color::WHITE);
                         draw_scribble(&mut ui.painter(), card.shrink2(vec2(6.0, 2.0)), s, Color::BLACK, 1.6);
-                        let tr = Rect::from_center_size(vec2(b.max.x - 28.0, b.center().y), Vec2::splat(40.0));
+                        let tr =
+                            Rect::from_center_size(vec2(b.max.x - 28.0, b.center().y), Vec2::splat(40.0));
                         let tres = ui.interact(ui.make_id(("clear sign", kind)), tr, Sense::Click);
                         ui.painter().icon(tr.center(), 20.0, Icon::Trash, Color::hex(0xFF5B4F));
                         if tres.clicked {
@@ -383,7 +439,11 @@ impl Annotator {
                     self.fill.element = if initials { FillKind::Initials } else { FillKind::Signature };
                     ctx.toast(
                         Some(Icon::Info),
-                        if initials { "Tap where you want to place your initials" } else { "Tap where you want to place your signature" },
+                        if initials {
+                            "Tap where you want to place your initials"
+                        } else {
+                            "Tap where you want to place your signature"
+                        },
                     );
                 } else {
                     self.fill.place_at = None;

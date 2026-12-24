@@ -53,13 +53,16 @@ pub fn page<R>(ctx: &mut Context, area: Rect, id: &'static str, f: impl FnOnce(&
     let rect = Rect { min: area.min + vec2(MARGIN, 0.0), max: area.max - vec2(MARGIN, 0.0) };
     let clear = toolbar_clearance(ctx);
     region(ctx, id, rect, |ui| {
-        let out = ScrollArea::new().id("editor page").fade(20.0, 28.0).hide_bars().insets(8.0, clear).content_width(560.0).show(
-            ui,
-            |ui| {
+        let out = ScrollArea::new()
+            .id("editor page")
+            .fade(20.0, 28.0)
+            .hide_bars()
+            .insets(8.0, clear)
+            .content_width(560.0)
+            .show(ui, |ui| {
                 ui.spacing = 6.0;
                 f(ui)
-            },
-        );
+            });
         // The caret the content asked to see: scroll to it, from out here,
         // where the area is named.
         let want: Option<Rect> = ui.ctx.take(Id::new("editor reveal"));

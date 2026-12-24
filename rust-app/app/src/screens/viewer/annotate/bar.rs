@@ -28,12 +28,24 @@ pub enum Face {
 #[derive(Clone, Copy, Debug)]
 pub enum Item<'a> {
     /// A choice of the tool; lit with the accent when `on`.
-    Tool { face: Face, label: &'a str, on: bool },
+    Tool {
+        face: Face,
+        label: &'a str,
+        on: bool,
+    },
     /// A property whose picker opens above it: shaded while the picker is out.
     /// `popup` is the picker's id, for the morph.
-    Prop { face: Face, label: &'a str, popup: Option<Id> },
+    Prop {
+        face: Face,
+        label: &'a str,
+        popup: Option<Id>,
+    },
     /// A colour swatch that opens the colour picker.
-    Dot { rgb: Rgb, label: &'a str, popup: Option<Id> },
+    Dot {
+        rgb: Rgb,
+        label: &'a str,
+        popup: Option<Id>,
+    },
     Divider,
 }
 
@@ -144,7 +156,11 @@ pub fn sub_bar(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appear: f3
                 let hover = surface.fill_color().fade(g.hover * 0.8 * (1.0 - lit));
                 ui.painter().fill(disc, Corner::Capsule, hover);
                 if lit > 0.002 {
-                    ui.painter().fill(disc.scale_from_center(0.82 + 0.18 * lit, 0.82 + 0.18 * lit), Corner::Capsule, accent.fade(lit));
+                    ui.painter().fill(
+                        disc.scale_from_center(0.82 + 0.18 * lit, 0.82 + 0.18 * lit),
+                        Corner::Capsule,
+                        accent.fade(lit),
+                    );
                 }
                 let color = ink.lerp(Color::WHITE, lit);
                 face_draw(&mut ui, c, 22.0 * g.scale, face, color);
@@ -170,7 +186,10 @@ pub fn sub_bar(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appear: f3
                 // The picker's morph starts as this dot.
                 if let Some(p) = popup {
                     ui.ctx.set(p.with("tint"), Some(col));
-                    ui.ctx.set(p.with("shape"), Some((ui.ctx.frame, Rect::from_center_size(c, Vec2::splat(26.0) * g.scale))));
+                    ui.ctx.set(
+                        p.with("shape"),
+                        Some((ui.ctx.frame, Rect::from_center_size(c, Vec2::splat(26.0) * g.scale))),
+                    );
                 }
                 let d = 26.0 * g.scale;
                 let mut p = ui.painter();
@@ -264,7 +283,10 @@ pub fn top_bar(ctx: &mut Context, area: Rect, id: Id, top: &Top, appear: f32) ->
         return out;
     }
     let slide = (1.0 - appear) * -14.0;
-    let row = Rect::from_min_size(vec2(area.min.x + 12.0, area.min.y + 6.0 + slide), vec2(area.width() - 24.0, TOP_HEIGHT));
+    let row = Rect::from_min_size(
+        vec2(area.min.x + 12.0, area.min.y + 6.0 + slide),
+        vec2(area.width() - 24.0, TOP_HEIGHT),
+    );
     let layer = ctx.layer(id, Order::Bar);
     let mut ui = Ui::new(ctx, layer, id, row);
     ui.opacity = appear.clamp(0.0, 1.0);
@@ -284,7 +306,8 @@ pub fn top_bar(ctx: &mut Context, area: Rect, id: Id, top: &Top, appear: f32) ->
 
     // Undo and Redo: one piece of glass.
     let group_w = (btn + 4.0) * 2.0;
-    let group = Rect::from_min_size(vec2(row.max.x - group_w, row.center().y - btn * 0.5), vec2(group_w, btn));
+    let group =
+        Rect::from_min_size(vec2(row.max.x - group_w, row.center().y - btn * 0.5), vec2(group_w, btn));
     let saved = ui.ctx.theme.control_height;
     ui.ctx.theme.control_height = btn - 4.0;
     let pick = ui.in_rect(id.with("undo"), group, |ui| {
@@ -305,11 +328,10 @@ pub fn top_bar(ctx: &mut Context, area: Rect, id: Id, top: &Top, appear: f32) ->
         let a = ui.ctx.prepare_glass(id.with("pill"), &mut g, true);
         ui.painter().glass(&g);
         let s = a.surface();
-        let title = ui.layout_text(
-            top.title,
-            &Font::Outfit(600).at(15.5).truncate((pill.width() - 28.0).max(20.0)),
-        );
-        let sub = ui.layout_text(top.subtitle, &TextStyle::new(12.0).truncate((pill.width() - 28.0).max(20.0)));
+        let title =
+            ui.layout_text(top.title, &Font::Outfit(600).at(15.5).truncate((pill.width() - 28.0).max(20.0)));
+        let sub =
+            ui.layout_text(top.subtitle, &TextStyle::new(12.0).truncate((pill.width() - 28.0).max(20.0)));
         let two = !top.subtitle.is_empty();
         let total = title.size.y + if two { sub.size.y } else { 0.0 };
         let y0 = pill.center().y - total * 0.5;

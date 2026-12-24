@@ -62,9 +62,7 @@ pub fn set_dir(dir: PathBuf) {
 
 /// A fresh file name for a recording, `voice-<millis>.wav`.
 pub fn new_path() -> PathBuf {
-    let ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     dir().join(format!("voice-{ms}.wav"))
 }
 

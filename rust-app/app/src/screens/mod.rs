@@ -18,15 +18,15 @@ pub mod files;
 pub mod glass_motion;
 pub mod home;
 pub mod mind_map;
+pub mod note;
+pub mod office;
 pub mod onboarding;
 pub mod pages;
 pub mod photo_editor;
-pub mod settings;
-pub mod sheet;
-pub mod note;
-pub mod office;
 pub mod qr;
 pub mod quick_preview;
+pub mod settings;
+pub mod sheet;
 pub mod todo;
 pub mod tool_screens;
 pub mod tools;
@@ -74,8 +74,12 @@ impl Screens {
             Route::Pages(_) => pages::show(&mut self.pages, ctx, area, nav, data),
             Route::PhotoEditor(_) => photo_editor::show(&mut self.photo_editor, ctx, area, nav, data),
             Route::Office(_) => office::show(&mut self.office, ctx, area, nav, data),
-            Route::ToolScreen(ToolKind::ReadAloud) => audio::show_read_aloud(&mut self.audio, ctx, area, nav, data),
-            Route::ToolScreen(ToolKind::VoiceNotes) => audio::show_voice_notes(&mut self.audio, ctx, area, nav, data),
+            Route::ToolScreen(ToolKind::ReadAloud) => {
+                audio::show_read_aloud(&mut self.audio, ctx, area, nav, data)
+            }
+            Route::ToolScreen(ToolKind::VoiceNotes) => {
+                audio::show_voice_notes(&mut self.audio, ctx, area, nav, data)
+            }
             Route::ToolScreen(ToolKind::Qr) => qr::show_codes(&mut self.qr, ctx, area, nav, data),
             Route::QrScanner => qr::show_scanner(&mut self.qr, ctx, area, nav, data),
             Route::QuickPreview(_) => quick_preview::show(&mut self.quick_preview, ctx, area, nav, data),

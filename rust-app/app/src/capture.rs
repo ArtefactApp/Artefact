@@ -470,7 +470,11 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             rig.settle(1.5);
             rig.click(vec2(307.0, 799.0));
             rig.settle(1.5);
-            println!("after the Photos chip: {:?}, shelf {:?}", rig.app.nav.current(), rig.app.screens.home.filter);
+            println!(
+                "after the Photos chip: {:?}, shelf {:?}",
+                rig.app.nav.current(),
+                rig.app.screens.home.filter
+            );
             Ok(())
         }
         "dock-glass-frames" => {
@@ -859,7 +863,10 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             rig.release();
             rig.settle(2.0);
             save(&rig, "home-dropped")?;
-            println!("order after a drag from a row: {:?}", rig.app.data.desk_order.get(&crate::mock::Category::All));
+            println!(
+                "order after a drag from a row: {:?}",
+                rig.app.data.desk_order.get(&crate::mock::Category::All)
+            );
             Ok(())
         }
         other => Err(format!("no scenario named {other}")),

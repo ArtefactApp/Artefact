@@ -290,7 +290,9 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         make = if w < 600.0 {
             let slot = Rect::from_min_size(vec2(bar.max.x - 16.0 - 44.0, bar.min.y + 2.0), vec2(44.0, 44.0));
             let r = ui.in_rect("qr make", slot, |ui| ui.add(Button::icon_only(Icon::Plus)));
-            if let Some(node) = ui.access(Id::new("qr make code"), rust_glass::accessibility::Role::Button, slot) {
+            if let Some(node) =
+                ui.access(Id::new("qr make code"), rust_glass::accessibility::Role::Button, slot)
+            {
                 node.label("Make a code");
             }
             r.clicked

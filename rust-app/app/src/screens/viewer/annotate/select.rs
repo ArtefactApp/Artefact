@@ -4,10 +4,10 @@
 
 use rust_glass::prelude::*;
 
+use super::Annotator;
 use super::host::{EditHost, PageMap};
 use super::model::*;
 use super::paint;
-use super::Annotator;
 
 /// What a finger on the selection does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,7 +92,10 @@ impl Annotator {
         let scale = map.scale(page).max(1e-3);
         let screen = map.rect_to_screen(page, base);
         let area = if sel.kind.is_note() {
-            Rect::from_center_size(map.to_screen(page, paint::note_center(sel) + (base.min - sel.rect.min)), Vec2::splat(44.0))
+            Rect::from_center_size(
+                map.to_screen(page, paint::note_center(sel) + (base.min - sel.rect.min)),
+                Vec2::splat(44.0),
+            )
         } else {
             screen.expand(14.0)
         };
@@ -110,12 +113,20 @@ impl Annotator {
             let lift_id = Id::new(("annotate handle", id.page, id.index));
             for i in 0..4 {
                 let c = map.to_screen(page, corner(at, i));
-                let hr = ui.interact(lift_id.with(i), Rect::from_center_size(c, Vec2::splat(HANDLE)), Sense::Drag);
+                let hr =
+                    ui.interact(lift_id.with(i), Rect::from_center_size(c, Vec2::splat(HANDLE)), Sense::Drag);
                 let lift = ui.ctx.animate_bool(lift_id.with(("lift", i)), hr.held, Tuning::PRESS);
                 if hr.pressed
                     && let Some(p) = hr.pointer
                 {
-                    self.drag = Some(Drag { id, mode: Mode::Corner(i), origin: p, rect: base, now: base, moved: false });
+                    self.drag = Some(Drag {
+                        id,
+                        mode: Mode::Corner(i),
+                        origin: p,
+                        rect: base,
+                        now: base,
+                        moved: false,
+                    });
                 }
                 let room = map.rect_to_screen(page, at).size();
                 paint::handle(ui, c, lift, room.x.min(room.y));
@@ -153,7 +164,10 @@ impl Annotator {
             if d.moved {
                 // Both corners have to stay on the page.
                 let size = map.page_size(page);
-                let inside = d.now.min.x >= -1.0 && d.now.min.y >= -1.0 && d.now.max.x <= size.x + 1.0 && d.now.max.y <= size.y + 1.0;
+                let inside = d.now.min.x >= -1.0
+                    && d.now.min.y >= -1.0
+                    && d.now.max.x <= size.x + 1.0
+                    && d.now.max.y <= size.y + 1.0;
                 match d.mode {
                     Mode::Move => {
                         host.edit(id, Edit::Move(d.now.min - d.rect.min));

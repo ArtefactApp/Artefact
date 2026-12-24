@@ -76,7 +76,15 @@ pub struct Lab {
 
 impl Default for Lab {
     fn default() -> Self {
-        Self { material: Material::CLEAR, position: None, size: 100.0, preset: 1, last_style: 0, target: 0, synced: false }
+        Self {
+            material: Material::CLEAR,
+            position: None,
+            size: 100.0,
+            preset: 1,
+            last_style: 0,
+            target: 0,
+            synced: false,
+        }
     }
 }
 
@@ -96,7 +104,10 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
         !GlassStyle::PRESETS.iter().any(|p| p.1 == ui.ctx.theme.glass_style)
     };
     section(ui, "Glass", custom, |ui| {
-        hint(ui, "The glass every control, bar and sheet is made of. Lite draws fastest. Legacy is the Kotlin app's Crystal glass, with only the settings that app had.");
+        hint(
+            ui,
+            "The glass every control, bar and sheet is made of. Lite draws fastest. Legacy is the Kotlin app's Crystal glass, with only the settings that app had.",
+        );
         ui.caption("Glass style of every glass");
         let width = ui.available_width();
         let names = ["Default", "Frosted", "Crystal", "Lite", "Legacy"];
@@ -104,7 +115,10 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
         let mut picked = if *legacy {
             4
         } else {
-            GlassStyle::PRESETS.iter().position(|p| p.1 == ui.ctx.theme.glass_style).unwrap_or(lab.last_style.min(3))
+            GlassStyle::PRESETS
+                .iter()
+                .position(|p| p.1 == ui.ctx.theme.glass_style)
+                .unwrap_or(lab.last_style.min(3))
         };
         if ui.add(Segmented::new(&mut picked, &names).width(width)).changed() {
             *legacy = picked == 4;
@@ -120,7 +134,11 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
         ui.collapsing("Fine-tune", |ui| {
             ui.spacing = 4.0;
             // The system wide transparency setting: clear to tinted.
-            ui.caption(if *legacy { "Glass: clear to tinted (not in Legacy)" } else { "Glass: clear to tinted" });
+            ui.caption(if *legacy {
+                "Glass: clear to tinted (not in Legacy)"
+            } else {
+                "Glass: clear to tinted"
+            });
             let mut tint = ui.ctx.theme.glass_tint;
             if ui.add_enabled(!*legacy, |ui| ui.slider(&mut tint, 0.0..=1.0)).changed() {
                 ui.ctx.theme.glass_tint = tint;
@@ -130,8 +148,18 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
                 ("Blur", &mut style.blur, 0.0, 3.0),
                 ("Bend width", &mut style.refraction_height, 0.0, if *legacy { 2.5 } else { 2.0 }),
                 ("Bend", &mut style.refraction_amount, 0.0, if *legacy { 2.5 } else { 2.0 }),
-                ("Color", &mut style.saturation, if *legacy { LEGACY_SATURATION.0 } else { 0.0 }, if *legacy { LEGACY_SATURATION.1 } else { 2.0 }),
-                ("Brightness", &mut style.brightness, if *legacy { -0.3 } else { -0.5 }, if *legacy { 0.3 } else { 0.5 }),
+                (
+                    "Color",
+                    &mut style.saturation,
+                    if *legacy { LEGACY_SATURATION.0 } else { 0.0 },
+                    if *legacy { LEGACY_SATURATION.1 } else { 2.0 },
+                ),
+                (
+                    "Brightness",
+                    &mut style.brightness,
+                    if *legacy { -0.3 } else { -0.5 },
+                    if *legacy { 0.3 } else { 0.5 },
+                ),
                 ("Milkiness", &mut style.tint, 0.0, if *legacy { 2.5 } else { 3.0 }),
                 ("Highlight", &mut style.highlight, 0.0, 2.0),
             ];
@@ -197,7 +225,13 @@ pub fn accessibility_section(ui: &mut Ui, legacy: bool) {
 
 /// The Material Lab: a lens to drag over a picture, and a slider for every
 /// parameter of its material.
-pub fn material_section(lab: &mut Lab, ui: &mut Ui, legacy: bool, advanced: &mut bool, custom: &mut [Material; 3]) {
+pub fn material_section(
+    lab: &mut Lab,
+    ui: &mut Ui,
+    legacy: bool,
+    advanced: &mut bool,
+    custom: &mut [Material; 3],
+) {
     text::section_heading(ui, "Material lab", false);
     if legacy {
         hint(ui, "Not in Legacy: the Kotlin app has no material lab.");
@@ -244,7 +278,13 @@ fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut [Material; 3]) {
         ui.spacing = 6.0;
         let width = ui.available_width();
         ui.caption("Glass to tune");
-        if ui.add(Segmented::new(&mut lab.target, &["Controls & cards", "Menus & sheets", "Clear"]).width(width)).changed() {
+        if ui
+            .add(
+                Segmented::new(&mut lab.target, &["Controls & cards", "Menus & sheets", "Clear"])
+                    .width(width),
+            )
+            .changed()
+        {
             lab.material = custom[lab.target];
         }
         // What the chosen glass is on, so a change lands where people look for it.

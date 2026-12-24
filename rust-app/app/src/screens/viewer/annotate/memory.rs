@@ -25,9 +25,35 @@ pub const LEFT: f32 = 72.0;
 pub const LINES: usize = 36;
 
 const WORDS: &[&str] = &[
-    "Artefact", "keeps", "documents", "notes", "and", "to-dos", "on", "one", "glass", "desk.", "This", "report",
-    "covers", "the", "quarter's", "progress,", "the", "reading", "experience,", "and", "the", "tools", "for",
-    "editing,", "signing", "and", "sharing", "PDF", "files.",
+    "Artefact",
+    "keeps",
+    "documents",
+    "notes",
+    "and",
+    "to-dos",
+    "on",
+    "one",
+    "glass",
+    "desk.",
+    "This",
+    "report",
+    "covers",
+    "the",
+    "quarter's",
+    "progress,",
+    "the",
+    "reading",
+    "experience,",
+    "and",
+    "the",
+    "tools",
+    "for",
+    "editing,",
+    "signing",
+    "and",
+    "sharing",
+    "PDF",
+    "files.",
 ];
 
 /// The text of line `line` of page `page` of the demo document.
@@ -136,7 +162,12 @@ impl MemoryHost {
             let mut notes = field("notes", FieldKind::Text, 2, at(232.0, 62.0));
             notes.multiline = true;
             doc.fields.push(notes);
-            let mut agree = field("agree", FieldKind::Checkbox, 2, Rect::from_min_size(vec2(LEFT, 312.0), vec2(16.0, 16.0)));
+            let mut agree = field(
+                "agree",
+                FieldKind::Checkbox,
+                2,
+                Rect::from_min_size(vec2(LEFT, 312.0), vec2(16.0, 16.0)),
+            );
             agree.export = Some("Yes".into());
             doc.fields.push(agree);
             for (i, who) in ["Monthly", "Yearly"].iter().enumerate() {
@@ -150,13 +181,19 @@ impl MemoryHost {
                 doc.fields.push(radio);
             }
             let mut pick = field("country", FieldKind::Combo, 2, at(380.0, 22.0));
-            pick.options = ["India", "Norway", "Peru", "Japan"].iter().map(|c| ((*c).into(), (*c).into())).collect();
+            pick.options =
+                ["India", "Norway", "Peru", "Japan"].iter().map(|c| ((*c).into(), (*c).into())).collect();
             doc.fields.push(pick);
             let mut locked = field("ref", FieldKind::Text, 2, at(416.0, 22.0));
             locked.read_only = true;
             locked.value = Some("Q4-2026".into());
             doc.fields.push(locked);
-            doc.fields.push(field("signature", FieldKind::Signature, 2, Rect::from_min_size(vec2(LEFT, 600.0), vec2(220.0, 64.0))));
+            doc.fields.push(field(
+                "signature",
+                FieldKind::Signature,
+                2,
+                Rect::from_min_size(vec2(LEFT, 600.0), vec2(220.0, 64.0)),
+            ));
             doc.sigs.push(SigInfo {
                 field: "signature".into(),
                 status: SigStatus::Unsigned,
@@ -576,7 +613,13 @@ impl EditHost for MemoryHost {
         self.sign_done.take()
     }
 
-    fn create_id(&mut self, name: &str, _email: &str, _organisation: &str, password: &str) -> Result<(), String> {
+    fn create_id(
+        &mut self,
+        name: &str,
+        _email: &str,
+        _organisation: &str,
+        password: &str,
+    ) -> Result<(), String> {
         if password.chars().count() < 8 {
             return Err("The password needs at least 8 characters.".into());
         }

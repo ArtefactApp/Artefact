@@ -73,7 +73,13 @@ impl Annotator {
         }
     }
 
-    pub(super) fn commit_markup(&mut self, host: &mut dyn EditHost, kind: MarkupKind, page: usize, rects: Vec<Rect>) {
+    pub(super) fn commit_markup(
+        &mut self,
+        host: &mut dyn EditHost,
+        kind: MarkupKind,
+        page: usize,
+        rects: Vec<Rect>,
+    ) {
         let (rgb, opacity) = self.prefs.style(kind.style());
         let mut a = self.base(page, kind.kind());
         a.rgb = rgb;
@@ -112,7 +118,14 @@ impl Annotator {
 
     /// A text box whose top left corner is `at`, sized to its text so the
     /// text never wraps again.
-    pub(super) fn commit_text(&mut self, host: &mut dyn EditHost, page: usize, at: Vec2, page_size: Vec2, text: &str) {
+    pub(super) fn commit_text(
+        &mut self,
+        host: &mut dyn EditHost,
+        page: usize,
+        at: Vec2,
+        page_size: Vec2,
+        text: &str,
+    ) {
         let text = text.trim_end();
         if text.trim().is_empty() {
             return;
@@ -120,7 +133,10 @@ impl Annotator {
         let size = self.prefs.text_size;
         let room = (page_size.x - at.x - 6.0).max(4.0 * size);
         let laid = textbox::layout(text, size, room);
-        let min = vec2(at.x.min((page_size.x - laid.size.x).max(0.0)), at.y.min((page_size.y - laid.size.y).max(0.0)));
+        let min = vec2(
+            at.x.min((page_size.x - laid.size.x).max(0.0)),
+            at.y.min((page_size.y - laid.size.y).max(0.0)),
+        );
         let mut a = self.base(page, Kind::FreeText);
         a.rgb = self.prefs.color(Style::FreeText);
         a.font_size = size;

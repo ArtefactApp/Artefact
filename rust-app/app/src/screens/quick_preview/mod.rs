@@ -125,7 +125,10 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     let width = (area.width() - 20.0).min(WIDEST);
     let height = 0.84 * screen.height() - inset;
     let drag_up = (-st.drag).max(0.0);
-    let rest = Rect::from_min_size(vec2(area.center().x - width * 0.5, screen.max.y - 10.0 - inset - height), vec2(width, height));
+    let rest = Rect::from_min_size(
+        vec2(area.center().x - width * 0.5, screen.max.y - 10.0 - inset - height),
+        vec2(width, height),
+    );
     let slide = (1.0 - appear) * (height + 10.0 + inset) + st.drag.max(0.0);
     let stretch = 1.0 + drag_up / screen.height() * 0.04;
     let card = rest.translate(vec2(0.0, slide)).scale_from_center(stretch, stretch);
@@ -203,7 +206,14 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
 
 /// The handle, the name and what it is, More and Close; the vertical drag.
 /// Returns the item of the More menu that was picked.
-fn header(ui: &mut Ui, st: &mut State, card: Rect, doc: &Document, ink: Color, leave: &mut Option<Leave>) -> Option<usize> {
+fn header(
+    ui: &mut Ui,
+    st: &mut State,
+    card: Rect,
+    doc: &Document,
+    ink: Color,
+    leave: &mut Option<Leave>,
+) -> Option<usize> {
     let top = card.min.y;
     // The drag of the header.
     let head = Rect::from_min_size(card.min, vec2(card.width(), HEADER));
@@ -232,7 +242,11 @@ fn header(ui: &mut Ui, st: &mut State, card: Rect, doc: &Document, ink: Color, l
         st.crossed = 0;
     }
     // The handle.
-    ui.painter().fill(Rect::from_center_size(vec2(card.center().x, top + 8.0 + 2.5), vec2(36.0, 5.0)), Corner::Capsule, ink.fade(0.2));
+    ui.painter().fill(
+        Rect::from_center_size(vec2(card.center().x, top + 8.0 + 2.5), vec2(36.0, 5.0)),
+        Corner::Capsule,
+        ink.fade(0.2),
+    );
     // The buttons: Close at the end, More before it, 38 points each.
     let b = 38.0;
     let y = top + 8.0 + 5.0 + 8.0;
@@ -247,7 +261,11 @@ fn header(ui: &mut Ui, st: &mut State, card: Rect, doc: &Document, ink: Color, l
     ui.in_rect("qp more", more, |ui| {
         let mut done = false;
         let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(230.0).show(ui, |ui| {
-            for (i, (label, icon)) in [("Share", Icon::Share), ("Save to Downloads", Icon::Download), ("Open with", Icon::Link)].iter().enumerate() {
+            for (i, (label, icon)) in
+                [("Share", Icon::Share), ("Save to Downloads", Icon::Download), ("Open with", Icon::Link)]
+                    .iter()
+                    .enumerate()
+            {
                 if ui.add(MenuItem::new(label).icon(*icon)).clicked() {
                     picked = Some(i);
                     done = true;
@@ -274,7 +292,8 @@ fn content(ui: &mut Ui, card: Rect, doc: &Document, data: &mut Data, ink: Color,
     let page_paper = if dark { Color::rgb(0.118, 0.141, 0.165) } else { Color::WHITE };
     let body = Rect { min: card.min + vec2(12.0, 0.0), max: card.max - vec2(12.0, 0.0) };
     let id = doc.id;
-    let office = (doc.kind != DocKind::Pdf && doc.kind != DocKind::Sheets).then(|| data.office(id).cloned()).flatten();
+    let office =
+        (doc.kind != DocKind::Pdf && doc.kind != DocKind::Sheets).then(|| data.office(id).cloned()).flatten();
     let doc = doc.clone();
     ui.in_rect("qp content", body, |ui| {
         ScrollArea::new().id("qp scroll").hide_bars().insets(HEADER, FOOT).show(ui, |ui| {
@@ -324,13 +343,21 @@ fn content(ui: &mut Ui, card: Rect, doc: &Document, data: &mut Data, ink: Color,
                         ui.painter().shadow(r.translate(vec2(0.0, 2.0)), 6.0, 10.0, Color::black(0.16));
                         ui.painter().fill(r, 6.0, page_paper);
                         let line = ink.fade(0.12);
-                        ui.painter().fill(Rect::from_min_size(r.min + vec2(w * 0.1, w * 0.1), vec2(w * 0.45, 12.0)), 3.0, ink.fade(0.45));
+                        ui.painter().fill(
+                            Rect::from_min_size(r.min + vec2(w * 0.1, w * 0.1), vec2(w * 0.45, 12.0)),
+                            3.0,
+                            ink.fade(0.45),
+                        );
                         let mut y = r.min.y + w * 0.1 + 34.0;
                         let mut k = page * 7 + 3;
                         while y < r.max.y - w * 0.1 {
                             k = k.wrapping_mul(1103515245).wrapping_add(12345);
                             let len = 0.55 + ((k >> 16) % 40) as f32 / 100.0;
-                            ui.painter().fill(Rect::from_min_size(vec2(r.min.x + w * 0.1, y), vec2((w * 0.8) * len, 6.0)), 3.0, line);
+                            ui.painter().fill(
+                                Rect::from_min_size(vec2(r.min.x + w * 0.1, y), vec2((w * 0.8) * len, 6.0)),
+                                3.0,
+                                line,
+                            );
                             y += 15.0;
                         }
                     }
@@ -349,20 +376,35 @@ fn grid(ui: &mut Ui, w: f32, cell_bg: Color, ink: Color, paper: Color) {
     ui.painter().fill(r, 8.0, cell_bg);
     let line = ink.fade(0.1);
     for c in 0..cols {
-        let l = ui.layout_text(&((b'A' + c as u8) as char).to_string(), &TextStyle::new(12.0).weight(Weight::Semibold));
-        ui.painter().text(vec2(r.min.x + c as f32 * cw + cw * 0.5 - l.size.x * 0.5, r.min.y + 7.0), &l, ink.fade(0.55));
+        let l = ui.layout_text(
+            &((b'A' + c as u8) as char).to_string(),
+            &TextStyle::new(12.0).weight(Weight::Semibold),
+        );
+        ui.painter().text(
+            vec2(r.min.x + c as f32 * cw + cw * 0.5 - l.size.x * 0.5, r.min.y + 7.0),
+            &l,
+            ink.fade(0.55),
+        );
     }
     ui.painter().fill(Rect::from_min_size(r.min, vec2(w, 30.0)), 0.0, paper.fade(0.5));
     for row in 0..rows {
         let y = r.min.y + 30.0 + row as f32 * rh;
         ui.painter().fill(Rect::from_min_size(vec2(r.min.x, y), vec2(w, 1.0)), 0.0, line);
         for c in 0..cols {
-            let text = if c == 0 { format!("Item {}", row + 1) } else { format!("{}", (row * 37 + c * 91) % 900 + 100) };
+            let text = if c == 0 {
+                format!("Item {}", row + 1)
+            } else {
+                format!("{}", (row * 37 + c * 91) % 900 + 100)
+            };
             let l = ui.layout_text(&text, &TextStyle::new(13.0));
             ui.painter().text(vec2(r.min.x + c as f32 * cw + 10.0, y + (rh - l.size.y) * 0.5), &l, ink);
         }
     }
     for c in 1..cols {
-        ui.painter().fill(Rect::from_min_size(vec2(r.min.x + c as f32 * cw, r.min.y), vec2(1.0, r.height())), 0.0, line);
+        ui.painter().fill(
+            Rect::from_min_size(vec2(r.min.x + c as f32 * cw, r.min.y), vec2(1.0, r.height())),
+            0.0,
+            line,
+        );
     }
 }

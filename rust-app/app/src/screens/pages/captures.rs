@@ -41,7 +41,10 @@ fn rig(doc: u32, page: usize, mode: Mode, dark: bool, size: (u32, u32, f32)) -> 
 
 fn card(r: &Rig, page: usize) -> Vec2 {
     r.app.screens.pages.seen.iter().find(|c| c.0 == page).map(|c| c.1.center()).unwrap_or_else(|| {
-        panic!("page {page} is not on screen: {:?}", r.app.screens.pages.seen.iter().map(|c| c.0).collect::<Vec<_>>())
+        panic!(
+            "page {page} is not on screen: {:?}",
+            r.app.screens.pages.seen.iter().map(|c| c.0).collect::<Vec<_>>()
+        )
     })
 }
 
@@ -98,7 +101,11 @@ fn pages_landscape_and_slides() -> Result<(), String> {
 fn pages_organize() -> Result<(), String> {
     for (dark, tag) in [(false, ""), (true, "-dark")] {
         let mut r = rig(1, 0, Mode::Organizing, dark, PHONE)?;
-        assert_eq!(r.app.screens.pages.ticked(), vec![0], "organizing starts with the page being read ticked");
+        assert_eq!(
+            r.app.screens.pages.ticked(),
+            vec![0],
+            "organizing starts with the page being read ticked"
+        );
         shoot(&r, &format!("organize{tag}"))?;
         // Tick two more.
         for p in [1, 2] {

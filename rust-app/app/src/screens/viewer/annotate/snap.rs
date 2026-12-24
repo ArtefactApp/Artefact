@@ -161,7 +161,9 @@ fn corners_of(ring: &[Vec2], diag: f32) -> Vec<Vec2> {
     let n = ring.len();
     // Split the loop where it is far from its start, so both halves are
     // open paths for the simplification.
-    let far = (0..n).max_by(|a, b| (ring[*a] - ring[0]).length().total_cmp(&(ring[*b] - ring[0]).length())).unwrap_or(0);
+    let far = (0..n)
+        .max_by(|a, b| (ring[*a] - ring[0]).length().total_cmp(&(ring[*b] - ring[0]).length()))
+        .unwrap_or(0);
     let tolerance = 0.08 * diag;
     let mut keep = vec![false; n];
     keep[0] = true;
@@ -182,7 +184,8 @@ fn corners_of(ring: &[Vec2], diag: f32) -> Vec<Vec2> {
             let (u, v) = ((b - a).normalized(), (c - b).normalized());
             u.dot(v).clamp(-1.0, 1.0).acos()
         };
-        let (weakest, angle) = (0..m).map(|i| (i, turn(i))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 9.0));
+        let (weakest, angle) =
+            (0..m).map(|i| (i, turn(i))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 9.0));
         if angle < 0.5 {
             kept.remove(weakest);
         } else {
@@ -235,7 +238,8 @@ fn rectangle_error(ring: &[Vec2], b: Rect) -> f32 {
     let sum: f32 = ring
         .iter()
         .map(|p| {
-            let to_edges = [(p.x - b.min.x).abs(), (p.x - b.max.x).abs(), (p.y - b.min.y).abs(), (p.y - b.max.y).abs()];
+            let to_edges =
+                [(p.x - b.min.x).abs(), (p.x - b.max.x).abs(), (p.y - b.min.y).abs(), (p.y - b.max.y).abs()];
             to_edges.into_iter().fold(f32::INFINITY, f32::min)
         })
         .sum();
@@ -260,7 +264,11 @@ fn polygon_error(ring: &[Vec2], corners: &[Vec2]) -> f32 {
     let n = corners.len();
     let sum: f32 = ring
         .iter()
-        .map(|p| (0..n).map(|i| segment_distance(*p, corners[i], corners[(i + 1) % n])).fold(f32::INFINITY, f32::min))
+        .map(|p| {
+            (0..n)
+                .map(|i| segment_distance(*p, corners[i], corners[(i + 1) % n]))
+                .fold(f32::INFINITY, f32::min)
+        })
         .sum();
     sum / ring.len() as f32
 }
@@ -314,7 +322,9 @@ mod tests {
         let s = wobble(along(&corners, 20, true), 1.2);
         match recognise(&s) {
             Some(Shape::Rectangle(r)) => {
-                assert!((r.min - vec2(20.0, 20.0)).length() < 4.0 && (r.max - vec2(220.0, 120.0)).length() < 4.0)
+                assert!(
+                    (r.min - vec2(20.0, 20.0)).length() < 4.0 && (r.max - vec2(220.0, 120.0)).length() < 4.0
+                )
             }
             other => panic!("{other:?}"),
         }
@@ -322,7 +332,8 @@ mod tests {
 
     #[test]
     fn a_rectangle_started_mid_edge_still_snaps() {
-        let corners = [vec2(120.0, 20.0), vec2(220.0, 20.0), vec2(220.0, 120.0), vec2(20.0, 120.0), vec2(20.0, 20.0)];
+        let corners =
+            [vec2(120.0, 20.0), vec2(220.0, 20.0), vec2(220.0, 120.0), vec2(20.0, 120.0), vec2(20.0, 20.0)];
         let s = wobble(along(&corners, 20, true), 1.0);
         assert!(matches!(recognise(&s), Some(Shape::Rectangle(_))), "{:?}", recognise(&s));
     }
@@ -357,7 +368,9 @@ mod tests {
     #[test]
     fn a_scribble_stays_a_scribble() {
         let s: Vec<Vec2> = (0..80)
-            .map(|i| vec2((i as f32 * 0.9).sin() * 60.0 + 80.0, (i as f32 * 0.37).cos() * 40.0 + 60.0 + i as f32))
+            .map(|i| {
+                vec2((i as f32 * 0.9).sin() * 60.0 + 80.0, (i as f32 * 0.37).cos() * 40.0 + 60.0 + i as f32)
+            })
             .collect();
         assert_eq!(recognise(&s), None);
     }
@@ -367,6 +380,9 @@ mod tests {
         let o = outline(&Shape::Rectangle(Rect { min: vec2(0.0, 0.0), max: vec2(30.0, 15.0) }));
         assert_eq!(o.first(), o.last());
         assert!(o.windows(2).all(|w| (w[1] - w[0]).length() <= EDGE_STEP + 1e-3));
-        assert_eq!(outline(&Shape::Oval(Rect { min: vec2(0.0, 0.0), max: vec2(30.0, 15.0) })).len(), OVAL_POINTS + 1);
+        assert_eq!(
+            outline(&Shape::Oval(Rect { min: vec2(0.0, 0.0), max: vec2(30.0, 15.0) })).len(),
+            OVAL_POINTS + 1
+        );
     }
 }

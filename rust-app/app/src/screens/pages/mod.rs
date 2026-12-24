@@ -149,9 +149,17 @@ enum What {
 #[derive(Clone, Debug, PartialEq)]
 enum Ask {
     /// The grid already shows the move; "no" puts the page back.
-    Move { from: usize, to: usize },
-    Rotate { pages: Vec<u32>, degrees: i32 },
-    Delete { pages: Vec<u32> },
+    Move {
+        from: usize,
+        to: usize,
+    },
+    Rotate {
+        pages: Vec<u32>,
+        degrees: i32,
+    },
+    Delete {
+        pages: Vec<u32>,
+    },
 }
 
 /// What the drawn frame asks for.
@@ -423,7 +431,10 @@ impl State {
                 }
                 What::Edit(PageOp::Delete { pages }) => {
                     let n = pages.len();
-                    ctx.toast(Some(Icon::Trash), if n == 1 { "Page deleted".into() } else { format!("{n} pages deleted") });
+                    ctx.toast(
+                        Some(Icon::Trash),
+                        if n == 1 { "Page deleted".into() } else { format!("{n} pages deleted") },
+                    );
                 }
                 What::Edit(PageOp::Extract { out, .. }) => {
                     let name = out.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
@@ -446,7 +457,9 @@ impl State {
     fn doc_title(&self) -> String {
         self.info
             .as_ref()
-            .map(|i| i.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| strip_extension(&i.name)))
+            .map(|i| {
+                i.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| strip_extension(&i.name))
+            })
             .unwrap_or_else(|| "Pages".into())
     }
 
@@ -493,7 +506,11 @@ impl State {
                 self.ticks.clear();
                 self.thumbs.follow(ctx, |i| {
                     let i = i as usize;
-                    if gone.contains(&i) { None } else { Some((i - gone.iter().filter(|g| **g < i).count()) as u32) }
+                    if gone.contains(&i) {
+                        None
+                    } else {
+                        Some((i - gone.iter().filter(|g| **g < i).count()) as u32)
+                    }
                 });
                 self.current = self.current.min(self.pages.len().saturating_sub(1));
             }
@@ -562,7 +579,8 @@ impl State {
 
     fn undo(&mut self, ctx: &mut Context, backend: &mut dyn Backend, redo: bool) {
         let Some(doc) = self.doc else { return };
-        let (ticket, what) = if redo { (backend.redo(doc), What::Redo) } else { (backend.undo(doc), What::Undo) };
+        let (ticket, what) =
+            if redo { (backend.redo(doc), What::Redo) } else { (backend.undo(doc), What::Undo) };
         self.pending.push(Pending { ticket, what });
         self.fresh_ids = true;
         self.ticks.clear();
@@ -586,7 +604,11 @@ impl State {
 
     fn busy_text(&self) -> Option<String> {
         if let Some((k, n)) = self.export.progress() {
-            return Some(if n == 1 { "Saving the picture\u{2026}".into() } else { format!("Saving picture {k} of {n}\u{2026}") });
+            return Some(if n == 1 {
+                "Saving the picture\u{2026}".into()
+            } else {
+                format!("Saving picture {k} of {n}\u{2026}")
+            });
         }
         self.pending
             .iter()
@@ -614,7 +636,8 @@ impl State {
         let view = Rect { min: vec2(area.min.x, area.min.y + head), max: area.max };
         let geo = Geometry::new(view.width(), ctx.screen.width() > ctx.screen.height());
         let long = (geo.card.x * 0.736).max(geo.card.y * 0.716);
-        let max_side = (((long * ctx.pixels_per_point * 1.15) / 32.0).ceil() * 32.0).clamp(128.0, 768.0) as u32;
+        let max_side =
+            (((long * ctx.pixels_per_point * 1.15) / 32.0).ceil() * 32.0).clamp(128.0, 768.0) as u32;
         Plan { view, geo, room: bar::room(ctx), max_side }
     }
 
@@ -622,10 +645,13 @@ impl State {
         let plan = self.plan(ui.ctx, area);
         self.header(ui, area, acts);
         // A document that would not open says so, where its pages would be.
-        if !self.synced && let Some(why) = &self.failure {
+        if !self.synced
+            && let Some(why) = &self.failure
+        {
             let dark = ui.ctx.theme.dark;
             let ink = Surface::Content { dark }.secondary_color();
-            let l = ui.layout_text(why, &Face::Outfit(500).at(16.0).wrap((plan.view.width() - 64.0).max(120.0)));
+            let l =
+                ui.layout_text(why, &Face::Outfit(500).at(16.0).wrap((plan.view.width() - 64.0).max(120.0)));
             let at = plan.view.center() - l.size * 0.5;
             ui.painter().text(at, &l, ink);
         }
@@ -677,12 +703,15 @@ impl State {
                 busy: !self.pending.is_empty(),
                 viewport: view,
             };
-            ScrollArea::new().id(GRID).hide_bars().height(view.height()).fade(14.0, plan.room - 6.0).insets(4.0, plan.room).show(
-                ui,
-                |ui| {
+            ScrollArea::new()
+                .id(GRID)
+                .hide_bars()
+                .height(view.height())
+                .fade(14.0, plan.room - 6.0)
+                .insets(4.0, plan.room)
+                .show(ui, |ui| {
                     self.grid.show(ui, &v, &mut grid_acts);
-                },
-            );
+                });
             #[cfg(test)]
             {
                 self.seen = std::mem::take(&mut self.grid.seen);
@@ -770,7 +799,8 @@ impl State {
             Mode::Organizing => {
                 let (u, r) = self.info.as_ref().map_or((None, None), |i| (i.undo.clone(), i.redo.clone()));
                 if (u.is_some() || r.is_some()) && self.synced {
-                    let choice = ui.in_rect("pages undo", end, |ui| undo::show(ui, u.as_deref(), r.as_deref()));
+                    let choice =
+                        ui.in_rect("pages undo", end, |ui| undo::show(ui, u.as_deref(), r.as_deref()));
                     if let Some(c) = choice {
                         acts.push(Act::Undo(c));
                     }
@@ -780,7 +810,8 @@ impl State {
                 let all = !self.pages.is_empty() && self.ticks.len() == self.pages.len();
                 let label = if all { "None" } else { "All" };
                 let rect = Rect::from_min_size(vec2(area.max.x - 12.0 - 72.0, y), vec2(72.0, h));
-                let tapped = ui.in_rect("pages all", rect, |ui| ui.add(Button::new(label).width(72.0)).clicked());
+                let tapped =
+                    ui.in_rect("pages all", rect, |ui| ui.add(Button::new(label).width(72.0)).clicked());
                 if tapped {
                     acts.push(Act::TickAll(!all));
                 }
@@ -906,9 +937,11 @@ impl State {
     fn overlays(&mut self, ctx: &mut Context, nav: &mut Nav, backend: &mut dyn Backend) {
         // The question, kept while the alert folds away so its words stay.
         let (title, message, verb) = match &self.ask {
-            Some(Ask::Move { from, to }) => {
-                (format!("Move page {} to position {}?", from + 1, to + 1), "You can move it back with Undo.", "Move")
-            }
+            Some(Ask::Move { from, to }) => (
+                format!("Move page {} to position {}?", from + 1, to + 1),
+                "You can move it back with Undo.",
+                "Move",
+            ),
             Some(Ask::Rotate { pages, .. }) if pages.len() == 1 => {
                 ("Rotate this page?".to_string(), "You can turn it back with Undo.", "Rotate")
             }
@@ -1037,7 +1070,15 @@ fn busy(ctx: &mut Context, area: Rect, room: f32, text: &str) {
 /// Text that changes without a ghost: the old text leaves upward and fades
 /// out while the new one rises in, and then the old one is gone for good.
 /// (The tool screens' `swap::text`.)
-fn swap_text(ui: &mut Ui, id: &'static str, label: &str, style: &TextStyle, at: Vec2, ink: Color, dark: bool) {
+fn swap_text(
+    ui: &mut Ui,
+    id: &'static str,
+    label: &str,
+    style: &TextStyle,
+    at: Vec2,
+    ink: Color,
+    dark: bool,
+) {
     #[derive(Clone, Default)]
     struct Swap {
         shown: String,

@@ -50,7 +50,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         stage(state, ui);
         lab::glass_section(&mut state.lab, ui, &mut data.glass_legacy);
         lab::accessibility_section(ui, data.glass_legacy);
-        lab::material_section(&mut state.lab, ui, data.glass_legacy, &mut data.glass_advanced, &mut data.glass_custom);
+        lab::material_section(
+            &mut state.lab,
+            ui,
+            data.glass_legacy,
+            &mut data.glass_advanced,
+            &mut data.glass_custom,
+        );
         motion::style_section(&mut state.motion, ui);
         motion::haptics_section(ui, phone);
         motion::press_section(&mut state.motion, ui);

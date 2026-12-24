@@ -5,8 +5,8 @@
 use std::rc::Rc;
 
 use rust_glass::prelude::*;
-use rust_glass::widgets::press::PressEffect;
 use rust_glass::text::TextLayout;
+use rust_glass::widgets::press::PressEffect;
 
 use super::model::Card;
 use crate::kit::fonts::Face;
@@ -420,7 +420,12 @@ fn todo(
         if tick > 0.01 {
             // Ticked: struck through, the line drawing across the words.
             let y_line = pill.center().y;
-            p.line(vec2(text_at.x, y_line), vec2(text_at.x + label.size.x * tick, y_line), 1.4, label_ink.fade(0.9));
+            p.line(
+                vec2(text_at.x, y_line),
+                vec2(text_at.x + label.size.x * tick, y_line),
+                1.4,
+                label_ink.fade(0.9),
+            );
         }
         y += 38.0 + 8.0;
     }
@@ -696,7 +701,8 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
         ui.ctx.request_repaint();
     }
     let title_w = inner - 60.0;
-    let secs = if playing { (v.duration_ms as f32 - pos).max(0.0) as u32 / 1000 } else { v.duration_ms / 1000 };
+    let secs =
+        if playing { (v.duration_ms as f32 - pos).max(0.0) as u32 / 1000 } else { v.duration_ms / 1000 };
     let title = single(ui, &v.title, 12.0, Weight::Medium, title_w);
     let time = single(ui, &format!("{}:{:02}", secs / 60, secs % 60), 10.5, Weight::Regular, 50.0);
     let y = rect.min.y + 13.0;
@@ -719,12 +725,20 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
         let n = (fade / slice) as usize;
         for i in 0..(2 * n + 1) {
             let (x0, x1, a) = if i < n {
-                (view.min.x + i as f32 * slice, view.min.x + (i + 1) as f32 * slice, (i as f32 + 0.5) / n as f32)
+                (
+                    view.min.x + i as f32 * slice,
+                    view.min.x + (i + 1) as f32 * slice,
+                    (i as f32 + 0.5) / n as f32,
+                )
             } else if i == n {
                 (view.min.x + fade, view.max.x - fade, 1.0)
             } else {
                 let k = i - n - 1;
-                (view.max.x - fade + k as f32 * slice, view.max.x - fade + (k + 1) as f32 * slice, 1.0 - (k as f32 + 0.5) / n as f32)
+                (
+                    view.max.x - fade + k as f32 * slice,
+                    view.max.x - fade + (k + 1) as f32 * slice,
+                    1.0 - (k as f32 + 0.5) / n as f32,
+                )
             };
             let r = Rect { min: vec2(x0, view.min.y), max: vec2(x1, view.max.y) };
             ui.clip = Rect {
@@ -753,7 +767,8 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
         let x = (i as f32 + 0.5) / bars as f32;
         let bell = 0.26 + 0.74 * (std::f32::consts::PI * x).sin().sqrt();
         let still = (box_h * bell * texture[i % texture.len()]).max(bw);
-        let wob = 0.5 + 0.5 * (t * 7.0 + i as f32 * 0.9).sin() * (0.6 + 0.4 * (t * 3.1 + i as f32 * 1.7).sin());
+        let wob =
+            0.5 + 0.5 * (t * 7.0 + i as f32 * 0.9).sin() * (0.6 + 0.4 * (t * 3.1 + i as f32 * 1.7).sin());
         let live = (box_h * bell * (0.25 + 0.75 * wob * (0.35 + 0.65 * level.clamp(0.0, 1.0)))).max(bw);
         let h = still + (live - still) * amp;
         let cx = area.min.x + bw * 0.5 + i as f32 * (bw + gap);

@@ -216,7 +216,8 @@ pub fn show(st: &mut MyQr, ctx: &mut Context, data: &mut Data) {
         p.fill(screen.expand(64.0), 0.0, Color::black(0.34 * dim.clamp(0.0, 1.0)));
         ctx.request_repaint();
     }
-    dialog::sheet(ctx, Id::new("my qr sheet"), &mut open, WIDTH, height, |ui| {
+    let width = WIDTH.min(ctx.screen.width() - 28.0);
+    dialog::sheet(ctx, Id::new("my qr sheet"), &mut open, width, height, |ui| {
         act = body(st, ui, ppp);
     });
     st.open = open;

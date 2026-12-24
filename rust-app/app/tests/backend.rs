@@ -127,7 +127,14 @@ fn mock_annotation_round_trip_and_undo() {
     done(&mut *b, t).unwrap();
     let list = ready(b.annotations(Q3)).unwrap();
     assert!(list.iter().any(|a| a.reply_to == Some(first.index) && a.contents == "Agreed"));
-    let mark = FillSign { page: 0, kind: FillSignKind::Check, at: [100.0, 700.0], text: None, image: None, font_size: None };
+    let mark = FillSign {
+        page: 0,
+        kind: FillSignKind::Check,
+        at: [100.0, 700.0],
+        text: None,
+        image: None,
+        font_size: None,
+    };
     let t = b.fill_sign(Q3, mark);
     done(&mut *b, t).unwrap();
     assert_eq!(ready(b.annotations(Q3)).unwrap().len(), 3);

@@ -205,8 +205,10 @@ fn note_editing() -> Result<(), String> {
 
     // A long note: the page follows the caret.
     for i in 0..30 {
-        rig.step(&[Event::Text(format!("
-Line number {i} of a long note"))]);
+        rig.step(&[Event::Text(format!(
+            "
+Line number {i} of a long note"
+        ))]);
         rig.wait(2);
     }
     rig.settle(1.5);
