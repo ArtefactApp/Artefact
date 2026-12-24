@@ -2,9 +2,9 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-25 00:09 IST.
+**Last updated:** 2026-12-25 00:10 IST.
 
-## Current status (2026-12-25 00:09 IST)
+## Current status (2026-12-25 00:10 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
 | PARITY-1 | 171 | 39 | 28 |
@@ -21,9 +21,11 @@ This page is the entry point for any agent or person picking up the work. Read i
 - Claude (Sonnet): QR torch/zoom buttons, QR checks - screens/qr
 - Claude (Sonnet): Scan, read-aloud player + notification, voice notes, thought of the day - scan.rs, screens/audio, voice
 - Claude (Opus): Android - paused until the owner's APK is installed, then emulator check, background voice notes, widget polish - rust-app/android/**, host.rs
-- Codex: note, mind map, to-do, then Settings small rows (D:\Artefact-codex, branch codex-minor, merged by Claude)
+- Claude (Sonnet): Codex's lane (Codex hit its usage limit): merge codex-minor, then note editor, to-do, mind map
+- Claude (Sonnet): Settings, all remaining rows - screens/settings
 
 **Landed in the last 15 minutes:**
+- a3855d6b START-HERE: current status
 - 688d714e Office: Read aloud reads the document's own text on the engine; Share, Save to Downloads and Print hand the file on
 - bf1d55f6 PARITY-2 section 9: Edit PDF pictures, lists, underline, spell check, Bold from selection
 - f5bf8916 Engine: word_marks (table lines, cell fills, pictures of a Word page)
@@ -34,7 +36,6 @@ This page is the entry point for any agent or person picking up the work. Read i
 - 73848f4d Viewer selection menu: Edit text opens the editor at that paragraph, Bold toggles the words bold in the page
 - 0acf678b Home, Files, Tools: adaptive columns, shelf swipe, document picker, Split PDF, locked notes, Edit photo and Export voice rows, Name it toast action, Home shortcut, audio import
 - 16066158 QR scanner: torch button and zoom slider while the camera is on
-- cec84956 START-HERE: current status
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
