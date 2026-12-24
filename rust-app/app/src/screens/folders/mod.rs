@@ -54,6 +54,19 @@ pub fn icon_of(emoji: &str) -> Icon {
 pub struct State {
     /// When the page was opened, for the cards' fade in.
     shown_at: Option<(FolderId, f64)>,
+    /// A press on a card that may turn into a drag (key, when, where).
+    press: Option<(String, f64, Vec2, bool)>,
+    /// The card being carried: key, where it was grabbed, the keys in the live order,
+    /// the card it last swapped with.
+    drag: Option<Carry>,
+}
+
+/// A card being carried to a new place in the folder.
+struct Carry {
+    key: String,
+    grab: Vec2,
+    order: Vec<String>,
+    last_over: Option<String>,
 }
 
 // ------------------------------------------------------------ the dialogs
@@ -462,7 +475,7 @@ pub fn show(state: &mut State, id: FolderId, ctx: &mut Context, area: Rect, nav:
                     if cards.is_empty() {
                         empty(ui, nav, data, id, since);
                     } else {
-                        grid(ui, nav, data, &cards, since);
+                        grid(state, ui, nav, data, id, &cards, since);
                     }
                 });
             });
@@ -526,25 +539,76 @@ fn fade_in(ui: &mut Ui, since: f32, delay: f32) -> f32 {
     p
 }
 
-/// The folder's cards, two columns as on the desk.
-fn grid(ui: &mut Ui, nav: &mut Nav, data: &mut Data, list: &[Card], since: f32) {
+/// The folder's cards, two columns as on the desk. A card held still and then
+/// moved is lifted and carried; where it is let go it stays (the notes, then
+/// the documents, each in the order shown).
+fn grid(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data, fid: FolderId, list: &[Card], since: f32) {
+    use rust_glass::widgets::press::LONG_PRESS;
+    let mut list: Vec<Card> = list.to_vec();
+    if let Some(d) = &state.drag {
+        let mut ordered: Vec<Card> = d.order.iter().filter_map(|k| list.iter().find(|c| &c.key() == k).copied()).collect();
+        for c in &list {
+            if !ordered.contains(c) {
+                ordered.push(*c);
+            }
+        }
+        list = ordered;
+    }
+    let list = &list[..];
     let width = ui.available_width();
     let col_w = column_width(width, columns(width));
     let heights: Vec<f32> = list.iter().enumerate().map(|(i, c)| cards::height(ui, data, *c, col_w, i)).collect();
     let (slots, total) = masonry(&heights, width);
     let area = ui.allocate(vec2(width, total + GAP));
+    let pointer = ui.ctx.input.pointer;
+    let down = ui.ctx.input.down;
+    let now = ui.ctx.time;
+    let mouse = !ui.ctx.input.touch;
+    let tuning = rust_glass::motion::spring(0.82, 420.0);
+    let mut carried: Option<(Card, usize, Rect)> = None;
+    let mut start_drag: Option<(String, Vec2)> = None;
+    let mut swap: Option<(usize, usize)> = None;
     for (i, card) in list.iter().enumerate() {
         let key = card.key();
-        let rest = slots[i].translate(area.min);
+        let is_carried = state.drag.as_ref().is_some_and(|d| d.key == key);
+        let hid = ui.make_id(("folder card", key.as_str()));
+        // Cards slide to their places when the order changes.
+        let sp = ui.ctx.animate_vec2(hid.with("pos"), slots[i].min, tuning);
+        let rest = Rect::from_min_size(sp.value() + area.min, slots[i].size());
+        if is_carried {
+            carried = Some((*card, i, rest));
+            continue;
+        }
         let p = fade_in(ui, since, 0.02 * i.min(6) as f32);
         let rise = vec2(0.0, (1.0 - p) * 14.0);
-        let hit = ui.interact(ui.make_id(("folder card", key.as_str())), rest.translate(rise), Sense::Click);
+        let hit = ui.interact(hid, rest.translate(rise), Sense::Click);
         let sink = flat_press(ui.ctx, &hit);
         let shown = rest.translate(rise).scale_from_center(sink, sink);
+        // Held still: lifted by the next move.
+        let claimed = ui.ctx.claim_after_long_press(&hit);
+        if hit.pressed {
+            state.press = Some((key.clone(), now, hit.pointer.unwrap_or(hit.rect.center()), false));
+        }
+        if let Some(pr) = &mut state.press
+            && pr.0 == key
+            && !pr.3
+        {
+            let moved = hit.pointer.map(|pt| (pt - pr.2).length());
+            if claimed
+                || (hit.held && moved.is_some_and(|m| m <= 8.0) && now - pr.1 >= LONG_PRESS)
+                || (mouse && hit.held && moved.is_some_and(|m| m > 6.0))
+            {
+                pr.3 = true;
+            }
+        }
+        let held_long = state.press.as_ref().is_some_and(|pr| pr.0 == key && pr.3);
+        if mouse && held_long && hit.held {
+            ui.ctx.claim_touch(hid);
+        }
         let old = ui.opacity;
         ui.opacity = old * p;
         let on_screen = shown.expand(64.0).intersects(&ui.clip);
-        let action = if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), false) } else { None };
+        let action = if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
         ui.opacity = old;
         // A long press: open it, or take it out of the folder.
         context_menu(ui.ctx, &hit, 230.0, |ui| {
@@ -568,9 +632,83 @@ fn grid(ui: &mut Ui, nav: &mut Nav, data: &mut Data, list: &[Card], since: f32) 
                 ui.ctx.set_popup(menu, false);
             }
         });
-        if action.is_none() && hit.clicked {
+        if action.is_none() && hit.clicked && !held_long {
             crate::screens::home::open(*card, crate::mock::Category::All, nav, data, &mut None, &mut None);
         }
+        if let (Some(pr), Some(pt)) = (&state.press, pointer)
+            && pr.0 == key
+            && pr.3
+            && down
+            && state.drag.is_none()
+            && (pt - pr.2).length() > 8.0
+        {
+            start_drag = Some((key.clone(), pr.2 - shown.min));
+        }
+    }
+    if let Some((card, i, rest)) = carried
+        && let Some(d) = &state.drag
+    {
+        let at = pointer.map_or(rest.min, |p| p - d.grab);
+        let lifted = Rect::from_min_size(at, rest.size());
+        let scaled = lifted.scale_from_center(1.05, 1.05);
+        ui.painter().shadow(scaled.translate(vec2(0.0, 10.0)), cards::RADIUS, 24.0, Color::black(0.22));
+        let hid = ui.make_id(("folder card", d.key.as_str()));
+        let _ = ui.interact(hid, lifted, Sense::Click);
+        cards::draw(ui, data, card, scaled, i, None, true);
+        if let Some(pt) = pointer {
+            for (j, other) in list.iter().enumerate() {
+                if j == i {
+                    continue;
+                }
+                let target = slots[j].translate(area.min);
+                let mid = target.shrink2(vec2(target.width() * 0.18, target.height() * 0.18));
+                let k = other.key();
+                if mid.contains(pt) && d.last_over.as_deref() != Some(k.as_str()) {
+                    swap = Some((i, j));
+                    break;
+                }
+            }
+        }
+        ui.ctx.request_repaint();
+        if !down {
+            // Let go: the order is kept, notes then documents.
+            let d = state.drag.take().unwrap();
+            if let Some(f) = data.folder_mut(fid) {
+                let pos = |k: &str| d.order.iter().position(|o| o == k).unwrap_or(usize::MAX);
+                f.notes.sort_by_key(|k| pos(k));
+                let docs: Vec<(String, usize)> = list
+                    .iter()
+                    .filter_map(|c| if let Card::Doc(id) = c { Some(*id) } else { None })
+                    .filter_map(|id| data.documents.iter().find(|x| x.id == id).map(|x| x.name.clone()))
+                    .enumerate()
+                    .map(|(n, name)| (name, n))
+                    .collect();
+                if let Some(f) = data.folder_mut(fid) {
+                    f.files.sort_by_key(|file| docs.iter().find(|(n, _)| *n == file.name).map_or(usize::MAX, |d| d.1));
+                }
+            }
+            ui.ctx.haptic(Feel::Confirm);
+        }
+    }
+    if let Some((key, grab)) = start_drag {
+        let order: Vec<String> = list.iter().map(|c| c.key()).collect();
+        state.drag = Some(Carry { key, grab, order, last_over: None });
+        ui.ctx.haptic(Feel::Press);
+        for c in list {
+            ui.ctx.set_popup(ui.make_id(("folder card", c.key().as_str())).with("ctx"), false);
+        }
+    }
+    if let Some((from, to)) = swap
+        && let Some(d) = &mut state.drag
+    {
+        let k = d.order.remove(from.min(d.order.len() - 1));
+        d.order.insert(to.min(d.order.len()), k);
+        d.last_over = list.get(to).map(|c| c.key());
+        ui.ctx.haptic(Feel::Tick);
+    }
+    if !down {
+        state.press = None;
+        state.drag = None;
     }
 }
 

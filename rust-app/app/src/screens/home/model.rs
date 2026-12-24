@@ -76,8 +76,10 @@ fn notes(data: &Data) -> Vec<(bool, Stamp, Card, Category)> {
 /// then its documents (as the Kotlin `folderItems`).
 pub fn folder_cards(data: &Data, id: FolderId) -> Vec<Card> {
     let Some(folder) = data.folder(id) else { return Vec::new() };
+    // Its notes in its own order (the newest put in first, until dragged).
     let mut out: Vec<Card> =
         notes(data).into_iter().map(|n| n.2).filter(|c| folder.notes.contains(&c.key())).collect();
+    out.sort_by_key(|c| folder.notes.iter().position(|k| *k == c.key()).unwrap_or(usize::MAX));
     for f in &folder.files {
         if let Some(d) = data.documents.iter().find(|d| d.name == f.name) {
             out.push(Card::Doc(d.id));
