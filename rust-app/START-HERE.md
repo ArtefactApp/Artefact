@@ -2,9 +2,9 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-24 23:54 IST.
+**Last updated:** 2026-12-24 23:58 IST.
 
-## Current status (2026-12-24 23:54 IST)
+## Current status (2026-12-24 23:58 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
 | PARITY-1 | 171 | 39 | 28 |
@@ -24,6 +24,11 @@ This page is the entry point for any agent or person picking up the work. Read i
 - Codex: note, mind map, to-do, then Settings small rows (D:\Artefact-codex, branch codex-minor, merged by Claude)
 
 **Landed in the last 15 minutes:**
+- ed9dff90 Rust app: work in progress at 23:58 (some code may be incomplete)
+- 73848f4d Viewer selection menu: Edit text opens the editor at that paragraph, Bold toggles the words bold in the page
+- 0acf678b Home, Files, Tools: adaptive columns, shelf swipe, document picker, Split PDF, locked notes, Edit photo and Export voice rows, Name it toast action, Home shortcut, audio import
+- 16066158 QR scanner: torch button and zoom slider while the camera is on
+- cec84956 START-HERE: current status
 - cacb1a77 Scan: gallery photos (EXIF turn, edge detection, looks on the real picture), Auto-detect only when edges found, no page cap
 - 47488301 Handoff: viewer lane progress
 - 86f2bd4c Edit PDF: pictures, underline, lists, partial styles, spell check, paper colour, Bold from selection
@@ -39,7 +44,6 @@ This page is the entry point for any agent or person picking up the work. Read i
 - fc5ea114 Viewer: bookmarks and contents sheet, PDF tabs sheet, link taps, Share/Print/Save a copy through the host
 - 97b13aa5 Store: the viewer's Reading Mode and read-aloud place are kept (ViewerPrefs)
 - 40578537 QR tools: styled artwork, editor, PDF and stamp output, batch tab, designs, scan history, persisted library
-- 5969e566 START-HERE: current status
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
