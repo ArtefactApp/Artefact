@@ -75,7 +75,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Menu item Recently Deleted (with count) | :457, desk/RecentlyDeletedDialog.kt | ✅ | screens/home/mod.rs, files/actions.rs |
 | Light/Dark theme toggle in the menu | n/a in Kotlin | ✅ Rust extra | mod.rs:252 |
 | Big title per shelf, per-shelf font face (Kotlin `deskFace`), simplified-Chinese face | HomeScreen.kt:462-520 | ✅ (title slides up and fades, new rises in; one size for all) | mod.rs:291-374 |
-| Chips: All, Notes, To-do, PDFs, Images, Audio, Folders | HomeScreen.kt:100 DeskFilter | 🟡 All, Notes, Todo, Pdfs, Images, Audio + Word/Sheets/Slides shelves; no Folders chip | screens/home/model.rs, mod.rs:383 |
+| Chips: All, Notes, To-do, PDFs, Images, Audio, Folders | HomeScreen.kt:100 DeskFilter | ✅ All, Notes, Todo, Pdfs, Images, Audio + Word/Sheets/Slides shelves; Folders chip after Notes while there is a folder (`Data::desk_categories`), its shelf lists the folders | mock.rs, screens/home/model.rs, mod.rs |
 | Chip row edge fade, chips fuse like dock drops while moving, Tick haptic on pick | :549 chipRowFade | ✅ | mod.rs:383-440, kit/chips.rs |
 | Chips from Settings > Home categories, order, hide; filter falls back to All when hidden | HomeScreen.kt:218-223 | ✅ | mod.rs:420 |
 | Long-press a chip: Hide this category / Arrange categories | n/a in Kotlin | ✅ Rust extra | mod.rs:395 |

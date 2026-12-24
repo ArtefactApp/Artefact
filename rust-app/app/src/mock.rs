@@ -649,6 +649,8 @@ pub enum Category {
     Slides,
     Images,
     Audio,
+    /// Folders: a chip only while there are folders (Kotlin `DeskFolders.kt`).
+    Folders,
 }
 
 impl Category {
@@ -676,6 +678,7 @@ impl Category {
             Category::Slides => "Slides",
             Category::Images => "Images",
             Category::Audio => "Audio",
+            Category::Folders => "Folders",
         }
     }
 
@@ -691,6 +694,7 @@ impl Category {
             Category::Slides => "Your Slides",
             Category::Images => "Your Images",
             Category::Audio => "Voice Notes",
+            Category::Folders => "Your Folders",
         }
     }
 }
@@ -765,6 +769,8 @@ pub struct Data {
     pub qr_keep_history: bool,
     /// What the viewer remembers: Reading Mode and the read-aloud position.
     pub viewer_prefs: ViewerPrefs,
+    /// Read aloud screen: paragraph, word and speed per document key (saved by store.rs).
+    pub aloud_screen: Vec<(String, [u32; 3])>,
     pub theme: ThemeChoice,
     /// Categories hidden from the desk.
     pub hidden_categories: Vec<Category>,
@@ -1007,6 +1013,17 @@ impl Data {
         self.category_order.iter().copied().filter(|c| !self.hidden_categories.contains(c)).collect()
     }
 
+    /// The desk's chips after "All": the shown categories, with Folders after
+    /// Notes while there is at least one folder (Kotlin shows the chip then).
+    pub fn desk_categories(&self) -> Vec<Category> {
+        let mut shown: Vec<Category> = self.shown_categories().into_iter().filter(|c| *c != Category::Folders).collect();
+        if !self.folders.is_empty() && !self.hidden_categories.contains(&Category::Folders) {
+            let at = shown.iter().position(|c| *c == Category::Notes).map_or(0, |i| i + 1);
+            shown.insert(at, Category::Folders);
+        }
+        shown
+    }
+
     /// The fake data set.
     pub fn new() -> Self {
         let doc = |id: u32,
@@ -1203,8 +1220,9 @@ impl Data {
             qr_history: Vec::new(),
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
-            qr_library: vec![
+            aloud_screen: Vec::new(),
             prefs: SettingsPrefs::default(),
+            qr_library: vec![
                 SavedQr {
                     id: 1,
                     name: "Studio Wi-Fi".into(),
