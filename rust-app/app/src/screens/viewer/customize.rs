@@ -51,7 +51,7 @@ impl Customize {
             let sec = ui.surface.secondary_color();
             ui.styled_text("Customize toolbar", TextStyle::new(17.0).weight(Weight::Semibold), ink);
             ui.styled_text(
-                "Tools on the bar, in order. Tap a row to move it between the bar and More tools.",
+                "Tools on the bar, in order: drag the grip to reorder. Tap a row to move it between the bar and More tools.",
                 TextStyle::new(13.0).wrap(ui.available_width() - 4.0),
                 sec,
             );

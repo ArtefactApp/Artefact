@@ -576,3 +576,21 @@ pub fn layout_cards(ui: &mut Ui, layout: &mut usize) -> bool {
     }
     changed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_sizes_are_named() {
+        assert!(page_size_name(595.0, 842.0).starts_with("A4 \u{b7} 210"));
+        assert!(page_size_name(842.0, 595.0).starts_with("A4"));
+        assert!(page_size_name(300.0, 300.0).ends_with("mm"));
+    }
+
+    #[test]
+    fn sizes_read_plainly() {
+        assert_eq!(size_text(512), "512 bytes");
+        assert_eq!(size_text(2048), "2 KB");
+    }
+}

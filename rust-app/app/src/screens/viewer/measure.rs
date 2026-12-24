@@ -503,3 +503,16 @@ impl Tools {
         p.stroke(r, 2.0, 2.0, blue);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_are_made_openable() {
+        assert_eq!(web_address("example.com").as_deref(), Some("https://example.com"));
+        assert_eq!(web_address("http://a.b").as_deref(), Some("http://a.b"));
+        assert_eq!(web_address("two words.com"), None);
+        assert_eq!(web_address("nodots"), None);
+    }
+}
