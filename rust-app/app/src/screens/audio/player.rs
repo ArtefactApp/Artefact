@@ -57,9 +57,12 @@ pub fn rect(area: Rect) -> Rect {
 
 impl Bar<'_> {
     pub fn show(self, ctx: &mut Context, area: Rect) -> Out {
-        let r = rect(area);
+        // A problem gets its own line under the transport: the bar grows.
+        let extra = if self.problem.is_some() { 22.0 } else { 0.0 };
+        let r = rect(area).translate(vec2(0.0, -extra));
+        let panel = Rect::from_min_max(r.min, vec2(r.max.x, r.max.y + extra));
         let mut out = Out::default();
-        Panel::new("read aloud bar", r).corner(30.0).material(ctx.theme.regular).padding(0.0).show(
+        Panel::new("read aloud bar", panel).corner(30.0).material(ctx.theme.regular).padding(0.0).show(
             ctx,
             |ui| {
                 let ink = ui.surface.text_color();
@@ -136,7 +139,7 @@ impl Bar<'_> {
                 });
                 if let Some(p) = self.problem {
                     let l = ui.layout_text(p, &TextStyle::new(11.5));
-                    ui.painter().text(vec2(r.min.x + 18.0, r.max.y - 12.0 - l.size.y), &l, waveform::TOMATO);
+                    ui.painter().text(vec2(r.min.x + 18.0, r.max.y + 2.0), &l, waveform::TOMATO);
                 }
             },
         );
