@@ -52,6 +52,11 @@ Premium, polished, Apple-HIG-level UI. Not "AI slop". Before opening a PR, check
 - Every scrolling area fades its edges where content goes under something: `.fade(top, bottom)` /
   `.fade_sides(..)`, so nothing scrolls sharply under a header, toolbar, dock or screen edge.
   Headers that content scrolls under get a soft fade/blur band, never a hard overlap.
+- Fades everywhere (the owner's rule): nothing on screen pops in or out. Every element that appears,
+  disappears or changes (sheets, menus, toasts, bars, chips, badges, labels, icons, buttons, list rows,
+  images, empty and loading states, page and tab content) fades with a short rust-glass transition
+  (opacity, optionally a small rise or scale), never an instant cut. Scrub open/close/change captures
+  frame by frame before calling a screen done.
 - Transitions: no ghost text. When a title or text changes, the old one must never stay visible or
   half-faded; use a short, modern transition (e.g. a quick blur/fade + small slide, the new text in
   as the old leaves). Nothing may get stuck at a half value; every animation must settle.

@@ -119,7 +119,7 @@ mod bridge {
             let list = text
                 .lines()
                 .filter_map(|l| {
-                    let mut p = l.split('	');
+                    let mut p = l.split('\t');
                     Some(VoiceInfo { id: p.next()?.into(), name: p.next()?.into(), lang: p.next()?.into() })
                 })
                 .collect();
