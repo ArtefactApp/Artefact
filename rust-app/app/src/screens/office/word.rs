@@ -49,9 +49,33 @@ pub struct State {
     asked: Option<Ticket>,
     /// The version of the paragraphs last seen, to follow the open one.
     seen: u32,
+    /// Where a page was long pressed while reading: the screen opens its menu there.
+    pub held: Option<Vec2>,
+    /// The word to select in the box that a long press has just opened.
+    pick: Option<(usize, usize)>,
     /// The pictures of the document: asked for, and uploaded.
     shots: std::collections::HashMap<TileKey, ImageId>,
     shot_gen: u64,
+}
+
+impl State {
+    /// Lets the pictures go (the document changed or the screen closed).
+    pub fn clear(&mut self, ctx: &mut Context) {
+        for (_, i) in self.shots.drain() {
+            ctx.remove_image(i);
+        }
+        self.held = None;
+    }
+}
+
+/// The word around byte `at` of `s` (an empty range between words).
+fn word_around(s: &str, at: usize) -> (usize, usize) {
+    let mut at = at.min(s.len());
+    while !s.is_char_boundary(at) {
+        at -= 1;
+    }
+    let is = |c: char| c.is_alphanumeric() || c == '\'' || c == '\u{2019}';
+    (s[..at].trim_end_matches(is).len(), s.len() - s[at..].trim_start_matches(is).len())
 }
 
 /// What the format dock can do.
@@ -267,6 +291,9 @@ pub fn show(
     let margin = page_w * 0.09;
     let content = vec2(page_w - margin * 2.0, page_h - margin * 2.0);
     let mut tapped: Option<usize> = None;
+    let mut long: Option<(usize, (usize, usize))> = None;
+    let mut held: Option<Vec2> = None;
+    let picked = st.pick;
     let mut offset = Vec2::ZERO;
     let mut pages_n = 1;
     let editing = st.editing;
@@ -295,6 +322,25 @@ pub fn show(
                     // The page in the middle of its row, not against the left edge.
                     let row = ui.allocate(vec2(page_w + 24.0, page_h));
                     let rect = Rect::from_center_size(row.center(), vec2(page_w, page_h));
+                    // A page far out of view is not painted, but for the one typed in.
+                    let typing = open.and_then(|i| placed.get(i)).is_some_and(|at| at.page == pg)
+                        || open.and_then(|i| doc.paras.get(i)).and_then(|p| p.cell).is_some_and(|c| {
+                            placed.iter().zip(&doc.paras).any(|(at, p)| at.page == pg && p.cell.is_some_and(|d| d.table == c.table))
+                        });
+                    if !typing && !rect.expand(40.0).intersects(&ui.clip) {
+                        ui.space(GAP);
+                        continue;
+                    }
+                    if !editing {
+                        // A long press on the page opens its menu under the finger.
+                        let r = ui.interact(ui.make_id(("page", pg)), rect, Sense::Click);
+                        if ui.ctx.claim_after_long_press(&r)
+                            && let Some(p) = r.pointer
+                        {
+                            ui.ctx.haptic(Feel::Bloom);
+                            held = Some(p);
+                        }
+                    }
                     {
                         let mut p = ui.painter();
                         p.shadow(rect.translate(vec2(0.0, 3.0)), 6.0, 12.0, Color::black(0.18));
@@ -308,7 +354,32 @@ pub fn show(
                             if let Some(t) = doc.tables.get(c.table) {
                                 let rows = table_rows(ui, &doc.paras, c.table, t, content.x, scale);
                                 let origin = rect.min + vec2(margin, margin + at.y);
-                                paint_table(ui, &doc.paras, c.table, t, &rows, origin, content.x, scale, ink);
+                                let cells = paint_table(ui, &doc.paras, c.table, t, &rows, origin, content.x, scale, ink, open);
+                                if !editing {
+                                    continue;
+                                }
+                                for (k, cell) in cells {
+                                    let r = ui.interact(ui.make_id(("para", k)), cell, Sense::Click);
+                                    let on_dock = ui.ctx.input.pointer.is_some_and(|p| dock_zone.contains(p));
+                                    if open != Some(k) && !on_dock {
+                                        if ui.ctx.claim_after_long_press(&r)
+                                            && let Some(at) = r.pointer
+                                        {
+                                            let q = &doc.paras[k];
+                                            let style = cell_style(q, scale, t.header && c.row == 0).wrap(cell.width());
+                                            let l = ui.layout_text(&q.text, &style);
+                                            long = Some((k, word_around(&q.text, l.hit(at - cell.min))));
+                                        } else if r.clicked {
+                                            tapped = Some(k);
+                                        }
+                                    }
+                                    if open == Some(k) {
+                                        let q = &doc.paras[k];
+                                        let style = cell_style(q, scale, t.header && q.cell.is_some_and(|c| c.row == 0));
+                                        let text = text_now.take().unwrap_or_default();
+                                        text_now = Some(text_box(ui, k, cell, text, style, ink, paper_c, focus, picked));
+                                    }
+                                }
                             }
                             continue;
                         }
@@ -327,30 +398,24 @@ pub fn show(
                             let r = ui.interact(ui.make_id(("para", i)), box_rect, Sense::Click);
                             // The dock floats over the page: a tap on it is the dock's.
                             let on_dock = ui.ctx.input.pointer.is_some_and(|p| dock_zone.contains(p));
-                            if r.clicked && open != Some(i) && !on_dock {
-                                tapped = Some(i);
+                            if open != Some(i) && !on_dock {
+                                if ui.ctx.claim_after_long_press(&r)
+                                    && let Some(at) = r.pointer
+                                {
+                                    let ind = indent(para, scale);
+                                    let style = style_of(para, scale).wrap(content.x - ind).align(align_of(para.look.align));
+                                    let l = ui.layout_text(&para.text, &style);
+                                    let n = l.hit(at - origin - vec2(ind, 0.0));
+                                    long = Some((i, word_around(&para.text, n)));
+                                } else if r.clicked {
+                                    tapped = Some(i);
+                                }
                             }
                         }
                         if open == Some(i) {
-                            // The text box: paper, a 2 point Sky edge, the field.
-                            let edit =
-                                Rect::from_min_size(origin + vec2(ind, 0.0), vec2(content.x - ind, at.h))
-                                    .expand(3.0);
-                            ui.painter().fill(edit, 3.0, paper_c);
-                            ui.painter().stroke(edit, 3.0, 2.0, SKY);
-                            let mut text = text_now.take().unwrap_or_default();
-                            ui.in_rect(("para box", i), edit.shrink(3.0), |ui| {
-                                Field::new(Id::new(("office word field", i)), &mut text)
-                                    .style(style_of(para, scale))
-                                    .ink(ink)
-                                    .caret_color(SKY)
-                                    .newline()
-                                    .width(content.x - ind)
-                                    .focus(focus)
-                                    .caret_at_end(true)
-                                    .show(ui);
-                            });
-                            text_now = Some(text);
+                            let edit = Rect::from_min_size(origin + vec2(ind, 0.0), vec2(content.x - ind, at.h));
+                            let text = text_now.take().unwrap_or_default();
+                            text_now = Some(text_box(ui, i, edit, text, style_of(para, scale), ink, paper_c, focus, picked));
                         } else {
                             paint_para(ui, para, &doc.paras, i, origin, content.x, scale, ink);
                         }
@@ -382,9 +447,55 @@ pub fn show(
     if st.open.is_some() {
         st.focus_frames = st.focus_frames.saturating_add(1);
     }
+    st.held = held;
+    // The selection of a long press has been put in the box.
+    if picked.is_some() && st.focus_frames >= 3 {
+        st.pick = None;
+    }
     if let Some(i) = tapped {
         open_paragraph(st, doc, cx, i);
     }
+    if let Some((i, range)) = long {
+        open_paragraph(st, doc, cx, i);
+        st.pick = Some(range);
+        ctx.haptic(Feel::Bloom);
+        ctx.request_repaint();
+    }
+}
+
+/// The text box: paper, a 2 point Sky edge, the field. `pick` is a word to
+/// select in it as it opens; else the caret goes to the end. Returns the text.
+#[allow(clippy::too_many_arguments)]
+fn text_box(
+    ui: &mut Ui,
+    i: usize,
+    at: Rect,
+    mut text: String,
+    style: TextStyle,
+    ink: Color,
+    paper: Color,
+    focus: bool,
+    pick: Option<(usize, usize)>,
+) -> String {
+    let edit = at.expand(3.0);
+    ui.painter().fill(edit, 3.0, paper);
+    ui.painter().stroke(edit, 3.0, 2.0, SKY);
+    let id = Id::new(("office word field", i));
+    if focus && let Some((a, b)) = pick {
+        crate::kit::field::set_selection(ui.ctx, id, a, b);
+    }
+    ui.in_rect(("para box", i), edit.shrink(3.0), |ui| {
+        Field::new(id, &mut text)
+            .style(style)
+            .ink(ink)
+            .caret_color(SKY)
+            .newline()
+            .width(at.width())
+            .focus(focus)
+            .caret_at_end(pick.is_none())
+            .show(ui);
+    });
+    text
 }
 
 /// One paragraph of paper, with its bullet or number and its underline.
@@ -432,6 +543,7 @@ fn paint_para(
 fn open_paragraph(st: &mut State, doc: &mut Words, cx: &mut Cx, i: usize) {
     commit(st, doc, cx);
     let Some(p) = doc.paras.get(i) else { return };
+    st.pick = None;
     st.open = Some(i);
     st.open_src = Some(p.src);
     st.started = p.text.clone();
@@ -755,7 +867,8 @@ fn paint_table(
     width: f32,
     scale: f32,
     ink: Color,
-) {
+    skip: Option<usize>,
+) -> Vec<(usize, Rect)> {
     let total: f32 = rows.iter().sum();
     let line = ink.fade(0.35);
     if t.header
@@ -785,7 +898,8 @@ fn paint_table(
         ui.painter().line(vec2(*x, origin.y), vec2(*x, origin.y + total), 1.0, line);
     }
     let mut used: std::collections::HashMap<(usize, usize), f32> = Default::default();
-    for p in paras {
+    let mut cells = Vec::new();
+    for (k, p) in paras.iter().enumerate() {
         let Some(c) = p.cell.filter(|c| c.table == ti) else { continue };
         if c.row >= rows.len() || c.col >= t.cols.len() {
             continue;
@@ -797,7 +911,27 @@ fn paint_table(
             &cell_style(p, scale, t.header && c.row == 0).wrap(cw).align(align_of(p.look.align)),
         );
         let dy = used.entry((c.row, c.col)).or_default();
-        ui.painter().text(vec2(xs[c.col] + pad, ys[c.row] + pad + *dy), &l, ink);
+        let at = vec2(xs[c.col] + pad, ys[c.row] + pad + *dy);
+        if skip != Some(k) {
+            ui.painter().text(at, &l, ink);
+        }
+        cells.push((k, Rect::from_min_size(at, vec2(cw, l.size.y))));
         *dy += l.size.y;
+    }
+    cells
+}
+
+#[cfg(test)]
+mod tests {
+    use super::word_around;
+
+    #[test]
+    fn a_long_press_picks_the_word_under_it() {
+        let s = "it\u{2019}s a na\u{ef}ve plan";
+        assert_eq!(&s[word_around(s, 1).0..word_around(s, 1).1], "it\u{2019}s");
+        let (a, b) = word_around(s, s.find("ve").unwrap());
+        assert_eq!(&s[a..b], "na\u{ef}ve");
+        // Between words: nothing is selected; past the end: the last word.
+        assert_eq!(&s[word_around(s, 999).0..], "plan");
     }
 }

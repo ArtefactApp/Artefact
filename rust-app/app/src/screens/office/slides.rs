@@ -168,6 +168,7 @@ fn pictures(st: &mut State, ctx: &mut Context, cx: &mut Cx, page: usize, width: 
     let n = cx.info.pages.len();
     let near: Vec<u32> =
         [page, page + 1, page.wrapping_sub(1)].into_iter().filter(|p| *p < n).map(|p| p as u32).collect();
+    st.pics.trim(ctx, page);
     st.pics.want(ctx, cx.be, cx.id, cx.info, &near, width);
     if cx.be.busy() {
         ctx.request_repaint();
@@ -183,17 +184,24 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, cx: &mut Cx) {
     pictures(st, ctx, cx, page_now, card(slot, ratio).width());
     let pics = &st.pics;
     let count = cx.info.pages.len();
+    let generation = cx.info.generation;
     st.pager.show(ctx, "office slides", area, |ctx, page| {
         if page.index >= count {
             return;
         }
         let rect = card(slot, ratio);
         let pic = pics.get(ctx, page.index);
+        let gone = pic.is_none() && pics.failed(page.index, generation);
         // Each page is drawn at rest: the pager moves it.
         region(ctx, ("office slide", page.index), area, |ui| {
             let mut p = ui.painter();
             p.shadow(rect.translate(vec2(0.0, 6.0)), 16.0, 22.0, Color::black(if dark { 0.5 } else { 0.22 }));
             paint_pic(ui, rect, pic, dark, 16.0);
+            if gone {
+                let l = ui.layout_text("This slide couldn\u{2019}t be drawn.", &TextStyle::new(14.0).wrap(rect.width() - 32.0));
+                let c = if dark { Color::white(0.6) } else { Color::black(0.55) };
+                ui.painter().text(rect.center() - l.size * 0.5, &l, c);
+            }
         });
     });
 }

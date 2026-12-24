@@ -65,6 +65,42 @@ pub fn share(ctx: &mut Context, path: &Path, mime: &str, text: &str) {
     }
 }
 
+/// The system share sheet for several files of type `mime` at once (all in
+/// `share/` of the app's files). Java answers `share_many?paths=` (one path
+/// per line) `&mime=`. On a desktop their paths are copied.
+pub fn share_files(ctx: &mut Context, paths: &[PathBuf], mime: &str) {
+    let lines: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    if ANDROID {
+        ask(ctx, "share_many", &[("paths", &lines.join("\n")), ("mime", mime)]);
+    } else {
+        ctx.copy_text(lines.join("\n"));
+        ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The files\u{2019} paths are copied.");
+    }
+}
+
+/// Hands a piece of text to the system share sheet. On a desktop it is
+/// copied and a toast says so.
+pub fn share_text(ctx: &mut Context, text: &str) {
+    if ANDROID {
+        ask(ctx, "share_text", &[("text", text)]);
+    } else {
+        ctx.copy_text(text.to_string());
+        ctx.toast(Some(Icon::Share), "Text copied to share.");
+    }
+}
+
+/// Offers the text to the apps that process or translate text
+/// (ACTION_PROCESS_TEXT / ACTION_TRANSLATE chooser). On a desktop it is
+/// copied and a toast says so.
+pub fn translate(ctx: &mut Context, text: &str) {
+    if ANDROID {
+        ask(ctx, "translate", &[("text", text)]);
+    } else {
+        ctx.copy_text(text.to_string());
+        ctx.toast(Some(Icon::Copy), "Copied. Paste it into a translator.");
+    }
+}
+
 /// Puts the picture at `path` (in `share/` of the app's files, as for [`share`]) in the gallery as `name` (Pictures/Artefact on
 /// Android, no storage permission needed) and says so. On a desktop it goes
 /// to the user's Pictures folder.
@@ -248,6 +284,18 @@ pub fn camera_wanted() -> bool {
 pub fn pick_image(ctx: &mut Context) {
     remember_waker(ctx);
     ask(ctx, "pick", &[]);
+}
+
+/// Opens the system camera to take one photo (Add image in Edit PDF); the
+/// answer arrives through [`take_picked`], as the picker's does. Desktops have
+/// no camera: `false`, and nothing is asked.
+pub fn take_photo(ctx: &mut Context) -> bool {
+    if !ANDROID {
+        return false;
+    }
+    remember_waker(ctx);
+    ask(ctx, "take_photo", &[]);
+    true
 }
 
 /// A frame from the camera (called by the activity through JNI). Returns

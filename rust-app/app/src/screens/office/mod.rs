@@ -6,6 +6,7 @@
 //! Present and Speaker notes. A deck can be shown full screen (Present).
 
 mod content;
+mod info;
 pub(crate) mod slides;
 mod word;
 
@@ -24,6 +25,7 @@ use crate::kit::fonts::Face;
 use crate::kit::line_group::LineGroup;
 use crate::kit::line_icons::{self, Line};
 use crate::mock::{Data, DocId, DocKind, Document};
+use crate::screens::pages::{PageMenu, PageMenuSpec, PageTool};
 use crate::shell::{Nav, Route, ToolKind};
 use word::Cx;
 
@@ -42,6 +44,10 @@ pub struct State {
     slides: slides::State,
     save_as: bool,
     notes: bool,
+    /// The document info sheet (a tap on the title).
+    about: bool,
+    /// The long-press menu of a page.
+    menu: PageMenu,
     /// The paragraphs of a Word or text file, as the engine has them.
     paras: content::Words,
     /// Saves and exports on their way, and what to say when they end.
@@ -209,6 +215,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     };
     if state.opened != Some(id) {
         state.slides.pics.clear(ctx);
+        state.word.clear(ctx);
         *state = State::default();
         state.opened = Some(id);
     }
@@ -305,7 +312,27 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
+    // A long press on a page (not while typing) opens its menu under the finger.
+    let pressed_at = if deck { state.slides.pager.take_held() } else { state.word.held.take() };
+    if let Some(at) = pressed_at {
+        state.menu.open(ctx, at);
+    }
+    let spec = PageMenuSpec {
+        pdf: false,
+        word: !deck && doc.kind != DocKind::Sheets,
+        page_has_text: true,
+        can_annotate: false,
+        can_fill: false,
+    };
+    match state.menu.show(ctx, spec) {
+        Some(PageTool::EditDocument) => act = Some(Act::Edit),
+        Some(PageTool::ReadAloud) => act = Some(Act::ReadAloud),
+        Some(PageTool::ExportPdf) => act = Some(Act::ExportPdf),
+        _ => {}
+    }
+
     // Sheets.
+    info::sheet(ctx, &mut state.about, &doc, &info);
     let title = doc.title();
     if let Some(ext) = save_as_sheet(state, ctx, &doc, &info) {
         write_copy(state, cx.be, &info, id, &title, ext);
@@ -317,7 +344,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // What was asked.
     match act {
         Some(Act::Back) => {
+            state.menu.close(ctx);
             state.slides.pics.clear(ctx);
+            state.word.clear(ctx);
             nav.back();
         }
         Some(Act::Edit) => match &info.read_only {
@@ -455,6 +484,16 @@ fn header(
         });
         // The title and what the document is, centred.
         let mid = row.center().x;
+        let title_w = tl.size.x.max(sl.size.x) + 16.0;
+        let title_hit = Rect::from_center_size(vec2(mid, row.center().y), vec2(title_w, row.height()));
+        let hit = ui.interact(ui.make_id("office title"), title_hit, Sense::Click);
+        if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, title_hit) {
+            n.label("Document info");
+        }
+        if hit.clicked {
+            ui.ctx.haptic(Feel::Tap);
+            state.about = true;
+        }
         let total = tl.size.y + sl.size.y;
         let top = row.center().y - total * 0.5;
         ui.painter().text(vec2(mid - tl.size.x * 0.5, top), &tl, ink);

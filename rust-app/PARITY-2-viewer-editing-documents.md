@@ -214,11 +214,11 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Tap a paragraph selects it; move and rewrap by dragging | Edit.kt:456-525, 41 §4.2 | ✅ dashed outlines, frame + handles, menu (Edit text, Select all, Delete), body drag moves, corner drag rewraps (not checked on a phone) | viewer/edit/mod.rs, logic.rs |
 | Inline editor with typing, caret, formatting bar (bold, italic, underline, size, font, colour, align, list) | Edit.kt:222-289, 564-682 | ✅ editor in place on the page's own paper colour (sampled from a thumbnail), words in their own bold/italic/underline, format bar with panels above it (never over it); Bold/Italic/Underline act on the selected words or the whole paragraph; spell check (word list) with red waves and a suggestion bar. Not checked on a phone | viewer/edit/mod.rs, logic.rs, panels.rs, spell.rs, kit/field.rs |
 | Lists (bullet, numbers, letters ... `ListStyle`) | EditLists.kt | ✅ List panel (None, bullet, dash, 1., a., A., i.), detected from the text, styles of the words kept | viewer/edit/logic.rs, panels.rs |
-| Pictures: select, move, resize, delete, add image (source sheet: photos / camera) | Edit.kt:701-769, 2.8 | 🟡 select by tap, move, resize from any corner, Turn left/right, Delete, Add image from the photo picker or a file; no camera source | viewer/edit/mod.rs, pick.rs |
+| Pictures: select, move, resize, delete, add image (source sheet: photos / camera) | Edit.kt:701-769, 2.8 | ✅ select, move, corner resize, Turn left/right, Delete; Add image asks Photos or Camera (`pick::source_sheet`). Camera needs Java to answer `take_photo` like `pick` (`host::take_photo`); desktop says the camera is on a phone. Not checked on a phone | viewer/edit/mod.rs, pick.rs, host.rs |
 | Bold from reading selection (#127) | AppViewModel.kt:1831-1864 | ✅ "Bold" in the selection menu (second capsule) toggles the words bold in the page; "Edit text" opens the editor at that paragraph | viewer/select.rs, edit/mod.rs `bold_selection` |
 | Word editing: tap paragraph opens text box, Done commits (undoable) | AppViewModel.kt:2787-2831 | ✅ | office/word.rs |
 | Word dock above keyboard: Undo, Redo, Bold, Italic, Underline, Bullets, Numbering, Left, Centre, Right, Heading, Body text | WordEdit.kt:152-163 | ✅ all 12 keys | office/word.rs:60-71 |
-| Word long press sets caret / selects word | AppViewModel.kt:2834 | 🟡 not verified | office/word.rs |
+| Word long press sets caret / selects word | AppViewModel.kt:2834 | ✅ while editing, a long press selects the word in the paragraph or table cell and opens its box (tested on the mock, not on a phone) | office/word.rs |
 | Word: Back while editing does not commit typed text (Kotlin quirk) | 71 §3.2 | n/a | n/a |
 | Toast "Changes saved" on Done | save(doc, quiet) | ✅ | office/mod.rs:120 |
 
@@ -293,13 +293,13 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Slides bottom bar: Present, Read aloud, Export as PDF, Save as, Print | QuickTools.kt:109 | ✅ | office/mod.rs |
 | More: Star, Present, Speaker notes, Quick preview | 71 §2.3 | ✅ | office/mod.rs:172-179 |
 | Save as sheet formats (Word: pdf, docx, odt, rtf, html, md, txt; Slides: pdf, pptx) | office.rs:213-219 | ✅ | office/mod.rs:63-70 |
-| Print | ViewerSheets / vm.print | 🟡 toast "Sent to the printer" | office/mod.rs:171 |
+| Print | ViewerSheets / vm.print | ✅ `host::hand_doc` Print: a PDF is made from the document, then the system print dialog | office/mod.rs, host.rs |
 | Export as PDF to Downloads toast | AppViewModel exportOffice | ✅ `backend.export` writes the PDF next to the file, toast when written (checked on a real .docx, `office_real_word_and_deck`); Android Downloads untested | office/mod.rs |
-| Long-press page menu for Word (Add comment, Edit document, Read aloud) | 71 §2.4 | 🟡 in pages/menu.rs (`word`), wiring not verified | pages/menu.rs:185 |
-| Document info sheet for office | 71 §2.7 | 🟡 as the viewer's plain modal | viewer/mod.rs |
-| Images and tables inside Word pages | 71 §2.1 | 🟡 checked on a real .docx: a table reads as one paragraph per row ("A B"), no grid; images not drawn; headings now from the engine's font size | office/word.rs, content.rs |
+| Long-press page menu for Word (Add comment, Edit document, Read aloud) | 71 §2.4 | ✅ a long press on a page or slide opens the page menu: Edit document (Word / text), Read aloud, Export as PDF, as Kotlin PageMenu.kt (which has no Add comment for office) | office/mod.rs, word.rs, kit/pager.rs |
+| Document info sheet for office | 71 §2.7 | ✅ a tap on the title: paper, name, kind and Protected chips, tiles Pages/Slides, Size, Page size, Where, About (title, author), Protected badge. No subject/creator/producer: the backend does not report them | office/info.rs |
+| Images and tables inside Word pages | 71 §2.1 | ✅ tables as grids with header fill (from engine `word_marks`), pictures drawn from page tiles; a table cell can be tapped and typed in. Not checked on a phone | office/word.rs, content.rs |
 | Read aloud in office (player bar, speeds) | ReadAloud.kt | ✅ shared player | viewer/mod.rs:611, audio/player.rs |
-| Edge: large decks, unsupported features | 71 §7 | 🟡 not verified | office/mod.rs |
+| Edge: large decks, unsupported features | 71 §7 | ✅ slide pictures kept only near the one in front; a slide the engine cannot draw says so; Word pages out of view are not painted. Password prompt and the PowerPoint 97 notice belong to opening (backend) | office/content.rs, slides.rs, word.rs |
 
 ## 14. Read aloud inside the viewer (ReadAloud.kt, newer than docs)
 

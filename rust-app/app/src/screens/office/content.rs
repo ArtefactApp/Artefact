@@ -251,14 +251,23 @@ struct Pic {
 #[derive(Default)]
 pub struct Pics {
     pics: HashMap<u32, Pic>,
+    /// Slides the engine could not draw, at this generation.
+    failed: std::collections::HashSet<(u32, u64)>,
 }
+
+/// How many slides each side of the one in front keep their picture: a deck
+/// of hundreds does not hold hundreds of textures.
+const KEEP: u32 = 4;
 
 impl Pics {
     /// Uploads the tiles that came. `true` when something did.
     pub fn receive(&mut self, ctx: &mut Context, be: &mut dyn Backend, id: DocId, generation: u64) -> bool {
         let mut any = false;
         for (key, image) in be.take_tiles(id) {
-            let Ok(image) = image else { continue };
+            let Ok(image) = image else {
+                any |= self.failed.insert((key.page, key.generation));
+                continue;
+            };
             if key.generation != generation || image.width == 0 || image.height == 0 {
                 continue;
             }
@@ -291,6 +300,9 @@ impl Pics {
         let keys: Vec<TileKey> = pages
             .iter()
             .filter_map(|&page| {
+                if self.failed.contains(&(page, info.generation)) {
+                    return None;
+                }
                 let w = info.page(page)?.width.max(1.0);
                 // In quarter steps, so a slide is not drawn again for a few points.
                 let s = ((width * ppp / w) * 4.0).ceil() / 4.0;
@@ -313,11 +325,29 @@ impl Pics {
         Some((p.image, a))
     }
 
+    /// Whether the engine gave up on `page`.
+    pub fn failed(&self, page: usize, generation: u64) -> bool {
+        self.failed.contains(&(page as u32, generation))
+    }
+
+    /// Lets go of the pictures far from `page`.
+    pub fn trim(&mut self, ctx: &mut Context, page: usize) {
+        let page = page as u32;
+        self.pics.retain(|&p, pic| {
+            let near = p.abs_diff(page) <= KEEP;
+            if !near {
+                ctx.remove_image(pic.image);
+            }
+            near
+        });
+    }
+
     /// Lets the pictures go (the deck changed or the screen closed).
     pub fn clear(&mut self, ctx: &mut Context) {
         for (_, p) in self.pics.drain() {
             ctx.remove_image(p.image);
         }
+        self.failed.clear();
     }
 }
 

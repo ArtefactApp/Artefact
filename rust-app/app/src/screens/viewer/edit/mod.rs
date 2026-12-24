@@ -151,6 +151,8 @@ pub struct EditPdf {
     /// Add image: the picker is open for a picture to put here.
     add_at: Option<(usize, Vec2)>,
     want_pick: bool,
+    /// Add image: the Photos or Camera sheet is up.
+    choosing: bool,
     /// Other engine tools to run in the next flush (picture edits).
     tools: Vec<(&'static str, serde_json::Value)>,
     /// Whole-page thumbnails to sample the paper from, by (page, generation).
@@ -204,6 +206,7 @@ impl Default for EditPdf {
             pic_wait: None,
             add_at: None,
             want_pick: false,
+            choosing: false,
             tools: Vec::new(),
             thumbs: HashMap::new(),
             thumb_asked: Vec::new(),
@@ -270,6 +273,9 @@ impl EditPdf {
         self.drag = Vec2::ZERO;
         self.on = false;
         self.mode = Mode::Select;
+        if std::mem::take(&mut self.choosing) {
+            self.add_at = None;
+        }
     }
 
     /// Back: closes the editor, then the pick, then the tool. `true` when it
@@ -278,7 +284,9 @@ impl EditPdf {
         if !self.on {
             return false;
         }
-        if self.typing.is_some() {
+        if std::mem::take(&mut self.choosing) {
+            self.add_at = None;
+        } else if self.typing.is_some() {
             self.commit();
         } else if self.sel.is_some() || self.pic.is_some() {
             self.sel = None;
@@ -607,7 +615,15 @@ impl EditPdf {
             self.picked_picture(ctx, got);
         }
         if std::mem::take(&mut self.want_pick) {
-            pick::request(ctx);
+            self.choosing = true;
+        }
+        let was = self.choosing;
+        match pick::source_sheet(ctx, &mut self.choosing) {
+            Some(pick::Source::Photos) => pick::request(ctx),
+            Some(pick::Source::Camera) => pick::camera(ctx),
+            // Put away without a choice: the tap is forgotten.
+            None if was && !self.choosing => self.add_at = None,
+            None => {}
         }
         let tools = [
             Item::Tool { face: Face::Icon(Icon::Grid), label: "Organize pages", on: false },
