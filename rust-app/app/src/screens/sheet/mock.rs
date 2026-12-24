@@ -867,6 +867,20 @@ impl MockBook {
             }
             Command::InsertRows => self.shift(sheet, area.row0, area.row1 - area.row0 + 1, true),
             Command::InsertColumns => self.shift(sheet, area.col0, area.col1 - area.col0 + 1, false),
+            Command::ColumnWidth(px) => {
+                if let Some(s) = self.sheets.get_mut(sheet) {
+                    for c in area.col0..=area.col1 {
+                        s.col_w.insert(c, px * 0.75);
+                    }
+                }
+            }
+            Command::RowHeight(px) => {
+                if let Some(s) = self.sheets.get_mut(sheet) {
+                    for r in area.row0..=area.row1 {
+                        s.row_h.insert(r, px * 0.75);
+                    }
+                }
+            }
             Command::Undo | Command::Redo => {}
         }
         self.touched();

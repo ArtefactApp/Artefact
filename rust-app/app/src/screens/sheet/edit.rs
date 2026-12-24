@@ -112,6 +112,10 @@ impl Core {
                     let op = book.command(self.grid.current, area, &c);
                     self.ops.push((op, Pending::Edit));
                 }
+                Act::CommandAt(area, c) => {
+                    let op = book.command(self.grid.current, area, &c);
+                    self.ops.push((op, Pending::Edit));
+                }
                 Act::Export(format) => {
                     let op = book.export(&format);
                     self.ops.push((op, Pending::File));

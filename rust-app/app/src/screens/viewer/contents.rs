@@ -23,12 +23,22 @@ pub struct Contents {
     tab: Tab,
     /// Entries drilled into, outermost first (indices into the outline).
     path: Vec<usize>,
+    /// The bookmark being renamed, and its text.
+    renaming: Option<usize>,
+    name: String,
 }
 
 /// Where the sheet sends the viewer.
 pub enum Out {
     None,
     Page(usize),
+}
+
+/// A change to the bookmarks.
+pub enum Edit {
+    None,
+    Remove(usize),
+    Rename(usize, String),
 }
 
 impl Contents {
@@ -67,12 +77,12 @@ impl Contents {
         &mut self,
         ctx: &mut Context,
         outline: Option<&Arc<Vec<OutlineEntry>>>,
-        bookmarks: &[usize],
-    ) -> (Out, Option<usize>) {
+        bookmarks: &[(usize, String)],
+    ) -> (Out, Edit) {
         let mut out = Out::None;
-        let mut remove = None;
+        let mut edit = Edit::None;
         if !self.open && !ctx.popup_open(Id::new("viewer contents")) {
-            return (out, remove);
+            return (out, edit);
         }
         let mut open = self.open;
         let w = (ctx.screen.width() - 16.0).min(480.0);
@@ -127,14 +137,36 @@ impl Contents {
                             if bookmarks.is_empty() {
                                 note(ui, "No bookmarks yet. Use More > Add bookmark on a page.", sec);
                             }
-                            for &p in bookmarks {
-                                let label = format!("Page {}", p + 1);
-                                let (go, del) = bookmark_line(ui, width, &label, ink, sec);
+                            for (p, name) in bookmarks {
+                                let p = *p;
+                                if self.renaming == Some(p) {
+                                    ui.add(TextEdit::new(&mut self.name).hint("Bookmark name").width(width - 8.0));
+                                    ui.space(4.0);
+                                    ui.horizontal(|ui| {
+                                        if ui.add(Button::new("Save").prominent()).clicked() {
+                                            edit = Edit::Rename(p, self.name.trim().to_string());
+                                            self.renaming = None;
+                                        }
+                                        ui.space(8.0);
+                                        if ui.add(Button::new("Cancel")).clicked() {
+                                            self.renaming = None;
+                                        }
+                                    });
+                                    ui.space(6.0);
+                                    continue;
+                                }
+                                let label =
+                                    if name.is_empty() { format!("Page {}", p + 1) } else { format!("{name} (page {})", p + 1) };
+                                let (go, ren, del) = bookmark_line(ui, width, &label, ink, sec);
                                 if go {
                                     out = Out::Page(p);
                                 }
+                                if ren {
+                                    self.renaming = Some(p);
+                                    self.name = name.clone();
+                                }
                                 if del {
-                                    remove = Some(p);
+                                    edit = Edit::Remove(p);
                                 }
                             }
                         }
@@ -143,7 +175,7 @@ impl Contents {
             );
         });
         self.open = open;
-        (out, remove)
+        (out, edit)
     }
 }
 
@@ -190,21 +222,25 @@ fn line(
     res.clicked
 }
 
-/// A bookmark row: (go, delete).
-fn bookmark_line(ui: &mut Ui, width: f32, label: &str, ink: Color, sec: Color) -> (bool, bool) {
+/// A bookmark row: (go, rename, delete).
+fn bookmark_line(ui: &mut Ui, width: f32, label: &str, ink: Color, sec: Color) -> (bool, bool, bool) {
     let id = ui.next_id();
     let rect = ui.allocate(vec2(width, 48.0));
     let res = ui.interact(id, rect, Sense::Click);
     let k = flat_press(ui.ctx, &res);
-    let del = Rect::from_center_size(vec2(rect.max.x - 36.0, rect.center().y), Vec2::splat(44.0));
+    let del = Rect::from_center_size(vec2(rect.max.x - 36.0, rect.center().y), vec2(64.0, 44.0));
+    let ren = Rect::from_center_size(vec2(rect.max.x - 108.0, rect.center().y), vec2(72.0, 44.0));
     let dr = ui.interact(id.with("delete"), del, Sense::Click);
-    let t = ui.layout_text(label, &TextStyle::new(15.0).weight(Weight::Medium));
+    let rr = ui.interact(id.with("rename"), ren, Sense::Click);
+    let t = ui.layout_text(label, &TextStyle::new(15.0).weight(Weight::Medium).truncate(width - 200.0));
     let d = ui.layout_text("Delete", &TextStyle::new(13.0));
+    let r = ui.layout_text("Rename", &TextStyle::new(13.0));
     let mut p = ui.painter();
     if k > 0.0 {
         p.fill(rect, 10.0, ink.alpha(0.07 * k));
     }
     p.text(vec2(rect.min.x + 8.0, rect.center().y - t.size.y * 0.5), &t, ink);
-    p.text(vec2(rect.max.x - 8.0 - d.size.x, rect.center().y - d.size.y * 0.5), &d, sec);
-    (res.clicked && !dr.clicked, dr.clicked)
+    p.text(vec2(del.center().x - d.size.x * 0.5, rect.center().y - d.size.y * 0.5), &d, sec);
+    p.text(vec2(ren.center().x - r.size.x * 0.5, rect.center().y - r.size.y * 0.5), &r, sec);
+    (res.clicked && !dr.clicked && !rr.clicked, rr.clicked, dr.clicked)
 }

@@ -11,6 +11,7 @@ pub mod annotate;
 pub mod bars;
 pub mod canvas;
 pub mod contents;
+pub mod customize;
 pub mod edit;
 pub mod aloud;
 pub mod icons;
@@ -99,9 +100,9 @@ pub struct State {
     settings_open: bool,
     notes_open: bool,
     reading_blocked: bool,
-    bookmarks: Vec<usize>,
     contents: contents::Contents,
     tabs: tabs::Tabs,
+    customize: customize::Customize,
     /// The page to show once this tab's document is laid out.
     restore: Option<usize>,
     /// A tool of the page the annotation tools are asked to start.
@@ -176,6 +177,15 @@ fn title_of(data: &Data, doc: DocId, info: Option<&DocInfo>) -> String {
     }
     let name = info.map_or("Document", |i| i.name.as_str());
     name.rsplit_once('.').map_or(name, |(s, _)| s).replace('_', " ")
+}
+
+/// The bookmarks of `doc`: page and name, by page.
+fn bookmarks_of(data: &Data, doc: DocId) -> Vec<(usize, String)> {
+    let k = remember::key(data, doc);
+    let mut v: Vec<_> =
+        data.viewer_prefs.bookmarks.iter().filter(|e| e.0 == k).map(|e| (e.1 as usize, e.2.clone())).collect();
+    v.sort_by_key(|e| e.0);
+    v
 }
 
 /// A tap on a link of the page: jumps to its page or opens its address.
@@ -261,6 +271,21 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 state.edit.prefetch(data.backend.as_mut(), doc, visible, info.generation);
                 let from = state.canvas.current_page();
                 state.find.update(ctx, data.backend.as_mut(), doc, from);
+                if state.find.untold_empty() {
+                    let mut pictures = count > 0;
+                    for p in 0..count.min(3) {
+                        match data.backend.page_text(doc, p as u32) {
+                            Fetch::Ready(t) if t.glyphs.is_empty() => {}
+                            _ => pictures = false,
+                        }
+                    }
+                    if pictures {
+                        ctx.toast(
+                            Some(Icon::Search),
+                            "These words are pictures. Use Recognize text from More tools to search them.",
+                        );
+                    }
+                }
                 if let Some(search::Ask::Reveal(page, r)) = state.find.take_reveal() {
                     let map = state.canvas.map();
                     let on = map.rect_to_screen(page, r);
@@ -462,7 +487,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         tabs: data.pdf_tabs.len(),
         slides: kind == DocKind::Slides,
         starred,
-        bookmarked: state.bookmarks.contains(&page),
+        bookmarked: bookmarks_of(data, doc).iter().any(|b| b.0 == page),
         night: state.night,
         content: 1.0
             - ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0)),
@@ -513,10 +538,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     read_aloud(state, ctx, area, data, doc, &title, count);
     if state.view == View::Pages && !state.find.is_shown() && state.aloud.is_none() {
-        let tools = quick::bar_for(kind);
         let pdf = kind == DocKind::Pdf;
-        let more: &[QuickTool] = if pdf { &quick::PDF_MORE } else { &[] };
-        quick::dock(ctx, area, shown, tools, more, pdf, &mut state.dock, &mut actions);
+        let (tools, more): (Vec<QuickTool>, Vec<QuickTool>) = if pdf {
+            customize::arrangement(&data.viewer_prefs)
+        } else {
+            (quick::bar_for(kind).to_vec(), Vec::new())
+        };
+        quick::dock(ctx, area, shown, &tools, &more, pdf, &mut state.dock, &mut actions);
     }
 
     for a in actions.drain(..) {
@@ -599,6 +627,7 @@ fn act(
             state.select.clear();
             state.find.start();
         }
+        Action::Tabs => state.tabs.show(),
         Action::Share => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Share),
         Action::Undo => {
             data.backend.undo(doc);
@@ -619,7 +648,7 @@ fn act(
             state.canvas.go_to_page(p);
             state.scrubbed_at = ctx.time;
         }
-        Action::Customize => ctx.toast(Some(Icon::Sliders), "Customize toolbar opens here"),
+        Action::Customize => state.customize.open = true,
         Action::Tool(t) => tool(state, ctx, nav, doc, t),
         Action::Menu(m) => match m {
             MenuAction::Star => {
@@ -631,12 +660,13 @@ fn act(
                 ctx.toast(Some(Icon::Star), if on { "Added a star" } else { "Removed the star" });
             }
             MenuAction::Bookmark => {
-                if let Some(pos) = state.bookmarks.iter().position(|p| *p == page) {
-                    state.bookmarks.remove(pos);
+                let k = remember::key(data, doc);
+                let b = &mut data.viewer_prefs.bookmarks;
+                if let Some(pos) = b.iter().position(|e| e.0 == k && e.1 as usize == page) {
+                    b.remove(pos);
                     ctx.toast(None, format!("Page {} bookmark removed", page + 1));
                 } else {
-                    state.bookmarks.push(page);
-                    state.bookmarks.sort_unstable();
+                    b.push((k, page as u32, String::new()));
                     ctx.toast(None, format!("Page {} bookmark added", page + 1));
                 }
             }
@@ -1055,6 +1085,9 @@ fn dialogs(
         }
     }
 
+    // ----- Customize toolbar
+    state.customize.ui(ctx, &mut data.viewer_prefs);
+
     // ----- PDF tabs
     if let tabs::Out::Switch(d) = state.tabs.ui(ctx, data, doc) {
         if !data.pdf_tabs.iter().any(|t| t.0 == d) {
@@ -1069,9 +1102,19 @@ fn dialogs(
             Fetch::Ready(o) => Some(o),
             _ => None,
         };
-        let (out, remove) = state.contents.ui(ctx, outline.as_ref(), &state.bookmarks);
-        if let Some(p) = remove {
-            state.bookmarks.retain(|b| *b != p);
+        let k = remember::key(data, doc);
+        let marks = bookmarks_of(data, doc);
+        let (out, edit) = state.contents.ui(ctx, outline.as_ref(), &marks);
+        match edit {
+            contents::Edit::None => {}
+            contents::Edit::Remove(p) => {
+                data.viewer_prefs.bookmarks.retain(|e| !(e.0 == k && e.1 as usize == p));
+            }
+            contents::Edit::Rename(p, name) => {
+                if let Some(e) = data.viewer_prefs.bookmarks.iter_mut().find(|e| e.0 == k && e.1 as usize == p) {
+                    e.2 = name;
+                }
+            }
         }
         if let contents::Out::Page(p) = out {
             state.canvas.go_to_page(p);

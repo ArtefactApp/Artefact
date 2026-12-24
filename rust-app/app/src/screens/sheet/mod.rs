@@ -57,6 +57,8 @@ enum Act {
         text: String,
     },
     Command(Command),
+    /// A command on this span, whatever is chosen.
+    CommandAt(Span, Command),
     Export(String),
     Print,
     Share,

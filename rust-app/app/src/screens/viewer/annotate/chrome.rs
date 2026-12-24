@@ -290,7 +290,8 @@ impl Annotator {
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
             ],
             Tool::Draw => vec![
-                Item::Tool { face: mark(Mark::PenLine), label: "Draw freeform", on: true },
+                Item::Tool { face: mark(Mark::PenLine), label: "Draw freeform", on: !self.draw.erasing },
+                Item::Tool { face: mark(Mark::Eraser), label: "Eraser", on: self.draw.erasing },
                 Item::Divider,
                 Item::Prop { face: mark(Mark::Weights), label: "Line thickness", popup: Some(width_id) },
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
@@ -385,6 +386,11 @@ impl Annotator {
                 };
                 self.switch_markup(ctx, kind);
             }
+            (Tool::Draw, Item::Tool { label: "Eraser", .. }) => {
+                self.draw.erasing = true;
+                ctx.toast(Some(Icon::Check), "Eraser: drag over a stroke to remove it");
+            }
+            (Tool::Draw, Item::Tool { label: "Draw freeform", .. }) => self.draw.erasing = false,
             (Tool::Draw, Item::Tool { label: "Snap to shape", .. }) => {
                 self.prefs.snap = !self.prefs.snap;
                 ctx.toast(

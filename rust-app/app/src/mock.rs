@@ -437,6 +437,12 @@ pub struct ViewerPrefs {
     pub reading_docs: Vec<String>,
     /// Read aloud's place per document: page, paragraph, word.
     pub aloud_pos: Vec<(String, [u32; 3])>,
+    /// Bookmarks: document, page (0-based), name (empty for "Page N").
+    #[serde(default)]
+    pub bookmarks: Vec<(String, u32, String)>,
+    /// The PDF tools on the dock, by label, in order (empty: the default bar).
+    #[serde(default)]
+    pub bar: Vec<String>,
 }
 
 // ---------------------------------------------------------------- notes
@@ -452,6 +458,9 @@ pub struct Note {
     pub pinned: bool,
     pub thought: bool,
     pub pictures: Vec<PhotoId>,
+    /// Shown on the desk as its title and "Locked" only.
+    #[serde(default)]
+    pub locked: bool,
 }
 
 impl Note {
@@ -735,6 +744,8 @@ pub struct Data {
     pub office: HashMap<DocId, crate::mock_office::OfficeDoc>,
     /// The document the Read aloud screen reads, set by whoever opens it.
     pub read_aloud_doc: Option<DocId>,
+    /// The file the Tools picker chose for the tool screen being opened.
+    pub tool_doc: Option<DocId>,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -954,6 +965,7 @@ impl Data {
             pinned: false,
             thought: false,
             pictures: Vec::new(),
+            locked: false,
         });
         id
     }
@@ -1035,6 +1047,7 @@ impl Data {
                 pinned: false,
                 thought: false,
                 pictures: vec![],
+                locked: false,
             },
             Note {
                 id: NoteId(2),
@@ -1044,6 +1057,7 @@ impl Data {
                 pinned: false,
                 thought: true,
                 pictures: vec![],
+                locked: false,
             },
             Note {
                 id: NoteId(3),
@@ -1053,6 +1067,7 @@ impl Data {
                 pinned: false,
                 thought: false,
                 pictures: vec![PhotoId(1), PhotoId(2)],
+                locked: false,
             },
             Note {
                 id: NoteId(4),
@@ -1062,6 +1077,7 @@ impl Data {
                 pinned: false,
                 thought: false,
                 pictures: vec![PhotoId(3)],
+                locked: false,
             },
         ];
         let photos = vec![
@@ -1172,6 +1188,7 @@ impl Data {
             system_dark: false,
             office: HashMap::new(),
             read_aloud_doc: None,
+            tool_doc: None,
             recents,
             thought: thought_for_day(Stamp::now().epoch_day()),
             owner_name: String::new(),

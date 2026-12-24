@@ -54,6 +54,14 @@ struct Hold {
     since: f64,
 }
 
+/// The distance of `p` from the segment `a`-`b`.
+fn seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let ab = b - a;
+    let l2 = ab.x * ab.x + ab.y * ab.y;
+    let t = if l2 <= 1e-9 { 0.0 } else { (((p - a).x * ab.x + (p - a).y * ab.y) / l2).clamp(0.0, 1.0) };
+    (p - (a + ab * t)).length()
+}
+
 /// The state of Draw.
 #[derive(Default)]
 pub(super) struct DrawState {
@@ -61,6 +69,8 @@ pub(super) struct DrawState {
     pub redo: Vec<Stroke>,
     current: Option<usize>,
     hold: Hold,
+    /// The eraser is on: a drag removes the strokes it crosses.
+    pub erasing: bool,
 }
 
 impl DrawState {
@@ -167,6 +177,25 @@ impl Annotator {
 
     fn draw_event(&mut self, ev: Ev, ui: &mut Ui, map: &dyn PageMap) {
         let now = ui.ctx.time;
+        if self.draw.erasing {
+            if let Ev::Down(at) | Ev::Move(at) | Ev::Up(at, _) = ev
+                && let Some(page) = map.page_at(at)
+            {
+                let pt = map.to_page(page, at);
+                let reach = 12.0 / map.scale(page).max(1e-3);
+                let before = self.draw.strokes.len();
+                self.draw.strokes.retain(|s| {
+                    s.page != page
+                        || !s.live.points.windows(2).any(|w| seg_dist(pt, w[0], w[1]) <= reach)
+                            && !s.live.points.first().is_some_and(|p| (*p - pt).length() <= reach)
+                });
+                if self.draw.strokes.len() != before {
+                    ui.ctx.haptic(Feel::Tick);
+                    ui.ctx.request_repaint();
+                }
+            }
+            return;
+        }
         match ev {
             Ev::Down(at) => {
                 let Some(page) = map.page_at(at) else { return };

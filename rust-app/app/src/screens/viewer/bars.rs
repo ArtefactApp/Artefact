@@ -34,6 +34,8 @@ pub enum Action {
     Info,
     Find,
     Share,
+    /// The tabs button: the sheet of open PDFs.
+    Tabs,
     Undo,
     Redo,
     Menu(MenuAction),
@@ -255,6 +257,11 @@ fn top_row(ui: &mut Ui, row: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec<Act
     right = more.min.x - 8.0;
     let share = Rect::from_center_size(vec2(right - BUTTON * 0.5, cy), b);
     right = share.min.x - 8.0;
+    let tabs = (bar.tabs >= 2 && bar.pdf).then(|| {
+        let r = Rect::from_center_size(vec2(right - BUTTON * 0.5, cy), b);
+        right = r.min.x - 8.0;
+        r
+    });
     let undo = bar.undo.map(|_| {
         let r = Rect::from_center_size(vec2(right - BUTTON * 0.5, cy), b);
         right = r.min.x - 8.0;
@@ -291,6 +298,14 @@ fn top_row(ui: &mut Ui, row: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec<Act
                 if let Some(a) = chosen {
                     ui.ctx.set_popup(m.id, false);
                     out.push(a);
+                }
+            });
+        }
+        if let Some(r) = tabs {
+            ui.in_rect("tabs", r, |ui| {
+                let label = bar.tabs.to_string();
+                if ui.add(Button::new(&label).width(BUTTON)).clicked() {
+                    out.push(Action::Tabs);
                 }
             });
         }
