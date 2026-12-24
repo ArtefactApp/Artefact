@@ -410,6 +410,26 @@ pub fn hand_doc(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock
     hand_file(ctx, data.data_dir.as_deref(), &src, &d.name, how);
 }
 
+/// Opens document `id` in a window of its own beside this one (split screen,
+/// a tablet's desktop). Android answers the `window` command (a new task with
+/// the file, launched adjacent); a desktop has no such window and says so.
+pub fn open_window(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock::DocId) {
+    let Some(d) = data.doc(id).cloned() else { return };
+    let Some(src) = data.backend.path(id) else {
+        ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
+        return;
+    };
+    if ANDROID {
+        let Some(staged) = data.data_dir.as_deref().and_then(|dir| stage(dir, &src, &d.name)) else {
+            ctx.toast(Some(Icon::Warning), "The file couldn\u{2019}t be read.");
+            return;
+        };
+        ask(ctx, "window", &[("path", &staged.to_string_lossy()), ("mime", mime_of(&d.name))]);
+    } else {
+        ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
+    }
+}
+
 // ----- documents coming in: open with, shared to the app, the file picker -----
 
 /// What came in, by the picker's tag: `open` (documents to open), `id` (a

@@ -179,9 +179,9 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | File menu quick actions: Share, Print, Open with | :133-137 | ✅ (actions are toasts: share sheet, print dialog, app chooser) | menu.rs, actions.rs |
 | File menu rows: Rename (dialog "Enter name", exists check) | :143 | ✅ | actions.rs |
 | ...Copy filename | :144 | ✅ | menu.rs, actions.rs |
-| ...Open in new window | :149 | 🟡 toast | menu.rs:108 |
+| ...Open in new window | :149 | 🟡 `host::open_window` (`window` host command with the staged file, shown from 600 px wide); Java side (new task, launch adjacent) still to answer; desktop says it opens on a phone or tablet | menu.rs, host.rs |
 | ...Edit PDF, Read aloud, Export as, Compress PDF, Set password | :150-154 | ✅ | menu.rs |
-| ...Add to folder (picker unfolds from the menu) | :156 | ❌ | n/a |
+| ...Add to folder (picker unfolds from the menu) | :156 | ✅ sheet of the folders (tick, New folder…, Take out) on `put_file_in_folder`; a sheet, not unfolded from the menu | files/to_folder.rs |
 | ...Duplicate (toast "Duplicated as ... in Downloads") | :159 | ✅ | actions.rs |
 | ...Save a copy | :160 | ✅ | actions.rs |
 | ...Remove from recent (Recent only) | :161 | ✅ | menu.rs |
@@ -206,10 +206,10 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Clean appearance: plain solid list rows with icon, name, about | :99-114 | ❌ no Clean appearance in Rust | n/a |
 | Tool: Edit PDF | Common.kt:88 | ✅ | catalog.rs |
 | Tool: Fill & Sign | :89 | ✅ | catalog.rs |
-| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | 🟡 scanner, My QR and maker exist; no Tools tile; batch / organizer / frames / logo extras missing | screens/qr/ |
+| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | ✅ tile (third, as Kotlin) opens the Codes screen; batch, designs, frames, logo are in screens/qr | tools/catalog.rs |
 | Tool: New scan | :87 | ✅ | catalog.rs |
 | Tool: Combine files | :93 | ✅ | catalog.rs |
-| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ❌ no tile (ToolKind::Split exists in shell) | shell.rs |
+| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ✅ tile and screen | tools/catalog.rs, tool_screens/split.rs |
 | Tool: Add comment | :90 | ✅ | catalog.rs |
 | Tool: Read aloud | :91 | ✅ | catalog.rs |
 | Tool: Organize pages | :94 | ✅ | catalog.rs |
@@ -220,7 +220,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Tool: Create PDF (incl. text to PDF) | :92, :106 | ✅ | catalog.rs |
 | Tool: Edit photo (picks a photo) | :102 | ✅ (mock picture) | catalog.rs |
 | Tool: PDF to text, Find fields, Photos to PDF tile | :103-108 | 🟡 not tiles in Kotlin All list either; Photos to PDF is a dock item only | n/a |
-| Tools needing a PDF open a picker then the tool | `toolForFile` | 🟡 mock takes the newest PDF, no real picker | tools/mod.rs |
+| Tools needing a PDF open a picker then the tool | `toolForFile` | ✅ picker (`pick_files` tag `tool`), then the tool on that file; Edit PDF, Fill & Sign and Add comment start their viewer tool (`Data.start_tool`); the file menu's Edit PDF, Read aloud, Export, Compress, Set password open on that file; tests skip the picker | tools/mod.rs, files/actions.rs |
 
 ## 8. Settings (doc 20)
 

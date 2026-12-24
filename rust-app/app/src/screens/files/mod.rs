@@ -17,6 +17,7 @@ mod glyphs;
 mod menu;
 mod model;
 mod rows;
+mod to_folder;
 
 use rust_glass::animation::Tuning;
 use rust_glass::input::Key;

@@ -752,6 +752,8 @@ pub struct Data {
     pub read_aloud_doc: Option<DocId>,
     /// The file the Tools picker chose for the tool screen being opened.
     pub tool_doc: Option<DocId>,
+    /// A viewer tool to start once the viewer opens (Tools: Edit PDF, Fill & Sign, Add comment).
+    pub start_tool: Option<crate::screens::viewer::quick::QuickTool>,
     /// The button beside +: 0 voice note, 1 scan a QR code, 2 new note, 3 none.
     pub home_shortcut: usize,
     /// Recently opened documents, newest first.
@@ -1205,6 +1207,7 @@ impl Data {
             office: HashMap::new(),
             read_aloud_doc: None,
             tool_doc: None,
+            start_tool: None,
             home_shortcut: 0,
             recents,
             thought: thought_for_day(Stamp::now().epoch_day()),
@@ -1278,6 +1281,10 @@ pub struct SettingsPrefs {
     pub preferred_apps: Vec<String>,
     /// The picture chosen for the Gallery wallpaper, in the app's files.
     pub wallpaper_picture: Option<String>,
+    /// Which sky sits behind the app.
+    pub wallpaper: crate::screens::settings::Wallpaper,
+    /// The face of the interface text.
+    pub font: crate::screens::settings::AppFont,
 }
 
 impl Default for SettingsPrefs {
@@ -1291,7 +1298,7 @@ impl Default for SettingsPrefs {
             shortcuts: false,
             offer_suggestions: true,
             dock_search: false,
-            toolbar_labels: false,
+            toolbar_labels: true,
             open_button: false,
             pdf_recents_cards: false,
             app_lock: false,
@@ -1303,6 +1310,8 @@ impl Default for SettingsPrefs {
             ocr_models: Vec::new(),
             preferred_apps: Vec::new(),
             wallpaper_picture: None,
+            wallpaper: Default::default(),
+            font: Default::default(),
         }
     }
 }

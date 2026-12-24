@@ -221,7 +221,7 @@ fn needs_file(tool: &Tool) -> bool {
     match tool.go {
         Go::Screen(k) => !matches!(
             k,
-            ToolKind::Scan | ToolKind::Merge | ToolKind::Create | ToolKind::ImagesToPdf | ToolKind::TextToPdf
+            ToolKind::Scan | ToolKind::Qr | ToolKind::Merge | ToolKind::Create | ToolKind::ImagesToPdf | ToolKind::TextToPdf
         ),
         Go::Photo => false,
         _ => true,
@@ -240,8 +240,9 @@ fn picked_pdf(data: &Data) -> Option<DocId> {
 fn open(tool: &Tool, nav: &mut Nav, data: &mut Data) {
     match tool.go {
         Go::Screen(kind) => nav.push(Route::ToolScreen(kind)),
-        Go::Viewer => {
+        Go::ViewerWith(t) => {
             if let Some(id) = picked_pdf(data) {
+                data.start_tool = Some(t);
                 crate::launch::open_doc(nav, data, id);
             }
         }
