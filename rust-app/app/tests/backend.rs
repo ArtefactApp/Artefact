@@ -359,4 +359,140 @@ mod engine {
         drop(b);
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn engine_tools_round_trip() {
+        let (root, dirs) = setup("tools");
+        let docs = dirs.documents[0].clone();
+        let mut b = backend(&dirs);
+        let doc = find(&mut *b, "highlights-evince.pdf");
+        let _ = wait(&mut *b, |b| ready(b.info(doc)));
+
+        // Compress (doc_optimize).
+        let compressed = docs.join("compressed.pdf");
+        let t = b.tool(
+            doc,
+            "doc_optimize",
+            &serde_json::json!({
+                "path": compressed.to_string_lossy(),
+                "color": { "downsample": true, "ppi": 150, "above_ppi": 225, "compression": "jpeg", "quality": 60 },
+                "gray": { "downsample": true, "ppi": 150, "above_ppi": 225, "compression": "jpeg", "quality": 60 },
+                "discard_thumbnails": true,
+                "remove_unreferenced_dests": true,
+            })
+            .to_string(),
+        );
+        done(&mut *b, t).expect("doc_optimize");
+        assert!(compressed.is_file() && std::fs::metadata(&compressed).unwrap().len() > 0);
+        let c_id = b.add_path(&compressed).unwrap();
+        assert!(wait(&mut *b, |b| ready(b.info(c_id))).page_count() >= 1);
+
+        // Encrypt (doc_protect) and verify NeedsPassword + unlock + unprotect.
+        let protected = docs.join("protected.pdf");
+        let t = b.tool(
+            doc,
+            "doc_protect",
+            &serde_json::json!({
+                "path": protected.to_string_lossy(),
+                "open_password": "secret!",
+            })
+            .to_string(),
+        );
+        done(&mut *b, t).expect("doc_protect");
+        let p_id = b.add_path(&protected).unwrap();
+        let err = wait(&mut *b, |b| match b.info(p_id) {
+            Fetch::Failed(e) => Some(e),
+            Fetch::Ready(i) => panic!("expected NeedsPassword, got ready {:?}", i.name),
+            Fetch::Pending => None,
+        });
+        assert!(matches!(err, BackendError::NeedsPassword), "got {err:?}");
+        b.unlock(p_id, "secret!");
+        assert!(wait(&mut *b, |b| ready(b.info(p_id))).page_count() >= 1);
+
+        let unlocked = docs.join("unlocked.pdf");
+        let t = b.tool(
+            p_id,
+            "doc_unprotect",
+            &serde_json::json!({ "path": unlocked.to_string_lossy() }).to_string(),
+        );
+        done(&mut *b, t).expect("doc_unprotect");
+        let u_id = b.add_path(&unlocked).unwrap();
+        assert!(wait(&mut *b, |b| ready(b.info(u_id))).page_count() >= 1);
+
+        // Export to docx.
+        let docx = docs.join("out.docx");
+        let t = b.export(doc, "docx", &docx);
+        done(&mut *b, t).expect("export docx");
+        assert!(docx.is_file() && std::fs::metadata(&docx).unwrap().len() > 0);
+
+        // Combine two PDFs.
+        let combined = docs.join("combined.pdf");
+        let src = b.path(doc).unwrap();
+        let t = b.tool(
+            doc,
+            "doc_combine",
+            &serde_json::json!({
+                "paths": [src.to_string_lossy(), compressed.to_string_lossy()],
+                "out": combined.to_string_lossy(),
+            })
+            .to_string(),
+        );
+        done(&mut *b, t).expect("doc_combine");
+        let m_id = b.add_path(&combined).unwrap();
+        assert!(wait(&mut *b, |b| ready(b.info(m_id))).page_count() >= 2);
+
+        // Crop (page_set_box).
+        let t = b.tool(
+            c_id,
+            "page_set_box",
+            &serde_json::json!({ "rect_fractions": [0.1, 0.1, 0.9, 0.9], "pages": [1] }).to_string(),
+        );
+        done(&mut *b, t).expect("page_set_box");
+
+        // Text to PDF.
+        let text_pdf = docs.join("from-text.pdf");
+        let t = b.tool(
+            doc,
+            "artefact_text_to_pdf",
+            &serde_json::json!({
+                "text": "Hello from Artefact real engine test.",
+                "title": "From text",
+                "path": text_pdf.to_string_lossy(),
+            })
+            .to_string(),
+        );
+        done(&mut *b, t).expect("artefact_text_to_pdf");
+        let tx_id = b.add_path(&text_pdf).unwrap();
+        assert!(wait(&mut *b, |b| ready(b.info(tx_id))).page_count() >= 1);
+
+        // Scan Save (image -> PDF).
+        let scan_jpg = docs.join("scan-page.jpg");
+        let img = image::RgbImage::from_pixel(400, 560, image::Rgb([245, 245, 240]));
+        img.save(&scan_jpg).unwrap();
+        let scan_pdf = docs.join("scan.pdf");
+        let t = b.tool(
+            doc,
+            "artefact_scan_save",
+            &serde_json::json!({
+                "paths": [scan_jpg.to_string_lossy()],
+                "corners": [[0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]],
+                "mode": "original",
+                "level": 0,
+                "title": "Scan test",
+                "path": scan_pdf.to_string_lossy(),
+            })
+            .to_string(),
+        );
+        done(&mut *b, t).expect("artefact_scan_save");
+        let sc_id = b.add_path(&scan_pdf).unwrap();
+        assert_eq!(wait(&mut *b, |b| ready(b.info(sc_id))).page_count(), 1);
+
+        // OCR status check.
+        let t = b.tool(doc, "ocr_status", "{}");
+        let st = done(&mut *b, t).expect("ocr_status");
+        eprintln!("ocr_status: {st}");
+
+        drop(b);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

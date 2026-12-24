@@ -104,3 +104,13 @@ scrollbars; no ghost text. Scrub open/close/change captures frame by frame befor
 - 2026-12-24: Viewer quick wins — Tick haptic (35 ms floor) on selection handle drag, Bookmark toggle with label flip, and copy-permission check on selection Copy.
 - 2026-12-24: Tool screens wired to the real engine — Compress (`doc_optimize` + no-gain check), Encryption (`doc_protect`/`doc_unprotect` on copy), Export (`backend.export` + Image tab opens Pages), Combine (`doc_combine`), Crop (`page_set_box`), Create Text-to-PDF (`artefact_text_to_pdf`), Scan Save (`artefact_scan_save`, opens real DocId instead of DocId(2)), OCR screen (`ocr_recognize`). Ticket-driven progress modal with error handling in `job.rs`.
 - 2026-12-24: Photo editor wired to LightCraft (`artefact::PhotoEditor`) for real note photos — renders with `DevelopSettings` JSON, exports JPEG q92 and invalidates cached thumbnail on Done, keeps procedural fallback for mock photos; added "Discard changes?" / "Keep editing" dialog on Cancel.
+- 2026-12-24: Fixed `doc_unprotect` / `doc_protect` on already-opened password-protected PDFs (`EngineSource` now keeps the unlock password per `DocId` to open the temp copy); verified tool round-trips against the real engine (`tests/backend.rs::engine_tools_round_trip`):
+  - Compress (`doc_optimize`): wrote non-empty PDF, reopens with >= 1 page.
+  - Encrypt (`doc_protect`): wrote PDF, reopen returns `NeedsPassword`, unlocks with password.
+  - Decrypt (`doc_unprotect`): fixed missing password on temp copy; wrote PDF that reopens with no password.
+  - Export (`backend.export` docx): wrote non-empty `.docx`.
+  - Combine (`doc_combine`): joined 2 PDFs into >= 2 pages.
+  - Crop (`page_set_box`): cropped page 1 (`[0.1, 0.1, 0.9, 0.9]`).
+  - Create Text-to-PDF (`artefact_text_to_pdf`): wrote PDF, reopens with >= 1 page.
+  - Scan Save (`artefact_scan_save`): converted JPEG to 1-page PDF, reopens with 1 page.
+  - OCR (`ocr_status`): returned `available: true` with English model on desktop. (Emulator UI check still pending.)

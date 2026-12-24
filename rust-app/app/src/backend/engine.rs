@@ -20,6 +20,8 @@ pub struct EngineSource {
     library: Library,
     /// Our ids to the session's.
     open: Mutex<HashMap<DocId, u64>>,
+    /// Passwords used to open protected documents, for temporary copy operations.
+    passwords: Mutex<HashMap<DocId, String>>,
     author: Mutex<String>,
 }
 
@@ -28,7 +30,13 @@ impl EngineSource {
         artefact::init_logging();
         let session = MobileSession::new();
         session.set_locale("en-US".into());
-        EngineSource { session, library, open: Mutex::new(HashMap::new()), author: Mutex::new("You".into()) }
+        EngineSource {
+            session,
+            library,
+            open: Mutex::new(HashMap::new()),
+            passwords: Mutex::new(HashMap::new()),
+            author: Mutex::new("You".into()),
+        }
     }
 
     /// The library under the engine.
@@ -290,6 +298,11 @@ impl Source for EngineSource {
         if let Ok(mut m) = self.open.lock() {
             m.insert(doc, info.id);
         }
+        if let Some(pw) = password
+            && let Ok(mut p) = self.passwords.lock()
+        {
+            p.insert(doc, pw.to_string());
+        }
         self.library.set_pages(doc, info.pages.len() as u32);
         Ok(self.to_info(doc, info))
     }
@@ -304,6 +317,9 @@ impl Source for EngineSource {
         self.session.close(id, discard).map_err(err)?;
         if let Ok(mut m) = self.open.lock() {
             m.remove(&doc);
+        }
+        if let Ok(mut p) = self.passwords.lock() {
+            p.remove(&doc);
         }
         Ok(())
     }
@@ -749,9 +765,14 @@ impl Source for EngineSource {
                 let src = info
                     .path
                     .ok_or_else(|| BackendError::Failed("the document has no file".into()))?;
+                let pw = self.passwords.lock().ok().and_then(|p| p.get(&doc).cloned());
+                let mut open_args = json!({ "path": src });
+                if let (Some(pw), Some(o)) = (pw, open_args.as_object_mut()) {
+                    o.insert("password".into(), json!(pw));
+                }
                 let opened = self
                     .session
-                    .execute("doc_open".into(), json!({ "path": src }).to_string())
+                    .execute("doc_open".into(), open_args.to_string())
                     .map_err(err)?;
                 let copy = serde_json::from_str::<Value>(&opened)
                     .ok()
