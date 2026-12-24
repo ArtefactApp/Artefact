@@ -120,6 +120,7 @@ impl EngineSource {
                     bold: false,
                     italic: false,
                     color: 0,
+                    font: String::new(),
                 })
             })
             .collect())
@@ -1146,6 +1147,7 @@ impl Source for EngineSource {
                                 .and_then(Value::as_bool)
                                 .unwrap_or(font.contains("Italic")),
                             color,
+                            font: font.to_string(),
                         })
                     })
                     .collect())
@@ -1174,6 +1176,24 @@ impl Source for EngineSource {
                     .map_err(err)
             }
             _ => Err(BackendError::Failed("this document has no editable text".into())),
+        }
+    }
+
+    fn edit_paragraph(&self, doc: DocId, page: u32, index: u32, edit: &ParagraphEdit) -> Result<String> {
+        match self.kind(doc)? {
+            DocumentKind::Pdf => {
+                let font = self
+                    .paragraphs(doc, page)
+                    .ok()
+                    .and_then(|ps| ps.into_iter().find(|p| p.index == index))
+                    .map(|p| p.font)
+                    .unwrap_or_default();
+                self.run(doc, "text_edit", edit.args(page, index, &font))
+            }
+            _ => match &edit.text {
+                Some(t) => self.set_paragraph_text(doc, page, index, t),
+                None => Err(BackendError::Failed("only a PDF's paragraphs take formatting here".into())),
+            },
         }
     }
 

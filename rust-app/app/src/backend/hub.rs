@@ -862,6 +862,11 @@ impl<S: Source> Backend for Hub<S> {
         self.edit(doc, move |s, d| s.set_paragraph_text(d, page, index, &text))
     }
 
+    fn edit_paragraph(&mut self, doc: DocId, page: u32, index: u32, edit: &ParagraphEdit) -> Ticket {
+        let edit = edit.clone();
+        self.edit(doc, move |s, d| s.edit_paragraph(d, page, index, &edit))
+    }
+
     fn word_command(&mut self, doc: DocId, command: &str, params_json: &str) -> Ticket {
         let (command, params) = (command.to_string(), params_json.to_string());
         self.edit(doc, move |s, d| s.word_command(d, &command, &params))

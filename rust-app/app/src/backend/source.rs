@@ -84,6 +84,7 @@ pub trait Source: Send + Sync + 'static {
     ) -> Result<String>;
     fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>>;
     fn set_paragraph_text(&self, doc: DocId, page: u32, index: u32, text: &str) -> Result<String>;
+    fn edit_paragraph(&self, doc: DocId, page: u32, index: u32, edit: &ParagraphEdit) -> Result<String>;
     fn word_command(&self, doc: DocId, command: &str, params: &str) -> Result<String>;
     fn slide_notes(&self, doc: DocId, page: u32) -> Result<String>;
 }

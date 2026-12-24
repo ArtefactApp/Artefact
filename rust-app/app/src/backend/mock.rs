@@ -96,6 +96,8 @@ struct Edits {
     annots: Vec<MockAnnot>,
     /// Paragraph text by (source page, paragraph index).
     paragraphs: HashMap<(u32, u32), String>,
+    /// Edit PDF formatting by (source page, paragraph index).
+    para_styles: HashMap<(u32, u32), ParagraphEdit>,
     /// Cell inputs by (sheet, row, col).
     cells: HashMap<(u32, u32, u32), String>,
     fields: HashMap<String, FieldValue>,
@@ -380,15 +382,19 @@ fn layout(meta: &Document, src: u32, edits: &Edits) -> Layout {
         match block {
             Block::Heading(text) => {
                 let text = edits.paragraphs.get(&(src, index)).cloned().unwrap_or(text);
-                let size = if slides { 34.0 } else { 22.0 };
-                y = flow(&mut out, &text, size, true, margin, w - margin, y);
+                let st = edits.para_styles.get(&(src, index));
+                let size = st.and_then(|s| s.size).unwrap_or(if slides { 34.0 } else { 22.0 });
+                let bold = st.and_then(|s| s.bold).unwrap_or(true);
+                y = flow(&mut out, &text, size, bold, margin, w - margin, y);
                 y += size * 0.6;
                 index += 1;
             }
             Block::Para(text) => {
                 let text = edits.paragraphs.get(&(src, index)).cloned().unwrap_or(text);
-                let size = if slides { 18.0 } else { 10.5 };
-                y = flow(&mut out, &text, size, false, margin, w - margin, y);
+                let st = edits.para_styles.get(&(src, index));
+                let size = st.and_then(|s| s.size).unwrap_or(if slides { 18.0 } else { 10.5 });
+                let bold = st.and_then(|s| s.bold).unwrap_or(false);
+                y = flow(&mut out, &text, size, bold, margin, w - margin, y);
                 y += size * 1.1;
                 index += 1;
             }
@@ -1727,21 +1733,57 @@ impl Source for MockSource {
 
     fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>> {
         let (lay, r, size) = self.layout_of(doc, page)?;
+        let styles = self.with(doc, |d, _| Ok(d.edits.para_styles.clone()))?;
         Ok(lay
             .paragraphs
             .iter()
             .enumerate()
-            .map(|(i, p)| Paragraph {
-                page,
-                index: i as u32,
-                text: p.text.clone(),
-                rect: rotate_rect(p.rect, size, r.rot),
-                size: p.size,
-                bold: p.bold,
-                italic: false,
-                color: if p.bold { INK } else { BODY },
+            .map(|(i, p)| {
+                let st = r.src.and_then(|src| styles.get(&(src, i as u32)));
+                let italic = st.and_then(|s| s.italic).unwrap_or(false);
+                let font = match st.and_then(|s| s.font) {
+                    Some(EditFont::Serif) => "Times",
+                    Some(EditFont::Mono) => "Courier",
+                    _ => "Helvetica",
+                };
+                Paragraph {
+                    page,
+                    index: i as u32,
+                    text: p.text.clone(),
+                    rect: rotate_rect(p.rect, size, r.rot),
+                    size: p.size,
+                    bold: p.bold,
+                    italic,
+                    color: st.and_then(|s| s.color).unwrap_or(if p.bold { INK } else { BODY }),
+                    font: format!("{font}{}", if p.bold { "-Bold" } else { "" }),
+                }
             })
             .collect())
+    }
+
+    fn edit_paragraph(&self, doc: DocId, page: u32, index: u32, edit: &ParagraphEdit) -> Result<String> {
+        let src = self.with(doc, |d, _| {
+            let r =
+                d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
+            r.src.ok_or(BackendError::Failed("a blank page has no text".into()))
+        })?;
+        let label = if edit.text.as_deref() == Some("") { "Delete text" } else { "Edit text" };
+        self.edit(doc, label, |e, _| {
+            if let Some(t) = &edit.text {
+                e.paragraphs.insert((src, index), t.clone());
+            }
+            let st = e.para_styles.entry((src, index)).or_default();
+            let ParagraphEdit { text: _, font, bold, italic, size, color, align, offset, width } = edit.clone();
+            st.font = font.or(st.font);
+            st.bold = bold.or(st.bold);
+            st.italic = italic.or(st.italic);
+            st.size = size.or(st.size);
+            st.color = color.or(st.color);
+            st.align = align.or(st.align);
+            st.offset = offset.or(st.offset);
+            st.width = width.or(st.width);
+            Ok("{}".into())
+        })
     }
 
     fn set_paragraph_text(&self, doc: DocId, page: u32, index: u32, text: &str) -> Result<String> {
