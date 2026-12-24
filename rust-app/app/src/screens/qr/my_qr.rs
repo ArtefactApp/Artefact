@@ -357,7 +357,11 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
     ui.space(10.0);
 
     if st.editing || st.code.is_none() {
-        form(st, ui, w, &mut act);
+        // With the keyboard up the sheet is shorter than the form: the form
+        // scrolls inside it, so the button is never cut off.
+        ScrollArea::new().id("my qr form").hide_bars().fade(0.0, 18.0).show(ui, |ui| {
+            form(st, ui, w, &mut act);
+        });
         return act;
     }
 

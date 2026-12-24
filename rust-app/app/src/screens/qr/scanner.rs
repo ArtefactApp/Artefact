@@ -63,6 +63,10 @@ enum Found {
 }
 
 pub struct State {
+    /// When the scanner was last drawn, and since when it has been on screen:
+    /// the camera starts once the page has finished sliding in.
+    seen_at: f64,
+    shown_since: f64,
     camera: bool,
     status: Status,
     /// The decoded text in the result dialog, kept while it folds away.
@@ -93,6 +97,8 @@ struct Preview {
 impl Default for State {
     fn default() -> Self {
         Self {
+            seen_at: -1.0,
+            shown_since: 0.0,
             camera: false,
             status: Status::Ready,
             result: None,
@@ -162,6 +168,16 @@ impl State {
     /// What the activity left: camera frames and the picker's answer.
     fn poll_host(&mut self, ctx: &mut Context) {
         if !host::ANDROID {
+            return;
+        }
+        // Starting the camera while the page still slides in stalls the slide:
+        // it starts once the scanner has been on screen for a moment.
+        if ctx.time - self.seen_at > 0.5 {
+            self.shown_since = ctx.time;
+        }
+        self.seen_at = ctx.time;
+        if ctx.time - self.shown_since < 0.45 {
+            ctx.request_repaint();
             return;
         }
         host::camera_watch(ctx);
