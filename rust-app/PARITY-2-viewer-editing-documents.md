@@ -32,7 +32,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Double tap then drag to zoom | PageCanvas.kt:184-237 | ✅ | viewer/canvas.rs |
 | Ctrl + wheel zoom, Ctrl +/- | 30 §4.7 | ✅ Ctrl + wheel, Ctrl +/-, Ctrl P, N / Page Down, P / Page Up, arrows scroll 10 % (ignored while a sheet, Find or a tool is up) | viewer/canvas.rs, keys.rs |
 | Desktop / Samsung DeX on-screen zoom buttons with hover | ZoomButtons.kt | ✅ desktop build only: zoom in over zoom out bottom right, with hover tips, shown with the bars or when the mouse nears the corner, dimmed at the ends; DeX (Android build) not detected | viewer/zoom.rs |
-| Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ❌ only long press selects | viewer/select.rs |
+| Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ❌ needs a drag-to-select entry point in `viewer/select.rs` (only long press can start a selection) | viewer/select.rs |
 | Tiled rendering: base level + detail levels, 512 px tiles, LRU budget, cancel off-screen | ViewerState.kt:285-342, PageImages.kt | ✅ | viewer/tiles.rs, source.rs |
 | Half-scale render below zoom 0.6 | 30 §4.9 | ✅ `base_scale` renders at half below zoom 0.6, prefetch reaches less far | viewer/tiles.rs |
 | Night Mode (inverts pages / dark paper) toggled from More and View settings | ViewerSheets.kt:202-276 | ✅ | viewer/mod.rs (`night`) |
@@ -41,7 +41,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Page menu on long press of bare spot (Add comment, Draw, Add text, Sign, Recognize text, Crop pages, Edit PDF, Add image) | PageMenu.kt:91-111 | ✅ the eight entries (comment, draw, text, sign; Recognize text only on a page without words, Crop, Edit PDF, Add image at the pressed point), unfolds from the finger; image picker on Android not checked on a phone | viewer/pagemenu.rs, mod.rs |
 | Reveal: scroll the field above the keyboard | Reveal.kt | 🟡 not verified (text box in annotate) | viewer/annotate/chrome.rs |
 | PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | ✅ count button in the top bar (from two tabs) and More row open the sheet; switch keeps each tab's page; Open tab lists library PDFs (tabs are not saved between sessions) | viewer/tabs.rs, bars.rs, `Data::pdf_tabs` |
-| Reader window brightness override and restore | ReaderBrightness.kt | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |
+| Reader window brightness override and restore | ReaderBrightness.kt | 🟡 "Lock brightness" switch and slider in View settings, kept between sessions, given back on leaving the viewer (`host::set_brightness`); the Android activity must still answer `brightness?level=` (0.05..1, -1 = system) | viewer/sheets.rs, host.rs |
 | Reader audio controls (volume / ducking while reading) | ReaderAudioControls.kt | n/a: `ReaderAudioControls.kt` is the player bar of Android's audio-file service (`LocalAudioService`); Java side, out of scope | none |
 | Keep screen on while reading | not in docs | ✅ `host::keep_screen_on` every frame in Reading Mode, while read aloud plays and in Present (Android window flag; untested on a device) | viewer/reading.rs, aloud.rs |
 | Back order: selection, Find, tool, close | ViewerScreen.kt:218-223 | ✅ | viewer/mod.rs (`Action::Back`) |
@@ -58,7 +58,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ | viewer/mod.rs, bars.rs |
 | Edit PDF | ViewerSheets.kt:105 | ✅ More and the dock start Edit PDF (`viewer/edit`) | viewer/mod.rs, edit/ |
 | Print | ViewerSheets.kt:106 | ✅ `host::hand_doc` Print | viewer/mod.rs:549 |
-| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, back arrow | viewer/sheets.rs |
+| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, Night Mode and Lock brightness, back arrow. Kotlin's "Toolbars beside / over the page" choice is not carried over (the bars here always float) | viewer/sheets.rs |
 | View settings: Night Mode switch row (grape tint) | ViewerSheets.kt:202 | ✅ | viewer/mod.rs |
 | Night mode on/off item in More | ViewerSheets.kt:108 | ✅ | viewer/bars.rs |
 | Pages (opens Pages screen) | ViewerSheets.kt:113 | ✅ | viewer/mod.rs (`Route::Pages`) |

@@ -665,12 +665,25 @@ pub fn keep_screen_on(on: bool) {
     }
 }
 
+/// The brightness wanted this frame, in thousandths (0: the system's), and the
+/// last one asked for.
+static WANT_BRIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static BRIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Holds the window's brightness at `level` (0.05 to 1) while the viewer
+/// shows. Call it every frame it is wanted, like [`set_immersive`]; the
+/// system's brightness comes back the first frame nobody asks.
+pub fn set_brightness(level: f32) {
+    WANT_BRIGHT.store((level.clamp(0.05, 1.0) * 1000.0) as u32, Ordering::Relaxed);
+}
+
 /// Puts this frame's wishes on the window (the app calls it once a frame,
 /// after the screens). The platform is asked only when something changes.
 pub fn apply_window(ctx: &mut Context) {
     let flag = |b: bool| if b { 2 } else { 1 };
     let im = WANT_IMMERSIVE.swap(false, Ordering::Relaxed);
     let aw = WANT_AWAKE.swap(false, Ordering::Relaxed);
+    let br = WANT_BRIGHT.swap(0, Ordering::Relaxed);
     if !ANDROID {
         return;
     }
@@ -679,6 +692,11 @@ pub fn apply_window(ctx: &mut Context) {
     }
     if AWAKE.swap(flag(aw), Ordering::Relaxed) != flag(aw) {
         ask(ctx, "awake", &[("on", if aw { "1" } else { "0" })]);
+    }
+    if BRIGHT.swap(br, Ordering::Relaxed) != br {
+        // -1 gives the window back to the system's brightness.
+        let level = if br == 0 { "-1".to_string() } else { format!("{:.3}", br as f32 / 1000.0) };
+        ask(ctx, "brightness", &[("level", &level)]);
     }
 }
 

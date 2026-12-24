@@ -443,6 +443,9 @@ pub struct ViewerPrefs {
     /// The PDF tools on the dock, by label, in order (empty: the default bar).
     #[serde(default)]
     pub bar: Vec<String>,
+    /// The window brightness locked while reading, 0.05 to 1 (0: the system's).
+    #[serde(default)]
+    pub brightness: f32,
 }
 
 // ---------------------------------------------------------------- notes

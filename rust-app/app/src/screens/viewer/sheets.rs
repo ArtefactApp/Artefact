@@ -162,12 +162,14 @@ impl Sheets {
         layout: usize,
         night: &mut bool,
     ) -> Out {
+        let mut bright = data.viewer_prefs.brightness;
         self.poll(ctx, data, doc);
         let mut out = Out::None;
         self.info_sheet(ctx, data, doc, info, title, &mut out);
         self.attachments_sheet(ctx, data, doc, &mut out);
         self.highlights_sheet(ctx, data, doc, title, &mut out);
-        self.settings_sheet(ctx, layout, night, &mut out);
+        self.settings_sheet(ctx, layout, night, &mut bright, &mut out);
+        data.viewer_prefs.brightness = bright;
         out
     }
 
@@ -338,7 +340,7 @@ impl Sheets {
         }
     }
 
-    fn settings_sheet(&mut self, ctx: &mut Context, layout: usize, night: &mut bool, out: &mut Out) {
+    fn settings_sheet(&mut self, ctx: &mut Context, layout: usize, night: &mut bool, bright: &mut f32, out: &mut Out) {
         let id = Id::new("viewer settings");
         if !self.settings && !ctx.popup_open(id) {
             return;
@@ -348,7 +350,9 @@ impl Sheets {
         let mut back = false;
         let mut chosen = None;
         let mut on = *night;
-        sheet(ctx, id, &mut open, w, 270.0, |ui| {
+        let mut level = *bright;
+        let h = if level > 0.0 { 370.0 } else { 320.0 };
+        sheet(ctx, id, &mut open, w, h, |ui| {
             back = header(ui, "View settings");
             ui.space(6.0);
             let width = ui.available_width();
@@ -369,8 +373,19 @@ impl Sheets {
             }
             ui.space(14.0);
             ui.add(Toggle::new(&mut on).label("Night Mode"));
+            ui.space(10.0);
+            let mut locked = level > 0.0;
+            ui.add(Toggle::new(&mut locked).label("Lock brightness"));
+            if locked != (level > 0.0) {
+                level = if locked { 0.5 } else { 0.0 };
+            }
+            if level > 0.0 {
+                ui.space(10.0);
+                ui.add(Slider::new(&mut level, 0.05..=1.0).width(width));
+            }
         });
         *night = on;
+        *bright = level;
         self.settings = open && !back && chosen.is_none();
         if back {
             *out = Out::BackToMore;

@@ -293,6 +293,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let kind = info.kind;
     let count = state.sizes.len();
     remember::sync(state, data, doc);
+    if data.viewer_prefs.brightness > 0.0 {
+        crate::host::set_brightness(data.viewer_prefs.brightness);
+    }
     if let Some(a) = &mut state.annot {
         a.set_data_dir(data.data_dir.clone());
     }
