@@ -40,7 +40,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Page links: tap internal/external link jumps or opens (AppViewModel.kt:522-572) | 30 §6.4 | ✅ tap follows a link: page jump or http/mailto via host | viewer/mod.rs (`follow_link`) |
 | Page menu on long press of bare spot (Add comment, Draw, Add text, Sign, Recognize text, Crop pages, Edit PDF, Add image) | PageMenu.kt:91-111 | 🟡 3 buttons "Note here / Text here / Pages" in viewer; richer `PageMenu` exists in pages/menu.rs but the viewer uses its own 3-item strip; Draw, Sign, Recognize, Crop, Edit PDF, Add image not in the viewer's menu | viewer/mod.rs:678, pages/menu.rs |
 | Reveal: scroll the field above the keyboard | Reveal.kt | 🟡 not verified (text box in annotate) | viewer/annotate/chrome.rs |
-| PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | 🟡 More ▸ PDF tabs sheet (switch, page kept, Open tab lists library PDFs); no top-bar count button | viewer/tabs.rs, `Data::pdf_tabs` |
+| PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | ✅ count button in the top bar (from two tabs) and More row open the sheet; switch keeps each tab's page; Open tab lists library PDFs (tabs are not saved between sessions) | viewer/tabs.rs, bars.rs, `Data::pdf_tabs` |
 | Reader window brightness override and restore | ReaderBrightness.kt | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |
 | Reader audio controls (volume / ducking while reading) | ReaderAudioControls.kt | ❌ | none |
 | Keep screen on while reading | not in docs | ✅ `host::keep_screen_on` every frame in Reading Mode, while read aloud plays and in Present (Android window flag; untested on a device) | viewer/reading.rs, aloud.rs |
@@ -62,7 +62,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | View settings: Night Mode switch row (grape tint) | ViewerSheets.kt:202 | ✅ | viewer/mod.rs |
 | Night mode on/off item in More | ViewerSheets.kt:108 | ✅ | viewer/bars.rs |
 | Pages (opens Pages screen) | ViewerSheets.kt:113 | ✅ | viewer/mod.rs (`Route::Pages`) |
-| Bookmarks & Table of Contents sheet: tabs Contents / Bookmarks, drill-in levels, "Up a level", page numbers, empty states, rename and delete bookmark | ViewerSheets.kt:305-475 | 🟡 sheet with both tabs, drill-in, Up a level, page numbers, empty states, delete bookmark; no rename, bookmarks not persisted | viewer/contents.rs |
+| Bookmarks & Table of Contents sheet: tabs Contents / Bookmarks, drill-in levels, "Up a level", page numbers, empty states, rename and delete bookmark | ViewerSheets.kt:305-475 | ✅ both tabs, drill-in, Up a level, rename and delete; bookmarks kept between sessions (`ViewerPrefs::bookmarks`) | viewer/contents.rs |
 | Attachments sheet (files attached to the PDF, size, open/save) and its More item (only when PDF has attachments) | ViewerSheets.kt:477-500 | ❌ no menu item, no sheet | none |
 | Comment List (More item) | ViewerSheets.kt | ✅ | viewer/annotate/comments.rs |
 | Export highlights sheet | ViewerSheets.kt:757 | ❌ | none |
@@ -107,7 +107,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Search runs page by page from the current page, hits stream in | Search.kt:48-84 | ✅ | viewer/search.rs |
 | Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | 🟡 not verified | viewer/search.rs |
 | Case sensitive / whole words | Search.kt (never set) | ❌ not in either UI (Kotlin never exposes them) | n/a |
-| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | ❌ not found | none |
+| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | 🟡 toast when Find finds nothing and the first pages have no text; no action button | viewer/search.rs, mod.rs |
 | Back closes Find first | ViewerScreen.kt:221 | ✅ | viewer/mod.rs |
 
 ## 4. Pages screen (doc 32)
@@ -172,7 +172,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Press scale 0.86 | Press.kt | 🟡 not verified | viewer/quick.rs |
 | More tools wrench circle (turns 45 deg when open) | ViewerBars.kt | ✅ | viewer/quick.rs, icons.rs |
 | Overflow menu morphing from the circle | ViewerBars.kt:414 | 🟡 menu present; morph not verified | viewer/bars.rs |
-| Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | ❌ toast "Customize toolbar opens here"; no persistence of arrangement | viewer/mod.rs:526 |
+| Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | 🟡 sheet: tap a tool to move it between the bar and More tools, Up/Down order, Reset; kept in `ViewerPrefs::bar`; no drag or jiggle | viewer/customize.rs |
 | Tools: Export / Combine / Compress / Protect / Organize / Crop / Ocr / Create / Scan open tool screens | QuickTools.kt:162-194 | ✅ routes | viewer/mod.rs:579 |
 | Tool prefs: colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author | ToolPrefs.kt | 🟡 `ToolPrefs` plain data; persistence is "the app's job" and not found | viewer/annotate/tools.rs |
 | Edit tool starts editing (PDF: Edit PDF; Word: Word editing) | QuickTools.kt:162 | 🟡 Word yes (office); PDF no | viewer/mod.rs, office/word.rs |
@@ -278,7 +278,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Charts (bar, line, pie) drawn as vector steps | SheetCharts.kt | ✅ | sheet/chart.rs |
 | Pictures floating over cells | SheetViewer.kt | ✅ | sheet/picture.rs |
 | Hyperlinks in cells, Open link | SheetViewer.kt | 🟡 Open link; external file links toast "can't open from here" | sheet/edit.rs:161 |
-| Column/row resize by dragging | SheetResize.kt | ❌ not found in input.rs | none |
+| Column/row resize by dragging | SheetResize.kt | 🟡 drag a heading edge, applied on release via `home.columnWidth`/`home.rowHeight`; no live guide | sheet/input.rs |
 | Haptics: Tick on cell/heading/range change, Press on handle grab | SheetViewer.kt | ✅ | sheet/bars.rs, input.rs |
 | Go to `Sheet2!B4` references | SheetViewer.kt:346 | 🟡 not verified | sheet/edit.rs |
 | Share and Print actions | 70 §2.5 | 🟡 not verified (viewer stubs show toasts; sheet bar keys exist) | sheet/mod.rs |

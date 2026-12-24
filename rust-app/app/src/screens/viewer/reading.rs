@@ -64,9 +64,18 @@ pub struct Out {
 impl State {
     /// Starts on `page` with the starting text size.
     pub fn enter(&mut self, page: usize) {
-        self.size = START_SIZE;
         self.start = Some(page);
         self.current = page;
+    }
+
+    /// The text size, for keeping between sessions.
+    pub fn size(&self) -> f32 {
+        self.size
+    }
+
+    /// Sets the text size (a remembered one), within the limits.
+    pub fn set_size(&mut self, size: f32) {
+        self.size = size.clamp(MIN_SIZE, MAX_SIZE);
     }
 
     /// The first page on screen.
@@ -155,6 +164,7 @@ pub fn show(
     night: bool,
 ) -> Out {
     let mut out = Out::default();
+    crate::host::keep_screen_on(true);
     if state.pages.len() != pages || state.generation != generation {
         state.pages = vec![None; pages];
         state.tops = vec![0.0; pages];
@@ -225,7 +235,7 @@ pub fn show(
                     Some(ps) if ps.is_empty() => {
                         let l = ui.layout_text(
                             "No text on this page to reflow.",
-                            &TextStyle::new(size).wrap(text_w),
+                            &TextStyle::new(size).wrap(text_w).line_height(1.5),
                         );
                         lines.push((h, l, ink.fade(0.6)));
                         h += lines.last().map_or(0.0, |l| l.1.size.y);
@@ -235,7 +245,7 @@ pub fn show(
                             if i > 0 {
                                 h += size * 0.8;
                             }
-                            let mut st = TextStyle::new(size * p.rel).wrap(text_w);
+                            let mut st = TextStyle::new(size * p.rel).wrap(text_w).line_height(1.5);
                             if p.bold {
                                 st = st.weight(Weight::Semibold);
                             }

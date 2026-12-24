@@ -114,6 +114,8 @@ pub struct Aloud {
     shown: f32,
     /// Start at the block holding this glyph, once the page is in.
     start_glyph: Option<usize>,
+    /// Start at this paragraph and word of the page (a remembered place).
+    start_at: Option<(usize, usize)>,
     /// The block the pages were last scrolled for.
     followed: Option<(usize, usize)>,
     problem: Option<&'static str>,
@@ -145,10 +147,26 @@ impl Aloud {
             base: 0,
             shown: 0.0,
             start_glyph: glyph,
+            start_at: None,
             followed: None,
             problem: None,
             titled: false,
         }
+    }
+
+    /// Starts where the reading was left: `place` is page, paragraph, word.
+    pub fn resume(place: [u32; 3]) -> Self {
+        let mut a = Self::new(place[0] as usize, None);
+        a.start_at = Some((place[1] as usize, place[2] as usize));
+        a
+    }
+
+    /// Where the reading is: page, paragraph, word. `None` once it is done.
+    pub fn position(&self) -> Option<[u32; 3]> {
+        if self.finished {
+            return None;
+        }
+        Some([self.page as u32, self.block as u32, self.word as u32])
     }
 
     /// Moves the reading to `glyph` of `page` (Read from here).
@@ -271,6 +289,12 @@ impl Aloud {
                     let blocks = blocks_of(&text);
                     self.block = 0;
                     self.word = 0;
+                    if let Some((b, w)) = self.start_at.take() {
+                        if let Some(blk) = blocks.get(b) {
+                            self.block = b;
+                            self.word = w.min(blk.words.len().saturating_sub(1));
+                        }
+                    }
                     if let Some(g) = self.start_glyph.take() {
                         'find: for (i, b) in blocks.iter().enumerate() {
                             for (j, w) in b.words.iter().enumerate() {
@@ -296,6 +320,9 @@ impl Aloud {
             self.next_page(count);
         }
         self.pump(ctx.dt, count);
+        if self.playing {
+            crate::host::keep_screen_on(true);
+        }
         self.follow(canvas, ctx.screen);
         if self.playing {
             ctx.request_repaint();
