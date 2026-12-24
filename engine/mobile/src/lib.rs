@@ -278,6 +278,19 @@ pub struct ReadingBlock {
     pub glyph_of_char: Vec<u32>,
 }
 
+/// A mark of a Word page: a cell fill (`kind` 0), a table line (1) or a picture (2), in page points
+/// (top-left origin); `color` is 0xRRGGBB.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WordMark {
+    pub kind: u8,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub width: f32,
+    pub color: u32,
+}
+
 /// A search hit: where it is, and the rectangles that cover it (points, top-left origin, flattened
 /// `x0, y0, x1, y1` per line).
 #[derive(Debug, Clone, uniffi::Record)]
@@ -986,6 +999,12 @@ impl MobileSession {
     pub fn word_paragraph_at(&self, doc: u64, page: u32, x: f32, y: f32) -> Result<Option<WordParagraph>, MobileError> {
         let d = self.office(doc).ok_or(MobileError::NoDocument(doc))?;
         d.as_word().ok_or(MobileError::NoDocument(doc))?.paragraph_at(page, x, y)
+    }
+
+    /// The table lines, cell fills and pictures of page `page` of Word document `doc`.
+    pub fn word_marks(&self, doc: u64, page: u32) -> Result<Vec<WordMark>, MobileError> {
+        let d = self.office(doc).ok_or(MobileError::NoDocument(doc))?;
+        d.as_word().ok_or(MobileError::NoDocument(doc))?.marks(page)
     }
 
     /// Where Word document `doc`'s caret is, and its selection.
