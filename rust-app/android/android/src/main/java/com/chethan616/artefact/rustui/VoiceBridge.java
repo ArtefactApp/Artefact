@@ -74,16 +74,20 @@ final class VoiceBridge {
     private boolean mediaPaused;
     /** The notification's title (the document's name), from Rust. */
     private String title;
-    private final Runnable idle = () -> {
+    private final Runnable idle = this::onIdle;
+    private final Runnable idleEnd = this::onIdleEnd;
+
+    private void onIdle() {
         if (speaking == 0 && !mediaPaused && ReadAloudService.running) {
             ReadAloudService.show(activity, title, false);
         }
-    };
-    private final Runnable idleEnd = () -> {
+    }
+
+    private void onIdleEnd() {
         if (speaking == 0 && ReadAloudService.running) {
             ReadAloudService.hide(activity);
         }
-    };
+    }
 
     // ----- the microphone -----
     private AudioRecord record;
