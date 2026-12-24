@@ -23,11 +23,10 @@ fn pump(rig: &mut Rig, frames: usize) {
 /// The middle of the second paragraph with text on the current page, on screen.
 fn paragraph_point(rig: &mut Rig) -> Option<Vec2> {
     let v = &mut rig.app.screens.viewer;
-    let map = v.canvas().map();
-    let page = map.current_page();
+    let page = v.canvas().map().current_page();
     let list = v.edit_mut().paragraphs.get(&page)?.clone();
     let p = list.iter().filter(|p| !p.text.trim().is_empty()).nth(1)?;
-    Some(map.rect_to_screen(page, super::logic::pt_rect(p)).center())
+    Some(v.canvas().map().rect_to_screen(page, super::logic::pt_rect(p)).center())
 }
 
 pub fn run(rig: &mut Rig, save: &dyn Fn(&Rig, &str) -> Result<(), String>) -> Result<(), String> {
@@ -46,6 +45,9 @@ pub fn run(rig: &mut Rig, save: &dyn Fn(&Rig, &str) -> Result<(), String>) -> Re
     // A tap on the frame opens the editor.
     tap(rig, at);
     pump(rig, 30);
+    if !rig.app.screens.viewer.edit_mut().is_typing() {
+        return Err("the editor did not open".into());
+    }
     rig.step(&[Event::Text(" Edited here.".into())]);
     pump(rig, 30);
     rig.settle(1.0);

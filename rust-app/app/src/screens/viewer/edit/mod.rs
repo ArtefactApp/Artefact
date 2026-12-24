@@ -117,6 +117,9 @@ pub struct EditPdf {
     tick: bool,
     /// Where the format bar's items were in the last frame (captures).
     format_rects: Vec<Rect>,
+    /// The editor's box or the picked frame in the last frame: the canvas's
+    /// own (late) tap there must not close what the tap opened.
+    own_rect: Rect,
 }
 
 impl Default for EditPdf {
@@ -143,6 +146,7 @@ impl Default for EditPdf {
             outs: Vec::new(),
             tick: false,
             format_rects: Vec::new(),
+            own_rect: Rect::NOTHING,
         }
     }
 }
@@ -207,6 +211,11 @@ impl EditPdf {
             self.leave();
         }
         true
+    }
+
+    /// The editor is open.
+    pub fn is_typing(&self) -> bool {
+        self.typing.is_some()
     }
 
     pub fn take_outs(&mut self) -> Vec<Out> {
@@ -611,6 +620,7 @@ impl EditPdf {
         }
 
         let frame = self.frame(&s, map);
+        self.own_rect = frame;
         let mut p = ui.painter();
         p.stroke(frame, 0.0, 2.0, accent);
         for c in [frame.min, vec2(frame.max.x, frame.min.y), vec2(frame.min.x, frame.max.y), frame.max] {
@@ -708,6 +718,7 @@ impl EditPdf {
         let lay = ui.layout_text(if t.draft.is_empty() { " " } else { &t.draft }, &st.wrap(width));
         let h = (lay.size.y + INNER * 2.0).max(frame.height());
         let boxr = Rect::from_min_size(frame.min, vec2(frame.width(), h));
+        self.own_rect = boxr;
         let appear = ui.ctx.animate_bool(id.with("shown"), true, Tuning::new(0.16, 1.0));
         {
             let mut p = ui.painter();
@@ -756,6 +767,7 @@ impl Overlay for EditPdf {
         if shown > 0.002 {
             self.outlines(ui, map, shown);
         }
+        self.own_rect = Rect::NOTHING;
         if !self.on {
             return;
         }
@@ -769,6 +781,15 @@ impl Overlay for EditPdf {
     fn tap(&mut self, map: &PageMap, at: Vec2) -> bool {
         if !self.on {
             return false;
+        }
+        // On the editor: the field has it. On the picked frame: the tap opens
+        // the editor (the frame's own click may have done it already).
+        if self.own_rect.contains(at) && (self.typing.is_some() || self.sel.is_some()) {
+            if self.typing.is_none() && self.drag == Vec2::ZERO && self.corner.is_none() {
+                self.open_editor(false);
+                self.tick = true;
+            }
+            return true;
         }
         self.commit();
         let Some((page, pt)) = map.hit(at) else {
