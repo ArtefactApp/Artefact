@@ -255,9 +255,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             state.select.clear();
                         }
                         select::Ask::Share(_) => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
-                        select::Ask::Highlight(page, rects) => {
+                        select::Ask::Mark(kind, page, rects) => {
                             if let Some(a) = &mut state.annot {
-                                a.mark_text(annotate::MarkupKind::Highlight, page, rects);
+                                a.mark_text(kind, page, rects);
                             }
                             state.select.clear();
                         }
@@ -662,7 +662,7 @@ fn page_menu(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId) {
     let mut ui = Ui::new(ctx, layer, id, menu);
     let s = ui.glass(id.with("glass"), menu, Corner::Capsule, ui.ctx.theme.regular, true);
     ui.surface = s;
-    let labels = ["Add comment", "Add text", "Pages"];
+    let labels = ["Note here", "Text here", "Pages"];
     let cell = w / labels.len() as f32;
     let mut chosen = None;
     for (i, label) in labels.iter().enumerate() {

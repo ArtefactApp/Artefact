@@ -1,0 +1,465 @@
+package com.chethan616.artefact.rustui;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaPlayer;
+import android.media.MediaRecorder;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+import android.util.Log;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import java.io.File;
+import java.util.Locale;
+
+/**
+ * Speech, the microphone and the player for the Rust app's voice layer (see
+ * {@code rust-app/app/src/voice/bridge.rs}). Commands come in through
+ * {@link HostBridge}, on the main thread; what happened goes back through the
+ * native methods. Everything is let go when the activity pauses or ends.
+ */
+final class VoiceBridge {
+    private static final String TAG = "VoiceBridge";
+    static final int RECORD_REQUEST = 4712;
+    private static final int RATE = 16000;
+    /** TTS engines refuse text longer than getMaxSpeechInputLength (4000); stay under it. */
+    private static final int CHUNK = 3500;
+
+    private static native void nativeTts(boolean ok, String voices);
+
+    /** kind: 0 started, 1 a word (UTF-16 start..end), 2 done, 3 failed. */
+    private static native void nativeSpeech(long id, int kind, int start, int end);
+
+    private static native void nativeSamples(short[] samples, int n);
+
+    /** 1 recording, -1 it cannot. */
+    private static native void nativeRec(int status);
+
+    /** The duration in ms, or -1. */
+    private static native void nativePlayOpen(int duration);
+
+    private static native void nativePlayState(int ms, boolean playing);
+
+    private final AppCompatActivity activity;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    // ----- speech -----
+    private TextToSpeech tts;
+    private boolean ttsReady;
+    private boolean ttsFailed;
+    /** A speak that arrived before the engine was up: id, rate, lang, text. */
+    private Object[] pendingSpeak;
+    private long speaking;
+
+    // ----- the microphone -----
+    private AudioRecord record;
+    private Thread recThread;
+    private volatile boolean recRun;
+    private boolean wantRec;
+
+    // ----- the player -----
+    private MediaPlayer player;
+    private boolean completed;
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            reportPlayer();
+            if (player != null) {
+                main.postDelayed(this, 40);
+            }
+        }
+    };
+
+    VoiceBridge(AppCompatActivity activity) {
+        this.activity = activity;
+    }
+
+    void command(String what, Uri uri) {
+        switch (what) {
+            case "tts-init":
+                ttsInit();
+                break;
+            case "tts-speak": {
+                long id = parseLong(uri.getQueryParameter("id"));
+                float rate = parseFloat(uri.getQueryParameter("rate"));
+                speak(id, rate, uri.getQueryParameter("lang"), uri.getQueryParameter("text"));
+                break;
+            }
+            case "tts-stop":
+                pendingSpeak = null;
+                speaking = 0;
+                if (tts != null) {
+                    tts.stop();
+                }
+                break;
+            case "rec-start":
+                wantRec = true;
+                startRecording();
+                break;
+            case "rec-stop":
+                wantRec = false;
+                stopRecording();
+                break;
+            case "play-open":
+                playOpen(uri.getQueryParameter("path"));
+                break;
+            case "play-play":
+                if (player != null) {
+                    if (completed) {
+                        player.seekTo(0);
+                        completed = false;
+                    }
+                    player.start();
+                    reportPlayer();
+                }
+                break;
+            case "play-pause":
+                if (player != null && player.isPlaying()) {
+                    player.pause();
+                    reportPlayer();
+                }
+                break;
+            case "play-seek":
+                if (player != null) {
+                    int ms = (int) parseLong(uri.getQueryParameter("ms"));
+                    player.seekTo(ms);
+                    completed = false;
+                    reportPlayer();
+                }
+                break;
+            case "play-close":
+                releasePlayer();
+                break;
+            default:
+                Log.w(TAG, "unknown command " + what);
+        }
+    }
+
+    private static long parseLong(String s) {
+        try {
+            return Long.parseLong(s);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static float parseFloat(String s) {
+        try {
+            return Float.parseFloat(s);
+        } catch (Exception e) {
+            return 1f;
+        }
+    }
+
+    // ----- speech -----
+
+    private void ttsInit() {
+        if (tts != null || ttsFailed) {
+            return;
+        }
+        tts = new TextToSpeech(activity.getApplicationContext(), status -> main.post(() -> {
+            if (status != TextToSpeech.SUCCESS || tts == null) {
+                ttsFailed = true;
+                nativeTts(false, "");
+                return;
+            }
+            tts.setOnUtteranceProgressListener(new Progress());
+            StringBuilder voices = new StringBuilder();
+            try {
+                for (Voice v : tts.getVoices()) {
+                    voices.append(v.getName()).append('\t').append(v.getName()).append('\t')
+                            .append(v.getLocale().toLanguageTag()).append('\n');
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "voices", e);
+            }
+            ttsReady = true;
+            nativeTts(true, voices.toString());
+            if (pendingSpeak != null) {
+                Object[] p = pendingSpeak;
+                pendingSpeak = null;
+                speak((Long) p[0], (Float) p[1], (String) p[2], (String) p[3]);
+            }
+        }));
+    }
+
+    private void speak(long id, float rate, String lang, String text) {
+        if (text == null || text.trim().isEmpty()) {
+            nativeSpeech(id, 2, 0, 0);
+            return;
+        }
+        if (!ttsReady) {
+            if (ttsFailed) {
+                nativeSpeech(id, 3, 0, 0);
+            } else {
+                pendingSpeak = new Object[] {id, rate, lang, text};
+            }
+            return;
+        }
+        if (lang != null && !lang.isEmpty()) {
+            int r = tts.setLanguage(Locale.forLanguageTag(lang));
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.setLanguage(Locale.getDefault());
+            }
+        }
+        tts.setSpeechRate(Math.max(0.25f, Math.min(4f, rate)));
+        speaking = id;
+        int base = 0;
+        int chunk = 0;
+        boolean first = true;
+        while (base < text.length()) {
+            int end = Math.min(text.length(), base + CHUNK);
+            if (end < text.length()) {
+                // Break after a sentence end or a space, not inside a word.
+                int cut = -1;
+                for (int i = end; i > base + CHUNK / 2; i--) {
+                    char c = text.charAt(i - 1);
+                    if (c == '.' || c == '!' || c == '?' || c == '\n') {
+                        cut = i;
+                        break;
+                    }
+                }
+                if (cut < 0) {
+                    for (int i = end; i > base + CHUNK / 2; i--) {
+                        if (Character.isWhitespace(text.charAt(i - 1))) {
+                            cut = i;
+                            break;
+                        }
+                    }
+                }
+                if (cut > 0) {
+                    end = cut;
+                }
+                if (end > base && Character.isHighSurrogate(text.charAt(end - 1))) {
+                    end--;
+                }
+            }
+            boolean last = end >= text.length();
+            String uid = id + ":" + base + ":" + (last ? 1 : 0);
+            int result = tts.speak(text.substring(base, end), first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD,
+                    new Bundle(), uid);
+            if (result != TextToSpeech.SUCCESS) {
+                nativeSpeech(id, 3, 0, 0);
+                return;
+            }
+            first = false;
+            base = end;
+            chunk++;
+        }
+    }
+
+    /** Utterance ids are {@code id:base:last}; {@code base} is where the chunk starts in the text. */
+    private final class Progress extends UtteranceProgressListener {
+        @Override
+        public void onStart(String uid) {
+            String[] p = uid.split(":");
+            if (p.length == 3 && "0".equals(p[1])) {
+                nativeSpeech(parseLong(p[0]), 0, 0, 0);
+            }
+        }
+
+        @Override
+        public void onRangeStart(String uid, int start, int end, int frame) {
+            String[] p = uid.split(":");
+            if (p.length == 3) {
+                int base = (int) parseLong(p[1]);
+                nativeSpeech(parseLong(p[0]), 1, base + start, base + end);
+            }
+        }
+
+        @Override
+        public void onDone(String uid) {
+            String[] p = uid.split(":");
+            if (p.length == 3 && "1".equals(p[2])) {
+                nativeSpeech(parseLong(p[0]), 2, 0, 0);
+            }
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onError(String uid) {
+            String[] p = uid.split(":");
+            if (p.length == 3) {
+                nativeSpeech(parseLong(p[0]), 3, 0, 0);
+            }
+        }
+    }
+
+    // ----- the microphone -----
+
+    private void startRecording() {
+        if (record != null) {
+            return;
+        }
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, RECORD_REQUEST);
+            return;
+        }
+        try {
+            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            int size = Math.max(min, RATE / 2 * 2);
+            AudioRecord r = new AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, size);
+            if (r.getState() != AudioRecord.STATE_INITIALIZED) {
+                r.release();
+                nativeRec(-1);
+                return;
+            }
+            record = r;
+            recRun = true;
+            r.startRecording();
+            recThread = new Thread(() -> {
+                short[] buf = new short[RATE / 10];
+                while (recRun) {
+                    int n = r.read(buf, 0, buf.length);
+                    if (n > 0) {
+                        nativeSamples(buf, n);
+                    } else if (n < 0) {
+                        break;
+                    }
+                }
+            }, "voice-record");
+            recThread.start();
+            nativeRec(1);
+        } catch (Exception e) {
+            Log.w(TAG, "record", e);
+            stopRecording();
+            nativeRec(-1);
+        }
+    }
+
+    private void stopRecording() {
+        recRun = false;
+        Thread t = recThread;
+        recThread = null;
+        AudioRecord r = record;
+        record = null;
+        if (t != null) {
+            try {
+                t.join(400);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (r != null) {
+            try {
+                r.stop();
+            } catch (Exception ignored) {
+                // Not started.
+            }
+            r.release();
+        }
+    }
+
+    // ----- the player -----
+
+    private void playOpen(String path) {
+        releasePlayer();
+        try {
+            File dir = new File(activity.getFilesDir(), "voice").getCanonicalFile();
+            File file = path == null ? null : new File(path).getCanonicalFile();
+            if (file == null || !file.isFile() || !file.getPath().startsWith(dir.getPath() + File.separator)) {
+                nativePlayOpen(-1);
+                return;
+            }
+            MediaPlayer p = new MediaPlayer();
+            p.setDataSource(file.getPath());
+            p.prepare();
+            p.setOnCompletionListener(m -> {
+                completed = true;
+                nativePlayState(m.getDuration(), false);
+            });
+            player = p;
+            completed = false;
+            nativePlayOpen(p.getDuration());
+            main.post(tick);
+        } catch (Exception e) {
+            Log.w(TAG, "play", e);
+            releasePlayer();
+            nativePlayOpen(-1);
+        }
+    }
+
+    private void reportPlayer() {
+        MediaPlayer p = player;
+        if (p == null || completed) {
+            return;
+        }
+        try {
+            nativePlayState(p.getCurrentPosition(), p.isPlaying());
+        } catch (IllegalStateException ignored) {
+            // Released meanwhile.
+        }
+    }
+
+    private void releasePlayer() {
+        main.removeCallbacks(tick);
+        MediaPlayer p = player;
+        player = null;
+        if (p != null) {
+            try {
+                p.release();
+            } catch (Exception ignored) {
+                // Gone already.
+            }
+        }
+    }
+
+    // ----- the activity -----
+
+    void onPermissionResult(int request, int[] results) {
+        if (request != RECORD_REQUEST) {
+            return;
+        }
+        if (wantRec && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            startRecording();
+        } else if (wantRec) {
+            wantRec = false;
+            nativeRec(-1);
+        }
+    }
+
+    /** The activity left the front: the microphone and the voice go quiet, the player pauses. */
+    void onPause() {
+        if (record != null) {
+            stopRecording();
+            wantRec = false;
+            nativeRec(-1);
+        }
+        pendingSpeak = null;
+        if (tts != null && speaking != 0) {
+            tts.stop();
+            nativeSpeech(speaking, 2, 0, 0);
+            speaking = 0;
+        }
+        if (player != null) {
+            try {
+                if (player.isPlaying()) {
+                    player.pause();
+                }
+            } catch (IllegalStateException ignored) {
+                // Released meanwhile.
+            }
+            reportPlayer();
+        }
+    }
+
+    void onDestroy() {
+        stopRecording();
+        releasePlayer();
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+            tts = null;
+        }
+        ttsReady = false;
+    }
+}

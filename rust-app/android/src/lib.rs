@@ -29,6 +29,7 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
     // shared storage); the mock when the app has no files folder.
     if let Some(internal) = app.internal_data_path() {
         let external = app.external_data_path();
+        artefact_app::voice::set_dir(internal.join("voice"));
         let dirs = artefact_app::backend::AppDirs::android(&internal, external.as_deref());
         artefact.use_backend(artefact_app::backend::start(&dirs, false));
     }
@@ -93,6 +94,120 @@ mod bridge {
                 host::Picked::Failed
             };
             host::push_picked(picked);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    // ----- voice (VoiceBridge.java) -----
+
+    use artefact_app::voice::bridge;
+    use artefact_app::voice::VoiceInfo;
+    use jni::objects::{JShortArray, JString};
+    use jni::sys::{jboolean as jbool, jlong};
+
+    /// The speech engine is up (`ok`) or not; `voices` is one `id<TAB>name<TAB>tag` per line.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_VoiceBridge_nativeTts<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        ok: jbool,
+        voices: JString<'l>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let text = voices.try_to_string(env).unwrap_or_default();
+            let list = text
+                .lines()
+                .filter_map(|l| {
+                    let mut p = l.split('	');
+                    Some(VoiceInfo { id: p.next()?.into(), name: p.next()?.into(), lang: p.next()?.into() })
+                })
+                .collect();
+            bridge::on_tts(ok, list);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// What the engine said about utterance `id`: kind 0 started, 1 a word (`start`..`end`, UTF-16), 2 done, 3 failed.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_VoiceBridge_nativeSpeech<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        id: jlong,
+        kind: jint,
+        start: jint,
+        end: jint,
+    ) {
+        env.with_env(|_| -> jni::errors::Result<()> {
+            let said = match kind {
+                0 => bridge::Said::Started,
+                1 => bridge::Said::Range(start.max(0) as usize, end.max(0) as usize),
+                2 => bridge::Said::Done,
+                _ => bridge::Said::Error,
+            };
+            bridge::on_speech(id as u64, said);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// 16 kHz mono samples from the microphone.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_VoiceBridge_nativeSamples<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        samples: JShortArray<'l>,
+        n: jint,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let n = n.max(0) as usize;
+            let mut buf = vec![0i16; n];
+            samples.get_region(env, 0, &mut buf)?;
+            bridge::on_samples(&buf);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// The microphone: 1 recording, -1 it cannot (no permission, no device).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_VoiceBridge_nativeRec<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        status: jint,
+    ) {
+        env.with_env(|_| -> jni::errors::Result<()> {
+            bridge::on_rec(status);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// The player opened the file (`duration` ms) or could not (negative).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_VoiceBridge_nativePlayOpen<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        duration: jint,
+    ) {
+        env.with_env(|_| -> jni::errors::Result<()> {
+            bridge::on_play_open(duration);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// Where the player is.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_VoiceBridge_nativePlayState<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        ms: jint,
+        playing: jboolean,
+    ) {
+        env.with_env(|_| -> jni::errors::Result<()> {
+            bridge::on_play_state(ms, playing);
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()

@@ -7,8 +7,8 @@
 //! - [`Player`]: play, pause, seek a WAV.
 //!
 //! Desktop: `tts` (SAPI/WinRT, AVSpeech, speech-dispatcher) and `cpal`.
-//! Android: stubs that report "not available" until the Java bridge hooks
-//! listed at the top of `speech.rs`, `recorder.rs` and `player.rs` exist.
+//! Android: the Java `VoiceBridge` (TextToSpeech, AudioRecord, MediaPlayer)
+//! through [`bridge`].
 //!
 //! Nothing here touches a device while testing or when `ARTEFACT_NO_AUDIO`
 //! is set, or after [`disable`] (captures call it).
@@ -16,6 +16,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+pub mod bridge;
 pub mod player;
 pub mod recorder;
 pub mod speech;

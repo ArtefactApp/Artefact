@@ -190,7 +190,7 @@ fn write(dir: &Path, path: &Path, image: &Image, format: Format) -> Result<(), S
         Format::Jpeg => {
             // On white: the page is opaque, but a clear pixel would be black.
             let mut rgb = Vec::with_capacity((w * h * 3) as usize);
-            for px in image.rgba.chunks_exact(4) {
+            for px in image.rgba.as_chunks::<4>().0 {
                 let a = px[3] as u32;
                 for c in &px[..3] {
                     rgb.push(((*c as u32 * a + 255 * (255 - a)) / 255) as u8);

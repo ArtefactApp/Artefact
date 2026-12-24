@@ -35,6 +35,12 @@ public class ArtefactActivity extends GlassActivity {
     }
 
     @Override
+    protected void onDestroy() {
+        host.onDestroy();
+        super.onDestroy();
+    }
+
+    @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         host.onPermissionResult(requestCode, grantResults);

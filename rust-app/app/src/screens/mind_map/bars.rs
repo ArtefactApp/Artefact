@@ -94,7 +94,17 @@ pub fn top(ctx: &mut Context, area: Rect, bar: Top, out: &mut Vec<Action>) -> f3
     let back = Rect::from_min_size(vec2(left, y + (h - button) * 0.5), Vec2::splat(button));
     let more = Rect::from_min_size(vec2(right - button, y + (h - button) * 0.5), Vec2::splat(button));
     let group = Rect::from_min_size(vec2(more.min.x - gap - group_w, y), vec2(group_w, h));
-    let name = Rect { min: vec2(back.max.x + gap, y), max: vec2((group.min.x - gap).max(back.max.x + gap + 60.0), y + h) };
+    // On a wide window the zoom buttons join the bar, before undo and redo; a
+    // phone keeps them under it.
+    let wide = area.width() >= 600.0;
+    let (stepper_w, stepper_h) = (92.0, 32.0);
+    let stepper = if wide {
+        Rect::from_min_size(vec2(group.min.x - gap - stepper_w, y + (h - stepper_h) * 0.5), vec2(stepper_w, stepper_h))
+    } else {
+        Rect::from_min_size(vec2(right - stepper_w, y + h + 10.0), vec2(stepper_w, stepper_h))
+    };
+    let name_end = if wide { stepper.min.x } else { group.min.x } - gap;
+    let name = Rect { min: vec2(back.max.x + gap, y), max: vec2(name_end.max(back.max.x + gap + 60.0), y + h) };
 
     on_bar(ctx, "top", Rect { min: vec2(area.min.x, y), max: vec2(area.max.x, y + h) }, |ui| {
         ui.in_rect("back", back, |ui| {
@@ -117,8 +127,7 @@ pub fn top(ctx: &mut Context, area: Rect, bar: Top, out: &mut Vec<Action>) -> f3
         ui.in_rect("more", more, |ui| more_menu(ui, bar.one_sided, out));
     });
 
-    // The zoom buttons, at the right under the bar.
-    let stepper = Rect::from_min_size(vec2(right - 92.0, y + h + 10.0), vec2(92.0, 32.0));
+    // The zoom buttons: in the bar on a wide window, under it on a phone.
     on_bar(ctx, "zoom", stepper, |ui| {
         let mut step = 0;
         ui.add(Stepper::new(&mut step, -1..=1));

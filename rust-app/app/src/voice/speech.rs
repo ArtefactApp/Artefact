@@ -227,6 +227,9 @@ pub struct Speech {
     #[cfg(not(target_os = "android"))]
     tried: bool,
     host: VecDeque<SpeechEvent>,
+    /// The utterance the host's events must be about.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    utt: u64,
     text: String,
     rate: f32,
     lang: String,
@@ -255,6 +258,7 @@ impl Speech {
             #[cfg(not(target_os = "android"))]
             tried: false,
             host: VecDeque::new(),
+            utt: 0,
             text: String::new(),
             rate: 1.0,
             lang: String::new(),
@@ -280,7 +284,9 @@ impl Speech {
 
     #[cfg(target_os = "android")]
     fn open(&mut self) -> bool {
-        false // stub until the host hooks above exist
+        // Optimistic while the engine starts: the activity holds the first
+        // text until it is ready.
+        super::enabled() && super::bridge::tts_open()
     }
 
     /// Whether there is a voice to speak with.
@@ -293,6 +299,10 @@ impl Speech {
         #[cfg(not(target_os = "android"))]
         if self.open() {
             return self.backend.as_ref().map(|b| b.voices()).unwrap_or_default();
+        }
+        #[cfg(target_os = "android")]
+        if self.open() {
+            return super::bridge::tts_voices();
         }
         Vec::new()
     }
@@ -311,6 +321,7 @@ impl Speech {
             return false;
         }
         self.from = from;
+        self.resume_at = from;
         self.started = false;
         self.est = Estimator::new(&self.text, from, self.rate);
         #[cfg(not(target_os = "android"))]
@@ -320,6 +331,22 @@ impl Speech {
                 self.mode = Mode::Idle;
                 return false;
             }
+        }
+        #[cfg(target_os = "android")]
+        {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            self.utt = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            super::bridge::take_speech();
+            self.host.clear();
+            super::bridge::ask(
+                "tts-speak",
+                &[
+                    ("id", &self.utt.to_string()),
+                    ("rate", &self.rate.to_string()),
+                    ("lang", &self.lang),
+                    ("text", &self.text[from..]),
+                ],
+            );
         }
         self.mode = Mode::Speaking;
         true
@@ -334,7 +361,10 @@ impl Speech {
         if self.mode != Mode::Speaking {
             return;
         }
-        self.resume_at = self.est.cursor().unwrap_or(self.from);
+        #[cfg(not(target_os = "android"))]
+        {
+            self.resume_at = self.est.cursor().unwrap_or(self.from);
+        }
         self.halt();
         self.mode = Mode::Paused;
     }
@@ -358,6 +388,10 @@ impl Speech {
         if let Some(b) = self.backend.as_mut() {
             b.stop();
         }
+        #[cfg(target_os = "android")]
+        if super::bridge::tts_ready() || self.mode == Mode::Speaking {
+            super::bridge::ask("tts-stop", &[]);
+        }
     }
 
     pub fn is_speaking(&self) -> bool {
@@ -377,6 +411,26 @@ impl Speech {
     /// to `speak`.
     pub fn poll(&mut self, dt: f32) -> Vec<SpeechEvent> {
         let mut out: Vec<SpeechEvent> = self.pending.drain(..).collect();
+        #[cfg(target_os = "android")]
+        for (id, said) in super::bridge::take_speech() {
+            use super::bridge::{Said, byte_of};
+            if id != self.utt || self.mode != Mode::Speaking {
+                continue;
+            }
+            let spoken = &self.text[self.from..];
+            self.host.push_back(match said {
+                Said::Started => SpeechEvent::Started,
+                Said::Range(s, e) => SpeechEvent::Word {
+                    start: self.from + byte_of(spoken, s),
+                    end: self.from + byte_of(spoken, e),
+                },
+                Said::Done => SpeechEvent::Finished,
+                Said::Error => SpeechEvent::Failed,
+            });
+            if let Some(SpeechEvent::Word { start, .. }) = self.host.back() {
+                self.resume_at = *start;
+            }
+        }
         if self.mode != Mode::Speaking {
             return out;
         }
@@ -389,7 +443,8 @@ impl Speech {
             }
             out.push(e);
         }
-        if hosted {
+        // On Android only the engine's own words count: no estimate.
+        if hosted || cfg!(target_os = "android") {
             return out;
         }
         #[allow(unused_mut)]

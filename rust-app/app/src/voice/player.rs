@@ -39,6 +39,9 @@ pub struct Player {
     host_ms: AtomicU64,
     host_playing: AtomicBool,
     duration: u32,
+    /// Android: the loudest of each 50 ms of the file, for `level`.
+    #[cfg(target_os = "android")]
+    peaks: Vec<f32>,
 }
 
 impl Default for Player {
@@ -57,6 +60,8 @@ impl Player {
             host_ms: AtomicU64::new(0),
             host_playing: AtomicBool::new(false),
             duration: 0,
+            #[cfg(target_os = "android")]
+            peaks: Vec::new(),
         }
     }
 
@@ -70,8 +75,18 @@ impl Player {
     }
 
     #[cfg(target_os = "android")]
-    fn load(&mut self, _path: &Path) -> Result<(), String> {
-        Err("playback hooks not connected".into())
+    fn load(&mut self, path: &Path) -> Result<(), String> {
+        // The levels come from the file, the sound from the activity's MediaPlayer.
+        let w = super::wav::read(path)?;
+        let step = (w.rate as usize * w.channels as usize / 20).max(1);
+        self.peaks = w
+            .samples
+            .chunks(step)
+            .map(|c| (c.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0) as f32 / 32768.0 * 2.5).min(1.0))
+            .collect();
+        let ms = super::bridge::play_open(&path.to_string_lossy()).ok_or("the player could not open it")?;
+        self.duration = ms.max(w.duration_ms());
+        Ok(())
     }
 
     #[cfg(not(target_os = "android"))]
@@ -147,6 +162,12 @@ impl Player {
             self.stream = None;
             self.core = None;
         }
+        #[cfg(target_os = "android")]
+        if self.duration > 0 {
+            super::bridge::ask("play-close", &[]);
+            super::bridge::play_set(0, false);
+            self.peaks.clear();
+        }
         self.duration = 0;
         self.host_playing.store(false, Ordering::Relaxed);
     }
@@ -168,12 +189,24 @@ impl Player {
             }
             c.playing.store(true, Ordering::Relaxed);
         }
+        #[cfg(target_os = "android")]
+        if self.duration > 0 {
+            let (ms, _) = super::bridge::play_state();
+            super::bridge::play_set(if ms + 50 >= self.duration { 0 } else { ms }, true);
+            super::bridge::ask("play-play", &[]);
+        }
     }
 
     pub fn pause(&self) {
         #[cfg(not(target_os = "android"))]
         if let Some(c) = &self.core {
             c.playing.store(false, Ordering::Relaxed);
+        }
+        #[cfg(target_os = "android")]
+        if self.duration > 0 {
+            let (ms, _) = super::bridge::play_state();
+            super::bridge::play_set(ms, false);
+            super::bridge::ask("play-pause", &[]);
         }
     }
 
@@ -184,13 +217,20 @@ impl Player {
             c.pos.store(f.to_bits(), Ordering::Relaxed);
         }
         #[cfg(target_os = "android")]
-        let _ = ms;
+        if self.duration > 0 {
+            let (_, playing) = super::bridge::play_state();
+            super::bridge::play_set(ms.min(self.duration), playing);
+            super::bridge::ask("play-seek", &[("ms", &ms.to_string())]);
+        }
     }
 
     pub fn is_playing(&self) -> bool {
         #[cfg(not(target_os = "android"))]
         if let Some(c) = &self.core {
             return c.playing.load(Ordering::Relaxed);
+        }
+        if cfg!(target_os = "android") {
+            return super::bridge::play_state().1;
         }
         self.host_playing.load(Ordering::Relaxed)
     }
@@ -200,6 +240,9 @@ impl Player {
         if let Some(c) = &self.core {
             return (f64::from_bits(c.pos.load(Ordering::Relaxed)) * 1000.0 / c.rate as f64) as u32;
         }
+        if cfg!(target_os = "android") {
+            return super::bridge::play_state().0;
+        }
         self.host_ms.load(Ordering::Relaxed) as u32
     }
 
@@ -208,6 +251,11 @@ impl Player {
         #[cfg(not(target_os = "android"))]
         if let Some(c) = &self.core {
             return f32::from_bits(c.level.load(Ordering::Relaxed));
+        }
+        #[cfg(target_os = "android")]
+        {
+            let (ms, playing) = super::bridge::play_state();
+            return if playing { self.peaks.get(ms as usize / 50).copied().unwrap_or(0.0) } else { 0.0 };
         }
         0.0
     }

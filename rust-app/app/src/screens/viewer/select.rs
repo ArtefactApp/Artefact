@@ -17,6 +17,8 @@ use crate::mock::DocId;
 
 /// How far from a word a long press still takes it, in screen points.
 const SLOP: f32 = 12.0;
+use super::annotate::MarkupKind;
+
 const KNOB: f32 = 9.0;
 const LENS: f32 = 96.0;
 
@@ -39,8 +41,9 @@ impl Sel {
 pub enum Ask {
     Copy(String),
     Share(String),
-    /// Highlight the selection: its page and one rectangle per line (points).
-    Highlight(usize, Vec<Rect>),
+    /// Mark the selection (highlight, underline, strike): its page and one
+    /// rectangle per line (points).
+    Mark(MarkupKind, usize, Vec<Rect>),
     /// A comment on the selection.
     Comment(usize, Vec<Rect>),
 }
@@ -181,7 +184,7 @@ impl Overlay for Select {
             let top = rects.iter().map(|r| r.min.y).fold(f32::MAX, f32::min);
             let bottom = rects.iter().map(|r| r.max.y).fold(f32::MIN, f32::max);
             let cx = rects.iter().map(|r| r.center().x).sum::<f32>() / rects.len() as f32;
-            let (w, h) = (316.0, 44.0);
+            let (w, h) = (452.0_f32.min(area.width() - 24.0), 44.0);
             let y = if top - h - 14.0 > area.min.y + 100.0 { top - h - 14.0 } else { bottom + KNOB * 2.0 + 14.0 };
             let x = (cx - w * 0.5).clamp(area.min.x + 12.0, area.max.x - 12.0 - w);
             let menu = Rect::from_min_size(vec2(x, y), vec2(w, h));
@@ -191,7 +194,7 @@ impl Overlay for Select {
             mu.surface = s;
             let words = self.text().unwrap_or_default();
             let page_rects: Vec<Rect> = text.rects(sel.range()).iter().map(rect).collect();
-            let labels = ["Copy", "Highlight", "Comment", "Share"];
+            let labels = ["Copy", "Highlight", "Underline", "Strikethrough", "Comment", "Share"];
             let cell = w / labels.len() as f32;
             for (i, label) in labels.iter().enumerate() {
                 let r = Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h)).shrink(3.0);
@@ -199,8 +202,10 @@ impl Overlay for Select {
                     if ui.add(Button::new(label).plain().width(r.width())).clicked() {
                         self.asks.push(match i {
                             0 => Ask::Copy(words.clone()),
-                            1 => Ask::Highlight(sel.page, page_rects.clone()),
-                            2 => Ask::Comment(sel.page, page_rects.clone()),
+                            1 => Ask::Mark(MarkupKind::Highlight, sel.page, page_rects.clone()),
+                            2 => Ask::Mark(MarkupKind::Underline, sel.page, page_rects.clone()),
+                            3 => Ask::Mark(MarkupKind::Strike, sel.page, page_rects.clone()),
+                            4 => Ask::Comment(sel.page, page_rects.clone()),
                             _ => Ask::Share(words.clone()),
                         });
                     }

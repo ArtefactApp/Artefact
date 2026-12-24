@@ -1,0 +1,72 @@
+# Handoff: finishing Artefact in Rust
+
+You are continuing the rebuild of the Artefact Android app's UI in Rust, on the rust-glass UI library,
+with the existing Rust engine. Work in `D:\Artefact-rust-ui` (git worktree, branch `rust-ui`).
+
+## Read first (in this order)
+1. `rust-app/ARCHITECTURE.md`: the crate layout, the Screen API, the **Backend contract**, and the
+   **Quality rules** (non-negotiable: no scrollbars, edge fades, no ghost text, calm motion,
+   controls never shrink after a press, Kotlin title fonts, reorder from the grip only).
+2. `rust-app/REQUIREMENTS.md` and `rust-app/DESIGN.md`.
+3. `rust-app/app/src/backend/API.md` (one page) and `backend/mod.rs`: every engine call goes through
+   `data.backend` (`Backend` trait; `EngineBackend` = the real engine, `MockBackend` for tests).
+4. `rust-app/CLOUD-NOTES.md` (photo editor, Word & slides, read aloud, voice, quick preview).
+5. Reference for what each screen does: the CURRENT Kotlin app in `android/app/src/main/java/com/chethan616/clearpdf/`
+   (git main). `migrate-rust-ui-docs/` describes an OLDER Kotlin copy (it misses QR, folders, PDF tabs,
+   Recently Deleted); use it for layout detail, the Kotlin source for what exists.
+
+## Rules
+- Layout and fonts come from the Kotlin app; look, motion, haptics come from rust-glass
+  (`D:\glass\rust-glass-app`, branch `app-features`; examples in `examples/showcase/src/pages/`).
+- Never edit `D:\clearPDF_V2` or `D:\glass\rust-glass`. Library changes only in `D:\glass\rust-glass-app`,
+  committed on `app-features`.
+- Build: `cd rust-app && cargo build -j 3 -p artefact-app` (memory is tight: never more than -j 3).
+  Tests: `cargo test -j 3 -p artefact-app`; headless captures: `cargo run -p artefact-app -- --capture captures --route <name>`
+  or `--scenario <name>` (see `app/src/capture.rs`). Look at captures before calling a screen done.
+- Android APK: `ANDROID_SERIAL=<phone> JOBS=3 bash rust-app/android/build.sh install`.
+  Emulator for tests: `D:\Android\Sdk\emulator\emulator.exe -avd api34`, always `adb -s emulator-5554`.
+  Don't drive the owner's phone.
+- The local file `rust-app/.cargo/config.toml` points rust-glass at the local checkout; never commit it and
+  never commit a `Cargo.lock` whose only change is the removed `source = "git+https://github.com/ArtefactApp/rust-glass..."` line.
+- Commit in small steps with plain messages, author = the configured git user, **no AI attribution
+  (no Co-Authored-By, no "Generated with")**. Push `rust-ui` when the build is green.
+- One task at a time; keep the build green between tasks; short notes of what you did in this file's
+  "Progress" section at the end.
+
+## The work, in this order
+1. **Engine wiring** (UI exists, uses mock data):
+   - Word & slides (`screens/office/`): use backend `paragraphs`, `set_paragraph_text`, `word_command`,
+     `slides`, `slide_notes`, `save`, `save_as`, `export` instead of `mock_office.rs`.
+   - Tool screens (`screens/tool_screens/`): Compress, Encryption, Export, Combine, Crop, OCR, Scan-to-PDF must
+     call the real engine tools (`data.backend.tool(name, json)` or typed methods; see `migrate-rust-ui-docs/backend/engine-api.md`
+     for tool names/args), with real progress and results; Scan's Save must open the scanned PDF, not DocId(2).
+   - Photo editor (`screens/photo_editor/`): real photos via the engine's photo editor
+     (`engine/mobile/src/photo.rs`), not the procedural mock picture.
+2. **Saving to disk**: notes, to-do lists, mind maps, photos, folders, contact (My QR) persist in the app's data
+   dir and load at start; migrate the Kotlin app's data (`notes.json` etc.; see Kotlin `notes/Notes.kt`) on first run.
+3. **Android hooks** via the existing Java bridge (`rust-app/android/android/src/main/java/.../rustui/HostBridge.java`,
+   `VoiceBridge.java`, `app/src/host.rs`, `android/src/lib.rs`): system file picker (open files into the app),
+   "Open with" into the main app (handing a file to an already-running app too), file share, save to Downloads,
+   Read aloud media notification + background service, print, create/import digital IDs (.p12) for signing.
+   Test on the emulator.
+4. **Home-screen widgets** (To-Do, Notes, Recent, Starred) as Android AppWidgets fed by the app's saved data;
+   see Kotlin `widget/` and `migrate-rust-ui-docs/screens/73-home-screen-widgets.md`.
+5. **Remaining UI**: Folders page + folder desk card, Recently Deleted page (backend has `recently_deleted`,
+   `restore`, `purge`), PDF tabs (several open documents), QR editor extras (batch, organizer, frames, logo).
+6. **Edit PDF text**: tap a paragraph in a PDF, edit it in a text box with the format bar (font, size, colour,
+   bold, italic, align), saved through the engine's edit calls; see `migrate-rust-ui-docs/screens/41-text-editing.md`
+   and Kotlin `ui/viewer/Edit.kt`, `WordEdit.kt`. Reuse `app/src/kit/field.rs`.
+7. **Polish** (after everything works): rotation in rust-glass's renderer (tilted cards, rotated cell text;
+   needs `gpu/` changes in rust-glass-app), one shared icon set in rust-glass (the Lucide SVGs are in
+   `engine/assets/icons/`), translations (Kotlin `res/values-*`), TalkBack labels, tablet/desktop layouts.
+
+## Known state (end of 2026-12-24)
+- Built and working on mock or engine: home desk + dock + 10-item create fan, Today/Thoughts, Settings + Liquid
+  glass & motion (incl. Advanced liquid glass), Files, Tools + tool screens (mock), onboarding, notes, to-do,
+  mind map, photo editor (mock), viewer (canvas, Find, selection, reading, present), annotations (on backend),
+  Pages, Sheets (on backend), Word & slides (mock), read aloud + voice (real on desktop; Android hooks just added),
+  QR scanner / My QR / maker, quick preview (own process on Android; untested on a phone).
+- Desktop works: `cargo run --release -p artefact-app` (real engine on Documents/Downloads).
+
+## Progress
+(append short dated notes here)

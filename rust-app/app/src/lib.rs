@@ -139,6 +139,7 @@ impl App for ArtefactApp {
             self.waking = true;
         }
         self.data.backend.poll();
+        voice::bridge::remember_waker(ctx.waker());
         // Light, dark, or the system's (light until the platform says).
         ctx.theme.dark = match self.data.theme {
             ThemeChoice::Dark => true,
@@ -181,6 +182,10 @@ impl App for ArtefactApp {
         screens::qr::overlays(&mut screens.qr, ctx, data);
         // Stars, renames, removals and recents go to the backend's library.
         library.push(data);
+        // What speech, the microphone and the player asked of the platform.
+        for url in voice::bridge::drain() {
+            ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(url));
+        }
         if !*waking && data.backend.busy() {
             ctx.request_repaint();
         }

@@ -47,6 +47,9 @@ const BOTTOM: f32 = 18.0;
 pub struct State {
     /// When the recording started, while one runs.
     recording: Option<f64>,
+    /// The microphone, and whether it is really recording (else a mock timer).
+    rec: crate::voice::Recorder,
+    real: bool,
     /// 0 idle, 1 the recorder.
     morph: Spring,
     /// The create items are out.
@@ -68,6 +71,8 @@ impl Default for State {
     fn default() -> Self {
         Self {
             recording: None,
+            rec: crate::voice::Recorder::new(),
+            real: false,
             morph: Spring::new(0.0),
             open: false,
             alive: false,
@@ -259,6 +264,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         if recording {
             // Cancel.
             state.recording = None;
+            state.rec.cancel();
             ui.ctx.haptic(Feel::Reject);
         } else {
             state.open = !state.open;
@@ -279,14 +285,38 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             ui.ctx.haptic(Feel::Tap);
         } else {
             state.recording = Some(ui.ctx.time);
+            state.real = state.rec.start().is_ok();
             ui.ctx.haptic(Feel::Rise);
         }
     }
-    let elapsed = state.recording.map_or(0.0, |s| (ui.ctx.time - s).max(0.0));
+    let mut elapsed = state.recording.map_or(0.0, |s| (ui.ctx.time - s).max(0.0));
+    if state.recording.is_some() && state.real {
+        // The real length; a microphone that stopped working or ran out ends it.
+        elapsed = state.rec.elapsed_ms() as f64 / 1000.0;
+        if state.rec.failed() || state.rec.capped() {
+            let failed = state.rec.failed();
+            state.recording = None;
+            state.rec.cancel();
+            if failed {
+                ui.ctx.toast(Some(Icon::Warning), "Could not record. Check the microphone permission.");
+            }
+        }
+        ui.ctx.request_repaint();
+    }
     if stop.clicked && recording {
         state.recording = None;
+        let real = if state.real { state.rec.stop() } else { None };
+        if state.real {
+            elapsed = real.as_ref().map_or(0.0, |r| r.ms as f64 / 1000.0);
+        }
         if elapsed >= 0.6 {
             let id = VoiceId(data.new_id());
+            if let Some(r) = &real {
+                let to = crate::voice::note_path(id.0);
+                if std::fs::rename(&r.path, &to).is_ok() || std::fs::copy(&r.path, &to).is_ok() {
+                    let _ = std::fs::remove_file(&r.path);
+                }
+            }
             data.voices.push(Voice {
                 id,
                 title: format!("Voice note {}", data.voices.len() + 1),

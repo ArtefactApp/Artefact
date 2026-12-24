@@ -108,7 +108,11 @@ impl Recorder {
 
     #[cfg(target_os = "android")]
     fn open(&mut self) -> Result<(), String> {
-        Err("microphone hooks not connected".into())
+        // The activity asks for the permission first; a refusal comes back
+        // as `failed()`, a moment later.
+        super::bridge::rec_reset();
+        super::bridge::ask("rec-start", &[]);
+        Ok(())
     }
 
     #[cfg(not(target_os = "android"))]
@@ -163,16 +167,35 @@ impl Recorder {
         }
     }
 
+    /// Takes in what the activity's microphone sent (Android).
+    fn pump(&self) {
+        #[cfg(target_os = "android")]
+        if self.live {
+            let got = super::bridge::take_samples();
+            if !got.is_empty() {
+                let mut s = self.shared.lock().unwrap();
+                for x in got {
+                    s.push(x);
+                }
+            }
+        }
+    }
+
     pub fn is_recording(&self) -> bool {
         self.live
     }
 
     /// The microphone stopped working.
     pub fn failed(&self) -> bool {
+        #[cfg(target_os = "android")]
+        if self.live && super::bridge::rec_failed() {
+            return true;
+        }
         self.shared.lock().unwrap().failed
     }
 
     pub fn elapsed_ms(&self) -> u32 {
+        self.pump();
         (self.shared.lock().unwrap().samples.len() as u64 * 1000 / RATE as u64) as u32
     }
 
@@ -183,12 +206,14 @@ impl Recorder {
 
     /// The loudest it has been since the last call, 0 to 1 (the live waveform).
     pub fn level(&mut self) -> f32 {
+        self.pump();
         let mut s = self.shared.lock().unwrap();
         std::mem::take(&mut s.peak)
     }
 
     /// The bars finished since the last call, for a live waveform.
     pub fn new_bars(&mut self) -> Vec<f32> {
+        self.pump();
         let s = self.shared.lock().unwrap();
         let out = s.bars[self.seen_bars.min(s.bars.len())..].to_vec();
         drop(s);
@@ -200,6 +225,12 @@ impl Recorder {
         #[cfg(not(target_os = "android"))]
         {
             self.stream = None;
+        }
+        #[cfg(target_os = "android")]
+        if self.live {
+            // The last samples come in before the microphone is let go.
+            self.pump();
+            super::bridge::ask("rec-stop", &[]);
         }
         self.live = false;
     }

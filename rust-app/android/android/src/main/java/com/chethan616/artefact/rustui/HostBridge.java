@@ -72,6 +72,7 @@ final class HostBridge {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ActivityResultLauncher<PickVisualMediaRequest> picker;
     private boolean permissionAsked;
+    private final VoiceBridge voice;
 
     /** One run of the camera. All fields change on the main thread, except what the frame callback reads. */
     private static final class Session {
@@ -89,6 +90,7 @@ final class HostBridge {
     /** Must be created while the activity is being constructed (the picker registers then). */
     HostBridge(AppCompatActivity activity) {
         this.activity = activity;
+        voice = new VoiceBridge(activity);
         picker = activity.registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::picked);
     }
 
@@ -117,7 +119,11 @@ final class HostBridge {
                                 .build());
                         break;
                     default:
-                        Log.w(TAG, "unknown command " + what);
+                        if (what.startsWith("tts-") || what.startsWith("rec-") || what.startsWith("play-")) {
+                            voice.command(what, uri);
+                        } else {
+                            Log.w(TAG, "unknown command " + what);
+                        }
                 }
             } catch (Exception e) {
                 Log.w(TAG, what, e);
@@ -261,9 +267,15 @@ final class HostBridge {
     /** The activity left the front: the camera goes off. */
     void onPause() {
         stopCamera();
+        voice.onPause();
+    }
+
+    void onDestroy() {
+        voice.onDestroy();
     }
 
     void onPermissionResult(int request, int[] results) {
+        voice.onPermissionResult(request, results);
         if (request != CAMERA_REQUEST) {
             return;
         }
