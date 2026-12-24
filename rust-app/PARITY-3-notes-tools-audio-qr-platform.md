@@ -112,7 +112,7 @@ Big picture
 |---|---|---|---|
 | Review screen: title "Scan" / "Page N of M", "Save PDF" pill enabled with 1+ page | ToolScreens.kt:823 | ✅ | tool_screens/scan.rs:120 |
 | File-name row (20 dp FileText glass icon, tap for the name dialog; name dialog prefilled, OK needs non-blank) | ToolScreens.kt:832, 909 | ✅ | tool_screens/scan.rs:191, 312 |
-| Default name "Scan yyyy-MM-dd HH.mm.ss" | AppViewModel.kt:2650 | 🟡 hard-coded date `2026-12-23` plus mock time | tool_screens/scan.rs:109 |
+| Default name "Scan yyyy-MM-dd HH.mm.ss" | AppViewModel.kt:2650 | ✅ | tool_screens/scan.rs:109 |
 | Preview panel with processed page, Crossfade between looks | ToolScreens.kt:843 | 🟡 panel present; crossfade not verified | tool_screens/scan.rs |
 | Thumbnail strip 56x72, Sky border on shown page, tap to select | ToolScreens.kt:870 | ✅ | tool_screens/scan.rs |
 | Look chips: Original / Auto colour (default) / Grayscale / Whiteboard / Light text, lemon #EEF27E chosen fill | ToolScreens.kt:789 | ✅ | tool_screens/scan.rs:18 |
@@ -336,7 +336,7 @@ Big picture
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
 | Today card shows quote + reflection (`**` removed, 5 lines, fading) | DeskPages.kt:650 | ✅ | home/pages.rs:264 |
-| Daily rotation: `floorMod(epochDay, 30)` over 30 quotes and reflections, changes at local midnight | Thoughts.kt:13 | ❌ one fixed quote | mock.rs:852 |
+| Daily rotation: `floorMod(epochDay, 30)` over 30 quotes and reflections, changes at local midnight | Thoughts.kt:13 | ✅ | mock.rs, home/pages.rs |
 | Localised quotes (ar, de, es, fr, it, pt, pt-BR, ru) | strings arrays | ❌ English only | none |
 | Thoughts page: title, three shelves Text / Images / Audios, deck of up to three cards, empty text, "Create new" pill | DeskPages.kt:220 | ✅ | home/pages.rs |
 | Deck depth transform (36 k up, scale .863, tints), spring (0.9, 420), swipe with rotation x/width x 9°, throw past quarter width or 1400 px/s with Tick | DeskPages.kt:358 | ✅ | home/pages.rs:598 |

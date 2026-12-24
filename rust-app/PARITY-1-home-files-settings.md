@@ -101,10 +101,10 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ❌ | n/a |
 | ...Export voice note | :638 | ❌ | n/a |
 | ...Move to folder (picker unfolds where the menu was) | :641 | ❌ | n/a |
-| ...Copy text | :642 | ❌ | n/a |
+| ...Copy text | :642 | ✅ | mod.rs |
 | ...Lock / Unlock note | :646 | ❌ | n/a |
 | ...Edit photo (note with picture) | :647 | ❌ | n/a |
-| ...Delete (Reject haptic) | :648 | 🟡 deletes outright, no Reject haptic | mod.rs:881 |
+| ...Delete (Reject haptic) | :648 | ✅ | mod.rs |
 | Long-press a document card: file menu (shared with Files) | HomeScreen.kt, FileMenu.kt | ✅ | mod.rs:803, files/menu.rs |
 | Long-press the Recent card: Open Recent | n/a | ✅ Rust extra | mod.rs:814 |
 | Folder card long press menu (rename, change icon, delete) | DeskFolders.kt | ❌ | n/a |

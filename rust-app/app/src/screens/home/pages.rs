@@ -241,7 +241,7 @@ fn today_body(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     date_card(ui, state, date, data, nav);
 }
 
-fn thought_card(ui: &mut Ui, rect: Rect, data: &Data, nav: &mut Nav) {
+fn thought_card(ui: &mut Ui, rect: Rect, _data: &Data, nav: &mut Nav) {
     let hit = ui.interact(ui.make_id("today thought"), rect, Sense::Click);
     let s = flat_press(ui.ctx, &hit);
     let rect = rect.scale_from_center(s, s);
@@ -261,7 +261,8 @@ fn thought_card(ui: &mut Ui, rect: Rect, data: &Data, nav: &mut Nav) {
     let title =
         ui.layout_text("Thought of the day", &TextStyle::new(14.0).weight(Weight::Medium).truncate(inner));
     let today = ui.layout_text(&Stamp::now().short_date(), &TextStyle::new(10.5).truncate(inner));
-    let text = format!("{} {}", data.thought.quote, data.thought.reflection).replace("**", "");
+    let thought = crate::mock::thought_for_day(Stamp::now().epoch_day());
+    let text = format!("{} {}", thought.quote, thought.reflection).replace("**", "");
     let body = ui.layout_text(&text, &TextStyle::new(12.0).wrap(inner).max_lines(5));
     let mut p = ui.painter();
     p.text(vec2(x, rect.min.y + 16.0), &title, accent);

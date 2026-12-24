@@ -100,3 +100,4 @@ scrollbars; no ghost text. Scrub open/close/change captures frame by frame befor
 
 ## Progress
 - 2026-12-24: Files quick wins — Copy filename row, Reverse order toggle in `⋯` menu, per-kind empty states with "Show all types" button; verified file size in menu header and starts-with-first search ordering.
+- 2026-12-24: Home, Scan & Thoughts quick wins — Copy text and Feel::Reject haptic on Delete in note long-press menu; real local date in Scan default name; 30-day Thought of the day rotation ported from Kotlin.

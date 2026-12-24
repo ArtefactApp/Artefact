@@ -829,8 +829,16 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                     set_pinned(data, card, !pinned);
                     close = true;
                 }
+                if let Some(text) = copy_text_of(data, card)
+                    && ui.add(MenuItem::new("Copy text").icon(Icon::Copy)).clicked()
+                {
+                    ui.ctx.copy_text(text);
+                    ui.ctx.toast(Some(Icon::Copy), "Copied");
+                    close = true;
+                }
                 ui.separator();
                 if ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked() {
+                    ui.ctx.haptic(Feel::Reject);
                     delete(data, card);
                     close = true;
                 }
@@ -875,6 +883,45 @@ fn set_pinned(data: &mut Data, card: Card, on: bool) {
             }
         }
         _ => {}
+    }
+}
+
+fn copy_text_of(data: &Data, card: Card) -> Option<String> {
+    match card {
+        Card::Note(id) | Card::Picture(id) => {
+            let n = data.note(id)?;
+            let mut s = String::new();
+            if !n.title.trim().is_empty() {
+                s.push_str(n.title.trim());
+            }
+            let body = n.body.replace("**", "");
+            if !body.trim().is_empty() {
+                if !s.is_empty() {
+                    s.push_str("\n\n");
+                }
+                s.push_str(body.trim());
+            }
+            (!s.is_empty()).then_some(s)
+        }
+        Card::Todo(id) => {
+            let t = data.todo(id)?;
+            let mut lines = Vec::new();
+            if !t.title.trim().is_empty() {
+                lines.push(t.title.trim().to_string());
+            }
+            for item in &t.items {
+                if !item.text.trim().is_empty() {
+                    lines.push(format!("{} {}", if item.done { "\u{2611}" } else { "\u{2610}" }, item.text));
+                }
+            }
+            (!lines.is_empty()).then(|| lines.join("\n"))
+        }
+        Card::Map(id) => {
+            let m = data.map(id)?;
+            let lines: Vec<&str> = m.nodes.iter().map(|n| n.text.trim()).filter(|t| !t.is_empty()).collect();
+            (!lines.is_empty()).then(|| lines.join("\n"))
+        }
+        _ => None,
     }
 }
 
