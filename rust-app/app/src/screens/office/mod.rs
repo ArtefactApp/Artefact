@@ -234,10 +234,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     // The bottom: the office bar, or the format dock while editing.
     if !deck && state.word.editing {
-        if word::dock(&mut state.word, ctx, area, &mut state.paras, &mut cx) {
-            if let Some(t) = word::finish(&mut state.word, &mut state.paras, &mut cx) {
-                state.tickets.push((t, Task::Saved));
-            }
+        if word::dock(&mut state.word, ctx, area, &mut state.paras, &mut cx)
+            && let Some(t) = word::finish(&mut state.word, &mut state.paras, &mut cx)
+        {
+            state.tickets.push((t, Task::Saved));
         }
     } else {
         let first = if deck { (Line::Present, "Present") } else { (Line::EditDoc, "Edit") };

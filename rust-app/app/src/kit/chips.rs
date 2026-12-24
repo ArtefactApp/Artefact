@@ -115,13 +115,16 @@ impl Row {
 
     /// Adds a chip, as [`add`] does; it is drawn by [`Row::finish`].
     pub fn add(&mut self, ui: &mut Ui, id: Id, label: &str, selected: bool, long_press: bool) -> Response {
-        let (r, it) = place(ui, id, label, selected, long_press);
-        self.items.push(it);
-        r
+        // The owner wants the original chips back: each chip is its own glass,
+        // drawn at once, with no fusing while the row moves.
+        add(ui, id, label, selected, long_press)
     }
 
-    /// Draws the chips.
-    pub fn finish(self, ui: &mut Ui) {
+    /// Nothing left to draw: every chip was drawn by [`Row::add`].
+    pub fn finish(self, _ui: &mut Ui) {}
+
+    #[allow(dead_code)]
+    fn finish_fused(self, ui: &mut Ui) {
         let Row { key, items } = self;
         let mut s: RowState = ui.ctx.get(key);
         let dt = ui.ctx.dt.max(1e-4);

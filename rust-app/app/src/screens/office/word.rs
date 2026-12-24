@@ -504,7 +504,7 @@ pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut Words, cx: 
     let col = crate::kit::header::column(area, 840.0);
     let done = Rect::from_min_size(vec2(col.min.x + 12.0, y), Vec2::splat(h));
     let strip = Rect { min: vec2(done.max.x + 10.0, y), max: vec2(col.max.x - 12.0, y + h) };
-    let mut finished = false;
+    let finished;
     let mut pressed: Option<Key2> = None;
 
     // Above the page, which paragraphs under the button would otherwise share.
