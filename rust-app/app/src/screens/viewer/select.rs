@@ -183,6 +183,7 @@ pub struct Select {
     mouse_drag: bool,
     /// A tool of the page has the pointer: no selecting by mouse.
     no_mouse: bool,
+    reading: bool,
 }
 
 fn rect(r: &PtRect) -> Rect {
@@ -216,6 +217,11 @@ impl Select {
             let keep: Vec<usize> = self.sel.iter().map(|s| s.page).collect();
             self.texts.retain(|p, _| keep.contains(p));
         }
+    }
+
+    /// Read aloud is running: its row says "Read from here".
+    pub fn set_reading(&mut self, on: bool) {
+        self.reading = on;
     }
 
     /// Turns mouse selection off while Edit PDF is on.
@@ -302,10 +308,11 @@ impl Select {
                 mu.painter().fill(r.shrink2(vec2(6.0, 1.0)), 12.0, ink.fade(0.07 * wash));
             }
             item.draw(&mut mu, vec2(r.min.x + 30.0, r.center().y), 20.0, ink);
-            let t = mu.layout_text(item.label(), &TextStyle::new(16.0));
+            let label = if *item == Item::Read && self.reading { "Read from here" } else { item.label() };
+            let t = mu.layout_text(label, &TextStyle::new(16.0));
             mu.painter().text(vec2(r.min.x + 54.0, r.center().y - t.size.y * 0.5), &t, ink);
             if let Some(n) = mu.access(res.id, Role::Button, r) {
-                n.label(item.label());
+                n.label(label);
             }
             if res.clicked && open {
                 mu.ctx.haptic(Feel::Tap);

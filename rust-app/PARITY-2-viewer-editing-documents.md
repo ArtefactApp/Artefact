@@ -93,7 +93,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ✅ Bold in the menu's icon row (`Ask::Bold`, `edit::bold_selection`) | viewer/select.rs, mod.rs |
 | Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ✅ text row, opens the editor at that paragraph; hidden on read-only files | viewer/select.rs |
 | Menu row: Translate (ACTION_PROCESS_TEXT chooser) | AppViewModel.kt:1202 | ✅ `host::translate` (Java must answer `translate?text=` with the PROCESS_TEXT / TRANSLATE chooser); desktop copies | viewer/select.rs, host.rs |
-| Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ✅ starts or moves the reading to the selection; the label stays "Read aloud" while reading | viewer/select.rs, aloud.rs |
+| Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ✅ starts or moves the reading to the selection; says "Read from here" while reading | viewer/select.rs, aloud.rs |
 | Menu: Share (Rust-only addition) | n/a | ✅ `host::share_text` (Java must answer `share_text?text=`); desktop copies | viewer/select.rs, host.rs |
 | Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | ✅ Kotlin card: 236 pt, icon row, inset divider, text rows | viewer/select.rs |
 | Haptic: Bloom on first selection | ViewerScreen.kt:196-209 | ✅ | viewer/mod.rs:359 |
