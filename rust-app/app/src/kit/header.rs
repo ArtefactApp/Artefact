@@ -50,7 +50,9 @@ pub fn screen_header_in(ui: &mut Ui, title: &str, face: Face) -> bool {
 /// The menu button at the top right of the desk and its pages: the library's
 /// menu button, with the Kotlin app's four dots in place of three.
 pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
-    MenuButton::new("").icon(Icon::FourDots).menu_width(width).show(ui, f)
+    let response = MenuButton::new("").icon(Icon::FourDots).menu_width(width).show(ui, f);
+    ui.ctx.access_label(response.id, "Menu");
+    response
 }
 
 /// The middle of `area` when it is wider than `max` points: a column, as the
