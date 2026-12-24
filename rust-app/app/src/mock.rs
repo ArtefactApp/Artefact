@@ -475,7 +475,7 @@ impl Note {
         for line in self.body.lines() {
             let line = line.trim().trim_start_matches("# ").trim();
             if !line.is_empty() {
-                return line.to_string();
+                return strip_inline_marks(line);
             }
         }
         "Untitled note".into()
@@ -491,6 +491,39 @@ impl Note {
             .join(" ")
             .replace("**", "")
     }
+}
+
+/// `line` without the Markdown delimiters around `code`, **bold**, ~~struck~~
+/// and *italic* words (the Kotlin card's `noteCardTitle`).
+pub fn strip_inline_marks(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    let bytes = line.as_bytes();
+    while i < line.len() {
+        let rest = &line[i..];
+        let mark = ["`", "**", "~~", "*"].into_iter().find(|m| rest.starts_with(m));
+        if let Some(m) = mark {
+            // A lone `*` inside a word or between spaces is just a star.
+            let opens = m != "*"
+                || !(i > 0 && (bytes[i - 1] == b'*' || bytes[i - 1].is_ascii_alphanumeric()));
+            let from = i + m.len();
+            let close = line[from..]
+                .char_indices()
+                .skip(1)
+                .map(|(k, _)| from + k)
+                .chain([line.len()])
+                .find(|&k| line[k..].starts_with(m));
+            if opens && let Some(end) = close.filter(|&e| e < line.len()) {
+                out.push_str(&strip_inline_marks(&line[from..end]));
+                i = end + m.len();
+                continue;
+            }
+        }
+        let c = rest.chars().next().expect("i is inside the line");
+        out.push(c);
+        i += c.len_utf8();
+    }
+    out
 }
 
 /// A picture attached to a note. The mock draws it from the seed.
@@ -524,6 +557,9 @@ pub struct PhotoEdit {
 pub struct TodoItem {
     pub text: String,
     pub done: bool,
+    /// When it was ticked; unknown for items ticked before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<Stamp>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -535,6 +571,9 @@ pub struct TodoList {
     pub pinned: bool,
     /// Photos attached to the list, in order.
     pub pictures: Vec<PhotoId>,
+    /// Ticked items cleared away ("Clear ticked items"), newest clear first.
+    #[serde(default)]
+    pub archived: Vec<TodoItem>,
 }
 
 /// A node of a mind map. `parent` is an index into the map's nodes.
@@ -993,6 +1032,7 @@ impl Data {
             updated: Stamp::now(),
             pinned: false,
             pictures: Vec::new(),
+            archived: Vec::new(),
         });
         id
     }
@@ -1109,7 +1149,7 @@ impl Data {
             Photo { id: PhotoId(2), note: NoteId(3), list: None, seed: 23 },
             Photo { id: PhotoId(3), note: NoteId(4), list: None, seed: 37 },
         ];
-        let item = |t: &str, done: bool| TodoItem { text: t.into(), done };
+        let item = |t: &str, done: bool| TodoItem { text: t.into(), done, completed_at: None };
         let todos = vec![
             TodoList {
                 id: ListId(1),
@@ -1124,6 +1164,7 @@ impl Data {
                 updated: Stamp::minutes(90),
                 pinned: false,
                 pictures: Vec::new(),
+                archived: Vec::new(),
             },
             // Created last, so the newest: it leads the desk.
             TodoList {
@@ -1137,6 +1178,7 @@ impl Data {
                 updated: Stamp::minutes(5),
                 pinned: false,
                 pictures: Vec::new(),
+                archived: Vec::new(),
             },
         ];
         let node = |t: &str, parent: Option<usize>, side: i8, color: u32| MapNode {

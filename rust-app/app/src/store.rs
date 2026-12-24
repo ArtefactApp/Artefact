@@ -456,21 +456,24 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
         let mk = |id: PhotoId, note, list| Photo { id, note, list, seed: id.0.wrapping_mul(37) % 97 + 3 };
         match s(r, "kind") {
             "List" => {
-                let items = r
-                    .get("items")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .map(|i| TodoItem {
-                        text: s(i, "text").to_string(),
-                        done: i.get("done").and_then(Value::as_bool).unwrap_or(false),
-                    })
-                    .collect();
+                let rows = |key: &str| -> Vec<TodoItem> {
+                    r.get(key)
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .map(|i| TodoItem {
+                            text: s(i, "text").to_string(),
+                            done: i.get("done").and_then(Value::as_bool).unwrap_or(false),
+                            completed_at: i.get("completedAt").and_then(Value::as_i64).filter(|t| *t > 0).map(ago),
+                        })
+                        .collect()
+                };
+                let (items, archived) = (rows("items"), rows("archived"));
                 for p in &pictures {
                     photos.push(mk(*p, NoteId(0), Some(owner.1)));
                 }
                 in_folder.push((folder, format!("l-{}", owner.1.0)));
-                todos.push(TodoList { id: owner.1, title, items, updated, pinned, pictures });
+                todos.push(TodoList { id: owner.1, title, items, updated, pinned, pictures, archived });
             }
             "Voice" => {
                 let id = VoiceId(data.new_id());

@@ -258,17 +258,17 @@ Big picture
 | Enter in a row inserts a row below and focuses it | NoteEditor.kt:329 | ✅ | todo/mod.rs |
 | Backspace on an empty row removes it and focuses the one above (not the only row) | NoteEditor.kt:341 | ✅ | todo/mod.rs |
 | "Add an item" row (plus, 55 % ink) and toolbar Plus | NoteEditor.kt:210 | ✅ | todo/mod.rs:379 |
-| Toolbar: Add an item, Clear ticked items, Take a photo, Add a photo | NoteEditor.kt:284 | ✅ buttons; photo caveat as in F | todo/mod.rs:264 |
-| Clear ticked: now archives (not deletes) the done tasks, undo toast, collapsible "Archive" section with completed items by time | Notes.kt:44, NoteEditor.kt:339, 371 | ❌ Rust drops the ticked items for good | todo/mod.rs |
-| `completedAt` on tick | Notes.kt:24 | ❌ | mock.rs (`TodoItem`) |
+| Toolbar: Add an item, Clear ticked items, Take a photo, Add a photo | NoteEditor.kt:284 | ✅ photos are real (picker; camera on Android) | todo/mod.rs |
+| Clear ticked: now archives (not deletes) the done tasks, undo toast, collapsible "Archive" section with completed items by time | Notes.kt:44, NoteEditor.kt:339, 371 | ✅ archives with Undo toast, collapsible "Archive (N)" newest first with completion times, done rows show "Completed …" | todo/archive.rs, todo/mod.rs |
+| `completedAt` on tick | Notes.kt:24 | ✅ kept on tick (editor and widget), imported from Kotlin `completedAt` and `archived`; a tick on the desk card leaves it unknown (home/cards.rs) | mock.rs, todo/archive.rs, store.rs |
 | Tick haptics `ToggleOn` / `ToggleOff` on the desk card pill | Cards.kt:223 | ✅ | home/cards.rs:445 |
 | Desk card: Sage tone, Doto title shrink, 4 pills + "N more", "Nothing on it yet" | Cards.kt:139 | ✅ | home/cards.rs |
 | Long-press menu (Pin, Open, Edit picture, Delete with Reject haptic) | HomeScreen.kt:591 | ✅ | home/mod.rs |
-| More menu Pin / Share / Delete; share lines `☑`/`☐` | NoteEditor.kt:418 | 🟡 share copies text only | todo/mod.rs:362, 404 |
+| More menu Pin / Share / Delete; share lines `☑`/`☐` | NoteEditor.kt:418 | ✅ share sheet (`host::share_text`), delete removes its photos | todo/mod.rs |
 | Close prunes an all-blank list | Notes.kt:129 | ✅ | todo/mod.rs:420 |
 | Today card "N to-dos left" / "Nothing left to do", opens the To-Do shelf | DeskPages.kt:696 | ✅ | home/pages.rs:340 |
 | Starter "Onboarding" list and migration | AppViewModel.kt:2956 | 🟡 mock seed content | mock.rs |
-| Widget tick path (`NoteFile.toggle`, flipNow) | ArtefactWidgets.kt:447 | ❌ see K | none |
+| Widget tick path (`NoteFile.toggle`, flipNow) | ArtefactWidgets.kt:447 | ✅ the widget's ticks are applied to the lists (Rust side) | widgets.rs |
 | Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | ❌ the shortcut opens the To-Do shelf inside the app instead | rust-android shortcuts.xml, launch.rs:249 |
 
 ---

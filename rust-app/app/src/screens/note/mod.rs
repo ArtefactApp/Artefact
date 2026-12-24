@@ -274,8 +274,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 /// the note and its photo records leave the live data at once.
 fn delete_note(data: &mut Data, id: NoteId) {
     let photos = data.note(id).map(|n| n.pictures.clone()).unwrap_or_default();
+    data.notes.retain(|n| n.id != id);
+    forget_photos(data, &photos);
+}
+
+/// Drops the records of `photos` and removes their files, off the frame.
+pub(crate) fn forget_photos(data: &mut Data, photos: &[PhotoId]) {
     let mut files = Vec::new();
-    for photo in &photos {
+    for photo in photos {
         if let Some(path) = crate::store::photo_path(data, *photo) {
             files.push(path);
         }
@@ -283,7 +289,6 @@ fn delete_note(data: &mut Data, id: NoteId) {
             files.push(dir.join("photos").join(format!("{}.t.jpg", photo.0)));
         }
     }
-    data.notes.retain(|n| n.id != id);
     data.photos.retain(|p| !photos.contains(&p.id));
     data.photo_files.retain(|p, _| !photos.contains(p));
     data.photo_edits.retain(|p, _| !photos.contains(p));

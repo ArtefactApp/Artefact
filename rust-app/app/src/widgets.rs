@@ -92,6 +92,7 @@ pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
             let done = done == "1";
             if i.done != done {
                 i.done = done;
+                i.completed_at = done.then(crate::mock::Stamp::now);
                 l.updated = Stamp::now();
                 changed = true;
             }

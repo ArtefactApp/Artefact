@@ -167,7 +167,7 @@ pub fn pictures(ui: &mut Ui, thumbs: &[Thumb]) -> Option<Picture> {
         return None;
     }
     ui.space(16.0);
-    let (w, h) = (132.0, 104.0);
+    let (w, h) = (150.0, 120.0);
     let mut done = None;
     ScrollArea::horizontal().id("editor pictures").height(h + 12.0).hide_bars().show(ui, |ui| {
         ui.spacing = 12.0;
@@ -176,7 +176,7 @@ pub fn pictures(ui: &mut Ui, thumbs: &[Thumb]) -> Option<Picture> {
             let hit = ui.interact(ui.make_id(("picture", i)), rect, Sense::Click);
             let sink = flat_press(ui.ctx, &hit);
             let shown = rect.scale_from_center(sink, sink);
-            thumb::paint(ui, shown, 18.0, thumb);
+            thumb::paint(ui, shown, 22.0, thumb);
             if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, rect) {
                 n.label("Open the picture");
             }
