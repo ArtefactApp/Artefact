@@ -16,7 +16,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Back stack, Back goes Files/Tools to Home, desk page back, Esc closes selection/search first | ClearApp.kt:168-174, doc 00 §4.5 | ✅ | shell.rs, screens/files/mod.rs:115 |
 | Screen transition: slide on the screen curve, both pages cached layers | ClearApp.kt route host, doc 00 §4.2 | ✅ (rust-glass curve and duration from theme) | shell.rs |
 | Wallpaper mood per route (Welcome, Settings, Note, Today, Thoughts, Files, Tools, Desk), fades between | ClearApp.kt:193-200, doc 00 §2.4 | ✅ | wallpaper.rs |
-| Wallpaper kinds: Aurora, Liquid, Gallery picture | SettingsScreen.kt WallpaperPicker | 🟡 Aurora and Liquid done; Gallery picks only toast "Pick a picture from your gallery" (no picker, no "Couldn't use that picture") | screens/settings/mod.rs:259, wallpaper.rs |
+| Wallpaper kinds: Aurora, Liquid, Gallery picture | SettingsScreen.kt WallpaperPicker | ✅ `wallpaper.rs` draws Aurora (mood per route), Liquid (the Kotlin jpgs, cropped) and the Gallery picture (kept as `wallpaper-<n>.jpg`, shade under the dark theme like `customShade`); Clean = one flat colour (Kotlin canvas); choice and picture kept in `prefs`; failure toast "Couldn't use that picture"; the tiles show the real pictures | wallpaper.rs, screens/settings/ |
 | Toasts (GlassToast with action button, e.g. "Voice note saved" + Name it) | ClearApp.kt:314 | 🟡 toasts exist, no action button on them | lib.rs ctx.toast |
 | Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | 🟡 plain slide into viewer, no card-to-page reveal | shell.rs |
 | Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ❌ not needed unless reveal is added | n/a |
@@ -42,7 +42,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Page dots capsule, Skip (fades on last page), Continue tinted by page, Get started on last | Onboarding.kt Dots, welcome_skip/next/start | ✅ | screens/onboarding/mod.rs:111-149 |
 | Finish: onboarded flag, distortion wave from the button, desk opens as it passes | Onboarding.kt | ✅ (rust-glass DistortionWave) | screens/onboarding/mod.rs:35 |
 | Choose a theme card / Customize your toolbar card (toolbar cards on the pages) | Onboarding.kt | ✅ as drawn cards | screens/onboarding/cards.rs |
-| Seed content on first run (seed note and list titles) | Onboarding.kt seed_note_title, seed_list_* | 🟡 mock seed data, not the Kotlin seed strings | mock.rs |
+| Seed content on first run (seed note and list titles) | Onboarding.kt seed_note_title, seed_list_* | ✅ a first start shows the Welcome on an empty desk; finishing it seeds the Kotlin note and list (`store::seed_notes`, Kotlin strings in the app's language); `onboarded` is kept | store.rs, lib.rs `keep_in` |
 | Page-change haptics (Tick/Tap/Confirm/Fall) | Onboarding.kt Feel.* | ✅ Tick on page change, Tap on Continue, Confirm on Get started, Fall on Skip; mascot tap plays Rise | screens/onboarding/mod.rs |
 | Back on the welcome leaves the app | doc 00 §4.5 | ✅ | shell.rs |
 | Show the welcome again (Settings) | Settings settings_show_welcome | ✅ | screens/settings/mod.rs:246 |
@@ -229,7 +229,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Header "Settings", root page with pages sliding over it (language, read aloud, categories, licences) | SettingsScreen.kt:100,169 | ✅ | screens/settings/mod.rs:150-200 |
 | Look & feel: Theme (Auto / Light / Dark tiles with pictures) | ThemePicker | ✅ | mod.rs, pickers.rs |
 | Look & feel: App appearance (Liquid Glass vs Clean) | AppearancePicker, vm.cleanAppearance | ✅ two rows; Clean = solid surfaces (Reduce transparency on) and hides the wallpaper picker | mod.rs |
-| Look & feel: System font toggle | settings_system_font | ✅ the System tile of App font | mod.rs:75, pickers.rs |
+| Look & feel: System font toggle | settings_system_font | ✅ the System tile of App font; Outfit, Plus Jakarta Sans and the phone's face are applied to every text (`kit::fonts::apply`) and kept | mod.rs, pickers.rs, kit/fonts.rs |
 | Look & feel: Toolbar labels | settings_toolbar_labels | ✅ switch, kept (prefs.toolbar_labels); the bars read it | mod.rs, mock.rs SettingsPrefs |
 | Look & feel: Customize dock | settings_customize_dock | ✅ see Create dock | dock_page.rs |
 | Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | ✅ row cycles, persisted | mod.rs |
@@ -241,7 +241,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Look & feel: Haptic feedback toggle | settings_haptics | ✅ | mod.rs:245 |
 | Personalization: Your name (dialog, shown above Today's greeting) | settings_your_name | ✅ | dialogs.rs |
 | Personalization: App lock | lock_app | 🟡 switch kept, host command app_lock?on=; Java side to ask for fingerprint at start | mod.rs, host_rows.rs |
-| Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | 🟡 Gallery picks a picture (kept as wallpaper.png); wallpaper.rs does not draw it yet | mod.rs, host_rows.rs |
+| Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | ✅ the Gallery tile asks for a picture every time (phone: photo picker, desktop: file dialog) and sets Gallery on success; drawn by wallpaper.rs | mod.rs, host_rows.rs, wallpaper.rs |
 | Home: Documents only (hide notes etc.) | n/a in Kotlin | ✅ Rust extra | mod.rs:272 |
 | Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ✅ page: English, imported models, Remove, Import (file picker, kept in ocr/); engine use of the model not wired | pages.rs |
 | Reading: Read aloud language | settings_read_aloud_language | 🟡 page kept; voice list still the mock list; Voice settings sends host command voice_settings | pages.rs |
@@ -266,7 +266,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | About: Built with open source (licences page grouped: Interface, Platform, Document engines, Icons and art, Typefaces, Data; tap opens source) | licences_* | ✅ | pages.rs, data.rs:185 |
 | Footer: Artefact, "Version x (engine y)" tap copies ("Version copied"), credits, legal notice | AppFooter | ✅ | mod.rs:272-298 |
 | Settings back: sub-page > root > close | SettingsScreen.kt:100 | ✅ | mod.rs |
-| Persistence of settings (theme, quick preview, glass look) | AppViewModel prefs | 🟡 theme, Quick Preview and glass look kept in prefs.txt; the other toggles are in-memory mock | launch.rs:12 |
+| Persistence of settings (theme, quick preview, glass look) | AppViewModel prefs | ✅ theme, Quick Preview and glass look in prefs.txt (the Quick Preview card reads it); every other choice (switches, language, App font, wallpaper and picture, Home shortcut, your name, name on comments, OCR models, welcome seen) in `artefact-data.json` (`store.rs`, test `settings_survive_a_restart...`) | launch.rs, store.rs |
 
 ## 9. Liquid glass & motion (doc 21)
 
