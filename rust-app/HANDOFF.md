@@ -67,7 +67,7 @@ ust-glass-app`), reviews, milestone APKs.
 
 **Update 2026-12-24 23:05:** Antigravity stalled (no commits since 22:09), so Claude agents took over its lane:
 Word & slides, Kotlin data migration, Folders and Recently Deleted (one agent), Android hooks and widgets (another).
-If Antigravity comes back, it does QR extras only (`screens/qr/`: batch, organizer, frames, logo) and nothing else.
+**Owner, 23:10: Antigravity is out. Only Claude and Codex work on the app now.** QR extras go to a Claude agent.
 
 ## APKs only at milestones (owner's rule)
 Do NOT build an Android APK for each fix. Check every fix with the desktop build, the tests and headless captures.
