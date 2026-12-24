@@ -126,7 +126,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Fan item: New note | :464 | ✅ | dock.rs:135 |
 | Fan item: To-do list | :465 | ✅ | dock.rs |
 | Fan item: Mind map | :466 | ✅ | dock.rs:149 |
-| Fan item: New folder (dialog, then it opens) | :468 | 🟡 dialog and toast, folder does not open (no folder page) | dock.rs:156,596 |
+| Fan item: New folder (dialog, then it opens) | :468 | ✅ the folder dialog (screens::folders) opens, Create makes the folder and opens its page | dock.rs, folders/mod.rs |
 | Fan item: QR scanner | :469 | ✅ | dock.rs:163, mod.rs |
 | Fan item: My QR (sheet above keyboard) | :470 | ✅ | dock.rs:168,354 |
 | Fan item: New scan | :471 | ✅ | dock.rs:169 |
@@ -139,7 +139,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Second drop = voice recorder: capsule widens into time + live waveform + stop; + becomes cancel | CreateDock.kt:140-200, 547 | ✅ | dock.rs:298-345,667 |
 | Recorder haptics: Rise start, Confirm save, Reject too short (<0.6 s) | CreateDock.kt:152,177,181 | ✅ | dock.rs:295-341 |
 | No-mic error: Reject + "Couldn't record" toast | :158-159 | ✅ | dock.rs:311 |
-| After save: toast "Voice note saved" with action Name it, naming sheet | :188, NameSheet | 🟡 toast only, no Name it action or naming sheet | dock.rs:338 |
+| After save: toast "Voice note saved" with action Name it, naming sheet | :188, NameSheet | ✅ toast with Name it; the naming sheet (date and length, mic field with the name selected, Cancel / Save) | home/mod.rs voice_rename |
 | Home shortcut beside +: Voice, Scan QR, New note, None (setting) | HomeShortcut, Settings "Home shortcut" | ✅ Voice, Scan QR, New note, None (Settings row cycles; kept across starts in the saved data) | dock.rs:290, screens/settings/mod.rs, store.rs |
 | Customize dock (Settings) | Settings.kt:192 | ✅ Settings row opens the viewer toolbar arrangement sheet (Kotlin CustomizeDock arranges that same PDF dock; kept in ViewerPrefs::bar) | screens/settings/dock_page.rs, viewer/customize.rs |
 | On Files tab the second drop becomes Search (focuses the search bar) | n/a (Rust design) | ✅ | dock.rs:452, files/mod.rs:78 |
