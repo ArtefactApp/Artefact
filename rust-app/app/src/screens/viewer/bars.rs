@@ -75,6 +75,9 @@ pub enum MenuAction {
     SaveCopy,
     Undo,
     Redo,
+    Info,
+    Attachments,
+    ExportHighlights,
 }
 
 /// Runs `f` with the bars' button size.
@@ -226,6 +229,8 @@ pub struct Top<'a> {
     pub starred: bool,
     pub bookmarked: bool,
     pub night: bool,
+    /// The PDF has files attached: More lists Attachments.
+    pub attachments: bool,
     /// Fading the pill, Undo, Share and More while Find takes the bar.
     pub content: f32,
 }
@@ -404,10 +409,15 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
             row(ui, &label, Some(Icon::Copy), MenuAction::Tabs);
         }
         row(ui, "Pages", Some(Icon::Grid), MenuAction::Pages);
+        row(ui, "Document info", Some(Icon::Info), MenuAction::Info);
         row(ui, "Bookmarks & Table of Contents", Some(Icon::Layers), MenuAction::Bookmarks);
         if bar.pdf {
             row(ui, "Comment List", Some(Icon::Mail), MenuAction::Comments);
             row(ui, "Signatures", Some(Icon::Check), MenuAction::Signatures);
+            if bar.attachments {
+                row(ui, "Attachments", Some(Icon::Folder), MenuAction::Attachments);
+            }
+            row(ui, "Export highlights", Some(Icon::Share), MenuAction::ExportHighlights);
             row(ui, "Export as...", Some(Icon::Share), MenuAction::ExportAs);
             row(ui, "Compress PDF", Some(Icon::Drop), MenuAction::Compress);
             row(ui, "Combine files", Some(Icon::Copy), MenuAction::Combine);
@@ -423,6 +433,8 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
             row(ui, label.trim(), None, MenuAction::Redo);
         }
     });
+    // The sheets opened from here come back to it with their back arrow.
+    ui.ctx.set::<Option<Id>>(Id::new("viewer more id"), Some(m.id));
     if let Some(a) = chosen {
         ui.ctx.set_popup(m.id, false);
         out.push(Action::Menu(a));

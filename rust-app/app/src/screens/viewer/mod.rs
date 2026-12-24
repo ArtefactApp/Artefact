@@ -22,6 +22,7 @@ mod remember;
 pub mod search;
 pub mod tabs;
 pub mod select;
+pub mod sheets;
 pub mod source;
 pub mod tiles;
 
@@ -96,13 +97,13 @@ pub struct State {
     password_open: bool,
     password_wrong: bool,
     unlocking: bool,
-    info_open: bool,
     settings_open: bool,
     notes_open: bool,
     reading_blocked: bool,
     contents: contents::Contents,
     tabs: tabs::Tabs,
     customize: customize::Customize,
+    sheets: sheets::Sheets,
     /// The page to show once this tab's document is laid out.
     restore: Option<usize>,
     /// A tool of the page the annotation tools are asked to start.
@@ -413,7 +414,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
 
     // ----- what the pages did to the bars
-    let locked = state.go_to || state.settings_open || state.info_open || state.contents.open || state.find.is_shown();
+    let locked = state.go_to || state.settings_open || state.sheets.is_open(ctx) || state.contents.open || state.find.is_shown();
     for e in events {
         match e {
             Event::Tap(at) if !locked => {
@@ -513,6 +514,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         starred,
         bookmarked: bookmarks_of(data, doc).iter().any(|b| b.0 == page),
         night: state.night,
+        attachments: state.sheets.has_attachments(),
         content: 1.0
             - ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0)),
     };
@@ -646,7 +648,7 @@ fn act(
                 nav.back();
             }
         }
-        Action::Info => state.info_open = true,
+        Action::Info => state.sheets.show(sheets::Which::Info, false),
         Action::Find => {
             state.select.clear();
             state.find.start();
@@ -721,6 +723,9 @@ fn act(
             MenuAction::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
             MenuAction::SetPassword => nav.push(Route::ToolScreen(ToolKind::Protect)),
             MenuAction::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
+            MenuAction::Info => state.sheets.show(sheets::Which::Info, true),
+            MenuAction::Attachments => state.sheets.show(sheets::Which::Attachments, true),
+            MenuAction::ExportHighlights => state.sheets.show(sheets::Which::Highlights, true),
             MenuAction::Undo => {
                 data.backend.undo(doc);
             }
@@ -900,6 +905,7 @@ fn not_open(
         starred: false,
         bookmarked: false,
         night: false,
+        attachments: false,
         content: 0.0,
     };
     bars::top(ctx, area, 1.0, &top, &mut state.swap, &mut actions);
@@ -1148,45 +1154,8 @@ fn dialogs(
         }
     }
 
-    // ----- Info
-    if state.info_open || ctx.popup_open(Id::new("viewer info")) {
-        let mut open = state.info_open;
-        let size = data.doc(doc).map(|d| d.size_label());
-        modal(ctx, Id::new("viewer info"), &mut open, 320.0, |ui| {
-            let ink = ui.surface.text_color();
-            let sec = ui.surface.secondary_color();
-            ui.styled_text(title, TextStyle::new(17.0).weight(Weight::Semibold).wrap(280.0), ink);
-            ui.space(6.0);
-            let row = |ui: &mut Ui, k: &str, v: &str| {
-                ui.horizontal(|ui| {
-                    ui.styled_text(k, TextStyle::new(13.0), sec);
-                    ui.space(8.0);
-                    ui.styled_text(v, TextStyle::new(13.0).weight(Weight::Medium), ink);
-                });
-            };
-            row(ui, "Type", info.kind.badge());
-            row(ui, "Pages", &count.to_string());
-            if let Some(s) = &size {
-                row(ui, "Size", s);
-            }
-            if let Some(a) = &info.author {
-                row(ui, "Author", a);
-            }
-            if let Some(r) = &info.read_only {
-                row(ui, "Read only", r);
-            }
-            if info.encrypted {
-                row(ui, "Protected", "With a password");
-            }
-            ui.space(6.0);
-            if ui.add(Button::new("Done").prominent().width(ui.available_width())).clicked() {
-                state.info_open = false;
-            }
-        });
-        if state.info_open {
-            state.info_open = open;
-        }
-    }
+    // ----- Info, Attachments and Export highlights
+    state.sheets.ui(ctx, data, doc, info, title);
 
     // ----- View settings
     if state.settings_open || ctx.popup_open(Id::new("viewer settings")) {
