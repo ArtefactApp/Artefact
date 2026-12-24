@@ -20,6 +20,7 @@ pub enum Act {
     Open,
     Share,
     Rename,
+    CopyFilename,
     Print,
     OpenWith,
     NewWindow,
@@ -111,6 +112,10 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
             s.rename_text = d.title();
             s.rename_open = true;
         }),
+        Act::CopyFilename => {
+            ctx.copy_text(d.name);
+            ctx.toast(Some(Icon::Copy), "Filename copied");
+        }
         Act::Print => ctx.toast(Some(Icon::Check), "The print dialog opens here"),
         Act::OpenWith => ctx.toast(Some(Icon::Link), "The app chooser opens here"),
         Act::NewWindow => ctx.toast(Some(Icon::Window), "Opens in a new window"),
@@ -313,6 +318,7 @@ pub fn mark(act: Act) -> super::glyphs::Mark {
         Act::Open => Mark::Lib(Icon::Window),
         Act::Share => Mark::Lib(Icon::Share),
         Act::Rename => Mark::Lib(Icon::Pencil),
+        Act::CopyFilename => Mark::Lib(Icon::Copy),
         Act::Print => Glyph::Print.into(),
         Act::OpenWith => Glyph::OpenWith.into(),
         Act::NewWindow => Mark::Lib(Icon::Window),

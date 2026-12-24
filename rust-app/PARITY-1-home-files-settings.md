@@ -151,7 +151,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 |---|---|---|---|
 | Header: Back, title "Files" with count ("n files"), ⋯ button | FilesScreen.kt:158-171 | ✅ | screens/files/mod.rs |
 | Search: capsule that stretches out of a button, clear button, IME Search, hint "Search your files" | SearchCapsule :342 | ✅ (rust-glass stretch; Kotlin shows a plain capsule) | mod.rs:246-290 |
-| Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 results grouped with count; "starts-with first" ordering not confirmed | files/model.rs |
+| Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 results grouped with count; starts-with first done (model.rs:125) | files/model.rs |
 | Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ❌ (saved but not shown in Kotlin either; low) | n/a |
 | Kind chips under the search (All files, PDFs, Word, Slides, Sheets, Text, Pictures, Mind maps) | :180-190 | ❌ kinds only in the ⋯ menu | files/model.rs Kind |
 | Tabs Recent / Starred / On device (glass tabs, accent colours), clears selection on change | :192-203 | ✅ | mod.rs:246 |
@@ -164,7 +164,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Row: paper thumbnail, name, when, star toggle (Rise/Fall haptic), ⋯ file menu | FileListItem (Common.kt) | ✅ | rows.rs:100 |
 | Row tap opens the document by kind; long press ticks / starts selection (Bloom) | FileListItem | ✅ | rows.rs:179 |
 | Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | 🟡 close, count, delete, and an action group (Combine, Remove from recent); Share in selection is a toast | mod.rs:178-232 |
-| ⋯ menu: Sort by date / name (tick), Reverse order (switch) | :270-275 | 🟡 date / name, Reverse missing | menu.rs:more_rows |
+| ⋯ menu: Sort by date / name (tick), Reverse order (switch) | :270-275 | ✅ | menu.rs:more_rows |
 | ⋯ menu: Show kind (8 kinds with tick) | :277-281 | ✅ | menu.rs:183 |
 | ⋯ menu: Clear recent (Recent tab, with files) | :284 | ✅ | menu.rs, actions.rs |
 | ⋯ menu: Add a folder, Refresh, Stop listing {folder} (On device) | :285-289 | ✅ (folder picker is a toast) | menu.rs, mod.rs:155-170 |
@@ -174,11 +174,11 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Empty: Starred | :237 | ✅ | empty.rs |
 | Empty: On device without access (Add a folder), looking, nothing found | :241-255 | ✅ | empty.rs |
 | Empty: no results (with body) | :211 | ✅ | empty.rs |
-| Empty: nothing of this kind per kind, per tab, Show all types button | :215-234 | 🟡 one generic "Nothing of this kind" hero; no per-kind titles/bodies, no Show all button | mod.rs:364 |
-| File menu header: thumbnail, name, when + size, star | FileMenu.kt:118-130 | ✅ (size not shown) | menu.rs:53-80 |
+| Empty: nothing of this kind per kind, per tab, Show all types button | :215-234 | ✅ | mod.rs:364 |
+| File menu header: thumbnail, name, when + size, star | FileMenu.kt:118-130 | ✅ | menu.rs:53-80 |
 | File menu quick actions: Share, Print, Open with | :133-137 | ✅ (actions are toasts: share sheet, print dialog, app chooser) | menu.rs, actions.rs |
 | File menu rows: Rename (dialog "Enter name", exists check) | :143 | ✅ | actions.rs |
-| ...Copy filename | :144 | ❌ | n/a |
+| ...Copy filename | :144 | ✅ | menu.rs, actions.rs |
 | ...Open in new window | :149 | 🟡 toast | menu.rs:108 |
 | ...Edit PDF, Read aloud, Export as, Compress PDF, Set password | :150-154 | ✅ | menu.rs |
 | ...Add to folder (picker unfolds from the menu) | :156 | ❌ | n/a |

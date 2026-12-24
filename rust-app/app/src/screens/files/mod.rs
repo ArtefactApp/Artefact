@@ -46,6 +46,7 @@ pub struct State {
     query: String,
     search_open: bool,
     sort_by_name: bool,
+    reverse: bool,
     kind: Kind,
     /// The folders the On device tab lists.
     folders: Vec<String>,
@@ -59,6 +60,7 @@ impl Default for State {
             query: String::new(),
             search_open: false,
             sort_by_name: false,
+            reverse: false,
             kind: Kind::All,
             folders: model::FOLDERS.iter().map(|f| f.to_string()).collect(),
             scanning_until: 0.0,
@@ -141,11 +143,20 @@ fn header_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let mut pick = None;
     ui.in_rect("files more", at, |ui| {
         MenuButton::new("").icon(Icon::Ellipsis).menu_width(268.0).show(ui, |ui| {
-            pick = menu::more_rows(ui, state.tab, state.sort_by_name, state.kind, can_clear, &state.folders);
+            pick = menu::more_rows(
+                ui,
+                state.tab,
+                state.sort_by_name,
+                state.reverse,
+                state.kind,
+                can_clear,
+                &state.folders,
+            );
         });
     });
     match pick {
         Some(Pick::SortFlip) => state.sort_by_name = !state.sort_by_name,
+        Some(Pick::ReverseFlip) => state.reverse = !state.reverse,
         Some(Pick::Kind(k)) => state.kind = k,
         Some(Pick::ClearRecent) => actions::with(ui.ctx, |s| s.ask_clear_recent()),
         Some(Pick::Refresh) => {
@@ -362,11 +373,21 @@ fn no_rows(state: &mut State, ui: &mut Ui, data: &Data, searching: bool) {
             busy: false,
         }
     } else if state.kind != Kind::All {
+        let (title, body) = match state.kind {
+            Kind::Pdfs => ("No PDFs here", "No PDF files in this view yet."),
+            Kind::Word => ("No Word documents here", "No Word documents in this view yet."),
+            Kind::Slides => ("No presentations here", "No presentations in this view yet."),
+            Kind::Sheets => ("No spreadsheets here", "No spreadsheets in this view yet."),
+            Kind::Text => ("No text files here", "No plain text files in this view yet."),
+            Kind::Pictures => ("No pictures here", "No pictures in this view yet."),
+            Kind::MindMaps => ("No mind maps here", "No mind maps in this view yet."),
+            Kind::All => ("Nothing here", ""),
+        };
         Hero {
             mark: state.kind.mark(),
-            title: "Nothing of this kind",
-            body: "Choose All files in the \u{22ef} menu to see everything.",
-            button: None,
+            title,
+            body,
+            button: Some("Show all types"),
             busy: false,
         }
     } else {
@@ -409,9 +430,13 @@ fn no_rows(state: &mut State, ui: &mut Ui, data: &Data, searching: bool) {
         }
     };
     if empty::hero(ui, &hero) {
-        match state.tab {
-            Tab::Device => add_folder(state, ui.ctx),
-            _ => ui.ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+        if !searching && state.kind != Kind::All {
+            state.kind = Kind::All;
+        } else {
+            match state.tab {
+                Tab::Device => add_folder(state, ui.ctx),
+                _ => ui.ctx.toast(Some(Icon::Folder), "The file picker opens here"),
+            }
         }
     }
 }

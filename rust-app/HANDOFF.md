@@ -99,4 +99,4 @@ scrollbars; no ghost text. Scrub open/close/change captures frame by frame befor
 - Desktop works: `cargo run --release -p artefact-app` (real engine on Documents/Downloads).
 
 ## Progress
-(append short dated notes here)
+- 2026-12-24: Files quick wins — Copy filename row, Reverse order toggle in `⋯` menu, per-kind empty states with "Show all types" button; verified file size in menu header and starts-with-first search ordering.

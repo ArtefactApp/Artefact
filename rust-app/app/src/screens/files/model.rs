@@ -144,6 +144,9 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
     if !searching && state.sort_by_name {
         docs.sort_by_key(|d| d.name.to_lowercase());
     }
+    if !searching && state.reverse {
+        docs.reverse();
+    }
     docs.retain(|d| state.kind.allows(d.kind));
     if docs.is_empty() {
         return Vec::new();
@@ -160,7 +163,7 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
     match state.tab {
         Tab::Starred => vec![Group { title: None, docs: docs.iter().map(|d| d.id).collect() }],
         Tab::Recent => {
-            if state.sort_by_name {
+            if state.sort_by_name || state.reverse {
                 return vec![Group { title: None, docs: docs.iter().map(|d| d.id).collect() }];
             }
             let mut out: Vec<Group> = Vec::new();

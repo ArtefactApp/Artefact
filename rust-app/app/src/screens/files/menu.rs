@@ -108,6 +108,7 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
         tools.push((Act::NewWindow, "Open in new window", false));
     }
     tools.extend([
+        (Act::CopyFilename, "Copy filename", false),
         (Act::EditPdf, "Edit PDF", false),
         (Act::ReadAloud, "Read aloud", false),
         (Act::Export, "Export as...", false),
@@ -158,6 +159,7 @@ fn quick_action(ui: &mut Ui, id: Id, label: &str, mark: Mark, color: Color) -> b
 /// What the ⋯ menu of the header asks the screen to do.
 pub enum Pick {
     SortFlip,
+    ReverseFlip,
     Kind(Kind),
     ClearRecent,
     Refresh,
@@ -170,6 +172,7 @@ pub fn more_rows(
     ui: &mut Ui,
     tab: Tab,
     sort_by_name: bool,
+    reverse: bool,
     kind: Kind,
     can_clear: bool,
     folders: &[String],
@@ -178,6 +181,19 @@ pub fn more_rows(
     let label = if sort_by_name { "Sort by date" } else { "Sort by name" };
     if row(ui, label, Glyph::Sort, false) {
         pick = Some(Pick::SortFlip);
+    }
+    let rev = ui.add(MenuItem::new("Reverse order"));
+    if reverse {
+        glyphs::draw(
+            ui,
+            vec2(rev.rect.max.x - 22.0, rev.rect.center().y),
+            18.0,
+            Icon::Check,
+            ui.surface.text_color(),
+        );
+    }
+    if rev.clicked {
+        pick = Some(Pick::ReverseFlip);
     }
     ui.separator();
     for k in Kind::ALL {
