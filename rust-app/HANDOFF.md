@@ -48,6 +48,16 @@ These were being done when this handoff was written; if their commits are there,
   Open hands the file to the Rust main app). If any of these is missing or half done, finish it
   first, in that order.
 
+## The parity checklists (nothing may be missed)
+`rust-app/PARITY-1-home-files-settings.md`, `PARITY-2-viewer-editing-documents.md` and
+`PARITY-3-notes-tools-audio-qr-platform.md` list every feature and UX detail of the Kotlin app
+(docs + the newer Kotlin source) with its Rust status (✅ / 🟡 / ❌) and file references, each ending
+with a prioritized "Missing / partial" list. They ARE the backlog: the work list below sets the order
+of the big pieces; inside each piece, close every 🟡/❌ row it covers. When you finish a row, change
+its status in the checklist in the same commit. Rows marked "not verified" must be checked, not
+assumed. Before calling the app prerelease-ready, every row must be ✅ or explicitly deferred by the
+owner.
+
 ## Quality rule the owner repeats most
 FADES EVERYWHERE: nothing pops in or out; every element that appears, disappears or changes fades
 with a short rust-glass transition; content scrolling under bars dissolves with edge fades; no

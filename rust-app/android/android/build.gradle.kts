@@ -56,6 +56,8 @@ dependencies {
     implementation("androidx.games:games-activity:4.4.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.core:core:1.16.0")
+    // The system splash held until the first frame, and its exit animation
+    implementation("androidx.core:core-splashscreen:1.0.1")
 
     // Quick Preview (Kotlin, Compose)
     implementation(libs.androidx.core.ktx)

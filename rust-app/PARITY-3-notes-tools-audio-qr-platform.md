@@ -1,0 +1,423 @@
+# PARITY 3: notes, tools, audio, QR, widgets, platform
+
+Kotlin Artefact app (current source, newer than the docs) against the Rust rebuild.
+Docs: `migrate-rust-ui-docs/screens/` 50, 51, 52, 53, 54, 60, 61, 62, 63, 64, 73 and `backend/android-platform.md`.
+Where the current Kotlin differs from a doc, the Kotlin wins (doc 52 says "no QR in Kotlin": wrong now; doc 62 predates six map layouts, search, outline view and text styling; doc 50 predates Split).
+
+Legend: ✅ done, 🟡 partial, ❌ missing (includes "UI only, engine not wired").
+Paths: Kotlin is under `android/app/src/main/java/com/chethan616/clearpdf/`; Rust is under `rust-app/app/src/` (`screens/...`) unless it starts with `rust-app/android`.
+
+Big picture
+- Every tool screen (Compress, Encryption, Export, Create, Combine, Crop, Scan) is a faithful UI over a canned timer job (`screens/tool_screens/job.rs`): no `backend.tool()` call, no file is written, no picker, no Downloads. The module doc says so.
+- Notes, to-do, mind map, photo editor and voice notes persist in `artefact-data.json` (`store.rs`), but they edit `mock::Data`, not the Kotlin `notes.json` model (it only imports it once on first run).
+- Note photos, the photo editor's picture and the imported audio are procedural/mock (no real image or audio file). Voice recording and TTS are real on Android (`voice/*`, `VoiceBridge.java`).
+- The Rust Android shell has no widgets, no foreground service, no notifications, no QS tile, no share-in target, no biometric lock, no QR activity (the camera is Camera2 frames pushed into Rust).
+
+---
+
+## A. Tool screens (doc 50)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Routing: seven tool routes, Back clears, each screen owns Back, tool screen swallows touches over the desk | ToolScreens.kt:513, doc 50 §0.1 | ✅ | tool_screens/mod.rs |
+| Reopen after leaving starts from a fresh state | doc 50 §0.1 | ✅ | tool_screens/mod.rs (`last_frame` gap) |
+| Aurora "Tools" wallpaper behind every tool | ToolScreens.kt:130, Backdrops.kt:92 | 🟡 uses the app wallpaper; the Tools blob positions not verified | tool_screens/frame.rs |
+| ToolScaffold (64 dp bar, glass back with 300 ms beat, title, optional trailing, full-width action pill, IME padding) | ToolScreens.kt:96 | ✅ | tool_screens/frame.rs |
+| ToolPage (large white title, action pill bottom right, no IME padding) | ToolScreens.kt:175 | ✅ | tool_screens/frame.rs |
+| ActionPill: Sky tinted when enabled, neutral + inkFaint text disabled, min width 110, height 50 | ToolScreens.kt:214 | ✅ | tool_screens/frame.rs |
+| OutlinedFileCard: 34x40 thumbnail of page 1, name without extension, "PDF • size" | ToolScreens.kt:228 | 🟡 card present; thumbnail is a mock page, not the document's render | tool_screens/common.rs |
+| ToolChoice radio rows (whole row tappable, spring-in Sky disc, description line) | ToolScreens.kt:254 | ✅ | tool_screens/common.rs |
+| Busy dialog (non-dismissible loader + message, no cancel) | ClearApp.kt:535 | ✅ (progress panel) | tool_screens/job.rs |
+| Result toasts: "Saved as X in Downloads (size)" with Open action, 6 s with action / 3.2 s without | AppViewModel.kt:111, 2386 | 🟡 text shown with a made-up size; no Open action (nothing was written) | tool_screens/job.rs |
+| `deliver()`: write to MediaStore Downloads, IS_PENDING, delete temp, Open chooser | AppViewModel.kt:2386 | ❌ no Downloads writer, no ACTION_VIEW | none |
+| `copyIn(uri)` picked file to cache, "couldn't be read" message | AppViewModel.kt:2349 | ❌ no file pickers at all (see L) | none |
+| `job()` error path: exception message to a toast, busy cleared | AppViewModel.kt:2360 | ❌ jobs cannot fail | tool_screens/job.rs |
+
+### A1. Compress
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| UI: file card, "Compression level:", three radios (High / Medium default / Low) with descriptions, "Compress" pill always enabled | ToolScreens.kt:274, doc 50 §1 | ✅ | tool_screens/compress.rs |
+| Engine: `doc_optimize` at 72/150/300 ppi, JPEG q 40/60/80, discard thumbnails | AppViewModel.kt:2388 | ❌ UI only, engine not wired | tool_screens/compress.rs |
+| "This file is already as small as it can be." when no gain | msg_compress_no_gain | ❌ | none |
+| Output `<title>_compressed.pdf` to Downloads + Open action | AppViewModel.kt:2402 | ❌ | none |
+
+### A2. Encryption (Set / Remove password)
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| UI: status row (Lock Grape / LockOpen), tabs "Set password" / "Remove password", default tab = encrypted ? Remove : Set | ToolScreens.kt:349 | 🟡 uses a pill `Segmented`; Kotlin draws underlined tabs (1 dp divider, no animation) | tool_screens/encryption.rs |
+| Password fields with lock icon, 58 dp, ring Tomato on error / Sky on focus (260 ms), 2 sp masked tracking, eye toggle (one flag for both fields) | ToolScreens.kt:290 | ✅ | tool_screens/password.rs |
+| Rule: 6..128 printable ASCII, no space; mismatch message; "canSet" gating | ToolScreens.kt:358 | ✅ | tool_screens/encryption.rs:28 |
+| Info button, "About passwords" dialog (AES-256, cannot be recovered) | ToolScreens.kt:366 | ✅ | tool_screens/encryption.rs |
+| Remove tab: body text or "This PDF has no password to remove", pill enabled only when encrypted | ToolScreens.kt:363 | ✅ | tool_screens/encryption.rs |
+| Engine: `doc_protect` / `doc_unprotect` on a second copy, save full, deliver | AppViewModel.kt:2421, 2439 | ❌ UI only, engine not wired | tool_screens/encryption.rs |
+| Certificate-secured file fails to unlock message | doc 50 §2 | ❌ | none |
+| Screenless "Unlock" tool (`FileTool.Unlock`) | AppViewModel.kt:3534 | ❌ routes to a placeholder | tool_screens/mod.rs (`placeholder`) |
+
+### A3. Export PDF
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| UI: Document / Image tabs (underlined), format radios (docx, rtf, xlsx, pptx, txt; jpeg, png), "Export" pill | ToolScreens.kt:417 | 🟡 UI done with pill tabs; format list matches | tool_screens/export.rs |
+| Not-allowed text when encrypted and copying disallowed | ToolScreens.kt:450 | ✅ (shown by the encrypted flag) | tool_screens/export.rs |
+| Last image format remembered (`app/imageFormat`) | AppViewModel.kt:2514 | ❌ | none |
+| Document export engine (`doc_export_office`, txt via page text, "no text to export") | AppViewModel.kt:2486 | ❌ UI only, engine not wired | none |
+| Image tab: close tool and open Pages grid to pick pages, then `writeImages` | AppViewModel.kt:2516 | 🟡 Pages screen has an image-export mode (`pages/export.rs`); link from this screen to it not verified | screens/pages/export.rs |
+
+### A4. Create PDF and Text to PDF
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| UI: "Choose files to make a PDF", rows Photos / Browse files, eyebrow "OR MAKE A NEW ONE", rows Type or paste text / Scan a document | ToolScreens.kt:463 | 🟡 Browse files, Type or paste text, Scan present; the "Photos" row is not separate (ImagesToPdf shares the screen) | tool_screens/create.rs |
+| Text dialog: name (optional), multi-line text, Create PDF enabled when not blank | ToolScreens.kt:480 | ✅ | tool_screens/create.rs:106 |
+| Photo picker (`PickMultipleVisualMedia`), file picker types, 12-file cap "Only the first N files were used" | AppViewModel.kt:3705, 3908 | ❌ Rust host has a single-image picker only (`host::pick_image`) | host.rs |
+| `createFrom` (`doc_create_multiple`) and `createFromText` (md to pdf, 40-char title rule) | AppViewModel.kt:2567 | ❌ UI only, engine not wired | none |
+| Picker launch failures ("No app on this phone can do that.") | MainActivity.kt:172 | ❌ | none |
+
+### A5. Combine files
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| UI: bar title "N files" / "Combine files", Add pill, >12 warning in red, rows 62 dp with grip, size line, minus remove, "File removed" toast | ToolScreens.kt:531 | ✅ | tool_screens/combine.rs |
+| Drag reorder (grip only, drag offset, 2 dp Sky border, auto-scroll near edges) | ToolScreens.kt:572 | ✅ (edge auto-scroll constant present) | tool_screens/combine.rs |
+| Name dialog "Name the combined file", prefilled "Combine <long date>" | ToolScreens.kt:530 | ✅ | tool_screens/combine.rs:153 |
+| Entry from Files multi-select (first 12), viewer More, quick tool, Tools tile with picker | AppViewModel.kt:3561 | 🟡 Files "Combine files" and Tools tile push the screen; list comes from mock docs | screens/files/mod.rs:227 |
+| `doc_combine` engine + safeName + deliver | AppViewModel.kt:2411 | ❌ UI only, engine not wired | none |
+| Duplicate uri skipped, PickedFile size read | AppViewModel.kt:2320 | ❌ | none |
+
+### A6. Crop pages
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| UI: bar title "Current page"/"All pages", Save pill enabled when changed, page fitted with 32 dp margin | ToolScreens.kt:631 | ✅ | tool_screens/crop.rs |
+| Overlay: 45 % outside dim, 2 dp Sky outline, 9 dp corner discs, 44x18 edge handles | ToolScreens.kt:716 | ✅ | tool_screens/crop.rs:255 |
+| Drag modes: corners then edges then move, "near" within 0.08 | ToolScreens.kt:667 | ✅ | tool_screens/crop.rs |
+| Page pill, prev/next circles when All pages, "All pages" toggle, Reset pill | ToolScreens.kt:752 | ✅ | tool_screens/crop.rs |
+| Real page bitmap at 1200 px (`renderPage`) | ToolScreens.kt:640 | ❌ mock page art | tool_screens/crop.rs |
+| `page_set_box` engine call (points = fraction x page) and close | AppViewModel.kt:2476 | ❌ UI only, engine not wired | none |
+
+### A7. Split PDF (new since the docs)
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Split screen: file card, "How to split", radios (every page / every N pages / by bookmarks), N stepper (- / +), file-count plural line, "then" Save vs Share, one-page error, Split pill | ToolScreens.kt:463 | ❌ `ToolKind::Split` is in the enum but falls to `placeholder` | tool_screens/mod.rs |
+| `splitDocument` (`doc_split`, busy "Splitting…", share result) | AppViewModel.kt:3047 | ❌ | none |
+
+### A8. Screenless tools
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| OCR "Recognize text" (model prep, `ocr_recognize`) | AppViewModel.kt:1271 | ❌ `ToolKind::Ocr` is a placeholder | tool_screens/mod.rs |
+| PDF to text, Find form fields, Extract pages from the tools list | AppViewModel.kt:3532, 2609 | 🟡 Extract/Organize live in the Pages screen; the others are placeholders | screens/pages/mod.rs |
+| Other catalog tiles: Rotate, Sign, Watermark, Page numbers, Redact, Compare | catalog | ❌ placeholders (not in the Kotlin tool list either except Sign) | tool_screens/mod.rs |
+
+---
+
+## B. Scan (doc 51)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Review screen: title "Scan" / "Page N of M", "Save PDF" pill enabled with 1+ page | ToolScreens.kt:823 | ✅ | tool_screens/scan.rs:120 |
+| File-name row (20 dp FileText glass icon, tap for the name dialog; name dialog prefilled, OK needs non-blank) | ToolScreens.kt:832, 909 | ✅ | tool_screens/scan.rs:191, 312 |
+| Default name "Scan yyyy-MM-dd HH.mm.ss" | AppViewModel.kt:2650 | 🟡 hard-coded date `2026-12-23` plus mock time | tool_screens/scan.rs:109 |
+| Preview panel with processed page, Crossfade between looks | ToolScreens.kt:843 | 🟡 panel present; crossfade not verified | tool_screens/scan.rs |
+| Thumbnail strip 56x72, Sky border on shown page, tap to select | ToolScreens.kt:870 | ✅ | tool_screens/scan.rs |
+| Look chips: Original / Auto colour (default) / Grayscale / Whiteboard / Light text, lemon #EEF27E chosen fill | ToolScreens.kt:789 | ✅ | tool_screens/scan.rs:18 |
+| Retake, Crop, Delete buttons (delete does not touch the file, no confirm) | ToolScreens.kt:895 | ✅ | tool_screens/scan.rs:290 |
+| Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | 🟡 pages are drawn from a seed; add works without a camera | tool_screens/scan.rs |
+| Scan from gallery (multi-photo pick, non-JPEG converted to JPEG) | ToolScreens.kt:927, AppViewModel.kt:3280 | ❌ new in Kotlin | none |
+| Crop sub-screen: "Crop" title, Done, Auto-detect (only when engine found edges), "No crop" | ToolScreens.kt:972, 984 | ✅ | tool_screens/scan.rs:577 |
+| Quad drag: nearest corner within 48 dp, clamp 0..1, convex check with 1e-6 tolerance | ToolScreens.kt:978 | ✅ (`convex()`) | tool_screens/scan.rs:435 |
+| Quad drawing: dim 50 %, 2 dp Sky outline, 11 dp white handle discs with Sky ring | ToolScreens.kt:1002 | ✅ | tool_screens/scan.rs |
+| Page cap | none in Kotlin | 🟡 Rust caps at 8 pages (`MOST`) | tool_screens/scan.rs:20 |
+| Camera opens at once when no pages (TakePicture to FileProvider uri) | ToolScreens.kt:809, AppViewModel.kt:2618 | ❌ screen says the camera is not here; no still-capture host call (the QR Camera2 stream only gives luma frames) | host.rs |
+| EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ❌ | none |
+| Edge detection `photo_find_document` on each photo | AppViewModel.kt:2660 | ❌ | none |
+| Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | ❌ | none |
+| Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | ❌ UI only, engine not wired (toast "Saved as ... (140 KB x pages)" is invented) | tool_screens/scan.rs:164 |
+| Pages ▸ Insert ▸ "From a scan" (`insertScanAt`) | PagesScreen.kt:308 | ❌ | none |
+| Process-death restore (`ScanSession` text format, SCAN_STATE) | ScanSession.kt:19 | ❌ | none |
+| Back discards pages with no confirmation | ToolScreens.kt:824 | ✅ | tool_screens/scan.rs |
+
+---
+
+## C. QR tools (current Kotlin ui/qr, doc 52 is stale)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Dock entries: fan "Scan QR" and "My QR code"; capsule shortcut (Voice / Scan QR / New note / None) | CreateDock.kt:109, 272, 346 | ✅ fan items; 🟡 shortcut choice not verified | screens/home/dock.rs |
+| QR scanner: dark viewfinder, four corner brackets, prompt "Point the camera at a QR code" | QrScannerActivity.kt | ✅ | screens/qr/scanner.rs |
+| Camera permission flow, "Camera unavailable. You can still scan an image." | QrScannerActivity.kt:36, 79 | ✅ (HostBridge asks for CAMERA, Camera2 at ~640x480 / 10 fps) | rust-android HostBridge.java:382, scanner.rs |
+| Scan from image (PickVisualMedia, "Scanning image…", "No QR code found. Try another image.", "Couldn't read this image.") | QrScannerActivity.kt:49, QrImageDecoder.kt | ✅ (host photo picker + `rqrr`) | scanner.rs:233, 392 |
+| Torch / flashlight, zoom, beep | zxing DecoratedBarcodeView | ❌ (beep is off in Kotlin; torch is the zxing default key handler) | none |
+| Scan result dialog naming the content and offering fitting actions (open link, copy) | CreateDock.kt:280 `qrResult` | ✅ | scanner.rs, payload.rs |
+| Scanned codes recorded in history (100 newest) | QrOrganizer.kt:23, QrLibrary.kt `record` | ❌ | none |
+| My QR code sheet: first-run details form (name, phone, email, profile link, max lengths 100/50/160/240), "Show my QR code", vCard, "Scan to add contact", Edit details | MyQrSheet.kt:100 | ✅ (plus a wave reveal animation) | screens/qr/my_qr.rs |
+| My QR: Share image (ACTION_SEND png via FileProvider) | MyQrSheet.kt:73 | 🟡 `host::share` exists; PNG file/FileProvider path present in the manifest; Save/Share wiring is from `my_qr.rs` | my_qr.rs, host.rs:57 |
+| QR maker (CodeToolkit): library button, 9-type grid (Link, Text, Contact, Wi-Fi, Email, Phone, SMS, Location, Event) with tones and icons | QrTools.kt, QrDesk.kt | ✅ | screens/qr/codes.rs |
+| Per-type fields and validation: URL must be http/https with host; Wi-Fi WPA/WEP/open chips (open hides the password); email regex; phone 2..15 digits; lat/lon ranges; event start/end ISO, end after start; contact prefilled from My QR | QrContent.kt | 🟡 types and fields present; exact validation rules (event dates, phone regex, URL scheme) not verified | codes.rs, payload.rs |
+| Payload encoding (WIFI:, mailto:, tel:, sms:, geo:, VEVENT, vCard) with escaping | QrContent.kt | 🟡 vCard and Wi-Fi in `payload.rs`; Event/Location encoding not verified | payload.rs |
+| Preview + "check that it reads" test (zxing decode of the artwork) | QrEditor.kt:151, QrArtwork.kt `readsAs` | ✅ (`reads` flag, decoded with `rqrr`) | codes.rs |
+| Appearance editor: ink/paper presets (Black / Blue / Green), custom hex ink and paper, contrast >= 4.5 rule | QrEditor.kt:122 | 🟡 an `ink` index (presets) only; no hex fields, no contrast check | codes.rs:52 |
+| Style: rounded modules, frame, centre logo from a picked image, caption under the code | QrArtwork.kt, QrEditor.kt:133 | ❌ | none |
+| Resolution chips 512 / 768 / 1536 px | QrEditor.kt:142 | ❌ (fixed scale 12) | codes.rs:333 |
+| Output: PNG (save) and Share | QrEditor.kt:156, 172 | 🟡 "Save image" writes `qr-code.png` into the data dir only; no Downloads/MediaStore, no share | codes.rs:329 |
+| Output: PDF at a chosen size in mm; insert the code into an existing PDF page at x/y percent (`page_add_image`), verify by rendering | QrEditor.kt:175, QrPdf.kt | ❌ | none |
+| Save code to library (name, 100 chars), "Choose design" saved styles, save/delete designs | QrOrganizer.kt:30, QrLibrary.kt | 🟡 saving codes with a name exists; designs missing (nothing to save without style) | codes.rs:350 |
+| Library: collection list (open, favourite chip, delete), favourites first | QrOrganizer.kt:81 | ✅ | codes.rs:350 |
+| Library: scan history list with "Clear history" | QrOrganizer.kt:95 | ❌ | none |
+| Library: batch tab: CSV import (label,url, max 300 rows, 1 MB, quoted fields), ZIP of PNGs or PDF contact sheets (12 per A4 page, 3x4), per-row caption, readability check | QrBatch.kt, QrOrganizer.kt:106 | ❌ | none |
+| Persistence (SQLite `qr-library.db`: codes, designs, history) | QrLibrary.kt | 🟡 saved codes are in `artefact-data.json` (no designs/history) | store.rs |
+| Back steps: preview to edit to library to type grid to leave | QrTools.kt:18 | ✅ | codes.rs |
+
+---
+
+## D. Read aloud (doc 53)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Player bar: glass 30 dp card, voice badge, title, "Read aloud · Page N of M", speed pill | ReadAloud.kt:482 | ✅ | screens/audio/player.rs |
+| Speed menu 0.5x .. 2.0x (7 items, check on current) | ReadAloud.kt:587 | ✅ (`SPEEDS`) | player.rs |
+| Wavy progress bar (4 dp margin, 9 dp, tween 360 ms) | ReadAloud.kt:556 | ✅ | player.rs, waveform.rs |
+| Back 15 / Play-Pause (56 dp Sky) / Forward 15 / Stop (34 dp), "Read again" when finished | ReadAloud.kt:532 | ✅ | player.rs |
+| Skip math: round(15 s x 128 wpm / 60 x speed), min 1 word, across paragraphs and pages | ReadAloud.kt:332 | ✅ (`SKIP_WORDS`) | audio/read_aloud.rs:23 |
+| Speech: TextToSpeech with word range events, rate = speed, re-speak on rate change | ReadAloud.kt:186 | ✅ on the Tools tile screen via `voice::Speech` / `VoiceBridge`; falls back to a timer with no voice | audio/read_aloud.rs, voice/speech.rs |
+| Highlight: paragraph #FFFFBB, word #F8D904, Multiply blend, over real page lines | ReadAloud.kt:467 | 🟡 pale/strong yellow on a mock paragraph card, Normal blend, not on real PDF page rects | audio/read_aloud.rs:400 |
+| Viewer integration: bar over the viewer, follow-scroll to the paragraph, page change | ReadAloud.kt:240, ViewerScreen.kt:542 | ❌ viewer's read aloud is a timer-driven progress bar, no speech, no text, no highlight | screens/viewer/mod.rs:611 |
+| Tap a word on the page moves the reading (12 dp slop) | ViewerScreen.kt:259 | 🟡 works on the Tools-screen mock document only | audio/read_aloud.rs |
+| Real paragraphs from `readingBlocks` / `textRects` / glyph mapping | lib.rs:1043 | ❌ (reads `mock_office` text) | none |
+| Resume position per doc (`pos:<key>`), "Reading on from where you stopped" + Start over | AppViewModel.kt:756 | ❌ | none |
+| Speed persisted (`readAloud/speed`) | ReadAloud.kt:392 | ❌ | none |
+| Language preference (Settings page "Read aloud language") | SettingsScreen.kt:389 | 🟡 page exists; index is not wired to `Speech` | settings/mod.rs:186 |
+| Encrypted document refusal toast | AppViewModel.kt:758 | ❌ | none |
+| "Read aloud needs a text-to-speech voice on this phone." problem text | ReadAloud.kt:186 | 🟡 `problem` field in the bar, never set | player.rs |
+| Entry points: page menu, More sheet, quick tool, selection menu "Read aloud / Read from here", Tools tile | PageMenu.kt:95 | 🟡 More sheet, quick tool, Tools tile; selection entries not verified | viewer/mod.rs:543, 591 |
+| ReadAloudService: foreground (mediaPlayback) service, MediaSession, ongoing notification with Back 15 / Play-Pause / Forward 15 / Stop, swipe-away stops, task removed stops | ReadAloudService.kt | ❌ no service, no channel, no notification | rust-android manifest |
+| Manifest: FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK | AndroidManifest.xml:36 | ❌ | rust-android manifest |
+
+---
+
+## E. Voice notes and voice comments (doc 54)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Recorder: 16 kHz mono 16-bit WAV, 50 ms level chunks, 30 min cap, 29 min warning | VoiceRecorder.kt:26 | ✅ (`voice/recorder.rs`, AudioRecord via `VoiceBridge`) | voice/recorder.rs |
+| Noise suppressor when available | VoiceRecorder.kt:60 | 🟡 not verified in `VoiceBridge.java` | rust-android VoiceBridge.java |
+| Player: play/pause, seek by fraction, 100 ms ticker, "m:ss" clock | VoiceRecorder.kt:175 | ✅ | voice/player.rs |
+| RECORD_AUDIO runtime request on first record | MainActivity.kt:144 | ✅ (`requestPermissions` in VoiceBridge) | VoiceBridge.java:302 |
+| Mic rationale dialog "Use the microphone?" and refusal toast "Voice comments need access to the microphone." | VoiceSheet.kt:250 | ❌ | none |
+| < 60 MB free storage guard (voice comments) | AppViewModel.kt (`startVoice`) | ❌ | none |
+| Desk capsule recorder: Cancel, pulsing Tomato dot, clock, 22-bar live wave, white Stop; morph spring and jelly | CreateDock.kt:461 | ✅ | audio/voice_notes.rs |
+| Keep rules: under 600 ms is deleted, "Too short to keep…"; Rise / Reject / Confirm haptics | CreateDock.kt:127 | ✅ | voice_notes.rs:28, 139, 165 |
+| Name sheet "Name this voice note" with date and m:ss; Rename | HomeScreen.kt:617 | ✅ | voice_notes.rs:567 |
+| Voice card: 92 dp, periwinkle gradient, play on tap, shared player (tap another loads it) | Cards.kt:370 | ✅ | voice_notes.rs |
+| Card menu: Rename, Save to Downloads, Pin, Delete | HomeScreen.kt:591 | 🟡 menu present; "Save to Downloads" only toasts ".m4a" (the WAV is not converted or written to Downloads) | voice_notes.rs:335, 425 |
+| WAV to M4A encode (`wavToM4a`) and export to Downloads | AudioExport.kt, AppViewModel.kt:3084 | ❌ | none |
+| Import audio (`GetContent audio/*`, copy into notes media) | HomeScreen.kt:422 | ❌ menu item adds a fake 95 s "Imported audio" | screens/home/mod.rs:277 |
+| Waveform of 48 bars from the recording | Notes.kt:228 | ✅ | voice_notes.rs:114 |
+| Voice comment sheet: "Record voice comment", state subtitles, Post, 56 dp Stop, waveform with seek, Delete / Play / Record again, close-while-recording posts | VoiceSheet.kt:63 | ✅ UI | audio/voice_sheet.rs |
+| 29 min "Recording stops at 30 minutes." toast, 30 min stop | VoiceSheet.kt:107 | ✅ | voice_sheet.rs:146 |
+| Post as a PDF Sound annotation (`comment_add type:"sound"`) | AppViewModel.kt:1165 | ❌ toast only | voice_notes.rs:381, annotate/chrome.rs:561 |
+| Voice comment playback inside the comment panel (`saveSound`, play/seek) | VoiceSheet.kt:213 | ❌ | none |
+| Local audio playback service (notes list player: previous/next/loop, notification) | LocalAudioService.kt | ❌ | none |
+
+---
+
+## F. Note editor (doc 60 + newer Kotlin)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Layout: Back (300 ms beat), More, 34 sp ExtraBold title field, date line, body 18/30, hint "Tap here to continue…" | NoteEditor.kt:142 | ✅ | screens/note/mod.rs |
+| Title Next moves to body; empty note focuses title with keyboard | NoteEditor.kt:139 | ✅ | note/mod.rs:65 |
+| Toolbar: Bold (primary white 56), Heading, Mind map, Take a photo, Add a photo | NoteEditor.kt:287 | ✅ | note/mod.rs:195 |
+| Bold toggle: `**` around the selection, unwraps when already wrapped, caret between `****` | NoteEditor.kt:390 | ✅ | note/markdown.rs |
+| Heading toggle: `# ` at line start | NoteEditor.kt:403 | ✅ | note/markdown.rs |
+| MarkdownLite styling (faint markers, bold inner, 24 sp heading line) | NoteEditor.kt:366 | 🟡 not verified in the Rust field | kit/field.rs |
+| Markdown list continuation on Enter (new) | NoteListContinuation.kt | ❌ | none |
+| Inline Markdown in card titles (`noteCardTitle`) | MarkdownInline.kt | ❌ | none |
+| Clickable web links in the body, link preview sheet (new, #243) | NoteEditor.kt:260 | ❌ | none |
+| Picture row: 150x120, 22 dp corners, tap opens the photo editor, X to remove (file kept) | NoteEditor.kt:248 | 🟡 row and open exist; remove button not verified | note/mod.rs:257 |
+| Take a photo: camera capture into notes media | AppViewModel.kt:3125 | ❌ both camera and gallery buttons call `add_photo` with a seed | note/mod.rs:276 |
+| Add a photo: PickVisualMedia, copy to `media/<uuid>.jpg` | AppViewModel.kt:3024 | ❌ (a procedural picture is made; `host::pick_image` exists but is not used here) | note/mod.rs:276 |
+| More menu: Pin / Unpin, Share, Delete | NoteEditor.kt:297 | ✅ menu | note/mod.rs:114 |
+| Share: ACTION_SEND text with title as subject, list as ☑/☐ lines, body with `**` removed | NoteEditor.kt:418 | 🟡 text is built but only copied ("Copied, ready to share"), no share sheet | note/mod.rs:251 |
+| Delete: note and its media files removed | Notes.kt:119 | 🟡 note removed; media cleanup not applicable | note/mod.rs:243 |
+| Autosave (250 ms debounce) and updated stamp; empty note pruned on close | Notes.kt:143, 129 | ✅ (1 s debounce, atomic write) | store.rs, note/mod.rs:264 |
+| Dock to toolbar morph when opening a note | ClearApp.kt:254 | 🟡 owner of the dock; not verified for the note route | screens/home/dock.rs |
+| Legacy "thought" notes (reading hint, delete when unedited after 700 ms) | AppViewModel.kt:2990 | ❌ (legacy only) | none |
+| Mind map overlay for a text note (Make map from the outline) | NoteEditor.kt:121 | ✅ | note/mod.rs:289 |
+| Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard | AppLock.kt, Notes.kt:90 | ❌ | none |
+| Note folders (`folder` field, Folders store) | Folders.kt | 🟡 folders exist in the data store (Files area); note-in-folder not verified | store.rs:37 |
+| Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | ❌ ("Markdown" appears only as a create format in Office) | screens/office/mod.rs:70 |
+| Markdown toolbar: Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, "Open as pages" | MarkdownNote.kt:333 | ❌ | none |
+| Quick Preview of a Markdown file (blocks as list items) | MarkdownNote.kt:376 | ❌ | none |
+| Persistence format `notes.json` (id, kind, title, body, items with completedAt, images, audio, wave, pinned, map, folder, archived) | Notes.kt | 🟡 own JSON; imports Kotlin `notes.json` once, no `archived`/`folder`/`completedAt` | store.rs |
+
+---
+
+## G. To-Do (doc 61 + newer Kotlin)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| List title hint "List name", Next focuses first item (creates one if empty) | NoteEditor.kt:165 | ✅ | screens/todo/mod.rs:248 |
+| Item row: 30 dp tick area, 26 dp ring fading out, Mint fill scaling in (260 ms), check glyph, text 18/26 | NoteEditor.kt:309 | ✅ | todo/mod.rs |
+| Done text: 45 % ink + strike-through | NoteEditor.kt:336 | ✅ (`.strike`) | todo/mod.rs:209 |
+| Enter in a row inserts a row below and focuses it | NoteEditor.kt:329 | ✅ | todo/mod.rs |
+| Backspace on an empty row removes it and focuses the one above (not the only row) | NoteEditor.kt:341 | ✅ | todo/mod.rs |
+| "Add an item" row (plus, 55 % ink) and toolbar Plus | NoteEditor.kt:210 | ✅ | todo/mod.rs:379 |
+| Toolbar: Add an item, Clear ticked items, Take a photo, Add a photo | NoteEditor.kt:284 | ✅ buttons; photo caveat as in F | todo/mod.rs:264 |
+| Clear ticked: now archives (not deletes) the done tasks, undo toast, collapsible "Archive" section with completed items by time | Notes.kt:44, NoteEditor.kt:339, 371 | ❌ Rust drops the ticked items for good | todo/mod.rs |
+| `completedAt` on tick | Notes.kt:24 | ❌ | mock.rs (`TodoItem`) |
+| Tick haptics `ToggleOn` / `ToggleOff` on the desk card pill | Cards.kt:223 | ✅ | home/cards.rs:445 |
+| Desk card: Sage tone, Doto title shrink, 4 pills + "N more", "Nothing on it yet" | Cards.kt:139 | ✅ | home/cards.rs |
+| Long-press menu (Pin, Open, Edit picture, Delete with Reject haptic) | HomeScreen.kt:591 | ✅ | home/mod.rs |
+| More menu Pin / Share / Delete; share lines `☑`/`☐` | NoteEditor.kt:418 | 🟡 share copies text only | todo/mod.rs:362, 404 |
+| Close prunes an all-blank list | Notes.kt:129 | ✅ | todo/mod.rs:420 |
+| Today card "N to-dos left" / "Nothing left to do", opens the To-Do shelf | DeskPages.kt:696 | ✅ | home/pages.rs:340 |
+| Starter "Onboarding" list and migration | AppViewModel.kt:2956 | 🟡 mock seed content | mock.rs |
+| Widget tick path (`NoteFile.toggle`, flipNow) | ArtefactWidgets.kt:447 | ❌ see K | none |
+| Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | ❌ the shortcut opens the To-Do shelf inside the app instead | rust-android shortcuts.xml, launch.rs:249 |
+
+---
+
+## H. Mind map (doc 62 + newer Kotlin)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Canvas with pan, pinch zoom (0.2..3), dot grid | MindMap.kt:1003 | ✅ (plus wheel and +/- buttons) | screens/mind_map/mod.rs |
+| Fit to screen, glide spring (0.9, 240), first fit instant | MindMap.kt:756 | ✅ | mind_map/mod.rs:165 |
+| Node painting: tapered ribbons, depth styles, fold badges with count, selection ring, drop-target Mint ring | MindMap.kt:820 | ✅ | mind_map/draw.rs |
+| Tap picks, tap again types; drag moves with offsets; drop on another idea reparents (not onto its own branch); drag centre pans | MindMap.kt gestures | ✅ | mind_map/mod.rs:286 |
+| Typing bar (Child, Sibling, Done), select-all on start, newline to space | MindMap.kt:1074 | ✅ | mind_map/bars.rs |
+| Selected bar: Child, Sibling, Edit, Colour (palette), Fold/Unfold, Delete | MindMap.kt:1136 | ✅ | mind_map/bars.rs |
+| Branch colour palette (8 colours + inherit sweep swatch) | MindMap.kt:1229 | ✅ | mind_map/bars.rs, model.rs `PALETTE` |
+| Undo / Redo (80 snapshots) | MindMap.kt:738 | ✅ | mind_map/model.rs (`Work`) |
+| Haptics (Rise, Fall, ToggleOn/Off, Tick, Press, Confirm) | doc 62 §6 | ✅ | mind_map/mod.rs |
+| More menu: Fit, branch sides, Save as image / PDF / OPML | MindMap.kt:1185 | 🟡 menu present; exports only toast "Saved as X in Downloads" | mind_map/mod.rs:486 |
+| PNG export (4096 px cap), PDF export (one page), OPML write; Downloads + Open action | MindMap.kt:939 | ❌ UI only, engine not wired | none |
+| Six layouts: Balanced, Logic (right), Org, Tree, Timeline, Radial; "Layout" menu | MindMap.kt:215, 638-770 | 🟡 only two (both sides / right) | mind_map/model.rs |
+| Text direction Auto / LTR / RTL, mirrored layout | MindMap.kt:231, 268 | ❌ | none |
+| Search ideas with match count and highlight | MindMap.kt:1522 | ❌ | none |
+| Outline view (list of ideas with indent / outdent), "Map view" toggle | MindMap.kt:2027, 2047 | ❌ | none |
+| Per-idea text style: bold, italic, underline, strike, highlight mark, text colour, larger / smaller, alignment | MindMap.kt:158-190, 1694 | ❌ | none |
+| Text note outline parser (`parseOutline`: headings, bullets, indent, 400 cap) | MindMap.kt:415 | 🟡 a simpler lines-to-branches rule | note/mod.rs:296 |
+| 400-idea load cap | MindMap.kt:296 | ❌ | none |
+| OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml` | MindMap.kt:374, 1863 | ❌ | none |
+| Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler | MindMap.kt:2122, manifest | ❌ | none |
+| Read-only preview over a text note (`MindMapScreen`) | MindMap.kt:1851 | ❌ the note toolbar creates an editable map instead | note/mod.rs:289 |
+| Desk MapCard (92 dp map well, lavender) | Cards.kt:276 | ✅ | home/cards.rs |
+| Empty map pruned on close, new map starts typing the centre | AppViewModel.kt:2983 | ✅ | mind_map/mod.rs:628 |
+
+---
+
+## I. Photo editor (doc 63 + newer Kotlin)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Dark ground, rounded picture area, glass chrome, mode switch with sliding Sky capsule (spring 0.78 / 520) | PhotoEditor.kt:240, 1150 | ✅ | screens/photo_editor/mod.rs, ui_bits.rs |
+| Cancel (X, 300 ms beat) and Done (Sky when changed) | PhotoEditor.kt:450 | ✅ | photo_editor/mod.rs |
+| Discard-changes dialog "Keep editing" (new) | PhotoEditor.kt:551 | ❌ Cancel throws the edit away at once | none |
+| Adjust: 12 sliders (exposure ±3 2-dec, contrast, highlights, shadows, whites, blacks, vibrance, saturation, clarity, sharpen 0..150, vignette, texture), snap to 0 within 1.2 %, signed readout with U+2212 | PhotoEditor.kt:159, 871 | ✅ (`ADJ`) | photo_editor/develop.rs |
+| Felt slider ticks every 1/40 of the range | PhotoEditor.kt:1050 | ✅ | photo_editor/mod.rs:1050 |
+| Hold the picture to compare, "Original" capsule fade | PhotoEditor.kt:522, 808 | ✅ (`compare`) | photo_editor/mod.rs |
+| Crop: frame with corner arms, Free-shape edge handles, dim 72 %, thirds grid that fades in on drag, 56 dp minimum, constrained to the straightened picture | PhotoEditor.kt:527, 740 | ✅ | photo_editor/geometry.rs, mod.rs:835 |
+| Straighten dial ±45° (9 dp per degree, snap near 0, double-tap to 0, tick per degree) | PhotoEditor.kt:1209 | ✅ | photo_editor/ui_bits.rs (`Dial`) |
+| Rotate (quarter turns), Mirror, shape chips Free / Original / 1:1 / 4:5 / 3:4 / 4:3 / 16:9 / 9:16 | PhotoEditor.kt:380, 193 | ✅ | mod.rs:50 |
+| EXIF orientation as the start frame (orientation 1-8) | PhotoEditor.kt:1131 | ❌ (the picture is procedural) | none |
+| Blur mode: brush width 2..16 slider with size dot, Blur / Pixelate / Erase chips, Undo, brush ring under the finger | PhotoEditor.kt:916 | ✅ | photo_editor/marks.rs |
+| Draw: pen width 4..40, 10 colours, Undo | PhotoEditor.kt:938 | ✅ | marks.rs |
+| Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | 🟡 labels, drag, snap guide and typing exist; font count/styles and custom fonts not verified | marks.rs, mod.rs:760 |
+| Custom font add / choose / "can't be used" (new) | PhotoEditor.kt (`photo_font_*`) | ❌ | none |
+| Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ | mod.rs:392 |
+| Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | 🟡 pinch zoom of the picture exists in every mode but Crop; no separate preview screen | mod.rs |
+| Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | ❌ develops a procedural scene on the CPU (420 px) | develop.rs |
+| Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ❌ saves a summary (`PhotoEdit`) only | mock.rs:281 |
+| Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | ❌ | none |
+| Tools tab ▸ Edit photo (pick photo, new note with it, save copy) | Common.kt, AppViewModel.kt `pickPhotoToEdit` | ❌ no Tools tile / `ToolKind` | none |
+| Desk Images shelf and long-press "Edit picture" open the editor | HomeScreen.kt:347, 607 | ✅ | home/mod.rs:489 |
+
+---
+
+## J. Thought of the day (doc 64)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Today card shows quote + reflection (`**` removed, 5 lines, fading) | DeskPages.kt:650 | ✅ | home/pages.rs:264 |
+| Daily rotation: `floorMod(epochDay, 30)` over 30 quotes and reflections, changes at local midnight | Thoughts.kt:13 | ❌ one fixed quote | mock.rs:852 |
+| Localised quotes (ar, de, es, fr, it, pt, pt-BR, ru) | strings arrays | ❌ English only | none |
+| Thoughts page: title, three shelves Text / Images / Audios, deck of up to three cards, empty text, "Create new" pill | DeskPages.kt:220 | ✅ | home/pages.rs |
+| Deck depth transform (36 k up, scale .863, tints), spring (0.9, 420), swipe with rotation x/width x 9°, throw past quarter width or 1400 px/s with Tick | DeskPages.kt:358 | ✅ | home/pages.rs:598 |
+| Front card content (title, date, lead line, pictures, voice length) and long-press menu with Rename sheet | DeskPages.kt:524 | ✅ | home/pages.rs |
+| Voice playback from the deck | DeskPages.kt:245 | 🟡 depends on the Voice note player (E) | home/pages.rs |
+| Starter note "Thought of the day" whose card opens the page | HomeScreen.kt:341 | ✅ | home/mod.rs |
+| Sky "Thoughts" aurora wallpaper (`sky_thoughts`) | ClearApp.kt:182 | 🟡 not verified | wallpaper.rs |
+
+---
+
+## K. Home-screen widgets (doc 73)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| To-Do widget (110x200 dp min, 2x3, resizable to 340x420), ListCard snapshot with up to 8 tickable row targets (Android 12+) | ArtefactWidgets.kt:407, widget_todo_info.xml | ❌ | none |
+| Instant ticks by "twin" pixel swap, cached PNGs, TOGGLE broadcast, ToggleOn/Off haptic, writes the notes file | ArtefactWidgets.kt:447, 544 | ❌ | none |
+| "Next list" circle (34 dp, top right) and NEXT_LIST broadcast | ArtefactWidgets.kt:466 | ❌ | none |
+| Notes widget (2x2 up to 250x250), starter "Thought of the day" card, "Next note" | ArtefactWidgets.kt:687 | ❌ | none |
+| Recent widget (fanned first pages, opens Files ▸ Recent) and Starred widget (empty card "Star a file and it shows here", opens Files ▸ Starred) | ArtefactWidgets.kt:290 | ❌ | none |
+| Configure activity `WidgetPickActivity` (pick which list/note) | WidgetPickActivity.kt | ❌ | none |
+| Compose-to-bitmap snapshot (`ComposeSnapshot` virtual display) and hand-painted fallback cards | ComposeSnapshot.kt, WidgetCards.kt | ❌ | none |
+| Four receivers, provider XMLs, `widget_card` RemoteViews layout, ripples | AndroidManifest.xml:66-110 | ❌ | none |
+| Refresh on every note save (`Widgets.refreshSoon`) | Notes.kt:150 | ❌ | none |
+| Card taps: open a note (`EXTRA_OPEN_NOTE`), Files, Starred | MainActivity.kt:291-297 | ❌ | none |
+
+---
+
+## L. Platform: manifest, intents, shortcuts, permissions, services (android-platform.md)
+
+| Feature / UX detail | Kotlin ref | Rust status | Rust file |
+|---|---|---|---|
+| Launcher activity, singleTask, adjustResize, configChanges | AndroidManifest.xml:111 | ✅ | rust-android AndroidManifest.xml |
+| Static shortcuts: Quick to-do, Files | shortcuts.xml | 🟡 present, but "todo" opens the To-Do shelf in the app (no floating panel); Files opens the Files tab | rust-android res/xml/shortcuts.xml, launch.rs:249 |
+| Dynamic shortcuts for the two newest documents (`doc:<id>`, icon per kind) | HostBridge shortcuts | ✅ (Rust-only addition) | host.rs:152, HostBridge.java:174 |
+| Quick Preview activity (own process, translucent, VIEW filter for PDF / images / text / Office / Markdown / CSV) | AndroidManifest.xml:169 | ✅ | rust-android AndroidManifest.xml |
+| VIEW filter on the main activity for `content://` any type (open with Artefact) | AndroidManifest.xml:7 | ❌ | none |
+| SEND / SEND_MULTIPLE share target for PDFs, Word, Excel, PPT, images, OPML, excalidraw, md, csv, txt | AndroidManifest.xml:125-165, MainActivity.kt:284 | ❌ | none |
+| VIEW filters for `.opml` and `.excalidraw` by file name | AndroidManifest.xml:187-217 | ❌ | none |
+| `WindowActivity` ("Open in new window", multi-window document task) | AndroidManifest.xml:150 | ❌ | none |
+| `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | ❌ | none |
+| `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | ❌ | none |
+| `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | ❌ | none |
+| Widget receivers and `WidgetPickActivity` | AndroidManifest.xml:56-110 | ❌ | none |
+| `QrScannerActivity` (zxing, fullSensor) | AndroidManifest.xml:50 | 🟡 replaced by Camera2 + `rqrr` inside the single activity | HostBridge.java:420 |
+| FileProvider `.files` / `.share` for share, print, open-in | AndroidManifest.xml:302, file_paths.xml | ✅ (`.share`, files/share/) | rust-android share_paths.xml |
+| Permission CAMERA (runtime, asked when the scanner opens) | AndroidManifest.xml:32 | ✅ | HostBridge.java:382 |
+| Permission RECORD_AUDIO (runtime, asked at first record) | AndroidManifest.xml:27 | ✅ | VoiceBridge.java:302 |
+| Permission VIBRATE (haptics) | AndroidManifest.xml:29 | ✅ | manifest |
+| Permission USE_BIOMETRIC (app lock, note lock) | AndroidManifest.xml:21 | ❌ | none |
+| Permissions FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK | AndroidManifest.xml:36 | ❌ | none |
+| Removed READ_PHONE_STATE / legacy storage permissions | AndroidManifest.xml:22-24 | ✅ (not requested) | manifest |
+| `queries` for TTS_SERVICE and PROCESS_TEXT | android-platform.md | ✅ | rust-android AndroidManifest.xml |
+| Haptic feedback through the vibrator | Feel.* | ✅ | HostBridge.java |
+| Share sheet (ACTION_SEND for a file or text) | HostBridge | ✅ command `share` (My QR); note/to-do share still only copies | host.rs:57, note/mod.rs:251 |
+| Save image to gallery / Pictures | HostBridge | ✅ (`save_image`) | host.rs:69 |
+| Photo picker (single image) | MainActivity.kt:75 | 🟡 single image only; multi-select, audio picker, any-file picker and camera still-capture are missing | host.rs:246 |
+| Notifications (media style, channel, PendingIntents, delete intent) | ReadAloudService.kt:93 | ❌ | none |
+| MediaStore Downloads writer (every export/tool output) | AppViewModel.kt:2386 | ❌ | none |
+| App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock) | AppLock.kt | ❌ | none |
+| Process-death restore of scan and notes state | AppViewModel.kt:66 | 🟡 data is persisted on disk; scan session is not | store.rs |
+
+---
+
+## Counts (rows by status)
+
+Total rows 269: ✅ 116 done, 🟡 47 partial, ❌ 106 missing.
+
+---
+
+## Prioritized "Missing / partial" list
+
+1. Engine wiring of the tool screens: `backend.tool()` for Compress, Encryption, Export, Create/Text to PDF, Combine, Crop, Scan Save; plus the shared Downloads writer (`deliver`) and result toasts with Open. This turns seven finished UIs into working tools. (A, B)
+2. Platform file plumbing in `HostBridge`: multi-photo picker, any-file picker, audio picker, still-camera capture (Scan, note photos), MediaStore Downloads save, VIEW/SEND intent filters (open-with and share-in), Open-with-chooser. Unblocks A, B, E, F, I. (L)
+3. Real note photos: use `host::pick_image`/camera to store real image files, then feed them to the photo editor and its save/export (JPEG q92, replace in note). Remove the procedural-scene seeds. (F, I)
+4. Missing Split PDF screen and the Unlock / OCR / Photo-to-edit / PDF-to-text tools (placeholders today). (A7, A8, I)
+5. Read aloud on real documents: engine `readingBlocks`/`textRects`, viewer integration with speech and highlights (the viewer bar is a timer), saved position and speed, language wiring, encrypted refusal, then `ReadAloudService` + MediaSession notification + the two FOREGROUND_SERVICE permissions. (D, L)
+6. Home-screen widgets (To-Do, Notes, Recent, Starred), the configure activity, the TOGGLE/NEXT broadcasts, and the Quick to-do panel with launcher shortcut and Quick Settings tile. (K, G, L)
+7. QR maker gaps: appearance editor (hex ink/paper, contrast rule, rounded, frame, logo, caption, 512/768/1536), PNG/PDF output and insert-into-PDF (`page_add_image`), saved designs, scan history, batch CSV to ZIP/PDF sheets, torch. (C)
+8. Mind map: six layouts, RTL direction, search, outline view, per-idea text styling, real PNG/PDF/OPML export, OPML and Excalidraw import and the file preview with "Make it a mind map", 400-idea cap. (H)
+9. To-Do: archive on Clear ticked with undo toast and the collapsible Archive section (`completedAt`). Notes: list continuation on Enter, clickable web links with preview, real share sheet instead of copy, locked notes. (G, F)
+10. Markdown file as a note (`MarkdownNote`): block editor, toolbar, open-as-pages, Quick Preview of `.md`. (F)
+11. Voice: WAV to M4A export and real "Import audio", post voice comments as PDF Sound annotations with playback in the comment panel, mic rationale dialog and storage guard, `LocalAudioService`. (E)
+12. Photo editor polish: discard-changes dialog, custom fonts, EXIF start frame, full-screen preview; Thought of the day 30-day rotation and localisation. (I, J)
+13. Smaller UI deltas: Encryption/Export underlined tabs instead of pill segmented, Tools aurora blobs, hard-coded Scan default name date, Scan 8-page cap, Photos row on Create PDF, remembered image format. (A, B)

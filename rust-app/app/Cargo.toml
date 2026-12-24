@@ -9,6 +9,7 @@ default-run = "artefact-app"
 
 [dependencies]
 rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
+log = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 zeno = "0.3.3"
 # QR codes: the encoder draws My QR, the reader decodes a scanned image (no camera on a desktop).

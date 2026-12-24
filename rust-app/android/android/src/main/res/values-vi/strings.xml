@@ -71,4 +71,7 @@
     <string name="kind_short_images">Ảnh</string>
     <string name="kind_short_maps">Sơ đồ</string>
     <string name="msg_not_map">Tệp này không phải sơ đồ tư duy (OPML hoặc Excalidraw).</string>
+    <string name="quick_todo_name">Việc nhanh</string>
+    <string name="quick_todo_long">Danh sách việc nhanh</string>
+    <string name="home_tab_files">Tệp</string>
 </resources>

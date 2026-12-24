@@ -82,4 +82,7 @@
     <string name="kind_short_maps">Maps</string>
     <string name="msg_not_map">This file isn\'t a mind map (OPML or Excalidraw).</string>
     <string name="preview_no_preferred">None of your preferred apps can open this file.</string>
+    <string name="quick_todo_name">Quick to-do</string>
+    <string name="quick_todo_long">Quick to-do list</string>
+    <string name="home_tab_files">Files</string>
 </resources>

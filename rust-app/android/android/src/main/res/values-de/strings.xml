@@ -73,4 +73,7 @@
     <string name="kind_short_images">Bilder</string>
     <string name="kind_short_maps">Mindmaps</string>
     <string name="msg_not_map">Diese Datei ist keine Mindmap (OPML oder Excalidraw).</string>
+    <string name="quick_todo_name">Schnelles To-do</string>
+    <string name="quick_todo_long">Schnelle To-do-Liste</string>
+    <string name="home_tab_files">Dateien</string>
 </resources>

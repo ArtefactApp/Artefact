@@ -76,4 +76,7 @@
     <string name="kind_short_images">Фото</string>
     <string name="kind_short_maps">Карты</string>
     <string name="msg_not_map">Этот файл не является интеллект-картой (OPML или Excalidraw).</string>
+    <string name="quick_todo_name">Быстрые задачи</string>
+    <string name="quick_todo_long">Быстрый список дел</string>
+    <string name="home_tab_files">Файлы</string>
 </resources>

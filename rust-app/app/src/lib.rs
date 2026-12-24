@@ -26,6 +26,7 @@ pub mod mock_office;
 pub mod perf;
 pub mod screens;
 pub mod shell;
+pub mod store;
 #[cfg(test)]
 mod soft;
 pub mod voice;
@@ -57,6 +58,8 @@ pub struct ArtefactApp {
     waking: bool,
     /// The choices as last saved, to save when they change.
     saved: launch::Prefs,
+    /// The user's own content, kept between starts (none in captures).
+    store: Option<store::Store>,
     /// The backend, still being made (see `use_backend_early`).
     starting: Option<backend::Starting>,
     /// Frames drawn so far (the first ones tell the platform the app is up).
@@ -92,6 +95,7 @@ impl ArtefactApp {
             library: backend::LibrarySync::default(),
             waking: false,
             saved: launch::Prefs::default(),
+            store: None,
             starting: None,
             frames: 0,
             pending_go: None,
@@ -116,6 +120,16 @@ impl ArtefactApp {
         self.starting = Some(backend);
     }
 
+    /// Keeps the user's content in `dir`: what was saved is loaded now, before
+    /// the first frame (the mock content only seeds a first run).
+    pub fn keep_in(&mut self, dir: &std::path::Path) {
+        let mut store = store::Store::new(dir);
+        let how = store.load(&mut self.data);
+        log::info!("artefact: content {how:?} at {} ms", startup_ms());
+        self.data.data_dir.get_or_insert_with(|| dir.to_path_buf());
+        self.store = Some(store);
+    }
+
     /// Where a launcher shortcut goes. `quietly` at the start of the app (no
     /// page move); a running app fades to the page.
     pub fn go(&mut self, go: launch::Go, quietly: bool) {
@@ -126,9 +140,9 @@ impl ArtefactApp {
                 Route::Todo(list.unwrap_or_else(|| self.data.new_todo()))
             }
             launch::Go::Doc(id) => {
-                let Some(d) = self.data.doc(id) else { return };
+                let Some(kind) = self.data.doc(id).map(|d| d.kind) else { return };
                 self.data.touch_recent(id);
-                launch::full_route(d.kind, id)
+                launch::full_route(kind, id)
             }
         };
         if quietly {
@@ -151,6 +165,9 @@ impl ArtefactApp {
             app.saved = prefs;
         }
         app.data.data_dir = l.data_dir.clone();
+        if let Some(dir) = &l.data_dir {
+            app.keep_in(dir);
+        }
         let size = |p: &std::path::Path| std::fs::metadata(p).map_or(1, |m| (m.len() / 1024) as u32);
         if let Some(h) = l.preview {
             let id = app.data.add_external(&h.name, size(&h.path));
@@ -215,6 +232,13 @@ impl ArtefactApp {
 }
 
 impl App for ArtefactApp {
+    fn close_requested(&mut self, _ctx: &mut Context) -> bool {
+        if let Some(store) = &mut self.store {
+            store.flush(&self.data);
+        }
+        true
+    }
+
     fn setup(&mut self, ctx: &mut Context) {
         // The Kotlin app's fonts; Outfit becomes the interface's face.
         log::info!("artefact: setup at {} ms", startup_ms());
@@ -262,6 +286,11 @@ impl App for ArtefactApp {
             self.waking = true;
         }
         self.data.backend.poll();
+        if let Some(store) = &mut self.store
+            && store.tick(&self.data, ctx.time)
+        {
+            ctx.request_repaint();
+        }
         voice::bridge::remember_waker(ctx.waker());
         // Light, dark, or the system's (light until the platform says).
         ctx.theme.dark = match self.data.theme {
@@ -380,6 +409,10 @@ pub fn main_with_args(args: Vec<String>) {
     // no `engine` feature, or ARTEFACT_BACKEND=mock).
     #[cfg(not(target_os = "android"))]
     let mut app = ArtefactApp::new();
+    #[cfg(not(target_os = "android"))]
+    if !args.iter().any(|a| a == "--mock") {
+        app.keep_in(&store::Store::desktop_dir());
+    }
     #[cfg(not(target_os = "android"))]
     app.use_backend(backend::start(&backend::AppDirs::desktop(), args.iter().any(|a| a == "--mock")));
     #[cfg(not(target_os = "android"))]

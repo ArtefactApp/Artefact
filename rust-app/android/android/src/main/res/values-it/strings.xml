@@ -79,4 +79,7 @@
     <string name="kind_short_images">Foto</string>
     <string name="kind_short_maps">Mappe</string>
     <string name="msg_not_map">Questo file non è una mappa mentale (OPML o Excalidraw).</string>
+    <string name="quick_todo_name">Da fare rapido</string>
+    <string name="quick_todo_long">Elenco attività rapido</string>
+    <string name="home_tab_files">File</string>
 </resources>

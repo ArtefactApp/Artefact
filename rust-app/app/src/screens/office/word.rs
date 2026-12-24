@@ -2,7 +2,7 @@
 //! paragraph laid out inside its page. Edit makes a paragraph a text box you
 //! type in; the dock above the keyboard formats it (undo, redo, bold, italic,
 //! underline, bullets, numbering, alignment, heading, body text) and Done puts
-//! the changes in.
+//! the changes in, to the engine, and saves them.
 
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
@@ -12,7 +12,8 @@ use rust_glass::widgets::scroll::scroll_offset;
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
 use crate::kit::line_icons::{self, Line};
-use crate::mock_office::{Align, OfficeDoc, Para, ParaStyle};
+use super::content::{Align, Para, ParaStyle, Words};
+use crate::backend::{Backend, DocId, DocInfo, Ticket};
 
 /// The accent of the office tools.
 pub const SKY: Color = Color::rgb(0.039, 0.518, 1.0);
@@ -22,20 +23,32 @@ const PAGE_RATIO: f32 = 1.294;
 /// Space between pages.
 const GAP: f32 = 14.0;
 
+/// What the screen reaches the engine with.
+pub struct Cx<'a> {
+    pub be: &'a mut dyn Backend,
+    pub id: DocId,
+    pub info: &'a DocInfo,
+}
+
 #[derive(Default)]
 pub struct State {
     pub editing: bool,
-    /// The paragraph that is a text box now.
+    /// The paragraph that is a text box now, and where it is in the engine.
     pub(super) open: Option<usize>,
-    /// Its text when it opened, to see whether it changed.
+    open_src: Option<(u32, u32)>,
+    /// Its text when it opened (or was last sent), to see whether it changed.
     started: String,
-    undo: Vec<Vec<Para>>,
-    redo: Vec<Vec<Para>>,
     /// Frames since the box opened: it takes the keyboard in the first.
     focus_frames: u32,
     /// The page nearest the middle of the view, from 0.
     pub page: usize,
     pub pages: usize,
+    /// Something was changed since Edit began: Done saves it.
+    changed: bool,
+    /// The engine's answer about the open paragraph's format, on its way.
+    asked: Option<Ticket>,
+    /// The version of the paragraphs last seen, to follow the open one.
+    seen: u32,
 }
 
 /// What the format dock can do.
@@ -81,11 +94,11 @@ fn paper(dark: bool) -> (Color, Color) {
 
 /// The text style of a paragraph at `scale` (1 is 15 points of body).
 fn style_of(p: &Para, scale: f32) -> TextStyle {
-    match p.style {
+    match p.look.style {
         ParaStyle::Heading => Face::Serif.at(22.0 * scale),
         _ => {
-            let s = Face::Jakarta(if p.bold { 700 } else { 400 }).at(15.0 * scale);
-            if p.italic { s.italic() } else { s }
+            let s = Face::Jakarta(if p.look.bold { 700 } else { 400 }).at(15.0 * scale);
+            if p.look.italic { s.italic() } else { s }
         }
     }
 }
@@ -100,7 +113,7 @@ fn align_of(a: Align) -> TextAlign {
 
 /// How far a list paragraph is pushed in.
 fn indent(p: &Para, scale: f32) -> f32 {
-    match p.style {
+    match p.look.style {
         ParaStyle::Bullet | ParaStyle::Numbered => 22.0 * scale,
         _ => 0.0,
     }
@@ -122,10 +135,10 @@ fn paginate(ui: &mut Ui, paras: &[Para], content: Vec2, scale: f32) -> (Vec<Plac
         let ind = indent(p, scale);
         let l = ui.layout_text(
             if p.text.is_empty() { " " } else { &p.text },
-            &style_of(p, scale).wrap(content.x - ind).align(align_of(p.align)),
+            &style_of(p, scale).wrap(content.x - ind).align(align_of(p.look.align)),
         );
-        let gap = if p.style == ParaStyle::Heading { 10.0 * scale } else { 7.0 * scale };
-        let top_gap = if p.style == ParaStyle::Heading && y > 0.0 { 8.0 * scale } else { 0.0 };
+        let gap = if p.look.style == ParaStyle::Heading { 10.0 * scale } else { 7.0 * scale };
+        let top_gap = if p.look.style == ParaStyle::Heading && y > 0.0 { 8.0 * scale } else { 0.0 };
         if y > 0.0 && y + top_gap + l.size.y > content.y {
             page += 1;
             y = 0.0;
@@ -141,7 +154,7 @@ fn paginate(ui: &mut Ui, paras: &[Para], content: Vec2, scale: f32) -> (Vec<Plac
 fn number_of(paras: &[Para], i: usize) -> usize {
     let mut n = 1;
     let mut k = i;
-    while k > 0 && paras[k - 1].style == ParaStyle::Numbered {
+    while k > 0 && paras[k - 1].look.style == ParaStyle::Numbered {
         n += 1;
         k -= 1;
     }
@@ -150,10 +163,23 @@ fn number_of(paras: &[Para], i: usize) -> usize {
 
 /// Draws the pages in a scroll area filling `area`, with `top` and `bottom`
 /// left clear for the bars. Returns nothing; the state keeps the page shown.
-pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32, doc: &mut OfficeDoc) {
+pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32, doc: &mut Words, cx: &mut Cx) {
+    let keep = st.open.and_then(|i| doc.paras.get(i)).map(|p| (p.src, p.text.clone()));
+    doc.pump(cx.be, cx.id, cx.info, keep.as_ref().map(|(s, t)| (*s, t.as_str())));
+    if doc.version != st.seen {
+        st.seen = doc.version;
+        if let Some(src) = st.open_src {
+            st.open = doc.index_of(src);
+        }
+    }
+    poll_state(st, doc, cx);
+    if doc.loading || st.asked.is_some() {
+        ctx.request_repaint();
+    }
     let (paper_c, ink) = paper(ctx.theme.dark);
     let page_w = (area.width() - 24.0).clamp(240.0, 840.0);
-    let page_h = page_w * PAGE_RATIO;
+    let ratio = cx.info.page(0).map_or(PAGE_RATIO, |p| (p.height / p.width.max(1.0)).clamp(1.0, 1.8));
+    let page_h = page_w * ratio;
     // Text grows with the page, but slower: a page of 840 points is read at
     // about 20 points of body text, not 33.
     let scale = (page_w / 376.0).powf(0.45).clamp(0.85, 1.3);
@@ -252,7 +278,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32
         st.focus_frames = st.focus_frames.saturating_add(1);
     }
     if let Some(i) = tapped {
-        open_paragraph(st, doc, i);
+        open_paragraph(st, doc, cx, i);
     }
 }
 
@@ -269,11 +295,11 @@ fn paint_para(
     ink: Color,
 ) {
     let ind = indent(p, scale);
-    let style = style_of(p, scale).wrap(width - ind).align(align_of(p.align));
+    let style = style_of(p, scale).wrap(width - ind).align(align_of(p.look.align));
     let l = ui.layout_text(if p.text.is_empty() { " " } else { &p.text }, &style);
     let at = origin + vec2(ind, 0.0);
     ui.painter().text(at, &l, ink);
-    match p.style {
+    match p.look.style {
         ParaStyle::Bullet => {
             let c = vec2(origin.x + 7.0 * scale, origin.y + 8.0 * scale + 1.0);
             ui.painter().fill(Rect::from_center_size(c, Vec2::splat(5.0 * scale)), Corner::Capsule, ink);
@@ -284,7 +310,7 @@ fn paint_para(
         }
         _ => {}
     }
-    if p.underline && !p.text.is_empty() {
+    if p.look.underline && !p.text.is_empty() {
         // A line under each line of the paragraph.
         let (x_end, y_top, h) = l.caret(p.text.len());
         let line_h = h.max(1.0);
@@ -298,110 +324,166 @@ fn paint_para(
 }
 
 /// Opens paragraph `i` as the text box, putting the one that was open away.
-fn open_paragraph(st: &mut State, doc: &mut OfficeDoc, i: usize) {
-    commit(st, doc);
+fn open_paragraph(st: &mut State, doc: &mut Words, cx: &mut Cx, i: usize) {
+    commit(st, doc, cx);
+    let Some(p) = doc.paras.get(i) else { return };
     st.open = Some(i);
-    st.started = doc.paras.get(i).map(|p| p.text.clone()).unwrap_or_default();
+    st.open_src = Some(p.src);
+    st.started = p.text.clone();
     st.focus_frames = 0;
+    select(st, doc, cx, i);
 }
 
-/// Puts the open paragraph away; a changed one is one step of undo.
-fn commit(st: &mut State, doc: &mut OfficeDoc) {
-    let Some(i) = st.open.take() else { return };
-    if doc.paras.get(i).is_some_and(|p| p.text != st.started) {
-        let mut before = doc.paras.clone();
-        before[i].text = st.started.clone();
-        st.undo.push(before);
-        st.redo.clear();
+/// Puts the caret in paragraph `i` of the engine and asks how it is formatted.
+fn select(st: &mut State, doc: &Words, cx: &mut Cx, i: usize) {
+    let Some(p) = doc.paras.get(i) else { return };
+    let (x, y) = (p.rect.x0 + 2.0, p.rect.y0 + ((p.rect.y1 - p.rect.y0) * 0.5).min(6.0));
+    let at = serde_json::json!({ "page": p.src.0, "x": x, "y": y }).to_string();
+    cx.be.word_command(cx.id, "caret.set", &at);
+    cx.be.word_command(cx.id, "select.paragraph", "{}");
+    st.asked = Some(cx.be.word_command(cx.id, "format.state", "{}"));
+}
+
+/// Takes the engine's answer about the open paragraph's format.
+fn poll_state(st: &mut State, doc: &mut Words, cx: &mut Cx) {
+    let Some(t) = st.asked else { return };
+    let Some(done) = cx.be.take_done(t) else { return };
+    st.asked = None;
+    let (Some(i), Ok(json)) = (st.open, done) else { return };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) else { return };
+    let on = |k: &str| match v.get(k) {
+        None | Some(serde_json::Value::Null) | Some(serde_json::Value::Bool(false)) => false,
+        Some(serde_json::Value::String(s)) => s != "none",
+        Some(_) => true,
+    };
+    if v.get("bold").is_some() || v.get("italic").is_some() {
+        doc.set_look(i, |l| {
+            l.bold = on("bold");
+            l.italic = on("italic");
+            l.underline = on("underline");
+        });
     }
+}
+
+/// Sends the open paragraph's text to the engine when it changed.
+fn flush(st: &mut State, doc: &mut Words, cx: &mut Cx) {
+    let Some(p) = st.open.and_then(|i| doc.paras.get(i)) else { return };
+    if p.text != st.started {
+        cx.be.set_paragraph_text(cx.id, p.src.0, p.src.1, &p.text);
+        st.started = p.text.clone();
+        st.changed = true;
+        let (src, look) = (p.src, p.look);
+        doc.step(src, look, look);
+    }
+}
+
+/// Puts the open paragraph away.
+fn commit(st: &mut State, doc: &mut Words, cx: &mut Cx) {
+    flush(st, doc, cx);
+    st.open = None;
+    st.open_src = None;
 }
 
 /// Starts editing.
 pub fn start(st: &mut State, ctx: &mut Context) {
     st.editing = true;
-    st.undo.clear();
-    st.redo.clear();
+    st.changed = false;
     ctx.toast(Some(Icon::Pencil), "Tap a paragraph to edit it. Done puts the changes in.");
 }
 
-/// Leaves editing; returns `true` when something changed.
-pub fn finish(st: &mut State, doc: &mut OfficeDoc) -> bool {
-    commit(st, doc);
+/// Leaves editing; gives the save when something changed.
+pub fn finish(st: &mut State, doc: &mut Words, cx: &mut Cx) -> Option<Ticket> {
+    commit(st, doc, cx);
     st.editing = false;
-    let changed = !st.undo.is_empty();
-    st.undo.clear();
-    st.redo.clear();
-    changed
+    doc.forget_steps();
+    std::mem::take(&mut st.changed).then(|| cx.be.save(cx.id))
+}
+
+/// The engine's name for a key of the dock.
+fn command(key: Key2) -> (&'static str, &'static str) {
+    match key {
+        Key2::Bold => ("format.bold", "{}"),
+        Key2::Italic => ("format.italic", "{}"),
+        Key2::Underline => ("format.underline", "{}"),
+        Key2::Bullets => ("para.bullets", "{}"),
+        Key2::Numbering => ("para.numbering", "{}"),
+        Key2::Left => ("para.alignLeft", "{}"),
+        Key2::Center => ("para.alignCenter", "{}"),
+        Key2::Right => ("para.alignRight", "{}"),
+        Key2::Heading => ("para.style", r#"{"style":"Heading1"}"#),
+        Key2::Body => ("para.normal", "{}"),
+        Key2::Undo => ("edit.undo", "{}"),
+        Key2::Redo => ("edit.redo", "{}"),
+    }
 }
 
 /// Applies a key of the dock.
-fn apply(st: &mut State, doc: &mut OfficeDoc, key: Key2) {
+fn apply(st: &mut State, doc: &mut Words, cx: &mut Cx, key: Key2) {
     match key {
-        Key2::Undo => {
-            // A paragraph still open is put away first, so its typing is a step.
-            commit(st, doc);
-            if let Some(prev) = st.undo.pop() {
-                st.redo.push(std::mem::replace(&mut doc.paras, prev));
+        Key2::Undo | Key2::Redo => {
+            // The open paragraph is put away first, so its typing is a step.
+            commit(st, doc, cx);
+            if key == Key2::Undo {
+                cx.be.undo(cx.id);
+                doc.undo_look();
+            } else {
+                cx.be.redo(cx.id);
+                doc.redo_look();
             }
-        }
-        Key2::Redo => {
-            commit(st, doc);
-            if let Some(next) = st.redo.pop() {
-                st.undo.push(std::mem::replace(&mut doc.paras, next));
-            }
+            st.changed = true;
         }
         k => {
             let Some(i) = st.open else { return };
-            let before = doc.paras.clone();
-            let p = &mut doc.paras[i];
-            let was = p.clone();
-            match k {
-                Key2::Bold => p.bold = !p.bold,
-                Key2::Italic => p.italic = !p.italic,
-                Key2::Underline => p.underline = !p.underline,
+            flush(st, doc, cx);
+            select(st, doc, cx, i);
+            let (name, params) = command(k);
+            cx.be.word_command(cx.id, name, params);
+            st.changed = true;
+            let before = doc.paras[i].look;
+            doc.set_look(i, |l| match k {
+                Key2::Bold => l.bold = !l.bold,
+                Key2::Italic => l.italic = !l.italic,
+                Key2::Underline => l.underline = !l.underline,
                 Key2::Bullets => {
-                    p.style = if p.style == ParaStyle::Bullet { ParaStyle::Body } else { ParaStyle::Bullet }
+                    l.style = if l.style == ParaStyle::Bullet { ParaStyle::Body } else { ParaStyle::Bullet }
                 }
                 Key2::Numbering => {
-                    p.style =
-                        if p.style == ParaStyle::Numbered { ParaStyle::Body } else { ParaStyle::Numbered }
+                    l.style = if l.style == ParaStyle::Numbered { ParaStyle::Body } else { ParaStyle::Numbered }
                 }
-                Key2::Left => p.align = Align::Left,
-                Key2::Center => p.align = Align::Center,
-                Key2::Right => p.align = Align::Right,
-                Key2::Heading => p.style = ParaStyle::Heading,
-                Key2::Body => p.style = ParaStyle::Body,
+                Key2::Left => l.align = Align::Left,
+                Key2::Center => l.align = Align::Center,
+                Key2::Right => l.align = Align::Right,
+                Key2::Heading => l.style = ParaStyle::Heading,
+                Key2::Body => l.style = ParaStyle::Body,
                 Key2::Undo | Key2::Redo => {}
-            }
-            if *p != was {
-                st.undo.push(before);
-                st.redo.clear();
-            }
+            });
+            let (src, after) = (doc.paras[i].src, doc.paras[i].look);
+            doc.step(src, before, after);
         }
     }
 }
 
 /// Whether a key is lit for the open paragraph.
-fn lit(st: &State, doc: &OfficeDoc, key: Key2) -> bool {
+fn lit(st: &State, doc: &Words, key: Key2) -> bool {
     let Some(p) = st.open.and_then(|i| doc.paras.get(i)) else { return false };
     match key {
-        Key2::Bold => p.bold,
-        Key2::Italic => p.italic,
-        Key2::Underline => p.underline,
-        Key2::Bullets => p.style == ParaStyle::Bullet,
-        Key2::Numbering => p.style == ParaStyle::Numbered,
-        Key2::Left => p.align == Align::Left,
-        Key2::Center => p.align == Align::Center,
-        Key2::Right => p.align == Align::Right,
-        Key2::Heading => p.style == ParaStyle::Heading,
-        Key2::Body => p.style == ParaStyle::Body,
+        Key2::Bold => p.look.bold,
+        Key2::Italic => p.look.italic,
+        Key2::Underline => p.look.underline,
+        Key2::Bullets => p.look.style == ParaStyle::Bullet,
+        Key2::Numbering => p.look.style == ParaStyle::Numbered,
+        Key2::Left => p.look.align == Align::Left,
+        Key2::Center => p.look.align == Align::Center,
+        Key2::Right => p.look.align == Align::Right,
+        Key2::Heading => p.look.style == ParaStyle::Heading,
+        Key2::Body => p.look.style == ParaStyle::Body,
         Key2::Undo | Key2::Redo => false,
     }
 }
 
 /// The dock that replaces the bar while editing: Done, and the format keys on
 /// a glass capsule that scrolls sideways. Returns `true` when Done was tapped.
-pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut OfficeDoc) -> bool {
+pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut Words, cx: &mut Cx) -> bool {
     let h = 48.0;
     let y = area.max.y - 10.0 - h;
     // On a wide window the dock keeps to a column in the middle.
@@ -419,10 +501,10 @@ pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut OfficeDoc) 
         .map(|(k, icon, label)| {
             let enabled = match k {
                 Key2::Undo => {
-                    !st.undo.is_empty()
+                    cx.info.undo.is_some()
                         || st.open.is_some_and(|i| doc.paras.get(i).is_some_and(|p| p.text != st.started))
                 }
-                Key2::Redo => !st.redo.is_empty(),
+                Key2::Redo => cx.info.redo.is_some(),
                 _ => st.open.is_some(),
             };
             (*k, *icon, *label, lit(st, doc, *k), enabled)
@@ -468,7 +550,7 @@ pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut OfficeDoc) 
                 });
         });
     if let Some(k) = pressed {
-        apply(st, doc, k);
+        apply(st, doc, cx, k);
     }
     finished || ctx.input.take_key(Key::Escape)
 }

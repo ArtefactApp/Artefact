@@ -350,6 +350,7 @@ dependencies = [
  "artefact-mobile",
  "cpal",
  "image",
+ "log",
  "qrcode",
  "rqrr",
  "rust-glass",

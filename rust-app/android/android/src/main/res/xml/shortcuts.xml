@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's long-press shortcuts (the Kotlin app's two), opening Artefact on a screen.
+     The intent's extra is read by the Rust app at the start (as an environment variable, see
+     GlassActivity) and while it runs (ArtefactActivity.onNewIntent). The documents last opened
+     are added as dynamic shortcuts (HostBridge.shortcuts). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_todo"
+        android:shortcutId="quick_todo"
+        android:shortcutLongLabel="@string/quick_todo_long"
+        android:shortcutShortLabel="@string/quick_todo_name">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.chethan616.artefact.rustui.ArtefactActivity"
+            android:targetPackage="com.chethan616.artefact.rustui">
+            <extra android:name="RUST_GLASS_ARTEFACT_GO" android:value="todo" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_files"
+        android:shortcutId="open_files"
+        android:shortcutShortLabel="@string/home_tab_files">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.chethan616.artefact.rustui.ArtefactActivity"
+            android:targetPackage="com.chethan616.artefact.rustui">
+            <extra android:name="RUST_GLASS_ARTEFACT_GO" android:value="files" />
+        </intent>
+    </shortcut>
+</shortcuts>

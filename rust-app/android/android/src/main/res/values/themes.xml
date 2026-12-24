@@ -5,11 +5,27 @@
     <!-- The adaptive icon's field: the logo is drawn on white. -->
     <color name="ic_launcher_background">#FFFFFFFF</color>
 
+    <!-- Launcher shortcuts' icon fields. -->
+    <color name="shortcut_todo_background">#FF1B6E60</color>
+    <color name="shortcut_doc_pdf">#FFE5484D</color>
+    <color name="shortcut_doc_word">#FF2B6CB0</color>
+    <color name="shortcut_doc_sheets">#FF2F9E6B</color>
+    <color name="shortcut_doc_slides">#FFE58A2B</color>
+    <color name="shortcut_doc_text">#FF6B7280</color>
+
     <style name="Theme.Artefact" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+
+    <!-- The activity's first theme: the system's splash (androidx core-splashscreen: the platform's
+         on Android 12 and later, its own before) on the wallpaper's sky, then Theme.Artefact. -->
+    <style name="Theme.Artefact.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Artefact</item>
     </style>
 
     <!-- Quick Preview: a floating window over the app that opened the file. Translucent, so that app

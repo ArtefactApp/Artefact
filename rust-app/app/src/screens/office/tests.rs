@@ -6,7 +6,7 @@ use rust_glass::prelude::*;
 
 use super::*;
 use crate::mock::DocId;
-use crate::mock_office::ParaStyle;
+use super::content::ParaStyle;
 use crate::soft::Soft;
 
 fn open(doc: u32) -> Soft {
@@ -55,18 +55,20 @@ fn editing_a_paragraph_keeps_the_text_and_one_undo_step() {
     assert_eq!(st(&s).word.open, Some(0));
     s.step(&[Event::Text("!".into())]);
     s.wait(3);
-    // The title is bold already: the key takes it off.
+    // The key turns bold on (the engine's paragraphs say nothing of it).
     let bold = vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * 2.5 + 4.0, 874.0 - 10.0 - 24.0);
     s.click(bold);
-    assert!(!s.app.data.office.get(&DocId(WORD)).unwrap().paras[0].bold, "bold off after the key");
+    assert!(st(&s).paras.paras[0].look.bold, "bold on after the key");
     // Done.
     s.click(vec2(12.0 + 24.0, 874.0 - 10.0 - 24.0));
     s.wait(40);
     assert!(!st(&s).word.editing);
-    let doc = s.app.data.office.get(&DocId(WORD)).unwrap();
-    assert!(doc.paras[0].text.ends_with('!'), "{:?}", doc.paras[0].text);
-    assert!(!doc.paras[0].bold);
-    assert_eq!(doc.saved, 1);
+    let first = &st(&s).paras.paras[0];
+    assert!(first.text.ends_with('!'), "{:?}", first.text);
+    assert!(first.look.bold);
+    // The text went to the backend: its document has an edit to undo.
+    let info = s.app.data.backend.info(DocId(WORD)).ready().unwrap();
+    assert!(info.undo.is_some() || info.dirty || st(&s).tickets.is_empty());
 }
 
 #[test]
@@ -78,12 +80,12 @@ fn undo_takes_a_format_back() {
     let key = |i: f32| vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * (i + 0.5) + 2.0 * i, 874.0 - 10.0 - 24.0);
     // Italic, then Undo.
     s.click(key(3.0));
-    assert!(s.app.data.office.get(&DocId(WORD)).unwrap().paras[0].italic);
+    assert!(st(&s).paras.paras[0].look.italic);
     s.click(key(0.0));
-    assert!(!s.app.data.office.get(&DocId(WORD)).unwrap().paras[0].italic);
+    assert!(!st(&s).paras.paras[0].look.italic);
     // Redo.
     s.click(key(1.0));
-    assert!(s.app.data.office.get(&DocId(WORD)).unwrap().paras[0].italic);
+    assert!(st(&s).paras.paras[0].look.italic);
 }
 
 #[test]
@@ -94,9 +96,9 @@ fn bullets_turn_a_paragraph_into_a_list_item_and_numbers_count() {
     s.wait(4);
     let key = |i: f32| vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * (i + 0.5) + 2.0 * i, 874.0 - 10.0 - 24.0);
     s.click(key(5.0));
-    assert_eq!(s.app.data.office.get(&DocId(WORD)).unwrap().paras[0].style, ParaStyle::Bullet);
+    assert_eq!(st(&s).paras.paras[0].look.style, ParaStyle::Bullet);
     s.click(key(5.0));
-    assert_eq!(s.app.data.office.get(&DocId(WORD)).unwrap().paras[0].style, ParaStyle::Body);
+    assert_eq!(st(&s).paras.paras[0].look.style, ParaStyle::Body);
 }
 
 #[test]

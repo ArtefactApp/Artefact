@@ -5,12 +5,14 @@
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
+use super::content::Pics;
+use super::word::Cx;
 use crate::kit::fonts::Face;
+use crate::mock_office::Slide;
 use crate::kit::line_icons::{self, Line};
 use crate::kit::pager::Pager;
-use crate::mock_office::{OfficeDoc, Slide};
 
-/// A slide is 16 by 9.
+/// A slide is 16 by 9 unless the deck says otherwise.
 const RATIO: f32 = 16.0 / 9.0;
 
 pub struct State {
@@ -20,18 +22,29 @@ pub struct State {
     pub show: Pager,
     /// Close the show on the next frame (after a tap past the last slide).
     leave: bool,
+    /// The pictures of the slides.
+    pub pics: Pics,
+    /// Width over height of a slide.
+    pub ratio: f32,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { pager: Pager::new(1), present: false, show: Pager::new(1), leave: false }
+        Self::for_deck(1)
     }
 }
 
 impl State {
     /// A state for a deck of `n` slides.
     pub fn for_deck(n: usize) -> Self {
-        Self { pager: Pager::new(n), present: false, show: Pager::new(n), leave: false }
+        Self {
+            pager: Pager::new(n),
+            present: false,
+            show: Pager::new(n),
+            leave: false,
+            pics: Pics::default(),
+            ratio: RATIO,
+        }
     }
 
     /// The slide in front.
@@ -130,26 +143,56 @@ pub fn paint(ui: &mut Ui, rect: Rect, slide: &Slide, i: usize, count: usize, dar
     );
 }
 
+/// Draws a slide in `rect`: its picture over the paper it is drawn on, which
+/// shows while the picture is on its way and fades as it comes.
+pub fn paint_pic(ui: &mut Ui, rect: Rect, pic: Option<(ImageId, f32)>, dark: bool, radius: f32) {
+    let paper = if dark { Color::rgb(0.14, 0.14, 0.16) } else { Color::rgb(0.94, 0.95, 0.97) };
+    ui.painter().fill(rect, radius, paper);
+    if let Some((image, a)) = pic {
+        ui.painter().image(rect, radius, image, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE.fade(a));
+    }
+}
+
 /// The slide rectangle inside `area`, centered, as large as fits.
-pub fn card(area: Rect) -> Rect {
+pub fn card(area: Rect, ratio: f32) -> Rect {
     let (w, h) = (area.width().max(1.0), area.height().max(1.0));
-    let size = if w / h > RATIO { vec2(h * RATIO, h) } else { vec2(w, w / RATIO) };
+    let size = if w / h > ratio { vec2(h * ratio, h) } else { vec2(w, w / ratio) };
     Rect::from_center_size(area.center(), size)
 }
 
+/// Asks for the slides near `page`, `width` points wide, and takes what came.
+fn pictures(st: &mut State, ctx: &mut Context, cx: &mut Cx, page: usize, width: f32) {
+    if st.pics.receive(ctx, cx.be, cx.id, cx.info.generation) {
+        ctx.request_repaint();
+    }
+    let n = cx.info.pages.len();
+    let near: Vec<u32> = [page, page + 1, page.wrapping_sub(1)].into_iter().filter(|p| *p < n).map(|p| p as u32).collect();
+    st.pics.want(ctx, cx.be, cx.id, cx.info, &near, width);
+    if cx.be.busy() {
+        ctx.request_repaint();
+    }
+}
+
 /// The pager of slides in `area`: each slide a card with a soft shadow.
-pub fn show(st: &mut State, ctx: &mut Context, area: Rect, deck: &OfficeDoc) {
+pub fn show(st: &mut State, ctx: &mut Context, area: Rect, cx: &mut Cx) {
     let dark = ctx.theme.dark;
-    let count = deck.slides.len();
     let slot = crate::kit::header::column(area, super::SLIDE_MAX).shrink2(vec2(18.0, 0.0));
+    let ratio = st.ratio;
+    let page_now = st.pager.page();
+    pictures(st, ctx, cx, page_now, card(slot, ratio).width());
+    let pics = &st.pics;
+    let count = cx.info.pages.len();
     st.pager.show(ctx, "office slides", area, |ctx, page| {
-        let Some(slide) = deck.slides.get(page.index) else { return };
-        let rect = card(slot.translate(Vec2::ZERO));
+        if page.index >= count {
+            return;
+        }
+        let rect = card(slot, ratio);
+        let pic = pics.get(ctx, page.index);
         // Each page is drawn at rest: the pager moves it.
         region(ctx, ("office slide", page.index), area, |ui| {
             let mut p = ui.painter();
             p.shadow(rect.translate(vec2(0.0, 6.0)), 16.0, 22.0, Color::black(if dark { 0.5 } else { 0.22 }));
-            paint(ui, rect, slide, page.index, count, dark, 16.0);
+            paint_pic(ui, rect, pic, dark, 16.0);
         });
     });
 }
@@ -157,22 +200,29 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, deck: &OfficeDoc) {
 /// Present: black, the slides fitted to the screen, a Close circle, the
 /// count. A tap on the right 65% goes on, the left 35% goes back, a tap past
 /// the last slide ends the show. Returns `true` when it ended.
-pub fn present(st: &mut State, ctx: &mut Context, deck: &OfficeDoc) -> bool {
+pub fn present(st: &mut State, ctx: &mut Context, cx: &mut Cx) -> bool {
     let screen = ctx.screen;
     let dark = ctx.theme.dark;
-    let count = deck.slides.len().max(1);
+    let count = cx.info.pages.len().max(1);
+    let ratio = st.ratio;
+    let front = st.show.page();
+    pictures(st, ctx, cx, front, card(screen, ratio).width());
     region(ctx, "office present ground", screen, |ui| {
         ui.painter().fill(screen, 0.0, Color::BLACK);
     });
     let mut tap = None;
+    let pics = &st.pics;
     st.show.show(ctx, "office show", screen, |ctx, page| {
         if page.tap.is_some() {
             tap = page.tap;
         }
-        let Some(slide) = deck.slides.get(page.index) else { return };
-        let rect = card(screen);
+        if page.index >= count {
+            return;
+        }
+        let rect = card(screen, ratio);
+        let pic = pics.get(ctx, page.index);
         region(ctx, ("office show slide", page.index), screen, |ui| {
-            paint(ui, rect, slide, page.index, count, dark, 0.0);
+            paint_pic(ui, rect, pic, dark, 0.0);
         });
     });
     let index = st.show.page();

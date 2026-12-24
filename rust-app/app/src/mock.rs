@@ -10,7 +10,7 @@ use std::collections::HashMap;
 macro_rules! ids {
     ($($(#[$m:meta])* $name:ident),*) => {$(
         $(#[$m])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
         pub struct $name(pub u32);
     )*};
 }
@@ -33,7 +33,7 @@ ids! {
 // ---------------------------------------------------------------- dates
 
 /// A moment, as minutes before "now".
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Stamp(pub u32);
 
 /// Now: 23 Dec 2026, 14:30.
@@ -226,7 +226,7 @@ impl Document {
 // ---------------------------------------------------------------- notes
 
 /// A text note. A thought of the day is a note with `thought` set.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Note {
     pub id: NoteId,
     pub title: String,
@@ -266,7 +266,7 @@ impl Note {
 }
 
 /// A picture attached to a note. The mock draws it from the seed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Photo {
     pub id: PhotoId,
     pub note: NoteId,
@@ -277,7 +277,7 @@ pub struct Photo {
 
 /// What the photo editor saved for a picture (the mock keeps the recipe, not
 /// the pixels).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PhotoEdit {
     pub adj: [f32; 12],
     pub turns: u8,
@@ -292,13 +292,13 @@ pub struct PhotoEdit {
 }
 
 /// One line of a to-do list.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TodoItem {
     pub text: String,
     pub done: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TodoList {
     pub id: ListId,
     pub title: String,
@@ -310,7 +310,7 @@ pub struct TodoList {
 }
 
 /// A node of a mind map. `parent` is an index into the map's nodes.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct MapNode {
     pub text: String,
     pub parent: Option<usize>,
@@ -320,7 +320,7 @@ pub struct MapNode {
     pub color: u32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct MindMap {
     pub id: MapId,
     pub title: String,
@@ -331,10 +331,10 @@ pub struct MindMap {
 }
 
 /// A folder of the desk, made from the dock's New folder.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct FolderId(pub u32);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Folder {
     pub id: FolderId,
     pub name: String,
@@ -352,7 +352,7 @@ pub struct SavedQr {
 }
 
 /// What My QR code holds: the details of the owner, saved on the device.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Contact {
     pub name: String,
     pub phone: String,
@@ -360,7 +360,7 @@ pub struct Contact {
     pub link: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Voice {
     pub id: VoiceId,
     pub title: String,
@@ -372,7 +372,7 @@ pub struct Voice {
 // ---------------------------------------------------------------- desk
 
 /// A shelf of the desk, and a category in Settings.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Category {
     All,
     Notes,
@@ -500,7 +500,9 @@ pub struct Data {
     /// Documents' pages, text, annotations, saving: the mock backend, or the
     /// engine once the app is given one (`backend::start`).
     pub backend: crate::backend::Handle,
-    next_id: u32,
+    /// The photo files copied into the data dir (names inside its `photos` folder).
+    pub photo_files: HashMap<PhotoId, String>,
+    pub(crate) next_id: u32,
 }
 
 impl Default for Data {
@@ -873,6 +875,7 @@ impl Data {
             desk_order: HashMap::new(),
             desk_shelf: None,
             onboarded: true,
+            photo_files: HashMap::new(),
             next_id: 100,
         }
     }

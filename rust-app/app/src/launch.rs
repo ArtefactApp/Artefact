@@ -525,6 +525,51 @@ const MATERIAL_FIELDS: [Field; 19] = [
 ];
 
 #[cfg(test)]
+mod go_tests {
+    use super::*;
+    use crate::ArtefactApp;
+    use crate::mock::DocId;
+
+    #[test]
+    fn a_shortcut_names_where_it_goes() {
+        assert_eq!(Go::parse("todo"), Some(Go::Todo));
+        assert_eq!(Go::parse("files"), Some(Go::Files));
+        assert_eq!(Go::parse("doc:1004"), Some(Go::Doc(DocId(1004))));
+        assert_eq!(Go::parse("doc:x"), None);
+        assert_eq!(Go::parse("https://evil"), None);
+        let l = Launch::from_env(None, |k| (k == "RUST_GLASS_ARTEFACT_GO").then(|| "files".to_string()));
+        assert_eq!(l.go, Some(Go::Files));
+    }
+
+    #[test]
+    fn at_the_start_a_shortcut_lands_on_its_screen_with_home_behind_it() {
+        let app = ArtefactApp::launched(Launch { go: Some(Go::Files), ..Launch::default() });
+        assert_eq!(app.nav.current(), Route::Files);
+        assert!(app.nav.can_back());
+        let app = ArtefactApp::launched(Launch { go: Some(Go::Todo), ..Launch::default() });
+        assert!(matches!(app.nav.current(), Route::Todo(_)));
+        // A document waits for the library, which the first frame brings in.
+        let app = ArtefactApp::launched(Launch { go: Some(Go::Doc(DocId(1))), ..Launch::default() });
+        assert_eq!(app.nav.current(), Route::Home);
+    }
+
+    #[test]
+    fn a_running_app_goes_to_the_shortcut_from_wherever_it_is() {
+        let mut app = ArtefactApp::over_home(Route::Settings);
+        app.go(Go::Doc(DocId(3)), false);
+        assert!(matches!(app.nav.current(), Route::Office(_)));
+        assert_eq!(app.nav.stack().len(), 2, "Back goes to the desk");
+        assert_eq!(app.data.recent_docs().first().map(|d| d.id), Some(DocId(3)));
+        app.go(Go::Files, false);
+        assert_eq!(app.nav.current(), Route::Files);
+        assert_eq!(app.nav.stack().len(), 2);
+        // A document that is gone leaves it where it is.
+        app.go(Go::Doc(DocId(99_999)), false);
+        assert_eq!(app.nav.current(), Route::Files);
+    }
+}
+
+#[cfg(test)]
 mod open_doc_tests {
     use super::*;
     use crate::mock::DocId;

@@ -73,4 +73,7 @@
     <string name="kind_short_images">Images</string>
     <string name="kind_short_maps">Cartes</string>
     <string name="msg_not_map">Ce fichier n\'est pas une carte mentale (OPML ou Excalidraw).</string>
+    <string name="quick_todo_name">À faire rapide</string>
+    <string name="quick_todo_long">Liste de tâches rapide</string>
+    <string name="home_tab_files">Fichiers</string>
 </resources>

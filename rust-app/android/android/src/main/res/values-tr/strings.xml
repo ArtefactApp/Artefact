@@ -74,4 +74,7 @@
     <string name="kind_short_maps">Haritalar</string>
     <string name="msg_not_map">Bu dosya bir zihin haritası (OPML veya Excalidraw) değil.</string>
     <string name="preview_no_preferred">Tercih ettiğiniz uygulamaların hiçbiri bu dosyayı açamıyor.</string>
+    <string name="quick_todo_name">Hızlı yapılacaklar</string>
+    <string name="quick_todo_long">Hızlı yapılacaklar listesi</string>
+    <string name="home_tab_files">Dosyalar</string>
 </resources>

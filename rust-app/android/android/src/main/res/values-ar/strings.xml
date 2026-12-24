@@ -87,4 +87,7 @@
     <string name="kind_short_images">صور</string>
     <string name="kind_short_maps">خرائط</string>
     <string name="msg_not_map">هذا الملف ليس خريطة ذهنية (OPML أو Excalidraw).</string>
+    <string name="quick_todo_name">مهام سريعة</string>
+    <string name="quick_todo_long">قائمة مهام سريعة</string>
+    <string name="home_tab_files">الملفات</string>
 </resources>

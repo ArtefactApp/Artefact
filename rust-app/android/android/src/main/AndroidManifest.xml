@@ -48,6 +48,7 @@
         <activity
             android:name=".ArtefactActivity"
             android:launchMode="singleTask"
+            android:theme="@style/Theme.Artefact.Starting"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
@@ -58,6 +59,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- long-press the app icon: Quick to-do, Files, and the documents last opened -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Quick Preview (the Kotlin app's, ported): files other apps open with Artefact show first in
