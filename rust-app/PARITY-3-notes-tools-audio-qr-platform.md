@@ -225,16 +225,16 @@ Big picture
 | Toolbar: Bold (primary white 56), Heading, Mind map, Take a photo, Add a photo | NoteEditor.kt:287 | ✅ | note/mod.rs:195 |
 | Bold toggle: `**` around the selection, unwraps when already wrapped, caret between `****` | NoteEditor.kt:390 | ✅ | note/markdown.rs |
 | Heading toggle: `# ` at line start | NoteEditor.kt:403 | ✅ | note/markdown.rs |
-| MarkdownLite styling (faint markers, bold inner, 24 sp heading line) | NoteEditor.kt:366 | 🟡 not verified in the Rust field | kit/field.rs |
-| Markdown list continuation on Enter (new) | NoteListContinuation.kt | ❌ | none |
+| MarkdownLite styling (faint markers, bold inner, 24 sp heading line) | NoteEditor.kt:366 | ✅ theme-backed note field styles markers, bold text and headings | kit/field.rs |
+| Markdown list continuation on Enter (new) | NoteListContinuation.kt | ✅ | note/mod.rs |
 | Inline Markdown in card titles (`noteCardTitle`) | MarkdownInline.kt | ❌ | none |
 | Clickable web links in the body, link preview sheet (new, #243) | NoteEditor.kt:260 | ❌ | none |
-| Picture row: 150x120, 22 dp corners, tap opens the photo editor, X to remove (file kept) | NoteEditor.kt:248 | 🟡 row and open exist; remove button not verified | note/mod.rs:257 |
-| Take a photo: camera capture into notes media | AppViewModel.kt:3125 | ❌ both camera and gallery buttons call `add_photo` with a seed | note/mod.rs:276 |
-| Add a photo: PickVisualMedia, copy to `media/<uuid>.jpg` | AppViewModel.kt:3024 | ❌ (a procedural picture is made; `host::pick_image` exists but is not used here) | note/mod.rs:276 |
+| Picture row: 150x120, 22 dp corners, tap opens the photo editor, X to remove (file kept) | NoteEditor.kt:248 | ✅ remove drops the note reference and keeps the file | note/mod.rs:257 |
+| Take a photo: camera capture into notes media | AppViewModel.kt:3125 | ❌ still-camera capture is not wired; the button opens the image picker | note/mod.rs:276 |
+| Add a photo: PickVisualMedia, copy to `media/<uuid>.jpg` | AppViewModel.kt:3024 | ✅ picker result is copied into app photo storage and attached to the note | note/mod.rs:276 |
 | More menu: Pin / Unpin, Share, Delete | NoteEditor.kt:297 | ✅ menu | note/mod.rs:114 |
 | Share: ACTION_SEND text with title as subject, list as ☑/☐ lines, body with `**` removed | NoteEditor.kt:418 | 🟡 text is built but only copied ("Copied, ready to share"), no share sheet | note/mod.rs:251 |
-| Delete: note and its media files removed | Notes.kt:119 | 🟡 note removed; media cleanup not applicable | note/mod.rs:243 |
+| Delete: note and its media files removed | Notes.kt:119 | ✅ note, photo records, edits and attached files are removed | note/mod.rs:243 |
 | Autosave (250 ms debounce) and updated stamp; empty note pruned on close | Notes.kt:143, 129 | ✅ (1 s debounce, atomic write) | store.rs, note/mod.rs:264 |
 | Dock to toolbar morph when opening a note | ClearApp.kt:254 | 🟡 owner of the dock; not verified for the note route | screens/home/dock.rs |
 | Legacy "thought" notes (reading hint, delete when unedited after 700 ms) | AppViewModel.kt:2990 | ❌ (legacy only) | none |
@@ -267,7 +267,7 @@ Big picture
 | More menu Pin / Share / Delete; share lines `☑`/`☐` | NoteEditor.kt:418 | 🟡 share copies text only | todo/mod.rs:362, 404 |
 | Close prunes an all-blank list | Notes.kt:129 | ✅ | todo/mod.rs:420 |
 | Today card "N to-dos left" / "Nothing left to do", opens the To-Do shelf | DeskPages.kt:696 | ✅ | home/pages.rs:340 |
-| Starter "Onboarding" list and migration | AppViewModel.kt:2956 | 🟡 mock seed content | mock.rs |
+| Starter "Onboarding" list and migration | AppViewModel.kt:2956 | ✅ seed content matches; Kotlin list import is covered | mock.rs, store.rs |
 | Widget tick path (`NoteFile.toggle`, flipNow) | ArtefactWidgets.kt:447 | ❌ see K | none |
 | Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | ❌ the shortcut opens the To-Do shelf inside the app instead | rust-android shortcuts.xml, launch.rs:249 |
 
