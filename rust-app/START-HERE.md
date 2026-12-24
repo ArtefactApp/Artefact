@@ -2,15 +2,15 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-24 23:58 IST.
+**Last updated:** 2026-12-25 00:09 IST.
 
-## Current status (2026-12-24 23:58 IST)
+## Current status (2026-12-25 00:09 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
 | PARITY-1 | 171 | 39 | 28 |
-| PARITY-2 | 161 | 61 | 22 |
-| PARITY-3 | 147 | 54 | 68 |
-| **Total** | **479** | **154** | **118** |
+| PARITY-2 | 165 | 60 | 19 |
+| PARITY-3 | 152 | 53 | 64 |
+| **Total** | **488** | **152** | **111** |
 
 **Lanes running:**
 - Claude (Sonnet): PDF text editing, all remaining (images, lists, underline, partial styles, spell check, paper colour) - screens/viewer/edit/**
@@ -24,26 +24,17 @@ This page is the entry point for any agent or person picking up the work. Read i
 - Codex: note, mind map, to-do, then Settings small rows (D:\Artefact-codex, branch codex-minor, merged by Claude)
 
 **Landed in the last 15 minutes:**
+- 688d714e Office: Read aloud reads the document's own text on the engine; Share, Save to Downloads and Print hand the file on
+- bf1d55f6 PARITY-2 section 9: Edit PDF pictures, lists, underline, spell check, Bold from selection
+- f5bf8916 Engine: word_marks (table lines, cell fills, pictures of a Word page)
+- 89e64291 Handoff and PARITY-3: scan gallery, read aloud notification
+- 7847267b Viewer: add a digital ID file and create one through the host, kept IDs listed, Print and Save as through hand_doc
+- c71c7533 Docs: status at the 23:58 push
 - ed9dff90 Rust app: work in progress at 23:58 (some code may be incomplete)
 - 73848f4d Viewer selection menu: Edit text opens the editor at that paragraph, Bold toggles the words bold in the page
 - 0acf678b Home, Files, Tools: adaptive columns, shelf swipe, document picker, Split PDF, locked notes, Edit photo and Export voice rows, Name it toast action, Home shortcut, audio import
 - 16066158 QR scanner: torch button and zoom slider while the camera is on
 - cec84956 START-HERE: current status
-- cacb1a77 Scan: gallery photos (EXIF turn, edge detection, looks on the real picture), Auto-detect only when edges found, no page cap
-- 47488301 Handoff: viewer lane progress
-- 86f2bd4c Edit PDF: pictures, underline, lists, partial styles, spell check, paper colour, Bold from selection
-- ff0b6991 Android: read aloud's idle checks as method references (javac)
-- 38cd0494 Viewer: tab count button, saved and renamable bookmarks, Customize toolbar, eraser in Draw, image-only Find notice; sheet column and row resize
-- 73c2781c Viewer: Reading Mode and read aloud remembered (remember.rs), line height 1.5, keep screen on; PARITY-2 rows 5, 6, 14
-- 2a4cfa65 Handoff: Android hooks and home-screen widgets
-- 274d7cf4 Handoff: office, Kotlin import, folders and Recently Deleted progress
-- 8c62737d Recently Deleted: Kotlin dialog layout (Recoverable until date, Restore and Delete permanently, Delete permanently confirm, No recently deleted files); in the Today and Thoughts menus too
-- f16f9b39 Folders: desk card, folder page (Route::Folder) with its menu, name, cards and empty state; New/Rename, icon and Delete dialogs; Add/Move to folder for notes; PARITY-1 rows
-- 6b3dc877 Office: Word page centred, headings from the engine's font size; real-file capture taps the bar and checks Export as PDF
-- fea1ba76 QR: keep the logo with codes and designs, read the stamped PDF page back, scroll the library test
-- fc5ea114 Viewer: bookmarks and contents sheet, PDF tabs sheet, link taps, Share/Print/Save a copy through the host
-- 97b13aa5 Store: the viewer's Reading Mode and read-aloud place are kept (ViewerPrefs)
-- 40578537 QR tools: styled artwork, editor, PDF and stamp output, batch tab, designs, scan history, persisted library
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
