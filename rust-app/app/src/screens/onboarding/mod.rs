@@ -210,5 +210,6 @@ pub fn overlay(state: &mut State, ctx: &mut Context) {
 fn finish(state: &mut State, nav: &mut Nav, data: &mut Data) {
     state.done = true;
     data.onboarded = true;
+    crate::store::seed_notes(data);
     nav.replace(Route::Home);
 }

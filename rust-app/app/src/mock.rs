@@ -753,6 +753,8 @@ pub struct Data {
     /// The file the Tools picker chose for the tool screen being opened.
     pub tool_doc: Option<DocId>,
     /// A viewer tool to start once the viewer opens (Tools: Edit PDF, Fill & Sign, Add comment).
+    /// Files Combine starts with (the ticked files of Files, or the picker's).
+    pub combine_files: Vec<DocId>,
     pub start_tool: Option<crate::screens::viewer::quick::QuickTool>,
     /// The button beside +: 0 voice note, 1 scan a QR code, 2 new note, 3 none.
     pub home_shortcut: usize,
@@ -1207,6 +1209,7 @@ impl Data {
             office: HashMap::new(),
             read_aloud_doc: None,
             tool_doc: None,
+            combine_files: Vec::new(),
             start_tool: None,
             home_shortcut: 0,
             recents,

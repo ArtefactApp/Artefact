@@ -62,6 +62,9 @@ pub struct State {
     /// The credit whose licence is open.
     licence: Option<&'static str>,
     logo: Option<ImageId>,
+    /// The Liquid tile's picture (light, dark) and the gallery picture's, as kept for the tiles.
+    liquid_tile: [Option<(ImageId, Vec2)>; 2],
+    gallery_tile: Option<(String, Option<(ImageId, Vec2)>)>,
     /// A language file or a gallery picture was asked for and has not come back.
     ocr_pending: bool,
     gallery_pending: bool,
@@ -81,6 +84,8 @@ impl Default for State {
             leaving_url: "",
             licence: None,
             logo: None,
+            liquid_tile: [None, None],
+            gallery_tile: None,
             ocr_pending: false,
             gallery_pending: false,
         }
@@ -94,6 +99,27 @@ impl State {
         self.shown = page;
         self.slide = Spring::new((page != Page::Root) as u32 as f32);
     }
+}
+
+/// The pictures on the Liquid and Gallery tiles, made when first needed.
+fn wallpaper_thumbs(state: &mut State, ctx: &mut Context, data: &Data) -> [Option<(ImageId, Vec2)>; 2] {
+    let dark = ctx.theme.dark as usize;
+    if state.liquid_tile[dark].is_none() {
+        state.liquid_tile[dark] = crate::wallpaper::liquid_thumb(dark == 1)
+            .map(|(w, h, px)| (ctx.add_image(w, h, px), vec2(w as f32, h as f32)));
+    }
+    let name = data.prefs.wallpaper_picture.clone();
+    if state.gallery_tile.as_ref().map(|t| &t.0) != name.as_ref() {
+        if let Some((_, Some((old, _)))) = state.gallery_tile.take() {
+            ctx.remove_image(old);
+        }
+        if let (Some(name), Some(dir)) = (name, &data.data_dir) {
+            let thumb = crate::wallpaper::file_thumb(&dir.join(&name))
+                .map(|(w, h, px)| (ctx.add_image(w, h, px), vec2(w as f32, h as f32)));
+            state.gallery_tile = Some((name, thumb));
+        }
+    }
+    [state.liquid_tile[dark], state.gallery_tile.as_ref().and_then(|t| t.1)]
 }
 
 const REPO: &str = "https://github.com/ArtefactApp/Artefact";
@@ -269,7 +295,8 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let picked = if data.prefs.clean {
             None
         } else {
-            ui.padded(vec2(14.0, 6.0), |ui| pickers::wallpaper_tiles(ui, selected))
+            let tiles = wallpaper_thumbs(state, ui.ctx, data);
+            ui.padded(vec2(14.0, 6.0), |ui| pickers::wallpaper_tiles(ui, selected, tiles))
         };
         if let Some(i) = picked {
             // The Gallery tile picks a new picture every time; the others switch at once.

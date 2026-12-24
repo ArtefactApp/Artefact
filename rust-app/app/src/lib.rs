@@ -19,6 +19,7 @@
 pub mod backend;
 pub mod capture;
 pub mod host;
+pub mod i18n;
 pub mod kit;
 pub mod launch;
 pub mod mock;
@@ -57,6 +58,8 @@ pub struct ArtefactApp {
     pub library: backend::LibrarySync,
     /// The backend was given the window's waker.
     waking: bool,
+    /// The language the phone speaks (what "System default" follows).
+    system_tag: String,
     /// The choices as last saved, to save when they change.
     saved: launch::Prefs,
     /// The user's own content, kept between starts (none in captures).
@@ -100,6 +103,7 @@ impl ArtefactApp {
             wallpaper: wallpaper::Wallpaper::new(),
             library: backend::LibrarySync::default(),
             waking: false,
+            system_tag: i18n::system_tag(),
             saved: launch::Prefs::default(),
             store: None,
             starting: None,
@@ -134,6 +138,14 @@ impl ArtefactApp {
         let mut store = store::Store::new(dir);
         let how = store.load(&mut self.data);
         log::info!("artefact: content {how:?} at {} ms", startup_ms());
+        if how == store::Loaded::Seed {
+            // A first start: the welcome first, on an empty desk.
+            store::start_fresh(&mut self.data);
+            if self.nav.stack().len() == 1 && self.nav.current() == Route::Home {
+                self.nav = Nav::new(Route::Onboarding);
+                self.shell = Shell::new(Route::Onboarding);
+            }
+        }
         self.data.data_dir.get_or_insert_with(|| dir.to_path_buf());
         self.store = Some(store);
     }
@@ -425,6 +437,15 @@ impl App for ArtefactApp {
         // moving page's glass reads its own sky, so the pages are only
         // composited while they slide (see `Shell::update`).
         let moving = self.shell.progress(ctx, &self.nav);
+        let gallery = self
+            .data
+            .data_dir
+            .as_ref()
+            .zip(self.data.prefs.wallpaper_picture.as_ref())
+            .map(|(dir, name)| dir.join(name));
+        self.wallpaper.choose(self.data.prefs.wallpaper, self.data.prefs.clean, gallery);
+        kit::fonts::apply(ctx, self.data.prefs.font);
+        i18n::choose(self.data.prefs.language, &self.system_tag);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
         let Self { shell, nav, screens, data, wallpaper, library, waking, .. } = self;
         shell.update(

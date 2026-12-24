@@ -41,7 +41,34 @@ pub fn register(ctx: &mut Context) {
     for bytes in FILES {
         ctx.text.add_font(bytes.to_vec());
     }
+    let _ = SYSTEM.set(ctx.text.sans.clone());
     ctx.text.sans = OUTFIT.into();
+    CURRENT.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The platform's own interface face, found before Outfit replaced it.
+static SYSTEM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+/// Which [`AppFont`](crate::screens::settings::AppFont) is on the text engine.
+static CURRENT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Puts the interface face Settings chose (App font) on the text engine:
+/// Outfit, Plus Jakarta Sans, or the phone's own face. A change makes every
+/// text lay out again.
+pub fn apply(ctx: &mut Context, font: crate::screens::settings::AppFont) {
+    use crate::screens::settings::AppFont;
+    let n = font as u8;
+    if CURRENT.swap(n, std::sync::atomic::Ordering::Relaxed) == n {
+        return;
+    }
+    ctx.text.sans = match font {
+        AppFont::Outfit => OUTFIT.into(),
+        AppFont::Jakarta => JAKARTA.into(),
+        AppFont::System => SYSTEM.get().cloned().unwrap_or_else(|| "sans-serif".into()),
+    };
+    // Adding a font again empties the layouts, which were made in the old face.
+    ctx.text.add_font(FILES[0].to_vec());
+    ctx.request_repaint();
+    ctx.request_relayout();
 }
 
 /// A face of the Kotlin app: a family, and for the instanced ones, the

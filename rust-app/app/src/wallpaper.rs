@@ -1,11 +1,15 @@
 //! The soft sky behind every screen: a gradient with a few light blooms,
 //! drawn once on the CPU at a small size and stretched over the window, so
 //! the glass in front has something to bend. Its mood follows the route.
+//! Settings can swap the sky for Liquid (the old ClearPDF's picture), for a
+//! picture from the gallery, or for the Clean look's one flat colour.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use rust_glass::prelude::*;
 
+use crate::screens::settings::Wallpaper as Kind;
 use crate::shell::Route;
 
 /// Which sky to paint.
@@ -157,14 +161,109 @@ fn render(mood: Mood, dark: bool, w: u32, h: u32) -> Vec<u8> {
     out
 }
 
+/// What is behind the app: a sky of a mood, Liquid, the gallery picture or
+/// the Clean look's flat colour (each also by light and dark).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Sky {
+    Mood(Mood, bool),
+    Clean(bool),
+    Liquid(bool),
+    Gallery,
+}
+
+const LIQUID_LIGHT: &[u8] = include_bytes!("../assets/wallpaper_liquid_light.jpg");
+const LIQUID_DARK: &[u8] = include_bytes!("../assets/wallpaper_liquid_dark.jpg");
+
+/// A picture made for the wallpaper, and its size (0 for a flat colour).
+struct Picture {
+    id: ImageId,
+    size: Vec2,
+}
+
 /// The skies made so far, and the one being faded to.
 pub struct Wallpaper {
-    images: HashMap<(Mood, bool), ImageId>,
-    shown: Option<(Mood, bool)>,
-    previous: Option<(Mood, bool)>,
+    images: HashMap<Sky, Picture>,
+    shown: Option<Sky>,
+    previous: Option<Sky>,
     blend: Spring,
     /// The fade followed a page move in the last frame.
     synced: bool,
+    kind: Kind,
+    clean: bool,
+    /// The gallery picture's file, when one is set, and how bright it is.
+    gallery: Option<PathBuf>,
+    gallery_loaded: Option<PathBuf>,
+    brightness: f32,
+}
+
+/// The shade the gallery picture takes under the dark theme's white words:
+/// as much as brings its bright parts down to where white reads, none for a
+/// picture dark enough already (Kotlin `GlassSettings.customShade`).
+pub fn shade(brightness: f32) -> f32 {
+    if brightness <= 0.34 { 0.0 } else { (1.0 - 0.34 / brightness).clamp(0.0, 0.62) }
+}
+
+/// How bright the bright parts of an RGBA picture are: the luminance three
+/// quarters of the way up its sorted samples.
+fn brightness_of(w: u32, h: u32, rgba: &[u8]) -> f32 {
+    let step = ((w * h) as usize / 4096).max(1);
+    let mut l: Vec<f32> = rgba
+        .chunks_exact(4)
+        .step_by(step)
+        .map(|p| (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0)
+        .collect();
+    if l.is_empty() {
+        return 0.0;
+    }
+    l.sort_by(|a, b| a.total_cmp(b));
+    l[l.len() * 3 / 4]
+}
+
+/// The Liquid wallpaper as a small RGBA picture (for the Settings tile).
+pub fn liquid_thumb(dark: bool) -> Option<(u32, u32, Vec<u8>)> {
+    let img = image::load_from_memory(if dark { LIQUID_DARK } else { LIQUID_LIGHT }).ok()?;
+    let img = img.resize(240, 400, image::imageops::FilterType::Triangle).to_rgba8();
+    Some((img.width(), img.height(), img.into_raw()))
+}
+
+/// A picture file as a small RGBA picture (for the Settings tile).
+pub fn file_thumb(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
+    let img = image::open(path).ok()?.resize(240, 400, image::imageops::FilterType::Triangle).to_rgba8();
+    Some((img.width(), img.height(), img.into_raw()))
+}
+
+/// Decodes a picture file to RGBA, at most 1600 points on its long side.
+fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let mut img = image::load_from_memory(bytes).ok()?;
+    if img.width().max(img.height()) > 1600 {
+        img = img.resize(1600, 1600, image::imageops::FilterType::Triangle);
+    }
+    let rgba = img.to_rgba8();
+    Some((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+
+/// Saves a picture (RGBA) as the gallery wallpaper in `dir`, upright and at
+/// most 1600 points on its long side. Returns the file's name.
+pub fn save_gallery(dir: &Path, w: u32, h: u32, rgba: Vec<u8>) -> Option<String> {
+    let mut img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(w, h, rgba)?);
+    if img.width().max(img.height()) > 1600 {
+        img = img.resize(1600, 1600, image::imageops::FilterType::Triangle);
+    }
+    // A new name each time, so a new picture is read again; the old one goes.
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let name = format!("wallpaper-{stamp}.jpg");
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            if e.file_name().to_string_lossy().starts_with("wallpaper-") {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let rgb = img.to_rgb8();
+    let file = std::fs::File::create(dir.join(&name)).ok()?;
+    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), 90);
+    rgb.write_with_encoder(enc).ok()?;
+    Some(name)
 }
 
 impl Default for Wallpaper {
@@ -175,14 +274,92 @@ impl Default for Wallpaper {
 
 impl Wallpaper {
     pub fn new() -> Self {
-        Self { images: HashMap::new(), shown: None, previous: None, blend: Spring::new(1.0), synced: false }
+        Self {
+            images: HashMap::new(),
+            shown: None,
+            previous: None,
+            blend: Spring::new(1.0),
+            synced: false,
+            kind: Kind::Aurora,
+            clean: false,
+            gallery: None,
+            gallery_loaded: None,
+            brightness: 0.0,
+        }
     }
 
-    fn image(&mut self, ctx: &mut Context, key: (Mood, bool)) -> ImageId {
-        *self.images.entry(key).or_insert_with(|| {
-            let (w, h) = (96, 192);
-            ctx.add_image(w, h, render(key.0, key.1, w, h))
-        })
+    /// What Settings chose: the kind of wallpaper, the Clean look, and the
+    /// gallery picture's file (in `dir`) when one was picked.
+    pub fn choose(&mut self, kind: Kind, clean: bool, gallery: Option<PathBuf>) {
+        self.kind = kind;
+        self.clean = clean;
+        self.gallery = gallery;
+    }
+
+    /// Reads the gallery picture when it changed. A file that cannot be read
+    /// leaves the sky as Aurora (Kotlin does the same).
+    fn load_gallery(&mut self, ctx: &mut Context) {
+        if self.gallery == self.gallery_loaded {
+            return;
+        }
+        self.gallery_loaded = self.gallery.clone();
+        if let Some(old) = self.images.remove(&Sky::Gallery) {
+            ctx.remove_image(old.id);
+        }
+        let Some(path) = &self.gallery else { return };
+        let Some((w, h, rgba)) = std::fs::read(path).ok().and_then(|b| decode(&b)) else { return };
+        self.brightness = brightness_of(w, h, &rgba);
+        let id = ctx.add_image(w, h, rgba);
+        self.images.insert(Sky::Gallery, Picture { id, size: vec2(w as f32, h as f32) });
+    }
+
+    /// The sky for `mood` in the chosen wallpaper.
+    fn sky(&self, mood: Mood, dark: bool) -> Sky {
+        if self.clean {
+            return Sky::Clean(dark);
+        }
+        match self.kind {
+            Kind::Aurora => Sky::Mood(mood, dark),
+            Kind::Liquid => Sky::Liquid(dark),
+            Kind::Gallery if self.images.contains_key(&Sky::Gallery) => Sky::Gallery,
+            Kind::Gallery => Sky::Mood(mood, dark),
+        }
+    }
+
+    fn image(&mut self, ctx: &mut Context, key: Sky) -> (ImageId, Rect) {
+        if !self.images.contains_key(&key) {
+            let made = match key {
+                Sky::Mood(mood, dark) => {
+                    let (w, h) = (96, 192);
+                    Picture { id: ctx.add_image(w, h, render(mood, dark, w, h)), size: vec2(w as f32, h as f32) }
+                }
+                Sky::Clean(dark) => {
+                    let c = if dark { [0x11, 0x14, 0x18, 255] } else { [0xF2, 0xF4, 0xF7, 255] };
+                    Picture { id: ctx.add_image(2, 2, c.repeat(4)), size: vec2(0.0, 0.0) }
+                }
+                Sky::Liquid(dark) => {
+                    let bytes = if dark { LIQUID_DARK } else { LIQUID_LIGHT };
+                    let (w, h, rgba) = decode(bytes).unwrap_or((1, 1, vec![128, 128, 140, 255]));
+                    Picture { id: ctx.add_image(w, h, rgba), size: vec2(w as f32, h as f32) }
+                }
+                Sky::Gallery => Picture { id: ctx.add_image(1, 1, vec![128, 128, 128, 255]), size: Vec2::ZERO },
+            };
+            self.images.insert(key, made);
+        }
+        let pic = &self.images[&key];
+        (pic.id, Self::cover(ctx, key, pic.size))
+    }
+
+    /// Where a sky is drawn: the pictures fill the window cropped (Kotlin
+    /// `ContentScale.Crop`); the soft skies a little larger than the window,
+    /// so glass at the edge has something to bend.
+    fn cover(ctx: &Context, key: Sky, size: Vec2) -> Rect {
+        if matches!(key, Sky::Liquid(_) | Sky::Gallery) && size.x > 0.0 && size.y > 0.0 {
+            let s = ctx.screen;
+            let k = (s.width() / size.x).max(s.height() / size.y);
+            return Rect::from_center_size(s.center(), size * k);
+        }
+        Self::rect(ctx)
     }
 
     /// Where the sky is drawn: a little larger than the window, so glass at
@@ -194,15 +371,17 @@ impl Wallpaper {
     /// The sky of `mood` and where it is drawn, for the glass of a page that
     /// moves to read (`Context::cached_layer_over`).
     pub fn backdrop(&mut self, ctx: &mut Context, mood: Mood) -> (ImageId, Rect) {
-        let key = (mood, ctx.theme.dark);
-        (self.image(ctx, key), Self::rect(ctx))
+        self.load_gallery(ctx);
+        let key = self.sky(mood, ctx.theme.dark);
+        self.image(ctx, key)
     }
 
     /// Draws the sky of `mood` behind everything, covering the window. While
     /// a page moves, `moving` is how far, 0 to 1: the sky fades to the new
     /// one with the page, so it is the new one when the page comes to rest.
     pub fn draw(&mut self, ctx: &mut Context, mood: Mood, moving: Option<f32>) {
-        let key = (mood, ctx.theme.dark);
+        self.load_gallery(ctx);
+        let key = self.sky(mood, ctx.theme.dark);
         if self.shown != Some(key) {
             self.previous = self.shown;
             self.shown = Some(key);
@@ -221,17 +400,24 @@ impl Wallpaper {
             ctx.request_repaint();
         }
         let t = self.blend.value.clamp(0.0, 1.0);
-        let rect = Self::rect(ctx);
         let whole = rect_unit();
         if t < 0.999
             && let Some(prev) = self.previous
         {
-            let image = self.image(ctx, prev);
+            let (image, rect) = self.image(ctx, prev);
             ctx.background().image(rect, 0.0, image, whole, Color::WHITE);
         }
-        let image = self.image(ctx, key);
+        let (image, rect) = self.image(ctx, key);
         let tint = if t < 0.999 && self.previous.is_some() { Color::WHITE.alpha(t) } else { Color::WHITE };
         ctx.background().image(rect, 0.0, image, whole, tint);
+        // A bright picture under the dark theme's white words: shaded just enough to read.
+        if key == Sky::Gallery && ctx.theme.dark {
+            let s = shade(self.brightness);
+            if s > 0.0 {
+                let screen = ctx.screen.expand(64.0);
+                ctx.background().fill(screen, 0.0, Color::BLACK.alpha(s * t));
+            }
+        }
     }
 }
 
