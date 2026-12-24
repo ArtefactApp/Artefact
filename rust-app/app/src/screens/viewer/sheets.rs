@@ -511,3 +511,68 @@ fn attachments_body(ui: &mut Ui, facts: &Facts, ink: Color, sec: Color) {
         }
     });
 }
+
+// ------------------------------------------------------------------ view settings cards
+
+/// The layout cards of View settings: Continuous, Single page, Two pages and
+/// Reading Mode, each a small picture of how the pages sit. `layout` is the
+/// chosen one; true when the choice changed.
+pub fn layout_cards(ui: &mut Ui, layout: &mut usize) -> bool {
+    let names = ["Continuous", "Single page", "Two pages", "Reading"];
+    let width = ui.available_width();
+    let gap = 8.0;
+    let cw = (width - gap * 3.0) / 4.0;
+    let ch = 96.0;
+    let row = ui.allocate(vec2(width, ch));
+    let ink = ui.surface.text_color();
+    let mut changed = false;
+    for (i, name) in names.iter().enumerate() {
+        let r = Rect::from_min_size(vec2(row.min.x + (cw + gap) * i as f32, row.min.y), vec2(cw, ch));
+        let id = ui.next_id();
+        let res = ui.interact(id, r, Sense::Click);
+        let g = flat_press(ui.ctx, &res);
+        if res.clicked && *layout != i {
+            *layout = i;
+            changed = true;
+            ui.ctx.haptic(Feel::Tap);
+        }
+        let on = ui.ctx.animate_bool(id.with("on"), *layout == i, Tuning::new(0.22, 1.0));
+        let card = r.scale_from_center(1.0 - 0.04 * g, 1.0 - 0.04 * g);
+        let blue = Color::BLUE;
+        ui.painter().fill(card, Corner::Radius(18.0), ink.fade(0.06).lerp(blue.fade(0.16), on));
+        // A little picture of the pages.
+        let paper = ink.fade(0.55).lerp(blue, on);
+        let c = vec2(card.center().x, card.min.y + 36.0);
+        let page = |ui: &mut Ui, at: Vec2, w: f32, h: f32| {
+            ui.painter().fill(Rect::from_center_size(at, vec2(w, h)), Corner::Radius(2.5), paper);
+        };
+        match i {
+            0 => {
+                page(ui, c + vec2(0.0, -11.0), 22.0, 20.0);
+                page(ui, c + vec2(0.0, 12.0), 22.0, 20.0);
+            }
+            1 => page(ui, c, 24.0, 32.0),
+            2 => {
+                page(ui, c + vec2(-10.5, 0.0), 19.0, 28.0);
+                page(ui, c + vec2(10.5, 0.0), 19.0, 28.0);
+            }
+            _ => {
+                for k in 0..4 {
+                    let w = if k == 3 { 14.0 } else { 26.0 };
+                    ui.painter().fill(
+                        Rect::from_min_size(vec2(c.x - 13.0, c.y - 15.0 + k as f32 * 8.0), vec2(w, 3.5)),
+                        Corner::Capsule,
+                        paper,
+                    );
+                }
+            }
+        }
+        let l = ui.layout_text(name, &TextStyle::new(12.0).weight(Weight::Medium).truncate(cw - 8.0));
+        let colour = ink.lerp(blue, on);
+        ui.painter().text(vec2(card.center().x - l.size.x * 0.5, card.max.y - l.size.y - 12.0), &l, colour);
+        if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, r) {
+            n.label(*name);
+        }
+    }
+    changed
+}

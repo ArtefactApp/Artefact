@@ -12,6 +12,7 @@ pub mod bars;
 pub mod canvas;
 pub mod contents;
 pub mod customize;
+pub mod desk;
 pub mod edit;
 pub mod aloud;
 pub mod icons;
@@ -116,6 +117,7 @@ pub struct State {
     select: select::Select,
     /// The page menu of a long press: page, page point, screen point.
     page_menu: Option<(usize, Vec2, Vec2)>,
+    menu: crate::screens::pages::PageMenu,
     /// Read aloud, while its bar shows.
     aloud: Option<aloud::Aloud>,
 }
@@ -415,6 +417,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     // ----- what the pages did to the bars
     let locked = state.go_to || state.settings_open || state.sheets.is_open(ctx) || state.contents.open || state.find.is_shown();
+    if state.view == View::Pages
+        && !locked
+        && !state.edit.is_typing()
+        && !state.annot.as_ref().is_some_and(|a| a.owns_bars())
+        && desk::keys(ctx, &mut state.canvas) == desk::Shortcut::Print
+    {
+        crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print);
+    }
     for e in events {
         match e {
             Event::Tap(at) if !locked => {
@@ -466,6 +476,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             Event::LongPress(at) if state.view == View::Pages => {
                 if let Some((page, pt)) = state.canvas.map().hit(at) {
                     state.page_menu = Some((page, pt, at));
+                    state.menu.open(ctx, at);
                     ctx.haptic(Feel::Bloom);
                 }
             }
@@ -578,7 +589,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     state.actions = actions;
 
-    page_menu(state, ctx, nav, doc);
+    if state.view == View::Pages && !tool_bars && state.aloud.is_none() {
+        desk::zoom_buttons(ctx, area, shown, &mut state.canvas);
+    }
+    page_menu(state, ctx, nav, doc, &info, data);
 
     // The annotation tools' bars, pickers and dialogs, then what they did.
     if state.view == View::Pages
@@ -784,49 +798,59 @@ fn read_aloud(
     }
 }
 
-/// The menu of a long press on a page: add a comment or text there, or the
-/// page itself (Pages).
-fn page_menu(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId) {
-    let Some((page, pt, at)) = state.page_menu else { return };
-    let id = Id::new("viewer page menu");
-    let (w, h) = (330.0, 44.0);
-    let screen = ctx.screen;
-    let x = (at.x - w * 0.5).clamp(screen.min.x + 12.0, screen.max.x - 12.0 - w);
-    let y = if at.y - h - 24.0 > screen.min.y + 100.0 { at.y - h - 24.0 } else { at.y + 24.0 };
-    let menu = Rect::from_min_size(vec2(x, y), vec2(w, h));
-    if ctx.pressed_outside(menu) || ctx.input.take_key(rust_glass::input::Key::Escape) {
+/// The menu of a long press on a page (the Pages screen's [`PageMenu`]): Add
+/// comment, Draw, Add text, Sign, then Recognize text, Crop pages, Edit PDF
+/// and Add image.
+fn page_menu(
+    state: &mut State,
+    ctx: &mut Context,
+    nav: &mut Nav,
+    doc: DocId,
+    info: &DocInfo,
+    data: &mut Data,
+) {
+    let Some((page, pt, _)) = state.page_menu else { return };
+    if !state.menu.is_open(ctx) {
         state.page_menu = None;
         return;
     }
-    let layer = ctx.layer(id, Order::Popup);
-    let mut ui = Ui::new(ctx, layer, id, menu);
-    let s = ui.glass(id.with("glass"), menu, Corner::Capsule, ui.ctx.theme.regular, true);
-    ui.surface = s;
-    let labels = ["Note here", "Text here", "Pages"];
-    let cell = w / labels.len() as f32;
-    let mut chosen = None;
-    for (i, label) in labels.iter().enumerate() {
-        let r =
-            Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h)).shrink(3.0);
-        ui.in_rect(("page menu", i), r, |ui| {
-            if ui.add(Button::new(label).plain().width(r.width())).clicked() {
-                chosen = Some(i);
+    let has_text = match data.backend.page_text(doc, page as u32) {
+        Fetch::Ready(t) => !t.glyphs.is_empty(),
+        _ => true,
+    };
+    let spec = crate::screens::pages::PageMenuSpec {
+        pdf: info.kind == DocKind::Pdf,
+        word: false,
+        page_has_text: has_text,
+        can_annotate: info.can_annotate,
+        can_fill: info.can_fill_forms,
+    };
+    let Some(chosen) = state.menu.show(ctx, spec) else { return };
+    state.page_menu = None;
+    use crate::screens::pages::PageTool;
+    match chosen {
+        PageTool::AddComment => {
+            if let Some(a) = &mut state.annot {
+                a.note_at(page, pt);
             }
-        });
-    }
-    let ink = ui.surface.separator_color();
-    for i in 1..labels.len() {
-        let sx = menu.min.x + cell * i as f32;
-        ui.painter().fill(Rect::from_center_size(vec2(sx, menu.center().y), vec2(1.0, h * 0.5)), 0.0, ink);
-    }
-    if let Some(i) = chosen {
-        state.page_menu = None;
-        match (i, &mut state.annot) {
-            (0, Some(a)) => a.note_at(page, pt),
-            (1, Some(a)) => a.text_at(page, pt),
-            (2, _) => nav.push(Route::Pages(doc)),
-            _ => {}
         }
+        PageTool::AddText => {
+            if let Some(a) = &mut state.annot {
+                a.text_at(page, pt);
+            }
+        }
+        PageTool::Draw => tool(state, ctx, nav, doc, QuickTool::Draw),
+        PageTool::Sign => tool(state, ctx, nav, doc, QuickTool::FillSign),
+        PageTool::RecognizeText => tool(state, ctx, nav, doc, QuickTool::Ocr),
+        PageTool::CropPages => tool(state, ctx, nav, doc, QuickTool::Crop),
+        PageTool::EditPdf => tool(state, ctx, nav, doc, QuickTool::Edit),
+        PageTool::AddImage => {
+            tool(state, ctx, nav, doc, QuickTool::Edit);
+            ctx.toast(Some(Icon::Info), "Choose Add image in the format bar.");
+        }
+        PageTool::EditDocument => {}
+        PageTool::ReadAloud => state.aloud = Some(remember::aloud_new(state)),
+        PageTool::ExportPdf => tool(state, ctx, nav, doc, QuickTool::ExportPdf),
     }
 }
 
@@ -1169,12 +1193,11 @@ fn dialogs(
         let was = layout;
         let mut night = state.night;
         let w = (ctx.screen.width() - 16.0).min(480.0);
-        sheet(ctx, Id::new("viewer settings"), &mut open, w, 260.0, |ui| {
+        sheet(ctx, Id::new("viewer settings"), &mut open, w, 270.0, |ui| {
             let ink = ui.surface.text_color();
             ui.styled_text("View settings", TextStyle::new(17.0).weight(Weight::Semibold), ink);
             ui.space(10.0);
-            let labels = ["Continuous", "Single page", "Two pages", "Reading"];
-            ui.add(Segmented::new(&mut layout, &labels).width(ui.available_width()));
+            sheets::layout_cards(ui, &mut layout);
             ui.space(14.0);
             ui.add(Toggle::new(&mut night).label("Night Mode"));
         });
