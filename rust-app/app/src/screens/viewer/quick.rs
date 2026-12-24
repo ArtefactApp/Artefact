@@ -328,13 +328,12 @@ fn dock_row(
                 ui,
                 Glyph::Wrench,
                 Some(Color::BLUE),
-                260.0,
+                300.0,
                 std::f32::consts::FRAC_PI_4,
                 |ui| {
-                    for t in overflow.iter().chain(more.iter()) {
-                        if ui.add(MenuItem::new(t.title()).icon(t.icon())).clicked() {
-                            chosen = Some(Action::Tool(*t));
-                        }
+                    let list: Vec<QuickTool> = overflow.iter().chain(more.iter()).copied().collect();
+                    if let Some(t) = tool_card(ui, &list) {
+                        chosen = Some(Action::Tool(t));
                     }
                     if customize && ui.add(MenuItem::new("Customize toolbar").icon(Icon::Sliders)).clicked() {
                         chosen = Some(Action::Customize);
@@ -348,4 +347,76 @@ fn dock_row(
             }
         });
     }
+}
+
+// ------------------------------------------------------------------ More tools card
+
+/// The group a tool sits in on the More tools card, with its colour.
+fn group(t: QuickTool) -> (&'static str, Color) {
+    match t {
+        QuickTool::Create | QuickTool::Scan | QuickTool::Text | QuickTool::Edit => {
+            ("Create", Color::rgb(1.0, 0.58, 0.2))
+        }
+        QuickTool::Organize | QuickTool::Crop | QuickTool::Combine => ("Pages", Color::rgb(0.25, 0.65, 1.0)),
+        QuickTool::Export
+        | QuickTool::ExportPdf
+        | QuickTool::Compress
+        | QuickTool::Protect
+        | QuickTool::Ocr
+        | QuickTool::SaveAs => ("Convert and protect", Color::rgb(0.62, 0.4, 0.9)),
+        _ => ("Read and share", Color::rgb(0.2, 0.75, 0.55)),
+    }
+}
+
+/// The tools as tiles in groups: a gradient square with the glyph, the name
+/// under it. Returns the tool tapped.
+fn tool_card(ui: &mut Ui, tools: &[QuickTool]) -> Option<QuickTool> {
+    const ORDER: [&str; 4] = ["Create", "Pages", "Convert and protect", "Read and share"];
+    let mut chosen = None;
+    let width = ui.available_width();
+    let cols = 3usize;
+    let tile_w = width / cols as f32;
+    let ink = ui.surface.text_color();
+    let sec = ui.surface.secondary_color();
+    for name in ORDER {
+        let members: Vec<QuickTool> = tools.iter().copied().filter(|t| group(*t).0 == name).collect();
+        if members.is_empty() {
+            continue;
+        }
+        let h = ui.layout_text(name, &TextStyle::new(11.5).weight(Weight::Semibold));
+        let hr = ui.allocate(vec2(width, h.size.y + 8.0));
+        ui.painter().text(vec2(hr.min.x + 6.0, hr.min.y + 4.0), &h, sec);
+        let rows = members.len().div_ceil(cols);
+        let grid = ui.allocate(vec2(width, rows as f32 * 82.0));
+        for (i, t) in members.iter().enumerate() {
+            let (cx, cy) = ((i % cols) as f32, (i / cols) as f32);
+            let cell = Rect::from_min_size(vec2(grid.min.x + cx * tile_w, grid.min.y + cy * 82.0), vec2(tile_w, 82.0));
+            let id = ui.next_id();
+            let res = ui.interact(id, cell, Sense::Click);
+            if let Some(node) = ui.access(id, Role::Button, cell) {
+                node.label(t.title());
+            }
+            ui.ctx.focusable(id);
+            if res.hovered {
+                ui.ctx.cursor = Cursor::Pointer;
+            }
+            if res.clicked {
+                ui.ctx.haptic(Feel::Tap);
+                chosen = Some(*t);
+            }
+            let g = PressEffect::update(ui.ctx, &res, 1.0);
+            let colour = group(*t).1;
+            let sq = Rect::from_center_size(vec2(cell.center().x, cell.min.y + 28.0), Vec2::splat(46.0 * g.scale));
+            ui.painter().fill(sq, Corner::Radius(14.0), colour.fade(0.9));
+            ui.painter().fill(
+                Rect { min: sq.min, max: vec2(sq.max.x, sq.center().y) },
+                Corner::Radius(14.0),
+                Color::white(0.14),
+            );
+            icons::draw(ui, sq.center(), 22.0 * g.scale, t.glyph(), Color::WHITE, 0.0);
+            let l = ui.layout_text(t.title(), &TextStyle::new(11.5).weight(Weight::Medium).truncate(tile_w - 6.0));
+            ui.painter().text(vec2(cell.center().x - l.size.x * 0.5, cell.min.y + 57.0), &l, ink);
+        }
+    }
+    chosen
 }
