@@ -340,4 +340,46 @@ mod routing {
         assert_eq!(data.read_aloud_doc, picked_pdf(&data));
         assert!(data.read_aloud_doc.is_some());
     }
+
+    use crate::soft::Soft;
+
+    fn tap_label(s: &mut Soft, label: &str) {
+        let r = s.ctx.access_nodes().iter().find(|n| n.label.starts_with(label)).map(|n| n.rect);
+        let r = r.unwrap_or_else(|| panic!("no {label} on screen"));
+        s.click(r.center());
+        s.wait(30);
+    }
+
+    #[test]
+    fn the_catalog_has_every_kotlin_tool_with_codes_third() {
+        let keys: Vec<&str> = catalog::TOOLS.iter().map(|t| t.key).collect();
+        assert_eq!(keys.len(), 15);
+        assert_eq!(&keys[..4], ["edit", "sign", "codes", "scan"]);
+    }
+
+    #[test]
+    fn the_codes_tile_opens_the_codes_screen_on_a_wide_window() {
+        let mut s = Soft::open_sized(Route::Tools, vec2(1100.0, 800.0));
+        s.wait(40);
+        tap_label(&mut s, "QR codes");
+        assert_eq!(s.route(), Route::ToolScreen(ToolKind::Qr));
+    }
+
+    #[test]
+    fn clean_appearance_lists_the_tools_as_rows() {
+        let mut s = Soft::open_sized(Route::Tools, vec2(900.0, 800.0));
+        s.app.data.prefs.clean = true;
+        s.wait(40);
+        tap_label(&mut s, "QR codes");
+        assert_eq!(s.route(), Route::ToolScreen(ToolKind::Qr));
+    }
+
+    #[test]
+    fn the_edit_tile_asks_the_viewer_to_start_editing() {
+        let mut data = Data::default();
+        let tool = catalog::TOOLS.iter().find(|t| t.key == "edit").unwrap();
+        let mut nav = Nav::new(Route::Tools);
+        open(tool, &mut nav, &mut data);
+        assert_eq!(data.start_tool, Some(crate::screens::viewer::quick::QuickTool::Edit));
+    }
 }

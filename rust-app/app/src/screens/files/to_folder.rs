@@ -196,3 +196,27 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
 fn out_text_blank(s: &str) -> bool {
     s.trim().is_empty()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::screens::files::actions::{self, Act};
+    use crate::shell::Route;
+    use crate::soft::Soft;
+
+    #[test]
+    fn the_picker_opens_and_a_file_goes_into_a_folder() {
+        let mut s = Soft::open(Route::Files);
+        s.wait(20);
+        let doc = s.app.data.documents.first().map(|d| d.id).expect("a document");
+        let folder = s.app.data.new_folder("Work").expect("folder");
+        let mut nav = crate::shell::Nav::new(Route::Files);
+        actions::perform(&mut s.ctx, &mut nav, &mut s.app.data, doc, Act::AddToFolder);
+        s.wait(30);
+        assert!(s.ctx.get::<Ask>(key()).doc == Some(doc));
+        let file = file_of(&s.app.data, doc).unwrap();
+        s.app.data.put_file_in_folder(file.clone(), Some(folder));
+        assert_eq!(s.app.data.folder_holding_file(&file.name), Some(folder));
+        s.wait(10);
+    }
+}

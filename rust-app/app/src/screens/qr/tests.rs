@@ -59,6 +59,8 @@ fn tap_scrolled(s: &mut Soft, label: &str) {
         s.step(&[Event::PointerMoved(vec2(180.0, 300.0)), Event::Scroll(vec2(0.0, -120.0))]);
         s.wait(3);
     }
+    // Let the scroll come to rest before the finger lands.
+    s.wait(40);
     tap(s, label);
 }
 
