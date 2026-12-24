@@ -82,3 +82,27 @@ impl Soft {
         self.app.nav.current()
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use rust_glass::input::Event;
+
+    /// `cargo test --release -p artefact-app desk_scroll_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn desk_scroll_cost() {
+        let mut s = Soft::open(Route::Home);
+        s.app.data.onboarded = true;
+        s.wait(120);
+        eprintln!("route {:?}", s.route());
+        let mut times = Vec::new();
+        for i in 0..240 {
+            let t = std::time::Instant::now();
+            s.step(&[Event::PointerMoved(vec2(200.0, 500.0)), Event::Scroll(vec2(0.0, if i % 120 < 60 { -14.0 } else { 14.0 }))]);
+            times.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        times.sort_by(f64::total_cmp);
+        eprintln!("desk scroll frame: median {:.2} ms, p95 {:.2} ms, max {:.2} ms", times[120], times[228], times[239]);
+    }
+}
