@@ -3,7 +3,7 @@
 //! does with made up work: a panel with progress, then a toast, and no file
 //! is written.
 
-mod combine;
+pub mod combine;
 mod common;
 mod compress;
 mod create;

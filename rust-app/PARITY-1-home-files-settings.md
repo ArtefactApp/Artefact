@@ -115,7 +115,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Today's picture card opens the Images shelf (`deskShelf`) | HomeScreen.kt:219 | ✅ | pages.rs:picture_card |
 | Thought of the day page: deck of notes to swipe, Text/Images/Audios entries, Create new, empty "Nothing here yet" | DeskPages.kt Thoughts | ✅ | pages.rs:deck |
 | Edge fade under bars, no scrollbars | ARCHITECTURE rules | ✅ | kit/ |
-| Scan-a-QR web link result dialog (Leaving Artefact, Open link, Copy) | ScannedWebLink.kt, CreateDock.kt:271-297 | 🟡 scanner page exists; result dialog not audited here | screens/qr/ |
+| Scan-a-QR web link result dialog (Leaving Artefact, Open link, Copy) | ScannedWebLink.kt, CreateDock.kt:271-297 | ✅ checked: the Kotlin dialog has the text, Copy text, Done, Save code and Open link (opens the browser at once; "Leaving Artefact" is only Settings' alert). Rust has all of them (Save code names the code into the library) | screens/qr/scanner.rs |
 
 ## 5. Create dock (doc 11)
 
@@ -152,7 +152,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Header: Back, title "Files" with count ("n files"), ⋯ button | FilesScreen.kt:158-171 | ✅ | screens/files/mod.rs |
 | Search: capsule that stretches out of a button, clear button, IME Search, hint "Search your files" | SearchCapsule :342 | ✅ (rust-glass stretch; Kotlin shows a plain capsule) | mod.rs:246-290 |
 | Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 results grouped with count; starts-with first done (model.rs:125) | files/model.rs |
-| Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ❌ (saved but not shown in Kotlin either; low) | n/a |
+| Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ✅ n/a: the Kotlin app stores them (`recentSearches`) but no screen lists them, so nothing is seen | n/a |
 | Kind chips under the search | none in Kotlin: kinds are only in the ⋯ menu (FilesScreen.kt:225) | ✅ n/a | files/model.rs Kind |
 | Tabs Recent / Starred / On device (glass tabs, accent colours), clears selection on change | :192-203 | ✅ | mod.rs:246 |
 | Tabs hidden while searching | :192 | ✅ | mod.rs:258 |
@@ -163,11 +163,11 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Glass list panels of at most N rows, hairline from the name on | :310-330 | ✅ | mod.rs, rows.rs |
 | Row: paper thumbnail, name, when, star toggle (Rise/Fall haptic), ⋯ file menu | FileListItem (Common.kt) | ✅ | rows.rs:100 |
 | Row tap opens the document by kind; long press ticks / starts selection (Bloom) | FileListItem | ✅ | rows.rs:179 |
-| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | 🟡 close, count, delete, and an action group (Combine, Remove from recent); Share in selection is a toast | mod.rs:178-232 |
+| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | 🟡 close, count, delete, Share (`host::share_docs`; several at once use the `share_many` host command, Java side to answer), Combine (opens on the ticked files), Remove from recent | mod.rs:178-232 |
 | ⋯ menu: Sort by date / name (tick), Reverse order (switch) | :270-275 | ✅ | menu.rs:more_rows |
 | ⋯ menu: Show kind (8 kinds with tick) | :277-281 | ✅ | menu.rs:183 |
 | ⋯ menu: Clear recent (Recent tab, with files) | :284 | ✅ | menu.rs, actions.rs |
-| ⋯ menu: Add a folder, Refresh, Stop listing {folder} (On device) | :285-289 | ✅ (folder picker is a toast) | menu.rs, mod.rs:155-170 |
+| ⋯ menu: Add a folder, Refresh, Stop listing {folder} (On device) | :285-289 | ✅ (the folder picker offers the phone's sample folders) | menu.rs, mod.rs:155-170 |
 | Dialog: Clear recent files? | :293-298 | ✅ | actions.rs |
 | Dialog: Delete n files? (plural) | :299-306 | ✅ | actions.rs |
 | Empty: Recent ("No recent files", Open file button) | :215 | ✅ | empty.rs |
@@ -190,7 +190,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Rename dialog checks "A file named {name} is already there" | vm.fileRenaming | ✅ | actions.rs |
 | File menu opens from Home cards too | HomeScreen.kt | ✅ | files/mod.rs:34 |
 | Menu open/close haptics (Rise/Fall), morph from the button | FileMenu.kt | ✅ (rust-glass morph) | menu.rs |
-| Recent keeps copies of files lent by other apps; "Keep copies" setting | Settings keep_copies | 🟡 setting row only | settings/mod.rs |
+| Recent keeps copies of files lent by other apps; "Keep copies" setting | Settings keep_copies | ✅ with Keep copies off, copies in `picked/` that are not in Recent, Starred, a folder or the tool in hand are deleted once a run (phone test needed) | files/mod.rs prune_copies |
 | Documents on the Files list: Word, Sheets, Slides, mind maps, pictures (every file Artefact opens) | FilesScreen.kt:244 | ✅ via Kind and DocKind | model.rs |
 | Search also over Starred / On device sources | vm.searchFiles | ✅ | model.rs |
 
@@ -203,7 +203,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Two-column bento with uneven heights (196/144/168/144...), phase per column | :41, 132 | ✅ | tools/mod.rs, tile.rs |
 | Tinted glass tile, glyph turned and cropped by the corner, big name, "about" line on tall tiles | ToolTile | ✅ (glyph tilt uses rust-glass limits) | tile.rs |
 | One word size for every tile (fits the longest word) | :119-129 | ✅ | tools/mod.rs |
-| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ❌ no Clean appearance in Rust | n/a |
+| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ✅ reads `data.prefs.clean`: rows in a 640 px column, Outfit title; Files hairlines start at the panel edge (search capsule stays glass) | n/a |
 | Tool: Edit PDF | Common.kt:88 | ✅ | catalog.rs |
 | Tool: Fill & Sign | :89 | ✅ | catalog.rs |
 | Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | ✅ tile (third, as Kotlin) opens the Codes screen; batch, designs, frames, logo are in screens/qr | tools/catalog.rs |

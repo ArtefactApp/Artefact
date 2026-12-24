@@ -94,6 +94,9 @@ pub struct State {
     asked: bool,
     /// The camera was stopped as the page left: the last frame stays, still.
     frozen: bool,
+    /// Save code: naming the code that was read.
+    naming: bool,
+    name: String,
 }
 
 /// The camera picture in the viewfinder.
@@ -124,6 +127,8 @@ impl Default for State {
             frame_at: 0.0,
             asked: false,
             frozen: false,
+            naming: false,
+            name: String::new(),
         }
     }
 }
@@ -540,7 +545,7 @@ fn tone(kind: Kind) -> Color {
 }
 
 /// What was read: what it is, the text, and what can be done with it.
-fn result_dialog(st: &mut State, ctx: &mut Context, _data: &mut Data) {
+fn result_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
     let mut open = st.open;
     let text = st.result.clone().unwrap_or_default();
     let kind = Kind::of(&text);
@@ -575,6 +580,9 @@ fn result_dialog(st: &mut State, ctx: &mut Context, _data: &mut Data) {
             act = Some(Act::Open);
         }
         ui.spacing = gap;
+        if ui.add(Button::new("Save code").icon(Icon::Plus).width(w)).clicked {
+            act = Some(Act::Save);
+        }
         ui.horizontal(|ui| {
             if ui.add(Button::new("Done").width(each)).clicked {
                 act = Some(Act::Done);
@@ -602,14 +610,68 @@ fn result_dialog(st: &mut State, ctx: &mut Context, _data: &mut Data) {
             open = false;
         }
         Some(Act::Done) => open = false,
+        Some(Act::Save) => {
+            st.naming = true;
+            st.name = payload::headline(&text).chars().take(100).collect();
+            open = false;
+        }
         None => {}
     }
+    name_dialog(st, ctx, data);
     // The text stays until the next code: the dialog folds away over it.
     st.open = open;
 }
 
 enum Act {
+    Save,
     Open,
     Copy,
     Done,
+}
+
+/// Save code: the name the code is kept under in the library.
+fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
+    if !st.naming {
+        return;
+    }
+    let mut open = true;
+    let mut name = st.name.clone();
+    let mut answer = None;
+    dialog::modal(ctx, Id::new("qr save code"), &mut open, 320.0, |ui| {
+        ui.spacing = 12.0;
+        let ink = ui.surface.text_color();
+        ui.styled_text("Save code", TextStyle::new(17.0).weight(Weight::Semibold), ink);
+        let w = ui.available_width();
+        ui.add(TextEdit::new(&mut name).hint("Name").width(w));
+        let gap = 10.0;
+        let each = (w - gap) / 2.0;
+        ui.spacing = gap;
+        ui.horizontal(|ui| {
+            if ui.add(Button::new("Cancel").width(each)).clicked {
+                answer = Some(false);
+            }
+            if ui.add(Button::new("Save").prominent().width(each)).clicked {
+                answer = Some(true);
+            }
+        });
+    });
+    st.name = name.clone();
+    if answer == Some(true)
+        && let Some(content) = st.result.clone()
+    {
+        let id = data.new_id();
+        let name = name.trim();
+        data.qr_library.push(crate::mock::SavedQr {
+            id,
+            name: if name.is_empty() { payload::headline(&content) } else { name.chars().take(100).collect() },
+            content,
+            favorite: false,
+            style: super::Style::default(),
+        });
+        ctx.haptic(Feel::Confirm);
+        ctx.toast(Some(Icon::Check), "Saved");
+    }
+    if answer.is_some() || !open {
+        st.naming = false;
+    }
 }

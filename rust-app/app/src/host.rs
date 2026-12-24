@@ -410,6 +410,37 @@ pub fn hand_doc(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock
     hand_file(ctx, data.data_dir.as_deref(), &src, &d.name, how);
 }
 
+/// Shares several documents at once. Android answers the `share_many`
+/// command (`paths` and `mimes`, one per line, files staged in `share/`);
+/// one document goes through [`hand_doc`].
+pub fn share_docs(ctx: &mut Context, data: &mut crate::mock::Data, ids: &[crate::mock::DocId]) {
+    if let [one] = ids {
+        hand_doc(ctx, data, *one, Hand::Share);
+        return;
+    }
+    let mut paths = Vec::new();
+    let mut mimes = Vec::new();
+    for id in ids {
+        let (Some(d), Some(src)) = (data.doc(*id).cloned(), data.backend.path(*id)) else { continue };
+        if ANDROID {
+            if let Some(staged) = data.data_dir.as_deref().and_then(|dir| stage(dir, &src, &d.name)) {
+                paths.push(staged.to_string_lossy().into_owned());
+                mimes.push(mime_of(&d.name).to_string());
+            }
+        } else {
+            paths.push(src.to_string_lossy().into_owned());
+        }
+    }
+    if paths.is_empty() {
+        ctx.toast(Some(Icon::Info), "The share sheet opens here");
+    } else if ANDROID {
+        ask(ctx, "share_many", &[("paths", &paths.join("\n")), ("mimes", &mimes.join("\n"))]);
+    } else {
+        ctx.copy_text(paths.join("\n"));
+        ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The files\u{2019} paths are copied.");
+    }
+}
+
 /// Opens document `id` in a window of its own beside this one (split screen,
 /// a tablet's desktop). Android answers the `window` command (a new task with
 /// the file, launched adjacent); a desktop has no such window and says so.

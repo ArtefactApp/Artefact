@@ -27,6 +27,9 @@ const GRIP: f32 = 52.0;
 const EDGE: f32 = 64.0;
 const SCROLL: f32 = 9.0;
 
+/// What the picker offers: PDFs and pictures.
+pub const COMBINE_TYPES: &[&str] = &["application/pdf", "image/png", "image/jpeg"];
+
 /// A file in the list.
 #[derive(Clone)]
 struct Entry {
@@ -56,6 +59,8 @@ pub struct State {
     /// Where each row is, from the top of the list, on its spring.
     ys: HashMap<u32, Spring>,
     drag: Option<Drag>,
+    /// The system picker is choosing files.
+    waiting: bool,
 }
 
 impl State {
@@ -69,6 +74,20 @@ impl State {
     #[cfg(test)]
     pub(super) fn names(&self) -> Vec<String> {
         self.files.iter().map(|f| f.name.clone()).collect()
+    }
+
+    /// Lists the documents `ids`, each once. Returns how many went in.
+    fn add_ids(&mut self, data: &Data, ids: &[crate::mock::DocId]) -> usize {
+        let mut n = 0;
+        for id in ids {
+            let Some(doc) = data.doc(*id) else { continue };
+            if self.files.iter().any(|f| f.id == doc.id.0) || self.files.len() >= MOST + 1 {
+                continue;
+            }
+            self.files.push(Entry { id: doc.id.0, name: doc.title(), badge: doc.kind.badge(), size_kb: doc.size_kb });
+            n += 1;
+        }
+        n
     }
 
     fn add(&mut self, data: &Data) -> bool {
@@ -100,8 +119,29 @@ pub fn show(
 ) {
     if !state.seeded {
         state.seeded = true;
-        for _ in 0..2 {
-            state.add(data);
+        let start = std::mem::take(&mut data.combine_files);
+        if !start.is_empty() {
+            state.add_ids(data, &start);
+        } else if cfg!(test) {
+            for _ in 0..2 {
+                state.add(data);
+            }
+        }
+    }
+    // The picker answered: the files go on the list.
+    if state.waiting
+        && let Some(paths) = crate::host::take_files("combine")
+    {
+        state.waiting = false;
+        let mut ids = Vec::new();
+        for p in &paths {
+            if let Ok(id) = data.backend.add_path(p) {
+                ids.push(id);
+            }
+        }
+        if !ids.is_empty() {
+            data.backend.rescan();
+            state.add_ids(data, &ids);
         }
     }
     let busy = job.is_some();
@@ -141,8 +181,15 @@ pub fn show(
     if out.back && !busy {
         nav.back();
     }
-    if add && !state.add(data) {
-        ctx.toast(Some(Icon::Folder), "No more files to add");
+    if add {
+        if cfg!(test) {
+            if !state.add(data) {
+                ctx.toast(Some(Icon::Folder), "No more files to add");
+            }
+        } else {
+            state.waiting = true;
+            crate::host::pick_files(ctx, "combine", COMBINE_TYPES, true);
+        }
     }
     if let Some(id) = removed {
         state.files.retain(|f| f.id != id);

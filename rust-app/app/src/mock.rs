@@ -738,6 +738,8 @@ pub struct Data {
     /// The remembered glass settings, put on the theme in the first frame.
     /// What Settings keeps (switches, language, name on comments, OCR models).
     pub prefs: SettingsPrefs,
+    /// Shortcut keys waiting for the viewer (`take_viewer_keys`), filled while Keyboard shortcuts is on.
+    pub viewer_keys: Vec<ViewerKey>,
     pub pending_look: Option<crate::launch::Look>,
     /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
     pub glass_legacy: bool,
@@ -1222,6 +1224,7 @@ impl Data {
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
             prefs: SettingsPrefs::default(),
+            viewer_keys: Vec::new(),
             aloud_screen: Vec::new(),
             qr_library: vec![
                 SavedQr {
@@ -1288,6 +1291,53 @@ pub struct SettingsPrefs {
     pub wallpaper: crate::screens::settings::Wallpaper,
     /// The face of the interface text.
     pub font: crate::screens::settings::AppFont,
+}
+
+/// A key of the viewer's keyboard shortcuts (Settings > Keyboard shortcuts),
+/// as Kotlin `viewerKey` takes them. `lib.rs` queues them in `Data::viewer_keys`;
+/// the viewer drains the queue (`Data::take_viewer_keys`) and acts on them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewerKey {
+    NextPage,
+    PreviousPage,
+    /// The arrow keys: a tenth of the view.
+    ScrollDown,
+    ScrollUp,
+    ScrollRight,
+    ScrollLeft,
+    Print,
+    ZoomIn,
+    ZoomOut,
+}
+
+impl SettingsPrefs {
+    /// Name each tool under its glyph in the bars (Toolbar labels).
+    pub fn toolbar_labels(&self) -> bool {
+        self.toolbar_labels
+    }
+    /// In a document the Share button becomes Open, for another file (hold it to share).
+    pub fn open_button_in_viewer(&self) -> bool {
+        self.open_button
+    }
+    /// Find shows "3 of 12".
+    pub fn search_count(&self) -> bool {
+        self.search_count
+    }
+    /// The status bar shows with the toolbars in documents.
+    pub fn status_bar_in_documents(&self) -> bool {
+        self.status_bar
+    }
+    /// The viewer takes keys from a keyboard.
+    pub fn keyboard_shortcuts(&self) -> bool {
+        self.shortcuts
+    }
+}
+
+impl Data {
+    /// The shortcut keys pressed since the viewer last asked, oldest first.
+    pub fn take_viewer_keys(&mut self) -> Vec<ViewerKey> {
+        std::mem::take(&mut self.viewer_keys)
+    }
 }
 
 impl Default for SettingsPrefs {
