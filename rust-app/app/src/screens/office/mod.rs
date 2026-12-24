@@ -109,6 +109,45 @@ impl State {
 }
 
 /// The speaker notes of slide `page` ("" until they come).
+/// The document's own text for Read aloud: its paragraphs, or the text of each slide. `Ok(None)`
+/// on the mock backend (it keeps its sample text); `Err` while the text is still coming.
+fn real_text(
+    words: &content::Words,
+    be: &mut dyn Backend,
+    id: DocId,
+    info: &DocInfo,
+    deck: bool,
+) -> Result<Option<crate::mock_office::OfficeDoc>, ()> {
+    use crate::mock_office::{Para, ParaStyle, Slide};
+    if be.name() == "mock" {
+        return Ok(None);
+    }
+    let mut out = crate::mock_office::OfficeDoc::default();
+    if deck {
+        for page in 0..info.pages.len() {
+            let Fetch::Ready(t) = be.page_text(id, page as u32) else {
+                if matches!(be.page_text(id, page as u32), Fetch::Failed(_)) {
+                    continue;
+                }
+                return Err(());
+            };
+            let text = t.plain_text();
+            let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from);
+            let title = lines.next().unwrap_or_default();
+            out.slides.push(Slide { title, bullets: lines.collect(), notes: notes_of(be, id, page) });
+        }
+    } else {
+        if words.loading {
+            return Err(());
+        }
+        for p in words.paras.iter().filter(|p| p.picture.is_none() && !p.text.trim().is_empty()) {
+            let style = if p.look.style == content::ParaStyle::Heading { ParaStyle::Heading } else { ParaStyle::Body };
+            out.paras.push(Para { text: p.text.clone(), style, bold: false, italic: false, underline: false, align: Default::default() });
+        }
+    }
+    Ok(Some(out))
+}
+
 fn notes_of(be: &mut dyn Backend, id: DocId, page: usize) -> String {
     match be.slide_notes(id, page as u32) {
         Fetch::Ready(n) => n.as_str().to_string(),
@@ -289,10 +328,19 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             state.slides.start_show(ctx);
             ctx.haptic(Feel::Rise);
         }
-        Some(Act::ReadAloud) => {
-            data.read_aloud_doc = Some(id);
-            nav.push(Route::ToolScreen(ToolKind::ReadAloud));
-        }
+        Some(Act::ReadAloud) => match real_text(&state.paras, data.backend.as_mut(), id, &info, deck) {
+            Err(()) => {
+                ctx.toast(Some(Icon::Volume), "Getting the text ready");
+                ctx.request_repaint();
+            }
+            Ok(real) => {
+                if let Some(real) = real {
+                    data.office.insert(id, real);
+                }
+                data.read_aloud_doc = Some(id);
+                nav.push(Route::ToolScreen(ToolKind::ReadAloud));
+            }
+        },
         Some(Act::ExportPdf) => write_copy(state, data.backend.as_mut(), &info, id, &title, "pdf"),
         Some(Act::SaveAs) => state.save_as = true,
         Some(Act::Print) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Print),
