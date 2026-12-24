@@ -344,12 +344,29 @@ pub struct State {
     /// Where the tools' settings are kept, and what was last written there.
     prefs_file: Option<std::path::PathBuf>,
     saved: ToolPrefs,
+    /// The last "Clear suggestions" taken in.
+    cleared: u32,
+}
+
+/// Counts "Clear suggestions", so tools already open forget theirs too.
+static CLEARED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Settings' "Clear suggestions": empties the saved form values.
+pub fn clear_suggestions(data_dir: Option<&std::path::Path>) {
+    CLEARED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let Some(path) = data_dir.map(|d| d.join("annotate").join("prefs.json")) else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let mut prefs = ToolPrefs::default();
+    prefs.read_json(&text);
+    prefs.suggestions.clear();
+    let _ = std::fs::write(path, prefs.to_json());
 }
 
 impl State {
     /// Tools over `host`.
     pub fn new(host: Box<dyn EditHost>) -> Self {
-        Self { tools: Annotator::new(), host, prefs_file: None, saved: ToolPrefs::default() }
+        let cleared = CLEARED.load(std::sync::atomic::Ordering::Relaxed);
+        Self { tools: Annotator::new(), host, prefs_file: None, saved: ToolPrefs::default(), cleared }
     }
 
     /// Tools over the backend's document `doc`.
@@ -370,6 +387,12 @@ impl State {
     /// Sends what the user did to the backend. Once a frame, after the
     /// chrome.
     pub fn flush(&mut self, backend: &mut dyn Backend) {
+        let cleared = CLEARED.load(std::sync::atomic::Ordering::Relaxed);
+        if self.cleared != cleared {
+            self.cleared = cleared;
+            self.tools.prefs.suggestions.clear();
+            self.saved.suggestions.clear();
+        }
         self.host.set_author(self.tools.prefs.author_name().unwrap_or_default());
         self.host.flush(backend);
         self.save_prefs();

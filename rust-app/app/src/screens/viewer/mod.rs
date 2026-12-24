@@ -73,8 +73,6 @@ const LOADER_AFTER: f64 = 0.35;
 const PREVIOUS_PAGE: f64 = 30.0 * 60.0;
 /// How long the document takes to rise over the desk.
 const REVEAL: f64 = 0.36;
-/// The picker's tag for Add image from the page menu.
-const IMAGE_TAG: &str = "viewer-image";
 /// The Undo button of the "Saved" toast.
 const UNDO_TOAST: &str = "viewer undo";
 
@@ -89,6 +87,10 @@ pub struct State {
     reading: reading::State,
     present: present::State,
     night: bool,
+    /// The night mode setting last taken over.
+    seen_night: Option<bool>,
+    /// When the screen was last touched (Keep the screen on).
+    last_touch: f64,
     remember: remember::Mem,
     /// The bars are hidden by a tap or a scroll.
     hidden: bool,
@@ -132,6 +134,8 @@ pub struct State {
     page_menu: pagemenu::PageMenu,
     /// Where an image picked from the page menu goes: page, page point.
     add_image: Option<(usize, Vec2)>,
+    /// The Photos / Camera sheet of that image is up.
+    image_sheet: bool,
     /// The "Saved" toast of a change made here is up.
     saving: Option<crate::backend::Ticket>,
     /// Read aloud, while its bar shows.
@@ -261,6 +265,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         return;
     }
     state.open(doc);
+    // A document wears the night mode chosen last, here or in Settings.
+    if state.seen_night != Some(data.prefs.night_mode) {
+        state.seen_night = Some(data.prefs.night_mode);
+        state.night = data.prefs.night_mode;
+    }
+    keep_awake(state, ctx, data);
     if state.opened_at.is_none() {
         state.restore = data.pdf_tabs.iter().find(|t| t.0 == doc).map(|t| t.1).filter(|p| *p > 0);
     }
@@ -328,21 +338,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 state.edit.prefetch(data.backend.as_mut(), doc, visible, info.generation);
                 let from = state.canvas.current_page();
                 state.find.update(ctx, data.backend.as_mut(), doc, from);
-                if state.find.untold_empty() {
-                    let mut pictures = count > 0;
-                    for p in 0..count.min(3) {
-                        match data.backend.page_text(doc, p as u32) {
-                            Fetch::Ready(t) if t.glyphs.is_empty() => {}
-                            _ => pictures = false,
-                        }
-                    }
-                    if pictures {
-                        ctx.toast(
-                            Some(Icon::Search),
-                            "These words are pictures. Use Recognize text from More tools to search them.",
-                        );
-                    }
-                }
                 if let Some(search::Ask::Reveal(page, r)) = state.find.take_reveal() {
                     let map = state.canvas.map();
                     let on = map.rect_to_screen(page, r);
@@ -406,7 +401,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             }
                             state.select.clear();
                         }
-                        select::Ask::Share(_) => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
                         select::Ask::Mark(kind, page, rects) => {
                             if let Some(a) = &mut state.annot {
                                 a.mark_text(kind, page, rects);
@@ -593,6 +587,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         starred,
         bookmarked: bookmarks_of(data, doc).iter().any(|b| b.0 == page),
         night: state.night,
+        open: data.prefs.open_button,
         attachments: kind == DocKind::Pdf && attachments > 0,
         highlights: kind == DocKind::Pdf && can_copy,
         content: 1.0
@@ -675,7 +670,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     page_menu(state, ctx, nav, data, doc, &info);
     add_image(state, ctx, data, doc, &info);
     saved(state, ctx, data, doc);
-    if state.view == View::Pages && !tool_bars && !state.busy() {
+    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !state.busy() {
         keys::handle(state, ctx, data, doc);
     }
 
@@ -757,6 +752,7 @@ fn act(
         }
         Action::Tabs => state.tabs.show(),
         Action::Share => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Share),
+        Action::Open => crate::host::pick_documents(ctx),
         Action::Undo => {
             data.backend.undo(doc);
         }
@@ -810,7 +806,11 @@ fn act(
             MenuAction::ViewSettings => state.sheets.settings = true,
             MenuAction::Attachments => state.sheets.show_attachments(),
             MenuAction::ExportHighlights => state.sheets.highlights = true,
-            MenuAction::Night => state.night = !state.night,
+            MenuAction::Night => {
+                state.night = !state.night;
+                data.prefs.night_mode = state.night;
+                state.seen_night = Some(state.night);
+            }
             MenuAction::Pages => nav.push(Route::Pages(doc)),
             MenuAction::Bookmarks => state.contents.show(),
             MenuAction::Tabs => state.tabs.show(),
@@ -926,7 +926,7 @@ fn page_menu(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &mut Dat
         pagemenu::Pick::Image => {
             if info.read_only.is_none() {
                 state.add_image = Some((page, pt));
-                crate::host::pick_files(ctx, IMAGE_TAG, &["image/png", "image/jpeg"], false);
+                state.image_sheet = true;
             }
         }
     }
@@ -935,15 +935,38 @@ fn page_menu(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &mut Dat
 
 /// The picture picked from the page menu goes on the page where the press was.
 fn add_image(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, info: &DocInfo) {
-    if state.add_image.is_none() {
+    // Edit PDF draws the same sheet itself while it is on.
+    if state.edit.is_on() {
+        return;
+    }
+    let was = state.image_sheet;
+    match edit::pick::source_sheet(ctx, &mut state.image_sheet) {
+        Some(edit::pick::Source::Photos) => edit::pick::request(ctx),
+        Some(edit::pick::Source::Camera) => {
+            edit::pick::camera(ctx);
+            if cfg!(not(target_os = "android")) {
+                state.add_image = None;
+            }
+        }
+        None if was && !state.image_sheet => state.add_image = None,
+        None => {}
+    }
+    if state.add_image.is_none() || state.image_sheet {
         return;
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(200));
-    let Some(files) = crate::host::take_files(IMAGE_TAG) else { return };
+    let Some(got) = edit::pick::poll() else { return };
     let Some((page, at)) = state.add_image.take() else { return };
-    let Some(path) = files.first() else { return };
+    let path = match got {
+        edit::pick::Pick::Path(p) => p,
+        edit::pick::Pick::Cancelled => return,
+        edit::pick::Pick::Failed => {
+            ctx.toast(Some(Icon::Warning), "The picture couldn\u{2019}t be read.");
+            return;
+        }
+    };
     let size = info.page(page as u32).map_or(vec2(595.0, 842.0), |p| vec2(p.width, p.height));
-    let px = edit::pick::size_of(path).unwrap_or((0, 0));
+    let px = edit::pick::size_of(&path).unwrap_or((0, 0));
     let rect = edit::logic::new_picture_rect(size, at, px);
     let args = serde_json::json!({ "page": page + 1, "path": path.to_string_lossy(), "rect": rect });
     state.saving = Some(data.backend.tool(doc, "page_add_image", &args.to_string()));
@@ -964,6 +987,23 @@ fn saved(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId) {
         Ok(_) => ctx.toast_with_action(Some(Icon::Check), "Saved", "Undo", UNDO_TOAST),
         Err(e) => ctx.toast(Some(Icon::Warning), e.to_string()),
     }
+}
+
+/// How long without a touch before "Keep the screen on" lets go.
+const AWAKE_FOR: f64 = 30.0 * 60.0;
+
+/// Settings ▸ Keep the screen on, while a document is read; and the status
+/// bar, hidden unless Settings shows it with the bars.
+fn keep_awake(state: &mut State, ctx: &mut Context, data: &Data) {
+    if ctx.input.down || ctx.input.released || !ctx.input.keys.is_empty() || state.opened_at.is_none() {
+        state.last_touch = ctx.time;
+    }
+    let left = AWAKE_FOR - (ctx.time - state.last_touch);
+    if data.prefs.keep_screen_on && left > 0.0 {
+        crate::host::keep_screen_on(true);
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left + 0.1));
+    }
+    crate::host::hide_status_bar(!(data.prefs.status_bar && !state.hidden));
 }
 
 /// The desk colour fading off the pages as the document opens.
@@ -1058,6 +1098,7 @@ fn not_open(
         starred: false,
         bookmarked: false,
         night: false,
+        open: false,
         attachments: false,
         highlights: false,
         content: 0.0,
@@ -1324,7 +1365,11 @@ fn dialogs(
     };
     let mut night = state.night;
     let out = state.sheets.ui(ctx, data, doc, info, title, layout, &mut night);
-    state.night = night;
+    if night != state.night {
+        state.night = night;
+        data.prefs.night_mode = night;
+        state.seen_night = Some(night);
+    }
     match out {
         sheets::Out::None => {}
         sheets::Out::BackToMore => back_to_more(ctx),

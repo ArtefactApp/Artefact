@@ -722,6 +722,17 @@ pub fn keep_screen_on(on: bool) {
     }
 }
 
+static STATUS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static WANT_NO_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Hides only the status bar, as documents do (`status_bar?hidden=0|1`). Call
+/// it every frame it is wanted, like [`set_immersive`].
+pub fn hide_status_bar(on: bool) {
+    if on {
+        WANT_NO_STATUS.store(true, Ordering::Relaxed);
+    }
+}
+
 /// The brightness wanted this frame, in thousandths (0: the system's), and the
 /// last one asked for.
 static WANT_BRIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -741,6 +752,7 @@ pub fn apply_window(ctx: &mut Context) {
     let im = WANT_IMMERSIVE.swap(false, Ordering::Relaxed);
     let aw = WANT_AWAKE.swap(false, Ordering::Relaxed);
     let br = WANT_BRIGHT.swap(0, Ordering::Relaxed);
+    let st = WANT_NO_STATUS.swap(false, Ordering::Relaxed);
     if !ANDROID {
         return;
     }
@@ -749,6 +761,9 @@ pub fn apply_window(ctx: &mut Context) {
     }
     if AWAKE.swap(flag(aw), Ordering::Relaxed) != flag(aw) {
         ask(ctx, "awake", &[("on", if aw { "1" } else { "0" })]);
+    }
+    if STATUS.swap(flag(st), Ordering::Relaxed) != flag(st) {
+        ask(ctx, "status_bar", &[("hidden", if st { "1" } else { "0" })]);
     }
     if BRIGHT.swap(br, Ordering::Relaxed) != br {
         // -1 gives the window back to the system's brightness.

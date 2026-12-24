@@ -150,9 +150,6 @@ impl Sel {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Copy(String),
-    /// Kept for the screen's match arm; the menu hands text to the host itself.
-    #[allow(dead_code)]
-    Share(String),
     /// Mark the selection (highlight, underline, strike): its page and one
     /// rectangle per line (points).
     Mark(MarkupKind, usize, Vec<Rect>),

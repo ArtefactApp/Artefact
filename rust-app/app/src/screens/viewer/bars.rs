@@ -34,6 +34,8 @@ pub enum Action {
     Info,
     Find,
     Share,
+    /// Open another file (Settings puts it in Share's place).
+    Open,
     /// The tabs button: the sheet of open PDFs.
     Tabs,
     Undo,
@@ -228,6 +230,8 @@ pub struct Top<'a> {
     pub starred: bool,
     pub bookmarked: bool,
     pub night: bool,
+    /// Share's place holds Open; holding it shares.
+    pub open: bool,
     /// The document has files attached; More offers them.
     pub attachments: bool,
     /// Copying is allowed; More offers Export highlights.
@@ -315,11 +319,22 @@ fn top_row(ui: &mut Ui, row: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec<Act
                 }
             });
         }
-        ui.in_rect("share", share, |ui| {
-            if ui.add(Button::icon_only(Icon::Share)).clicked() {
+        if bar.open {
+            let id = ui.make_id("open another");
+            let r = glyph_button(ui, share, id, Glyph::Folder, "Open another file", None);
+            if ui.ctx.claim_after_long_press(&r) {
+                ui.ctx.haptic(Feel::Bloom);
                 out.push(Action::Share);
+            } else if r.clicked {
+                out.push(Action::Open);
             }
-        });
+        } else {
+            ui.in_rect("share", share, |ui| {
+                if ui.add(Button::icon_only(Icon::Share)).clicked() {
+                    out.push(Action::Share);
+                }
+            });
+        }
         ui.in_rect("more", more, |ui| more_menu(ui, bar, out));
     }
     ui.opacity = 1.0;
@@ -497,9 +512,17 @@ pub fn scrubber(
     } else {
         ui.ctx.set::<Option<f32>>(key, None);
     }
-    if r.clicked && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0 {
+    // The claimed press never "clicks": a release where the finger went
+    // down is the tap.
+    if tapped(&ui, &r) {
         out.push(Action::GoTo);
     }
+}
+
+/// A release near where the press went down (a claimed press never reports
+/// `clicked`).
+fn tapped(ui: &Ui, r: &Response) -> bool {
+    (r.released && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0) || (r.clicked && !r.released)
 }
 
 /// The scrubber of single page mode: a pill on a hairline along the bottom,
@@ -557,7 +580,9 @@ pub fn page_scrubber(
     let shown = if r.held { at.round() as usize } else { page };
     let l = ui.layout_text(&format!("{}", shown + 1), &TextStyle::new(14.0).weight(Weight::Semibold));
     ui.painter().text(pill.center() - l.size * 0.5, &l, a.surface().text_color().fade(alpha));
-    if r.clicked && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0 {
+    // The claimed press never "clicks": a release where the finger went
+    // down is the tap.
+    if tapped(&ui, &r) {
         out.push(Action::GoTo);
     }
     if let Some(n) = ui.access(id, Role::Slider, pill) {
