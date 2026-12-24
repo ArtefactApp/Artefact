@@ -183,6 +183,9 @@ impl Annotator {
             target,
             open: true,
             busy: false,
+            adding: None,
+            add_pw: String::new(),
+            picking: false,
         });
     }
 
