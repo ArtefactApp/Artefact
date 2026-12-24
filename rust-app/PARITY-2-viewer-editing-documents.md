@@ -53,7 +53,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
 | Add / Remove a star | ViewerSheets.kt:100 | ✅ | viewer/mod.rs (`MenuAction::Star`) |
-| Add / Remove bookmark for the current page (toggle, label flips) | ViewerSheets.kt:101 | 🟡 only adds; no remove, kept only in memory (`state.bookmarks`), never shown | viewer/mod.rs:539 |
+| Add / Remove bookmark for the current page (toggle, label flips) | ViewerSheets.kt:101 | 🟡 toggles in memory (`state.bookmarks`), label flips; not persisted yet | viewer/mod.rs:539 |
 | Read aloud | ViewerSheets.kt:103 | ✅ | viewer/mod.rs (`read_aloud`) |
 | Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ | viewer/mod.rs, bars.rs |
 | Edit PDF | ViewerSheets.kt:105 | ❌ routes to a toast "Edit PDF opens here" (see section 7) | viewer/mod.rs:466 |
@@ -87,7 +87,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Selection menu placement: below/above, centred, 8 dp from edges | ViewerOverlays.kt:203-213 | ✅ | viewer/select.rs:195 |
 | Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | 🟡 not verified | viewer/select.rs |
 | Menu hides while a handle drags | ViewerScreen.kt:501 | 🟡 not verified | viewer/select.rs |
-| Menu actions: Copy | AppViewModel.kt:1225 | 🟡 toast "Copied" only; no "copying not allowed" refusal, no clipboard in the app code seen | viewer/mod.rs:260 |
+| Menu actions: Copy | AppViewModel.kt:1225 | ✅ | viewer/mod.rs:260 |
 | Menu action: Add comment on the selection (note bar) | ViewerOverlays.kt:240 | ✅ (`Ask::Comment`) | viewer/select.rs |
 | Menu actions: Highlight / Underline / Strikethrough with saved colour+opacity | ViewerOverlays.kt:216-219 | ✅ | viewer/select.rs |
 | Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ❌ | none |
@@ -97,7 +97,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Menu: Share (Rust-only addition) | n/a | 🟡 toast only | viewer/select.rs:210 |
 | Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | 🟡 different layout | viewer/select.rs |
 | Haptic: Bloom on first selection | ViewerScreen.kt:196-209 | ✅ | viewer/mod.rs:359 |
-| Haptic: Tick per glyph change while dragging a handle (35 ms floor) | ViewerScreen.kt:198 | ❌ not found | viewer/select.rs |
+| Haptic: Tick per glyph change while dragging a handle (35 ms floor) | ViewerScreen.kt:198 | ✅ | viewer/select.rs |
 | Tap anywhere clears the selection; opening Find clears it | ViewerScreen.kt:254, 414 | ✅ | viewer/select.rs, mod.rs |
 | Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ❌ not found | none |
 | Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ | viewer/search.rs |

@@ -56,6 +56,8 @@ pub struct Select {
     sel: Option<Sel>,
     /// The handle being dragged: 0 the start, 1 the end.
     dragging: Option<u8>,
+    /// When the drag-tick haptic last fired (35 ms floor).
+    last_tick_at: f64,
     asks: Vec<Ask>,
 }
 
@@ -168,11 +170,16 @@ impl Overlay for Select {
                 let pt = map.to_page(sel.page, aim);
                 if let Some(g) = text.nearest_glyph(pt.x, pt.y) {
                     let s = self.sel.as_mut().expect("checked");
+                    let prev = *s;
                     let (lo, hi) = (s.anchor.min(s.focus), s.anchor.max(s.focus));
                     if k == 0 {
                         *s = Sel { page: s.page, anchor: hi, focus: g.min(hi) };
                     } else {
                         *s = Sel { page: s.page, anchor: lo, focus: g.max(lo) };
+                    }
+                    if *s != prev && ui.ctx.time - self.last_tick_at >= 0.035 {
+                        self.last_tick_at = ui.ctx.time;
+                        ui.ctx.haptic(Feel::Tick);
                     }
                 }
                 lens_at = Some(aim);

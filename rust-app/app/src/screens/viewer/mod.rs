@@ -256,8 +256,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 for ask in state.select.take_asks() {
                     match ask {
                         select::Ask::Copy(t) => {
-                            ctx.copy_text(t);
-                            ctx.toast(Some(Icon::Copy), "Copied");
+                            if info.can_copy {
+                                ctx.copy_text(t);
+                                ctx.toast(Some(Icon::Copy), "Copied");
+                            } else {
+                                ctx.haptic(Feel::Reject);
+                                ctx.toast(Some(Icon::Warning), "Copying isn't allowed in this document.");
+                            }
                             state.select.clear();
                         }
                         select::Ask::Share(_) => ctx.toast(Some(Icon::Share), "Share sheet opens here"),
@@ -393,6 +398,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         pdf: kind == DocKind::Pdf,
         slides: kind == DocKind::Slides,
         starred,
+        bookmarked: state.bookmarks.contains(&page),
         night: state.night,
         content: 1.0
             - ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0)),
@@ -535,10 +541,14 @@ fn act(
                 ctx.toast(Some(Icon::Star), if on { "Added a star" } else { "Removed the star" });
             }
             MenuAction::Bookmark => {
-                if !state.bookmarks.contains(&page) {
+                if let Some(pos) = state.bookmarks.iter().position(|p| *p == page) {
+                    state.bookmarks.remove(pos);
+                    ctx.toast(None, format!("Page {} bookmark removed", page + 1));
+                } else {
                     state.bookmarks.push(page);
+                    state.bookmarks.sort_unstable();
+                    ctx.toast(None, format!("Page {} bookmark added", page + 1));
                 }
-                ctx.toast(None, format!("Page {} bookmark added", page + 1));
             }
             MenuAction::ReadAloud => {
                 state.aloud = Some(Aloud { page: state.page(), at: 0.0, playing: true, speed: 2, shown: 0.0 })
@@ -791,6 +801,7 @@ fn not_open(
         pdf: false,
         slides: false,
         starred: false,
+        bookmarked: false,
         night: false,
         content: 0.0,
     };

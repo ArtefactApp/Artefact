@@ -219,6 +219,7 @@ pub struct Top<'a> {
     pub pdf: bool,
     pub slides: bool,
     pub starred: bool,
+    pub bookmarked: bool,
     pub night: bool,
     /// Fading the pill, Undo, Share and More while Find takes the bar.
     pub content: f32,
@@ -359,7 +360,12 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
             }
         };
         row(ui, if bar.starred { "Remove star" } else { "Add a star" }, Some(Icon::Star), MenuAction::Star);
-        row(ui, "Add bookmark", Some(Icon::Flash), MenuAction::Bookmark);
+        row(
+            ui,
+            if bar.bookmarked { "Remove bookmark" } else { "Add bookmark" },
+            Some(Icon::Flash),
+            MenuAction::Bookmark,
+        );
         row(ui, "Read aloud", Some(Icon::Volume), MenuAction::ReadAloud);
         if bar.slides {
             row(ui, "Present", Some(Icon::Play), MenuAction::Present);
