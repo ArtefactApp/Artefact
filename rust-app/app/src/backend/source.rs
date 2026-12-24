@@ -83,6 +83,8 @@ pub trait Source: Send + Sync + 'static {
         params: &str,
     ) -> Result<String>;
     fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>>;
+    fn page_images(&self, doc: DocId, page: u32) -> Result<Vec<PageImage>>;
+    fn word_marks(&self, doc: DocId, page: u32) -> Result<Vec<WordMark>>;
     fn set_paragraph_text(&self, doc: DocId, page: u32, index: u32, text: &str) -> Result<String>;
     fn edit_paragraph(&self, doc: DocId, page: u32, index: u32, edit: &ParagraphEdit) -> Result<String>;
     fn word_command(&self, doc: DocId, command: &str, params: &str) -> Result<String>;

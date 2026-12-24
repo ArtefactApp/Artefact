@@ -90,6 +90,13 @@ struct MockAnnot {
     strokes: Vec<Vec<[f32; 2]>>,
 }
 
+/// A picture moved, turned or deleted.
+#[derive(Clone, Copy, Debug, Default)]
+struct ImgOver {
+    rect: Option<PtRect>,
+    gone: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 struct Edits {
     pages: Vec<PageRef>,
@@ -98,6 +105,10 @@ struct Edits {
     paragraphs: HashMap<(u32, u32), String>,
     /// Edit PDF formatting by (source page, paragraph index).
     para_styles: HashMap<(u32, u32), ParagraphEdit>,
+    /// Edit PDF pictures: changes to the page's own by (source page, number
+    /// from 1), and the ones added to a source page.
+    img_over: HashMap<(u32, u32), ImgOver>,
+    img_added: Vec<(u32, PtRect)>,
     /// Cell inputs by (sheet, row, col).
     cells: HashMap<(u32, u32, u32), String>,
     fields: HashMap<String, FieldValue>,
@@ -447,6 +458,20 @@ fn layout(meta: &Document, src: u32, edits: &Edits) -> Layout {
                 );
                 y += 72.0;
             }
+        }
+    }
+    // Edit PDF pictures: the page's own as changed, then the added ones.
+    let own = std::mem::take(&mut out.pictures);
+    for (i, (r, seed)) in own.into_iter().enumerate() {
+        let o = edits.img_over.get(&(src, i as u32 + 1)).copied().unwrap_or_default();
+        if !o.gone {
+            out.pictures.push((o.rect.unwrap_or(r), seed));
+        }
+    }
+    for (k, (_, r)) in edits.img_added.iter().enumerate().filter(|(_, (s, _))| *s == src) {
+        let o = edits.img_over.get(&(src, 1000 + k as u32)).copied().unwrap_or_default();
+        if !o.gone {
+            out.pictures.push((o.rect.unwrap_or(*r), 5 + k as u32));
         }
     }
     out
@@ -1470,6 +1495,87 @@ impl Source for MockSource {
                 let path = v.get("path").or_else(|| v.get("out")).and_then(|x| x.as_str()).unwrap_or("");
                 Ok(format!(r#"{{"path":{}}}"#, serde_json::to_string(path).unwrap_or_else(|_| "\"\"".into())))
             }
+            "page_add_image" => {
+                let page = v.get("page").and_then(|x| x.as_u64()).unwrap_or(1).saturating_sub(1) as u32;
+                let rect = v.get("rect").and_then(|x| x.as_array()).filter(|r| r.len() >= 4).map(|r| {
+                    let f = |i: usize| r[i].as_f64().unwrap_or(0.0) as f32;
+                    PtRect::new(f(0), f(1), f(2), f(3))
+                });
+                let (src, size) = self.with(doc, |d, _| {
+                    let r = d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
+                    Ok((r.src.ok_or(BackendError::Failed("a blank page has no room here".into()))?, base_size(d.meta.kind)))
+                })?;
+                let rect = rect.unwrap_or_else(|| {
+                    let (w, h) = (size.0 / 3.0, size.0 / 4.0);
+                    PtRect::new(size.0 / 2.0 - w / 2.0, size.1 / 2.0 - h / 2.0, size.0 / 2.0 + w / 2.0, size.1 / 2.0 + h / 2.0)
+                });
+                self.edit(doc, "Add image", |e, _| {
+                    e.img_added.push((src, rect));
+                    Ok("{}".into())
+                })
+            }
+            "image_edit" => {
+                let page = v.get("page").and_then(|x| x.as_u64()).unwrap_or(1).saturating_sub(1) as u32;
+                let number = v.get("image").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+                let action = v.get("action").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let src = self.with(doc, |d, _| {
+                    let r = d.edits.pages.get(page as usize).ok_or_else(|| out_of_range(page, d.edits.pages.len()))?;
+                    r.src.ok_or(BackendError::Failed("a blank page has no pictures".into()))
+                })?;
+                let (lay, ..) = self.layout_of(doc, page)?;
+                let rect = v.get("rect").and_then(|x| x.as_array()).filter(|r| r.len() >= 4).map(|r| {
+                    let f = |i: usize| r[i].as_f64().unwrap_or(0.0) as f32;
+                    PtRect::new(f(0), f(1), f(2), f(3))
+                });
+                let quarters = v.get("quarters").and_then(|x| x.as_i64()).unwrap_or(1);
+                // The numbers of a laid-out page count what is shown; the
+                // changes are keyed by the page's own numbers, so find it.
+                let own = self.with(doc, |d, _| {
+                    let base = {
+                        let mut e = d.edits.clone();
+                        e.img_over.clear();
+                        e.img_added.clear();
+                        layout(&d.meta, src, &e).pictures.len() as u32
+                    };
+                    let mut shown = 0;
+                    let mut key = None;
+                    for i in 1..=base {
+                        if !d.edits.img_over.get(&(src, i)).is_some_and(|o| o.gone) {
+                            shown += 1;
+                            if shown == number {
+                                key = Some(i);
+                            }
+                        }
+                    }
+                    for (k, (s, _)) in d.edits.img_added.iter().enumerate() {
+                        if *s == src && !d.edits.img_over.get(&(src, 1000 + k as u32)).is_some_and(|o| o.gone) {
+                            shown += 1;
+                            if shown == number {
+                                key = Some(1000 + k as u32);
+                            }
+                        }
+                    }
+                    Ok(key)
+                })?;
+                let key = own.ok_or(BackendError::Failed("no such picture".into()))?;
+                let current = lay.pictures.get(number as usize - 1).map(|p| p.0);
+                self.edit(doc, "Edit image", |e, _| {
+                    let o = e.img_over.entry((src, key)).or_default();
+                    match action.as_str() {
+                        "move" => o.rect = rect.or(o.rect),
+                        "delete" => o.gone = true,
+                        "rotate" | "rotate_by" => {
+                            if let Some(r) = o.rect.or(current).filter(|_| quarters % 2 != 0 || action == "rotate_by") {
+                                let (cx, cy) = ((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0);
+                                let (hw, hh) = (r.height() / 2.0, r.width() / 2.0);
+                                o.rect = Some(PtRect::new(cx - hw, cy - hh, cx + hw, cy + hh));
+                            }
+                        }
+                        _ => {}
+                    }
+                    Ok("{}".into())
+                })
+            }
             "ocr_status" => Ok(r#"{"available":true}"#.into()),
             "ocr_recognize" => Ok(r#"{"pages":[]}"#.into()),
             "edit_undo" => {
@@ -1731,6 +1837,10 @@ impl Source for MockSource {
         }
     }
 
+    fn word_marks(&self, _doc: DocId, _page: u32) -> Result<Vec<WordMark>> {
+        Ok(Vec::new())
+    }
+
     fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>> {
         let (lay, r, size) = self.layout_of(doc, page)?;
         let styles = self.with(doc, |d, _| Ok(d.edits.para_styles.clone()))?;
@@ -1756,8 +1866,19 @@ impl Source for MockSource {
                     italic,
                     color: st.and_then(|s| s.color).unwrap_or(if p.bold { INK } else { BODY }),
                     font: format!("{font}{}", if p.bold { "-Bold" } else { "" }),
+                    runs: Vec::new(),
                 }
             })
+            .collect())
+    }
+
+    fn page_images(&self, doc: DocId, page: u32) -> Result<Vec<PageImage>> {
+        let (lay, ..) = self.layout_of(doc, page)?;
+        Ok(lay
+            .pictures
+            .iter()
+            .enumerate()
+            .map(|(i, (r, _))| PageImage { index: i as u32 + 1, rect: *r, visible: *r, form: false })
             .collect())
     }
 
@@ -1773,7 +1894,9 @@ impl Source for MockSource {
                 e.paragraphs.insert((src, index), t.clone());
             }
             let st = e.para_styles.entry((src, index)).or_default();
-            let ParagraphEdit { text: _, font, bold, italic, size, color, align, offset, width } = edit.clone();
+            let ParagraphEdit { text: _, font, bold, italic, size, color, align, offset, width, underline, ranges: _ } =
+                edit.clone();
+            st.underline = underline.or(st.underline);
             st.font = font.or(st.font);
             st.bold = bold.or(st.bold);
             st.italic = italic.or(st.italic);

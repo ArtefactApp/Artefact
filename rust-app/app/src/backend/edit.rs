@@ -81,6 +81,49 @@ impl EditAlign {
     }
 }
 
+/// Bold, italic and underline on a stretch of a paragraph's text (byte
+/// offsets into the new text), what the engine's `ranges` take.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StyleRange {
+    pub start: usize,
+    pub end: usize,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    /// The family to set these words in; `None` keeps the text's own face.
+    pub font: Option<EditFont>,
+}
+
+/// Where a paragraph's weight or slant changes, as the engine reports it
+/// (byte offsets into the paragraph's text).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StyleRun {
+    pub start: usize,
+    pub end: usize,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+/// A picture (or a group of artwork) a page draws, in page points, y down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageImage {
+    /// The engine's number (1-based), valid until the page changes.
+    pub index: u32,
+    /// Its full placement.
+    pub rect: super::PtRect,
+    /// What shows after clipping.
+    pub visible: super::PtRect,
+    /// Grouped artwork rather than a raster picture.
+    pub form: bool,
+}
+
+impl PageImage {
+    /// What a tap lands on: the visible part.
+    pub fn hit(&self, x: f32, y: f32) -> bool {
+        self.visible.contains(x, y)
+    }
+}
+
 /// One change to a paragraph. `None` leaves that part as it is. An empty
 /// `text` deletes the paragraph.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -98,6 +141,9 @@ pub struct ParagraphEdit {
     pub offset: Option<(f32, f32)>,
     /// A new width in points: the text rewraps to it.
     pub width: Option<f32>,
+    pub underline: Option<bool>,
+    /// Styles of some words only; needs `text` (the draft they refer to).
+    pub ranges: Vec<StyleRange>,
 }
 
 impl ParagraphEdit {
@@ -146,6 +192,28 @@ impl ParagraphEdit {
         }
         if let Some(w) = self.width {
             o.insert("width".into(), json!(w));
+        }
+        if let Some(u) = self.underline {
+            o.insert("underline".into(), json!(u));
+        }
+        if !self.ranges.is_empty() {
+            // In the text's own face unless a family was picked.
+            let list: Vec<Value> = self
+                .ranges
+                .iter()
+                .map(|r| {
+                    let mut m = Map::new();
+                    m.insert("range".into(), json!([r.start, r.end]));
+                    if let Some(f) = r.font {
+                        m.insert("font".into(), json!(f.engine_name()));
+                    }
+                    m.insert("bold".into(), json!(r.bold));
+                    m.insert("italic".into(), json!(r.italic));
+                    m.insert("underline".into(), json!(r.underline));
+                    Value::Object(m)
+                })
+                .collect();
+            o.insert("ranges".into(), Value::Array(list));
         }
         Value::Object(o)
     }
@@ -208,6 +276,21 @@ mod tests {
         assert_eq!(a["dx"], json!(5.0));
         assert_eq!(a["dy"], json!(-10.0));
         assert_eq!(a["width"], json!(200.0));
+    }
+
+    #[test]
+    fn ranges_and_underline() {
+        let e = ParagraphEdit {
+            text: Some("one two".into()),
+            underline: Some(true),
+            ranges: vec![StyleRange { start: 4, end: 7, bold: true, ..Default::default() }],
+            ..Default::default()
+        };
+        let a = e.args(0, 2, "Helvetica");
+        assert_eq!(a["underline"], json!(true));
+        assert_eq!(a["ranges"][0]["range"], json!([4, 7]));
+        assert_eq!(a["ranges"][0]["bold"], json!(true));
+        assert!(a["ranges"][0].get("font").is_none(), "the text's own face unless one was picked");
     }
 
     #[test]

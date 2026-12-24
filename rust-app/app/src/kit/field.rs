@@ -38,6 +38,8 @@ pub enum Kind {
     Head,
     /// The `# ` of a heading line.
     HeadMarker,
+    /// A run set by [`Field::marks`]: bit 1 bold, 2 italic, 4 underline.
+    Mark(u8),
 }
 
 /// Cuts one line (without its newline) into runs, as byte ranges from `off`.
@@ -70,6 +72,27 @@ pub fn pieces(line: &str, off: usize) -> Vec<(usize, usize, Kind)> {
     }
     if plain < line.len() {
         out.push((off + plain, off + line.len(), body));
+    }
+    out
+}
+
+/// Cuts one line into the runs of `marks` (byte ranges of the whole text).
+fn mark_pieces(line: &str, off: usize, marks: &[(usize, usize, u8)]) -> Vec<(usize, usize, Kind)> {
+    let (lo, hi) = (off, off + line.len());
+    let mut out: Vec<(usize, usize, Kind)> = Vec::new();
+    let mut at = lo;
+    for (a, b, bits) in marks {
+        let (a, b) = ((*a).max(at), (*b).min(hi));
+        if a < b {
+            if a > at {
+                out.push((at, a, Kind::Mark(0)));
+            }
+            out.push((a, b, Kind::Mark(*bits)));
+            at = b;
+        }
+    }
+    if at < hi {
+        out.push((at, hi, Kind::Mark(0)));
     }
     out
 }
@@ -122,6 +145,8 @@ struct Styles {
     head: TextStyle,
     body_h: f32,
     head_h: f32,
+    /// A run of [`Field::marks`]: the line height, and the base for its flags.
+    marks: bool,
 }
 
 impl Styles {
@@ -132,18 +157,32 @@ impl Styles {
             head: TextStyle::new(head_size).weight(Weight::Bold),
             body_h: (base.size * 1.55).round(),
             head_h: (head_size * 1.4).round(),
+            marks: false,
         }
+    }
+    fn for_marks(base: TextStyle, line: f32) -> Self {
+        Self { body_h: line, head_h: line, marks: true, ..Self::new(base, base.size) }
     }
     fn of(&self, kind: Kind) -> TextStyle {
         match kind {
             Kind::Body | Kind::Marker => self.body,
             Kind::Bold => self.bold,
             Kind::Head | Kind::HeadMarker => self.head,
+            Kind::Mark(bits) => {
+                let mut st = self.body;
+                if bits & 1 != 0 {
+                    st = st.weight(Weight::Bold);
+                }
+                if bits & 2 != 0 {
+                    st = st.italic();
+                }
+                st
+            }
         }
     }
 }
 
-fn flow(ui: &mut Ui, text: &str, width: f32, st: &Styles) -> Flow {
+fn flow(ui: &mut Ui, text: &str, width: f32, st: &Styles, marks: &[(usize, usize, u8)]) -> Flow {
     let mut lines: Vec<VLine> = Vec::new();
     let mut y = 0.0;
     let mut off = 0;
@@ -152,7 +191,8 @@ fn flow(ui: &mut Ui, text: &str, width: f32, st: &Styles) -> Flow {
         let h = if heading { st.head_h } else { st.body_h };
         let mut cur = VLine { start: off, end: off, top: y, h, frags: Vec::new() };
         let mut x = 0.0f32;
-        for (a, b, kind) in pieces(logical, off) {
+        let cut = if st.marks { mark_pieces(logical, off, marks) } else { pieces(logical, off) };
+        for (a, b, kind) in cut {
             let style = st.of(kind);
             let run = &text[a..b];
             // Words, each with the spaces after it.
@@ -296,10 +336,11 @@ struct FlowCache {
     flow: Option<Rc<Flow>>,
 }
 
-fn flow_key(text: &str, width: f32, st: &Styles) -> u64 {
+fn flow_key(text: &str, width: f32, st: &Styles, marks: &[(usize, usize, u8)]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut h);
+    marks.hash(&mut h);
     for v in [width, st.body.size, st.head.size, st.body_h, st.head_h] {
         v.to_bits().hash(&mut h);
     }
@@ -585,6 +626,9 @@ pub struct Field<'a> {
     focus: bool,
     caret_end: bool,
     shade: bool,
+    marks: Option<&'a [(usize, usize, u8)]>,
+    squiggles: &'a [(usize, usize)],
+    line: f32,
 }
 
 impl<'a> Field<'a> {
@@ -607,6 +651,29 @@ impl<'a> Field<'a> {
             focus: false,
             caret_end: false,
             shade: false,
+            marks: None,
+            squiggles: &[],
+            line: 0.0,
+        }
+    }
+    /// Draws runs in their own style: byte ranges of the text covering all
+    /// of it, with bit 1 bold, 2 italic, 4 underline. `line` is the height of
+    /// a line (Edit PDF's editor, which writes in the page's face).
+    pub fn marks(mut self, marks: &'a [(usize, usize, u8)], line: f32) -> Self {
+        self.marks = Some(marks);
+        self.line = line;
+        self
+    }
+    /// Red wavy lines under these byte ranges (misspelt words).
+    pub fn squiggles(mut self, ranges: &'a [(usize, usize)]) -> Self {
+        self.squiggles = ranges;
+        self
+    }
+    fn styles(&self) -> Option<Styles> {
+        match (self.marks, self.markdown) {
+            (Some(_), _) => Some(Styles::for_marks(self.base, self.line.max(self.base.size))),
+            (None, Some(h)) => Some(Styles::new(self.base, h)),
+            _ => None,
         }
     }
     pub fn hint(mut self, hint: &'a str) -> Self {
@@ -672,16 +739,16 @@ impl<'a> Field<'a> {
     }
 
     fn shape(&self, ui: &mut Ui, shown: &str, width: f32) -> Shaped {
-        match self.markdown {
-            Some(head) => {
-                let st = Styles::new(self.base, head);
-                let key = flow_key(shown, width, &st);
+        match self.styles() {
+            Some(st) => {
+                let marks = self.marks.unwrap_or(&[]);
+                let key = flow_key(shown, width, &st, marks);
                 let id = self.id.with("flow");
                 let mut cache: FlowCache = ui.ctx.take(id);
                 let flow = match cache.flow.clone() {
                     Some(f) if cache.key == key => f,
                     _ => {
-                        let f = Rc::new(flow(ui, shown, width, &st));
+                        let f = Rc::new(flow(ui, shown, width, &st, marks));
                         cache = FlowCache { key, flow: Some(f.clone()) };
                         f
                     }
@@ -702,7 +769,7 @@ impl<'a> Field<'a> {
         let caret_color = self.caret.unwrap_or(accent);
         let multi = self.newline;
         let width = self.width.unwrap_or_else(|| ui.available_width()).max(40.0);
-        let styles = self.markdown.map(|h| Styles::new(self.base, h));
+        let styles = self.styles();
 
         let mut shaped = self.shape(ui, self.text, width);
         let one_line = styles.map_or_else(|| ui.layout_text("Ag", &self.base).size.y.ceil(), |s| s.body_h);
@@ -1025,7 +1092,7 @@ impl<'a> Field<'a> {
                     for fr in &line.frags {
                         let color = match fr.kind {
                             Kind::Body => ink.fade(0.86),
-                            Kind::Bold | Kind::Head => ink,
+                            Kind::Bold | Kind::Head | Kind::Mark(_) => ink,
                             Kind::Marker | Kind::HeadMarker => ink.fade(0.30),
                         };
                         let at = origin + vec2(fr.x, line.top + (line.h - fr.layout.size.y) * 0.5);
@@ -1034,6 +1101,32 @@ impl<'a> Field<'a> {
                         } else {
                             ui.painter().text(at, &fr.layout, color);
                         }
+                        if let Kind::Mark(bits) = fr.kind
+                            && bits & 4 != 0
+                        {
+                            let shown_len = fr.end - fr.start - fr.trail;
+                            let w = fr.layout.caret(shown_len).0;
+                            let y = at.y + fr.layout.size.y * 0.9;
+                            ui.painter().line(vec2(at.x, y), vec2(at.x + w, y), 1.2, color);
+                        }
+                    }
+                }
+            }
+        }
+        if !self.squiggles.is_empty() {
+            let red = Color::hex(0xE34850);
+            let mut p = ui.painter();
+            for (a, b) in self.squiggles {
+                for (s0, s1, top, height) in shaped.spans((*a).min(shown.len()), (*b).min(shown.len())) {
+                    let y = top + height - 1.5;
+                    let mut x = s0;
+                    let mut up = false;
+                    while x < s1 {
+                        let nx = (x + 2.0).min(s1);
+                        let (y0, y1) = (y - if up { 1.3 } else { 0.0 }, y - if up { 0.0 } else { 1.3 });
+                        p.line(origin + vec2(x, y0), origin + vec2(nx, y1), 1.0, red);
+                        x = nx;
+                        up = !up;
                     }
                 }
             }

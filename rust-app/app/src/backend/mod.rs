@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use crate::mock::{DocId, DocKind, Document};
-pub use edit::{EditAlign, EditFont, ParagraphEdit};
+pub use edit::{EditAlign, EditFont, PageImage, ParagraphEdit, StyleRange, StyleRun};
 pub use hub::Hub;
 pub use library::{Deleted, Library};
 pub use mock::{MockSource, PROTECTED, PROTECTED_PASSWORD};
@@ -727,6 +727,17 @@ pub struct SheetStats {
 
 // ------------------------------------------------------------------ text editing
 
+/// A mark of a Word page that is not text: a cell fill, a table line or a picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WordMark {
+    /// 0 fill, 1 line, 2 picture.
+    pub kind: u8,
+    pub rect: PtRect,
+    pub width: f32,
+    /// 0xRRGGBB.
+    pub color: u32,
+}
+
 /// A paragraph of a page: Word paragraphs, or a PDF's text blocks (Edit PDF).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Paragraph {
@@ -742,6 +753,9 @@ pub struct Paragraph {
     pub color: u32,
     /// The PDF font name ("" when unknown).
     pub font: String,
+    /// Where the weight or slant changes inside `text` (empty when it is all
+    /// one style).
+    pub runs: Vec<StyleRun>,
 }
 
 // ------------------------------------------------------------------ the trait
@@ -937,6 +951,11 @@ pub trait Backend {
 
     /// The paragraphs of a page (Word; PDFs: their text blocks for Edit PDF).
     fn paragraphs(&mut self, doc: DocId, page: u32) -> Fetch<Arc<Vec<Paragraph>>>;
+    /// The pictures a PDF page draws (Edit PDF); add and change them with
+    /// the `page_add_image` and `image_edit` tools.
+    fn page_images(&mut self, doc: DocId, page: u32) -> Fetch<Arc<Vec<PageImage>>>;
+    /// The table lines, cell fills and pictures of a Word page, in page points.
+    fn word_marks(&mut self, doc: DocId, page: u32) -> Fetch<Arc<Vec<WordMark>>>;
     /// Replaces a paragraph's text.
     fn set_paragraph_text(&mut self, doc: DocId, page: u32, index: u32, text: &str) -> Ticket;
     /// Edit PDF: changes a paragraph's text, formatting, place or width

@@ -5,7 +5,7 @@
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::flat_press;
 
-use super::logic::{COLORS, Format, Look, SIZE_MAX, SIZE_MIN, SIZE_STEP, snap_size};
+use super::logic::{COLORS, Format, ListStyle, Look, SIZE_MAX, SIZE_MIN, SIZE_STEP, snap_size};
 use crate::backend::{EditAlign, EditFont};
 use crate::kit::fonts::Face as Font;
 use crate::screens::viewer::annotate::bar::{Face, face_draw};
@@ -190,4 +190,42 @@ pub fn align_code(a: EditAlign) -> u8 {
         EditAlign::Right => 2,
         EditAlign::Justify => 3,
     }
+}
+
+/// None, bullet, dash, 1., a., A., i.: seven buttons in a row, the current one
+/// in the accent.
+pub fn list(ui: &mut Ui, current: ListStyle) -> Option<Format> {
+    title(ui, "List");
+    let mut chosen = None;
+    let width = ui.available_width();
+    let row = ui.allocate(vec2(width, 44.0));
+    let n = ListStyle::ALL.len() as f32;
+    let (side, gap) = (36.0, 4.0);
+    let x0 = row.center().x - (side * n + gap * (n - 1.0)) * 0.5;
+    let accent = ui.ctx.theme.accent;
+    for (i, l) in ListStyle::ALL.iter().enumerate() {
+        let r = Rect::from_min_size(vec2(x0 + i as f32 * (side + gap), row.min.y + 2.0), vec2(side, 40.0));
+        let res = ui.interact(ui.make_id(("edit list", i)), r, Sense::Click);
+        ui.ctx.focusable(res.id);
+        if res.clicked {
+            ui.ctx.haptic(Feel::Tap);
+            chosen = Some(Format::List(*l));
+        }
+        if let Some(a) = ui.access(res.id, rust_glass::accessibility::Role::RadioButton, r) {
+            a.label(l.label());
+            if *l == current {
+                a.selected(true);
+            }
+        }
+        let k = flat_press(ui.ctx, &res);
+        let on = ui.ctx.animate_bool(res.id.with("on"), *l == current, Tuning::SMOOTH);
+        let cell = r.scale_from_center(k, k);
+        let ink = ui.surface.text_color().lerp(accent, on);
+        let weight = if *l == current { Weight::Semibold } else { Weight::Regular };
+        let size = if matches!(l, ListStyle::None) { 13.0 } else { 17.0 };
+        let t = ui.layout_text(l.face(), &TextStyle::new(size).weight(weight));
+        ui.painter().text_centered(cell, &t, ink, 1.0);
+    }
+    ui.space(2.0);
+    chosen
 }
