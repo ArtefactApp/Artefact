@@ -4,10 +4,12 @@
 use rust_glass::prelude::*;
 
 use super::common;
+use super::pagepic::Pic;
 use super::frame::{self, Action, Foot, Title};
 use super::job::{self, Job};
+use crate::backend::ThumbKey;
 use crate::kit::rows;
-use crate::mock::Data;
+use crate::mock::{Data, DocId, Document};
 use crate::shell::Nav;
 
 /// Room around the page for the handles that stand out of it.
@@ -40,15 +42,52 @@ pub struct State {
     rect: [f32; 4],
     grab: Option<Grab>,
     last: Vec2,
+    /// The page shown, drawn by the engine.
+    pic: Pic,
+    /// "Crop this page?" is asked.
+    asking: bool,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { page: 1, all: false, rect: WHOLE, grab: None, last: Vec2::ZERO }
+        Self {
+            page: 1,
+            all: false,
+            rect: WHOLE,
+            grab: None,
+            last: Vec2::ZERO,
+            pic: Pic::default(),
+            asking: false,
+        }
     }
 }
 
 impl State {
+    /// Lets the page picture go.
+    pub fn release(&mut self, ctx: &mut Context) {
+        self.pic.release(ctx);
+    }
+
+    /// Asks the engine for the picture of the page shown, 1200 px at most.
+    fn draw_page(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId, generation: u64) {
+        let page = self.page as u32 - 1;
+        let key = (doc.0, page, generation);
+        if self.pic.holds(key) {
+            return;
+        }
+        let want = ThumbKey { page, max_side: 1200, generation };
+        data.backend.request_thumbnails(doc, &[want]);
+        for (got, img) in data.backend.take_thumbnails(doc) {
+            if got == want
+                && let Ok(img) = img
+            {
+                self.pic.set(ctx, key, &img);
+                return;
+            }
+        }
+        ctx.request_repaint();
+    }
+
     fn changed(&self) -> bool {
         self.rect != WHOLE
     }
@@ -134,10 +173,21 @@ pub fn show(
     area: Rect,
     nav: &mut Nav,
     data: &mut Data,
+    doc: &Document,
 ) {
-    let Some(doc) = common::picked(data).cloned() else { return };
-    let pages = doc.pages.max(1) as i32;
+    let info = data.backend.info(doc.id).ready();
+    let pages = info.as_ref().map_or(doc.pages, |i| i.page_count()).max(1) as i32;
     state.page = state.page.clamp(1, pages);
+    // The page's own shape and picture.
+    let mut ratio = RATIO;
+    let mut key = (doc.id.0, state.page as u32 - 1, 0);
+    if let Some(info) = &info {
+        if let Some(p) = info.page(state.page as u32 - 1).filter(|p| p.height > 0.0) {
+            ratio = (p.width / p.height).clamp(0.2, 5.0);
+        }
+        key.2 = info.generation;
+        state.draw_page(ctx, data, doc.id, info.generation);
+    }
     let title = if state.all { "All pages" } else { "Current page" };
     let busy = job.is_some();
     let changed = state.changed() && !busy;
@@ -150,12 +200,25 @@ pub fn show(
         Title::Bar(title, 110.0),
         action,
         |ui| save = frame::bar_action(ui, "Save", changed),
-        |ui, room| body(state, ui, room, pages),
+        |ui, room| body(state, ui, room, pages, ratio, key),
     );
     if out.back && !busy {
         nav.back();
     }
     if save {
+        // A page's shape is not changed without being asked.
+        state.asking = true;
+    }
+    let question = if state.all { "Crop every page?" } else { "Crop this page?" };
+    let answer = alert(
+        ctx,
+        Id::new("crop ask"),
+        &mut state.asking,
+        question,
+        "",
+        &["Cancel", "Crop pages"],
+    );
+    if answer == Some(1) {
         let mut args = serde_json::json!({
             "rect_fractions": state.rect.iter().map(|v| *v as f64).collect::<Vec<_>>(),
         });
@@ -168,13 +231,13 @@ pub fn show(
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
         if done.ok {
-            nav.back();
+            super::to_viewer(nav, doc.id);
         }
         ctx.toast(Some(done.icon), done.message);
     }
 }
 
-fn body(state: &mut State, ui: &mut Ui, room: f32, pages: i32) {
+fn body(state: &mut State, ui: &mut Ui, room: f32, pages: i32, ratio: f32, key: super::pagepic::Key) {
     ui.spacing = 10.0;
     // The page and the controls under it.
     let controls = 56.0 + 70.0 + 2.0 * ui.spacing + 16.0;
@@ -186,9 +249,12 @@ fn body(state: &mut State, ui: &mut Ui, room: f32, pages: i32) {
 
     // The page, fitted inside the room the handles need.
     let avail = panel.shrink(MARGIN).size();
-    let w = avail.x.min(avail.y * RATIO).max(60.0);
-    let page_rect = Rect::from_center_size(panel.center(), vec2(w, w / RATIO));
+    let w = avail.x.min(avail.y * ratio).max(60.0);
+    let page_rect = Rect::from_center_size(panel.center(), vec2(w, w / ratio));
     paper(ui, page_rect, state.page);
+    if let Some((image, t)) = state.pic.get(ui.ctx, key) {
+        ui.painter().image(page_rect, 0.0, image, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE.fade(t));
+    }
 
     // The finger.
     let touch = page_rect.expand(MARGIN);

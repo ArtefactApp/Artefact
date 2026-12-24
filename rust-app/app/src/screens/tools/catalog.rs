@@ -59,7 +59,7 @@ pub struct Tool {
 }
 
 /// In the order of the bento.
-pub const TOOLS: [Tool; 14] = [
+pub const TOOLS: [Tool; 15] = [
     Tool {
         key: "edit",
         label: "Edit PDF",
@@ -79,6 +79,15 @@ pub const TOOLS: [Tool; 14] = [
         go: Go::Viewer,
     },
     Tool {
+        key: "codes",
+        label: "QR Toolkit",
+        about: "Create a QR code for a link, contact or message",
+        glyph: ToolGlyph::QrCode,
+        tone: Color::BLUE,
+        filters: &[Filter::Create, Filter::Read],
+        go: Go::Screen(ToolKind::Qr),
+    },
+    Tool {
         key: "scan",
         label: "New scan",
         about: "Scan paper with the camera",
@@ -95,6 +104,15 @@ pub const TOOLS: [Tool; 14] = [
         tone: Color::BLUE,
         filters: &[Filter::Create, Filter::Edit],
         go: Go::Screen(ToolKind::Merge),
+    },
+    Tool {
+        key: "split",
+        label: "Split PDF",
+        about: "Cut a PDF into several files",
+        glyph: ToolGlyph::Combine,
+        tone: Color::PINK,
+        filters: &[Filter::Edit],
+        go: Go::Screen(ToolKind::Split),
     },
     Tool {
         key: "comment",
@@ -122,15 +140,6 @@ pub const TOOLS: [Tool; 14] = [
         tone: Color::INDIGO,
         filters: &[Filter::Edit],
         go: Go::Pages,
-    },
-    Tool {
-        key: "split",
-        label: "Split PDF",
-        about: "Cut a PDF into several files",
-        glyph: ToolGlyph::Combine,
-        tone: Color::PINK,
-        filters: &[Filter::Edit],
-        go: Go::Screen(ToolKind::Split),
     },
     Tool {
         key: "compress",

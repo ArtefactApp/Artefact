@@ -384,6 +384,40 @@ fn downloads_dir() -> Option<PathBuf> {
     Some(PathBuf::from(home).join("Downloads"))
 }
 
+/// [`hand_file`]'s Downloads without its toast, for a caller that says it
+/// its own way: the name the file was saved under, `None` when it wasn't.
+pub fn save_download(ctx: &mut Context, data_dir: Option<&Path>, src: &Path, name: &str) -> Option<String> {
+    if ANDROID {
+        let staged = stage(data_dir?, src, name)?;
+        let path = staged.to_string_lossy().into_owned();
+        ask(ctx, "download", &[("path", &path), ("name", name), ("mime", mime_of(name))]);
+        return Some(name.to_string());
+    }
+    let to = downloads_dir().and_then(|dir| save_to(&dir, src, name))?;
+    Some(to.file_name().map_or(name.to_string(), |n| n.to_string_lossy().into_owned()))
+}
+
+/// Several files to the share sheet at once, each copied into `share/` first.
+pub fn share_copies(ctx: &mut Context, data_dir: Option<&Path>, files: &[PathBuf], mime: &str) {
+    if ANDROID {
+        let staged: Vec<PathBuf> = data_dir
+            .map(|d| {
+                files
+                    .iter()
+                    .filter_map(|f| stage(d, f, &f.file_name()?.to_string_lossy()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if staged.is_empty() {
+            ctx.toast(Some(Icon::Warning), "The files couldn\u{2019}t be read.");
+        } else {
+            share_files(ctx, &staged, mime);
+        }
+    } else {
+        share_files(ctx, files, mime);
+    }
+}
+
 /// Hands the file at `src`, named `name`, on. `data_dir` is the app's files
 /// (`data.data_dir`); on Android the file goes out through `share/` in it.
 pub fn hand_file(ctx: &mut Context, data_dir: Option<&Path>, src: &Path, name: &str, how: Hand) {
@@ -623,6 +657,7 @@ pub fn zoom(ctx: &mut Context, x: f32) {
 /// Every frame: prints whose PDF is written. (Documents that came in are
 /// opened by the app, which keeps the library: `ArtefactApp::take_in`.)
 pub fn poll_docs(ctx: &mut Context, data: &mut crate::mock::Data) {
+    crate::screens::tool_screens::poll_delivered(ctx, data);
     let waiting: Vec<(u64, PathBuf, String)> = std::mem::take(&mut *PRINTS.lock().unwrap_or_else(|e| e.into_inner()));
     let mut left = Vec::new();
     for (ticket, out, name) in waiting {

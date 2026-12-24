@@ -796,6 +796,19 @@ impl Source for EngineSource {
         let id = self.id(doc)?;
         let format = format.to_ascii_lowercase();
         if self.kind(doc)? == DocumentKind::Pdf {
+            if format == "txt" {
+                // The words of every page, a blank line between pages.
+                let n = self.session.document(id).map_err(err)?.pages.len() as u32;
+                let mut pages = Vec::with_capacity(n as usize);
+                for p in 0..n {
+                    pages.push(self.session.page_plain_text(id, p).map_err(err)?.trim().to_string());
+                }
+                if pages.iter().all(String::is_empty) {
+                    return Err(BackendError::Failed("no text to export".into()));
+                }
+                std::fs::write(path, pages.join("\n\n")).map_err(|e| BackendError::Failed(e.to_string()))?;
+                return Ok(String::new());
+            }
             return if format == "pdf" {
                 self.run(doc, "doc_save", json!({ "path": path.to_string_lossy(), "full": true }))
             } else {
@@ -941,44 +954,28 @@ impl Source for EngineSource {
                     .get("path")
                     .and_then(Value::as_str)
                     .ok_or_else(|| BackendError::Failed("missing output path".into()))?;
-                let title = args.get("title").and_then(Value::as_str).unwrap_or("Text");
                 let tmp = std::env::temp_dir().join(format!(
-                    "artefact-text-{}.txt",
+                    "artefact-text-{}.md",
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map_or(0, |d| d.as_nanos())
                 ));
                 std::fs::write(&tmp, text)
                     .map_err(|e| BackendError::Failed(format!("could not write text: {e}")))?;
-                let res = (|| {
-                    let created = self
-                        .session
-                        .execute(
-                            "doc_create".into(),
-                            json!({ "from": "text", "path": tmp.to_string_lossy(), "name": title })
-                                .to_string(),
-                        )
-                        .map_err(err)?;
-                    let id = serde_json::from_str::<Value>(&created)
-                        .ok()
-                        .and_then(|v| v.get("doc").and_then(Value::as_u64))
-                        .ok_or_else(|| BackendError::Failed("could not create PDF".into()))?;
-                    let saved = self
-                        .session
-                        .execute(
-                            "doc_save".into(),
-                            json!({ "doc": id, "path": out_path, "full": true }).to_string(),
-                        )
-                        .map_err(err);
-                    let _ = self.session.execute(
-                        "doc_close".into(),
-                        json!({ "doc": id, "discard_changes": true }).to_string(),
-                    );
-                    saved?;
-                    Ok(json!({ "path": out_path }).to_string())
-                })();
+                // Laid out by the Word engine, so Markdown headings, lists and
+                // emphasis are set as such.
+                let res = self
+                    .session
+                    .open(tmp.to_string_lossy().into_owned(), None)
+                    .map_err(err)
+                    .and_then(|d| {
+                        let out = self.session.export_office(d.id, "pdf".into(), out_path.to_string()).map_err(err);
+                        let _ = self.session.close(d.id, true);
+                        out
+                    });
                 let _ = std::fs::remove_file(&tmp);
-                res
+                res?;
+                Ok(json!({ "path": out_path }).to_string())
             }
             // Build a PDF from scan image paths, apply crop/look, run OCR if available, and save.
             "artefact_scan_save" => {

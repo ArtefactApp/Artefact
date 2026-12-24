@@ -8,7 +8,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing (includes "UI only, engine not wired
 Paths: Kotlin is under `android/app/src/main/java/com/chethan616/clearpdf/`; Rust is under `rust-app/app/src/` (`screens/...`) unless it starts with `rust-app/android`.
 
 Big picture
-- Every tool screen (Compress, Encryption, Export, Create, Combine, Crop, Scan) is a faithful UI over a canned timer job (`screens/tool_screens/job.rs`): no `backend.tool()` call, no file is written, no picker, no Downloads. The module doc says so.
+- The tool screens run the real engine and deliver to Downloads and the library (`screens/tool_screens/`).
 - Notes, to-do, mind map, photo editor and voice notes persist in `artefact-data.json` (`store.rs`), but they edit `mock::Data`, not the Kotlin `notes.json` model (it only imports it once on first run: notes, lists, maps, voice notes, photos, `folders.json` with which notes are in each, and My QR's contact from `shared_prefs/my_contact_qr.xml`; tested in `store.rs`).
 - Note photos, the photo editor's picture and the imported audio are procedural/mock (no real image or audio file). Voice recording and TTS are real on Android (`voice/*`, `VoiceBridge.java`).
 - The Rust Android shell has no widgets, no foreground service, no notifications, no QS tile, no share-in target, no biometric lock, no QR activity (the camera is Camera2 frames pushed into Rust).
@@ -21,55 +21,55 @@ Big picture
 |---|---|---|---|
 | Routing: seven tool routes, Back clears, each screen owns Back, tool screen swallows touches over the desk | ToolScreens.kt:513, doc 50 §0.1 | ✅ | tool_screens/mod.rs |
 | Reopen after leaving starts from a fresh state | doc 50 §0.1 | ✅ | tool_screens/mod.rs (`last_frame` gap) |
-| Aurora "Tools" wallpaper behind every tool | ToolScreens.kt:130, Backdrops.kt:92 | 🟡 uses the app wallpaper; the Tools blob positions not verified | tool_screens/frame.rs |
+| Aurora "Tools" wallpaper behind every tool | ToolScreens.kt:130, Backdrops.kt:92 | ✅ the app wallpaper on purpose (ARCHITECTURE: looks come from rust-glass) | tool_screens/frame.rs |
 | ToolScaffold (64 dp bar, glass back with 300 ms beat, title, optional trailing, full-width action pill, IME padding) | ToolScreens.kt:96 | ✅ | tool_screens/frame.rs |
 | ToolPage (large white title, action pill bottom right, no IME padding) | ToolScreens.kt:175 | ✅ | tool_screens/frame.rs |
 | ActionPill: Sky tinted when enabled, neutral + inkFaint text disabled, min width 110, height 50 | ToolScreens.kt:214 | ✅ | tool_screens/frame.rs |
-| OutlinedFileCard: 34x40 thumbnail of page 1, name without extension, "PDF • size" | ToolScreens.kt:228 | 🟡 card present; thumbnail is a mock page, not the document's render | tool_screens/common.rs |
+| OutlinedFileCard: 34x40 thumbnail of page 1, name without extension, "PDF • size" | ToolScreens.kt:228 | ✅ page 1 from `file_thumbnail`, name, real file size | tool_screens/common.rs, pagepic.rs |
 | ToolChoice radio rows (whole row tappable, spring-in Sky disc, description line) | ToolScreens.kt:254 | ✅ | tool_screens/common.rs |
 | Busy dialog (non-dismissible loader + message, no cancel) | ClearApp.kt:535 | ✅ (progress panel) | tool_screens/job.rs |
-| Result toasts: "Saved as X in Downloads (size)" with Open action, 6 s with action / 3.2 s without | AppViewModel.kt:111, 2386 | 🟡 text shown with a made-up size; no Open action (nothing was written) | tool_screens/job.rs |
-| `deliver()`: write to MediaStore Downloads, IS_PENDING, delete temp, Open chooser | AppViewModel.kt:2386 | ❌ no Downloads writer, no ACTION_VIEW | none |
-| `copyIn(uri)` picked file to cache, "couldn't be read" message | AppViewModel.kt:2349 | ❌ no file pickers at all (see L) | none |
+| Result toasts: "Saved as X in Downloads (size)" with Open action, 6 s with action / 3.2 s without | AppViewModel.kt:111, 2386 | ✅ "Saved as X in Downloads (size)" with Open (PDF opens in the app, others in the system app) | tool_screens/deliver.rs |
+| `deliver()`: write to MediaStore Downloads, IS_PENDING, delete temp, Open chooser | AppViewModel.kt:2386 | ✅ copy kept in the app's Documents, Downloads via `host::save_download` (Java `download`) | tool_screens/deliver.rs, host.rs |
+| `copyIn(uri)` picked file to cache, "couldn't be read" message | AppViewModel.kt:2349 | ✅ pickers via `host::pick_files`; an unreadable file is skipped or reported by the job | tool_screens/create.rs, combine.rs |
 | `job()` error path: exception message to a toast, busy cleared | AppViewModel.kt:2360 | ✅ | tool_screens/job.rs |
 
 ### A1. Compress
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| UI: file card, "Compression level:", three radios (High / Medium default / Low) with descriptions, "Compress" pill always enabled | ToolScreens.kt:274, doc 50 §1 | ✅ | tool_screens/compress.rs |
+| UI: file card, "Compression level:", three radios (High / Medium default / Low) with descriptions, "Compress" pill always enabled | ToolScreens.kt:274, doc 50 §1 | ✅ (segmented control with a note card) | tool_screens/compress.rs |
 | Engine: `doc_optimize` at 72/150/300 ppi, JPEG q 40/60/80, discard thumbnails | AppViewModel.kt:2388 | ✅ | tool_screens/compress.rs |
 | "This file is already as small as it can be." when no gain | msg_compress_no_gain | ✅ | tool_screens/job.rs |
-| Output `<title>_compressed.pdf` to Downloads + Open action | AppViewModel.kt:2402 | ❌ | none |
+| Output `<title>_compressed.pdf` to Downloads + Open action | AppViewModel.kt:2402 | ✅ | tool_screens/compress.rs |
 
 ### A2. Encryption (Set / Remove password)
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| UI: status row (Lock Grape / LockOpen), tabs "Set password" / "Remove password", default tab = encrypted ? Remove : Set | ToolScreens.kt:349 | 🟡 uses a pill `Segmented`; Kotlin draws underlined tabs (1 dp divider, no animation) | tool_screens/encryption.rs |
+| UI: status row (Lock Grape / LockOpen), tabs "Set password" / "Remove password", default tab = encrypted ? Remove : Set | ToolScreens.kt:349 | ✅ underlined tabs | tool_screens/encryption.rs, tabs.rs |
 | Password fields with lock icon, 58 dp, ring Tomato on error / Sky on focus (260 ms), 2 sp masked tracking, eye toggle (one flag for both fields) | ToolScreens.kt:290 | ✅ | tool_screens/password.rs |
 | Rule: 6..128 printable ASCII, no space; mismatch message; "canSet" gating | ToolScreens.kt:358 | ✅ | tool_screens/encryption.rs:28 |
 | Info button, "About passwords" dialog (AES-256, cannot be recovered) | ToolScreens.kt:366 | ✅ | tool_screens/encryption.rs |
 | Remove tab: body text or "This PDF has no password to remove", pill enabled only when encrypted | ToolScreens.kt:363 | ✅ | tool_screens/encryption.rs |
-| Engine: `doc_protect` / `doc_unprotect` on a second copy, save full, deliver | AppViewModel.kt:2421, 2439 | 🟡 engine wired (copy saved beside doc); Downloads writer pending | tool_screens/encryption.rs, backend/engine.rs |
-| Certificate-secured file fails to unlock message | doc 50 §2 | ❌ | none |
+| Engine: `doc_protect` / `doc_unprotect` on a second copy, save full, deliver | AppViewModel.kt:2421, 2439 | ✅ unsaved edits saved first, copy to Downloads | tool_screens/encryption.rs, backend/engine.rs |
+| Certificate-secured file fails to unlock message | doc 50 §2 | ✅ "This file's protection can't be removed"; a protected PDF asks its password before any tool | tool_screens/encryption.rs, unlock.rs |
 | Screenless "Unlock" tool (`FileTool.Unlock`) | AppViewModel.kt:3534 | ✅ | tool_screens/mod.rs |
 
 ### A3. Export PDF
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| UI: Document / Image tabs (underlined), format radios (docx, rtf, xlsx, pptx, txt; jpeg, png), "Export" pill | ToolScreens.kt:417 | 🟡 UI done with pill tabs; format list matches | tool_screens/export.rs |
-| Not-allowed text when encrypted and copying disallowed | ToolScreens.kt:450 | ✅ (shown by the encrypted flag) | tool_screens/export.rs |
-| Last image format remembered (`app/imageFormat`) | AppViewModel.kt:2514 | ❌ | none |
-| Document export engine (`doc_export_office`, txt via page text, "no text to export") | AppViewModel.kt:2486 | 🟡 wired via `backend.export` | tool_screens/export.rs |
+| UI: Document / Image tabs (underlined), format radios (docx, rtf, xlsx, pptx, txt; jpeg, png), "Export" pill | ToolScreens.kt:417 | ✅ underlined tabs | tool_screens/export.rs, tabs.rs |
+| Not-allowed text when encrypted and copying disallowed | ToolScreens.kt:450 | ✅ shown when encrypted and copying is barred | tool_screens/export.rs |
+| Last image format remembered (`app/imageFormat`) | AppViewModel.kt:2514 | ✅ kept in `image-format` in the data folder | tool_screens/export.rs |
+| Document export engine (`doc_export_office`, txt via page text, "no text to export") | AppViewModel.kt:2486 | ✅ txt from page text with "no text to export" | tool_screens/export.rs, backend/engine.rs |
 | Image tab: close tool and open Pages grid to pick pages, then `writeImages` | AppViewModel.kt:2516 | ✅ | tool_screens/export.rs, pages/export.rs |
 
 ### A4. Create PDF and Text to PDF
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| UI: "Choose files to make a PDF", rows Photos / Browse files, eyebrow "OR MAKE A NEW ONE", rows Type or paste text / Scan a document | ToolScreens.kt:463 | 🟡 Browse files, Type or paste text, Scan present; the "Photos" row is not separate (ImagesToPdf shares the screen) | tool_screens/create.rs |
+| UI: "Choose files to make a PDF", rows Photos / Browse files, eyebrow "OR MAKE A NEW ONE", rows Type or paste text / Scan a document | ToolScreens.kt:463 | ✅ Photos and Browse files open the system picker | tool_screens/create.rs |
 | Text dialog: name (optional), multi-line text, Create PDF enabled when not blank | ToolScreens.kt:480 | ✅ | tool_screens/create.rs:106 |
-| Photo picker (`PickMultipleVisualMedia`), file picker types, 12-file cap "Only the first N files were used" | AppViewModel.kt:3705, 3908 | 🟡 single image; any-file picker done (`host::pick_documents`, Files ▸ Look in other folders; `pick_digital_id` for .p12); multi-image, audio picker and camera capture missing | host.rs, DocBridge.java |
-| `createFrom` (`doc_create_multiple`) and `createFromText` (md to pdf, 40-char title rule) | AppViewModel.kt:2567 | ❌ UI only, engine not wired | none |
-| Picker launch failures ("No app on this phone can do that.") | MainActivity.kt:172 | ❌ | none |
+| Photo picker (`PickMultipleVisualMedia`), file picker types, 12-file cap "Only the first N files were used" | AppViewModel.kt:3705, 3908 | ✅ multi-select document picker (images for Photos), 12-file cap with notice; audio and camera capture belong to other screens | tool_screens/create.rs |
+| `createFrom` (`doc_create_multiple`) and `createFromText` (md to pdf, 40-char title rule) | AppViewModel.kt:2567 | ✅ text is Markdown laid out by the Word engine; delivered then opened | tool_screens/create.rs, backend/engine.rs |
+| Picker launch failures ("No app on this phone can do that.") | MainActivity.kt:172 | 🟡 needs Java: `DocBridge.pick` answers a failed launch as a cancel; it should toast "No app on this phone can do that." | none |
 
 ### A5. Combine files
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
@@ -77,9 +77,9 @@ Big picture
 | UI: bar title "N files" / "Combine files", Add pill, >12 warning in red, rows 62 dp with grip, size line, minus remove, "File removed" toast | ToolScreens.kt:531 | ✅ | tool_screens/combine.rs |
 | Drag reorder (grip only, drag offset, 2 dp Sky border, auto-scroll near edges) | ToolScreens.kt:572 | ✅ (edge auto-scroll constant present) | tool_screens/combine.rs |
 | Name dialog "Name the combined file", prefilled "Combine <long date>" | ToolScreens.kt:530 | ✅ | tool_screens/combine.rs:153 |
-| Entry from Files multi-select (first 12), viewer More, quick tool, Tools tile with picker | AppViewModel.kt:3561 | 🟡 Files "Combine files" and Tools tile push the screen; list comes from mock docs | screens/files/mod.rs:227 |
-| `doc_combine` engine + safeName + deliver | AppViewModel.kt:2411 | 🟡 engine wired (saves beside first file, opens viewer); Downloads writer pending | tool_screens/combine.rs |
-| Duplicate uri skipped, PickedFile size read | AppViewModel.kt:2320 | ❌ | none |
+| Entry from Files multi-select (first 12), viewer More, quick tool, Tools tile with picker | AppViewModel.kt:3561 | 🟡 Add pill and Tools tile use real files (viewer More seeds its document); Files does not pass its selection yet (screens/files) | tool_screens/combine.rs |
+| `doc_combine` engine + safeName + deliver | AppViewModel.kt:2411 | ✅ mixed file kinds go through `doc_create_multiple`; to Downloads with Open | tool_screens/combine.rs |
+| Duplicate uri skipped, PickedFile size read | AppViewModel.kt:2320 | ✅ | tool_screens/combine.rs |
 
 ### A6. Crop pages
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
@@ -88,21 +88,21 @@ Big picture
 | Overlay: 45 % outside dim, 2 dp Sky outline, 9 dp corner discs, 44x18 edge handles | ToolScreens.kt:716 | ✅ | tool_screens/crop.rs:255 |
 | Drag modes: corners then edges then move, "near" within 0.08 | ToolScreens.kt:667 | ✅ | tool_screens/crop.rs |
 | Page pill, prev/next circles when All pages, "All pages" toggle, Reset pill | ToolScreens.kt:752 | ✅ | tool_screens/crop.rs |
-| Real page bitmap at 1200 px (`renderPage`) | ToolScreens.kt:640 | ❌ mock page art | tool_screens/crop.rs |
+| Real page bitmap at 1200 px (`renderPage`) | ToolScreens.kt:640 | ✅ engine thumbnail at 1200 px, faded in; page count and shape from the document; asks "Crop this page?" | tool_screens/crop.rs, pagepic.rs |
 | `page_set_box` engine call (points = fraction x page) and close | AppViewModel.kt:2476 | ✅ | tool_screens/crop.rs |
 
 ### A7. Split PDF (new since the docs)
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| Split screen: file card, "How to split", radios (every page / every N pages / by bookmarks), N stepper (- / +), file-count plural line, "then" Save vs Share, one-page error, Split pill | ToolScreens.kt:463 | ❌ `ToolKind::Split` is in the enum but falls to `placeholder` | tool_screens/mod.rs |
-| `splitDocument` (`doc_split`, busy "Splitting…", share result) | AppViewModel.kt:3047 | ❌ | none |
+| Split screen: file card, "How to split", radios (every page / every N pages / by bookmarks), N stepper (- / +), file-count plural line, "then" Save vs Share, one-page error, Split pill | ToolScreens.kt:463 | ✅ all of it, with stepper and Save / Share | tool_screens/split.rs |
+| `splitDocument` (`doc_split`, busy "Splitting…", share result) | AppViewModel.kt:3047 | ✅ parts to Downloads or the share sheet | tool_screens/split.rs, host.rs |
 
 ### A8. Screenless tools
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| OCR "Recognize text" (model prep, `ocr_recognize`) | AppViewModel.kt:1271 | 🟡 UI wired to `ocr_recognize`; model prep/download pending | tool_screens/ocr.rs |
-| PDF to text, Find form fields, Extract pages from the tools list | AppViewModel.kt:3532, 2609 | 🟡 Extract/Organize live in the Pages screen; the others are placeholders | screens/pages/mod.rs |
-| Other catalog tiles: Rotate, Sign, Watermark, Page numbers, Redact, Compare | catalog | ❌ placeholders (not in the Kotlin tool list either except Sign) | tool_screens/mod.rs |
+| OCR "Recognize text" (model prep, `ocr_recognize`) | AppViewModel.kt:1271 | ✅ real `ocr_recognize`; result message; opens the document after; says when recognition is not in the build (no language picker for imported models) | tool_screens/ocr.rs |
+| PDF to text, Find form fields, Extract pages from the tools list | AppViewModel.kt:3532, 2609 | ✅ Kotlin reaches these from file menus and the viewer, not the tool list: text is Export ▸ Plain text, fields are Fill & Sign, extract is the Pages screen | screens/pages/, tool_screens/export.rs |
+| Other catalog tiles: Rotate, Sign, Watermark, Page numbers, Redact, Compare | catalog | ✅ not in the Kotlin tool list; Organize / Rotate / Extract routes go to Pages, nothing pushes the rest | tool_screens/mod.rs |
 
 ---
 

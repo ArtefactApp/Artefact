@@ -24,6 +24,8 @@ pub struct Job {
     pub orig_bytes: Option<u64>,
     /// If true, delete `output` and say "already as small as it can be" when not smaller.
     pub check_smaller: bool,
+    /// What to say when it fails, instead of the error's own words.
+    fail: Option<String>,
     /// Seconds for fallback timer jobs (when `ticket` is `None`).
     seconds: f64,
     /// When it ended, while its panel closes.
@@ -39,6 +41,8 @@ pub struct Finished {
     pub icon: Icon,
     pub message: String,
     pub output: Option<PathBuf>,
+    /// The tool's own JSON answer (empty when it failed).
+    pub raw: String,
 }
 
 impl Job {
@@ -59,6 +63,7 @@ impl Job {
             output: None,
             orig_bytes: None,
             check_smaller: false,
+            fail: None,
             seconds: 1.0,
             ended: None,
             finished: None,
@@ -75,6 +80,12 @@ impl Job {
     pub fn check_smaller(mut self, orig_bytes: u64) -> Self {
         self.orig_bytes = Some(orig_bytes);
         self.check_smaller = true;
+        self
+    }
+
+    /// Says `message` when the tool fails.
+    pub fn on_fail(mut self, message: impl Into<String>) -> Self {
+        self.fail = Some(message.into());
         self
     }
 
@@ -96,6 +107,7 @@ impl Job {
             output: None,
             orig_bytes: None,
             check_smaller: false,
+            fail: None,
             seconds,
             ended: None,
             finished: None,
@@ -140,7 +152,9 @@ fn friendly_error(err: &BackendError) -> String {
             } else if low.contains("signed") {
                 "Signed PDFs can't be changed this way.".into()
             } else if low.contains("ocr") || low.contains("model") {
-                "Text recognition isn't available yet.".into()
+                "Text recognition isn't installed in this build.".into()
+            } else if low.contains("no text to export") {
+                "This PDF has no text to export. Recognize its text first.".into()
             } else {
                 "Something went wrong. Please try again.".into()
             }
@@ -166,7 +180,7 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
         if let Some(res) = done {
             j.ended = Some(now);
             let fin = match res {
-                Ok(_raw) => {
+                Ok(raw) => {
                     if j.check_smaller
                         && let (Some(orig), Some(path)) = (j.orig_bytes, j.output.as_deref())
                         && let Ok(meta) = std::fs::metadata(path)
@@ -178,21 +192,16 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
                             icon: Icon::Info,
                             message: "This file is already as small as it can be.".into(),
                             output: None,
+                            raw,
                         }
                     } else {
-                        let msg = match j.output.as_deref().and_then(|p| std::fs::metadata(p).ok()) {
-                            Some(meta) => {
-                                let name = j
-                                    .output
-                                    .as_deref()
-                                    .and_then(|p| p.file_name())
-                                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                                let kb = ((meta.len() + 512) / 1024).max(1) as u32;
-                                format!("Saved as {name} ({})", super::common::size_text(kb))
-                            }
-                            None => j.done.clone(),
-                        };
-                        Finished { ok: true, icon: j.icon, message: msg, output: j.output.clone() }
+                        Finished {
+                            ok: true,
+                            icon: j.icon,
+                            message: j.done.clone(),
+                            output: j.output.clone(),
+                            raw,
+                        }
                     }
                 }
                 Err(e) => {
@@ -200,8 +209,12 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
                     Finished {
                         ok: false,
                         icon: Icon::Warning,
-                        message: friendly_error(&e),
+                        message: j.fail.clone().map_or_else(|| friendly_error(&e), |m| {
+                            log::warn!("tool job failed: {e}");
+                            m
+                        }),
                         output: None,
+                        raw: String::new(),
                     }
                 }
             };

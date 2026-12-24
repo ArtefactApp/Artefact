@@ -27,8 +27,8 @@ pub fn card_fill(ctx: &Context, dark: bool) -> Color {
     }
 }
 
-/// A page of paper, drawn: a heading, lines of text and a picture, so a
-/// thumbnail and a preview have something on them.
+/// A page of paper, drawn: a heading, lines of text and a picture, shown
+/// while the page's own picture is on the way.
 pub fn page(p: &mut rust_glass::Painter, rect: Rect, ink: Color, picture: bool) {
     let w = rect.width();
     let h = rect.height();
@@ -69,27 +69,38 @@ pub fn page(p: &mut rust_glass::Painter, rect: Rect, ink: Color, picture: bool) 
     }
 }
 
+/// What the card of a tool's file shows.
+pub struct Card {
+    pub title: String,
+    pub size: String,
+    /// The first page, and how far it has faded in.
+    pub page: Option<(ImageId, f32)>,
+}
+
 /// The card of the file a tool works on: its first page, its name and its
 /// size.
-pub fn file_card(ui: &mut Ui, doc: &Document) {
+pub fn file_card(ui: &mut Ui, card: &Card) {
     let w = ui.available_width();
     let rect = ui.allocate(vec2(w, 72.0));
     let dark = ui.ctx.theme.dark;
     let fill = card_fill(ui.ctx, dark);
     let (ink, soft) = (ui.surface.text_color(), ui.surface.secondary_color());
     let name = ui.layout_text(
-        &doc.title(),
+        &card.title,
         &TextStyle::new(ui.ctx.theme.body_size + 2.0).weight(Weight::Semibold).truncate(w - 96.0),
     );
     let size = ui.layout_text(
-        &format!("PDF \u{2022} {}", doc.size_label()),
+        &format!("PDF \u{2022} {}", card.size),
         &TextStyle::new(ui.ctx.theme.caption_size + 1.0),
     );
     let mut p = ui.painter();
     p.fill(rect, 20.0, fill);
     let thumb = Rect::from_min_size(vec2(rect.min.x + 16.0, rect.center().y - 24.0), vec2(38.0, 48.0));
     p.shadow(thumb.translate(vec2(0.0, 2.0)), 4.0, 8.0, Color::black(0.16));
-    page(&mut p, thumb, Color::BLACK, false);
+    p.fill(thumb, 3.0, Color::WHITE);
+    if let Some((image, t)) = card.page {
+        p.image(thumb, 3.0, image, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE.fade(t));
+    }
     let x = thumb.max.x + 14.0;
     let total = name.size.y + 2.0 + size.size.y;
     let y = rect.center().y - total * 0.5;
@@ -97,8 +108,16 @@ pub fn file_card(ui: &mut Ui, doc: &Document) {
     p.text(vec2(x, y + name.size.y + 2.0), &size, soft);
     let id = ui.next_id();
     if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Label, rect) {
-        n.label(format!("{}, PDF, {}", doc.title(), doc.size_label()));
+        n.label(format!("{}, PDF, {}", card.title, card.size));
     }
+}
+
+/// The size of the file of `doc`: of the real file when the engine has it.
+pub fn bytes_of(data: &mut Data, doc: &Document) -> u64 {
+    data.backend
+        .path(doc.id)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .map_or(doc.size_kb as u64 * 1024, |m| m.len())
 }
 
 /// "1.2 MB" for a size in kilobytes.

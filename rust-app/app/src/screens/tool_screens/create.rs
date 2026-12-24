@@ -2,11 +2,12 @@
 
 use rust_glass::prelude::*;
 
+use super::deliver;
 use super::frame::{self, Action, Foot, Title};
 use super::job::{self, Job};
 use crate::kit::rows::{self, Row};
 use crate::kit::text;
-use crate::mock::Data;
+use crate::mock::{Data, DocId};
 use crate::shell::{Nav, Route, ToolKind};
 
 #[derive(Default)]
@@ -17,7 +18,23 @@ pub struct State {
     pub asked: bool,
     name: String,
     body: String,
+    /// The file picker is open.
+    picking: bool,
 }
+
+/// Most files made into one PDF at once.
+const MOST: usize = 12;
+/// What "Browse files" offers.
+const TYPES: &[&str] = &[
+    "image/*",
+    "text/plain",
+    "text/markdown",
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/rtf",
+];
 
 pub fn show(
     state: &mut State,
@@ -34,7 +51,7 @@ pub fn show(
         state.typing = true;
     }
     let busy = job.is_some();
-    let mut start: Option<String> = None;
+    let mut pick: Option<&[&str]> = None;
     let mut scan = false;
     let typing = &mut state.typing;
     let action = Action { label: "", enabled: false, foot: Foot::None };
@@ -50,11 +67,11 @@ pub fn show(
             rows::panel(ui, |ui, list| {
                 let row = Row::new("Photos").icon(Icon::Photo, Color::ORANGE).chevron();
                 if list.nav(ui, row).clicked && !busy {
-                    start = Some("Photos.pdf".into());
+                    pick = Some(&["image/*"]);
                 }
                 let row = Row::new("Browse files").icon(Icon::Folder, Color::INDIGO).chevron();
                 if list.nav(ui, row).clicked && !busy {
-                    start = Some("Combined files.pdf".into());
+                    pick = Some(TYPES);
                 }
             });
             text::section_heading(ui, "Or make a new one", false);
@@ -76,57 +93,93 @@ pub fn show(
     if scan {
         nav.replace(Route::ToolScreen(ToolKind::Scan));
     }
-    if let Some(file) = start {
-        let dir = std::env::temp_dir();
-        let stem = file.strip_suffix(".pdf").unwrap_or(&file);
-        let path = job::free_path(&dir, stem, "pdf");
-        let args = serde_json::json!({ "from": "blank", "pages": 1, "name": stem });
-        let doc = super::common::picked(data).map_or(crate::mock::DocId(1), |d| d.id);
-        let ticket = data.backend.tool(doc, "doc_create", &args.to_string());
-        let done = format!("Saved as {file} (1.1 MB)");
-        *job = Some(Job::ticket(ctx, "Creating PDF\u{2026}", ticket, Icon::Check, done).with_output(path));
+    if let Some(types) = pick {
+        if data.backend.name() == "mock" {
+            // The mock has no files to pick from: a blank page stands in.
+            let path = deliver::out_path(data, "Photos", "pdf");
+            let args = serde_json::json!({ "paths": [], "out": path.to_string_lossy() });
+            let ticket = data.backend.tool(picked_id(data), "doc_create_multiple", &args.to_string());
+            *job = Some(creating(ctx, ticket, path));
+        } else {
+            state.picking = true;
+            crate::host::pick_files(ctx, "create", types, true);
+        }
+    }
+    // The picker answered.
+    if state.picking
+        && let Some(files) = crate::host::take_files("create")
+    {
+        state.picking = false;
+        if let Some(first) = files.first() {
+            if files.len() > MOST {
+                ctx.toast(Some(Icon::Info), "Only the first 12 files were used.");
+            }
+            let paths: Vec<String> =
+                files.iter().take(MOST).map(|p| p.to_string_lossy().into_owned()).collect();
+            let stem = first.file_stem().map_or_else(|| "Document".into(), |s| s.to_string_lossy().into_owned());
+            let path = deliver::out_path(data, &stem, "pdf");
+            let args = serde_json::json!({ "paths": paths, "out": path.to_string_lossy(), "mode": "combine" });
+            let ticket = data.backend.tool(picked_id(data), "doc_create_multiple", &args.to_string());
+            *job = Some(creating(ctx, ticket, path));
+        }
+    } else if state.picking {
+        ctx.request_repaint();
     }
     // The text panel.
     let mut create = false;
     ask_text(ctx, &mut state.typing, &mut state.name, &mut state.body, &mut create);
     if create {
-        let title = if state.name.trim().is_empty() {
-            let first =
-                state.body.lines().map(|l| l.trim().trim_start_matches('#').trim()).find(|l| !l.is_empty());
-            first.map_or("Text".to_string(), |l| l.chars().take(40).collect())
-        } else {
-            state.name.trim().to_string()
-        };
-        let doc = super::common::picked(data).map_or(crate::mock::DocId(1), |d| d.id);
-        let dir = job::out_dir(data.backend.as_ref(), doc);
-        let path = job::free_path(&dir, &title, "pdf");
+        let title = title_of(&state.name, &state.body);
+        let path = deliver::out_path(data, &title, "pdf");
         let args = serde_json::json!({
             "text": state.body,
             "title": title,
             "path": path.to_string_lossy(),
         });
-        let ticket = data.backend.tool(doc, "artefact_text_to_pdf", &args.to_string());
-        let done = format!("Saved as {title}.pdf");
-        *job = Some(Job::ticket(ctx, "Creating PDF\u{2026}", ticket, Icon::Check, done).with_output(path));
+        let ticket = data.backend.tool(picked_id(data), "artefact_text_to_pdf", &args.to_string());
+        *job = Some(creating(ctx, ticket, path));
         state.name.clear();
         state.body.clear();
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
-        if let Some(path) = done.output.as_deref()
-            && path.exists()
-            && let Ok(id) = data.backend.add_path(path)
-        {
-            data.backend.rescan();
-            data.touch_recent(id);
-            nav.replace(Route::Viewer(id));
-            ctx.toast(Some(done.icon), done.message);
-            return;
+        match done.output.as_deref().filter(|p| done.ok && p.is_file()) {
+            // Saved, then opened.
+            Some(path) => match deliver::file(ctx, data, path) {
+                Some(id) => {
+                    data.touch_recent(id);
+                    nav.replace(Route::Viewer(id));
+                }
+                None => {
+                    nav.back();
+                }
+            },
+            None => {
+                if done.ok {
+                    nav.back();
+                }
+                ctx.toast(Some(done.icon), done.message);
+            }
         }
-        if done.ok {
-            nav.back();
-        }
-        ctx.toast(Some(done.icon), done.message);
     }
+}
+
+/// The document a tool with no document of its own is run on.
+fn picked_id(data: &Data) -> DocId {
+    super::common::picked(data).map_or(DocId(1), |d| d.id)
+}
+
+fn creating(ctx: &Context, ticket: crate::backend::Ticket, path: std::path::PathBuf) -> Job {
+    let done = format!("Saved as {} in Downloads", deliver::name_of(&path));
+    Job::ticket(ctx, "Creating PDF\u{2026}", ticket, Icon::Check, done).with_output(path)
+}
+
+/// The name of a typed PDF: the one given, else the first line of the text.
+fn title_of(name: &str, body: &str) -> String {
+    if !name.trim().is_empty() {
+        return name.trim().to_string();
+    }
+    let first = body.lines().map(|l| l.trim().trim_start_matches('#').trim()).find(|l| !l.is_empty());
+    first.map_or("Text".to_string(), |l| l.chars().take(40).collect())
 }
 
 /// "Type or paste text": a name, the text, and two buttons.
@@ -157,5 +210,18 @@ fn ask_text(ctx: &mut Context, open: &mut bool, name: &mut String, body: &mut St
     });
     if cancel || *create {
         *open = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_a_typed_pdf() {
+        assert_eq!(title_of("  Notes ", "x"), "Notes");
+        assert_eq!(title_of("", "\n## Heading\ntext"), "Heading");
+        assert_eq!(title_of("", "  "), "Text");
+        assert_eq!(title_of("", &"a".repeat(60)).len(), 40);
     }
 }

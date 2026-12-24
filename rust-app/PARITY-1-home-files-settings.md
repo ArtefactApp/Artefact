@@ -203,24 +203,24 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Two-column bento with uneven heights (196/144/168/144...), phase per column | :41, 132 | ✅ | tools/mod.rs, tile.rs |
 | Tinted glass tile, glyph turned and cropped by the corner, big name, "about" line on tall tiles | ToolTile | ✅ (glyph tilt uses rust-glass limits) | tile.rs |
 | One word size for every tile (fits the longest word) | :119-129 | ✅ | tools/mod.rs |
-| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ❌ no Clean appearance in Rust | n/a |
+| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ❌ no Clean appearance in Rust (ARCHITECTURE: rust-glass looks only) | n/a |
 | Tool: Edit PDF | Common.kt:88 | ✅ | catalog.rs |
 | Tool: Fill & Sign | :89 | ✅ | catalog.rs |
-| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | 🟡 scanner, My QR and maker exist; no Tools tile; batch / organizer / frames / logo extras missing | screens/qr/ |
+| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | 🟡 tile "QR Toolkit" opens the maker; batch / organizer / frames / logo extras are screens/qr | tools/catalog.rs, screens/qr/ |
 | Tool: New scan | :87 | ✅ | catalog.rs |
 | Tool: Combine files | :93 | ✅ | catalog.rs |
-| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ❌ no tile (ToolKind::Split exists in shell) | shell.rs |
+| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ✅ | tools/catalog.rs, tool_screens/split.rs |
 | Tool: Add comment | :90 | ✅ | catalog.rs |
 | Tool: Read aloud | :91 | ✅ | catalog.rs |
 | Tool: Organize pages | :94 | ✅ | catalog.rs |
-| Tool: Compress PDF | :98 | ✅ (mock engine, handoff item 1) | catalog.rs |
-| Tool: Export PDF | :99 | ✅ (mock) | catalog.rs |
-| Tool: Crop pages | :95 | ✅ (mock) | catalog.rs |
-| Tool: Encryption (set / remove password) | :101 | ✅ (mock) | catalog.rs |
+| Tool: Compress PDF | :98 | ✅ real engine | catalog.rs |
+| Tool: Export PDF | :99 | ✅ real engine | catalog.rs |
+| Tool: Crop pages | :95 | ✅ real engine | catalog.rs |
+| Tool: Encryption (set / remove password) | :101 | ✅ real engine | catalog.rs |
 | Tool: Create PDF (incl. text to PDF) | :92, :106 | ✅ | catalog.rs |
 | Tool: Edit photo (picks a photo) | :102 | ✅ (mock picture) | catalog.rs |
 | Tool: PDF to text, Find fields, Photos to PDF tile | :103-108 | 🟡 not tiles in Kotlin All list either; Photos to PDF is a dock item only | n/a |
-| Tools needing a PDF open a picker then the tool | `toolForFile` | 🟡 mock takes the newest PDF, no real picker | tools/mod.rs |
+| Tools needing a PDF open a picker then the tool | `toolForFile` | ✅ system file picker, then the tool on that file | tools/mod.rs |
 
 ## 8. Settings (doc 20)
 
