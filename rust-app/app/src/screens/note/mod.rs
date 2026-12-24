@@ -435,26 +435,12 @@ fn open_map(state: &mut State, ctx: &mut Context, data: &mut Data, nav: &mut Nav
         None => {
             let Some(n) = data.note(note) else { return };
             let title = n.display_title();
-            let lines: Vec<String> = n
-                .body
-                .lines()
-                .map(|l| l.trim().trim_start_matches("# ").replace("**", ""))
-                .filter(|l| !l.is_empty() && *l != title)
-                .take(6)
-                .collect();
+            let body = n.body.clone();
             let m = data.new_map();
             if let Some(map) = data.map_mut(m) {
+                let root_color = map.nodes[0].color;
                 map.title = title.clone();
-                map.nodes[0].text = title;
-                const COLORS: [u32; 4] = [0xFF4F8B, 0x0A84FF, 0x12B886, 0xFF9F0A];
-                for (i, line) in lines.into_iter().enumerate() {
-                    map.nodes.push(MapNode {
-                        text: line,
-                        parent: Some(0),
-                        side: if i % 2 == 0 { 1 } else { -1 },
-                        color: COLORS[i % COLORS.len()],
-                    });
-                }
+                map.nodes = parse_outline(&title, &body, root_color);
             }
             state.maps.insert(note, m);
             m
@@ -464,6 +450,110 @@ fn open_map(state: &mut State, ctx: &mut Context, data: &mut Data, nav: &mut Nav
         ctx.set_focus(None);
         nav.push(Route::MindMap(map));
     }
+}
+
+/// Turns the note body into the same heading, bullet, and indentation tree as
+/// the Kotlin note-to-map path. The root is the note title; at most 400 ideas
+/// are loaded beneath it.
+fn parse_outline(title: &str, body: &str, root_color: u32) -> Vec<MapNode> {
+    const COLORS: [u32; 4] = [0xFF4F8B, 0x0A84FF, 0x12B886, 0xFF9F0A];
+    let mut nodes = vec![MapNode {
+        text: title.trim().to_owned(),
+        parent: None,
+        side: 0,
+        color: root_color,
+    }];
+    let mut path = vec![(0usize, -1isize)];
+    let mut base = 0isize;
+    let mut ideas = 0usize;
+
+    for raw in body.lines() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let indent = raw
+            .chars()
+            .take_while(|c| matches!(c, ' ' | '\t'))
+            .map(|c| if c == '\t' { 2 } else { 1 })
+            .sum::<usize>();
+        let mut line = raw.trim();
+        let hashes = line.bytes().take_while(|b| *b == b'#').count();
+        let level = if (1..=6).contains(&hashes) && line.as_bytes().get(hashes) == Some(&b' ') {
+            base = hashes as isize;
+            line = &line[hashes..];
+            hashes as isize - 1
+        } else {
+            if let Some(marker) = outline_marker_len(line) {
+                line = &line[marker..];
+            }
+            base + (indent / 2) as isize
+        };
+        let text = line.replace("**", "").replace("__", "");
+        let text = text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        ideas += 1;
+        if ideas > 400 {
+            break;
+        }
+
+        while path.len() > 1 && path.last().is_some_and(|(_, depth)| *depth >= level) {
+            path.pop();
+        }
+        let (parent, depth) = *path.last().expect("the outline path keeps its root");
+        let (side, color) = if parent == 0 {
+            let branch = nodes.iter().filter(|n| n.parent == Some(0)).count();
+            (
+                if branch % 2 == 0 { 1 } else { -1 },
+                COLORS[branch % COLORS.len()],
+            )
+        } else {
+            let mut branch = parent;
+            while nodes[branch].parent != Some(0) {
+                branch = nodes[branch].parent.expect("a non-root idea has a parent");
+            }
+            (nodes[branch].side, nodes[branch].color)
+        };
+        let index = nodes.len();
+        nodes.push(MapNode {
+            text: text.to_owned(),
+            parent: Some(parent),
+            side,
+            color,
+        });
+        path.push((index, depth + 1));
+    }
+    nodes
+}
+
+/// Length of a Kotlin `parseOutline` bullet prefix, including its whitespace.
+fn outline_marker_len(line: &str) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let marker_end = if line.starts_with('•') {
+        '•'.len_utf8()
+    } else {
+        match bytes.first().copied()? {
+            b'-' | b'*' | b'+' => 1,
+            b'0'..=b'9' => {
+                let digits = bytes.iter().take_while(|b| b.is_ascii_digit()).count();
+                if !(1..=3).contains(&digits)
+                    || !bytes
+                        .get(digits)
+                        .is_some_and(|b| matches!(*b, b'.' | b')'))
+                {
+                    return None;
+                }
+                digits + 1
+            }
+            _ => return None,
+        }
+    };
+    let gap = line[marker_end..]
+        .chars()
+        .take_while(|c| c.is_ascii_whitespace())
+        .count();
+    (gap > 0).then_some(marker_end + gap)
 }
 
 #[cfg(test)]
@@ -557,5 +647,35 @@ mod small_gap_tests {
         assert!(!full.exists());
         assert!(!thumb.exists());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn outline_headings_bullets_and_indentation_build_a_tree() {
+        let nodes = parse_outline(
+            " Centre ",
+            "# Plan\n- Draft\n  - First\n## Details\n1. Ship **it**\n### Deep\n# More\n",
+            0x1C2433,
+        );
+        assert_eq!(nodes[0].text, "Centre");
+        assert_eq!(
+            nodes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(),
+            ["Centre", "Plan", "Draft", "First", "Details", "Ship it", "Deep", "More"]
+        );
+        assert_eq!(
+            nodes.iter().map(|n| n.parent).collect::<Vec<_>>(),
+            [None, Some(0), Some(1), Some(2), Some(1), Some(4), Some(4), Some(0)]
+        );
+        assert_eq!(nodes[1].side, 1);
+        assert_eq!(nodes[4].side, nodes[1].side);
+        assert_eq!(nodes[7].side, -1);
+        assert_eq!(nodes[2].color, nodes[1].color);
+    }
+
+    #[test]
+    fn outline_is_capped_at_400_ideas() {
+        let body = (0..420).map(|n| format!("Idea {n}")).collect::<Vec<_>>().join("\n");
+        let nodes = parse_outline("Centre", &body, 0x1C2433);
+        assert_eq!(nodes.len(), 401);
+        assert_eq!(nodes.last().unwrap().text, "Idea 399");
     }
 }

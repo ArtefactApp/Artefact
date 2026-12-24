@@ -293,8 +293,8 @@ Big picture
 | Search ideas with match count and highlight | MindMap.kt:1522 | ❌ | none |
 | Outline view (list of ideas with indent / outdent), "Map view" toggle | MindMap.kt:2027, 2047 | ❌ | none |
 | Per-idea text style: bold, italic, underline, strike, highlight mark, text colour, larger / smaller, alignment | MindMap.kt:158-190, 1694 | ❌ | none |
-| Text note outline parser (`parseOutline`: headings, bullets, indent, 400 cap) | MindMap.kt:415 | 🟡 a simpler lines-to-branches rule | note/mod.rs:296 |
-| 400-idea load cap | MindMap.kt:296 | ❌ | none |
+| Text note outline parser (`parseOutline`: headings, bullets, indent, 400 cap) | MindMap.kt:415 | ✅ heading levels, bullets, indentation and Markdown markers build nested branches | note/mod.rs |
+| 400-idea load cap | MindMap.kt:296 | ✅ | note/mod.rs |
 | OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml` | MindMap.kt:374, 1863 | ❌ | none |
 | Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler | MindMap.kt:2122, manifest | ❌ | none |
 | Read-only preview over a text note (`MindMapScreen`) | MindMap.kt:1851 | ❌ the note toolbar creates an editable map instead | note/mod.rs:289 |
