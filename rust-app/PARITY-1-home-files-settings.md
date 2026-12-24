@@ -228,29 +228,29 @@ the real library on desktop. Folders, notes and the desk order persist through `
 |---|---|---|---|
 | Header "Settings", root page with pages sliding over it (language, read aloud, categories, licences) | SettingsScreen.kt:100,169 | ✅ | screens/settings/mod.rs:150-200 |
 | Look & feel: Theme (Auto / Light / Dark tiles with pictures) | ThemePicker | ✅ | mod.rs, pickers.rs |
-| Look & feel: App appearance (Liquid Glass vs Clean) | AppearancePicker, vm.cleanAppearance | ❌ (Rust has Legacy glass switch in Glass and motion instead) | n/a |
-| Look & feel: System font toggle | settings_system_font | 🟡 "App font" picker tiles | mod.rs:75, pickers.rs |
-| Look & feel: Toolbar labels | settings_toolbar_labels | ❌ | n/a |
+| Look & feel: App appearance (Liquid Glass vs Clean) | AppearancePicker, vm.cleanAppearance | ✅ two rows; Clean = solid surfaces (Reduce transparency on) and hides the wallpaper picker | mod.rs |
+| Look & feel: System font toggle | settings_system_font | ✅ the System tile of App font | mod.rs:75, pickers.rs |
+| Look & feel: Toolbar labels | settings_toolbar_labels | ✅ switch, kept (prefs.toolbar_labels); the bars read it | mod.rs, mock.rs SettingsPrefs |
 | Look & feel: Customize dock | settings_customize_dock | ❌ | n/a |
 | Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | 🟡 Rust has only "Search button beside +" toggle | mod.rs:143 |
 | Look & feel: Home categories (show, order, move up/down) | settings_home_categories | ✅ (page "Categories", Move up/down) | pages.rs |
-| Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | ❌ | n/a |
+| Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | 🟡 row on Android sends host command quick_todo_tile; Java side to answer | host_rows.rs |
 | Look & feel: Reduce transparency | settings_reduce_transparency | ✅ in Glass and motion (Accessibility) | glass_motion/lab.rs |
 | Look & feel: App language (page, system default, note value) | settings_language | ✅ page + value; nothing translated | pages.rs, data.rs |
 | Look & feel: Liquid glass & motion row with "preset · preset" value | settings_glass_motion | ✅ | mod.rs:236-240 |
 | Look & feel: Haptic feedback toggle | settings_haptics | ✅ | mod.rs:245 |
 | Personalization: Your name (dialog, shown above Today's greeting) | settings_your_name | ✅ | dialogs.rs |
-| Personalization: App lock | lock_app | ❌ | n/a |
-| Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | 🟡 tiles done, Gallery is a toast | mod.rs:259 |
+| Personalization: App lock | lock_app | 🟡 switch kept, host command app_lock?on=; Java side to ask for fingerprint at start | mod.rs, host_rows.rs |
+| Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | 🟡 Gallery picks a picture (kept as wallpaper.png); wallpaper.rs does not draw it yet | mod.rs, host_rows.rs |
 | Home: Documents only (hide notes etc.) | n/a in Kotlin | ✅ Rust extra | mod.rs:272 |
-| Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ❌ | n/a |
-| Reading: Read aloud language (page: list, selected tick, system default, voice settings, no-voice message, loading) | settings_read_aloud_language, read_aloud_* | 🟡 page, selected, system default, voice settings; no real voice list / no-voice message | pages.rs |
+| Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ✅ page: English, imported models, Remove, Import (file picker, kept in ocr/); engine use of the model not wired | pages.rs |
+| Reading: Read aloud language | settings_read_aloud_language | 🟡 page kept; voice list still the mock list; Voice settings sends host command voice_settings | pages.rs |
 | Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ | mod.rs |
 | Reading: Quick Preview toggle | settings_quick_preview | ✅ | mod.rs |
-| Reading: Preferred apps for Quick Preview | preview_preferred_apps | ❌ | n/a |
+| Reading: Preferred apps for Quick Preview | preview_preferred_apps | 🟡 row (shown when Quick Preview is on) sends host command preferred_apps; Java picker to do | mod.rs |
 | Reading: Keep copies of opened files | settings_keep_copies | ✅ (row only) | mod.rs |
-| Reading: Open button in documents | settings_open_button | ❌ | n/a |
-| Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | ❌ | n/a |
+| Reading: Open button in documents | settings_open_button | 🟡 switch kept (prefs.open_button); the viewer's Share button does not read it yet | mod.rs |
+| Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch kept, host command pdf_recents_cards?on=; Java side to do | mod.rs |
 | Reading: Keep the screen on | home_keep_screen_on | ✅ (row) | mod.rs |
 | Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ (row) | mod.rs |
 | Reading: Show the number of search results | home_search_count | ✅ (row) | mod.rs |
@@ -258,8 +258,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Forms: Your name on comments (dialog, hint) | home_author_title | ✅ | dialogs.rs |
 | Forms: Offer words you used before (toggle) | home_offer_suggestions | ✅ | mod.rs |
 | Forms: Clear suggestions (toast "Suggestions cleared") | home_clear_suggestions | ✅ | mod.rs |
-| Export library (ZIP of notes, folders, media; locked notes excluded) | settings_export_library | ❌ | n/a |
-| About: What's new | whatsnew_row | ❌ | n/a |
+| Export library (ZIP of notes, folders, media; locked notes excluded) | settings_export_library | ✅ stored ZIP saved to Downloads (notes.json, folders.json, media/), scope note | export.rs |
+| About: What's new | whatsnew_row | ✅ page with the release notes (no Try it buttons) | whatsnew.rs |
 | About: Show the welcome again | settings_show_welcome | ✅ | mod.rs:246 |
 | About: Report a problem (Leaving Artefact alert, then browser) | home_report_problem, home_leaving_* | ✅ | dialogs.rs |
 | About: Source code | home_source_code | ✅ | mod.rs |
