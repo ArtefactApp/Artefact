@@ -424,6 +424,15 @@ pub struct Data {
     pub photos: Vec<Photo>,
     /// The last saved edit of each picture, from the photo editor.
     pub photo_edits: HashMap<PhotoId, PhotoEdit>,
+    /// Files another app handed over, shown by Quick Preview; its card closes
+    /// and expands through the platform when this is set.
+    pub preview_external: bool,
+    /// Whether a file another app opens shows in the floating card first.
+    pub quick_preview: bool,
+    /// The app's own folder, where the choices are kept (Android).
+    pub data_dir: Option<std::path::PathBuf>,
+    /// The system is in dark mode (what `ThemeChoice::System` follows).
+    pub system_dark: bool,
     /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
     pub glass_legacy: bool,
     /// The content of Word and slide documents, made when first opened.
@@ -481,6 +490,32 @@ impl Data {
     }
     pub fn photo(&self, id: PhotoId) -> Option<&Photo> {
         self.photos.iter().find(|n| n.id == id)
+    }
+
+    /// A file another app handed over: it becomes a document of the app, named
+    /// and sized as the file is, its kind from its extension.
+    pub fn add_external(&mut self, name: &str, size_kb: u32) -> DocId {
+        let ext = name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+        let kind = match ext.as_str() {
+            "doc" | "docx" | "docm" | "dotx" | "dotm" | "odt" | "ott" | "rtf" => DocKind::Word,
+            "ppt" | "pptx" | "pptm" | "pps" | "ppsx" | "pot" | "potx" => DocKind::Slides,
+            "xls" | "xlsx" | "xlsm" | "csv" | "ods" => DocKind::Sheets,
+            "txt" | "md" | "markdown" => DocKind::Text,
+            _ => DocKind::Pdf,
+        };
+        let id = DocId(self.new_id());
+        self.documents.push(Document {
+            id,
+            name: name.to_string(),
+            kind,
+            // The page count comes from the engine; a handed file shows what a typical one has.
+            pages: if kind == DocKind::Sheets || kind == DocKind::Text { 1 } else { 4 },
+            size_kb: size_kb.max(1),
+            modified: Stamp::NOW,
+            starred: false,
+            folder: "Opened".into(),
+        });
+        id
     }
 
     /// The office content of `id`, made on first use.
@@ -721,6 +756,10 @@ impl Data {
             photos,
             photo_edits: HashMap::new(),
             glass_legacy: false,
+            preview_external: false,
+            quick_preview: true,
+            data_dir: None,
+            system_dark: false,
             office: HashMap::new(),
             read_aloud_doc: None,
             recents,

@@ -14,6 +14,7 @@
 
 pub mod capture;
 pub mod kit;
+pub mod launch;
 pub mod mock;
 pub mod mock_office;
 pub mod perf;
@@ -36,6 +37,8 @@ pub struct ArtefactApp {
     pub screens: screens::Screens,
     pub data: Data,
     pub wallpaper: wallpaper::Wallpaper,
+    /// The choices as last saved, to save when they change.
+    saved: launch::Prefs,
 }
 
 impl Default for ArtefactApp {
@@ -59,7 +62,38 @@ impl ArtefactApp {
             screens: screens::Screens::default(),
             data: Data::new(),
             wallpaper: wallpaper::Wallpaper::new(),
+            saved: launch::Prefs::default(),
         }
+    }
+
+    /// The app as it was started: with what it remembers, and the file another
+    /// app handed over, if any. A file to preview opens the floating card (as
+    /// the first screen, so Back or Close leaves the app); a file to open
+    /// shows in full above the desk.
+    pub fn launched(l: launch::Launch) -> Self {
+        let mut app = Self::new();
+        app.data.system_dark = l.system_dark;
+        if let Some(dir) = &l.data_dir {
+            let prefs = launch::Prefs::load(dir);
+            app.data.apply(prefs);
+            app.saved = prefs;
+        }
+        app.data.data_dir = l.data_dir.clone();
+        let size = |p: &std::path::Path| std::fs::metadata(p).map_or(1, |m| (m.len() / 1024) as u32);
+        if let Some(h) = l.preview {
+            let id = app.data.add_external(&h.name, size(&h.path));
+            let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
+            let first = if app.data.quick_preview { Route::QuickPreview(id) } else { launch::full_route(kind, id) };
+            app.data.preview_external = true;
+            app.shell = Shell::new(first);
+            app.nav = Nav::new(first);
+        } else if let Some(h) = l.open {
+            let id = app.data.add_external(&h.name, size(&h.path));
+            let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
+            app.data.touch_recent(id);
+            app.nav.push(launch::full_route(kind, id));
+        }
+        app
     }
 
     /// The app on the home screen with `route` pushed above it, so Back works.
@@ -80,14 +114,24 @@ impl App for ArtefactApp {
         // Light, dark, or the system's (light until the platform says).
         ctx.theme.dark = match self.data.theme {
             ThemeChoice::Dark => true,
-            ThemeChoice::Light | ThemeChoice::System => false,
+            ThemeChoice::Light => false,
+            ThemeChoice::System => self.data.system_dark,
         };
+        // What the user chose is kept, for the next start and for the quick
+        // preview, which is another activity of the app.
+        let now = self.data.prefs();
+        if now != self.saved {
+            self.saved = now;
+            if let Some(dir) = &self.data.data_dir {
+                now.save(dir);
+            }
+        }
         // The sky fades to the next screen's as the page moves, and each
         // moving page's glass reads its own sky, so the pages are only
         // composited while they slide (see `Shell::update`).
         let moving = self.shell.progress(ctx, &self.nav);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
-        let Self { shell, nav, screens, data, wallpaper } = self;
+        let Self { shell, nav, screens, data, wallpaper, .. } = self;
         shell.update(
             ctx,
             nav,

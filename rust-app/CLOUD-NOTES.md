@@ -126,14 +126,30 @@ library's own, so it follows every glass setting (Default, Frosted, Crystal, Lit
 and the motion settings with nothing to wire. A column of 640 pt on wide windows. In the app it
 opens from Office ▸ More ▸ Quick preview (a dev entry) and `--route preview`.
 
-What Rust cannot do alone (what still needs the platform):
-- It must run in its own translucent Android activity above the other app (`Theme.Artefact.Preview`,
-  `excludeFromRecents`, `taskAffinity=""`, ACTION_VIEW intent filters for pdf/docx/pptx/xlsx/csv/
-  txt/md/opml/images, content:// URIs copied to the cache). That is manifest and Java, not Rust.
-- rust-glass configures its wgpu surface with the default alpha mode (`get_default_config`), so the
-  window is opaque: the caller would not show through. The library needs a transparent option (a
-  premultiplied alpha mode and a transparent clear) before the card can float over the other app.
-- Blur behind the caller is the OS's (`FLAG_BLUR_BEHIND`, `setBlurBehindRadius`, Android 12+): a
-  window flag set from Java, driven by the card's `appear` value.
-- Real pages need the engine backend; the card shows mock pages.
-- The Settings switch "Quick Preview" exists but is not yet shared with `Data` or read here.
+### The Android side of Quick Preview (written, not built)
+- `QuickPreviewActivity.java` (new, `android/.../rustui/`) with its manifest entry (own task, not in
+  Recents, `Theme.Artefact.Preview`, VIEW filters for pdf, images, text, markdown, csv, doc/docx,
+  ppt/pptx, xls/xlsx, odt/ods, rtf on content and file URIs). It copies the file into
+  `cache/preview/`, sets `ARTEFACT_PREVIEW` and `ARTEFACT_PREVIEW_NAME`, and starts the library. The
+  card asks it for things through the library's open-link channel with `https://artefact.preview/…`
+  (the only host-to-Java channel there is without changing rust-glass): `expand` (starts
+  `ArtefactActivity` with `RUST_GLASS_ARTEFACT_OPEN`), `share`, `save` (MediaStore Downloads on 29+),
+  `with` (a chooser that leaves out Artefact). Close is the library's `Close`, which calls
+  `glassMoveToBack`; the activity overrides it to `finish()`. Leaving for another app ends it, except
+  for Share and Open with.
+- `ArtefactActivity.java` now sets `ARTEFACT_SYSTEM_DARK`. `android/src/lib.rs` reads what the
+  activities handed over (`launch.rs`), takes it out of the environment, and starts
+  `ArtefactApp::launched`: a file to preview opens the card as the first screen (Back or Close leaves
+  the app), a file to open shows in full above the desk, with Quick Preview off it opens in full.
+- **Theme and settings**: the theme choice and the Quick Preview switch are kept in
+  `files/prefs.txt` (and `files/quick_preview_off` for Java, which cannot ask Rust), written whenever
+  they change and read at every start, so the card, which is another activity, wears the chosen
+  theme and glass; "System" now follows the system's dark mode (before it was always light). The card
+  takes every glass setting live because it uses the theme's glass.
+- **Not done, and why**: the library draws on an opaque surface, so the app that opened the file does
+  not show behind the card (rust-glass: transparent window, a premultiplied alpha mode and a renderer
+  whose scene keeps alpha; and the OS blur-behind flag from Java). Until then the card floats over
+  its own dimmed sky. None of the Java, manifest or the `cfg(android)` lines of `android/src/lib.rs`
+  could be compiled here (no Android SDK, NDK or target): build it with `rust-app/android/build.sh`
+  and expect to fix typos. The pages are mock; real ones need the engine backend. The glass
+  settings themselves are not saved between starts (only theme and the switch are).

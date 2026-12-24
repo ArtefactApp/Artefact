@@ -53,6 +53,18 @@ pub struct State {
     /// -1 past the open threshold, 1 past the close one, else 0.
     crossed: i8,
     held: bool,
+    /// The card has asked its activity to end or expand: nothing more is drawn.
+    gone: bool,
+}
+
+/// What the card asks of the activity it runs in. The activity (Java) listens
+/// for these web addresses on the library's open-link channel, which is the
+/// only one the host has: it never reaches a browser, because only a preview
+/// started by that activity ever sends them.
+const BRIDGE: &str = "https://artefact.preview/";
+
+fn ask(ctx: &mut Context, what: &str) {
+    ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(format!("{BRIDGE}{what}")));
 }
 
 /// What the card shows of a document.
@@ -71,6 +83,9 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     };
     if st.opened != Some(id) {
         *st = State { opened: Some(id), since: ctx.time, ..State::default() };
+    }
+    if st.gone {
+        return;
     }
     let (mult, curve) = (ctx.theme.motion_duration, ctx.theme.motion_curve);
     // The card comes in on the drawer curve and goes out quicker.
@@ -137,7 +152,11 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         }
     });
 
+    // Share, Save and Open with belong to the activity the card runs in; in
+    // the app itself they only say what they would do.
+    let external = data.preview_external;
     match more_out {
+        Some(i) if external => ask(ctx, ["share", "save", "with"][i.min(2)]),
         Some(0) => ctx.toast(Some(Icon::Share), "Choose where to share"),
         Some(1) => {
             ctx.toast(Some(Icon::Download), "Saved to Downloads");
@@ -159,6 +178,16 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     {
         st.opened = None;
         match l {
+            // Started by another app: Close ends the card's activity, Open
+            // hands the file to the app's own.
+            Leave::Close if external => {
+                st.gone = true;
+                ctx.host_commands.push(rust_glass::context::HostCommand::Close);
+            }
+            Leave::Open if external => {
+                st.gone = true;
+                ask(ctx, "expand");
+            }
             Leave::Close => {
                 if !nav.back() {
                     nav.replace(Route::Home);
@@ -166,11 +195,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             }
             Leave::Open => {
                 data.touch_recent(id);
-                nav.replace(match doc.kind {
-                    DocKind::Sheets => Route::Sheet(id),
-                    DocKind::Word | DocKind::Slides | DocKind::Text => Route::Office(id),
-                    DocKind::Pdf => Route::Viewer(id),
-                });
+                nav.replace(crate::launch::full_route(doc.kind, id));
             }
         }
     }

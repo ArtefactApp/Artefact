@@ -11,4 +11,13 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
     </style>
+
+    <!-- The quick preview card: translucent, so the app that opened the file can show behind it
+         once the library draws with alpha; until then the card's own dimmed sky is there. -->
+    <style name="Theme.Artefact.Preview" parent="Theme.Artefact">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>

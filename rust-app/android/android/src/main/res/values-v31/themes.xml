@@ -11,4 +11,14 @@
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@android:color/white</item>
     </style>
+
+    <!-- The quick preview card: translucent, so the app that opened the file can show behind it
+         once the library draws with alpha; until then the card's own dimmed sky is there. -->
+    <style name="Theme.Artefact.Preview" parent="Theme.Artefact">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
 </resources>

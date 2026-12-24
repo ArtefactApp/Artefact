@@ -38,6 +38,32 @@ impl Soft {
         s
     }
 
+    /// The rig around an app that was started its own way.
+    pub fn with_app(app: ArtefactApp) -> Self {
+        let mut s = Self::open(Route::Home);
+        s.app = app;
+        s.ctx = Context::new();
+        s.ctx.set_accessibility(true);
+        s.ctx.set_insets([0.0, 28.0, 0.0, 18.0, 0.0]);
+        s.app.setup(&mut s.ctx);
+        s.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+        s.wait(30);
+        s
+    }
+
+    /// The web addresses the app asked the host to open since the last call.
+    pub fn take_host_urls(&mut self) -> Vec<String> {
+        let mut urls = Vec::new();
+        self.ctx.host_commands.retain(|c| match c {
+            rust_glass::context::HostCommand::OpenUrl(u) => {
+                urls.push(u.clone());
+                false
+            }
+            _ => true,
+        });
+        urls
+    }
+
     pub fn size() -> Vec2 {
         vec2(PHONE.0 as f32 / PHONE.2, PHONE.1 as f32 / PHONE.2)
     }
