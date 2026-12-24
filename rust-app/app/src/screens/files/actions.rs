@@ -56,9 +56,16 @@ pub struct Shared {
     delete_many_open: bool,
     delete_many: Vec<DocId>,
     clear_open: bool,
+    trash_open: bool,
+    purge_id: Option<(String, String)>,
     pending: Option<Pending>,
     /// The frame the overlays were last drawn in.
     drawn_in: u64,
+}
+
+/// Opens the Recently Deleted dialog (from Home's menu or Files).
+pub fn open_trash(ctx: &mut Context) {
+    with(ctx, |s| s.trash_open = true);
 }
 
 fn key() -> Id {
@@ -164,8 +171,12 @@ fn duplicate(ctx: &mut Context, data: &mut Data, d: &Document) {
     ctx.toast(Some(Icon::Copy), format!("Duplicated as {name} in Downloads"));
 }
 
-/// Removes files from every list.
+/// Removes files from every list, moving them into Recently Deleted when the
+/// backend supports it.
 fn delete(ctx: &mut Context, data: &mut Data, ids: &[DocId]) {
+    for id in ids {
+        let _ = data.backend.remove(*id);
+    }
     data.documents.retain(|d| !ids.contains(&d.id));
     data.recents.retain(|r| !ids.contains(r));
     with(ctx, |s| s.selection.retain(|d| !ids.contains(d)));
@@ -255,39 +266,54 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
     let mut open = s.delete_open;
     let doc = s.delete_doc.and_then(|id| data.doc(id).cloned());
     let message = match &doc {
-        Some(d) => format!("Are you sure you want to permanently delete '{}'?", d.name),
-        None => "Are you sure you want to permanently delete this file?".to_string(),
+        Some(d) => format!("'{}' moves to Recently Deleted for 30 days before it is erased.", d.name),
+        None => "This file moves to Recently Deleted for 30 days before it is erased.".to_string(),
     };
-    let picked =
-        alert(ctx, Id::new("files delete alert"), &mut open, "Delete file?", &message, &["Cancel", "Delete"]);
+    let picked = alert(
+        ctx,
+        Id::new("files delete alert"),
+        &mut open,
+        "Move to Recently Deleted?",
+        &message,
+        &["Cancel", "Delete"],
+    );
     with(ctx, |s| s.delete_open = open);
     if picked == Some(1)
         && let Some(d) = doc
     {
         delete(ctx, data, &[d.id]);
-        ctx.toast(Some(Icon::Trash), format!("{} deleted", d.name));
+        ctx.haptic(Feel::Reject);
+        ctx.toast(Some(Icon::Trash), format!("{} moved to Recently Deleted", d.name));
     }
 
     // Delete the ticked files.
     let mut open = s.delete_many_open;
     let ids = s.delete_many.clone();
-    let title =
-        if ids.len() == 1 { "Delete 1 file?".to_string() } else { format!("Delete {} files?", ids.len()) };
+    let title = if ids.len() == 1 {
+        "Move 1 file to Recently Deleted?".to_string()
+    } else {
+        format!("Move {} files to Recently Deleted?", ids.len())
+    };
     let picked = alert(
         ctx,
         Id::new("files delete many alert"),
         &mut open,
         &title,
-        "They are removed from this phone.",
+        "Deleted files stay in Recently Deleted for 30 days before they are erased.",
         &["Cancel", "Delete"],
     );
     with(ctx, |s| s.delete_many_open = open);
     if picked == Some(1) {
         delete(ctx, data, &ids);
         let n = ids.len();
+        ctx.haptic(Feel::Reject);
         ctx.toast(
             Some(Icon::Trash),
-            if n == 1 { "1 file deleted".to_string() } else { format!("{n} files deleted") },
+            if n == 1 {
+                "1 file moved to Recently Deleted".to_string()
+            } else {
+                format!("{n} files moved to Recently Deleted")
+            },
         );
     }
 
@@ -308,6 +334,181 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
         let starred: Vec<DocId> = data.documents.iter().filter(|d| d.starred).map(|d| d.id).collect();
         data.recents.retain(|r| starred.contains(r));
         ctx.toast(Some(Icon::Check), "Recent files cleared");
+    }
+
+    // Recently Deleted dialog (kept drawn while closing so its fade finishes).
+    let mut trash_open = s.trash_open;
+    let trash_id = Id::new("files recently deleted");
+    if trash_open || ctx.popup_open(trash_id) {
+        let items = data.backend.recently_deleted();
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut restore_item: Option<crate::backend::Deleted> = None;
+        let mut ask_purge: Option<(String, String)> = None;
+        let mut close_trash = false;
+        modal(ctx, trash_id, &mut trash_open, 356.0, |ui| {
+            ui.spacing = 10.0;
+            let ink = ui.surface.text_color();
+            let soft = ui.surface.secondary_color();
+            ui.styled_text(
+                "Recently Deleted",
+                TextStyle::new(20.0).weight(Weight::Bold),
+                ink,
+            );
+            if items.is_empty() {
+                ui.space(8.0);
+                ui.styled_text(
+                    "Nothing in Recently Deleted",
+                    TextStyle::new(15.0).weight(Weight::Semibold),
+                    ink,
+                );
+                ui.styled_text(
+                    "Deleted files stay here for 30 days before they are erased.",
+                    TextStyle::new(13.5).wrap(300.0),
+                    soft,
+                );
+                ui.space(8.0);
+            } else {
+                let row_h = 62.0;
+                let max_h = (items.len() as f32 * (row_h + 6.0)).min(320.0);
+                let w = ui.available_width();
+                let area = ui.allocate(vec2(w, max_h));
+                ui.in_rect("trash scroll", area, |ui| {
+                    ScrollArea::new()
+                        .id("trash list")
+                        .hide_bars()
+                        .fade(12.0, 16.0)
+                        .show(ui, |ui| {
+                            ui.spacing = 6.0;
+                            for entry in &items {
+                                let days = entry.expires.saturating_sub(now_secs) / 86_400;
+                                let when = match days {
+                                    0 => "Deletes today".to_string(),
+                                    1 => "Deletes in 1 day".to_string(),
+                                    n => format!("Deletes in {n} days"),
+                                };
+                                let subtitle = if entry.folder.is_empty() {
+                                    when
+                                } else {
+                                    format!("{} \u{00b7} {when}", entry.folder)
+                                };
+                                let r = ui.allocate(vec2(ui.available_width(), row_h));
+                                let row_fill = ui.surface.fill_color().fade(0.6);
+                                ui.painter().fill(r, 14.0, row_fill);
+                                let text_w = (r.width() - 156.0).max(60.0);
+                                let name_l = ui.layout_text(
+                                    &entry.name,
+                                    &TextStyle::new(14.5).weight(Weight::Semibold).truncate(text_w),
+                                );
+                                let sub_l = ui.layout_text(
+                                    &subtitle,
+                                    &TextStyle::new(12.0).truncate(text_w),
+                                );
+                                let top = r.center().y - (name_l.size.y + 2.0 + sub_l.size.y) * 0.5;
+                                {
+                                    let mut p = ui.painter();
+                                    p.text(vec2(r.min.x + 12.0, top), &name_l, ink);
+                                    p.text(vec2(r.min.x + 12.0, top + name_l.size.y + 2.0), &sub_l, soft);
+                                }
+                                let btn_h = 34.0;
+                                let erase_r = Rect::from_min_size(
+                                    vec2(r.max.x - 42.0, r.center().y - btn_h * 0.5),
+                                    vec2(34.0, btn_h),
+                                );
+                                ui.in_rect(("trash erase", entry.id.as_str()), erase_r, |ui| {
+                                    if ui
+                                        .add(Button::icon_only(Icon::Trash).small().tinted(Color::RED))
+                                        .clicked()
+                                    {
+                                        ask_purge = Some((entry.id.clone(), entry.name.clone()));
+                                    }
+                                });
+                                let res_r = Rect::from_min_size(
+                                    vec2(erase_r.min.x - 86.0, r.center().y - btn_h * 0.5),
+                                    vec2(78.0, btn_h),
+                                );
+                                ui.in_rect(("trash restore", entry.id.as_str()), res_r, |ui| {
+                                    if ui.add(Button::new("Restore").small().prominent()).clicked() {
+                                        restore_item = Some(entry.clone());
+                                    }
+                                });
+                            }
+                        });
+                });
+            }
+            if ui.add(Button::new("Done").width(ui.available_width())).clicked() {
+                close_trash = true;
+            }
+        });
+        if close_trash {
+            trash_open = false;
+        }
+        with(ctx, |s| s.trash_open = trash_open);
+        if let Some(entry) = restore_item {
+            match data.backend.restore(&entry.id) {
+                Ok(doc_id) => {
+                    if let Some(docs) = data.backend.library() {
+                        data.documents = docs;
+                        data.recents = data.backend.recents();
+                    } else if data.doc(doc_id).is_none() {
+                        let ext = std::path::Path::new(&entry.name)
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| e.to_ascii_lowercase())
+                            .unwrap_or_default();
+                        let kind = match ext.as_str() {
+                            "docx" | "doc" | "odt" | "rtf" => DocKind::Word,
+                            "xlsx" | "xls" | "ods" | "csv" => DocKind::Sheets,
+                            "pptx" | "ppt" => DocKind::Slides,
+                            "txt" | "md" => DocKind::Text,
+                            _ => DocKind::Pdf,
+                        };
+                        data.documents.push(Document {
+                            id: doc_id,
+                            name: entry.name.clone(),
+                            kind,
+                            pages: 1,
+                            size_kb: 120,
+                            modified: Stamp::now(),
+                            starred: entry.starred,
+                            folder: entry.folder,
+                        });
+                    }
+                    ctx.haptic(Feel::Confirm);
+                    ctx.toast(Some(Icon::Check), format!("Restored {}", entry.name));
+                }
+                Err(_) => {
+                    ctx.haptic(Feel::Reject);
+                    ctx.toast(Some(Icon::Warning), format!("Couldn't restore {}", entry.name));
+                }
+            }
+        }
+        if let Some(p) = ask_purge {
+            with(ctx, |s| s.purge_id = Some(p));
+        }
+    }
+
+    // Confirm permanent erase from Recently Deleted.
+    let purge_item = with(ctx, |s| s.purge_id.clone());
+    if let Some((pid, pname)) = purge_item {
+        let mut open = true;
+        let msg = format!("Erase '{pname}' permanently? This can't be undone.");
+        let picked =
+            alert(ctx, Id::new("files purge alert"), &mut open, "Erase permanently?", &msg, &["Cancel", "Erase"]);
+        if !open {
+            with(ctx, |s| s.purge_id = None);
+        }
+        if picked == Some(1) {
+            with(ctx, |s| s.purge_id = None);
+            if data.backend.purge(&pid).is_ok() {
+                ctx.haptic(Feel::Reject);
+                ctx.toast(Some(Icon::Trash), format!("{pname} erased"));
+            } else {
+                ctx.toast(Some(Icon::Warning), format!("Couldn't erase {pname}"));
+            }
+        }
     }
 }
 

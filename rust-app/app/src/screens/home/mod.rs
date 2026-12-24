@@ -255,6 +255,16 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 import_audio(ui.ctx, data);
                 close = true;
             }
+            let trash_n = data.backend.recently_deleted().len();
+            let trash_label = if trash_n > 0 {
+                format!("Recently Deleted ({trash_n})")
+            } else {
+                "Recently Deleted".to_string()
+            };
+            if ui.add(MenuItem::new(&trash_label).icon(Icon::Trash)).clicked() {
+                crate::screens::files::open_trash(ui.ctx);
+                close = true;
+            }
             ui.separator();
             let (label, icon) =
                 if dark_theme { ("Light theme", Icon::Sun) } else { ("Dark theme", Icon::Moon) };

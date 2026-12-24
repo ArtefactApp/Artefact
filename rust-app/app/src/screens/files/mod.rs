@@ -27,7 +27,7 @@ use crate::kit::rows::{self as panel_rows, List};
 use crate::kit::text::{self, backdrop_dark, shaded_text};
 use crate::mock::{Data, DocId};
 use crate::shell::{Nav, Route, ToolKind};
-pub use actions::{Act, overlays, perform};
+pub use actions::{Act, open_trash, overlays, perform};
 use empty::Hero;
 use glyphs::{Glyph, Mark};
 use menu::Pick;

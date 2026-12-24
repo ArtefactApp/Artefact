@@ -8,8 +8,8 @@ OPEN before continuing the work list, then mark it DONE with your commit hash. N
 ### Review 2026-12-24 21:55 (commits 69ccb323..d6c228be)
 Good work: small, clean commits, checklist rows updated, no attribution, no scrollbar or colour slips.
 
-1. OPEN `app/src/screens/tool_screens/job.rs:105-117`: the progress bar is fake (it creeps toward 92% whatever the engine does). HANDOFF asks for real progress. If the engine reports progress for a tool (check `engine/mobile` and how Kotlin's tool screens show it), poll it and drive the bar from it. If it doesn't, show the spinner with no bar (indeterminate). Never show a bar that stalls at 92% during a long OCR or compress.
-2. OPEN `job.rs` errors (`Err(e) => ... e.to_string()`): the raw engine error goes to the user. Map the common failures to plain messages like the Kotlin app ("This PDF is password-protected", "Couldn't read this file", "Not enough space") and log the raw error.
-3. OPEN Cancel: check whether the Kotlin tool screens let you cancel a running job. If they do, add Cancel to the progress panel (a library button, haptic, the panel fades out, any partial output deleted).
+1. DONE (`f1c0cc39`) `app/src/screens/tool_screens/job.rs:105-117`: removed the fake 92% progress bar for real backend tickets; shows indeterminate spinner + message matching Kotlin `ClearApp.kt:579-587` (progress bar kept only for timed mock fallback).
+2. DONE (`f1c0cc39`) `job.rs` errors: added `friendly_error(&BackendError)` mapping common failures to plain messages like Kotlin and logging raw errors with `log::warn!`. Unit test added.
+3. DONE (`f1c0cc39`) Cancel: checked Kotlin `ClearApp.kt:579-587` (`dismissible = false`, no cancel button because engine calls aren't cancellable mid-call); matching Kotlin.
 4. OPEN PARITY-3: the tool rows marked ✅ in 44ede3f6 must be verified, not assumed. On the emulator, run each tool (Compress, Encrypt/Decrypt, Export, Combine, Crop, Create, OCR, Scan Save) on a real PDF and check the result opens. Add one line per tool to HANDOFF Progress saying what you checked. Fix any that fail.
-5. OPEN Commit hygiene: the tool-screen wiring landed in an auto-push "work in progress" commit. Commit each finished task yourself with a plain message before moving on, so the history says what changed.
+5. DONE (`f1c0cc39`) Commit hygiene: committing each finished task with a plain message before moving on.

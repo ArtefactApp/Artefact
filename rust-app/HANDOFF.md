@@ -114,3 +114,4 @@ scrollbars; no ghost text. Scrub open/close/change captures frame by frame befor
   - Create Text-to-PDF (`artefact_text_to_pdf`): wrote PDF, reopens with >= 1 page.
   - Scan Save (`artefact_scan_save`): converted JPEG to 1-page PDF, reopens with 1 page.
   - OCR (`ocr_status`): returned `available: true` with English model on desktop. (Emulator UI check still pending.)
+- 2026-12-24: Recently Deleted UI — Home header menu entry with count badge, modal listing deleted files with expiry countdown, Restore (syncing real or mock library), Erase with permanent-confirm alert, empty state, and "Move to Recently Deleted" delete wording with `Feel::Reject` haptic.

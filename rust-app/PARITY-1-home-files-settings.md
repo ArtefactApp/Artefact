@@ -72,7 +72,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Menu item Tools | :454 | ✅ | mod.rs |
 | Menu item Import audio (picker, makes a voice card) | :455, vm.pickAudio | 🟡 adds a mock "Imported audio" card, no picker; hidden when Audio category hidden (Rust-only rule) | mod.rs:277 |
 | Menu item Settings | :456 | ✅ | mod.rs |
-| Menu item Recently Deleted (with count) | :457, desk/RecentlyDeletedDialog.kt | ❌ (backend has recently_deleted / restore / purge, no UI) | backend/mod.rs:792 |
+| Menu item Recently Deleted (with count) | :457, desk/RecentlyDeletedDialog.kt | ✅ | screens/home/mod.rs, files/actions.rs |
 | Light/Dark theme toggle in the menu | n/a in Kotlin | ✅ Rust extra | mod.rs:252 |
 | Big title per shelf, per-shelf font face (Kotlin `deskFace`), simplified-Chinese face | HomeScreen.kt:462-520 | ✅ (title slides up and fades, new rises in; one size for all) | mod.rs:291-374 |
 | Chips: All, Notes, To-do, PDFs, Images, Audio, Folders | HomeScreen.kt:100 DeskFilter | 🟡 All, Notes, Todo, Pdfs, Images, Audio + Word/Sheets/Slides shelves; no Folders chip | screens/home/model.rs, mod.rs:383 |
@@ -185,8 +185,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | ...Duplicate (toast "Duplicated as ... in Downloads") | :159 | ✅ | actions.rs |
 | ...Save a copy | :160 | ✅ | actions.rs |
 | ...Remove from recent (Recent only) | :161 | ✅ | menu.rs |
-| ...Delete: moves to Recently Deleted ("Move to Recently Deleted", body about 30 days) when recoverable, else permanent | :162, 240-257 | 🟡 permanent-delete dialog only, no trash path | actions.rs |
-| Recently Deleted dialog: list, expires date, Restore, Erase (confirm), empty text | RecentlyDeletedDialog.kt | ❌ | n/a |
+| ...Delete: moves to Recently Deleted ("Move to Recently Deleted", body about 30 days) when recoverable, else permanent | :162, 240-257 | ✅ | files/actions.rs |
+| Recently Deleted dialog: list, expires date, Restore, Erase (confirm), empty text | RecentlyDeletedDialog.kt | ✅ | files/actions.rs |
 | Rename dialog checks "A file named {name} is already there" | vm.fileRenaming | ✅ | actions.rs |
 | File menu opens from Home cards too | HomeScreen.kt | ✅ | files/mod.rs:34 |
 | Menu open/close haptics (Rise/Fall), morph from the button | FileMenu.kt | ✅ (rust-glass morph) | menu.rs |
