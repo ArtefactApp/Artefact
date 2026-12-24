@@ -128,6 +128,10 @@ pub struct ToolPrefs {
     colors: HashMap<Style, (Rgb, f32)>,
     /// Ink width in points.
     pub ink_width: f32,
+    /// The eraser's radius in points, 2 to 24.
+    pub eraser_radius: f32,
+    /// Words typed into forms before, newest first.
+    pub suggestions: Vec<String>,
     /// Text box size in points.
     pub text_size: f32,
     pub snap: bool,
@@ -148,6 +152,8 @@ impl Default for ToolPrefs {
         Self {
             colors: HashMap::new(),
             ink_width: 1.0,
+            eraser_radius: 8.0,
+            suggestions: Vec::new(),
             text_size: 16.0,
             snap: true,
             author: String::new(),
@@ -200,6 +206,109 @@ impl ToolPrefs {
         true
     }
 
+    /// Keeps a typed form value to offer again.
+    pub fn remember_suggestion(&mut self, value: &str) {
+        let v = value.trim();
+        if v.is_empty() || v.len() > 200 || v.contains('\n') {
+            return;
+        }
+        self.suggestions.retain(|s| s != v);
+        self.suggestions.insert(0, v.to_string());
+        self.suggestions.truncate(200);
+    }
+
+    /// Up to three earlier values that begin like `prefix`.
+    pub fn suggestions_for(&self, prefix: &str) -> Vec<String> {
+        let p = prefix.trim().to_lowercase();
+        if p.is_empty() {
+            return Vec::new();
+        }
+        self.suggestions
+            .iter()
+            .filter(|s| {
+                let low = s.to_lowercase();
+                low.starts_with(&p) && low != p
+            })
+            .take(3)
+            .cloned()
+            .collect()
+    }
+
+    /// Writes what is kept between sessions.
+    pub fn to_json(&self) -> String {
+        let colors: Vec<(usize, Rgb, f32)> = Style::ALL
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| self.colors.get(s).map(|(c, o)| (i, *c, *o)))
+            .collect();
+        let hints: std::collections::BTreeMap<&String, &u8> = self.hints.iter().collect();
+        serde_json::json!({
+            "colors": colors,
+            "ink_width": self.ink_width,
+            "eraser_radius": self.eraser_radius,
+            "text_size": self.text_size,
+            "snap": self.snap,
+            "author": self.author,
+            "author_asked": self.author_asked,
+            "fill_color": self.fill_color,
+            "fill_size": self.fill_size,
+            "hints": hints,
+            "snap_hints": self.snap_hints,
+            "suggestions": self.suggestions,
+        })
+        .to_string()
+    }
+
+    /// Takes back what [`Self::to_json`] wrote; what is missing or bad stays
+    /// as it was.
+    pub fn read_json(&mut self, text: &str) {
+        use serde_json::Value;
+        let Ok(v) = serde_json::from_str::<Value>(text) else { return };
+        let num = |k: &str, to: &mut f32| {
+            if let Some(x) = v.get(k).and_then(Value::as_f64) {
+                *to = x as f32;
+            }
+        };
+        num("ink_width", &mut self.ink_width);
+        num("eraser_radius", &mut self.eraser_radius);
+        num("text_size", &mut self.text_size);
+        num("fill_size", &mut self.fill_size);
+        self.eraser_radius = self.eraser_radius.clamp(2.0, 24.0);
+        if let Some(c) = v.get("fill_color").and_then(Value::as_u64) {
+            self.fill_color = c as Rgb;
+        }
+        if let Some(b) = v.get("snap").and_then(Value::as_bool) {
+            self.snap = b;
+        }
+        if let Some(a) = v.get("author").and_then(Value::as_str) {
+            self.author = a.to_string();
+        }
+        if let Some(b) = v.get("author_asked").and_then(Value::as_bool) {
+            self.author_asked = b;
+        }
+        if let Some(n) = v.get("snap_hints").and_then(Value::as_u64) {
+            self.snap_hints = n.min(255) as u8;
+        }
+        if let Some(h) = v.get("hints").and_then(Value::as_object) {
+            self.hints = h.iter().filter_map(|(k, n)| Some((k.clone(), n.as_u64()?.min(255) as u8))).collect();
+        }
+        if let Some(c) = v.get("colors").and_then(Value::as_array) {
+            for e in c {
+                let (Some(i), Some(rgb), Some(o)) =
+                    (e[0].as_u64(), e[1].as_u64(), e[2].as_f64())
+                else {
+                    continue;
+                };
+                if let Some(style) = Style::ALL.get(i as usize) {
+                    self.colors.insert(*style, (rgb as Rgb, (o as f32).clamp(0.25, 1.0)));
+                }
+            }
+        }
+        if let Some(list) = v.get("suggestions").and_then(Value::as_array) {
+            self.suggestions = list.iter().filter_map(|s| s.as_str().map(str::to_string)).collect();
+        }
+    }
+
     /// Turns the start hints off.
     pub fn hints_off(&mut self) {
         self.quiet = true;
@@ -236,6 +345,22 @@ mod tests {
         assert_eq!(p.opacity(Style::Highlight), 0.25);
         p.set_color(Style::Highlight, 0x38E5FF);
         assert_eq!(p.style(Style::Highlight), (0x38E5FF, 0.25));
+    }
+
+    #[test]
+    fn prefs_survive_being_written() {
+        let mut p = ToolPrefs::default();
+        p.set_color(Style::Ink, 0x123456);
+        p.eraser_radius = 14.0;
+        p.author = "Ada".into();
+        assert!(p.show_hint("Draw"));
+        assert!(p.show_snap_hint());
+        p.remember_suggestion("42 Glass Road");
+        let mut back = ToolPrefs::default();
+        back.read_json(&p.to_json());
+        assert_eq!(back, p);
+        assert_eq!(back.suggestions_for("42"), vec!["42 Glass Road".to_string()]);
+        assert!(back.suggestions_for("42 Glass Road").is_empty());
     }
 
     #[test]

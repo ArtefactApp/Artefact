@@ -1,7 +1,8 @@
 //! Text selection: a long press selects the word under the finger, two
 //! teardrop handles stretch it (a glass lens magnifies what is under the
-//! finger meanwhile), and a small glass menu above it copies or shares it.
-//! A tap anywhere clears it.
+//! finger meanwhile), and a glass menu card by it (an icon row, a divider,
+//! text rows) marks, copies, translates, shares or reads it. A tap anywhere
+//! clears it.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -10,17 +11,126 @@ use std::sync::Arc;
 use rust_glass::Painter;
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
+use rust_glass::widgets::press::flat_press;
 
 use super::canvas::{Overlay, PageMap};
+use super::sheets::pressed;
 use crate::backend::{Backend, Fetch, PageText, PtRect};
 use crate::mock::DocId;
 
 /// How far from a word a long press still takes it, in screen points.
 const SLOP: f32 = 12.0;
 use super::annotate::MarkupKind;
+use super::annotate::glyph::{self, Mark};
+use crate::kit::line_icons::{self, Line};
 
 const KNOB: f32 = 9.0;
 const LENS: f32 = 96.0;
+
+/// The menu: its width, the room between it and the selection, its rows.
+const MENU_W: f32 = 236.0;
+const MENU_GAP: f32 = 29.0;
+const PAD: f32 = 6.0;
+const ICONS_H: f32 = 61.0;
+const ROW_H: f32 = 46.0;
+
+/// What the document lets the menu do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Perms {
+    copy: bool,
+    annotate: bool,
+    edit: bool,
+}
+
+impl Default for Perms {
+    fn default() -> Self {
+        Self { copy: true, annotate: true, edit: true }
+    }
+}
+
+/// The menu as last shown, kept so it can fade away.
+#[derive(Clone)]
+struct Shot {
+    rect: Rect,
+    down: bool,
+    perms: Perms,
+    sel: Sel,
+    words: String,
+    page_rects: Vec<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Item {
+    Comment,
+    Bold,
+    Highlight,
+    Underline,
+    Strike,
+    EditText,
+    Copy,
+    Translate,
+    Share,
+    Read,
+}
+
+impl Item {
+    fn label(self) -> &'static str {
+        match self {
+            Item::Comment => "Add comment",
+            Item::Bold => "Bold",
+            Item::Highlight => "Highlight",
+            Item::Underline => "Underline",
+            Item::Strike => "Strikethrough",
+            Item::EditText => "Edit text",
+            Item::Copy => "Copy text",
+            Item::Translate => "Translate",
+            Item::Share => "Share",
+            Item::Read => "Read aloud",
+        }
+    }
+
+    fn draw(self, ui: &mut Ui, c: Vec2, size: f32, ink: Color) {
+        match self {
+            Item::Comment => glyph::draw(ui, c, size, Mark::Comment, ink),
+            Item::Highlight => glyph::draw(ui, c, size, Mark::Highlighter, ink),
+            Item::Underline => glyph::draw(ui, c, size, Mark::Underline, ink),
+            Item::Strike => glyph::draw(ui, c, size, Mark::Strikethrough, ink),
+            Item::Translate => glyph::draw(ui, c, size, Mark::Translate, ink),
+            Item::Bold => line_icons::draw(ui, c, size, Line::Bold, ink),
+            Item::EditText => line_icons::draw(ui, c, size, Line::EditDoc, ink),
+            Item::Read => line_icons::draw(ui, c, size, Line::Speech, ink),
+            Item::Copy => ui.painter().icon(c, size, Icon::Copy, ink),
+            Item::Share => ui.painter().icon(c, size, Icon::Share, ink),
+        }
+    }
+}
+
+/// The icon row: each with whether the document allows it.
+fn icon_row(p: &Perms) -> Vec<(Item, bool)> {
+    let mut v = vec![(Item::Comment, p.annotate)];
+    if p.edit {
+        v.push((Item::Bold, true));
+    }
+    v.extend([(Item::Highlight, p.annotate), (Item::Underline, p.annotate), (Item::Strike, p.annotate)]);
+    v
+}
+
+/// The text rows under the divider.
+fn text_rows(p: &Perms) -> Vec<Item> {
+    let mut v = Vec::new();
+    if p.edit {
+        v.push(Item::EditText);
+    }
+    if p.copy {
+        v.extend([Item::Copy, Item::Translate, Item::Share]);
+    }
+    v.push(Item::Read);
+    v
+}
+
+fn menu_height(p: &Perms) -> f32 {
+    PAD + ICONS_H + 5.0 + ROW_H * text_rows(p).len() as f32 + PAD
+}
 
 /// A selection on one page: glyph indices, `anchor` where it began.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +150,8 @@ impl Sel {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Copy(String),
+    /// Kept for the screen's match arm; the menu hands text to the host itself.
+    #[allow(dead_code)]
     Share(String),
     /// Mark the selection (highlight, underline, strike): its page and one
     /// rectangle per line (points).
@@ -65,6 +177,12 @@ pub struct Select {
     /// When the drag-tick haptic last fired (35 ms floor).
     last_tick_at: f64,
     asks: Vec<Ask>,
+    perms: Perms,
+    shot: Option<Shot>,
+    /// A mouse drag is selecting this frame: the menu waits.
+    mouse_drag: bool,
+    /// A tool of the page has the pointer: no selecting by mouse.
+    no_mouse: bool,
 }
 
 fn rect(r: &PtRect) -> Rect {
@@ -80,6 +198,13 @@ impl Select {
             self.sel = None;
             self.generation = generation;
         }
+        if let Fetch::Ready(info) = backend.info(doc) {
+            self.perms = Perms {
+                copy: info.can_copy,
+                annotate: info.can_annotate,
+                edit: info.read_only.as_deref().is_none_or(str::is_empty),
+            };
+        }
         for p in pages {
             if !self.texts.contains_key(&p)
                 && let Fetch::Ready(t) = backend.page_text(doc, p as u32)
@@ -91,6 +216,11 @@ impl Select {
             let keep: Vec<usize> = self.sel.iter().map(|s| s.page).collect();
             self.texts.retain(|p, _| keep.contains(p));
         }
+    }
+
+    /// Turns mouse selection off while Edit PDF is on.
+    pub fn set_mouse_select(&mut self, on: bool) {
+        self.no_mouse = !on;
     }
 
     pub fn is_active(&self) -> bool {
@@ -111,6 +241,101 @@ impl Select {
         let s = self.sel?;
         Some(self.texts.get(&s.page)?.text(s.range()))
     }
+
+    /// The menu card: unfolds out of the selection on the glass spring
+    /// (0.68 damping, stiffness 420), folds back when `open` is false.
+    fn menu(&mut self, ui: &mut Ui, id: Id, open: bool) {
+        let mid = id.with("menu");
+        let p = ui.ctx.animate(mid.with("unfold"), open as u32 as f32, Tuning::new(0.31, 0.68));
+        let alpha = (p * 1.6).clamp(0.0, 1.0);
+        let Some(shot) = &self.shot else { return };
+        if !open && alpha < 0.01 {
+            self.shot = None;
+            return;
+        }
+        let full = shot.rect;
+        let size = vec2(full.width() * (0.6 + 0.4 * p), full.height() * (0.4 + 0.6 * p));
+        let min_y = if shot.down { full.min.y } else { full.max.y - size.y };
+        let card = Rect::from_min_size(vec2(full.center().x - size.x * 0.5, min_y), size);
+        let layer = ui.ctx.layer(mid, Order::Popup);
+        if open {
+            ui.ctx.interact(mid.with("block"), card, Rect::EVERYTHING, layer, Sense::Hover);
+        }
+        let mut g = Glass::new(card, Corner::Radius(22.0), ui.ctx.theme.regular).presence(alpha);
+        let a = ui.ctx.prepare_glass(mid, &mut g, true);
+        ui.ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+        let mut mu = Ui::new(ui.ctx, layer, mid, full);
+        mu.surface = a.surface();
+        mu.clip = card;
+        mu.opacity = alpha;
+        mu.enabled = open;
+        let ink = mu.surface.text_color();
+        let mut picked = None;
+        let icons = icon_row(&shot.perms);
+        let cell = full.width() / icons.len() as f32;
+        for (i, (item, allowed)) in icons.iter().enumerate() {
+            let c = vec2(full.min.x + cell * (i as f32 + 0.5), full.min.y + PAD + ICONS_H * 0.5);
+            let r = Rect::from_center_size(c, vec2(cell.min(46.0), 48.0));
+            let res = mu.interact(mid.with(("icon", i)), r, Sense::Click);
+            let k = flat_press(mu.ctx, &res);
+            let tint = if !*allowed { ink.fade(0.35) } else { ink };
+            item.draw(&mut mu, c, 23.0 * k, tint);
+            if let Some(n) = mu.access(res.id, Role::Button, r) {
+                n.label(item.label());
+            }
+            if res.clicked && *allowed && open {
+                mu.ctx.haptic(Feel::Tap);
+                picked = Some(*item);
+            }
+        }
+        let mut y = full.min.y + PAD + ICONS_H;
+        let line = ink.fade(0.12);
+        mu.painter().fill(Rect::from_min_size(vec2(full.min.x + 16.0, y), vec2(full.width() - 32.0, 1.0)), 0.0, line);
+        y += 5.0;
+        for (i, item) in text_rows(&shot.perms).iter().enumerate() {
+            let r = Rect::from_min_size(vec2(full.min.x, y), vec2(full.width(), ROW_H));
+            y += ROW_H;
+            let res = mu.interact(mid.with(("row", i)), r, Sense::Click);
+            // The wash under a held row fades in and out.
+            let wash = pressed(mu.ctx, &res);
+            if wash > 0.01 {
+                mu.painter().fill(r.shrink2(vec2(6.0, 1.0)), 12.0, ink.fade(0.07 * wash));
+            }
+            item.draw(&mut mu, vec2(r.min.x + 30.0, r.center().y), 20.0, ink);
+            let t = mu.layout_text(item.label(), &TextStyle::new(16.0));
+            mu.painter().text(vec2(r.min.x + 54.0, r.center().y - t.size.y * 0.5), &t, ink);
+            if let Some(n) = mu.access(res.id, Role::Button, r) {
+                n.label(item.label());
+            }
+            if res.clicked && open {
+                mu.ctx.haptic(Feel::Tap);
+                picked = Some(*item);
+            }
+        }
+        let Some(item) = picked else { return };
+        let Shot { sel, words, page_rects, .. } = shot.clone();
+        match item {
+            Item::Comment => self.asks.push(Ask::Comment(sel.page, page_rects)),
+            Item::Bold => self.asks.push(Ask::Bold(sel.page, page_rects, words)),
+            Item::Highlight => self.asks.push(Ask::Mark(MarkupKind::Highlight, sel.page, page_rects)),
+            Item::Underline => self.asks.push(Ask::Mark(MarkupKind::Underline, sel.page, page_rects)),
+            Item::Strike => self.asks.push(Ask::Mark(MarkupKind::Strike, sel.page, page_rects)),
+            Item::EditText => {
+                let at = page_rects.first().map_or(Vec2::ZERO, |r| r.center());
+                self.asks.push(Ask::EditText(sel.page, at));
+            }
+            Item::Copy => self.asks.push(Ask::Copy(words)),
+            Item::Translate => {
+                crate::host::translate(ui.ctx, &words);
+                self.clear();
+            }
+            Item::Share => {
+                crate::host::share_text(ui.ctx, &words);
+                self.clear();
+            }
+            Item::Read => self.asks.push(Ask::Read(sel.page, sel.range().start)),
+        }
+    }
 }
 
 /// A teardrop handle hanging from `at` (the bottom of a line), its tip
@@ -125,15 +350,23 @@ fn handle(p: &mut Painter, at: Vec2, end: bool, color: Color) {
 
 impl Overlay for Select {
     fn show(&mut self, ui: &mut Ui, map: &PageMap) {
-        let Some(sel) = self.sel else { return };
-        let Some(text) = self.texts.get(&sel.page).cloned() else { return };
+        let id = Id::new("viewer selection");
+        let live = self.sel.and_then(|s| Some((s, self.texts.get(&s.page)?.clone())));
+        let Some((sel, text)) = live else {
+            self.menu(ui, id, false);
+            return;
+        };
         if !map.visible().contains(&sel.page) && self.dragging.is_none() {
+            self.menu(ui, id, false);
             return;
         }
         let accent = ui.ctx.theme.accent;
         let rects: Vec<Rect> =
             text.rects(sel.range()).iter().map(|r| map.rect_to_screen(sel.page, rect(r))).collect();
-        let (Some(first), Some(last)) = (rects.first().copied(), rects.last().copied()) else { return };
+        let (Some(first), Some(last)) = (rects.first().copied(), rects.last().copied()) else {
+            self.menu(ui, id, false);
+            return;
+        };
         {
             let mut p = ui.painter();
             for r in &rects {
@@ -154,7 +387,6 @@ impl Overlay for Select {
             handle(&mut p, vec2(last.max.x, last.max.y), true, accent);
         }
         // Dragging a handle moves that end to the glyph nearest the finger.
-        let id = Id::new("viewer selection");
         let mut lens_at = None;
         for (k, at) in [
             (0u8, vec2(first.min.x - KNOB, first.max.y + KNOB)),
@@ -203,75 +435,34 @@ impl Overlay for Select {
             ui.ctx.painter(layer, ui.ctx.screen).glass(&g);
             ui.ctx.request_repaint();
         }
-        // The menu, above the selection (below it when there is no room).
-        if self.dragging.is_none() {
-            let area = map.area();
-            let top = rects.iter().map(|r| r.min.y).fold(f32::MAX, f32::min);
-            let bottom = rects.iter().map(|r| r.max.y).fold(f32::MIN, f32::max);
-            let cx = rects.iter().map(|r| r.center().x).sum::<f32>() / rects.len() as f32;
-            let (w, h) = (520.0_f32.min(area.width() - 24.0), 44.0);
-            let y =
-                if top - h - 14.0 > area.min.y + 100.0 { top - h - 14.0 } else { bottom + KNOB * 2.0 + 14.0 };
-            let x = (cx - w * 0.5).clamp(area.min.x + 12.0, area.max.x - 12.0 - w);
-            let menu = Rect::from_min_size(vec2(x, y), vec2(w, h));
-            let layer = ui.ctx.layer(id.with("menu"), Order::Popup);
-            let mut mu = Ui::new(ui.ctx, layer, id.with("menu"), menu);
-            let s = mu.glass(id.with("menu glass"), menu, Corner::Capsule, mu.ctx.theme.regular, true);
-            mu.surface = s;
-            let words = self.text().unwrap_or_default();
-            let page_rects: Vec<Rect> = text.rects(sel.range()).iter().map(rect).collect();
-            let labels = ["Copy", "Highlight", "Underline", "Strikethrough", "Comment", "Share", "Read"];
-            let cell = w / labels.len() as f32;
-            for (i, label) in labels.iter().enumerate() {
-                let r = Rect::from_min_size(vec2(menu.min.x + cell * i as f32, menu.min.y), vec2(cell, h))
-                    .shrink(3.0);
-                mu.in_rect(("sel menu", i), r, |ui| {
-                    if ui.add(Button::new(label).plain().width(r.width())).clicked() {
-                        self.asks.push(match i {
-                            0 => Ask::Copy(words.clone()),
-                            1 => Ask::Mark(MarkupKind::Highlight, sel.page, page_rects.clone()),
-                            2 => Ask::Mark(MarkupKind::Underline, sel.page, page_rects.clone()),
-                            3 => Ask::Mark(MarkupKind::Strike, sel.page, page_rects.clone()),
-                            4 => Ask::Comment(sel.page, page_rects.clone()),
-                            5 => Ask::Share(words.clone()),
-                            _ => Ask::Read(sel.page, sel.range().start),
-                        });
-                    }
-                });
-            }
-            // Edit text and Bold in a second capsule over the first (a phone
-            // is too narrow for nine cells in one).
-            let (w2, y2) = (176.0, y - h - 6.0);
-            let y2 = if y2 > area.min.y + 60.0 { y2 } else { y + h + 6.0 };
-            let menu2 = Rect::from_min_size(vec2((x + (w - w2) * 0.5).max(area.min.x + 12.0), y2), vec2(w2, h));
-            let layer2 = mu.ctx.layer(id.with("menu2"), Order::Popup);
-            let mut m2 = Ui::new(mu.ctx, layer2, id.with("menu2"), menu2);
-            let g2 = m2.glass(id.with("menu2 glass"), menu2, Corner::Capsule, m2.ctx.theme.regular, true);
-            m2.surface = g2;
-            for (i, label) in ["Edit text", "Bold"].iter().enumerate() {
-                let r = Rect::from_min_size(vec2(menu2.min.x + w2 * 0.5 * i as f32, menu2.min.y), vec2(w2 * 0.5, h))
-                    .shrink(3.0);
-                m2.in_rect(("sel menu 2", i), r, |ui| {
-                    if ui.add(Button::new(label).plain().width(r.width())).clicked() {
-                        self.asks.push(if i == 0 {
-                            let at = page_rects.first().map_or(Vec2::ZERO, |r| r.center());
-                            Ask::EditText(sel.page, at)
-                        } else {
-                            Ask::Bold(sel.page, page_rects.clone(), words.clone())
-                        });
-                    }
-                });
-            }
-            let ink = mu.surface.separator_color();
-            for i in 1..labels.len() {
-                let sx = menu.min.x + cell * i as f32;
-                mu.painter().fill(
-                    Rect::from_center_size(vec2(sx, menu.center().y), vec2(1.0, h * 0.5)),
-                    0.0,
-                    ink,
-                );
-            }
-        }
+        // Where the menu goes: below the selection when there is room, else above.
+        let area = map.area();
+        let sel_now = self.sel.unwrap_or(sel);
+        let top = rects.iter().map(|r| r.min.y).fold(f32::MAX, f32::min);
+        let bottom = rects.iter().map(|r| r.max.y).fold(f32::MIN, f32::max);
+        let cx = (first.min.x + last.max.x) * 0.5;
+        let h = menu_height(&self.perms);
+        let below = bottom + MENU_GAP;
+        let max_bottom = area.max.y - 64.0;
+        let (y, down) = if below + h < max_bottom {
+            (below, true)
+        } else {
+            let up = top - MENU_GAP - h;
+            let y = up.max(area.min.y + 64.0).min((max_bottom - h).max(area.min.y + 8.0));
+            (y, false)
+        };
+        let x = (cx - MENU_W * 0.5).clamp(area.min.x + 8.0, (area.max.x - MENU_W - 8.0).max(area.min.x + 8.0));
+        self.shot = Some(Shot {
+            rect: Rect::from_min_size(vec2(x, y), vec2(MENU_W, h)),
+            down,
+            perms: self.perms,
+            sel: sel_now,
+            words: self.text().unwrap_or_default(),
+            page_rects: text.rects(sel_now.range()).iter().map(rect).collect(),
+        });
+        // It steps aside while a handle or the mouse drags.
+        let dragged = self.dragging.is_some() || std::mem::take(&mut self.mouse_drag);
+        self.menu(ui, id, !dragged);
     }
 
     fn tap(&mut self, _map: &PageMap, _at: Vec2) -> bool {
@@ -280,6 +471,26 @@ impl Overlay for Select {
             return true;
         }
         false
+    }
+
+    fn drag_select(&mut self, map: &PageMap, from: Vec2, to: Vec2) -> bool {
+        if self.no_mouse {
+            return false;
+        }
+        let Some((page, pt)) = map.hit(from) else { return false };
+        let Some(text) = self.texts.get(&page) else { return false };
+        // Only a drag that starts on words; elsewhere the page moves.
+        let slop = SLOP / map.scale(page).max(1e-3);
+        if text.word_at(pt.x, pt.y, slop).is_none() {
+            return false;
+        }
+        let end = map.to_page(page, to);
+        let (Some(anchor), Some(focus)) = (text.nearest_glyph(pt.x, pt.y), text.nearest_glyph(end.x, end.y)) else {
+            return false;
+        };
+        self.sel = Some(Sel { page, anchor, focus });
+        self.mouse_drag = true;
+        true
     }
 
     fn long_press(&mut self, map: &PageMap, at: Vec2) -> bool {
@@ -292,5 +503,21 @@ impl Overlay for Select {
         }
         self.sel = Some(Sel { page, anchor: word.start, focus: word.end - 1 });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_follows_the_permissions() {
+        let all = Perms::default();
+        assert_eq!(icon_row(&all).len(), 5);
+        assert_eq!(text_rows(&all).len(), 5);
+        let locked = Perms { copy: false, annotate: false, edit: false };
+        assert!(icon_row(&locked).iter().all(|(_, ok)| !ok));
+        assert_eq!(text_rows(&locked), vec![Item::Read]);
+        assert!(menu_height(&locked) < menu_height(&all));
     }
 }

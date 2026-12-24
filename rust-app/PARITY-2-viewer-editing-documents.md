@@ -32,7 +32,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Double tap then drag to zoom | PageCanvas.kt:184-237 | ✅ | viewer/canvas.rs |
 | Ctrl + wheel zoom, Ctrl +/- | 30 §4.7 | ✅ Ctrl + wheel, Ctrl +/-, Ctrl P, N / Page Down, P / Page Up, arrows scroll 10 % (ignored while a sheet, Find or a tool is up) | viewer/canvas.rs, keys.rs |
 | Desktop / Samsung DeX on-screen zoom buttons with hover | ZoomButtons.kt | ✅ desktop build only: zoom in over zoom out bottom right, with hover tips, shown with the bars or when the mouse nears the corner, dimmed at the ends; DeX (Android build) not detected | viewer/zoom.rs |
-| Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ❌ needs a drag-to-select entry point in `viewer/select.rs` (only long press can start a selection) | viewer/select.rs |
+| Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ✅ a primary-button drag that starts on words selects them (menu waits until the button lifts); elsewhere and by finger it pans; off in tools and Edit PDF (not tried with a real mouse) | viewer/select.rs, canvas.rs |
 | Tiled rendering: base level + detail levels, 512 px tiles, LRU budget, cancel off-screen | ViewerState.kt:285-342, PageImages.kt | ✅ | viewer/tiles.rs, source.rs |
 | Half-scale render below zoom 0.6 | 30 §4.9 | ✅ `base_scale` renders at half below zoom 0.6, prefetch reaches less far | viewer/tiles.rs |
 | Night Mode (inverts pages / dark paper) toggled from More and View settings | ViewerSheets.kt:202-276 | ✅ | viewer/mod.rs (`night`) |
@@ -85,29 +85,29 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Glass magnifier lens above the finger (132x52 capsule, 1.4x, refraction) | ViewerScreen.kt:749-784 | ✅ (header says lens magnifies; not pixel verified) | viewer/select.rs |
 | Selection highlight rects | 31 §2.1 | ✅ | viewer/select.rs |
 | Selection menu placement: below/above, centred, 8 dp from edges | ViewerOverlays.kt:203-213 | ✅ | viewer/select.rs:195 |
-| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | 🟡 not verified | viewer/select.rs |
-| Menu hides while a handle drags | ViewerScreen.kt:501 | 🟡 not verified | viewer/select.rs |
+| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | ✅ card scales 0.6 to 1 wide, 0.4 to 1 high from the selection, spring 0.31 s / 0.68, fades both ways | viewer/select.rs |
+| Menu hides while a handle drags | ViewerScreen.kt:501 | ✅ folds away while a handle or the mouse drags, back after | viewer/select.rs |
 | Menu actions: Copy | AppViewModel.kt:1225 | ✅ | viewer/mod.rs:260 |
 | Menu action: Add comment on the selection (note bar) | ViewerOverlays.kt:240 | ✅ (`Ask::Comment`) | viewer/select.rs |
 | Menu actions: Highlight / Underline / Strikethrough with saved colour+opacity | ViewerOverlays.kt:216-219 | ✅ | viewer/select.rs |
-| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ❌ | none |
-| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ❌ | none |
-| Menu row: Translate (ACTION_PROCESS_TEXT chooser) | AppViewModel.kt:1202 | ❌ | none |
-| Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ❌ | none |
-| Menu: Share (Rust-only addition) | n/a | 🟡 toast only | viewer/select.rs:210 |
-| Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | 🟡 different layout | viewer/select.rs |
+| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ✅ Bold in the menu's icon row (`Ask::Bold`, `edit::bold_selection`) | viewer/select.rs, mod.rs |
+| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ✅ text row, opens the editor at that paragraph; hidden on read-only files | viewer/select.rs |
+| Menu row: Translate (ACTION_PROCESS_TEXT chooser) | AppViewModel.kt:1202 | ✅ `host::translate` (Java must answer `translate?text=` with the PROCESS_TEXT / TRANSLATE chooser); desktop copies | viewer/select.rs, host.rs |
+| Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ✅ starts or moves the reading to the selection; the label stays "Read aloud" while reading | viewer/select.rs, aloud.rs |
+| Menu: Share (Rust-only addition) | n/a | ✅ `host::share_text` (Java must answer `share_text?text=`); desktop copies | viewer/select.rs, host.rs |
+| Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | ✅ Kotlin card: 236 pt, icon row, inset divider, text rows | viewer/select.rs |
 | Haptic: Bloom on first selection | ViewerScreen.kt:196-209 | ✅ | viewer/mod.rs:359 |
 | Haptic: Tick per glyph change while dragging a handle (35 ms floor) | ViewerScreen.kt:198 | ✅ | viewer/select.rs |
 | Tap anywhere clears the selection; opening Find clears it | ViewerScreen.kt:254, 414 | ✅ | viewer/select.rs, mod.rs |
-| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ❌ not found | none |
+| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ✅ markup and comment icons dimmed without annotate, Copy/Translate/Share rows gone without copy, Bold/Edit text gone on read-only | viewer/select.rs |
 | Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ | viewer/search.rs |
 | Previous / Next, wrap around | Search.kt | ✅ | viewer/search.rs |
-| Count text "n/m" and "No matches"; Kotlin shows count only if Extra Features "search count" is on | AppViewModel.kt:1001 | 🟡 always shown; setting not wired | viewer/search.rs:177 |
-| Clear (X) button in field | ViewerBars.kt | 🟡 not verified | viewer/search.rs |
+| Count text "n/m" and "No matches"; Kotlin shows count only if Extra Features "search count" is on | AppViewModel.kt:1001 | ✅ "n of m" only with the "search count" setting; "No matches" always | viewer/search.rs |
+| Clear (X) button in field | ViewerBars.kt | ✅ small X in the field while there are words; the round button closes Find | viewer/search.rs |
 | Search runs page by page from the current page, hits stream in | Search.kt:48-84 | ✅ | viewer/search.rs |
-| Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | 🟡 not verified | viewer/search.rs |
+| Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | ✅ #E8461E 60 %, others #FFE24D 40 % | viewer/search.rs |
 | Case sensitive / whole words | Search.kt (never set) | ❌ not in either UI (Kotlin never exposes them) | n/a |
-| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | 🟡 toast when Find finds nothing and the first pages have no text; no action button | viewer/search.rs, mod.rs |
+| Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | ✅ toast "These words are pictures." with "Recognize text", which opens the tool | viewer/search.rs, lib.rs |
 | Back closes Find first | ViewerScreen.kt:221 | ✅ | viewer/mod.rs |
 
 ## 4. Pages screen (doc 32)
@@ -174,7 +174,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Overflow menu morphing from the circle | ViewerBars.kt:414 | ✅ the library's drip morph out of the wrench circle | viewer/bars.rs (`glyph_menu`) |
 | Customize toolbar editor (drag between bar and More, jiggle, grid, persisted `bar`/`grid`) | QuickTools.kt:196-357 | ✅ drag along the capsule to reorder, jiggle, tap to remove, tool tiles in their colours to add (full bar drops its last), tick saves, cross cancels, Reset. Kotlin's "show dock" switch is not carried over | viewer/customize.rs |
 | Tools: Export / Combine / Compress / Protect / Organize / Crop / Ocr / Create / Scan open tool screens | QuickTools.kt:162-194 | ✅ routes | viewer/mod.rs:579 |
-| Tool prefs: colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author | ToolPrefs.kt | 🟡 `ToolPrefs` plain data; persistence is "the app's job" and not found | viewer/annotate/tools.rs |
+| Tool prefs: colours, opacity, ink width, text size, fill colour/size, snap, hint counts, author | ToolPrefs.kt | ✅ all of these (and the eraser size) kept between sessions in `annotate/prefs.json` | viewer/annotate/tools.rs, mod.rs |
 | Edit tool starts editing (PDF: Edit PDF; Word: Word editing) | QuickTools.kt:162 | ✅ PDF: Edit PDF; Word: Word editing | viewer/mod.rs, office/word.rs |
 | Measure tool in the toolbar (distance, perimeter, area, scale) #159 | Measure.kt, ViewerTool.Measure | ✅ Distance, Perimeter, Area (Add measurement button, or Done), Scale dialog with units, live reading from the engine; in More tools (not checked against a real plan on a phone) | viewer/measure.rs |
 | Add link tool (draw box, choose page or URL) | AddLink.kt | ✅ drag a box, web address or page number; in More tools (Kotlin has it inside Edit PDF) | viewer/link.rs |
@@ -185,19 +185,19 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 |---|---|---|---|
 | Tool top bar: Done, title, Undo, Redo | ViewerBars.kt:107-188 | ✅ | viewer/annotate/bar.rs |
 | Bottom sub-toolbar per tool (glass, morphs) | Tools.kt:362-406 | ✅ | viewer/annotate/bar.rs, chrome.rs |
-| Start hint with counts per tool (max 4) | ToolPrefs.kt:86 | 🟡 hints present; persisted counts not found | viewer/annotate/tools.rs |
+| Start hint with counts per tool (max 4) | ToolPrefs.kt:86 | ✅ 4 per tool, kept between sessions with the other tool settings (`annotate/prefs.json`) | viewer/annotate/tools.rs, mod.rs |
 | Markup: Highlight / Underline / Strikethrough by dragging over text | Tools.kt:285-357 | ✅ | viewer/annotate/layers.rs, commit.rs |
 | Colour picker: 18 swatches + opacity | ToolPrefs.kt:13-21, 3.1 | ✅ | viewer/annotate/pickers.rs |
 | Line thickness picker, text size picker | 3.1 | ✅ | viewer/annotate/pickers.rs |
 | Draw (ink) with vector smoothing, chunks | Tools.kt:173-283 | ✅ | viewer/annotate/ink.rs |
 | Snap to shape (line, rect, oval, polygon) with toggle | ShapeSnap.kt | ✅ | viewer/annotate/snap.rs |
-| Snap hints counter (max 3) | ToolPrefs.kt:94 | 🟡 toast "Snap to shape on"; counter not found | viewer/annotate/chrome.rs:66 |
-| Eraser mode in Draw (freehand eraser) | ViewerController.kt:43, DrawInkHistory.kt | ❌ no eraser found | none |
-| Draw ink history (undo of strokes) | DrawInkHistory.kt | 🟡 undo via host; stroke-level history not verified | viewer/annotate/memory.rs |
+| Snap hints counter (max 3) | ToolPrefs.kt:94 | ✅ 3 times, kept between sessions | viewer/annotate/tools.rs |
+| Eraser mode in Draw (freehand eraser) | ViewerController.kt:43, DrawInkHistory.kt | ✅ partial erase (a stroke splits), radius 2-24 with slider and ring cursor, saved ink through `comment_erase` | viewer/annotate/layers.rs, backend_host.rs |
+| Draw ink history (undo of strokes) | DrawInkHistory.kt | ✅ strokes and erases undo/redo one by one, an erase of saved ink takes the document undo with it | viewer/annotate/layers.rs |
 | Comment tool: sticky note (text mode) with note bar, keyboard docked | ViewerOverlays.kt:312-359 | ✅ | viewer/annotate/chrome.rs |
 | Comment tool: voice comment (record, sheet) | VoiceRecorder.kt, VoiceSheet.kt | ✅ WAV recording via voice_sheet | viewer/annotate/chrome.rs:546 |
 | Text tool: free text box at tap, size measured with Helvetica widths | ViewerOverlays.kt:361-413, FreeTextLayout.kt | ✅ | viewer/annotate/textbox.rs |
-| Spell check in text entry | SpellCheck.kt | ❌ | none |
+| Spell check in text entry | SpellCheck.kt | ✅ red waves and spelling chips in the note bar, reply, comment edit and page text (the editor's word list) | viewer/annotate/suggest.rs |
 | Sticky notes drawn on pages (renderer omits them) | ViewerScreen.kt:664-713 | ✅ | viewer/annotate/paint.rs |
 | Select/move/resize existing annotation (corner handles, dashed frame, one undo) | 40 §4.7 | ✅ | viewer/annotate/select.rs |
 | Two-finger cancels a stroke and pans/zooms | Tools.kt:113-157 | ✅ | viewer/annotate/layers.rs |
@@ -228,14 +228,14 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 |---|---|---|---|
 | Comment List full screen: threads grouped by page, snippet picture, empty state with "Get started" | CommentList.kt:119-342 | ✅ | viewer/annotate/comments.rs |
 | Row: author ("Guest" if empty), date (Today / Yesterday / date), reply count, Reply link | CommentList.kt:243 | ✅ | comments.rs |
-| List menu (more): sort/filter/export | CommentList.kt:217-240 | 🟡 not verified | comments.rs |
+| List menu (more): sort/filter/export | CommentList.kt:217-240 | ✅ Kotlin's row menu is Copy text, Edit, Delete (no sort, filter or export there); all present | viewer/annotate/comments.rs |
 | Comment panel: floating drawer, grabber to close, colour, replies, prev/next comment | CommentPanel.kt:55-235 | ✅ | viewer/annotate/drawer.rs, comments.rs |
 | Panel menu: Copy text, Edit comment, Delete (locked comments protected) | CommentPanel.kt:179-202 | ✅ | comments.rs:482-491 |
 | Reply bar, thread replies | ViewerOverlays.kt:306 | ✅ | comments.rs |
 | Move and resize comment (drag overlay) | CommentDrag.kt | ✅ | viewer/annotate/select.rs |
 | Jump to a comment from the list scrolls page there | CommentList.kt | ✅ | canvas.rs (reveal) |
-| Voice comment playback | VoiceSheet.kt | 🟡 record done; playback of an existing audio annotation not verified | comments.rs |
-| Panel height behaviour, keyboard | 42 §4.2, §4.5 | 🟡 not verified | drawer.rs |
+| Voice comment playback | VoiceSheet.kt | ✅ player row in the panel: play/pause, tap to seek, times; recording read with `save_sound` (not heard on a phone) | viewer/annotate/comments.rs, backend/engine.rs |
+| Panel height behaviour, keyboard | 42 §4.2, §4.5 | ✅ 40 % then 60 % once scrolled, sits above the keyboard (by code, not checked on a phone) | viewer/annotate/comments.rs, drawer.rs |
 
 ## 11. Forms, Fill & Sign, Signatures (doc 43)
 
@@ -244,20 +244,20 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Field tints on page | Forms.kt:191-203 | ✅ | viewer/annotate/paint.rs |
 | Tap field: checkbox toggle, radio set, text editor, combo/list choice | Forms.kt:67-168 | ✅ | viewer/annotate/forms.rs |
 | Step previous / next field; reset | Forms.kt, 43 §4.1 | ✅ | forms.rs:220-234 |
-| Suggestions (autofill from earlier entries) | AppViewModel.kt:3715-3741 | 🟡 not verified | forms.rs |
+| Suggestions (autofill from earlier entries) | AppViewModel.kt:3715-3741 | ✅ up to 3 earlier values as chips over the keyboard, kept (200), honours the Settings switch; Settings' "Clear suggestions" does not clear them yet | viewer/annotate/forms.rs, suggest.rs |
 | Fill & Sign bar: Add text, cross, check, dot, rounded box, line, Sign or add initials, Find form fields | FillSign.kt:139-156 | ✅ | viewer/annotate/fillsign.rs:41-91 |
 | Selected element menu: smaller, bigger, colour, delete | FillSign.kt:350-389 | ✅ | fillsign.rs:284 |
 | Sign panel: Add signature / Add initials, saved ones | FillSign.kt:158-207 | ✅ | fillsign.rs:376 |
 | Signature pad (vector scribble, saved) | FillSign.kt:234-307 | ✅ | viewer/annotate/sigpad.rs |
 | Digital signature: place a box, sign with ID (look, reason, location, password), busy "Signing..." | DigitalSign.kt:213-365 | ✅ (mock host decides result) | viewer/annotate/digital.rs |
 | Create a digital ID (name, details, password twice) | DigitalSign.kt:456-505 | ✅ | digital.rs:488-510 |
-| Remove ID confirm; add ID file | DigitalSign.kt, 43 §4.7 | 🟡 remove done; add-from-file not verified | digital.rs:467 |
-| Empty signature field choice dialog | DigitalSign.kt:507 | 🟡 not verified | digital.rs |
+| Remove ID confirm; add ID file | DigitalSign.kt, 43 §4.7 | ✅ remove and add a .p12/.pfx file with its password (`host::pick_digital_id`, `host::ids`) | viewer/annotate/digital.rs |
+| Empty signature field choice dialog | DigitalSign.kt:507 | ✅ "Add your signature" or "Sign with a digital ID" | viewer/annotate/digital.rs |
 | Signatures sheet with status Valid / Invalid / Unknown / Unsigned, Certified, go to a signature | DigitalSign.kt:516-635 | ✅ | digital.rs:563-599 |
 | Validation badges on page | DigitalSign.kt:156-203 | ✅ | paint.rs |
-| Announce signatures on opening a signed doc | AppViewModel.kt:1617 | 🟡 not verified | none found |
-| Trust handling | 43 §4.9 | 🟡 not verified | digital.rs |
-| Backend: Rust real engine wiring | n/a | 🟡 memory host plus `backend_host` (real backend) both exist; signing is mock | annotate/backend_host.rs, memory.rs |
+| Announce signatures on opening a signed doc | AppViewModel.kt:1617 | ✅ toast on opening a signed document, Kotlin's wording, "Details" opens the sheet | viewer/annotate/chrome.rs |
+| Trust handling | 43 §4.9 | ✅ the signer's certificate is kept in `trusted/` and given to the engine (`sign_trust`), re-applied on open; Stop trusting removes it | viewer/annotate/backend_host.rs, backend/engine.rs |
+| Backend: Rust real engine wiring | n/a | ✅ the viewer signs through `Backend::sign` with the chosen ID file; saved signature and initials kept between sessions (memory host is for tests) | viewer/annotate/backend_host.rs |
 
 ## 12. Sheets viewer (doc 70, SheetViewer.kt)
 

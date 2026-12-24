@@ -323,6 +323,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 }
                 let visible = state.canvas.map().visible();
                 state.select.prefetch(data.backend.as_mut(), doc, visible.clone(), info.generation);
+                state.select.set_mouse_select(!state.edit.is_on());
                 state.edit.prefetch(data.backend.as_mut(), doc, visible, info.generation);
                 let from = state.canvas.current_page();
                 state.find.update(ctx, data.backend.as_mut(), doc, from);

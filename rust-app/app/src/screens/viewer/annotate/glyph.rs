@@ -37,6 +37,8 @@ pub enum Mark {
     Redo,
     Image,
     Eraser,
+    /// Two scripts side by side: translate.
+    Translate,
 }
 
 struct Shape {
@@ -47,6 +49,12 @@ struct Shape {
 impl Mark {
     fn shape(self) -> Shape {
         let (strokes, fills): (&'static [&'static str], &'static [&'static str]) = match self {
+            Mark::Translate => (
+                &[
+                    "M5 8 L11 14 M4 14 L10 8 L12 5 M2 5 L14 5 M7 2 L8 2 M22 21.5 L17 11.5 L12 21.5 M14 17.5 L20 17.5",
+                ],
+                &[],
+            ),
             Mark::Highlighter => (
                 &[
                     "M9 11 L3.5 16.5 L3.5 20 L11.5 20 L14.5 17",

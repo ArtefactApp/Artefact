@@ -51,6 +51,7 @@ mod screen;
 mod select;
 mod sigpad;
 pub mod snap;
+mod suggest;
 pub mod textbox;
 pub mod tools;
 
@@ -60,6 +61,7 @@ use crate::backend::Backend;
 use crate::screens::viewer::canvas::{self, Overlay};
 
 pub use backend_host::BackendHost;
+pub use chrome::SUGGESTIONS;
 pub use commit::{NotePrompt, TextPrompt};
 pub use host::{EditHost, PageMap};
 pub use memory::MemoryHost;
@@ -147,6 +149,10 @@ pub struct Annotator {
     toasts: Vec<(Option<Icon>, String)>,
     author_open: bool,
     author_text: String,
+    /// The signatures were announced for this document.
+    announced: bool,
+    /// Whether typed form values are offered again (Settings).
+    suggest_on: bool,
 }
 
 impl Default for Annotator {
@@ -195,6 +201,8 @@ impl Default for Annotator {
             toasts: Vec::new(),
             author_open: false,
             author_text: String::new(),
+            announced: false,
+            suggest_on: true,
         }
     }
 }
@@ -276,7 +284,7 @@ impl Annotator {
         if let Some(tool) = self.tool {
             self.tool_layer(ui, map, host, tool);
             match tool {
-                Tool::Draw => self.draw_live(ui, map),
+                Tool::Draw => self.draw_live(ui, map, host),
                 Tool::Markup(kind) => self.markup_live(ui, map, kind),
                 Tool::FillSign => self.cert_overlay(ui, map),
                 _ => {}
@@ -333,12 +341,15 @@ impl Annotator {
 pub struct State {
     pub tools: Annotator,
     host: Box<dyn EditHost>,
+    /// Where the tools' settings are kept, and what was last written there.
+    prefs_file: Option<std::path::PathBuf>,
+    saved: ToolPrefs,
 }
 
 impl State {
     /// Tools over `host`.
     pub fn new(host: Box<dyn EditHost>) -> Self {
-        Self { tools: Annotator::new(), host }
+        Self { tools: Annotator::new(), host, prefs_file: None, saved: ToolPrefs::default() }
     }
 
     /// Tools over the backend's document `doc`.
@@ -361,6 +372,18 @@ impl State {
     pub fn flush(&mut self, backend: &mut dyn Backend) {
         self.host.set_author(self.tools.prefs.author_name().unwrap_or_default());
         self.host.flush(backend);
+        self.save_prefs();
+    }
+
+    fn save_prefs(&mut self) {
+        let Some(path) = &self.prefs_file else { return };
+        if self.tools.prefs != self.saved {
+            self.saved = self.tools.prefs.clone();
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(path, self.saved.to_json());
+        }
     }
 
     /// Starts a tool, as from the quick toolbar. Tapping the active tool
@@ -431,6 +454,16 @@ impl State {
 
     /// Tells the host where the app keeps its files (digital IDs).
     pub fn set_data_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        if self.prefs_file.is_none()
+            && let Some(d) = &dir
+        {
+            let path = d.join("annotate").join("prefs.json");
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                self.tools.prefs.read_json(&text);
+            }
+            self.saved = self.tools.prefs.clone();
+            self.prefs_file = Some(path);
+        }
         self.host.set_data_dir(dir);
     }
 

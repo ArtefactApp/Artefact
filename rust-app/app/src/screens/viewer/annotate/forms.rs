@@ -8,6 +8,7 @@ use rust_glass::widgets::dialog::modal;
 
 use super::host::{EditHost, PageMap};
 use super::model::*;
+use super::suggest;
 use super::{Annotator, Chrome, Goto};
 use crate::kit::field::Field as TextField;
 
@@ -100,6 +101,9 @@ impl Annotator {
         if let Some(e) = self.field_edit.take()
             && e.text != e.started_with
         {
+            if self.suggest_on && !e.password {
+                self.prefs.remember_suggestion(&e.text);
+            }
             host.set_field(&e.name, FieldValue::Text(e.text));
         }
     }
@@ -197,6 +201,15 @@ impl Annotator {
             && e.text.chars().count() > max
         {
             e.text = e.text.chars().take(max).collect();
+        }
+        // Words used in forms before, above the keyboard.
+        let field_id = ui.make_id("field");
+        let items = if self.suggest_on && !e.password { self.prefs.suggestions_for(&e.text) } else { Vec::new() };
+        let bottom = ui.ctx.usable_area().max.y - 8.0;
+        if let Some(i) = suggest::bar(ui.ctx, id.with("suggestions"), bottom, &items, Some(field_id)) {
+            e.text = items[i].clone();
+            let at = e.text.len();
+            crate::kit::field::set_selection(ui.ctx, field_id, at, at);
         }
         e.focus = false;
         self.field_edit = Some(e);

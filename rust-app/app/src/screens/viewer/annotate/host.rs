@@ -167,6 +167,17 @@ pub trait EditHost {
     /// The glyphs of a page, `None` while they load.
     fn page_glyphs(&mut self, page: usize) -> Option<Arc<PageGlyphs>>;
 
+    /// Rubs out the saved ink of `page` under the path of an eraser (page
+    /// points). `true` when an answer follows through [`Self::take_erased`].
+    fn erase_ink(&mut self, _page: usize, _path: &[Vec2], _radius: f32) -> bool {
+        false
+    }
+    /// The answers to [`Self::erase_ink`], oldest first: whether saved ink
+    /// was rubbed out.
+    fn take_erased(&mut self) -> Vec<bool> {
+        Vec::new()
+    }
+
     // ----- forms
 
     fn fields(&mut self) -> Shared<Field>;
@@ -178,7 +189,20 @@ pub trait EditHost {
         0
     }
 
+    // ----- voice comments
+
+    /// The recording of the voice comment `id` as a WAV file: `None` while it
+    /// is being written, `Err` when it can't be played.
+    fn sound_file(&mut self, _id: AnnotId) -> Option<Result<std::path::PathBuf, String>> {
+        Some(Err("This recording can\u{2019}t be played.".into()))
+    }
+
     // ----- signatures
+
+    /// The signatures' checks are final (trusted signers have been taken in).
+    fn signatures_settled(&mut self) -> bool {
+        true
+    }
 
     /// The signature fields of the document.
     fn signatures(&mut self) -> Shared<SigInfo>;
