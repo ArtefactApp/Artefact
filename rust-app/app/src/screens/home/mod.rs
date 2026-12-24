@@ -29,6 +29,21 @@ use model::Card;
 const MARGIN: f32 = 16.0;
 /// Space between cards, across and down.
 const GAP: f32 = 12.0;
+/// The narrowest a card column is allowed to get, and the widest the desk's
+/// content grows: a phone gets two columns, a tablet and a desktop window as
+/// many as fit, so a card is about as wide everywhere.
+const MIN_COLUMN: f32 = 190.0;
+const CONTENT_MAX: f32 = 1240.0;
+
+/// How many card columns fit in `width`: two at the least.
+fn columns(width: f32) -> usize {
+    (((width + GAP) / (MIN_COLUMN + GAP)).floor() as usize).clamp(2, 8)
+}
+
+/// How wide each of `n` columns is in `width`.
+fn column_width(width: f32, n: usize) -> f32 {
+    ((width - GAP * (n as f32 - 1.0)) / n as f32).floor()
+}
 /// How far from the top or bottom edge of the screen a carried card starts
 /// to scroll the desk, in points, and how fast it goes at the edge, per second.
 const EDGE_ZONE: f32 = 120.0;
@@ -162,7 +177,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             set_scroll_offset(ui, "desk", to);
         }
         // No bars; the cards dissolve under the status bar and the dock.
-        let scroll = ScrollArea::new().id("desk").insets(0.0, DOCK_CLEARANCE + bottom).hide_bars();
+        let scroll =
+            ScrollArea::new().id("desk").insets(0.0, DOCK_CLEARANCE + bottom).content_width(CONTENT_MAX).hide_bars();
         scroll.fade(top + 16.0, bottom + 72.0).show(ui, |ui| {
             ui.spacing = 0.0;
             ui.space(top + 8.0);
@@ -421,16 +437,18 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
 
 /// Where each card sits for the order `cards`, in a box `width` wide.
 fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
-    let col_w = ((width - GAP) / 2.0).floor();
-    let mut col_y = [0.0f32; 2];
+    let n = columns(width);
+    let col_w = column_width(width, n);
+    let mut col_y = vec![0.0f32; n];
     let mut slots = Vec::with_capacity(heights.len());
     for h in heights {
-        let c = if col_y[1] < col_y[0] { 1 } else { 0 };
+        // The shortest column; the left one when they are level.
+        let c = (0..n).fold(0, |best, i| if col_y[i] < col_y[best] { i } else { best });
         let x = c as f32 * (col_w + GAP);
         slots.push(Rect::from_min_size(vec2(x, col_y[c]), vec2(col_w, *h)));
         col_y[c] += h + GAP;
     }
-    let total = col_y[0].max(col_y[1]) - if heights.is_empty() { 0.0 } else { GAP };
+    let total = col_y.iter().copied().fold(0.0, f32::max) - if heights.is_empty() { 0.0 } else { GAP };
     (slots, total.max(0.0))
 }
 
@@ -483,7 +501,7 @@ fn open(
 
 fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let width = ui.available_width();
-    let col_w = ((width - GAP) / 2.0).floor();
+    let col_w = column_width(width, columns(width));
     let mut cards = model::cards(data, state.filter);
     if let Some(saved) = data.desk_order.get(&state.filter) {
         model::apply_order(&mut cards, saved);
@@ -919,4 +937,95 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         }
     });
     let _ = popup_progress;
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn the_columns_follow_the_width_and_a_phone_keeps_two() {
+        // Phones, tablets, desktop windows: the content width after the margins.
+        let n: Vec<usize> = [300.0, 380.0, 450.0, 670.0, 800.0, 1100.0, 1208.0].iter().map(|w| columns(*w)).collect();
+        assert_eq!(n, vec![2, 2, 2, 3, 4, 5, 6]);
+        assert_eq!(columns(50.0), 2, "never fewer than two");
+        assert_eq!(columns(10_000.0), 8, "never more than eight");
+        // A card is never narrower than a phone's, nor much wider than twice that.
+        for w in (300..1240).step_by(20) {
+            let w = w as f32;
+            let c = column_width(w, columns(w));
+            assert!((140.0..MIN_COLUMN * 2.0 + 20.0).contains(&c), "{w}: {c}");
+        }
+    }
+
+    #[test]
+    fn the_masonry_uses_every_column_and_stays_inside_the_width() {
+        let heights = [150.0, 90.0, 200.0, 120.0, 160.0, 80.0, 140.0, 100.0, 180.0, 110.0];
+        for width in [380.0, 700.0, 1100.0] {
+            let (slots, total) = masonry(&heights, width);
+            assert_eq!(slots.len(), heights.len());
+            assert!(slots.iter().all(|r| r.min.x >= 0.0 && r.max.x <= width + 0.5 && r.max.y <= total + 0.5), "{width}");
+            let xs: std::collections::BTreeSet<i32> = slots.iter().map(|r| r.min.x as i32).collect();
+            assert_eq!(xs.len(), columns(width).min(heights.len()), "{width}: a card in every column");
+            // Nothing overlaps.
+            for (i, a) in slots.iter().enumerate() {
+                for b in &slots[i + 1..] {
+                    assert!(!a.shrink(0.5).intersects(&b.shrink(0.5)), "{width}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod wide_tests {
+    use crate::shell::Route;
+    use crate::soft::Soft;
+    use rust_glass::prelude::*;
+
+    fn desk(w: f32, h: f32) -> Soft {
+        let mut s = Soft::open_sized(Route::Home, vec2(w, h));
+        s.app.data.onboarded = true;
+        s.wait(60);
+        s
+    }
+
+    /// The desk lays out and scrolls at phone, tablet and desktop sizes.
+    #[test]
+    fn the_desk_runs_at_every_window_size() {
+        for (w, h) in [(412.0, 892.0), (820.0, 1180.0), (1280.0, 800.0), (1920.0, 1080.0)] {
+            let mut s = desk(w, h);
+            s.step(&[
+                rust_glass::input::Event::PointerMoved(vec2(w * 0.5, h * 0.5)),
+                rust_glass::input::Event::Scroll(vec2(0.0, -300.0)),
+            ]);
+            s.wait(60);
+            assert_eq!(s.route(), Route::Home, "{w}x{h}");
+        }
+    }
+
+    /// Taps open cards across the whole width of the desk's column, and none
+    /// outside it.
+    #[test]
+    fn cards_open_across_the_column_of_a_wide_window() {
+        let (w, h) = (1920.0, 1080.0);
+        let column = |x: f32| x > w * 0.5 - super::CONTENT_MAX * 0.5 && x < w * 0.5 + super::CONTENT_MAX * 0.5;
+        let (mut inside, mut outside) = (std::collections::BTreeSet::new(), 0);
+        for x in (20..1900).step_by(140) {
+            for y in (200..930).step_by(110) {
+                let mut s = desk(w, h);
+                s.click(vec2(x as f32, y as f32));
+                s.wait(3);
+                if s.route() != Route::Home {
+                    if column(x as f32) {
+                        inside.insert(x / 160);
+                    } else {
+                        outside += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(outside, 0, "cards only in the column");
+        assert!(inside.len() >= 5, "cards open in many columns: {inside:?}");
+    }
 }
