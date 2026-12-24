@@ -15,7 +15,7 @@
 //! Other screens drive it with [`request`] (right before pushing
 //! `Route::Pages`: the mode to open in and the page being read) and read what
 //! it leaves with [`take_jump`], [`take_follow_up`] and
-//! [`take_insert_scan_at`]. The viewer's page menu is [`PageMenu`].
+//! [`take_insert_scan_at`]. The page menu of Word, slides and text is [`PageMenu`].
 
 mod bar;
 mod export;

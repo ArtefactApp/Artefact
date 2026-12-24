@@ -128,7 +128,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Extract to "Pages from <title>.pdf" in Downloads with busy dialog | AppViewModel extractPages | ✅ written in share/, then handed to Downloads; busy capsule while it runs | pages/mod.rs:442 |
 | Image export (JPEG 90 on white / PNG at 200 dpi), Save to Pictures / Share | AppViewModel.kt:2511-2523 | ✅ names title_N; Save goes to the gallery on Android; Share hands the picture to the share sheet (several at once needs Java `share_many`) | pages/export.rs, mod.rs, host.rs |
 | Long-press menu on a thumbnail: Select, Rotate left/right, Insert after, Extract, Delete | PageMenu / PagesScreen | ✅ (Rust addition, richer) | pages/menu.rs |
-| Page menu for the viewer: Add comment, Draw, Add text, Sign, Recognize text, Crop, Edit PDF, Add image | PageMenu.kt:91-111 | 🟡 defined in `PageMenu` (also Edit document, Read aloud) but the viewer does not use it | pages/menu.rs |
+| Page menu for the viewer: Add comment, Draw, Add text, Sign, Recognize text, Crop, Edit PDF, Add image | PageMenu.kt:91-111 | ✅ the viewer's long press opens its own full menu (`viewer/pagemenu.rs`); the Word, slides and text screen uses `pages::PageMenu` | viewer/pagemenu.rs, pages/menu.rs |
 | Haptics (press, tick on reorder, confirm) | Haptics.kt | ✅ | pages/grid.rs, bar.rs |
 | Rotate +/- 90, delete, move, insert via engine tools | PagesScreen.kt:259-306 | ✅ via backend | pages/mod.rs |
 | Page order helpers (PageOrder.kt, PageDrag.kt) | PageOrder.kt | ✅ | pages/grid.rs |

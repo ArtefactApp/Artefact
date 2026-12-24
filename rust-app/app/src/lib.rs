@@ -184,6 +184,7 @@ impl ArtefactApp {
             let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
             let first =
                 if app.data.quick_preview { Route::QuickPreview(id) } else { launch::full_route(kind, id) };
+            screens::quick_preview::hand(id, h.path.clone());
             app.data.preview_external = true;
             app.shell = Shell::new(first);
             app.nav = Nav::new(first);

@@ -2,7 +2,7 @@
 //!
 //! - [`grid`]: what a long press on a thumbnail opens, a morph menu with the
 //!   page tools (select, turn, insert, extract, delete).
-//! - [`PageMenu`]: the Kotlin app's page menu, for the viewer. A long press
+//! - [`PageMenu`]: the Kotlin app's page menu, for the office screen. A long press
 //!   on a bare spot of a page opens it under the finger: four tools that
 //!   start at that point, then page tools. The viewer opens it with
 //!   [`PageMenu::open`] and draws it every frame with [`PageMenu::show`].
