@@ -311,7 +311,8 @@ const TOOLS_PAD: f32 = 6.0;
 const TOOLS_H: f32 = 70.0;
 
 fn tools_rect(area: Rect, t: &Tools) -> Rect {
-    let w = CELL * t.cells().len() as f32 + 2.0 * TOOLS_PAD;
+    // As wide as its tools, but never past the screen: a narrow phone squeezes the cells.
+    let w = (CELL * t.cells().len() as f32 + 2.0 * TOOLS_PAD).min((area.width() - 24.0).max(120.0));
     Rect::from_min_size(vec2(area.center().x - w * 0.5, area.max.y - FOOT - TOOLS_H), vec2(w, TOOLS_H))
 }
 
@@ -329,8 +330,10 @@ fn face_of(tool: Tool, folded: bool) -> (Face, &'static str) {
 
 /// The tools of the selected idea, each in its cell.
 fn tools_content(ui: &mut Ui, inner: Rect, t: &Tools, out: &mut Vec<Action>) {
-    for (k, tool) in t.cells().iter().enumerate() {
-        let cell = Rect::from_min_size(inner.min + vec2(CELL * k as f32, 0.0), vec2(CELL, inner.height()));
+    let cells = t.cells();
+    let width = (inner.width() / cells.len() as f32).min(CELL);
+    for (k, tool) in cells.iter().enumerate() {
+        let cell = Rect::from_min_size(inner.min + vec2(width * k as f32, 0.0), vec2(width, inner.height()));
         let (face, label) = face_of(*tool, t.folded);
         let id = ui.make_id(("tool", k));
         match tool {
@@ -352,8 +355,10 @@ fn tools_content(ui: &mut Ui, inner: Rect, t: &Tools, out: &mut Vec<Action>) {
 
 /// The tools as they were, drawn still while they fade away.
 fn tools_static(ui: &mut Ui, inner: Rect, t: &Tools) {
-    for (k, tool) in t.cells().iter().enumerate() {
-        let cell = Rect::from_min_size(inner.min + vec2(CELL * k as f32, 0.0), vec2(CELL, inner.height()));
+    let cells = t.cells();
+    let width = (inner.width() / cells.len() as f32).min(CELL);
+    for (k, tool) in cells.iter().enumerate() {
+        let cell = Rect::from_min_size(inner.min + vec2(width * k as f32, 0.0), vec2(width, inner.height()));
         let (face, label) = face_of(*tool, t.folded);
         let ink = if *tool == Tool::Delete { Color::RED } else { ui.surface.text_color() };
         draw_face(ui, circle_of(cell).center(), 19.0, &face, ink);
@@ -677,4 +682,19 @@ pub fn foot(ctx: &mut Context, area: Rect, foot: Foot, out: &mut Vec<Action>) ->
         _ => {}
     }
     field
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::*;
+
+    #[test]
+    fn the_tools_never_run_past_a_narrow_screen() {
+        let t = Tools { centre: false, has_kids: true, folded: false, colour: Color::RED, palette_slot: None };
+        for w in [298.0, 320.0, 360.0, 412.0] {
+            let area = Rect::from_min_size(Vec2::ZERO, vec2(w, 800.0));
+            let r = tools_rect(area, &t);
+            assert!(r.min.x >= 11.9 && r.max.x <= w - 11.9, "{w}: {r:?}");
+        }
+    }
 }
