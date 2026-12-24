@@ -118,8 +118,16 @@ impl App for ArtefactApp {
             ThemeChoice::System => self.data.system_dark,
         };
         // What the user chose is kept, for the next start and for the quick
-        // preview, which is another activity of the app.
-        let now = self.data.prefs();
+        // preview, which is another activity of the app: the theme, the
+        // switch, and the glass.
+        if let Some(look) = self.data.pending_look.take() {
+            look.put_on(&mut ctx.theme);
+        }
+        let now = launch::Prefs {
+            theme: self.data.theme,
+            quick_preview: self.data.quick_preview,
+            look: launch::Look::of(&ctx.theme, self.data.glass_legacy),
+        };
         if now != self.saved {
             self.saved = now;
             if let Some(dir) = &self.data.data_dir {

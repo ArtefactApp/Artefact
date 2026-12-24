@@ -433,6 +433,8 @@ pub struct Data {
     pub data_dir: Option<std::path::PathBuf>,
     /// The system is in dark mode (what `ThemeChoice::System` follows).
     pub system_dark: bool,
+    /// The remembered glass settings, put on the theme in the first frame.
+    pub pending_look: Option<crate::launch::Look>,
     /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
     pub glass_legacy: bool,
     /// The content of Word and slide documents, made when first opened.
@@ -756,6 +758,7 @@ impl Data {
             photos,
             photo_edits: HashMap::new(),
             glass_legacy: false,
+            pending_look: None,
             preview_external: false,
             quick_preview: true,
             data_dir: None,

@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+use rust_glass::prelude::*;
+
 use crate::mock::{Data, DocKind, ThemeChoice};
 use crate::shell::Route;
 
@@ -16,16 +18,123 @@ const FILE: &str = "prefs.txt";
 /// receives a file checks it before it starts anything (it cannot run Rust yet).
 const OFF_MARKER: &str = "quick_preview_off";
 
+/// The liquid glass and accessibility settings: what Settings ▸ Liquid glass
+/// & motion changes in the theme, kept so the quick preview card, another
+/// activity, is drawn in the glass the user chose.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub style: GlassStyle,
+    pub legacy: bool,
+    pub glass_tint: f32,
+    pub adaptive: bool,
+    pub reduce_transparency: bool,
+    pub reduce_motion: bool,
+    pub increase_contrast: bool,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        let d = Theme::default();
+        Self {
+            style: d.glass_style,
+            legacy: false,
+            glass_tint: d.glass_tint,
+            adaptive: d.adaptive,
+            reduce_transparency: d.reduce_transparency,
+            reduce_motion: d.reduce_motion,
+            increase_contrast: d.increase_contrast,
+        }
+    }
+}
+
+impl Look {
+    /// The look of `theme`.
+    pub fn of(theme: &Theme, legacy: bool) -> Self {
+        Self {
+            style: theme.glass_style,
+            legacy,
+            glass_tint: theme.glass_tint,
+            adaptive: theme.adaptive,
+            reduce_transparency: theme.reduce_transparency,
+            reduce_motion: theme.reduce_motion,
+            increase_contrast: theme.increase_contrast,
+        }
+    }
+
+    /// Puts it on `theme`.
+    pub fn put_on(&self, theme: &mut Theme) {
+        theme.glass_style = self.style;
+        theme.glass_tint = self.glass_tint;
+        theme.adaptive = self.adaptive;
+        theme.reduce_transparency = self.reduce_transparency;
+        theme.reduce_motion = self.reduce_motion;
+        theme.increase_contrast = self.increase_contrast;
+    }
+
+    fn line(&self) -> String {
+        let s = &self.style;
+        format!(
+            "glass={},{},{},{},{},{},{},{},{}\nglass_more={},{},{},{},{},{}\n",
+            s.blur,
+            s.refraction_height,
+            s.refraction_amount,
+            s.depth_effect as u8,
+            s.chromatic_aberration as u8,
+            s.saturation,
+            s.brightness,
+            s.tint,
+            s.highlight,
+            self.legacy as u8,
+            self.glass_tint,
+            self.adaptive as u8,
+            self.reduce_transparency as u8,
+            self.reduce_motion as u8,
+            self.increase_contrast as u8,
+        )
+    }
+
+    fn parse_style(v: &str) -> Option<GlassStyle> {
+        let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if n.len() != 9 || n.iter().any(|x| !x.is_finite()) {
+            return None;
+        }
+        Some(GlassStyle {
+            blur: n[0],
+            refraction_height: n[1],
+            refraction_amount: n[2],
+            depth_effect: n[3] != 0.0,
+            chromatic_aberration: n[4] != 0.0,
+            saturation: n[5],
+            brightness: n[6],
+            tint: n[7],
+            highlight: n[8],
+        })
+    }
+
+    fn parse_more(&mut self, v: &str) {
+        let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if n.len() == 6 && n.iter().all(|x| x.is_finite()) {
+            self.legacy = n[0] != 0.0;
+            self.glass_tint = n[1].clamp(0.0, 1.0);
+            self.adaptive = n[2] != 0.0;
+            self.reduce_transparency = n[3] != 0.0;
+            self.reduce_motion = n[4] != 0.0;
+            self.increase_contrast = n[5] != 0.0;
+        }
+    }
+}
+
 /// What is kept between starts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Prefs {
     pub theme: ThemeChoice,
     pub quick_preview: bool,
+    pub look: Look,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { theme: ThemeChoice::System, quick_preview: true }
+        Self { theme: ThemeChoice::System, quick_preview: true, look: Look::default() }
     }
 }
 
@@ -40,6 +149,12 @@ impl Prefs {
                 Some(("theme", "dark")) => p.theme = ThemeChoice::Dark,
                 Some(("theme", "system")) => p.theme = ThemeChoice::System,
                 Some(("quick_preview", v)) => p.quick_preview = v.trim() != "off",
+                Some(("glass", v)) => {
+                    if let Some(style) = Look::parse_style(v) {
+                        p.look.style = style;
+                    }
+                }
+                Some(("glass_more", v)) => p.look.parse_more(v),
                 _ => {}
             }
         }
@@ -55,7 +170,7 @@ impl Prefs {
         };
         let q = if self.quick_preview { "on" } else { "off" };
         let _ = std::fs::create_dir_all(dir);
-        let _ = std::fs::write(dir.join(FILE), format!("theme={theme}\nquick_preview={q}\n"));
+        let _ = std::fs::write(dir.join(FILE), format!("theme={theme}\nquick_preview={q}\n{}", self.look.line()));
         let marker = dir.join(OFF_MARKER);
         if self.quick_preview {
             let _ = std::fs::remove_file(marker);
@@ -114,14 +229,13 @@ pub fn full_route(kind: DocKind, id: crate::mock::DocId) -> Route {
 }
 
 impl Data {
-    /// Applies what was remembered.
+    /// Applies what was remembered. The glass goes on the theme in the next
+    /// frame, which has the context.
     pub fn apply(&mut self, p: Prefs) {
         self.theme = p.theme;
         self.quick_preview = p.quick_preview;
-    }
-
-    pub fn prefs(&self) -> Prefs {
-        Prefs { theme: self.theme, quick_preview: self.quick_preview }
+        self.glass_legacy = p.look.legacy;
+        self.pending_look = Some(p.look);
     }
 }
 
@@ -143,7 +257,7 @@ mod tests {
     fn the_choices_survive_a_restart_and_the_marker_follows_the_switch() {
         let d = dir("roundtrip");
         assert_eq!(Prefs::load(&d), Prefs::default(), "nothing saved yet");
-        let p = Prefs { theme: ThemeChoice::Dark, quick_preview: false };
+        let p = Prefs { theme: ThemeChoice::Dark, quick_preview: false, ..Prefs::default() };
         p.save(&d);
         assert_eq!(Prefs::load(&d), p);
         assert!(d.join(OFF_MARKER).exists());
@@ -224,7 +338,7 @@ mod tests {
     fn with_quick_preview_off_the_file_opens_in_full() {
         use crate::ArtefactApp;
         let d = dir("off");
-        Prefs { theme: ThemeChoice::Dark, quick_preview: false }.save(&d);
+        Prefs { theme: ThemeChoice::Dark, quick_preview: false, ..Prefs::default() }.save(&d);
         let app = ArtefactApp::launched(launch(true, "Deck.pptx", Some(d.clone())));
         assert!(matches!(app.nav.current(), Route::Office(_)));
         assert_eq!(app.data.theme, ThemeChoice::Dark, "the remembered theme");
@@ -253,6 +367,32 @@ mod tests {
         s.app.data.theme = ThemeChoice::Light;
         s.wait(2);
         assert!(!s.ctx.theme.dark);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The glass chosen in Settings is what the card is drawn in.
+    #[test]
+    fn the_glass_chosen_in_settings_is_kept_and_put_on_the_next_start() {
+        use crate::ArtefactApp;
+        use crate::soft::Soft;
+        let d = dir("glass");
+        let look = Look { style: GlassStyle::FROSTED, legacy: true, adaptive: true, reduce_motion: true, ..Look::default() };
+        Prefs { look, ..Prefs::default() }.save(&d);
+        assert_eq!(Prefs::load(&d).look, look, "written and read back as it was");
+        // A start with a file to preview wears it.
+        let app = ArtefactApp::launched(launch(true, "Q3.pdf", Some(d.clone())));
+        assert!(app.data.glass_legacy);
+        let mut s = Soft::with_app(app);
+        s.wait(3);
+        assert_eq!(s.ctx.theme.glass_style, GlassStyle::FROSTED);
+        assert!(s.ctx.theme.adaptive && s.ctx.theme.reduce_motion);
+        // A change made while it runs is kept for the next start.
+        s.ctx.theme.glass_style = GlassStyle::CRYSTAL;
+        s.wait(2);
+        assert_eq!(Prefs::load(&d).look.style, GlassStyle::CRYSTAL);
+        // A damaged file leaves the defaults.
+        std::fs::write(d.join(FILE), "glass=1,2,x\nglass_more=\n").unwrap();
+        assert_eq!(Prefs::load(&d).look, Look::default());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -152,4 +152,5 @@ opens from Office ▸ More ▸ Quick preview (a dev entry) and `--route preview`
   its own dimmed sky. None of the Java, manifest or the `cfg(android)` lines of `android/src/lib.rs`
   could be compiled here (no Android SDK, NDK or target): build it with `rust-app/android/build.sh`
   and expect to fix typos. The pages are mock; real ones need the engine backend. The glass
-  settings themselves are not saved between starts (only theme and the switch are).
+  and accessibility settings (style, Legacy, tint, adapt, reduce transparency and motion, contrast)
+  are kept too, in `prefs.txt`, and put on the theme in the first frame of every start.
