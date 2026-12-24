@@ -256,6 +256,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     state.canvas.set_night(ctx, state.night);
     let kind = info.kind;
     let count = state.sizes.len();
+    // What Pages left behind: the page tapped, and Edit PDF from its bar.
+    if let Some(p) = crate::screens::pages::take_jump(doc) {
+        state.canvas.go_to_page(p.min(count.saturating_sub(1)));
+    }
+    if let Some(crate::screens::pages::FollowUp::EditPdf) = crate::screens::pages::take_follow_up(doc) {
+        tool(state, ctx, nav, doc, QuickTool::Edit);
+    }
     remember::sync(state, data, doc);
     if let Some(a) = &mut state.annot {
         a.set_data_dir(data.data_dir.clone());
@@ -644,7 +651,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         for o in state.edit.take_outs() {
             match o {
-                edit::Out::Organize => nav.push(Route::Pages(doc)),
+                edit::Out::Organize => open_pages(state, nav, doc, crate::screens::pages::Mode::Organizing),
             }
         }
     }
@@ -732,7 +739,7 @@ fn act(
             MenuAction::Print => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
             MenuAction::ViewSettings => state.settings_open = true,
             MenuAction::Night => state.night = !state.night,
-            MenuAction::Pages => nav.push(Route::Pages(doc)),
+            MenuAction::Pages => open_pages(state, nav, doc, crate::screens::pages::Mode::Viewing),
             MenuAction::Bookmarks => state.contents.show(),
             MenuAction::Tabs => state.tabs.show(),
             MenuAction::Comments => match &mut state.annot {
@@ -782,7 +789,7 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
         QuickTool::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
         QuickTool::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
         QuickTool::Protect => nav.push(Route::ToolScreen(ToolKind::Protect)),
-        QuickTool::Organize => nav.push(Route::Pages(doc)),
+        QuickTool::Organize => open_pages(state, nav, doc, crate::screens::pages::Mode::Organizing),
         QuickTool::Crop => nav.push(Route::ToolScreen(ToolKind::Crop)),
         QuickTool::Ocr => nav.push(Route::ToolScreen(ToolKind::Ocr)),
         QuickTool::Create => nav.push(Route::ToolScreen(ToolKind::Create)),
@@ -807,6 +814,12 @@ fn read_aloud(
     if a.show(ctx, area, data.backend.as_mut(), doc, title, count, &mut state.canvas) {
         state.aloud = None;
     }
+}
+
+/// Opens Pages on the page being read, in `mode`.
+fn open_pages(state: &State, nav: &mut Nav, doc: DocId, mode: crate::screens::pages::Mode) {
+    crate::screens::pages::request(doc, state.canvas.current_page(), mode);
+    nav.push(Route::Pages(doc));
 }
 
 /// The menu of a long press on a page (the Pages screen's [`PageMenu`]): Add

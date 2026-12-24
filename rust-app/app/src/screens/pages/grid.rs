@@ -46,8 +46,9 @@ pub struct Geometry {
     pub bottom: f32,
 }
 
-/// A card is this much taller than it is wide: Kotlin's 136 by 162.
-const CARD_RATIO: f32 = 162.0 / 136.0;
+/// Kotlin's card: 136 by 162 (narrower only when the screen is).
+const CARD_W: f32 = 136.0;
+const CARD_H: f32 = 162.0;
 /// How far the page sits in from the card's sides and its top and bottom, as
 /// fractions of the card (Kotlin's 100 by 116 in 136 by 162).
 const PAGE_INSET: Vec2 = Vec2 { x: 0.132, y: 0.142 };
@@ -56,23 +57,24 @@ impl Geometry {
     /// Two columns upright and four sideways on a phone; more where the
     /// room is, with the cards no wider than they are.
     pub fn new(width: f32, landscape: bool) -> Self {
-        let side = if landscape { 48.0 } else { 20.0 };
-        let gap = if landscape { 22.0 } else { 16.0 };
+        // Kotlin's grid: 136 x 162 cards, 24 apart (22 sideways), 24 from the
+        // sides (54 sideways); as many as fit at about 200 on a big screen.
+        let side = if landscape { 54.0 } else { 24.0 };
+        let gap = if landscape { 22.0 } else { 24.0 };
         let least = if landscape { 4 } else { 2 };
-        let fit = ((width - 2.0 * side + gap) / (150.0 + gap)).floor().max(1.0) as usize;
-        let cols = fit.clamp(least, 8);
-        let card_w = ((width - 2.0 * side - gap * (cols as f32 - 1.0)) / cols as f32).clamp(60.0, 188.0);
+        let cols = if width >= 600.0 { ((width / 200.0) as usize).clamp(least, 8) } else { least };
+        let card_w = ((width - 2.0 * side - gap * (cols as f32 - 1.0)) / cols as f32).clamp(40.0, CARD_W);
         let used = card_w * cols as f32 + gap * (cols as f32 - 1.0);
         Self {
             width,
             cols,
             left: ((width - used) * 0.5).max(0.0),
             gap,
-            row_gap: 10.0,
-            card: vec2(card_w, card_w * CARD_RATIO),
-            label: 30.0,
-            top: 8.0,
-            bottom: 12.0,
+            row_gap: 12.0,
+            card: vec2(card_w, CARD_H),
+            label: 36.0,
+            top: 12.0,
+            bottom: 16.0,
         }
     }
 
