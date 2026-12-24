@@ -210,12 +210,12 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | 🟡 top bar (Done, title, Undo/Redo), tools bar Organize pages + Add text (engine `page_add_text`); Add image missing | viewer/edit/mod.rs |
+| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | ✅ top bar (Done, title, Undo/Redo), tools bar Organize pages, Add text (engine `page_add_text`), Add image (picker, then `page_add_image` at the tap) | viewer/edit/mod.rs, pick.rs |
 | Tap a paragraph selects it; move and rewrap by dragging | Edit.kt:456-525, 41 §4.2 | ✅ dashed outlines, frame + handles, menu (Edit text, Select all, Delete), body drag moves, corner drag rewraps (not checked on a phone) | viewer/edit/mod.rs, logic.rs |
-| Inline editor with typing, caret, formatting bar (bold, italic, size, colour, align, list) | Edit.kt:222-289, 564-682 | 🟡 editor in place (kit/field) + format bar Bold, Italic, Text size, Font, Colour, Align with panels, all through `Backend::edit_paragraph`; missing: Underline, List, per-word runs, spell check, sampled paper colour | viewer/edit/ |
-| Lists (bullet, numbers, letters ... `ListStyle`) | EditLists.kt | ❌ | none |
-| Pictures: select, move, resize, delete, add image (source sheet: photos / camera) | Edit.kt:701-769, 2.8 | ❌ | none |
-| Bold from reading selection (#127) | AppViewModel.kt:1831-1864 | ❌ | none |
+| Inline editor with typing, caret, formatting bar (bold, italic, underline, size, font, colour, align, list) | Edit.kt:222-289, 564-682 | ✅ editor in place on the page's own paper colour (sampled from a thumbnail), words in their own bold/italic/underline, format bar with panels above it (never over it); Bold/Italic/Underline act on the selected words or the whole paragraph; spell check (word list) with red waves and a suggestion bar. Not checked on a phone | viewer/edit/mod.rs, logic.rs, panels.rs, spell.rs, kit/field.rs |
+| Lists (bullet, numbers, letters ... `ListStyle`) | EditLists.kt | ✅ List panel (None, bullet, dash, 1., a., A., i.), detected from the text, styles of the words kept | viewer/edit/logic.rs, panels.rs |
+| Pictures: select, move, resize, delete, add image (source sheet: photos / camera) | Edit.kt:701-769, 2.8 | 🟡 select by tap, move, resize from any corner, Turn left/right, Delete, Add image from the photo picker or a file; no camera source | viewer/edit/mod.rs, pick.rs |
+| Bold from reading selection (#127) | AppViewModel.kt:1831-1864 | ✅ "Bold" in the selection menu (second capsule) toggles the words bold in the page; "Edit text" opens the editor at that paragraph | viewer/select.rs, edit/mod.rs `bold_selection` |
 | Word editing: tap paragraph opens text box, Done commits (undoable) | AppViewModel.kt:2787-2831 | ✅ | office/word.rs |
 | Word dock above keyboard: Undo, Redo, Bold, Italic, Underline, Bullets, Numbering, Left, Centre, Right, Heading, Body text | WordEdit.kt:152-163 | ✅ all 12 keys | office/word.rs:60-71 |
 | Word long press sets caret / selects word | AppViewModel.kt:2834 | 🟡 not verified | office/word.rs |
