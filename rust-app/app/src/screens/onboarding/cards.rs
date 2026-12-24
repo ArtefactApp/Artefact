@@ -39,7 +39,7 @@ fn paper_card(ui: &mut Ui, rect: Rect) -> Surface {
 fn tinted_glass(ui: &mut Ui, key: &str, rect: Rect, tone: Color) -> Surface {
     let dark = ui.ctx.theme.dark;
     let tint = if dark { tone.alpha(0.5) } else { tone.lerp(Color::WHITE, 0.42).alpha(0.66) };
-    let material = ui.ctx.theme.regular.tinted(tint);
+    let material = ui.ctx.theme.card.tinted(tint);
     let id = ui.make_id(("welcome card glass", key));
     ui.glass(id, rect, RADIUS, material, false)
 }
@@ -137,7 +137,7 @@ pub fn collection(ui: &mut Ui, rect: Rect, key: &str, word: &str, tone: Color) {
 /// A voice note that is not playing.
 pub fn voice(ui: &mut Ui, rect: Rect, key: &str) {
     let id = ui.make_id(("welcome card glass", key));
-    let m = ui.ctx.theme.regular.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82));
+    let m = ui.ctx.theme.card.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82));
     ui.glass(id, rect, RADIUS, m, false);
     let ink = Color::WHITE;
     ui.painter().icon(vec2(rect.min.x + 24.0, rect.min.y + 22.0), 15.0, Icon::Play, ink.fade(0.95));
@@ -255,7 +255,7 @@ pub fn promise(
     badge: impl FnOnce(&mut Ui, Vec2),
 ) {
     let id = ui.make_id(("welcome promise glass", key));
-    let m = ui.ctx.theme.regular;
+    let m = ui.ctx.theme.card;
     let s = ui.glass(id, rect, 22.0, m, false);
     let c = vec2(rect.min.x + 14.0 + 17.0, rect.center().y);
     ui.painter().fill(Rect::from_center_size(c, Vec2::splat(34.0)), Corner::Capsule, color);

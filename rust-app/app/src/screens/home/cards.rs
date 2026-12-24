@@ -87,7 +87,7 @@ fn card_title(ui: &mut Ui, text: &str, width: f32, lines: u16) -> Rc<TextLayout>
 fn tone_glass(ui: &Ui, tone: Color) -> Material {
     let dark = ui.ctx.theme.dark;
     let tint = if dark { tone.alpha(0.5) } else { tone.lerp(Color::WHITE, 0.42).alpha(0.66) };
-    ui.ctx.theme.regular.tinted(tint)
+    ui.ctx.theme.card.tinted(tint)
 }
 
 /// Paints a tinted glass card and returns the surface for its content.
@@ -664,7 +664,7 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
     let v = data.voice(id)?;
     // A vivid violet, with white content.
     let gid = ui.make_id(("desk card", key));
-    let m = ui.ctx.theme.regular.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82));
+    let m = ui.ctx.theme.card.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82));
     ui.glass(gid, rect, RADIUS, m, false);
     let ink = Color::WHITE;
     let inner = rect.width() - 30.0;

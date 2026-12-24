@@ -9,6 +9,7 @@ use rust_glass::prelude::*;
 use super::util::{Param, card, group, hint, section};
 use crate::kit::rows::{self, Row};
 use crate::kit::text;
+use crate::launch::{GLASSES, Glasses, default_glasses, put_glasses};
 
 /// The materials the lens starts from.
 const MATERIALS: [(&str, Material); 4] = [
@@ -67,8 +68,10 @@ pub struct Lab {
     preset: usize,
     /// The glass style last picked, lit while one tuned by hand matches none.
     last_style: usize,
-    /// Which of the app's glass the lab edits: 0 controls, 1 cards and sheets, 2 clear.
+    /// Which of the app's glasses the lab edits, into [`GLASSES`].
     target: usize,
+    /// When the target last changed, so its caption fades in.
+    target_at: f64,
     /// The lens holds the target's material (false until first shown, and
     /// after the target or the switch changes).
     synced: bool,
@@ -83,6 +86,7 @@ impl Default for Lab {
             preset: 1,
             last_style: 0,
             target: 0,
+            target_at: f64::NEG_INFINITY,
             synced: false,
         }
     }
@@ -230,7 +234,7 @@ pub fn material_section(
     ui: &mut Ui,
     legacy: bool,
     advanced: &mut bool,
-    custom: &mut [Material; 3],
+    custom: &mut Glasses,
 ) {
     text::section_heading(ui, "Material lab", false);
     if legacy {
@@ -254,21 +258,16 @@ pub fn material_section(
 
 /// The app's glass: the Material Lab's materials while Advanced is on, the
 /// library's otherwise.
-pub fn put_materials(theme: &mut Theme, advanced: bool, custom: &[Material; 3]) {
-    let d = Theme::default();
-    let [regular, thick, clear] = if advanced { *custom } else { [d.regular, d.thick, d.clear] };
-    theme.regular = regular;
-    theme.thick = thick;
-    theme.clear = clear;
+pub fn put_materials(theme: &mut Theme, advanced: bool, custom: &Glasses) {
+    put_glasses(theme, advanced, custom);
 }
 
-/// The library's material for target `i` (0 controls, 1 cards and sheets, 2 clear).
+/// The library's material for target `i`, into [`GLASSES`].
 fn default_material(i: usize) -> Material {
-    let d = Theme::default();
-    [d.regular, d.thick, d.clear][i.min(2)]
+    default_glasses()[i.min(GLASSES.len() - 1)]
 }
 
-fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut [Material; 3]) {
+fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut Glasses) {
     if !lab.synced {
         lab.material = custom[lab.target];
         lab.synced = true;
@@ -278,21 +277,47 @@ fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut [Material; 3]) {
         ui.spacing = 6.0;
         let width = ui.available_width();
         ui.caption("Glass to tune");
-        if ui
-            .add(
-                Segmented::new(&mut lab.target, &["Controls & cards", "Menus & sheets", "Clear"])
-                    .width(width),
-            )
-            .changed()
+        // One chip per glass, in a row that scrolls with faded edges: five
+        // names never fit a segmented control on a phone.
+        let mut picked = None;
+        ScrollArea::horizontal()
+            .id("lab glass targets")
+            .height(crate::kit::chips::ROW)
+            .fade_sides(18.0, 18.0)
+            .hide_bars()
+            .show(ui, |ui| {
+                ui.spacing = 8.0;
+                for (i, name) in GLASSES.iter().enumerate() {
+                    let id = ui.make_id(("lab glass target", i));
+                    if crate::kit::chips::add(ui, id, name, lab.target == i, false).clicked() {
+                        picked = Some(i);
+                    }
+                }
+            });
+        if let Some(i) = picked
+            && i != lab.target
         {
-            lab.material = custom[lab.target];
+            lab.target = i;
+            lab.target_at = ui.ctx.time;
+            lab.material = custom[i];
         }
-        // What the chosen glass is on, so a change lands where people look for it.
-        ui.caption(match lab.target {
-            0 => "Buttons, chips, the dock, bars and the desk cards.",
-            1 => "Menus as they open, sheets, dialogs, toasts and panels.",
-            _ => "Clear buttons.",
-        });
+        // What the chosen glass is on, so a change lands where people look for
+        // it. The new caption fades in; the old one is gone at once, so the two
+        // never show together.
+        let caption = match lab.target {
+            0 => "Buttons, chips, switches, the dock and the bars.",
+            1 => "The desk cards, tool tiles and onboarding cards.",
+            2 => "A morph menu once it has opened.",
+            3 => "Sheets, dialogs, toasts and panels.",
+            _ => "Clear buttons over pictures and video.",
+        };
+        let t = ((ui.ctx.time - lab.target_at) / 0.22).clamp(0.0, 1.0) as f32;
+        if t < 1.0 {
+            ui.ctx.request_repaint();
+        }
+        let ease = t * t * (3.0 - 2.0 * t);
+        let ink = ui.surface.secondary_color().fade(ease);
+        ui.styled_text(caption, TextStyle::new(ui.ctx.theme.caption_size), ink);
         ui.space(4.0);
         ui.caption("Start from");
         let names = MATERIALS.map(|m| m.0);

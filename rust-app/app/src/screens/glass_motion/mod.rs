@@ -91,7 +91,7 @@ fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
         if list.nav(ui, row).clicked {
             data.glass_legacy = false;
             data.glass_advanced = false;
-            data.glass_custom = [Theme::default().regular, Theme::default().thick, Theme::default().clear];
+            data.glass_custom = crate::launch::default_glasses();
             let d = Theme::default();
             let t = &mut ui.ctx.theme;
             t.glass_style = d.glass_style;

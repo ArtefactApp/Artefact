@@ -23,7 +23,7 @@ const PAD_Y: f32 = 14.0;
 /// pastel and not as a solid colour.
 fn tone_glass(ctx: &Context, tone: Color) -> Material {
     let tint = if ctx.theme.dark { tone.alpha(0.5) } else { tone.lerp(Color::WHITE, 0.42).alpha(0.66) };
-    ctx.theme.regular.tinted(tint)
+    ctx.theme.card.tinted(tint)
 }
 
 /// Draws `tool` in `rect`. `name_size` is the one size every tile's name has.

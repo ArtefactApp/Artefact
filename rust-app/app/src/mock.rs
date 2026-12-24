@@ -666,7 +666,7 @@ pub struct Data {
     pub glass_advanced: bool,
     /// The Material Lab's materials: controls (regular), cards and sheets
     /// (thick), clear glass. Kept while Advanced is off.
-    pub glass_custom: [rust_glass::material::Material; 3],
+    pub glass_custom: crate::launch::Glasses,
     /// The content of Word and slide documents, made when first opened.
     pub office: HashMap<DocId, crate::mock_office::OfficeDoc>,
     /// The document the Read aloud screen reads, set by whoever opens it.
@@ -1031,10 +1031,7 @@ impl Data {
             photo_edits: HashMap::new(),
             glass_legacy: false,
             glass_advanced: false,
-            glass_custom: {
-                let d = rust_glass::theme::Theme::default();
-                [d.regular, d.thick, d.clear]
-            },
+            glass_custom: crate::launch::default_glasses(),
             pending_look: None,
             preview_external: false,
             quick_preview: true,

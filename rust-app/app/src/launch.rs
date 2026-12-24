@@ -32,9 +32,33 @@ pub struct Look {
     pub increase_contrast: bool,
     /// Advanced liquid glass is on: `custom` replaces the library's materials.
     pub advanced: bool,
-    /// The materials tuned in the Material Lab: controls (regular), cards and
-    /// sheets (thick), and clear glass. Kept while Advanced is off.
-    pub custom: [Material; 3],
+    /// The materials tuned in the Material Lab, in [`GLASSES`] order. Kept
+    /// while Advanced is off.
+    pub custom: Glasses,
+}
+
+/// The glasses the Material Lab tunes apart: buttons and controls, cards,
+/// open menus, sheets and dialogs, clear glass.
+pub type Glasses = [Material; 5];
+
+/// The names of the [`Glasses`], in order.
+pub const GLASSES: [&str; 5] = ["Buttons", "Cards", "Menus", "Sheets", "Clear"];
+
+/// The library's own [`Glasses`].
+pub fn default_glasses() -> Glasses {
+    let d = Theme::default();
+    [d.regular, d.card, d.menu, d.thick, d.clear]
+}
+
+/// Puts the glasses on `theme`: the tuned ones while Advanced is on, the
+/// library's otherwise.
+pub fn put_glasses(theme: &mut Theme, advanced: bool, custom: &Glasses) {
+    let [regular, card, menu, thick, clear] = if advanced { *custom } else { default_glasses() };
+    theme.regular = regular;
+    theme.card = card;
+    theme.menu = menu;
+    theme.thick = thick;
+    theme.clear = clear;
 }
 
 impl Default for Look {
@@ -49,14 +73,14 @@ impl Default for Look {
             reduce_motion: d.reduce_motion,
             increase_contrast: d.increase_contrast,
             advanced: false,
-            custom: [d.regular, d.thick, d.clear],
+            custom: default_glasses(),
         }
     }
 }
 
 impl Look {
     /// The look of `theme`.
-    pub fn of(theme: &Theme, legacy: bool, advanced: bool, custom: [Material; 3]) -> Self {
+    pub fn of(theme: &Theme, legacy: bool, advanced: bool, custom: Glasses) -> Self {
         Self {
             style: theme.glass_style,
             legacy,
@@ -78,11 +102,7 @@ impl Look {
         theme.reduce_transparency = self.reduce_transparency;
         theme.reduce_motion = self.reduce_motion;
         theme.increase_contrast = self.increase_contrast;
-        let d = Theme::default();
-        let [regular, thick, clear] = if self.advanced { self.custom } else { [d.regular, d.thick, d.clear] };
-        theme.regular = regular;
-        theme.thick = thick;
-        theme.clear = clear;
+        put_glasses(theme, self.advanced, &self.custom);
     }
 
     fn line(&self) -> String {
@@ -178,10 +198,18 @@ impl Prefs {
                 Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
                 Some(("glass_custom", v)) => {
                     let parts: Vec<&str> = v.split(';').collect();
-                    if parts.len() == 3 {
+                    if parts.len() == 5 {
                         for (slot, part) in p.look.custom.iter_mut().zip(parts) {
                             parse_material(part, slot);
                         }
+                    } else if parts.len() == 3 {
+                        // Saved before cards and menus were tuned apart: controls,
+                        // menus and sheets, clear. Cards took the controls' glass.
+                        let mut old = [Material::REGULAR; 3];
+                        for (slot, part) in old.iter_mut().zip(parts) {
+                            parse_material(part, slot);
+                        }
+                        p.look.custom = [old[0], old[0], old[1], old[1], old[2]];
                     }
                 }
                 _ => {}

@@ -229,6 +229,13 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         Ok(())
     };
     match name {
+        "glass-lab" => {
+            let mut rig = rig_at(Route::GlassAndMotion, dark, size)?;
+            rig.app.data.glass_advanced = true;
+            rig.scroll(vec2(206.0, 500.0), 780.0);
+            rig.wait(30);
+            save(&rig, "glass-lab")
+        }
         "home" => {
             let mut rig = rig_at(Route::Home, dark, size)?;
             save(&rig, "home")?;
