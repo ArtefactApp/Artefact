@@ -63,7 +63,7 @@ pub fn zoom_buttons(ctx: &mut Context, area: Rect, bars_shown: f32, canvas: &mut
         return;
     }
     let screen = ctx.screen;
-    let near = ctx.pointer.is_some_and(|p| p.x > screen.max.x - CORNER.x && p.y > screen.max.y - CORNER.y);
+    let near = ctx.input.pointer.is_some_and(|p| p.x > screen.max.x - CORNER.x && p.y > screen.max.y - CORNER.y);
     let key = Id::new("viewer zoom buttons seen");
     let mut seen: f64 = ctx.try_get::<f64>(key).unwrap_or(f64::NEG_INFINITY);
     if near {

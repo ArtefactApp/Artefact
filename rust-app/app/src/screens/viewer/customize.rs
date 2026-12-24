@@ -100,7 +100,7 @@ impl Customize {
                     ui.space(10.0);
                     header(ui, "More tools", sec);
                     for (i, t) in more.iter().enumerate() {
-                        if let Some(Do::Toggle) = line(ui, width, *t, false, false, false, ink, sec) {
+                        if let Some(Do::Toggle) = line(ui, width, *t, false, false, false, false, false, ink, sec) {
                             act = Some((i, false, 0));
                         }
                     }

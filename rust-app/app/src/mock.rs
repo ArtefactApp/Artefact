@@ -656,10 +656,11 @@ pub enum Category {
     Slides,
     Images,
     Audio,
+    Folders,
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::All,
         Category::Notes,
         Category::Todo,
@@ -669,6 +670,7 @@ impl Category {
         Category::Slides,
         Category::Images,
         Category::Audio,
+        Category::Folders,
     ];
 
     /// The label of its chip.
@@ -683,6 +685,7 @@ impl Category {
             Category::Slides => "Slides",
             Category::Images => "Images",
             Category::Audio => "Audio",
+            Category::Folders => "Folders",
         }
     }
 
@@ -698,6 +701,7 @@ impl Category {
             Category::Slides => "Your Slides",
             Category::Images => "Your Images",
             Category::Audio => "Voice Notes",
+            Category::Folders => "Your Folders",
         }
     }
 }
@@ -775,6 +779,8 @@ pub struct Data {
     pub theme: ThemeChoice,
     /// Categories hidden from the desk.
     pub hidden_categories: Vec<Category>,
+    /// Read aloud screen: remembered position per document.
+    pub aloud_screen: Vec<(String, [u32; 3])>,
     /// The order of the filter chips after "All".
     pub category_order: Vec<Category>,
     /// The order the user dragged the desk cards into, per shelf, by card key.
@@ -1010,6 +1016,15 @@ impl Data {
 
     /// The categories shown as chips after "All": in the user's order, minus
     /// the hidden ones.
+    /// The chips of the desk: the shown shelves, then Folders unless hidden.
+    pub fn desk_categories(&self) -> Vec<Category> {
+        let mut v = self.shown_categories();
+        if !v.contains(&Category::Folders) && !self.hidden_categories.contains(&Category::Folders) {
+            v.push(Category::Folders);
+        }
+        v
+    }
+
     pub fn shown_categories(&self) -> Vec<Category> {
         self.category_order.iter().copied().filter(|c| !self.hidden_categories.contains(c)).collect()
     }
@@ -1210,8 +1225,8 @@ impl Data {
             qr_history: Vec::new(),
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
-            qr_library: vec![
             prefs: SettingsPrefs::default(),
+            qr_library: vec![
                 SavedQr {
                     id: 1,
                     name: "Studio Wi-Fi".into(),
@@ -1229,6 +1244,7 @@ impl Data {
             ],
             theme: ThemeChoice::Light,
             hidden_categories: Vec::new(),
+            aloud_screen: Vec::new(),
             category_order,
             desk_order: HashMap::new(),
             desk_shelf: None,

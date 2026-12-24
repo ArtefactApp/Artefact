@@ -129,6 +129,7 @@ pub fn cards(data: &Data, filter: Category) -> Vec<Card> {
                 out.insert(at + k, Card::Folder(f.id));
             }
         }
+        Category::Folders => out.extend(data.folders.iter().rev().map(|f| Card::Folder(f.id))),
         Category::Notes => {
             out.extend(notes.iter().filter(|n| matches!(n.2, Card::Note(_) | Card::Map(_))).map(|n| n.2))
         }
