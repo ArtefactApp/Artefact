@@ -113,3 +113,34 @@ fn the_card_takes_the_glass_settings_and_sits_in_a_column_on_a_wide_window() {
         "{buttons:?}"
     );
 }
+
+#[test]
+fn files_choose_their_state_by_name() {
+    use states::{View, view_of};
+    let mut data = Data::new();
+    let mut doc = |name: &str| {
+        let id = data.add_external(name, 10);
+        data.doc(id).unwrap().clone()
+    };
+    assert_eq!(view_of(&doc("holiday.JPG"), false), View::Picture);
+    assert_eq!(view_of(&doc("ideas.mm"), false), View::Map);
+    assert_eq!(view_of(&doc("tax locked.pdf"), false), View::Password);
+    assert_eq!(view_of(&doc("tax locked.pdf"), true), View::Ready);
+    assert_eq!(view_of(&doc("corrupt.pdf"), false), View::Failed);
+    assert_eq!(view_of(&doc("plain.pdf"), false), View::Ready);
+}
+
+#[test]
+fn a_map_is_placed_on_both_sides_of_its_first_idea() {
+    use crate::mock::MapNode;
+    let n = |parent: Option<usize>, side: i8| MapNode { text: "x".into(), parent, side, color: 0 };
+    let nodes = [n(None, 1), n(Some(0), 1), n(Some(0), 1), n(Some(0), -1), n(Some(1), 1)];
+    let size = vec![vec2(60.0, 30.0); nodes.len()];
+    let placed = states::lay_out(&nodes, &size);
+    assert_eq!(placed.len(), 5);
+    assert!(placed[1].rect.min.x > placed[0].rect.max.x);
+    assert!(placed[3].rect.max.x < placed[0].rect.min.x);
+    assert!(placed[4].rect.min.x > placed[1].rect.max.x);
+    // The two ideas on the right do not overlap.
+    assert!(!placed[1].rect.intersects(&placed[2].rect));
+}

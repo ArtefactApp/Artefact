@@ -11,8 +11,11 @@
 //! lies behind it is the wallpaper, dimmed; on Android it is meant to run
 //! in a translucent activity over the other app (see CLOUD-NOTES.md).
 
+mod states;
 #[cfg(test)]
 mod tests;
+
+use states::View;
 
 use rust_glass::input::Key;
 use rust_glass::motion::{fluid, tween};
@@ -55,6 +58,15 @@ pub struct State {
     held: bool,
     /// The card has asked its activity to end or expand: nothing more is drawn.
     gone: bool,
+    /// Pinch, pan and double tap of a picture or a map.
+    look: states::Look,
+    /// What is shown, and since when: a change fades in from the paper.
+    shown: View,
+    shown_since: f64,
+    /// A locked file: what was typed, whether it was wrong, whether it opened.
+    pw: String,
+    wrong: bool,
+    unlocked: bool,
 }
 
 /// What the card asks of the activity it runs in. The activity (Java) listens
@@ -82,7 +94,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         return;
     };
     if st.opened != Some(id) {
-        *st = State { opened: Some(id), since: ctx.time, ..State::default() };
+        *st = State { opened: Some(id), since: ctx.time, shown_since: -1.0e9, ..State::default() };
     }
     if st.gone {
         return;
@@ -140,7 +152,32 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     ui.interact(ui.make_id("swallow"), card, Sense::Hover);
     ui.painter().fill(card, 34.0, paper);
 
-    content(&mut ui, card, &doc, data, ink, paper);
+    let view = states::view_of(&doc, st.unlocked);
+    if view != st.shown {
+        // A change of state (a file unlocked) fades in from the paper.
+        st.shown_since = ui.ctx.time;
+        st.shown = view;
+    }
+    match view {
+        View::Ready => content(&mut ui, card, &doc, data, ink, paper),
+        View::Picture => states::picture(&mut ui, &mut st.look, card),
+        View::Map => states::map(&mut ui, &mut st.look, card, &doc, data, ink),
+        View::Password => {
+            if states::password(&mut ui, &mut st.pw, &mut st.wrong, card, ink) {
+                st.unlocked = true;
+            }
+        }
+        View::Failed => {
+            if states::failed(&mut ui, card, ink) && st.leaving.is_none() {
+                leave = Some(Leave::Close);
+            }
+        }
+    }
+    let fade = ((ui.ctx.time - st.shown_since) / 0.28).clamp(0.0, 1.0) as f32;
+    if fade < 1.0 {
+        ui.ctx.request_repaint();
+        ui.painter().fill(card, 34.0, paper.fade(1.0 - fade));
+    }
 
     // The header's ground, then the header over it.
     let ground = Rect::from_min_size(card.min, vec2(card.width(), HEADER));
@@ -149,11 +186,19 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
 
     // Open, at the foot.
     let open = Rect::from_center_size(vec2(card.center().x, card.max.y - 18.0 - 25.0), vec2(150.0, 50.0));
-    ui.in_rect("qp open", open, |ui| {
-        if ui.add(Button::new("Open").tinted(SKY).large()).clicked() && st.leaving.is_none() {
-            leave = Some(Leave::Open);
-        }
-    });
+    if matches!(view, View::Ready | View::Picture | View::Map) {
+        ui.in_rect("qp open", open, |ui| {
+            // A picture is opened to edit it.
+            let b = if view == View::Picture {
+                Button::new("Edit").icon(Icon::Sliders)
+            } else {
+                Button::new("Open")
+            };
+            if ui.add(b.tinted(SKY).large()).clicked() && st.leaving.is_none() {
+                leave = Some(Leave::Open);
+            }
+        });
+    }
 
     // Share, Save and Open with belong to the activity the card runs in; in
     // the app itself they only say what they would do.
@@ -198,7 +243,14 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             }
             Leave::Open => {
                 data.touch_recent(id);
-                nav.replace(crate::launch::full_route(doc.kind, id));
+                // A picture goes to the photo editor, a map to the map, a
+                // file to the screen that shows its kind.
+                let route = match view {
+                    View::Picture => data.photos.first().map(|p| Route::PhotoEditor(p.id)),
+                    View::Map => data.maps.first().map(|m| Route::MindMap(m.id)),
+                    _ => None,
+                };
+                nav.replace(route.unwrap_or_else(|| crate::launch::full_route(doc.kind, id)));
             }
         }
     }

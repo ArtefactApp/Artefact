@@ -317,12 +317,12 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
 | Floating card, rises with 400 ms drawer curve, dim and 36 px blur, dismiss 260 ms | QuickPreview.kt:163-223 | ✅ in the Kotlin port (`rust-app/android/.../QuickPreview.kt`, 563 lines, same file); the Rust screen is a mock card | rust-app/android/.../preview/QuickPreview.kt, quick_preview/mod.rs |
-| Header drag handle: down 110 closes, up 88 opens, Tick on threshold, stretch 1 + 0.04 | QuickPreview.kt:257-276 | 🟡 Rust screen has CLOSE_DRAG / OPEN_DRAG consts; haptic present | quick_preview/mod.rs:35 |
+| Header drag handle: down 110 closes, up 88 opens, Tick on threshold, stretch 1 + 0.04 | QuickPreview.kt:257-276 | ✅ handle, drag, thresholds 110 / 88, Tick, stretch; the drag eases back on a spring-like decay | quick_preview/mod.rs |
 | Header: title, subtitle "TYPE · N pages · size", More menu (Share, Save to Downloads, Open with), Close | QuickPreview.kt:412-505 | ✅ in Rust screen, actions are toasts | quick_preview/mod.rs:163 |
-| Open pill (Open / Edit for pictures) | QuickPreview.kt:277 | 🟡 Open only; Edit picture not found | quick_preview/mod.rs |
-| States: Loading, Ready (PDF / Word / slides pages, sheet grid), Picture, Mind map, Password (ghost mascot), Failed (puddle) | QuickPreview.kt:235-554 | 🟡 Rust screen handles pages, deck, sheet grid; Picture / Map / Password / Failed not found | quick_preview/mod.rs |
-| Picture: pinch 1-6, pan, double tap 1 to 2.5 | QuickPreview.kt:299 | ❌ in Rust screen (✅ in Kotlin port) | none |
-| Mind map preview pan/zoom | QuickPreview.kt:299-338 | ❌ in Rust screen (✅ in Kotlin port) | none |
+| Open pill (Open / Edit for pictures) | QuickPreview.kt:277 | ✅ Open, and Edit with the sliders icon for a picture (goes to the photo editor); hidden while locked or failed | quick_preview/mod.rs |
+| States: Loading, Ready (PDF / Word / slides pages, sheet grid), Picture, Mind map, Password (ghost mascot), Failed (puddle) | QuickPreview.kt:235-554 | ✅ Ready, Picture, Map, Password (ghost needs you, sad when wrong, Unlock, Enter), Failed (puddle, reason, Close); a change of state fades in from the paper. The state of a stand-in file comes from its name (picture extensions, .mm, "locked", "corrupt"); password 1234. Real pixels / engine errors need the backend handing them over | quick_preview/states.rs |
+| Picture: pinch 1-6, pan, double tap 1 to 2.5 | QuickPreview.kt:299 | ✅ pinch 1-6 about the fingers, pan inside the picture, double tap 1 / 2.5 with Tap haptic, rounded 22; a stand-in sunset is drawn until the file's pixels are handed over | quick_preview/states.rs |
+| Mind map preview pan/zoom | QuickPreview.kt:299-338 | ✅ fitted on dotted paper, pan, pinch 0.5-5, double tap fits again | quick_preview/states.rs |
 | Toast 2.6 s | QuickPreview.kt:168 | ✅ | quick_preview/mod.rs |
 | Preferred apps / preview prefs | PreferredApps.kt | ✅ Kotlin port only | rust-app/android/.../preview/ |
 
