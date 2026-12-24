@@ -11,16 +11,27 @@
 //! lies behind it is the wallpaper, dimmed; on Android it is meant to run
 //! in a translucent activity over the other app (see CLOUD-NOTES.md).
 
+mod map;
+mod opml;
+mod pages;
+mod picture;
 #[cfg(test)]
 mod tests;
+mod zoom;
+
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use rust_glass::input::Key;
 use rust_glass::motion::{fluid, tween};
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::{MenuButton, MenuItem};
 
+use crate::backend::{BackendError, DocInfo, Fetch};
 use crate::kit::fonts::Face;
+use crate::kit::mascot::{self, Mood};
 use crate::mock::{Data, DocId, DocKind, Document};
+use crate::host::Hand;
 use crate::screens::office::slides;
 use crate::shell::{Nav, Route};
 
@@ -36,6 +47,52 @@ const CLOSE_DRAG: f32 = 110.0;
 const OPEN_DRAG: f32 = 88.0;
 /// The widest the card gets on a tablet or a desktop window.
 const WIDEST: f32 = 640.0;
+/// The largest mind map file read.
+const MAP_BYTES: u64 = 4 << 20;
+
+std::thread_local! {
+    static HANDED: std::cell::RefCell<Option<(DocId, PathBuf)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The file behind a document handed over by another app, which the library
+/// does not have. Call before the card is first drawn.
+pub fn hand(doc: DocId, path: PathBuf) {
+    HANDED.set(Some((doc, path)));
+}
+
+/// What the card holds, worked out from the file each frame.
+#[derive(Default)]
+enum Body {
+    #[default]
+    Loading,
+    /// The mock's drawn pages, or a real file's.
+    Pages(Option<Arc<DocInfo>>),
+    Picture(picture::Picture),
+    Map(Box<map::Map>),
+    Locked {
+        wrong: bool,
+    },
+    Failed(String),
+}
+
+impl Body {
+    fn kind(&self) -> u8 {
+        match self {
+            Body::Loading => 0,
+            Body::Pages(_) => 1,
+            Body::Picture(_) => 2,
+            Body::Map(_) => 3,
+            Body::Locked { wrong: false } => 4,
+            Body::Locked { wrong: true } => 5,
+            Body::Failed(_) => 6,
+        }
+    }
+
+    /// There is something to open: the buttons beside Close and at the foot.
+    fn ready(&self) -> bool {
+        matches!(self, Body::Pages(_) | Body::Picture(_) | Body::Map(_))
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Leave {
@@ -55,6 +112,119 @@ pub struct State {
     held: bool,
     /// The card has asked its activity to end or expand: nothing more is drawn.
     gone: bool,
+    body: Body,
+    /// When the kind of body last changed, for its fade.
+    changed: f64,
+    /// The document as the backend knows it (a handed file is added to it).
+    source: Option<DocId>,
+    path: Option<PathBuf>,
+    pages: pages::Pages,
+    password: String,
+}
+
+impl State {
+    fn release(&mut self, ctx: &mut Context) {
+        self.pages.release(ctx);
+        if let Body::Picture(p) = &mut self.body {
+            p.release(ctx);
+        }
+    }
+
+    fn set(&mut self, ctx: &mut Context, body: Body) {
+        if self.body.kind() != body.kind() {
+            self.changed = ctx.time;
+            ctx.request_repaint();
+        }
+        self.body = body;
+    }
+
+    /// Finds out what the file is and how far it has come.
+    fn load(&mut self, ctx: &mut Context, data: &mut Data, id: DocId, name: &str) {
+        if self.source.is_none() {
+            let handed = HANDED.with_borrow(|h| h.as_ref().filter(|h| h.0 == id).map(|h| h.1.clone()));
+            let known = data.backend.path(id);
+            let is_doc = !picture::is_picture(name) && !is_map(name);
+            let added = match &handed {
+                Some(p) if known.is_none() && is_doc => data.backend.add_path(p).ok(),
+                _ => None,
+            };
+            self.source = Some(added.unwrap_or(id));
+            self.path = handed.or(known);
+        }
+        let source = self.source.unwrap_or(id);
+        if picture::is_picture(name) {
+            match &mut self.body {
+                Body::Loading => match &self.path {
+                    Some(p) => {
+                        let mut p = picture::Picture::open(ctx, p.clone());
+                        match p.poll(ctx) {
+                            Ok(true) => self.set(ctx, Body::Picture(p)),
+                            Ok(false) => {
+                                // Held while it is read; drawn once it is there.
+                                self.body = Body::Picture(p);
+                                self.changed = ctx.time;
+                            }
+                            Err(e) => self.set(ctx, Body::Failed(e)),
+                        }
+                    }
+                    None => self.set(ctx, Body::Failed("The picture can\u{2019}t be read.".into())),
+                },
+                Body::Picture(p) => {
+                    let had = p.size.0 > 0;
+                    match p.poll(ctx) {
+                        Ok(true) if !had => self.changed = ctx.time,
+                        Ok(true) => {}
+                        Ok(false) => ctx.request_repaint_after(std::time::Duration::from_millis(32)),
+                        Err(e) => self.set(ctx, Body::Failed(e)),
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+        if is_map(name) {
+            if matches!(self.body, Body::Loading) {
+                let read = self.path.as_ref().and_then(|p| {
+                    let small = std::fs::metadata(p).is_ok_and(|m| m.len() <= MAP_BYTES);
+                    small.then(|| std::fs::read_to_string(p).ok()).flatten()
+                });
+                match read.as_deref().and_then(opml::parse) {
+                    Some(root) => {
+                        let body = map_body(ctx, &root);
+                        self.set(ctx, body);
+                    }
+                    None => {
+                        self.set(ctx, Body::Failed("This file isn\u{2019}t a mind map (OPML or Excalidraw).".into()));
+                    }
+                }
+            }
+            return;
+        }
+        let body = match data.backend.info(source) {
+            Fetch::Pending => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(32));
+                Body::Loading
+            }
+            Fetch::Ready(info) => Body::Pages(self.path.is_some().then_some(info)),
+            Fetch::Failed(BackendError::NeedsPassword) => Body::Locked { wrong: false },
+            Fetch::Failed(BackendError::WrongPassword) => Body::Locked { wrong: true },
+            // The mock's stand-in for a handed file has nothing to open.
+            Fetch::Failed(BackendError::NoDocument) if self.path.is_none() => Body::Pages(None),
+            Fetch::Failed(e) => Body::Failed(e.to_string()),
+        };
+        self.set(ctx, body);
+    }
+}
+
+fn is_map(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".opml")
+}
+
+/// The map's boxes, measured before the card draws it.
+fn map_body(ctx: &mut Context, root: &opml::Idea) -> Body {
+    let layer = ctx.layer(Id::new("quick preview measure"), Order::Content);
+    let mut ui = Ui::new(ctx, layer, Id::new("quick preview measure ui"), Rect::default());
+    Body::Map(Box::new(map::Map::new(&mut ui, root)))
 }
 
 /// What the card asks of the activity it runs in. The activity (Java) listens
@@ -82,11 +252,13 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         return;
     };
     if st.opened != Some(id) {
+        st.release(ctx);
         *st = State { opened: Some(id), since: ctx.time, ..State::default() };
     }
     if st.gone {
         return;
     }
+    st.load(ctx, data, id, &doc.name);
     let (mult, curve) = (ctx.theme.motion_duration, ctx.theme.motion_curve);
     // The card comes in on the drawer curve and goes out quicker.
     let appear = match st.leaving {
@@ -140,33 +312,71 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     ui.interact(ui.make_id("swallow"), card, Sense::Hover);
     ui.painter().fill(card, 34.0, paper);
 
-    content(&mut ui, card, &doc, data, ink, paper);
+    // What the card holds fades in as it changes.
+    let fade = ((ui.ctx.time - st.changed) / 0.22).clamp(0.0, 1.0) as f32;
+    if fade < 1.0 {
+        ui.ctx.request_repaint();
+    }
+    let opacity = ui.opacity;
+    ui.opacity = opacity * fade;
+    let body = Rect { min: card.min + vec2(14.0, HEADER), max: card.max - vec2(14.0, 84.0) };
+    match &mut st.body {
+        Body::Loading => spinner(&mut ui, card),
+        Body::Pages(info) => {
+            let info = info.clone();
+            content(&mut ui, st, card, &doc, data, info.as_deref(), ink, paper);
+        }
+        Body::Picture(p) if p.size.0 == 0 => spinner(&mut ui, card),
+        Body::Picture(p) => p.show(&mut ui, body),
+        Body::Map(m) => m.show(&mut ui, body, ink),
+        &mut Body::Locked { wrong } => {
+            if let Some(password) = locked(&mut ui, st, card, ink, wrong) {
+                ui.ctx.haptic(Feel::Tap);
+                data.backend.unlock(st.source.unwrap_or(id), &password);
+            }
+        }
+        Body::Failed(why) => {
+            let why = why.clone();
+            if failed(&mut ui, card, ink, &why) && st.leaving.is_none() {
+                leave = Some(Leave::Close);
+            }
+        }
+    }
+    ui.opacity = opacity;
 
     // The header's ground, then the header over it.
     let ground = Rect::from_min_size(card.min, vec2(card.width(), HEADER));
     ui.painter().gradient(ground, Corner::Radius(34.0), paper, paper.fade(0.0), vec2(0.0, 1.0));
-    let more_out = header(&mut ui, st, card, &doc, ink, &mut leave);
+    let more_out = header(&mut ui, st, card, &doc, ink, fade, &mut leave);
 
-    // Open, at the foot.
-    let open = Rect::from_center_size(vec2(card.center().x, card.max.y - 18.0 - 25.0), vec2(150.0, 50.0));
-    ui.in_rect("qp open", open, |ui| {
-        if ui.add(Button::new("Open").tinted(SKY).large()).clicked() && st.leaving.is_none() {
-            leave = Some(Leave::Open);
-        }
-    });
+    // Open (Edit for a picture), at the foot.
+    let ready = ui.ctx.animate_bool(Id::new("quick preview open"), st.body.ready(), Tuning::SNAP);
+    if st.body.ready() && ready > 0.004 {
+        let open = Rect::from_center_size(vec2(card.center().x, card.max.y - 18.0 - 25.0), vec2(150.0, 50.0));
+        ui.opacity *= ready;
+        let picture = matches!(st.body, Body::Picture(_));
+        ui.in_rect("qp open", open, |ui| {
+            let button = if picture { Button::new("Edit").icon(Icon::Sliders) } else { Button::new("Open") };
+            let r = ui.add(button.tinted(SKY).large());
+            if picture {
+                ui.ctx.access_label(r.id, "Edit the picture");
+            }
+            if r.clicked && st.leaving.is_none() {
+                leave = Some(Leave::Open);
+            }
+        });
+    }
 
-    // Share, Save and Open with belong to the activity the card runs in; in
-    // the app itself they only say what they would do.
+    // Share, Save and Open with: the activity's when the card runs in its own,
+    // else the platform's.
     let external = data.preview_external;
-    match more_out {
-        Some(i) if external => ask(ctx, ["share", "save", "with"][i.min(2)]),
-        Some(0) => ctx.toast(Some(Icon::Share), "Choose where to share"),
-        Some(1) => {
-            ctx.toast(Some(Icon::Download), "Saved to Downloads");
-            ctx.haptic(Feel::Confirm);
+    if let Some(i) = more_out {
+        if external {
+            ask(ctx, ["share", "save", "with"][i.min(2)]);
+        } else {
+            let how = [Hand::Share, Hand::Downloads, Hand::OpenWith][i.min(2)];
+            crate::host::hand_doc(ctx, data, id, how);
         }
-        Some(_) => ctx.toast(Some(Icon::Link), "Choose an app to open it with"),
-        None => {}
     }
     if ctx.input.take_key(Key::Escape) && st.leaving.is_none() {
         leave = Some(Leave::Close);
@@ -180,6 +390,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         && (ctx.time - t0) as f32 >= fluid::DISMISS * mult * if l == Leave::Open { 0.5 } else { 1.0 }
     {
         st.opened = None;
+        st.release(ctx);
         match l {
             // Started by another app: Close ends the card's activity, Open
             // hands the file to the app's own.
@@ -212,6 +423,7 @@ fn header(
     card: Rect,
     doc: &Document,
     ink: Color,
+    fade: f32,
     leave: &mut Option<Leave>,
 ) -> Option<usize> {
     let top = card.min.y;
@@ -258,47 +470,142 @@ fn header(
         }
     });
     let mut picked = None;
-    ui.in_rect("qp more", more, |ui| {
-        let mut done = false;
-        let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(230.0).show(ui, |ui| {
-            for (i, (label, icon)) in
-                [("Share", Icon::Share), ("Save to Downloads", Icon::Download), ("Open with", Icon::Link)]
-                    .iter()
-                    .enumerate()
-            {
-                if ui.add(MenuItem::new(label).icon(*icon)).clicked() {
-                    picked = Some(i);
-                    done = true;
+    let ready = st.body.ready();
+    let shown = ui.ctx.animate_bool(Id::new("quick preview more"), ready, Tuning::SNAP);
+    let opacity = ui.opacity;
+    ui.opacity = opacity * shown;
+    if ready && shown > 0.004 {
+        ui.in_rect("qp more", more, |ui| {
+            let mut done = false;
+            let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(230.0).show(ui, |ui| {
+                for (i, (label, icon)) in
+                    [("Share", Icon::Share), ("Save to Downloads", Icon::Download), ("Open with", Icon::Link)]
+                        .iter()
+                        .enumerate()
+                {
+                    if ui.add(MenuItem::new(label).icon(*icon)).clicked() {
+                        picked = Some(i);
+                        done = true;
+                    }
                 }
+            });
+            if done {
+                ui.ctx.set_popup(m.id, false);
             }
         });
-        if done {
-            ui.ctx.set_popup(m.id, false);
-        }
-    });
-    // The title and what it is.
+    }
+    ui.opacity = opacity;
+    // The title and what it is: they come in with what they name.
     let text_w = more.min.x - (card.min.x + 22.0) - 12.0;
-    let t = ui.layout_text(&doc.title(), &Face::Outfit(600).at(15.0).truncate(text_w));
-    let s = ui.layout_text(&subtitle(doc), &TextStyle::new(11.5).truncate(text_w));
-    let ty = y + b * 0.5 - (t.size.y + s.size.y) * 0.5;
-    ui.painter().text(vec2(card.min.x + 22.0, ty), &t, ink);
-    ui.painter().text(vec2(card.min.x + 22.0, ty + t.size.y), &s, ink.fade(0.65));
+    let (title, sub) = match &st.body {
+        Body::Pages(_) => (doc.title(), subtitle(doc)),
+        Body::Picture(p) if p.size.0 > 0 => {
+            let ext = doc.name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_uppercase());
+            (doc.title(), format!("{ext}  \u{b7}  {} \u{d7} {}  \u{b7}  {}", p.size.0, p.size.1, doc.size_label()))
+        }
+        Body::Map(m) => {
+            let ideas = if m.ideas == 1 { "1 idea".to_string() } else { format!("{} ideas", m.ideas) };
+            (doc.title(), format!("Mind map  \u{b7}  {ideas}  \u{b7}  {}", doc.size_label()))
+        }
+        _ => ("Quick Preview".to_string(), String::new()),
+    };
+    let t = ui.layout_text(&title, &Face::Outfit(600).at(15.0).truncate(text_w));
+    let s = ui.layout_text(&sub, &TextStyle::new(11.5).truncate(text_w));
+    let under = if sub.is_empty() { 0.0 } else { s.size.y };
+    let ty = y + b * 0.5 - (t.size.y + under) * 0.5;
+    ui.painter().text(vec2(card.min.x + 22.0, ty), &t, ink.fade(fade));
+    if !sub.is_empty() {
+        ui.painter().text(vec2(card.min.x + 22.0, ty + t.size.y), &s, ink.fade(0.65 * fade));
+    }
     picked
 }
 
+fn spinner(ui: &mut Ui, card: Rect) {
+    let r = Rect::from_center_size(card.center(), Vec2::splat(40.0));
+    ui.in_rect("qp loading", r, |ui| {
+        ui.spinner();
+    });
+}
+
+/// A line of words centred under `y`, wrapped to `w`. Returns its foot.
+fn centred(ui: &mut Ui, text: &str, style: TextStyle, x: f32, y: f32, w: f32, color: Color) -> f32 {
+    let l = ui.layout_text(text, &style.wrap(w));
+    ui.painter().text(vec2(x - l.size.x * 0.5, y), &l, color);
+    y + l.size.y
+}
+
+/// A protected file: its password, asked for in the card. Returns it once
+/// Unlock is pressed.
+fn locked(ui: &mut Ui, st: &mut State, card: Rect, ink: Color, wrong: bool) -> Option<String> {
+    let x = card.center().x;
+    let w = (card.width() - 56.0).min(360.0);
+    let top = card.center().y - 180.0;
+    let bot = Rect::from_center_size(vec2(x, top + 48.0), Vec2::splat(96.0));
+    let mood = if wrong { Mood::Sad } else { Mood::NeedsYou };
+    mascot::show(ui, "qp locked bot", bot, "ghost", mood, false, None, ui.opacity);
+    let y = centred(ui, "Enter password", Face::Outfit(700).at(20.0), x, bot.max.y + 16.0, w, ink);
+    let (words, color) = if wrong {
+        ("The password is incorrect.", Color::RED)
+    } else {
+        ("This PDF is locked. Type its password to look inside.", ink.fade(0.65))
+    };
+    let y = centred(ui, words, TextStyle::new(14.0), x, y + 6.0, w, color);
+    let field = Rect::from_min_size(vec2(x - w * 0.5, y + 18.0), vec2(w, 48.0));
+    let entered = ui.in_rect("qp password", field, |ui| {
+        let r = ui.add(TextEdit::new(&mut st.password).password().hint("Password").width(w));
+        r.focused && ui.ctx.input.take_key(Key::Enter)
+    });
+    let go = Rect::from_min_size(vec2(x - w * 0.5, field.max.y + 14.0), vec2(w, 50.0));
+    let pressed = ui.in_rect("qp unlock", go, |ui| {
+        ui.add(Button::new("Unlock").tinted(SKY).large().width(w)).clicked
+    });
+    ((entered || pressed) && !st.password.is_empty()).then(|| std::mem::take(&mut st.password))
+}
+
+/// Something went wrong: the reason, and Close.
+fn failed(ui: &mut Ui, card: Rect, ink: Color, why: &str) -> bool {
+    let x = card.center().x;
+    let w = (card.width() - 56.0).min(360.0);
+    let top = card.center().y - 140.0;
+    let bot = Rect::from_center_size(vec2(x, top + 50.0), Vec2::splat(100.0));
+    mascot::show(ui, "qp failed bot", bot, "puddle", Mood::Sad, false, None, ui.opacity);
+    let y = centred(ui, "This one won\u{2019}t open", Face::Outfit(700).at(20.0), x, bot.max.y + 16.0, w, ink);
+    let y = centred(ui, why, TextStyle::new(14.0), x, y + 6.0, w, ink.fade(0.65));
+    let go = Rect::from_center_size(vec2(x, y + 18.0 + 25.0), vec2(140.0, 50.0));
+    ui.in_rect("qp failed close", go, |ui| ui.add(Button::new("Close").large().width(140.0)).clicked)
+}
+
 /// The pages, the deck or the grid, scrolling under the header and the pill.
-fn content(ui: &mut Ui, card: Rect, doc: &Document, data: &mut Data, ink: Color, paper: Color) {
+#[allow(clippy::too_many_arguments)]
+fn content(
+    ui: &mut Ui,
+    st: &mut State,
+    card: Rect,
+    doc: &Document,
+    data: &mut Data,
+    real: Option<&DocInfo>,
+    ink: Color,
+    paper: Color,
+) {
     let dark = ui.ctx.theme.dark;
     let page_paper = if dark { Color::rgb(0.118, 0.141, 0.165) } else { Color::WHITE };
     let body = Rect { min: card.min + vec2(12.0, 0.0), max: card.max - vec2(12.0, 0.0) };
     let id = doc.id;
-    let office =
-        (doc.kind != DocKind::Pdf && doc.kind != DocKind::Sheets).then(|| data.office(id).cloned()).flatten();
+    // A real file's pages come from the backend; the mock's are drawn here.
+    let real = real.filter(|i| !i.pages.is_empty());
+    let office = (real.is_none() && doc.kind != DocKind::Pdf && doc.kind != DocKind::Sheets)
+        .then(|| data.office(id).cloned())
+        .flatten();
     let doc = doc.clone();
     ui.in_rect("qp content", body, |ui| {
         ScrollArea::new().id("qp scroll").hide_bars().insets(HEADER, FOOT).show(ui, |ui| {
             ui.spacing = 10.0;
             let w = ui.available_width();
+            if let Some(info) = real {
+                let source = st.source.unwrap_or(id);
+                st.pages.show(ui, data.backend.as_mut(), source, info, w, page_paper);
+                return;
+            }
             match (&office, doc.kind) {
                 (Some(o), DocKind::Slides) => {
                     for (i, s) in o.slides.iter().enumerate() {

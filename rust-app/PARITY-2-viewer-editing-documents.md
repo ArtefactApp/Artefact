@@ -316,13 +316,13 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Floating card, rises with 400 ms drawer curve, dim and 36 px blur, dismiss 260 ms | QuickPreview.kt:163-223 | ✅ in the Kotlin port (`rust-app/android/.../QuickPreview.kt`, 563 lines, same file); the Rust screen is a mock card | rust-app/android/.../preview/QuickPreview.kt, quick_preview/mod.rs |
-| Header drag handle: down 110 closes, up 88 opens, Tick on threshold, stretch 1 + 0.04 | QuickPreview.kt:257-276 | 🟡 Rust screen has CLOSE_DRAG / OPEN_DRAG consts; haptic present | quick_preview/mod.rs:35 |
-| Header: title, subtitle "TYPE · N pages · size", More menu (Share, Save to Downloads, Open with), Close | QuickPreview.kt:412-505 | ✅ in Rust screen, actions are toasts | quick_preview/mod.rs:163 |
-| Open pill (Open / Edit for pictures) | QuickPreview.kt:277 | 🟡 Open only; Edit picture not found | quick_preview/mod.rs |
-| States: Loading, Ready (PDF / Word / slides pages, sheet grid), Picture, Mind map, Password (ghost mascot), Failed (puddle) | QuickPreview.kt:235-554 | 🟡 Rust screen handles pages, deck, sheet grid; Picture / Map / Password / Failed not found | quick_preview/mod.rs |
-| Picture: pinch 1-6, pan, double tap 1 to 2.5 | QuickPreview.kt:299 | ❌ in Rust screen (✅ in Kotlin port) | none |
-| Mind map preview pan/zoom | QuickPreview.kt:299-338 | ❌ in Rust screen (✅ in Kotlin port) | none |
+| Floating card, rises with 400 ms drawer curve, dim and 36 px blur, dismiss 260 ms | QuickPreview.kt:163-223 | ✅ the Rust screen is the same card on rust-glass (dim; the 36 px blur is the Android activity's, in the Kotlin port) | quick_preview/mod.rs |
+| Header drag handle: down 110 closes, up 88 opens, Tick on threshold, stretch 1 + 0.04 | QuickPreview.kt:257-276 | ✅ verified: 110 closes, 88 opens, Tick on crossing, stretch 1 + 0.04 | quick_preview/mod.rs:35 |
+| Header: title, subtitle "TYPE · N pages · size", More menu (Share, Save to Downloads, Open with), Close | QuickPreview.kt:412-505 | ✅ More hands the file to share, Downloads or Open with (the activity when external) | quick_preview/mod.rs:163 |
+| Open pill (Open / Edit for pictures) | QuickPreview.kt:277 | ✅ Open, or Edit (sliders glyph) for a picture | quick_preview/mod.rs |
+| States: Loading, Ready (PDF / Word / slides pages, sheet grid), Picture, Mind map, Password (ghost mascot), Failed (puddle) | QuickPreview.kt:235-554 | ✅ Loading, pages (real files drawn by the backend), Picture, Mind map (OPML), Password (ghost, unlock), Failed (puddle), each fading in; Markdown and Excalidraw previews are the Kotlin port's only | quick_preview/{mod,pages,picture,map,opml}.rs |
+| Picture: pinch 1-6, pan, double tap 1 to 2.5 | QuickPreview.kt:299 | ✅ pinch 1-6, drag, double tap 1 and 2.5 | quick_preview/picture.rs, zoom.rs |
+| Mind map preview pan/zoom | QuickPreview.kt:299-338 | ✅ fitted tree, pinch 0.5-5, drag, double tap fits | quick_preview/map.rs, zoom.rs |
 | Toast 2.6 s | QuickPreview.kt:168 | ✅ | quick_preview/mod.rs |
 | Preferred apps / preview prefs | PreferredApps.kt | ✅ Kotlin port only | rust-app/android/.../preview/ |
 

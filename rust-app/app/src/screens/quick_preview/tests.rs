@@ -113,3 +113,60 @@ fn the_card_takes_the_glass_settings_and_sits_in_a_column_on_a_wide_window() {
         "{buttons:?}"
     );
 }
+
+#[test]
+fn a_protected_file_asks_for_its_password_in_the_card() {
+    // The protected file of the mock backend, which the desk does not list.
+    let mut s = Soft::open(Route::Home);
+    let mut locked = s.app.data.documents[0].clone();
+    locked.id = DocId(99);
+    s.app.data.documents.push(locked);
+    s.app.nav.push(Route::QuickPreview(DocId(99)));
+    s.wait(60);
+    assert!(matches!(st(&s).body, Body::Locked { wrong: false }));
+    let doc = crate::mock::DocId(99);
+    s.app.data.backend.unlock(doc, "nope");
+    s.wait(20);
+    assert!(matches!(st(&s).body, Body::Locked { wrong: true }));
+    s.app.data.backend.unlock(doc, "artefact");
+    s.wait(20);
+    assert!(matches!(st(&s).body, Body::Pages(_)));
+}
+
+/// Opens the card on a handed file written to a temporary folder.
+fn handed(name: &str, bytes: &[u8]) -> Soft {
+    let dir = std::env::temp_dir().join(format!("artefact-qp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    let mut s = Soft::open(Route::Home);
+    let id = s.app.data.add_external(name, 1);
+    hand(id, path);
+    s.app.nav.push(Route::QuickPreview(id));
+    s.wait(40);
+    s
+}
+
+#[test]
+fn a_mind_map_and_a_broken_one() {
+    let s = handed("plan.opml", br#"<opml><body><outline text="Plan"><outline text="a"/><outline text="b"/></outline></body></opml>"#);
+    assert!(matches!(&st(&s).body, Body::Map(m) if m.ideas == 3));
+    let s = handed("broken.opml", b"not a map");
+    assert!(matches!(st(&s).body, Body::Failed(_)));
+}
+
+#[test]
+fn a_picture_is_read_and_its_size_said() {
+    let img = image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 30, 30, 255]));
+    let mut png = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let mut s = handed("shot.png", png.get_ref());
+    for _ in 0..200 {
+        if matches!(&st(&s).body, Body::Picture(p) if p.size.0 > 0) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        s.wait(1);
+    }
+    assert!(matches!(&st(&s).body, Body::Picture(p) if p.size == (40, 20)));
+}
