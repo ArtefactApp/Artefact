@@ -649,10 +649,11 @@ pub enum Category {
     Slides,
     Images,
     Audio,
+    Folders,
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::All,
         Category::Notes,
         Category::Todo,
@@ -662,6 +663,7 @@ impl Category {
         Category::Slides,
         Category::Images,
         Category::Audio,
+        Category::Folders,
     ];
 
     /// The label of its chip.
@@ -676,6 +678,7 @@ impl Category {
             Category::Slides => "Slides",
             Category::Images => "Images",
             Category::Audio => "Audio",
+            Category::Folders => "Folders",
         }
     }
 
@@ -691,6 +694,7 @@ impl Category {
             Category::Slides => "Your Slides",
             Category::Images => "Your Images",
             Category::Audio => "Voice Notes",
+            Category::Folders => "Your Folders",
         }
     }
 }
@@ -768,6 +772,8 @@ pub struct Data {
     pub theme: ThemeChoice,
     /// Categories hidden from the desk.
     pub hidden_categories: Vec<Category>,
+    /// Read aloud screen: paragraph, word and speed per document.
+    pub aloud_screen: Vec<(String, [u32; 3])>,
     /// The order of the filter chips after "All".
     pub category_order: Vec<Category>,
     /// The order the user dragged the desk cards into, per shelf, by card key.
@@ -1007,6 +1013,11 @@ impl Data {
         self.category_order.iter().copied().filter(|c| !self.hidden_categories.contains(c)).collect()
     }
 
+    /// The chips after "All" the desk shows.
+    pub fn desk_categories(&self) -> Vec<Category> {
+        self.shown_categories()
+    }
+
     /// The fake data set.
     pub fn new() -> Self {
         let doc = |id: u32,
@@ -1171,6 +1182,7 @@ impl Data {
             Category::Slides,
             Category::Images,
             Category::Audio,
+            Category::Folders,
         ];
         Self {
             backend: Box::new(crate::backend::MockBackend::with_documents(documents.clone())),
@@ -1203,8 +1215,9 @@ impl Data {
             qr_history: Vec::new(),
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
-            qr_library: vec![
             prefs: SettingsPrefs::default(),
+            aloud_screen: Vec::new(),
+            qr_library: vec![
                 SavedQr {
                     id: 1,
                     name: "Studio Wi-Fi".into(),
