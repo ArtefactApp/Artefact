@@ -118,15 +118,15 @@ Big picture
 | Look chips: Original / Auto colour (default) / Grayscale / Whiteboard / Light text, lemon #EEF27E chosen fill | ToolScreens.kt:789 | ✅ | tool_screens/scan.rs:18 |
 | Retake, Crop, Delete buttons (delete does not touch the file, no confirm) | ToolScreens.kt:895 | ✅ | tool_screens/scan.rs:290 |
 | Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | 🟡 pages are drawn from a seed; add works without a camera | tool_screens/scan.rs |
-| Scan from gallery (multi-photo pick, non-JPEG converted to JPEG) | ToolScreens.kt:927, AppViewModel.kt:3280 | ❌ new in Kotlin | none |
+| Scan from gallery (multi-photo pick, non-JPEG converted to JPEG) | ToolScreens.kt:927, AppViewModel.kt:3280 | ✅ gallery button in the strip, `host::pick_files`, saved as JPEG | tool_screens/scan.rs
 | Crop sub-screen: "Crop" title, Done, Auto-detect (only when engine found edges), "No crop" | ToolScreens.kt:972, 984 | ✅ | tool_screens/scan.rs:577 |
 | Quad drag: nearest corner within 48 dp, clamp 0..1, convex check with 1e-6 tolerance | ToolScreens.kt:978 | ✅ (`convex()`) | tool_screens/scan.rs:435 |
 | Quad drawing: dim 50 %, 2 dp Sky outline, 11 dp white handle discs with Sky ring | ToolScreens.kt:1002 | ✅ | tool_screens/scan.rs |
-| Page cap | none in Kotlin | 🟡 Rust caps at 8 pages (`MOST`) | tool_screens/scan.rs:20 |
+| Page cap | none in Kotlin | ✅ removed | tool_screens/scan.rs
 | Camera opens at once when no pages (TakePicture to FileProvider uri) | ToolScreens.kt:809, AppViewModel.kt:2618 | ❌ screen says the camera is not here; no still-capture host call (the QR Camera2 stream only gives luma frames) | host.rs |
-| EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ❌ | none |
-| Edge detection `photo_find_document` on each photo | AppViewModel.kt:2660 | ❌ | none |
-| Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | ❌ | none |
+| EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ✅ (`load`, 800 px copy) | tool_screens/scan.rs
+| Edge detection `photo_find_document` on each photo | AppViewModel.kt:2660 | ✅ ticket per photo; Auto-detect only when found | tool_screens/scan.rs
+| Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | 🟡 looks drawn per page and cached (not the engine's enhance) | tool_screens/scan.rs
 | Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | 🟡 engine wired and opens real DocId (placeholder page images until camera capture is wired) | tool_screens/scan.rs, backend/engine.rs |
 | Pages ▸ Insert ▸ "From a scan" (`insertScanAt`) | PagesScreen.kt:308 | ❌ | none |
 | Process-death restore (`ScanSession` text format, SCAN_STATE) | ScanSession.kt:19 | ❌ | none |
@@ -183,7 +183,7 @@ Big picture
 | Speed persisted (`readAloud/speed`) | ReadAloud.kt:392 | ❌ | none |
 | Language preference (Settings page "Read aloud language") | SettingsScreen.kt:389 | 🟡 page exists; index is not wired to `Speech` | settings/mod.rs:186 |
 | Encrypted document refusal toast | AppViewModel.kt:758 | ❌ | none |
-| "Read aloud needs a text-to-speech voice on this phone." problem text | ReadAloud.kt:186 | 🟡 `problem` field in the bar, never set | player.rs |
+| "Read aloud needs a text-to-speech voice on this phone." problem text | ReadAloud.kt:186 | ✅ on Android when no voice | audio/read_aloud.rs
 | Entry points: page menu, More sheet, quick tool, selection menu "Read aloud / Read from here", Tools tile | PageMenu.kt:95 | 🟡 More sheet, quick tool, Tools tile; selection entries not verified | viewer/mod.rs:543, 591 |
 | ReadAloudService: foreground (mediaPlayback) service, MediaSession, ongoing notification with Back 15 / Play-Pause / Forward 15 / Stop, swipe-away stops, task removed stops | ReadAloudService.kt | ❌ no service, no channel, no notification | rust-android manifest |
 | Manifest: FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK | AndroidManifest.xml:36 | ❌ | rust-android manifest |

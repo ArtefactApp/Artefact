@@ -177,3 +177,5 @@ scrollbars; no ghost text. Scrub open/close/change captures frame by frame befor
   scan / read-aloud player / voice notes / thought of the day (in progress); QR captures not yet run;
   Android emulator check pending (after the owner's APK); Codex on note, mind map, to-do (codex-minor 197eef88).
   Check rust-app/target/build-status.txt (shared builder) before building on top of it.
+
+- 2026-12-25 (audio/scan lane): Scan takes gallery photos (EXIF turn, `photo_find_document`, looks on the real picture, no page cap; camera still capture and process-death restore remain: Android). Read aloud screen handles notification buttons (`host::take_media`), sets the title, ends it on close/stop, keeps the screen on, shows the no-voice problem on Android. Not done here: resume position and speed persistence (need store.rs), localised quotes, M4A export, audio import, sound annotation post, LocalAudioService.
