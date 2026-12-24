@@ -205,18 +205,17 @@ impl Make {
         match self {
             Make::Link => &["Web address"],
             Make::Text => &["Message"],
-            Make::Contact => &["Your name", "Phone (optional)", "Email (optional)", "Profile link (optional)"],
+            Make::Contact => {
+                &["Your name", "Phone (optional)", "Email (optional)", "Profile link (optional)"]
+            }
             Make::Wifi => &["Network name", "Password"],
             Make::Email => &["Email address", "Subject (optional)"],
             Make::Phone => &["Phone number"],
             Make::Sms => &["Phone number", "Message (optional)"],
             Make::Location => &["Latitude", "Longitude"],
-            Make::Event => &[
-                "Event name",
-                "Starts (2026-12-31 18:00)",
-                "Ends (2026-12-31 19:00)",
-                "Place (optional)",
-            ],
+            Make::Event => {
+                &["Event name", "Starts (2026-12-31 18:00)", "Ends (2026-12-31 19:00)", "Place (optional)"]
+            }
         }
     }
 
@@ -253,7 +252,8 @@ impl Make {
                 link: v(3).trim().to_string(),
             })),
             Make::Wifi => {
-                if !["WPA", "WEP", "nopass"].contains(&security) || (security != "nopass" && v(1).is_empty()) {
+                if !["WPA", "WEP", "nopass"].contains(&security) || (security != "nopass" && v(1).is_empty())
+                {
                     return Err("A network with a password needs the password.");
                 }
                 let esc = |s: &str| {
@@ -276,12 +276,19 @@ impl Make {
                     return Err("That email address doesn\u{2019}t look right.");
                 }
                 let subject = v(1).trim();
-                Ok(format!("mailto:{first}{}", if subject.is_empty() { String::new() } else { format!("?subject={}", percent(subject)) }))
+                Ok(format!(
+                    "mailto:{first}{}",
+                    if subject.is_empty() { String::new() } else { format!("?subject={}", percent(subject)) }
+                ))
             }
             Make::Phone => Ok(format!("tel:{}", phone(first)?)),
             Make::Sms => {
                 let body = v(1);
-                Ok(format!("sms:{}{}", phone(first)?, if body.is_empty() { String::new() } else { format!("?body={}", percent(body)) }))
+                Ok(format!(
+                    "sms:{}{}",
+                    phone(first)?,
+                    if body.is_empty() { String::new() } else { format!("?body={}", percent(body)) }
+                ))
             }
             Make::Location => {
                 let lat: f64 = first.parse().map_err(|_| "Latitude is a number from -90 to 90.")?;
@@ -347,7 +354,10 @@ mod tests {
 
     #[test]
     fn each_kind_writes_what_kotlin_writes() {
-        assert_eq!(Make::Link.encode(&fields(&["https://artefact.app"]), "WPA"), Ok("https://artefact.app".into()));
+        assert_eq!(
+            Make::Link.encode(&fields(&["https://artefact.app"]), "WPA"),
+            Ok("https://artefact.app".into())
+        );
         assert!(Make::Link.encode(&fields(&["artefact.app"]), "WPA").is_err());
         assert_eq!(
             Make::Wifi.encode(&fields(&["Home;Net", "pa:ss"]), "WPA"),
@@ -355,10 +365,16 @@ mod tests {
         );
         assert_eq!(Make::Wifi.encode(&fields(&["Cafe", ""]), "nopass"), Ok("WIFI:T:nopass;S:Cafe;;".into()));
         assert!(Make::Wifi.encode(&fields(&["Cafe", ""]), "WPA").is_err());
-        assert_eq!(Make::Phone.encode(&fields(&["+91 (984) 50-12345"]), "WPA"), Ok("tel:+919845012345".into()));
+        assert_eq!(
+            Make::Phone.encode(&fields(&["+91 (984) 50-12345"]), "WPA"),
+            Ok("tel:+919845012345".into())
+        );
         assert!(Make::Phone.encode(&fields(&["12"]), "WPA").is_ok());
         assert!(Make::Phone.encode(&fields(&["call me"]), "WPA").is_err());
-        assert_eq!(Make::Sms.encode(&fields(&["12345", "hi there"]), "WPA"), Ok("sms:12345?body=hi%20there".into()));
+        assert_eq!(
+            Make::Sms.encode(&fields(&["12345", "hi there"]), "WPA"),
+            Ok("sms:12345?body=hi%20there".into())
+        );
         assert_eq!(Make::Location.encode(&fields(&["12.5", "77.25"]), "WPA"), Ok("geo:12.5,77.25".into()));
         assert!(Make::Location.encode(&fields(&["95", "0"]), "WPA").is_err());
         assert_eq!(
@@ -370,12 +386,17 @@ mod tests {
 
     #[test]
     fn an_event_needs_dates_in_order() {
-        let ok = Make::Event.encode(&fields(&["Launch", "2026-12-31 18:00", "2026-12-31 19:30", "Hall"]), "WPA");
+        let ok =
+            Make::Event.encode(&fields(&["Launch", "2026-12-31 18:00", "2026-12-31 19:30", "Hall"]), "WPA");
         assert_eq!(
             ok,
             Ok("BEGIN:VEVENT\r\nSUMMARY:Launch\r\nDTSTART:20261231T180000\r\nDTEND:20261231T193000\r\nLOCATION:Hall\r\nEND:VEVENT".into())
         );
-        assert!(Make::Event.encode(&fields(&["Launch", "2026-12-31 18:00", "2026-12-31 18:00", ""]), "WPA").is_err());
+        assert!(
+            Make::Event
+                .encode(&fields(&["Launch", "2026-12-31 18:00", "2026-12-31 18:00", ""]), "WPA")
+                .is_err()
+        );
         assert!(Make::Event.encode(&fields(&["Launch", "tomorrow", "later", ""]), "WPA").is_err());
     }
 

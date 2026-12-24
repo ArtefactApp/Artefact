@@ -165,8 +165,15 @@ fn pick_view(st: &mut State, ui: &mut Ui, data: &Data) -> Option<Step> {
     ui.painter().text(vec2(shown.min.x + 52.0, shown.center().y - label.size.y * 0.5), &label, ink);
     let count = ui.layout_text(&data.qr_library.len().to_string(), &TextStyle::new(15.0));
     let soft = ui.surface.secondary_color();
-    ui.painter().text(vec2(shown.max.x - 40.0 - count.size.x, shown.center().y - count.size.y * 0.5), &count, soft);
+    ui.painter().text(
+        vec2(shown.max.x - 40.0 - count.size.x, shown.center().y - count.size.y * 0.5),
+        &count,
+        soft,
+    );
     ui.painter().icon(vec2(shown.max.x - 22.0, shown.center().y), 14.0, Icon::ChevronRight, ink.fade(0.4));
+    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, row) {
+        n.label("QR library");
+    }
     if r.clicked {
         go = Some(Step::Library);
     }
@@ -184,7 +191,8 @@ fn pick_view(st: &mut State, ui: &mut Ui, data: &Data) -> Option<Step> {
             let shown = cell.scale_from_center(sink, sink);
             ui.painter().fill(shown, 20.0, tone.fade(0.14));
             ui.painter().icon(vec2(shown.min.x + 30.0, shown.center().y), 22.0, make.icon(), tone);
-            let l = ui.layout_text(make.title(), &TextStyle::new(16.0).weight(Weight::Medium).truncate(col - 64.0));
+            let l = ui
+                .layout_text(make.title(), &TextStyle::new(16.0).weight(Weight::Medium).truncate(col - 64.0));
             ui.painter().text(vec2(shown.min.x + 54.0, shown.center().y - l.size.y * 0.5), &l, ink);
             if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, cell) {
                 n.label(make.title());
@@ -296,7 +304,12 @@ fn preview_view(st: &mut State, ui: &mut Ui, ppp: f32, data: &mut Data) {
         let r = ui.interact(ui.make_id(("qr ink", i)), cell, Sense::Click);
         let on = ui.ctx.animate_bool(ui.make_id(("qr ink on", i)), st.ink == i, Tuning::new(0.3, 0.9));
         ui.painter().fill(Rect::from_center_size(c, Vec2::splat(dot)), Corner::Capsule, Color::hex(*hex));
-        ui.painter().stroke(Rect::from_center_size(c, Vec2::splat(dot + 8.0)), Corner::Capsule, 2.0, ink.fade(0.55 * smoothstep(0.0, 1.0, on)));
+        ui.painter().stroke(
+            Rect::from_center_size(c, Vec2::splat(dot + 8.0)),
+            Corner::Capsule,
+            2.0,
+            ink.fade(0.55 * smoothstep(0.0, 1.0, on)),
+        );
         if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, cell) {
             n.label(*name);
         }
@@ -322,7 +335,10 @@ fn preview_view(st: &mut State, ui: &mut Ui, ppp: f32, data: &mut Data) {
             data.data_dir.as_ref().is_some_and(|d| std::fs::write(d.join("qr-code.png"), b).is_ok())
         });
         ui.ctx.haptic(Feel::Confirm);
-        ui.ctx.toast(Some(Icon::Check), if written { "Saved qr-code.png" } else { "The QR image is saved here" });
+        ui.ctx.toast(
+            Some(Icon::Check),
+            if written { "Saved qr-code.png" } else { "The QR image is saved here" },
+        );
     }
     if library {
         st.naming = true;
@@ -353,7 +369,8 @@ fn library_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
         let shown = row.scale_from_center(sink, sink);
         ui.painter().fill(shown, 18.0, ink.fade(0.07));
         let name = ui.layout_text(&c.name, &TextStyle::new(16.0).weight(Weight::Medium).truncate(w - 150.0));
-        let what = ui.layout_text(&c.content.replace(['\r', '\n'], " "), &TextStyle::new(13.0).truncate(w - 150.0));
+        let what =
+            ui.layout_text(&c.content.replace(['\r', '\n'], " "), &TextStyle::new(13.0).truncate(w - 150.0));
         let top = shown.center().y - (name.size.y + what.size.y) * 0.5;
         ui.painter().text(vec2(shown.min.x + 16.0, top), &name, ink);
         ui.painter().text(vec2(shown.min.x + 16.0, top + name.size.y), &what, soft);
@@ -407,7 +424,11 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         ui.spacing = 12.0;
         ui.align = Align::Center;
         let ink = ui.surface.text_color();
-        ui.styled_text("Save to library", TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center), ink);
+        ui.styled_text(
+            "Save to library",
+            TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center),
+            ink,
+        );
         ui.align = Align::Start;
         let width = ui.available_width();
         let field = ui.allocate(vec2(width, 46.0));

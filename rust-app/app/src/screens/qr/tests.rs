@@ -6,7 +6,7 @@ use rust_glass::prelude::*;
 
 use super::{Phase, request_my_qr};
 use crate::mock::Contact;
-use crate::shell::Route;
+use crate::shell::{Route, ToolKind};
 use crate::soft::Soft;
 
 /// A 360 by 640 point phone, the smallest the fan must fit.
@@ -193,4 +193,47 @@ fn a_picture_without_a_code_says_so() {
     }
     assert_eq!(s.app.screens.qr.scanner.status(), super::scanner::Status::NoCode);
     assert!(s.app.screens.qr.scanner.result().is_none());
+}
+
+#[test]
+fn the_maker_refuses_what_is_not_a_web_address() {
+    use super::codes::Step;
+    let mut s = Soft::open(Route::ToolScreen(ToolKind::Qr));
+    s.wait(30);
+    assert_eq!(s.app.screens.qr.codes.step(), Step::Pick);
+    tap(&mut s, "Link");
+    s.wait(20);
+    assert_eq!(s.app.screens.qr.codes.step(), Step::Details);
+    // Something that is not a web address is refused, and the page stays.
+    tap(&mut s, "Web address");
+    s.step(&[Event::Text("artefact".into())]);
+    s.wait(4);
+    tap(&mut s, "Create code");
+    s.wait(10);
+    assert_eq!(s.app.screens.qr.codes.step(), Step::Details);
+}
+
+#[test]
+fn a_made_code_is_checked_and_goes_into_the_library() {
+    use super::codes::Step;
+    let mut s = Soft::open(Route::ToolScreen(ToolKind::Qr));
+    s.wait(30);
+    tap(&mut s, "Link");
+    s.wait(20);
+    tap(&mut s, "Web address");
+    s.step(&[Event::Text("https://artefact.app/hello".into())]);
+    s.wait(4);
+    tap(&mut s, "Create code");
+    s.wait(10);
+    assert_eq!(s.app.screens.qr.codes.step(), Step::Preview);
+    assert!(s.app.screens.qr.codes.reads(), "the made code reads back as made");
+    let before = s.app.data.qr_library.len();
+    tap(&mut s, "Save to library");
+    s.wait(40);
+    s.step(&[Event::Text("Hello".into())]);
+    s.wait(4);
+    tap(&mut s, "Save");
+    s.wait(30);
+    assert_eq!(s.app.data.qr_library.len(), before + 1);
+    assert_eq!(s.app.data.qr_library.last().map(|c| c.content.as_str()), Some("https://artefact.app/hello"));
 }

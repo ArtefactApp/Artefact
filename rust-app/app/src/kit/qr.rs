@@ -76,7 +76,14 @@ impl Matrix {
     /// Draws the code with its top left module at `origin`, each module
     /// `module` points wide. `alpha` gives how much of row `i` shows, 0 to 1
     /// (all of it for a plain code): rows can appear one after another.
-    pub fn paint(&self, p: &mut Painter, origin: Vec2, module: f32, ink: Color, alpha: impl Fn(usize) -> f32) {
+    pub fn paint(
+        &self,
+        p: &mut Painter,
+        origin: Vec2,
+        module: f32,
+        ink: Color,
+        alpha: impl Fn(usize) -> f32,
+    ) {
         let mut row_alpha = (usize::MAX, 0.0);
         for &(row, first, len) in &self.runs {
             let row = row as usize;
@@ -151,7 +158,9 @@ pub fn decode_rgba(w: usize, h: usize, rgba: &[u8]) -> Option<String> {
         return None;
     }
     let luma: Vec<u8> = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .take(w * h)
         .map(|p| ((p[0] as u32 * 77 + p[1] as u32 * 150 + p[2] as u32 * 29) >> 8) as u8)
         .collect();
@@ -164,7 +173,9 @@ mod tests {
 
     #[test]
     fn a_code_reads_back_as_what_it_was_made_from() {
-        for text in ["https://artefact.app", "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Asha Rao\r\nEND:VCARD\r\n", "x"] {
+        for text in
+            ["https://artefact.app", "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Asha Rao\r\nEND:VCARD\r\n", "x"]
+        {
             let m = Matrix::encode(text).expect("encodes");
             let (w, h, luma) = m.render(6, 4);
             assert_eq!(decode_luma(w, h, &luma).as_deref(), Some(text));
@@ -177,7 +188,10 @@ mod tests {
         let bytes = m.png(8).expect("encodes a png");
         let img = image::load_from_memory(&bytes).expect("a png").to_luma8();
         let (w, h) = img.dimensions();
-        assert_eq!(decode_luma(w as usize, h as usize, img.as_raw()).as_deref(), Some("https://artefact.app"));
+        assert_eq!(
+            decode_luma(w as usize, h as usize, img.as_raw()).as_deref(),
+            Some("https://artefact.app")
+        );
     }
 
     #[test]

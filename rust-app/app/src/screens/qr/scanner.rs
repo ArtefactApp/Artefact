@@ -211,7 +211,6 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         let mut p = ui.painter();
         p.clip = Rect::EVERYTHING;
         p.gradient(screen, 0.0, Color::gray(0.1), Color::gray(0.02), vec2(0.0, 1.0));
-        drop(p);
 
         let w = area.width();
         // The title in the middle of the top bar; Back at the left.
@@ -255,10 +254,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         ui.painter().text(vec2(area.center().x - prompt.size.x * 0.5, y), &prompt, Color::white(0.92));
         let note = st.status.text(st.camera);
         if !note.is_empty() {
-            let l = ui.layout_text(
-                note,
-                &TextStyle::new(14.0).align(TextAlign::Center).wrap(w - 64.0),
-            );
+            let l = ui.layout_text(note, &TextStyle::new(14.0).align(TextAlign::Center).wrap(w - 64.0));
             ui.painter().text(
                 vec2(area.center().x - l.size.x * 0.5, y + prompt.size.y + 8.0),
                 &l,
@@ -271,7 +267,8 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         let bw = (w - 48.0).min(320.0);
         let slot = Rect::from_center_size(vec2(area.center().x, area.max.y - 24.0 - 26.0), vec2(bw, 52.0));
         ui.in_rect("qr from image", slot, |ui| {
-            let r = ui.add_enabled(!busy, |ui| ui.add(Button::new("Scan from image").icon(Icon::Photo).width(bw)));
+            let r = ui
+                .add_enabled(!busy, |ui| ui.add(Button::new("Scan from image").icon(Icon::Photo).width(bw)));
             pick = r.clicked;
         });
     });
@@ -301,21 +298,36 @@ fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, t: f64) {
         let tri = 1.0 - (2.0 * phase - 1.0).abs();
         let y = lerp(view.min.y + 22.0, view.max.y - 22.0, smoothstep(0.0, 1.0, tri));
         let mut p = ui.painter();
+        // The line, with a soft glow that fades away on both sides of it.
+        let (x0, x1) = (view.min.x + 28.0, view.max.x - 28.0);
+        let glow = 26.0;
         p.gradient(
-            Rect::from_center_size(vec2(view.center().x, y), vec2(view.width() - 48.0, 46.0)),
-            23.0,
+            Rect { min: vec2(x0, y - glow), max: vec2(x1, y) },
+            0.0,
             Color::white(0.0),
-            Color::white(0.12),
+            Color::white(0.13),
             vec2(0.0, 1.0),
         );
-        p.fill(Rect::from_center_size(vec2(view.center().x, y), vec2(view.width() - 56.0, 2.0)), Corner::Capsule, Color::white(0.8));
-        drop(p);
+        p.gradient(
+            Rect { min: vec2(x0, y), max: vec2(x1, y + glow) },
+            0.0,
+            Color::white(0.13),
+            Color::white(0.0),
+            vec2(0.0, 1.0),
+        );
+        p.fill(
+            Rect::from_center_size(vec2(view.center().x, y), vec2(x1 - x0, 2.0)),
+            Corner::Capsule,
+            Color::white(0.85),
+        );
         ui.ctx.request_repaint();
     } else {
         // No camera: the glyph of the scanner, dim.
         glyphs::draw(ui, view.center(), 64.0, Glyph::QrScan, Color::white(0.16));
     }
-    let arm = 34.0;
+    // Each corner: a quarter circle of radius `r`, and an arm of `arm` more
+    // along each edge.
+    let arm = 22.0;
     let r = 30.0;
     let width = 4.0;
     let c = Color::white(0.96);
@@ -324,17 +336,17 @@ fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, t: f64) {
     use std::f32::consts::{FRAC_PI_2, PI};
     // Top left, top right, bottom right, bottom left: an arc and two arms.
     p.arc(vec2(a.x + r, a.y + r), r, width, PI, FRAC_PI_2, c, c);
-    p.line(vec2(a.x, a.y + r), vec2(a.x, a.y + r + arm - r), width, c);
-    p.line(vec2(a.x + r, a.y), vec2(a.x + arm, a.y), width, c);
+    p.line(vec2(a.x, a.y + r), vec2(a.x, a.y + r + arm), width, c);
+    p.line(vec2(a.x + r, a.y), vec2(a.x + r + arm, a.y), width, c);
     p.arc(vec2(b.x - r, a.y + r), r, width, PI * 1.5, FRAC_PI_2, c, c);
-    p.line(vec2(b.x, a.y + r), vec2(b.x, a.y + arm), width, c);
-    p.line(vec2(b.x - r, a.y), vec2(b.x - arm, a.y), width, c);
+    p.line(vec2(b.x, a.y + r), vec2(b.x, a.y + r + arm), width, c);
+    p.line(vec2(b.x - r, a.y), vec2(b.x - r - arm, a.y), width, c);
     p.arc(vec2(b.x - r, b.y - r), r, width, 0.0, FRAC_PI_2, c, c);
-    p.line(vec2(b.x, b.y - r), vec2(b.x, b.y - arm), width, c);
-    p.line(vec2(b.x - r, b.y), vec2(b.x - arm, b.y), width, c);
+    p.line(vec2(b.x, b.y - r), vec2(b.x, b.y - r - arm), width, c);
+    p.line(vec2(b.x - r, b.y), vec2(b.x - r - arm, b.y), width, c);
     p.arc(vec2(a.x + r, b.y - r), r, width, FRAC_PI_2, FRAC_PI_2, c, c);
-    p.line(vec2(a.x, b.y - r), vec2(a.x, b.y - arm), width, c);
-    p.line(vec2(a.x + r, b.y), vec2(a.x + arm, b.y), width, c);
+    p.line(vec2(a.x, b.y - r), vec2(a.x, b.y - r - arm), width, c);
+    p.line(vec2(a.x + r, b.y), vec2(a.x + r + arm, b.y), width, c);
 }
 
 /// The colour of a kind's tile.
@@ -381,10 +393,8 @@ fn result_dialog(st: &mut State, ctx: &mut Context, _data: &mut Data) {
         ui.space(2.0);
         let gap = 10.0;
         let each = (w - gap) / 2.0;
-        if link.is_some() {
-            if ui.add(Button::new("Open link").icon(Icon::Link).prominent().width(w)).clicked {
-                act = Some(Act::Open);
-            }
+        if link.is_some() && ui.add(Button::new("Open link").icon(Icon::Link).prominent().width(w)).clicked {
+            act = Some(Act::Open);
         }
         ui.spacing = gap;
         ui.horizontal(|ui| {

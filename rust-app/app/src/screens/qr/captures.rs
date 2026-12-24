@@ -8,7 +8,7 @@ use rust_glass::prelude::*;
 use super::Phase;
 use crate::capture::{PHONE, Rig, rig_at};
 use crate::mock::Contact;
-use crate::shell::Route;
+use crate::shell::{Route, ToolKind};
 
 /// 360 by 640 points at 2 pixels a point.
 const SMALL: (u32, u32, f32) = (720, 1280, 2.0);
@@ -28,6 +28,8 @@ fn shoot(rig: &Rig, name: &str) -> Result<(), String> {
 fn rig(route: Route, dark: bool, size: (u32, u32, f32)) -> Result<Rig, String> {
     let mut r = rig_at(route, dark, size)?;
     r.host.ctx.set_insets([0.0, 28.0, 0.0, 18.0, 0.0]);
+    // The taps find their buttons by name.
+    r.host.ctx.set_accessibility(true);
     r.app.data.onboarded = true;
     r.settle(1.0);
     Ok(r)
@@ -80,12 +82,18 @@ fn qr_captures() -> Result<(), String> {
             r.wait(1);
             frames += 1;
         }
-        r.wait(75);
-        shoot(&r, &format!("qr-myqr-wave-early{tag}"))?;
+        // The wave gathers for 0.3 s, then its front crosses the sheet in a
+        // fraction of a second while the lines come in behind it.
+        r.wait(15);
+        shoot(&r, &format!("qr-myqr-wave-1-gather{tag}"))?;
+        r.wait(8);
+        shoot(&r, &format!("qr-myqr-wave-2-front{tag}"))?;
+        r.wait(6);
+        shoot(&r, &format!("qr-myqr-wave-3-mid{tag}"))?;
+        r.wait(10);
+        shoot(&r, &format!("qr-myqr-wave-4-after{tag}"))?;
         r.wait(40);
-        shoot(&r, &format!("qr-myqr-wave-mid{tag}"))?;
-        r.wait(40);
-        shoot(&r, &format!("qr-myqr-wave-late{tag}"))?;
+        shoot(&r, &format!("qr-myqr-wave-5-linger{tag}"))?;
         r.settle(6.0);
         assert_eq!(r.app.screens.qr.my_qr.phase(), Phase::Settled);
         shoot(&r, &format!("qr-myqr-settled{tag}"))?;
@@ -118,6 +126,25 @@ fn qr_captures() -> Result<(), String> {
         }
         r.settle(2.0);
         shoot(&r, &format!("qr-scanner-result{tag}"))?;
+
+        // The maker: the kinds, its fields, the code, the library.
+        let mut r = rig(Route::ToolScreen(ToolKind::Qr), dark, PHONE)?;
+        shoot(&r, &format!("qr-codes-pick{tag}"))?;
+        tap(&mut r, "Wi-Fi");
+        r.settle(1.5);
+        shoot(&r, &format!("qr-codes-details{tag}"))?;
+        tap(&mut r, "Network name");
+        r.step(&[Event::Text("Studio guest".into())]);
+        tap(&mut r, "Password");
+        r.step(&[Event::Text("artefact-2026".into())]);
+        r.wait(4);
+        tap(&mut r, "Create code");
+        r.settle(1.5);
+        shoot(&r, &format!("qr-codes-preview{tag}"))?;
+        let mut r = rig(Route::ToolScreen(ToolKind::Qr), dark, PHONE)?;
+        tap(&mut r, "QR library");
+        r.settle(1.5);
+        shoot(&r, &format!("qr-codes-library{tag}"))?;
 
         // The New folder dialog.
         let mut r = rig(Route::Home, dark, PHONE)?;

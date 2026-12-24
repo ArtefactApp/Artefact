@@ -160,13 +160,7 @@ const ITEMS: [Item; 10] = [
         action: 4,
         needs: None,
     },
-    Item {
-        face: Face::Glyph(Glyph::UserRound),
-        label: "My QR",
-        color: Color::TEAL,
-        action: 5,
-        needs: None,
-    },
+    Item { face: Face::Glyph(Glyph::UserRound), label: "My QR", color: Color::TEAL, action: 5, needs: None },
     Item { face: Face::Icon(Icon::Camera), label: "New scan", color: Color::RED, action: 6, needs: None },
     Item { face: Face::Icon(Icon::Folder), label: "Open file", color: Color::PURPLE, action: 7, needs: None },
     Item {
@@ -364,7 +358,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let r = d.gel.rect;
         let disc = fan.chip_h - 16.0;
         let disc_c = vec2(r.min.x + (8.0 + disc * 0.5) * s, r.center().y);
-        ui.painter().fill(Rect::from_center_size(disc_c, Vec2::splat(disc * s)), Corner::Capsule, d.item.color);
+        ui.painter().fill(
+            Rect::from_center_size(disc_c, Vec2::splat(disc * s)),
+            Corner::Capsule,
+            d.item.color,
+        );
         match d.item.face {
             Face::Icon(icon) => ui.painter().icon(disc_c, disc * 0.5 * s, icon, Color::WHITE),
             Face::Glyph(gl) => glyphs::draw(ui, disc_c, disc * 0.5 * s, gl, Color::WHITE),
@@ -484,7 +482,11 @@ fn fan_drops<'a>(
         if ui.ctx.try_get::<Spring>(key.with("drop")).is_none() {
             ui.ctx.set(key.with("drop"), Spring::new(0.0));
         }
-        let t = ui.ctx.animate(key.with("drop"), open as u32 as f32, Tuning::new(0.40 + 0.055 * rank as f32, 0.72));
+        let t = ui.ctx.animate(
+            key.with("drop"),
+            open as u32 as f32,
+            Tuning::new(0.40 + 0.055 * rank as f32, 0.72),
+        );
         let tc = t.clamp(0.0, 1.0);
         fan.lead = fan.lead.max(tc);
         fan.tail = fan.tail.min(tc);
@@ -556,7 +558,11 @@ fn folder_dialog(state: &mut State, ctx: &mut Context, data: &mut Data) {
         let tile = ui.allocate(Vec2::splat(rows::TILE + 8.0));
         rows::icon_tile(ui, tile.center(), Icon::Folder, Color::GREEN);
         let ink = ui.surface.text_color();
-        ui.styled_text("New folder", TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center), ink);
+        ui.styled_text(
+            "New folder",
+            TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center),
+            ink,
+        );
         ui.align = Align::Start;
         let width = ui.available_width();
         let field = ui.allocate(vec2(width, 46.0));

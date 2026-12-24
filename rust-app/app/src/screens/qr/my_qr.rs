@@ -25,7 +25,7 @@ const QUIET: usize = 4;
 /// How long after the sheet opens the wave starts: the sheet has risen.
 const RISEN: f64 = 0.42;
 /// How long a line takes to come in once the front has passed it.
-const COME_IN: f64 = 0.4;
+const COME_IN: f64 = 0.6;
 /// Heights of the pieces of the sheet, for its own height.
 const TITLE: f32 = 24.0;
 const BUTTON: f32 = 48.0;
@@ -94,7 +94,7 @@ impl Default for MyQr {
 fn reveal_wave() -> WaveStyle {
     let mut style = WaveStyle::new(WaveType::Vertical);
     style.anticipation = 0.3;
-    style.travel = 1.9;
+    style.travel = 3.0;
     style.amplitude = 24.0;
     style.swell = 14.0;
     style.particle_count = 28;
@@ -277,7 +277,8 @@ fn save(st: &mut MyQr, ctx: &mut Context, data: &Data) {
         ctx.haptic(Feel::Reject);
         return;
     };
-    let written = data.data_dir.as_ref().is_some_and(|dir| std::fs::write(dir.join("my-qr.png"), &png).is_ok());
+    let written =
+        data.data_dir.as_ref().is_some_and(|dir| std::fs::write(dir.join("my-qr.png"), &png).is_ok());
     ctx.haptic(Feel::Confirm);
     ctx.toast(Some(Icon::Check), if written { "Saved my-qr.png" } else { "The QR image is saved here" });
 }
@@ -289,7 +290,8 @@ impl MyQr {
             // Title, the hint, four fields, the button.
             return FRAME + TITLE + 10.0 + 44.0 + 4.0 * 58.0 + 10.0 + BUTTON;
         }
-        let lines = [&self.shown.phone, &self.shown.email, &self.shown.link].iter().filter(|s| !s.is_empty()).count();
+        let lines =
+            [&self.shown.phone, &self.shown.email, &self.shown.link].iter().filter(|s| !s.is_empty()).count();
         let (plate, _) = self.plate(ppp);
         FRAME + TITLE + 10.0 + 28.0 + 20.0 + 12.0 + plate + 12.0 + lines as f32 * 22.0 + 16.0 + BUTTON
     }
@@ -315,7 +317,11 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
     let mut act = Act::None;
     let title = ui.layout_text("My QR code", &TextStyle::new(17.0).weight(Weight::Semibold));
     let t = ui.allocate(vec2(w, TITLE));
-    ui.painter().text(vec2(t.center().x - title.size.x * 0.5, t.center().y - title.size.y * 0.5), &title, ink);
+    ui.painter().text(
+        vec2(t.center().x - title.size.x * 0.5, t.center().y - title.size.y * 0.5),
+        &title,
+        ink,
+    );
     ui.space(10.0);
 
     if st.editing || st.code.is_none() {
@@ -323,13 +329,19 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
         return act;
     }
 
-    // The card: name, what it is for, the code, the details.
+    // The card: name, what it is for, the code, the details. Every gap is
+    // spelled out, so the sheet's height can be worked out (`height_for`).
+    ui.spacing = 0.0;
     let n = st.code.as_ref().map_or(0, Matrix::size);
     let (plate_side, module) = st.plate(ppp);
     let name = ui.layout_text(&st.shown.name, &TextStyle::new(22.0).weight(Weight::Semibold).truncate(w));
     let r = ui.allocate(vec2(w, 28.0));
     let a = st.reveal(n, r.center(), now);
-    ui.painter().text(vec2(r.center().x - name.size.x * 0.5, r.center().y - name.size.y * 0.5), &name, ink.fade(a));
+    ui.painter().text(
+        vec2(r.center().x - name.size.x * 0.5, r.center().y - name.size.y * 0.5),
+        &name,
+        ink.fade(a),
+    );
     let caption = ui.layout_text("Scan to add contact", &TextStyle::new(14.0));
     let r = ui.allocate(vec2(w, 20.0));
     let a = st.reveal(n + 1, r.center(), now);
@@ -356,7 +368,9 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
     }
     if let Some(code) = &st.code {
         let rows = &st.rows;
-        code.paint(&mut ui.painter(), origin, module, Color::gray(0.07), |r| rows.get(r).copied().unwrap_or(1.0));
+        code.paint(&mut ui.painter(), origin, module, Color::gray(0.07), |r| {
+            rows.get(r).copied().unwrap_or(1.0)
+        });
     }
     if let Some(node) = ui.access(Id::new("my qr code"), rust_glass::accessibility::Role::Label, plate) {
         node.label("Your QR code, to add you as a contact");
@@ -365,13 +379,15 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
 
     // The details it holds.
     let details = [st.shown.phone.clone(), st.shown.email.clone(), st.shown.link.clone()];
-    let mut i = 0;
-    for text in details.iter().filter(|s| !s.is_empty()) {
+    for (i, text) in details.iter().filter(|s| !s.is_empty()).enumerate() {
         let l = ui.layout_text(text, &TextStyle::new(14.0).truncate(w));
         let r = ui.allocate(vec2(w, 22.0));
         let a = st.reveal(n + 2 + i, r.center(), now);
-        ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.center().y - l.size.y * 0.5), &l, soft.fade(a));
-        i += 1;
+        ui.painter().text(
+            vec2(r.center().x - l.size.x * 0.5, r.center().y - l.size.y * 0.5),
+            &l,
+            soft.fade(a),
+        );
     }
     ui.space(16.0);
 
@@ -381,7 +397,9 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
     let row = ui.allocate(vec2(w, BUTTON));
     st.buttons = row;
     let mut at = row.min.x;
-    for (k, (label, icon)) in [("Edit", Icon::Pencil), ("Save", Icon::Download), ("Share", Icon::Share)].into_iter().enumerate() {
+    for (k, (label, icon)) in
+        [("Edit", Icon::Pencil), ("Save", Icon::Download), ("Share", Icon::Share)].into_iter().enumerate()
+    {
         let cell = Rect::from_min_size(vec2(at, row.min.y), vec2(each, BUTTON));
         at += each + gap;
         let mut button = Button::new(label).icon(icon).width(each);
@@ -400,8 +418,12 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
 fn form(st: &mut MyQr, ui: &mut Ui, w: f32, act: &mut Act) {
     ui.secondary("Choose the contact details to include. They\u{2019}re saved on this device.");
     ui.space(10.0);
-    let fields: [(&str, usize); 4] =
-        [("Your name", 100), ("Phone (optional)", 50), ("Email (optional)", 160), ("Profile link (optional)", 240)];
+    let fields: [(&str, usize); 4] = [
+        ("Your name", 100),
+        ("Phone (optional)", 50),
+        ("Email (optional)", 160),
+        ("Profile link (optional)", 240),
+    ];
     for (i, (hint, limit)) in fields.into_iter().enumerate() {
         let text = match i {
             0 => &mut st.draft.name,
