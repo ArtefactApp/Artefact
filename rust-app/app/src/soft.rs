@@ -14,17 +14,25 @@ pub struct Soft {
     pub ctx: Context,
     pub app: ArtefactApp,
     pub time: f64,
+    /// The window, in points.
+    pub size: Vec2,
     info: FrameInfo,
 }
 
 impl Soft {
     /// The app on the home screen with `route` pushed above it, settled.
     pub fn open(route: Route) -> Self {
+        Self::open_sized(route, Self::size())
+    }
+
+    /// The same in a window of `size` points: a tablet, a desktop.
+    pub fn open_sized(route: Route, size: Vec2) -> Self {
         let mut ctx = Context::new();
         let mut app = ArtefactApp::over_home(route);
         app.setup(&mut ctx);
         ctx.set_insets([0.0, 28.0, 0.0, 18.0, 0.0]);
-        let mut s = Self { ctx, app, time: 0.0, info: FrameInfo::default() };
+        let mut s = Self { ctx, app, time: 0.0, size, info: FrameInfo::default() };
+        s.ctx.set_accessibility(true);
         s.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
         s.wait(60);
         s
@@ -36,7 +44,7 @@ impl Soft {
 
     pub fn step(&mut self, events: &[Event]) {
         self.time += 1.0 / 60.0;
-        self.ctx.begin_frame(Self::size(), PHONE.2, self.time, events);
+        self.ctx.begin_frame(self.size, PHONE.2, self.time, events);
         self.app.update(&mut self.ctx, &self.info);
         self.ctx.end_frame();
     }

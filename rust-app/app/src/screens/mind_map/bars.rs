@@ -42,6 +42,20 @@ pub enum Action {
 
 /// Space between a bar and the edge of the screen.
 const MARGIN: f32 = 12.0;
+
+/// The widest the glass over the canvas gets. On a tablet or a desktop window
+/// the bars sit in a column in the middle, as on a phone, not stretched from
+/// edge to edge; the paper still fills the screen.
+pub const COLUMN: f32 = 640.0;
+
+/// The part of `area` the bars use: all of it on a phone, a centred column of
+/// [`COLUMN`] points when it is wider.
+pub fn column(area: Rect) -> Rect {
+    if area.width() <= COLUMN {
+        return area;
+    }
+    Rect { min: vec2(area.center().x - COLUMN * 0.5, area.min.y), max: vec2(area.center().x + COLUMN * 0.5, area.max.y) }
+}
 /// Space under the bar at the foot.
 const FOOT: f32 = 10.0;
 
@@ -695,6 +709,46 @@ mod fit_tests {
             let area = Rect::from_min_size(Vec2::ZERO, vec2(w, 800.0));
             let r = tools_rect(area, &t);
             assert!(r.min.x >= 11.9 && r.max.x <= w - 11.9, "{w}: {r:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::*;
+
+    #[test]
+    fn a_phone_keeps_all_of_it_and_a_wide_window_gets_a_centred_column() {
+        let phone = Rect::from_min_size(Vec2::ZERO, vec2(412.0, 800.0));
+        assert_eq!(column(phone), phone);
+        let desktop = Rect::from_min_size(vec2(0.0, 0.0), vec2(1600.0, 900.0));
+        let c = column(desktop);
+        assert_eq!(c.width(), COLUMN);
+        assert_eq!(c.center().x, 800.0);
+        assert_eq!((c.min.y, c.max.y), (0.0, 900.0));
+    }
+}
+
+#[cfg(test)]
+mod wide_tests {
+    use super::*;
+    use crate::shell::Route;
+    use crate::soft::Soft;
+    use rust_glass::accessibility::Role;
+
+    /// On a tablet and a desktop window every button of the glass sits in the
+    /// middle column, none at the far edges of the window.
+    #[test]
+    fn the_bars_keep_to_a_column_on_wide_windows() {
+        for (w, h) in [(820.0, 1180.0), (1280.0, 800.0), (1920.0, 1080.0)] {
+            let mut s = Soft::open_sized(Route::MindMap(crate::mock::MapId(1)), vec2(w, h));
+            s.wait(120);
+            let (lo, hi) = (w * 0.5 - COLUMN * 0.5 - 1.0, w * 0.5 + COLUMN * 0.5 + 1.0);
+            let buttons: Vec<_> = s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
+            assert!(buttons.len() >= 5, "{w}: {} buttons", buttons.len());
+            for r in &buttons {
+                assert!(w <= COLUMN || (r.min.x >= lo && r.max.x <= hi), "{w}x{h}: {r:?}");
+            }
         }
     }
 }

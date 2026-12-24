@@ -60,3 +60,13 @@ pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
     }
     r
 }
+
+/// The middle of `area` when it is wider than `max` points: a column, as the
+/// bars and rows of a phone-sized layout keep to on a tablet or a desktop
+/// window. A narrower `area` is returned as it is.
+pub fn column(area: Rect, max: f32) -> Rect {
+    if area.width() <= max {
+        return area;
+    }
+    Rect { min: vec2(area.center().x - max * 0.5, area.min.y), max: vec2(area.center().x + max * 0.5, area.max.y) }
+}

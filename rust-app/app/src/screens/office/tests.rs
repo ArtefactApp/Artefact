@@ -173,3 +173,32 @@ fn back_leaves() {
     s.wait(40);
     assert_eq!(s.route(), Route::Home);
 }
+
+/// On a tablet and a desktop window the header, the dock and the bar keep to
+/// a column in the middle, and a page does not grow past a comfortable width.
+#[test]
+fn wide_windows_get_a_centred_column() {
+    use rust_glass::accessibility::Role;
+    for doc in [WORD, DECK] {
+        for (w, h) in [(820.0, 1180.0), (1280.0, 800.0), (1920.0, 1080.0)] {
+            let mut s = Soft::open_sized(Route::Office(DocId(doc)), vec2(w, h));
+            s.wait(90);
+            let (lo, hi) = (w * 0.5 - COLUMN * 0.5 - 1.0, w * 0.5 + COLUMN * 0.5 + 1.0);
+            let buttons: Vec<_> = s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
+            assert!(buttons.len() >= 6, "{doc} {w}: {} buttons", buttons.len());
+            for r in &buttons {
+                assert!(r.min.x >= lo && r.max.x <= hi, "{doc} {w}x{h}: {r:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn editing_works_on_a_desktop_window_too() {
+    let mut s = Soft::open_sized(Route::Office(DocId(WORD)), vec2(1280.0, 800.0));
+    s.wait(60);
+    let h = s.ctx.theme.control_height + 4.0;
+    let w = (h + 4.0) * 5.0;
+    s.click(vec2(640.0 - w * 0.5 + (h + 4.0) * 0.5, 800.0 - 14.0 - h * 0.5 - 0.0));
+    assert!(st(&s).word.editing);
+}

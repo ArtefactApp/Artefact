@@ -26,6 +26,10 @@ use crate::shell::{Nav, Route, ToolKind};
 const SKY: Color = word::SKY;
 /// Where the header ends, below the safe area's top.
 const HEADER: f32 = 64.0;
+/// The widest the header, the notes and the dock get; wider windows centre them.
+const COLUMN: f32 = 720.0;
+/// The widest a slide is drawn in the pager.
+const SLIDE_MAX: f32 = 960.0;
 
 #[derive(Default)]
 pub struct State {
@@ -200,7 +204,7 @@ fn deck_body(
     // "3 of 18" under the slide.
     let l =
         ctx.text.layout(&format!("{} of {}", page + 1, count), &TextStyle::new(13.0).weight(Weight::Medium));
-    let card = slides::card(pager_area.shrink2(vec2(18.0, 0.0)));
+    let card = slides::card(crate::kit::header::column(pager_area, SLIDE_MAX).shrink2(vec2(18.0, 0.0)));
     let at = vec2(area.center().x, card.max.y + 22.0);
     region(ctx, "office count", Rect::from_center_size(at, l.size).expand(8.0), |ui| {
         let r = Rect::from_center_size(at, l.size);
@@ -249,7 +253,8 @@ fn header(
     content: &OfficeDoc,
     act: &mut Option<Act>,
 ) {
-    let row = Rect::from_min_size(vec2(area.min.x + 14.0, area.min.y + 8.0), vec2(area.width() - 28.0, 48.0));
+    let col = crate::kit::header::column(area, COLUMN);
+    let row = Rect::from_min_size(vec2(col.min.x + 14.0, area.min.y + 8.0), vec2(col.width() - 28.0, 48.0));
     let h = ctx.theme.control_height;
     let ink = editor::ink(ctx);
     let deck = doc.kind == DocKind::Slides;

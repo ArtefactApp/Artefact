@@ -152,7 +152,7 @@ fn number_of(paras: &[Para], i: usize) -> usize {
 /// left clear for the bars. Returns nothing; the state keeps the page shown.
 pub fn show(st: &mut State, ctx: &mut Context, area: Rect, top: f32, bottom: f32, doc: &mut OfficeDoc) {
     let (paper_c, ink) = paper(ctx.theme.dark);
-    let page_w = (area.width() - 24.0).clamp(240.0, 560.0);
+    let page_w = (area.width() - 24.0).clamp(240.0, 720.0);
     let page_h = page_w * PAGE_RATIO;
     let scale = (page_w / 376.0).clamp(0.8, 1.35);
     let margin = page_w * 0.09;
@@ -402,8 +402,10 @@ fn lit(st: &State, doc: &OfficeDoc, key: Key2) -> bool {
 pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut OfficeDoc) -> bool {
     let h = 48.0;
     let y = area.max.y - 10.0 - h;
-    let done = Rect::from_min_size(vec2(area.min.x + 12.0, y), Vec2::splat(h));
-    let strip = Rect { min: vec2(done.max.x + 10.0, y), max: vec2(area.max.x - 12.0, y + h) };
+    // On a wide window the dock keeps to a column in the middle.
+    let col = crate::kit::header::column(area, 720.0);
+    let done = Rect::from_min_size(vec2(col.min.x + 12.0, y), Vec2::splat(h));
+    let strip = Rect { min: vec2(done.max.x + 10.0, y), max: vec2(col.max.x - 12.0, y + h) };
     let mut finished = false;
     let mut pressed: Option<Key2> = None;
 

@@ -141,7 +141,7 @@ pub fn card(area: Rect) -> Rect {
 pub fn show(st: &mut State, ctx: &mut Context, area: Rect, deck: &OfficeDoc) {
     let dark = ctx.theme.dark;
     let count = deck.slides.len();
-    let slot = area.shrink2(vec2(18.0, 0.0));
+    let slot = crate::kit::header::column(area, super::SLIDE_MAX).shrink2(vec2(18.0, 0.0));
     st.pager.show(ctx, "office slides", area, |ctx, page| {
         let Some(slide) = deck.slides.get(page.index) else { return };
         let rect = card(slot.translate(Vec2::ZERO));

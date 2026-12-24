@@ -373,6 +373,8 @@ impl State {
     // ------------------------------------------------------------ bars
 
     fn bars(&mut self, doc: &mut Doc, ctx: &mut Context, area: Rect, out: &mut Vec<Action>) {
+        // On a wide screen the glass keeps to a column in the middle.
+        let area = bars::column(area);
         let top = bars::Top {
             title: doc.map.nodes.first().map_or("", |n| n.text.as_str()),
             can_undo: doc.work.can_undo(),
