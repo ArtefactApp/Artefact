@@ -38,6 +38,10 @@ enum Key {
     Input(u32, u32, u32),
     Paragraphs(u32),
     SlideNotes(u32),
+    Pictures(u32),
+    Charts(u32),
+    Stats(u32, CellSpan),
+    Find(u32, String, bool, u32),
 }
 
 enum Slot<T> {
@@ -164,7 +168,7 @@ impl<S: Source> Hub<S> {
                 let (s, t, w, r) = (src.clone(), tx.clone(), wake.clone(), render.clone());
                 std::thread::Builder::new()
                     .name(format!("artefact-render-{n}"))
-                    .spawn(move || render_loop(&s, &r, &t, &w))
+                    .spawn(move || render_loop(&*s, &r, &t, &w))
                     .expect("spawn a render thread");
             }
         }
@@ -773,6 +777,31 @@ impl<S: Source> Backend for Hub<S> {
     ) -> Ticket {
         let (command, params) = (command.to_string(), params_json.to_string());
         self.edit(doc, move |s, d| s.sheet_command(d, sheet, area, &command, &params))
+    }
+
+    fn sheet_pictures(&mut self, doc: DocId, sheet: u32) -> Fetch<Arc<Vec<SheetPicture>>> {
+        cached!(self, doc, Key::Pictures(sheet), |s, d| s.sheet_pictures(d, sheet))
+    }
+
+    fn sheet_charts(&mut self, doc: DocId, sheet: u32) -> Fetch<Arc<Vec<SheetChart>>> {
+        cached!(self, doc, Key::Charts(sheet), |s, d| s.sheet_charts(d, sheet))
+    }
+
+    fn sheet_stats(&mut self, doc: DocId, sheet: u32, area: CellSpan) -> Fetch<Arc<SheetStats>> {
+        cached!(self, doc, Key::Stats(sheet, area), |s, d| s.sheet_stats(d, sheet, area))
+    }
+
+    fn sheet_find(
+        &mut self,
+        doc: DocId,
+        sheet: u32,
+        query: &str,
+        case_sensitive: bool,
+        limit: u32,
+    ) -> Fetch<Arc<Vec<CellSpan>>> {
+        let q = query.to_string();
+        let key = Key::Find(sheet, q.clone(), case_sensitive, limit);
+        cached!(self, doc, key, |s, d| s.sheet_find(d, sheet, &q, case_sensitive, limit))
     }
 
     fn paragraphs(&mut self, doc: DocId, page: u32) -> Fetch<Arc<Vec<Paragraph>>> {

@@ -1,0 +1,83 @@
+//! Keeps the app's lists (`data.documents`, `data.recents`) and a real
+//! backend's library in step, so the screens can go on editing `data` as they
+//! do: a star, a rename, a removal or a change to the recents is passed to the
+//! backend (and so to disk) on the next frame.
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+use super::DocId;
+use crate::mock::Data;
+
+/// What was last given to (or taken from) the backend.
+#[derive(Default)]
+pub struct LibrarySync {
+    /// The backend has a library of its own (the engine); off for the mock.
+    active: bool,
+    fingerprint: u64,
+    docs: Vec<(DocId, String, bool)>,
+    recents: Vec<DocId>,
+}
+
+impl LibrarySync {
+    /// Takes the backend's documents and recents into `data`. The mock has
+    /// no library of its own, so `data` keeps its fake documents.
+    pub fn pull(&mut self, data: &mut Data) {
+        self.active = false;
+        if let Some(docs) = data.backend.library() {
+            data.documents = docs;
+            data.recents = data.backend.recents();
+            self.active = true;
+        }
+        self.remember(data);
+    }
+
+    /// Passes what the screens changed in `data` to the backend. Cheap when
+    /// nothing changed (a hash of the lists, no allocation).
+    pub fn push(&mut self, data: &mut Data) {
+        if !self.active {
+            return;
+        }
+        let fp = fingerprint(data);
+        if fp == self.fingerprint {
+            return;
+        }
+        for (id, name, starred) in std::mem::take(&mut self.docs) {
+            match data.documents.iter_mut().find(|d| d.id == id) {
+                None => {
+                    let _ = data.backend.remove(id);
+                }
+                Some(d) => {
+                    if d.name != name && data.backend.rename(id, &d.name).is_err() {
+                        // Refused (open, or a name already there): undo it.
+                        d.name = name;
+                    }
+                    if d.starred != starred {
+                        data.backend.set_starred(id, d.starred);
+                    }
+                }
+            }
+        }
+        if data.recents != self.recents {
+            data.backend.set_recents(&data.recents);
+        }
+        self.remember(data);
+    }
+
+    fn remember(&mut self, data: &Data) {
+        self.docs = data.documents.iter().map(|d| (d.id, d.name.clone(), d.starred)).collect();
+        self.recents = data.recents.clone();
+        self.fingerprint = fingerprint(data);
+    }
+}
+
+fn fingerprint(data: &Data) -> u64 {
+    let mut h = DefaultHasher::new();
+    for d in &data.documents {
+        d.id.hash(&mut h);
+        d.name.hash(&mut h);
+        d.starred.hash(&mut h);
+    }
+    data.recents.hash(&mut h);
+    h.finish()
+}

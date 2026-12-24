@@ -1,0 +1,245 @@
+//! Renders the viewer to `rust-app/captures` without a window and plays what
+//! a person does with it: open, tap, scroll and throw, pinch with two
+//! fingers, double tap, the menus, the modes, a protected file.
+//! `cargo test -p artefact-app viewer_ -- --ignored --nocapture`.
+
+use rust_glass::input::TouchPhase::{Ended, Moved, Started};
+use rust_glass::input::{Event, Key};
+use rust_glass::prelude::*;
+
+use super::View;
+use super::canvas::Mode;
+use crate::ArtefactApp;
+use crate::capture::{PHONE, Rig};
+use crate::mock::DocId;
+use crate::shell::Route;
+
+const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../captures");
+
+fn start(doc: u32, dark: bool) -> Result<Rig, String> {
+    let mut app = ArtefactApp::new();
+    if dark {
+        app.data.theme = crate::mock::ThemeChoice::Dark;
+    }
+    app.nav.push(Route::Viewer(DocId(doc)));
+    let mut rig = Rig::new(app, PHONE)?;
+    rig.host.ctx.set_insets([0.0, 28.0, 0.0, 18.0, 0.0]);
+    rig.step(&[Event::Touch(true), Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+    pump(&mut rig, 3.5);
+    Ok(rig)
+}
+
+/// Runs frames, in real time too, until the tiles are in and nothing moves.
+fn pump(rig: &mut Rig, seconds: f64) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds + 3.0);
+    let mut frames = 0.0;
+    loop {
+        rig.step(&[]);
+        frames += crate::capture::DT;
+        let pending = rig.app.screens.viewer.canvas().pending_tiles();
+        let moving = rig.app.screens.viewer.canvas().is_moving();
+        if (frames >= seconds && pending == 0 && !moving) || std::time::Instant::now() > end {
+            break;
+        }
+        if pending > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(4));
+        }
+    }
+    rig.settle(1.0);
+}
+
+fn save(rig: &Rig, name: &str) -> Result<(), String> {
+    let path = format!("{DIR}/viewer-{name}.png");
+    rig.save(&path)?;
+    println!("{path}");
+    Ok(())
+}
+
+fn finger(id: u64, phase: rust_glass::input::TouchPhase, pos: Vec2) -> Event {
+    Event::Finger { id, phase, pos }
+}
+
+fn tap(rig: &mut Rig, at: Vec2) {
+    rig.step(&[finger(9, Started, at), Event::PointerMoved(at), Event::PointerDown]);
+    rig.step(&[finger(9, Ended, at), Event::PointerUp]);
+}
+
+/// One finger from `from` to `to` in `frames` frames, lifted at the end.
+fn swipe(rig: &mut Rig, from: Vec2, to: Vec2, frames: usize) {
+    rig.step(&[finger(7, Started, from), Event::PointerMoved(from), Event::PointerDown]);
+    for i in 1..=frames {
+        let p = from.lerp(to, i as f32 / frames as f32);
+        rig.step(&[finger(7, Moved, p), Event::PointerMoved(p)]);
+    }
+    rig.step(&[finger(7, Ended, to), Event::PointerUp]);
+}
+
+/// Two fingers about `center` from `d0` apart to `d1` apart.
+fn pinch(rig: &mut Rig, center: Vec2, d0: f32, d1: f32, frames: usize, lift: bool) {
+    let (a0, b0) = (center - vec2(0.0, d0 * 0.5), center + vec2(0.0, d0 * 0.5));
+    rig.step(&[finger(1, Started, a0), Event::PointerMoved(a0), Event::PointerDown]);
+    rig.step(&[finger(2, Started, b0)]);
+    let mut last = (a0, b0);
+    for i in 1..=frames {
+        let d = d0 + (d1 - d0) * i as f32 / frames as f32;
+        let (a, b) = (center - vec2(0.0, d * 0.5), center + vec2(0.0, d * 0.5));
+        rig.step(&[finger(1, Moved, a), Event::PointerMoved(a), finger(2, Moved, b)]);
+        last = (a, b);
+    }
+    if lift {
+        rig.step(&[finger(1, Ended, last.0), Event::PointerUp, finger(2, Ended, last.1)]);
+    }
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_captures() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    for dark in [false, true] {
+        let rig = start(1, dark)?;
+        save(&rig, if dark { "01-open-dark" } else { "01-open" })?;
+    }
+
+    // A tap hides the bars, another brings them back.
+    let mut rig = start(1, false)?;
+    tap(&mut rig, vec2(206.0, 500.0));
+    pump(&mut rig, 1.0);
+    assert!(!rig.app.screens.viewer.bars_shown(), "a tap hides the bars");
+    save(&rig, "02-bars-hidden")?;
+    tap(&mut rig, vec2(206.0, 500.0));
+    pump(&mut rig, 1.0);
+    assert!(rig.app.screens.viewer.bars_shown(), "a second tap shows them");
+
+    // A throw: the pages glide on and slow down, the scrubber shows.
+    swipe(&mut rig, vec2(206.0, 700.0), vec2(206.0, 380.0), 6);
+    rig.wait(8);
+    save(&rig, "03-throw-moving")?;
+    let moving = rig.app.screens.viewer.canvas().is_moving();
+    assert!(moving, "a throw keeps moving after the finger lifts");
+    pump(&mut rig, 0.6);
+    save(&rig, "04-throw-settled-scrubber")?;
+    let page = rig.app.screens.viewer.canvas().current_page();
+    assert!(page >= 1, "the throw went down the document (page {page})");
+
+    // Pulled past the top, the pages give and spring back.
+    let mut rig = start(1, false)?;
+    rig.step(&[finger(7, Started, vec2(206.0, 300.0)), Event::PointerMoved(vec2(206.0, 300.0)), Event::PointerDown]);
+    for i in 1..=12 {
+        let p = vec2(206.0, 300.0 + 25.0 * i as f32);
+        rig.step(&[finger(7, Moved, p), Event::PointerMoved(p)]);
+    }
+    save(&rig, "05-rubber-band")?;
+    rig.step(&[finger(7, Ended, vec2(206.0, 600.0)), Event::PointerUp]);
+    pump(&mut rig, 0.8);
+    assert!(rig.app.screens.viewer.canvas().at_start(), "it springs back to the top");
+
+    // Two fingers spread: a zoom about them. Mid-pinch the old pixels stand
+    // in, then the sharp tiles come.
+    pinch(&mut rig, vec2(160.0, 300.0), 80.0, 260.0, 18, false);
+    save(&rig, "06-pinch-held")?;
+    let z = rig.app.screens.viewer.canvas().zoom();
+    assert!(z > 2.5, "the spread zoomed in to {z}");
+    rig.step(&[finger(1, Ended, vec2(160.0, 170.0)), Event::PointerUp, finger(2, Ended, vec2(160.0, 430.0))]);
+    pump(&mut rig, 1.0);
+    save(&rig, "07-pinch-sharp")?;
+    println!(
+        "tiles held: {} images, {:.1} MB",
+        rig.app.screens.viewer.canvas().pending_tiles(),
+        rig.app.screens.viewer.canvas().tile_bytes() as f64 / 1048576.0
+    );
+
+    // Pinched far out: zoom springs back to the limit.
+    pinch(&mut rig, vec2(206.0, 450.0), 300.0, 10.0, 24, true);
+    pump(&mut rig, 1.0);
+    let z = rig.app.screens.viewer.canvas().zoom();
+    assert!(z >= super::canvas::MIN_ZOOM - 1e-3, "zoom stays within its limit: {z}");
+    save(&rig, "08-pinched-out")?;
+
+    // A double tap zooms to 2.5 about the tap, another back to fit.
+    let mut rig = start(1, false)?;
+    tap(&mut rig, vec2(120.0, 400.0));
+    rig.wait(3);
+    tap(&mut rig, vec2(120.0, 400.0));
+    pump(&mut rig, 1.0);
+    let z = rig.app.screens.viewer.canvas().zoom();
+    assert!((z - 2.5).abs() < 0.01, "double tap zooms to 2.5: {z}");
+    save(&rig, "09-double-tap")?;
+
+    // The More menu, and the dock's More tools.
+    let mut rig = start(1, false)?;
+    tap(&mut rig, vec2(379.0, 60.0));
+    rig.wait(70);
+    save(&rig, "10-more-menu")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+    tap(&mut rig, vec2(374.0, 836.0));
+    rig.wait(70);
+    save(&rig, "11-more-tools")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+
+    // Go to page.
+    rig.app.screens.viewer.go_to = true;
+    rig.wait(40);
+    save(&rig, "12-go-to-page")?;
+    rig.step(&[Event::Text("7".into())]);
+    rig.key(Key::Enter);
+    pump(&mut rig, 1.0);
+    assert_eq!(rig.app.screens.viewer.canvas().current_page(), 6, "Go to page 7");
+    save(&rig, "13-page-7")?;
+
+    // Single page and two pages, Night Mode.
+    let mut rig = start(1, false)?;
+    rig.app.screens.viewer.canvas_mut().set_mode(Mode::Single);
+    pump(&mut rig, 1.0);
+    save(&rig, "14-single-page")?;
+    swipe(&mut rig, vec2(330.0, 450.0), vec2(150.0, 450.0), 6);
+    pump(&mut rig, 1.0);
+    assert_eq!(rig.app.screens.viewer.canvas().current_page(), 1, "a swipe turns one page");
+    save(&rig, "15-single-page-turned")?;
+    rig.app.screens.viewer.canvas_mut().set_mode(Mode::TwoPages);
+    pump(&mut rig, 1.0);
+    save(&rig, "16-two-pages")?;
+    rig.app.screens.viewer.canvas_mut().set_mode(Mode::Continuous);
+    rig.app.screens.viewer.night = true;
+    pump(&mut rig, 1.0);
+    save(&rig, "17-night")?;
+
+    // View settings and Reading Mode.
+    let mut rig = start(3, false)?;
+    rig.app.screens.viewer.settings_open = true;
+    rig.wait(50);
+    save(&rig, "18-view-settings")?;
+    rig.app.screens.viewer.settings_open = false;
+    super::set_view(&mut rig.app.screens.viewer, true, None);
+    pump(&mut rig, 1.5);
+    assert_eq!(rig.app.screens.viewer.view(), View::Reading);
+    save(&rig, "19-reading")?;
+
+    // Present, on a deck.
+    let mut rig = start(5, false)?;
+    save(&rig, "20-slides")?;
+    rig.app.screens.viewer.present.enter(&mut rig.host.ctx, 0);
+    rig.app.screens.viewer.view = View::Present;
+    pump(&mut rig, 1.0);
+    save(&rig, "21-present")?;
+    tap(&mut rig, vec2(330.0, 450.0));
+    pump(&mut rig, 1.0);
+    assert_eq!(rig.app.screens.viewer.present.page(), 1, "a tap on the right goes on");
+    save(&rig, "22-present-next")?;
+
+    // A protected file: the password prompt, a wrong one, the right one.
+    let mut rig = start(99, false)?;
+    rig.wait(40);
+    save(&rig, "23-password")?;
+    rig.step(&[Event::Text("nope".into())]);
+    rig.key(Key::Enter);
+    pump(&mut rig, 1.0);
+    rig.wait(30);
+    save(&rig, "24-password-wrong")?;
+    rig.step(&[Event::Text("artefact".into())]);
+    rig.key(Key::Enter);
+    pump(&mut rig, 2.0);
+    save(&rig, "25-unlocked")?;
+    Ok(())
+}

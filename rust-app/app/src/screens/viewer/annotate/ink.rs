@@ -87,6 +87,8 @@ pub struct Live {
     frozen: Vec<Path>,
     /// Controls that are in frozen chunks.
     frozen_to: usize,
+    /// The whole stroke as one path, once it is finished.
+    done: Option<Path>,
 }
 
 impl Live {
@@ -108,9 +110,27 @@ impl Live {
         *self = Self { points, ..Default::default() };
     }
 
+    /// The stroke is finished: it becomes one path, built once.
+    pub fn finish(&mut self) {
+        self.done = Some(smooth(&self.points));
+        self.frozen.clear();
+    }
+
     /// The frozen chunks and the tail, to draw in this order.
     pub fn paths(&self) -> (&[Path], Path) {
         (&self.frozen, chunk(&self.points, self.frozen_to, self.points.len()))
+    }
+
+    /// Calls `f` with each path of the stroke, in drawing order.
+    pub fn each(&self, mut f: impl FnMut(&Path)) {
+        if let Some(d) = &self.done {
+            f(d);
+            return;
+        }
+        for p in &self.frozen {
+            f(p);
+        }
+        f(&chunk(&self.points, self.frozen_to, self.points.len()));
     }
 }
 

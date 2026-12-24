@@ -56,6 +56,11 @@ pub trait Source: Send + Sync + 'static {
     fn sheet_merges(&self, doc: DocId, sheet: u32) -> Result<Vec<CellSpan>>;
     fn sheet_input(&self, doc: DocId, sheet: u32, row: u32, col: u32) -> Result<String>;
     fn set_cell(&self, doc: DocId, sheet: u32, row: u32, col: u32, input: &str) -> Result<String>;
+    fn sheet_pictures(&self, doc: DocId, sheet: u32) -> Result<Vec<SheetPicture>>;
+    fn sheet_charts(&self, doc: DocId, sheet: u32) -> Result<Vec<SheetChart>>;
+    fn sheet_stats(&self, doc: DocId, sheet: u32, area: CellSpan) -> Result<SheetStats>;
+    fn sheet_find(&self, doc: DocId, sheet: u32, query: &str, case_sensitive: bool, limit: u32)
+    -> Result<Vec<CellSpan>>;
     fn sheet_command(&self, doc: DocId, sheet: u32, area: CellSpan, command: &str, params: &str)
     -> Result<String>;
     fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>>;

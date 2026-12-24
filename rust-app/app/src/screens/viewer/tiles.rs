@@ -40,7 +40,7 @@ pub struct Tiles {
     /// Wanted this frame, most wanted first (rebuilt every frame, kept for
     /// its allocation).
     wanted: Vec<TileKey>,
-    /// The list the source has.
+    /// The list the source has: what is still wanted and not here.
     sent: Vec<TileKey>,
     failed: Vec<TileKey>,
     inbox: Vec<(TileKey, Option<Image>)>,
@@ -167,7 +167,10 @@ impl Tiles {
     /// Sends the list to the source if it changed, and evicts what is over
     /// the budget.
     pub fn finish(&mut self, ctx: &mut Context, source: &mut dyn TileSource) {
-        if self.wanted != self.sent {
+        // Every frame while anything is wanted (the backend may not take a
+        // list before the document is open), and once more when nothing is,
+        // which cancels what is left.
+        if !self.wanted.is_empty() || !self.sent.is_empty() {
             source.request_tiles(&self.wanted);
             self.sent.clear();
             self.sent.extend_from_slice(&self.wanted);

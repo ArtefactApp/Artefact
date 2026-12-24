@@ -1,0 +1,784 @@
+//! The real engine: `artefact-mobile`'s `MobileSession`, called directly
+//! (no UniFFI). Its methods take `&self` and lock inside, so the worker
+//! threads of [`super::Hub`] share one session. Documents are the files of
+//! the [`Library`]; the engine reads and writes them in place.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use artefact::{DocumentKind, MobileError, MobileSession, TextRange, TileRect};
+use serde_json::{Value, json};
+
+use super::library::{Library, kind_of};
+use super::source::Source;
+use super::*;
+
+/// The engine over the files of a [`Library`].
+pub struct EngineSource {
+    session: Arc<MobileSession>,
+    library: Library,
+    /// Our ids to the session's.
+    open: Mutex<HashMap<DocId, u64>>,
+    author: Mutex<String>,
+}
+
+impl EngineSource {
+    pub fn new(library: Library) -> Self {
+        artefact::init_logging();
+        let session = MobileSession::new();
+        session.set_locale("en-US".into());
+        EngineSource { session, library, open: Mutex::new(HashMap::new()), author: Mutex::new("You".into()) }
+    }
+
+    /// The library under the engine.
+    pub fn library(&self) -> &Library {
+        &self.library
+    }
+
+    /// The session's id of an open document.
+    fn id(&self, doc: DocId) -> Result<u64> {
+        self.open.lock().ok().and_then(|m| m.get(&doc).copied()).ok_or(BackendError::NoDocument)
+    }
+
+    fn kind(&self, doc: DocId) -> Result<DocumentKind> {
+        Ok(self.session.document(self.id(doc)?).map_err(err)?.kind)
+    }
+
+    /// Runs tool `name` on the document with `args` (an object; `doc` is added).
+    fn run(&self, doc: DocId, name: &str, mut args: Value) -> Result<String> {
+        let id = self.id(doc)?;
+        if let Some(o) = args.as_object_mut() {
+            o.insert("doc".into(), json!(id));
+        }
+        self.session.execute(name.into(), args.to_string()).map_err(err)
+    }
+
+    fn to_info(&self, doc: DocId, i: artefact::DocumentInfo) -> DocInfo {
+        let path = i.path.as_ref().map(PathBuf::from);
+        let kind = match i.kind {
+            DocumentKind::Pdf => DocKind::Pdf,
+            DocumentKind::Word => match path.as_deref().and_then(kind_of) {
+                Some(DocKind::Text) => DocKind::Text,
+                _ => DocKind::Word,
+            },
+            DocumentKind::Slides => DocKind::Slides,
+            DocumentKind::Sheets => DocKind::Sheets,
+        };
+        DocInfo {
+            id: doc,
+            kind,
+            export_formats: self.session.export_formats(i.id),
+            name: i.name,
+            path,
+            pages: i
+                .pages
+                .into_iter()
+                .map(|p| PageInfo { width: p.width, height: p.height, label: p.label, rotation: p.rotation })
+                .collect(),
+            generation: i.generation,
+            dirty: i.dirty,
+            read_only: i.read_only_reason,
+            undo: i.undo,
+            redo: i.redo,
+            encrypted: i.encrypted,
+            can_annotate: i.allows_annotation && i.kind == DocumentKind::Pdf,
+            can_fill_forms: i.allows_form_filling,
+            can_copy: i.allows_copying,
+            fields: i.fields,
+            has_outline: i.has_outline,
+            title: i.title,
+            author: i.author,
+            file_size: i.file_size,
+        }
+    }
+
+    /// The paragraph rectangles of a Word page: its reading blocks.
+    fn word_paragraphs(&self, id: u64, page: u32) -> Result<Vec<Paragraph>> {
+        let blocks = self.session.reading_blocks(id, page).map_err(err)?;
+        Ok(blocks
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, b)| {
+                let rects = self.session.text_rects(id, b.range.clone()).ok()?;
+                let rect = rects.chunks_exact(4).map(rect4).reduce(|a, r| a.union(&r))?;
+                let size = rects.chunks_exact(4).next().map_or(11.0, |r| (r[3] - r[1]).max(1.0) / 1.2);
+                Some(Paragraph {
+                    page,
+                    index: i as u32,
+                    text: b.text,
+                    rect,
+                    size,
+                    bold: false,
+                    italic: false,
+                    color: 0,
+                })
+            })
+            .collect())
+    }
+}
+
+fn err(e: MobileError) -> BackendError {
+    match e {
+        MobileError::NeedsPassword => BackendError::NeedsPassword,
+        MobileError::WrongPassword => BackendError::WrongPassword,
+        MobileError::NoDocument(_) => BackendError::NoDocument,
+        MobileError::Command(s) | MobileError::Open(s) | MobileError::Render(s) => BackendError::Failed(s),
+    }
+}
+
+fn rect4(v: &[f32]) -> PtRect {
+    PtRect::new(v[0], v[1], v[2], v[3])
+}
+
+fn rect_of(v: &[f32]) -> PtRect {
+    if v.len() >= 4 { rect4(v) } else { PtRect::default() }
+}
+
+fn edge(e: artefact::CellEdge) -> CellEdge {
+    CellEdge {
+        weight: e.weight,
+        color: e.color,
+        line: match e.line {
+            1 => LineStyle::Dashed,
+            2 => LineStyle::Dotted,
+            3 => LineStyle::Double,
+            4 => LineStyle::Hair,
+            _ => LineStyle::Solid,
+        },
+    }
+}
+
+fn span(a: CellSpan) -> artefact::CellSpan {
+    artefact::CellSpan { row0: a.row0, col0: a.col0, row1: a.row1, col1: a.col1 }
+}
+
+fn hex(c: u32) -> String {
+    format!("#{:06X}", c & 0xFF_FFFF)
+}
+
+/// The engine's premultiplied pixels laid on white: opaque, straight RGBA.
+fn on_white(img: artefact::RenderedImage) -> Image {
+    let mut rgba = img.rgba;
+    for px in rgba.chunks_exact_mut(4) {
+        let a = px[3];
+        if a != 255 {
+            let back = 255 - a;
+            px[0] = px[0].saturating_add(back);
+            px[1] = px[1].saturating_add(back);
+            px[2] = px[2].saturating_add(back);
+            px[3] = 255;
+        }
+    }
+    Image { width: img.width, height: img.height, rgba }
+}
+
+fn annot_kind(subtype: &str) -> AnnotKind {
+    match subtype {
+        "Highlight" => AnnotKind::Highlight,
+        "Underline" => AnnotKind::Underline,
+        "StrikeOut" => AnnotKind::Strikeout,
+        "Squiggly" => AnnotKind::Squiggly,
+        "Text" => AnnotKind::Note,
+        "FreeText" => AnnotKind::TextBox,
+        "Ink" => AnnotKind::Ink,
+        "Square" | "Circle" | "Line" | "Polygon" | "PolyLine" => AnnotKind::Shape,
+        "Stamp" => AnnotKind::Stamp,
+        "Sound" => AnnotKind::Sound,
+        _ => AnnotKind::Other,
+    }
+}
+
+fn field_kind(k: &str) -> FieldKind {
+    match k {
+        "checkbox" => FieldKind::Checkbox,
+        "radio" => FieldKind::Radio,
+        "button" => FieldKind::Button,
+        "combo" => FieldKind::Combo,
+        "list" => FieldKind::List,
+        "signature" => FieldKind::Signature,
+        _ => FieldKind::Text,
+    }
+}
+
+impl Source for EngineSource {
+    fn name(&self) -> &'static str {
+        "engine"
+    }
+
+    fn library(&self) -> Option<Vec<Document>> {
+        Some(self.library.documents())
+    }
+
+    fn rescan(&self) {
+        self.library.rescan();
+    }
+
+    fn recents(&self) -> Vec<DocId> {
+        self.library.recents()
+    }
+
+    fn touch_recent(&self, doc: DocId) {
+        self.library.touch_recent(doc);
+    }
+
+    fn set_recents(&self, list: &[DocId]) {
+        self.library.set_recents(list);
+    }
+
+    fn set_starred(&self, doc: DocId, starred: bool) {
+        self.library.set_starred(doc, starred);
+    }
+
+    fn rename(&self, doc: DocId, name: &str) -> Result<()> {
+        if self.id(doc).is_ok() {
+            return Err(BackendError::Failed("Close the document before renaming it".into()));
+        }
+        self.library.rename(doc, name)
+    }
+
+    fn remove(&self, doc: DocId) -> Result<()> {
+        if let Ok(id) = self.id(doc) {
+            let _ = self.session.close(id, true);
+            if let Ok(mut m) = self.open.lock() {
+                m.remove(&doc);
+            }
+        }
+        self.library.remove(doc)
+    }
+
+    fn add_path(&self, path: &Path) -> Result<DocId> {
+        self.library.add_path(path)
+    }
+
+    fn path(&self, doc: DocId) -> Option<PathBuf> {
+        self.library.path(doc)
+    }
+
+    fn set_author(&self, name: &str) {
+        if let Ok(mut a) = self.author.lock() {
+            *a = name.to_string();
+        }
+    }
+
+    fn file_thumbnail(&self, doc: DocId, max_side: u32) -> Result<Image> {
+        let path = self.library.path(doc).ok_or(BackendError::NoDocument)?;
+        artefact::file_thumbnail(path.to_string_lossy().into_owned(), max_side).map(on_white).map_err(err)
+    }
+
+    fn open(&self, doc: DocId, password: Option<&str>) -> Result<DocInfo> {
+        if let Ok(id) = self.id(doc) {
+            return Ok(self.to_info(doc, self.session.document(id).map_err(err)?));
+        }
+        let path = self.library.path(doc).ok_or(BackendError::NoDocument)?;
+        let info =
+            self.session.open(path.to_string_lossy().into_owned(), password.map(String::from)).map_err(err)?;
+        if let Ok(mut m) = self.open.lock() {
+            m.insert(doc, info.id);
+        }
+        self.library.set_pages(doc, info.pages.len() as u32);
+        Ok(self.to_info(doc, info))
+    }
+
+    fn info(&self, doc: DocId) -> Result<DocInfo> {
+        let id = self.id(doc)?;
+        Ok(self.to_info(doc, self.session.document(id).map_err(err)?))
+    }
+
+    fn close(&self, doc: DocId, discard: bool) -> Result<()> {
+        let id = self.id(doc)?;
+        self.session.close(id, discard).map_err(err)?;
+        if let Ok(mut m) = self.open.lock() {
+            m.remove(&doc);
+        }
+        Ok(())
+    }
+
+    fn render(&self, doc: DocId, page: u32, scale: f32, rect: Option<PxRect>) -> Result<Image> {
+        let tile = rect.map(|r| TileRect { x: r.x, y: r.y, width: r.width, height: r.height });
+        self.session.render_page(self.id(doc)?, page, scale, tile).map(on_white).map_err(err)
+    }
+
+    fn thumbnail(&self, doc: DocId, page: u32, max_side: u32) -> Result<Image> {
+        let id = self.id(doc)?;
+        let info = self.session.document(id).map_err(err)?;
+        let p = info.pages.get(page as usize).ok_or_else(|| {
+            BackendError::Failed(format!("page {} is out of range: the document has {} pages", page + 1, info.pages.len()))
+        })?;
+        let scale = max_side.clamp(16, 2048) as f32 / p.width.max(p.height).max(1.0);
+        self.session.render_page(id, page, scale, None).map(on_white).map_err(err)
+    }
+
+    fn page_text(&self, doc: DocId, page: u32) -> Result<PageText> {
+        let id = self.id(doc)?;
+        if self.kind(doc)? == DocumentKind::Sheets {
+            return Ok(PageText::new(page, Vec::new()));
+        }
+        let n = self.session.glyph_count(id, page).map_err(err)? as usize;
+        let mut chars = vec![None; n];
+        for b in self.session.reading_blocks(id, page).map_err(err)? {
+            for (ch, g) in b.text.chars().zip(b.glyph_of_char.iter()) {
+                if let Some(slot) = chars.get_mut(*g as usize)
+                    && slot.is_none()
+                {
+                    *slot = Some(ch);
+                }
+            }
+        }
+        let mut glyphs = Vec::with_capacity(n);
+        for (i, ch) in chars.into_iter().enumerate() {
+            let rect = rect_of(&self.session.glyph_rect(id, page, i as u32).map_err(err)?);
+            let ch = match ch {
+                Some(c) => c,
+                None => self
+                    .session
+                    .text_of(id, TextRange { page, start: i as u32, end: i as u32 + 1 })
+                    .ok()
+                    .and_then(|s| s.chars().next())
+                    .unwrap_or(' '),
+            };
+            glyphs.push(Glyph { ch, rect });
+        }
+        Ok(PageText::new(page, glyphs))
+    }
+
+    fn find(&self, doc: DocId, page: u32, query: &str, options: SearchOptions) -> Result<Vec<SearchHit>> {
+        let hits = self
+            .session
+            .find_in_page(self.id(doc)?, page, query.into(), options.case_sensitive, options.whole_words)
+            .map_err(err)?;
+        Ok(hits
+            .into_iter()
+            .map(|h| SearchHit { page, rects: h.rects.chunks_exact(4).map(rect4).collect(), context: h.context })
+            .collect())
+    }
+
+    fn outline(&self, doc: DocId) -> Result<Vec<OutlineEntry>> {
+        Ok(self
+            .session
+            .outline(self.id(doc)?)
+            .map_err(err)?
+            .into_iter()
+            .map(|o| OutlineEntry { title: o.title, level: o.level, page: o.page })
+            .collect())
+    }
+
+    fn links(&self, doc: DocId, page: u32) -> Result<Vec<Link>> {
+        Ok(self
+            .session
+            .links(self.id(doc)?, page)
+            .map_err(err)?
+            .into_iter()
+            .map(|l| Link { rect: rect_of(&l.rect), uri: l.uri, page: l.page, top: l.top })
+            .collect())
+    }
+
+    fn annotations(&self, doc: DocId) -> Result<Vec<Annotation>> {
+        let all = self.session.comments(self.id(doc)?).map_err(err)?;
+        let names: HashMap<(u32, String), u32> =
+            all.iter().filter_map(|c| Some(((c.page, c.name.clone()?), c.index))).collect();
+        Ok(all
+            .iter()
+            .map(|c| Annotation {
+                at: AnnotRef { page: c.page, index: c.index },
+                kind: annot_kind(&c.subtype),
+                subtype: c.subtype.clone(),
+                rect: rect_of(&c.rect),
+                color: c.color,
+                contents: c.contents.clone().unwrap_or_default(),
+                author: c.author.clone().unwrap_or_default(),
+                opacity: c.opacity,
+                width: c.width,
+                modified: c.modified.clone().unwrap_or_default(),
+                reply_to: c.reply_to.as_ref().and_then(|r| names.get(&(c.page, r.clone())).copied()),
+                locked: c.locked,
+            })
+            .collect())
+    }
+
+    fn add_annotation(&self, doc: DocId, a: &NewAnnotation) -> Result<String> {
+        let author = self.author.lock().map(|a| a.clone()).unwrap_or_default();
+        let page = a.page() + 1;
+        let args = match a {
+            NewAnnotation::Markup { kind, rects, color, opacity, contents, .. } => {
+                let quads: Vec<[f32; 8]> =
+                    rects.iter().map(|r| [r.x0, r.y0, r.x1, r.y0, r.x0, r.y1, r.x1, r.y1]).collect();
+                let kind = match kind {
+                    MarkupKind::Highlight => "highlight",
+                    MarkupKind::Underline => "underline",
+                    MarkupKind::Strikeout => "strikeout",
+                };
+                json!({ "page": page, "type": kind, "quads": quads, "color": hex(*color), "opacity": opacity,
+                        "contents": contents, "author": author })
+            }
+            NewAnnotation::Note { at, contents, color, .. } => {
+                json!({ "page": page, "type": "note", "at": at, "contents": contents, "color": hex(*color), "author": author })
+            }
+            NewAnnotation::TextBox { rect, contents, color, font_size, .. } => json!({
+                "page": page, "type": "textbox", "rect": [rect.x0, rect.y0, rect.x1, rect.y1], "contents": contents,
+                "color": hex(*color), "font_size": font_size, "author": author
+            }),
+            NewAnnotation::Ink { strokes, color, opacity, width, .. } => json!({
+                "page": page, "type": "ink", "strokes": strokes, "color": hex(*color), "opacity": opacity,
+                "width": width, "author": author
+            }),
+        };
+        self.run(doc, "comment_add", args)
+    }
+
+    fn edit_annotation(&self, doc: DocId, at: AnnotRef, edit: &AnnotEdit) -> Result<String> {
+        let mut args = json!({ "page": at.page + 1, "index": at.index + 1 });
+        let o = args.as_object_mut().expect("an object");
+        if let Some(c) = edit.color {
+            o.insert("color".into(), json!(hex(c)));
+        }
+        if let Some(t) = &edit.contents {
+            o.insert("contents".into(), json!(t));
+        }
+        if let Some(v) = edit.opacity {
+            o.insert("opacity".into(), json!(v));
+        }
+        if let Some(v) = edit.width {
+            o.insert("width".into(), json!(v));
+        }
+        if let Some(v) = edit.offset {
+            o.insert("move".into(), json!(v));
+        }
+        if let Some(r) = edit.rect {
+            o.insert("rect".into(), json!([r.x0, r.y0, r.x1, r.y1]));
+        }
+        self.run(doc, "comment_edit", args)
+    }
+
+    fn delete_annotation(&self, doc: DocId, at: AnnotRef) -> Result<String> {
+        self.run(doc, "comment_delete", json!({ "page": at.page + 1, "index": at.index + 1 }))
+    }
+
+    fn form_fields(&self, doc: DocId) -> Result<Vec<FormField>> {
+        Ok(self
+            .session
+            .widgets(self.id(doc)?)
+            .map_err(err)?
+            .into_iter()
+            .map(|w| FormField {
+                name: w.field,
+                kind: field_kind(&w.kind),
+                page: w.page,
+                rect: rect_of(&w.rect),
+                value: w.value,
+                on: w.on,
+                export: w.export,
+                options: w.options.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect(),
+                read_only: w.read_only,
+                multiline: w.multiline,
+                password: w.password,
+                max_length: w.max_length,
+            })
+            .collect())
+    }
+
+    fn set_fields(&self, doc: DocId, values: &[(String, FieldValue)]) -> Result<String> {
+        let map: serde_json::Map<String, Value> = values
+            .iter()
+            .map(|(k, v)| {
+                let v = match v {
+                    FieldValue::Text(t) | FieldValue::Choice(t) => json!(t),
+                    FieldValue::On(b) => json!(b),
+                };
+                (k.clone(), v)
+            })
+            .collect();
+        self.run(doc, "form_fill", json!({ "values": map }))
+    }
+
+    fn undo(&self, doc: DocId) -> Result<String> {
+        let id = self.id(doc)?;
+        match self.kind(doc)? {
+            DocumentKind::Word => self.session.word_command(id, "edit.undo".into(), String::new()).map_err(err),
+            DocumentKind::Sheets => self
+                .session
+                .sheet_command(id, 0, artefact::CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 }, "edit.undo".into(), String::new())
+                .map_err(err),
+            _ => self.run(doc, "edit_undo", json!({})),
+        }
+    }
+
+    fn redo(&self, doc: DocId) -> Result<String> {
+        let id = self.id(doc)?;
+        match self.kind(doc)? {
+            DocumentKind::Word => self.session.word_command(id, "edit.redo".into(), String::new()).map_err(err),
+            DocumentKind::Sheets => self
+                .session
+                .sheet_command(id, 0, artefact::CellSpan { row0: 0, col0: 0, row1: 0, col1: 0 }, "edit.redo".into(), String::new())
+                .map_err(err),
+            _ => self.run(doc, "edit_redo", json!({})),
+        }
+    }
+
+    fn page_op(&self, doc: DocId, op: &PageOp) -> Result<String> {
+        let one = |p: &[u32]| p.iter().map(|x| x + 1).collect::<Vec<_>>();
+        match op {
+            PageOp::Rotate { pages, degrees } => {
+                self.run(doc, "page_rotate", json!({ "pages": one(pages), "degrees": degrees }))
+            }
+            PageOp::Delete { pages } => self.run(doc, "page_delete", json!({ "pages": one(pages) })),
+            PageOp::Move { from, to } => {
+                // The engine counts `to` before the move: after a later page is one further on.
+                let target = if to > from { to + 2 } else { to + 1 };
+                self.run(doc, "page_move", json!({ "pages": [from + 1], "to": target }))
+            }
+            PageOp::InsertBlank { at } => self.run(doc, "page_insert_blank", json!({ "at": at + 1 })),
+            PageOp::InsertFile { path, at } => {
+                self.run(doc, "page_insert_file", json!({ "path": path.to_string_lossy(), "at": at + 1 }))
+            }
+            PageOp::Extract { pages, out } => {
+                self.run(doc, "page_extract", json!({ "pages": one(pages), "out": out.to_string_lossy() }))
+            }
+        }
+    }
+
+    fn save(&self, doc: DocId, to: Option<&Path>) -> Result<String> {
+        let id = self.id(doc)?;
+        let info = self.session.document(id).map_err(err)?;
+        if info.kind == DocumentKind::Pdf {
+            return match to {
+                None => self.run(doc, "doc_save", json!({})),
+                Some(p) => self.run(doc, "doc_save", json!({ "path": p.to_string_lossy(), "full": true })),
+            };
+        }
+        let path = match to {
+            Some(p) => p.to_string_lossy().into_owned(),
+            None => info.path.ok_or(BackendError::Failed("the document has no file".into()))?,
+        };
+        self.session.save_office(id, path).map_err(err).map(|_| String::new())
+    }
+
+    fn export(&self, doc: DocId, format: &str, path: &Path) -> Result<String> {
+        let id = self.id(doc)?;
+        let format = format.to_ascii_lowercase();
+        if self.kind(doc)? == DocumentKind::Pdf {
+            return if format == "pdf" {
+                self.run(doc, "doc_save", json!({ "path": path.to_string_lossy(), "full": true }))
+            } else {
+                self.run(doc, "doc_export_office", json!({ "path": path.to_string_lossy() }))
+            };
+        }
+        self.session.export_office(id, format, path.to_string_lossy().into_owned()).map_err(err).map(|_| String::new())
+    }
+
+    fn tool(&self, doc: DocId, name: &str, args_json: &str) -> Result<String> {
+        let args: Value = if args_json.trim().is_empty() {
+            json!({})
+        } else {
+            serde_json::from_str(args_json).map_err(|e| BackendError::Failed(format!("{name}: bad arguments: {e}")))?
+        };
+        self.run(doc, name, args)
+    }
+
+    fn sheets(&self, doc: DocId) -> Result<Vec<SheetInfo>> {
+        Ok(self
+            .session
+            .sheets(self.id(doc)?)
+            .map_err(err)?
+            .into_iter()
+            .map(|s| SheetInfo {
+                name: s.name,
+                rows: s.rows,
+                cols: s.cols,
+                frozen_rows: s.frozen_rows,
+                frozen_cols: s.frozen_cols,
+                gridlines: s.gridlines,
+                hidden: s.hidden,
+                tab_color: s.tab_color,
+            })
+            .collect())
+    }
+
+    fn sheet_axes(&self, doc: DocId, sheet: u32, rows: u32, cols: u32) -> Result<SheetAxes> {
+        let a = self.session.sheet_axes(self.id(doc)?, sheet, 0, rows, 0, cols).map_err(err)?;
+        Ok(SheetAxes { col_widths: a.col_widths, row_heights: a.row_heights })
+    }
+
+    fn sheet_cells(&self, doc: DocId, w: CellWindow) -> Result<Vec<Cell>> {
+        let cells = self.session.sheet_cells(self.id(doc)?, w.sheet, w.row0, w.rows, w.col0, w.cols).map_err(err)?;
+        Ok(cells
+            .into_iter()
+            .map(|c| Cell {
+                row: c.row,
+                col: c.col,
+                text: c.text,
+                fill: c.fill,
+                ink: c.ink,
+                bold: c.bold,
+                italic: c.italic,
+                underline: c.underline,
+                strike: c.strike,
+                size: c.size,
+                align: match c.align.as_str() {
+                    "c" => HAlign::Center,
+                    "r" => HAlign::Right,
+                    _ => HAlign::Left,
+                },
+                valign: match c.valign.as_str() {
+                    "t" => VAlign::Top,
+                    "c" => VAlign::Center,
+                    _ => VAlign::Bottom,
+                },
+                wrap: c.wrap,
+                face: match c.face {
+                    1 => FontFace::Serif,
+                    2 => FontFace::Mono,
+                    _ => FontFace::Sans,
+                },
+                indent: c.indent,
+                rotation: c.rotation,
+                bar: c.bar,
+                bar_color: c.bar_color,
+                link: c.link,
+                left: edge(c.left),
+                top: edge(c.top),
+                right: edge(c.right),
+                bottom: edge(c.bottom),
+            })
+            .collect())
+    }
+
+    fn sheet_pictures(&self, doc: DocId, sheet: u32) -> Result<Vec<SheetPicture>> {
+        Ok(self
+            .session
+            .sheet_pictures(self.id(doc)?, sheet)
+            .map_err(err)?
+            .into_iter()
+            .map(|p| SheetPicture { x: p.x, y: p.y, width: p.width, height: p.height, data: p.data })
+            .collect())
+    }
+
+    fn sheet_charts(&self, doc: DocId, sheet: u32) -> Result<Vec<SheetChart>> {
+        Ok(self
+            .session
+            .sheet_charts(self.id(doc)?, sheet)
+            .map_err(err)?
+            .into_iter()
+            .map(|c| SheetChart {
+                x: c.x,
+                y: c.y,
+                width: c.width,
+                height: c.height,
+                chart_width: c.chart_width,
+                chart_height: c.chart_height,
+                prims: c.prims,
+            })
+            .collect())
+    }
+
+    fn sheet_stats(&self, doc: DocId, sheet: u32, area: CellSpan) -> Result<SheetStats> {
+        let s = self.session.sheet_stats(self.id(doc)?, sheet, span(area)).map_err(err)?;
+        Ok(SheetStats { filled: s.filled, numbers: s.numbers, sum: s.sum, min: s.min, max: s.max })
+    }
+
+    fn sheet_find(&self, doc: DocId, sheet: u32, query: &str, case_sensitive: bool, limit: u32) -> Result<Vec<CellSpan>> {
+        Ok(self
+            .session
+            .sheet_find(self.id(doc)?, sheet, query.into(), case_sensitive, limit)
+            .map_err(err)?
+            .into_iter()
+            .map(|m| CellSpan { row0: m.row0, col0: m.col0, row1: m.row1, col1: m.col1 })
+            .collect())
+    }
+
+    fn sheet_merges(&self, doc: DocId, sheet: u32) -> Result<Vec<CellSpan>> {
+        Ok(self
+            .session
+            .sheet_merges(self.id(doc)?, sheet)
+            .map_err(err)?
+            .into_iter()
+            .map(|m| CellSpan { row0: m.row0, col0: m.col0, row1: m.row1, col1: m.col1 })
+            .collect())
+    }
+
+    fn sheet_input(&self, doc: DocId, sheet: u32, row: u32, col: u32) -> Result<String> {
+        self.session.sheet_input(self.id(doc)?, sheet, row, col).map_err(err)
+    }
+
+    fn set_cell(&self, doc: DocId, sheet: u32, row: u32, col: u32, input: &str) -> Result<String> {
+        self.session.sheet_set_cell(self.id(doc)?, sheet, row, col, input.into()).map_err(err).map(|_| String::new())
+    }
+
+    fn sheet_command(&self, doc: DocId, sheet: u32, area: CellSpan, command: &str, params: &str) -> Result<String> {
+        self.session.sheet_command(self.id(doc)?, sheet, span(area), command.into(), params.into()).map_err(err)
+    }
+
+    fn paragraphs(&self, doc: DocId, page: u32) -> Result<Vec<Paragraph>> {
+        let id = self.id(doc)?;
+        match self.kind(doc)? {
+            DocumentKind::Pdf => {
+                let out = self.run(doc, "text_paragraphs", json!({ "page": page + 1 }))?;
+                let v: Value = serde_json::from_str(&out).unwrap_or(Value::Null);
+                let list = v.get("paragraphs").and_then(Value::as_array).cloned().unwrap_or_default();
+                Ok(list
+                    .iter()
+                    .filter_map(|p| {
+                        let rect: Vec<f32> = p
+                            .get("rect")?
+                            .as_array()?
+                            .iter()
+                            .filter_map(|x| x.as_f64().map(|f| f as f32))
+                            .collect();
+                        let font = p.get("font").and_then(Value::as_str).unwrap_or_default();
+                        let text = p
+                            .get("edit_text")
+                            .and_then(Value::as_str)
+                            .filter(|t| !t.is_empty())
+                            .or_else(|| p.get("text").and_then(Value::as_str))
+                            .unwrap_or_default();
+                        let color = p
+                            .get("color")
+                            .and_then(Value::as_str)
+                            .and_then(|c| u32::from_str_radix(c.trim_start_matches('#'), 16).ok())
+                            .unwrap_or(0);
+                        Some(Paragraph {
+                            page,
+                            index: p.get("paragraph")?.as_u64()? as u32,
+                            text: text.to_string(),
+                            rect: (rect.len() >= 4).then(|| rect4(&rect))?,
+                            size: p.get("size").and_then(Value::as_f64).unwrap_or(12.0) as f32,
+                            bold: p.get("bold").and_then(Value::as_bool).unwrap_or(font.contains("Bold")),
+                            italic: p.get("italic").and_then(Value::as_bool).unwrap_or(font.contains("Italic")),
+                            color,
+                        })
+                    })
+                    .collect())
+            }
+            DocumentKind::Word => self.word_paragraphs(id, page),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    fn set_paragraph_text(&self, doc: DocId, page: u32, index: u32, text: &str) -> Result<String> {
+        let id = self.id(doc)?;
+        match self.kind(doc)? {
+            DocumentKind::Pdf => {
+                self.run(doc, "text_edit", json!({ "page": page + 1, "paragraph": index, "text": text }))
+            }
+            DocumentKind::Word => {
+                let p = self
+                    .word_paragraphs(id, page)?
+                    .into_iter()
+                    .find(|p| p.index == index)
+                    .ok_or(BackendError::Failed("no such paragraph".into()))?;
+                let (x, y) = ((p.rect.x0 + p.rect.x1) / 2.0, (p.rect.y0 + p.rect.y1) / 2.0);
+                self.session.word_paragraph_at(id, page, x, y).map_err(err)?;
+                self.session.word_command(id, "text.insert".into(), json!({ "text": text }).to_string()).map_err(err)
+            }
+            _ => Err(BackendError::Failed("this document has no editable text".into())),
+        }
+    }
+
+    fn word_command(&self, doc: DocId, command: &str, params: &str) -> Result<String> {
+        self.session.word_command(self.id(doc)?, command.into(), params.into()).map_err(err)
+    }
+
+    fn slide_notes(&self, doc: DocId, page: u32) -> Result<String> {
+        self.session.slide_notes(self.id(doc)?, page).map_err(err)
+    }
+}

@@ -1,0 +1,333 @@
+//! The backend contract, on the mock and on the real engine: open, pages,
+//! tiles, text, search, annotations round trip, sheets.
+
+use std::time::{Duration, Instant};
+
+use artefact_app::backend::*;
+use artefact_app::mock::Data;
+
+/// Polls `backend` until `f` gives a value (the threaded backends).
+fn wait<T>(backend: &mut dyn Backend, mut f: impl FnMut(&mut dyn Backend) -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        backend.poll();
+        if let Some(v) = f(backend) {
+            return v;
+        }
+        assert!(start.elapsed() < Duration::from_secs(60), "the backend took too long");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn ready<T: Clone>(f: Fetch<T>) -> Option<T> {
+    match f {
+        Fetch::Ready(v) => Some(v),
+        Fetch::Pending => None,
+        Fetch::Failed(e) => panic!("failed: {e}"),
+    }
+}
+
+fn done(backend: &mut dyn Backend, t: Ticket) -> std::result::Result<String, BackendError> {
+    wait(backend, |b| b.take_done(t))
+}
+
+fn mock() -> (Box<dyn Backend>, Data) {
+    let data = Data::new();
+    (Box::new(MockBackend::with_documents(data.documents.clone())), data)
+}
+
+const Q3: DocId = DocId(1);
+
+#[test]
+fn mock_opens_draws_and_finds() {
+    let (mut b, data) = mock();
+    let info = ready(b.info(Q3)).expect("inline: ready at once");
+    assert_eq!(info.page_count(), data.doc(Q3).unwrap().pages);
+    assert_eq!(info.kind, DocKind::Pdf);
+    let page = info.page(0).unwrap();
+    assert_eq!((page.width, page.height), (595.0, 842.0));
+
+    // A tile at 2x, then the whole page.
+    let tile = TileKey {
+        page: 0,
+        scale: Scale::new(2.0),
+        rect: Some(PxRect { x: 0, y: 0, width: 512, height: 512 }),
+        generation: info.generation,
+    };
+    b.request_tiles(Q3, &[tile]);
+    let tiles = b.take_tiles(Q3);
+    assert_eq!(tiles.len(), 1);
+    let img = tiles[0].1.as_ref().unwrap();
+    assert_eq!((img.width, img.height), (512, 512));
+    assert_eq!(img.rgba.len(), 512 * 512 * 4);
+    // Not all white: the heading and text are drawn.
+    assert!(img.rgba.chunks(4).any(|p| p[0] < 128));
+    // Deterministic.
+    b.request_tiles(Q3, &[tile]);
+    assert_eq!(b.take_tiles(Q3)[0].1.as_ref().unwrap(), img);
+
+    let text = ready(b.page_text(Q3, 0)).unwrap();
+    assert!(text.len() > 100);
+    assert!(text.plain_text().starts_with("Q3 report"));
+    let w = text.word_at(text.glyphs[0].rect.x0 + 1.0, text.glyphs[0].rect.y0 + 2.0, 2.0).unwrap();
+    assert_eq!(text.text(w), "Q3");
+
+    b.search(Q3, "artefact", SearchOptions::default(), 0);
+    let s = b.search_state(Q3).unwrap();
+    assert!(s.done);
+    assert_eq!(s.pages_done, info.page_count());
+    assert!(s.hits.len() >= info.page_count() as usize, "every page mentions Artefact");
+    assert!(s.hits[0].context.contains("Artefact"));
+}
+
+#[test]
+fn mock_annotation_round_trip_and_undo() {
+    let (mut b, _) = mock();
+    let g0 = ready(b.info(Q3)).unwrap().generation;
+    let text = ready(b.page_text(Q3, 0)).unwrap();
+    let range = text.find("artefact", false, false)[0].clone();
+    let t = b.add_annotation(
+        Q3,
+        NewAnnotation::Markup {
+            page: 0,
+            kind: MarkupKind::Highlight,
+            rects: text.rects(range),
+            color: 0xFFE066,
+            opacity: 1.0,
+            contents: String::new(),
+        },
+    );
+    done(&mut *b, t).unwrap();
+    let info = ready(b.info(Q3)).unwrap();
+    assert!(info.generation > g0);
+    assert!(info.dirty);
+    assert_eq!(info.undo.as_deref(), Some("Add highlight"));
+    let list = ready(b.annotations(Q3)).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].kind, AnnotKind::Highlight);
+
+    let t = b.edit_annotation(Q3, list[0].at, AnnotEdit { color: Some(0x00FF00), ..Default::default() });
+    done(&mut *b, t).unwrap();
+    assert_eq!(ready(b.annotations(Q3)).unwrap()[0].color, Some(0x00FF00));
+
+    let t = b.save(Q3);
+    done(&mut *b, t).unwrap();
+    assert!(!ready(b.info(Q3)).unwrap().dirty);
+
+    let t = b.delete_annotation(Q3, list[0].at);
+    done(&mut *b, t).unwrap();
+    assert!(ready(b.annotations(Q3)).unwrap().is_empty());
+    let t = b.undo(Q3);
+    done(&mut *b, t).unwrap();
+    assert_eq!(ready(b.annotations(Q3)).unwrap().len(), 1);
+}
+
+#[test]
+fn mock_pages_password_sheets_and_paragraphs() {
+    let (mut b, _) = mock();
+    // Rotate then move: sizes swap, the count stays.
+    ready(b.info(Q3)).unwrap();
+    let t = b.page_op(Q3, PageOp::Rotate { pages: vec![0], degrees: 90 });
+    done(&mut *b, t).unwrap();
+    let info = ready(b.info(Q3)).unwrap();
+    assert_eq!((info.pages[0].width, info.pages[0].rotation), (842.0, 90));
+    let t = b.page_op(Q3, PageOp::Delete { pages: vec![1] });
+    done(&mut *b, t).unwrap();
+    assert_eq!(ready(b.info(Q3)).unwrap().page_count(), 11);
+
+    // The protected document.
+    assert_eq!(b.info(PROTECTED), Fetch::Failed(BackendError::NeedsPassword));
+    b.unlock(PROTECTED, "nope");
+    assert_eq!(b.info(PROTECTED), Fetch::Failed(BackendError::WrongPassword));
+    b.unlock(PROTECTED, PROTECTED_PASSWORD);
+    assert!(ready(b.info(PROTECTED)).unwrap().encrypted);
+
+    // A workbook.
+    let budget = DocId(4);
+    let sheets = ready(b.sheets(budget)).unwrap();
+    assert_eq!(sheets[0].name, "Summary");
+    let w = CellWindow { sheet: 0, row0: 0, rows: 50, col0: 0, cols: 20 };
+    let cells = ready(b.sheet_cells(budget, w)).unwrap();
+    assert!(cells.iter().any(|c| c.row == 0 && c.text == "Item" && c.bold));
+    assert!(ready(b.sheet_input(budget, 0, 1, 5)).unwrap().starts_with("=SUM"));
+    let t = b.set_cell(budget, 0, 1, 1, "1000");
+    done(&mut *b, t).unwrap();
+    let cells = ready(b.sheet_cells(budget, w)).unwrap();
+    assert!(cells.iter().any(|c| c.row == 1 && c.col == 1 && c.text == "1000"));
+    assert!(b.sheets(Q3).is_pending() || matches!(b.sheets(Q3), Fetch::Failed(BackendError::NoDocument)));
+    let header = cells.iter().find(|c| c.row == 0 && c.col == 1).unwrap();
+    assert_eq!(header.bottom.weight, 2);
+    assert!(cells.iter().any(|c| c.col == 5 && c.bar > 0.0));
+    let charts = ready(b.sheet_charts(budget, 0)).unwrap();
+    assert_eq!(charts.len(), 1);
+    assert!(charts[0].prims.contains("\"Rect\""));
+    let pics = ready(b.sheet_pictures(budget, 1)).unwrap();
+    assert!(pics[0].data.starts_with(&[0x89, b'P', b'N', b'G']));
+    let stats = ready(b.sheet_stats(budget, 0, CellSpan { row0: 1, col0: 1, row1: 2, col1: 1 })).unwrap();
+    assert_eq!((stats.filled, stats.numbers), (2, 2));
+    assert_eq!(stats.max, 1000.0);
+    assert!(stats.sum > 1000.0 && stats.min < 1000.0);
+    let found = ready(b.sheet_find(budget, 0, "item 1", false, 100)).unwrap();
+    assert!(found.len() >= 2, "Item 1, Item 10..");
+
+    // Word paragraphs.
+    let minutes = DocId(3);
+    let paras = ready(b.paragraphs(minutes, 0)).unwrap();
+    assert_eq!(paras[0].text, "Meeting minutes");
+    let t = b.set_paragraph_text(minutes, 0, 0, "Minutes");
+    done(&mut *b, t).unwrap();
+    assert_eq!(ready(b.paragraphs(minutes, 0)).unwrap()[0].text, "Minutes");
+}
+
+#[test]
+fn mock_threaded_is_async() {
+    let data = Data::new();
+    let mut b: Box<dyn Backend> = Box::new(MockBackend::threaded(data.documents.clone()));
+    let info = wait(&mut *b, |b| ready(b.info(Q3)));
+    let key = ThumbKey { page: 2, max_side: 200, generation: info.generation };
+    b.request_thumbnails(Q3, &[key]);
+    let thumbs = wait(&mut *b, |b| Some(b.take_thumbnails(Q3)).filter(|t| !t.is_empty()));
+    let img = thumbs[0].1.as_ref().unwrap();
+    assert_eq!(img.height, 200);
+    b.search(Q3, "section", SearchOptions::default(), 3);
+    let s = wait(&mut *b, |b| b.search_state(Q3).filter(|s| s.done));
+    assert!(s.hits.len() >= 11, "pages 2..12 have a Section heading");
+    assert!(!b.busy());
+}
+
+// ------------------------------------------------------------------ engine
+
+#[cfg(feature = "engine")]
+mod engine {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+
+    fn engine_data() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/mobile/tests/data")
+    }
+
+    /// A fresh folder with the engine's sample files, and a backend on it.
+    fn setup(name: &str) -> (PathBuf, AppDirs) {
+        let root = std::env::temp_dir().join(format!("artefact-backend-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let docs = root.join("docs");
+        std::fs::create_dir_all(&docs).unwrap();
+        for f in ["highlights-evince.pdf", "charts.xlsx"] {
+            std::fs::copy(engine_data().join(f), docs.join(f)).unwrap();
+        }
+        let dirs = AppDirs { state: root.join("state"), documents: vec![docs] };
+        (root, dirs)
+    }
+
+    fn backend(dirs: &AppDirs) -> Box<dyn Backend> {
+        Box::new(EngineBackend::new(EngineSource::new(Library::open(dirs)), 2))
+    }
+
+    fn find(b: &mut dyn Backend, name: &str) -> DocId {
+        b.library().unwrap().iter().find(|d| d.name == name).unwrap_or_else(|| panic!("{name} listed")).id
+    }
+
+    #[test]
+    fn engine_pdf_round_trip() {
+        let (root, dirs) = setup("pdf");
+        let mut b = backend(&dirs);
+        assert_eq!(b.name(), "engine");
+        let doc = find(&mut *b, "highlights-evince.pdf");
+        let info = wait(&mut *b, |b| ready(b.info(doc)));
+        assert!(info.page_count() >= 1);
+        assert_eq!(info.kind, DocKind::Pdf);
+        let page = info.page(0).unwrap().clone();
+        assert!(page.width > 100.0 && page.height > 100.0);
+
+        // A 256 px tile at 1.5x.
+        let key = TileKey {
+            page: 0,
+            scale: Scale::new(1.5),
+            rect: Some(PxRect { x: 0, y: 0, width: 256, height: 256 }),
+            generation: info.generation,
+        };
+        b.request_tiles(doc, &[key]);
+        let tiles = wait(&mut *b, |b| Some(b.take_tiles(doc)).filter(|t| !t.is_empty()));
+        assert_eq!(tiles[0].0, key);
+        let img = tiles[0].1.as_ref().unwrap();
+        assert_eq!((img.width, img.height), (256, 256));
+        assert!(img.rgba.chunks(4).all(|p| p[3] == 255), "flattened on white");
+
+        // Text boxes, then search for a word of the page.
+        let text = wait(&mut *b, |b| ready(b.page_text(doc, 0)));
+        assert!(!text.is_empty(), "the sample has text");
+        assert!(text.glyphs.iter().all(|g| g.rect.x1 >= g.rect.x0 && g.rect.y1 >= g.rect.y0));
+        let plain = text.plain_text();
+        let word: String = plain
+            .split(|c: char| !c.is_alphanumeric())
+            .find(|w| w.chars().count() >= 4)
+            .expect("a word on the page")
+            .to_string();
+        b.search(doc, &word, SearchOptions::default(), 0);
+        let s = wait(&mut *b, |b| b.search_state(doc).filter(|s| s.done));
+        assert!(!s.hits.is_empty(), "{word} is found");
+        assert!(!s.hits[0].rects.is_empty());
+
+        // Add a highlight on the word, save, reopen in a new session: it is there.
+        let before = wait(&mut *b, |b| ready(b.annotations(doc))).len();
+        let t = b.add_annotation(
+            doc,
+            NewAnnotation::Markup {
+                page: s.hits[0].page,
+                kind: MarkupKind::Highlight,
+                rects: s.hits[0].rects.clone(),
+                color: 0xFFE066,
+                opacity: 1.0,
+                contents: "from the test".into(),
+            },
+        );
+        done(&mut *b, t).unwrap();
+        let after = wait(&mut *b, |b| ready(b.annotations(doc)));
+        assert_eq!(after.len(), before + 1);
+        assert!(after.iter().any(|a| a.contents == "from the test" && a.kind == AnnotKind::Highlight));
+        assert!(wait(&mut *b, |b| ready(b.info(doc))).dirty);
+        let t = b.save(doc);
+        done(&mut *b, t).unwrap();
+        assert!(!wait(&mut *b, |b| ready(b.info(doc))).dirty);
+        let t = b.close(doc, false);
+        done(&mut *b, t).unwrap();
+        drop(b);
+
+        let mut b = backend(&dirs);
+        let doc2 = find(&mut *b, "highlights-evince.pdf");
+        assert_eq!(doc2, doc, "ids persist");
+        let again = wait(&mut *b, |b| ready(b.annotations(doc2)));
+        assert_eq!(again.len(), before + 1);
+        assert!(again.iter().any(|a| a.contents == "from the test"));
+        let t = b.close(doc2, true);
+        done(&mut *b, t).unwrap();
+        drop(b);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn engine_sheets_and_library() {
+        let (root, dirs) = setup("sheets");
+        let mut b = backend(&dirs);
+        let doc = find(&mut *b, "charts.xlsx");
+        let info = wait(&mut *b, |b| ready(b.info(doc)));
+        assert_eq!(info.kind, DocKind::Sheets);
+        let sheets = wait(&mut *b, |b| ready(b.sheets(doc)));
+        assert!(!sheets.is_empty());
+        let s = &sheets[0];
+        let w = CellWindow { sheet: 0, row0: 0, rows: s.rows.max(1), col0: 0, cols: s.cols.max(1) };
+        let cells = wait(&mut *b, |b| ready(b.sheet_cells(doc, w)));
+        assert!(!cells.is_empty());
+
+        // Stars and recents persist.
+        b.set_starred(doc, true);
+        b.touch_recent(doc);
+        drop(b);
+        let mut b = backend(&dirs);
+        assert!(b.library().unwrap().iter().any(|d| d.id == doc && d.starred));
+        assert_eq!(b.recents(), vec![doc]);
+        drop(b);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

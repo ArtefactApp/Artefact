@@ -554,6 +554,35 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             save(&rig, "chips-tapped-mouse")?;
             Ok(())
         }
+        "fan-phone" => {
+            // The fan on phone sizes with system bars: every item must be out.
+            let sizes: [((u32, u32, f32), &str, [f32; 5]); 3] = [
+                ((1240, 2772, 3.5), "1240x2772", [0.0, 36.0, 0.0, 24.0, 0.0]),
+                ((1080, 1920, 3.0), "1080x1920", [0.0, 28.0, 0.0, 20.0, 0.0]),
+                ((720, 1280, 2.0), "720x1280", [0.0, 24.0, 0.0, 16.0, 0.0]),
+            ];
+            for (sz, name, insets) in sizes {
+                let mut rig = rig_at(Route::Home, dark, sz)?;
+                rig.host.ctx.set_insets(insets);
+                rig.settle(1.0);
+                let h = rig.host.ctx.screen.height();
+                let plus_y = rig.host.ctx.safe_area.max.y - 18.0 - 6.0 - 26.0;
+                let plus = vec2(rig.host.ctx.screen.center().x - 30.0, plus_y);
+                let mut frames = Vec::new();
+                rig.click(plus);
+                for i in 0..36 {
+                    rig.wait(1);
+                    if i % 3 == 0 {
+                        frames.push(rig.grab(0.0, 0.18));
+                    }
+                }
+                sheet(&frames, 6, &format!("{dir}/fan-phone-{name}{suffix}.png"))?;
+                rig.settle(2.0);
+                save(&rig, &format!("fan-phone-{name}-open"))?;
+                println!("{name}: {} points tall, open {}", h, rig.app.screens.home.dock_open());
+            }
+            Ok(())
+        }
         "dock-tap" => {
             // A finger's tap: down for several frames, a little jitter.
             let mut rig = rig_at(Route::Home, dark, size)?;

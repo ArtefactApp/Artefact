@@ -8,7 +8,8 @@ use std::collections::HashMap;
 
 use super::mock_chart;
 use super::data::{
-    Axes, Book, Cell, Chart, Command, Deliver, DocState, Edge, HAlign, Reply, SheetInfo, Span, Stats, VAlign,
+    Axes, Book, Cell, Chart, Command, Deliver, DocState, Edge, Fetch, HAlign, Op, Picture, Reply, SheetInfo, Span, Stats,
+    VAlign,
     cell_name,
 };
 use super::formula::{self, Cells, Value};
@@ -144,16 +145,14 @@ pub struct MockBook {
     version: u64,
     saved: u64,
     inbox: Vec<(u32, Reply)>,
+    ops: u64,
+    finished: HashMap<u64, Result<String, String>>,
     /// Polls an answer waits for, to try the screen on a slow engine.
     latency: u32,
     cache: RefCell<Evaluated>,
 }
 
 // ---------------------------------------------------------------- building
-
-fn fill(c: u32) -> impl FnOnce(&mut Look) {
-    move |l| l.fill = Some(c)
-}
 
 const INK: u32 = 0x1F2A44;
 const HEAD: u32 = 0xE8EEF9;
@@ -185,6 +184,8 @@ impl MockBook {
             version: 0,
             saved: 0,
             inbox: Vec::new(),
+            ops: 0,
+            finished: HashMap::new(),
             latency: 0,
             cache: RefCell::default(),
         }
@@ -673,124 +674,27 @@ fn number(n: f64, fmt: Fmt) -> String {
 
 // ---------------------------------------------------------------- the contract
 
-impl Book for MockBook {
-    fn sheets(&mut self) -> Vec<SheetInfo> {
-        self.sheets
-            .iter()
-            .map(|s| SheetInfo {
-                name: s.name.clone(),
-                rows: s.used.0,
-                cols: s.used.1,
-                frozen_rows: s.frozen.0,
-                frozen_cols: s.frozen.1,
-                gridlines: s.gridlines,
-                hidden: s.hidden,
-                tab_color: s.tab,
-            })
-            .collect()
+impl MockBook {
+    /// Runs an edit now and keeps its result for [`Book::take_done`].
+    fn finish(&mut self, result: Result<String, String>) -> Op {
+        self.ops += 1;
+        self.finished.insert(self.ops, result);
+        Op(self.ops)
     }
 
-    fn axes(&mut self, sheet: usize, rows: u32, cols: u32) -> Axes {
-        let Some(s) = self.sheets.get(sheet) else { return Axes::default() };
-        Axes {
-            col_widths: (0..cols).map(|c| s.col_w.get(&c).copied().unwrap_or(COL_W)).collect(),
-            row_heights: (0..rows).map(|r| s.row_h.get(&r).copied().unwrap_or(ROW_H)).collect(),
-        }
-    }
-
-    fn merges(&mut self, sheet: usize) -> Vec<Span> {
-        self.sheets.get(sheet).map(|s| s.merges.clone()).unwrap_or_default()
-    }
-
-    fn charts(&mut self, sheet: usize) -> Vec<Chart> {
-        let Some(s) = self.sheets.get(sheet) else { return Vec::new() };
-        s.charts.iter().map(|spec| mock_chart::build(spec, self)).collect()
-    }
-
-    fn request_cells(&mut self, sheet: usize, row0: u32, rows: u32, col0: u32, cols: u32) {
-        let cells = self.window(sheet, row0, rows, col0, cols);
-        self.inbox.push((self.latency, Reply { sheet, row0, col0, cells }));
-    }
-
-    fn poll(&mut self) -> Vec<Reply> {
-        let mut ready = Vec::new();
-        let mut waiting = Vec::new();
-        for (wait, reply) in self.inbox.drain(..) {
-            if wait == 0 { ready.push(reply) } else { waiting.push((wait - 1, reply)) }
-        }
-        self.inbox = waiting;
-        ready
-    }
-
-    fn input(&mut self, sheet: usize, row: u32, col: u32) -> String {
-        let Some(cell) = self.sheets.get(sheet).and_then(|s| s.cells.get(&(row, col))) else { return String::new() };
-        if cell.raw.starts_with('=') {
-            return cell.raw.clone();
-        }
-        // A value as it was typed: a percentage shows its sign.
-        match (literal(&cell.raw), cell.look.fmt) {
-            (Value::Num(n), Fmt::Percent(_)) => format!("{}%", formula::general(n * 100.0)),
-            _ => cell.raw.clone(),
-        }
-    }
-
-    fn stats(&mut self, sheet: usize, area: Span) -> Stats {
-        let mut out = Stats::default();
-        let Some(s) = self.sheets.get(sheet) else { return out };
-        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-        for &(r, c) in s.cells.keys() {
-            if !area.contains(r, c) {
-                continue;
-            }
-            match self.evaluate(sheet, r, c) {
-                Value::Empty => {}
-                Value::Num(n) => {
-                    out.filled += 1;
-                    out.numbers += 1;
-                    out.sum += n;
-                    lo = lo.min(n);
-                    hi = hi.max(n);
-                }
-                _ => out.filled += 1,
-            }
-        }
-        if out.numbers > 0 {
-            out.min = lo;
-            out.max = hi;
-        }
-        out
-    }
-
-    fn find(&mut self, sheet: usize, query: &str, limit: usize) -> Vec<(u32, u32)> {
-        let q = query.trim().to_lowercase();
-        let Some(s) = self.sheets.get(sheet) else { return Vec::new() };
-        if q.is_empty() {
-            return Vec::new();
-        }
-        let mut keys: Vec<(u32, u32)> = s.cells.keys().copied().collect();
-        keys.sort_unstable();
-        keys.into_iter()
-            .filter(|&(r, c)| {
-                let look = &s.cells[&(r, c)].look;
-                self.shown(sheet, r, c, look).to_lowercase().contains(&q)
-            })
-            .take(limit)
-            .collect()
-    }
-
-    fn command(&mut self, sheet: usize, area: Span, command: &Command) -> Result<(), String> {
+    fn run(&mut self, sheet: usize, area: Span, command: &Command) -> Result<String, String> {
         match command {
             Command::Undo => {
                 let prev = self.undo.pop().ok_or("Nothing to undo")?;
                 self.redo.push(std::mem::replace(&mut self.sheets, prev));
                 self.touched();
-                return Ok(());
+                return Ok(String::new());
             }
             Command::Redo => {
                 let next = self.redo.pop().ok_or("Nothing to redo")?;
                 self.undo.push(std::mem::replace(&mut self.sheets, next));
                 self.touched();
-                return Ok(());
+                return Ok(String::new());
             }
             _ => {}
         }
@@ -840,10 +744,10 @@ impl Book for MockBook {
             Command::Undo | Command::Redo => {}
         }
         self.touched();
-        Ok(())
+        Ok(String::new())
     }
 
-    fn set_cell(&mut self, sheet: usize, row: u32, col: u32, input: &str) -> Result<(), String> {
+    fn write(&mut self, sheet: usize, row: u32, col: u32, input: &str) -> Result<String, String> {
         if sheet >= self.sheets.len() {
             return Err(format!("Sheet {} is out of range", sheet + 1));
         }
@@ -867,34 +771,175 @@ impl Book for MockBook {
             }
         }
         self.touched();
-        Ok(())
+        Ok(String::new())
+    }
+}
+
+impl Book for MockBook {
+    fn sheets(&mut self) -> Fetch<Vec<SheetInfo>> {
+        Fetch::Ready(
+            self.sheets
+                .iter()
+                .map(|s| SheetInfo {
+                    name: s.name.clone(),
+                    rows: s.used.0,
+                    cols: s.used.1,
+                    frozen_rows: s.frozen.0,
+                    frozen_cols: s.frozen.1,
+                    gridlines: s.gridlines,
+                    hidden: s.hidden,
+                    tab_color: s.tab,
+                })
+                .collect(),
+        )
     }
 
-    fn state(&self) -> DocState {
-        DocState { dirty: self.version != self.saved, can_undo: !self.undo.is_empty(), can_redo: !self.redo.is_empty() }
+    fn axes(&mut self, sheet: usize, rows: u32, cols: u32) -> Fetch<Axes> {
+        let Some(s) = self.sheets.get(sheet) else { return Fetch::Ready(Axes::default()) };
+        Fetch::Ready(Axes {
+            col_widths: (0..cols).map(|c| s.col_w.get(&c).copied().unwrap_or(COL_W)).collect(),
+            row_heights: (0..rows).map(|r| s.row_h.get(&r).copied().unwrap_or(ROW_H)).collect(),
+        })
     }
 
-    fn export_formats(&self) -> Vec<&'static str> {
-        vec!["pdf", "xlsx", "csv"]
+    fn merges(&mut self, sheet: usize) -> Fetch<Vec<Span>> {
+        Fetch::Ready(self.sheets.get(sheet).map(|s| s.merges.clone()).unwrap_or_default())
     }
 
-    fn export(&mut self, format: &str) -> Result<String, String> {
-        Ok(format!("{}.{format}", self.name))
+    fn charts(&mut self, sheet: usize) -> Fetch<Vec<Chart>> {
+        let Some(s) = self.sheets.get(sheet) else { return Fetch::Ready(Vec::new()) };
+        Fetch::Ready(s.charts.iter().map(|spec| mock_chart::build(spec, self)).collect())
     }
 
-    fn deliver(&mut self, how: Deliver) -> Result<String, String> {
-        match how {
-            Deliver::Print => Ok(format!("{}.pdf", self.name)),
-            Deliver::Share => {
-                self.saved = self.version;
-                Ok(format!("{}.xlsx", self.name))
+    fn pictures(&mut self, _sheet: usize) -> Fetch<Vec<Picture>> {
+        Fetch::Ready(Vec::new())
+    }
+
+    fn request_cells(&mut self, sheet: usize, row0: u32, rows: u32, col0: u32, cols: u32) {
+        let cells = self.window(sheet, row0, rows, col0, cols);
+        self.inbox.push((self.latency, Reply { sheet, row0, col0, cells }));
+    }
+
+    fn poll(&mut self) -> Vec<Reply> {
+        let mut ready = Vec::new();
+        let mut waiting = Vec::new();
+        for (wait, reply) in self.inbox.drain(..) {
+            if wait == 0 { ready.push(reply) } else { waiting.push((wait - 1, reply)) }
+        }
+        self.inbox = waiting;
+        ready
+    }
+
+    fn input(&mut self, sheet: usize, row: u32, col: u32) -> Fetch<String> {
+        let Some(cell) = self.sheets.get(sheet).and_then(|s| s.cells.get(&(row, col))) else { return Fetch::Ready(String::new()) };
+        if cell.raw.starts_with('=') {
+            return Fetch::Ready(cell.raw.clone());
+        }
+        // A value as it was typed: a percentage shows its sign.
+        Fetch::Ready(match (literal(&cell.raw), cell.look.fmt) {
+            (Value::Num(n), Fmt::Percent(_)) => format!("{}%", formula::general(n * 100.0)),
+            _ => cell.raw.clone(),
+        })
+    }
+
+    fn stats(&mut self, sheet: usize, area: Span) -> Fetch<Stats> {
+        let mut out = Stats::default();
+        let Some(s) = self.sheets.get(sheet) else { return Fetch::Ready(out) };
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for &(r, c) in s.cells.keys() {
+            if !area.contains(r, c) {
+                continue;
             }
+            match self.evaluate(sheet, r, c) {
+                Value::Empty => {}
+                Value::Num(n) => {
+                    out.filled += 1;
+                    out.numbers += 1;
+                    out.sum += n;
+                    lo = lo.min(n);
+                    hi = hi.max(n);
+                }
+                _ => out.filled += 1,
+            }
+        }
+        if out.numbers > 0 {
+            out.min = lo;
+            out.max = hi;
+        }
+        Fetch::Ready(out)
+    }
+
+    fn find(&mut self, sheet: usize, query: &str, limit: usize) -> Fetch<Vec<(u32, u32)>> {
+        let q = query.trim().to_lowercase();
+        let Some(s) = self.sheets.get(sheet) else { return Fetch::Ready(Vec::new()) };
+        if q.is_empty() {
+            return Fetch::Ready(Vec::new());
+        }
+        let mut keys: Vec<(u32, u32)> = s.cells.keys().copied().collect();
+        keys.sort_unstable();
+        Fetch::Ready(
+            keys.into_iter()
+                .filter(|&(r, c)| {
+                    let look = &s.cells[&(r, c)].look;
+                    self.shown(sheet, r, c, look).to_lowercase().contains(&q)
+                })
+                .take(limit)
+                .collect(),
+        )
+    }
+
+    fn command(&mut self, sheet: usize, area: Span, command: &Command) -> Op {
+        let result = self.run(sheet, area, command);
+        self.finish(result)
+    }
+
+    fn set_cell(&mut self, sheet: usize, row: u32, col: u32, input: &str) -> Op {
+        let result = self.write(sheet, row, col, input);
+        self.finish(result)
+    }
+
+    fn state(&mut self) -> DocState {
+        DocState {
+            known: true,
+            generation: self.version,
+            dirty: self.version != self.saved,
+            can_undo: !self.undo.is_empty(),
+            can_redo: !self.redo.is_empty(),
+            read_only: None,
         }
     }
 
-    fn save(&mut self) -> Result<(), String> {
+    fn export_formats(&mut self) -> Vec<String> {
+        vec!["pdf".into(), "xlsx".into(), "csv".into()]
+    }
+
+    fn export(&mut self, format: &str) -> Op {
+        let name = format!("{}.{format}", self.name);
+        self.finish(Ok(name))
+    }
+
+    fn deliver(&mut self, how: Deliver) -> Op {
+        let name = match how {
+            Deliver::Print => format!("{}.pdf", self.name),
+            Deliver::Share => {
+                self.saved = self.version;
+                format!("{}.xlsx", self.name)
+            }
+        };
+        self.finish(Ok(name))
+    }
+
+    fn save(&mut self) -> Op {
         self.saved = self.version;
-        Ok(())
+        self.finish(Ok(String::new()))
+    }
+
+    fn take_done(&mut self, op: Op) -> Option<Result<String, String>> {
+        self.finished.remove(&op.0)
+    }
+
+    fn busy(&self) -> bool {
+        !self.inbox.is_empty()
     }
 }
 
@@ -911,12 +956,12 @@ mod tests {
         let mut b = MockBook::budget("Budget 2027");
         let before = text(&b, 0, 12, 5);
         assert!(before.starts_with('$'), "{before}");
-        b.set_cell(0, 2, 1, "0").expect("sets");
+        b.write(0, 2, 1, "0").expect("sets");
         assert_ne!(text(&b, 0, 12, 5), before, "the total changed");
         // Summary reads Budget.
         assert_eq!(text(&b, 1, 2, 1), text(&b, 0, 12, 5));
         // Undo gives the old total back.
-        b.command(0, Span::cell(0, 0), &Command::Undo).expect("undoes");
+        b.run(0, Span::cell(0, 0), &Command::Undo).expect("undoes");
         assert_eq!(text(&b, 0, 12, 5), before);
         assert!(b.state().can_redo);
     }
@@ -924,9 +969,9 @@ mod tests {
     #[test]
     fn a_bad_formula_is_refused_and_a_circle_is_an_error() {
         let mut b = MockBook::budget("x");
-        assert!(b.set_cell(0, 20, 5, "=SUM(").is_err());
-        b.set_cell(0, 30, 0, "=A32").expect("sets");
-        b.set_cell(0, 31, 0, "=A31").expect("sets");
+        assert!(b.write(0, 20, 5, "=SUM(").is_err());
+        b.write(0, 30, 0, "=A32").expect("sets");
+        b.write(0, 31, 0, "=A31").expect("sets");
         assert_eq!(text(&b, 0, 30, 0), "#REF!");
     }
 
@@ -934,11 +979,11 @@ mod tests {
     fn commands_style_the_area() {
         let mut b = MockBook::budget("x");
         let area = Span { row0: 2, col0: 1, row1: 3, col1: 2 };
-        b.command(0, area, &Command::Bold).expect("bolds");
+        b.run(0, area, &Command::Bold).expect("bolds");
         assert!(b.window(0, 2, 2, 1, 2).iter().all(|c| c.bold));
-        b.command(0, area, &Command::Bold).expect("unbolds");
+        b.run(0, area, &Command::Bold).expect("unbolds");
         assert!(b.window(0, 2, 2, 1, 2).iter().all(|c| !c.bold));
-        b.command(0, area, &Command::FillColor(Some(0xFFF2A8))).expect("fills");
+        b.run(0, area, &Command::FillColor(Some(0xFFF2A8))).expect("fills");
         assert!(b.window(0, 2, 1, 1, 1)[0].fill == Some(0xFFF2A8));
     }
 
@@ -952,8 +997,8 @@ mod tests {
     #[test]
     fn finding_looks_at_what_is_shown() {
         let mut b = MockBook::budget("x");
-        let hits = b.find(0, "market", 10);
+        let hits = b.find(0, "market", 10).ready().expect("ready");
         assert_eq!(hits, vec![(6, 0)]);
-        assert!(b.find(0, "zzz", 10).is_empty());
+        assert!(b.find(0, "zzz", 10).ready().expect("ready").is_empty());
     }
 }

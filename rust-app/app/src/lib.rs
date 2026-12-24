@@ -11,7 +11,12 @@
 //! `--capture DIR` renders the routes without a window. `--route NAME` picks
 //! one, `--dark` renders in dark, `--size WxH@PPP` sets the size (default a
 //! phone: 412x892 points at 2).
+//!
+//! The window runs on the engine (`backend`), over the files in Documents and
+//! Downloads plus the folders in `ARTEFACT_DOCS`; `--mock` runs it on the mock
+//! documents. Captures always use the mock.
 
+pub mod backend;
 pub mod capture;
 pub mod kit;
 pub mod mock;
@@ -33,6 +38,10 @@ pub struct ArtefactApp {
     pub screens: screens::Screens,
     pub data: Data,
     pub wallpaper: wallpaper::Wallpaper,
+    /// Keeps `data`'s documents and the backend's library in step.
+    pub library: backend::LibrarySync,
+    /// The backend was given the window's waker.
+    waking: bool,
 }
 
 impl Default for ArtefactApp {
@@ -56,7 +65,17 @@ impl ArtefactApp {
             screens: screens::Screens::default(),
             data: Data::new(),
             wallpaper: wallpaper::Wallpaper::new(),
+            library: backend::LibrarySync::default(),
+            waking: false,
         }
+    }
+
+    /// Runs the app on `backend` (the engine, from `backend::start`): its
+    /// documents and recents replace the mock's.
+    pub fn use_backend(&mut self, backend: backend::Handle) {
+        self.data.backend = backend;
+        self.waking = false;
+        self.library.pull(&mut self.data);
     }
 
     /// The app on the home screen with `route` pushed above it, so Back works.
@@ -74,6 +93,13 @@ impl App for ArtefactApp {
     }
 
     fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
+        // Finished document work comes in; workers wake the window when
+        // they finish, and without a waker the frames keep coming instead.
+        if !self.waking && let Some(w) = ctx.waker() {
+            self.data.backend.set_waker(std::sync::Arc::new(move || w.wake()));
+            self.waking = true;
+        }
+        self.data.backend.poll();
         // Light, dark, or the system's (light until the platform says).
         ctx.theme.dark = match self.data.theme {
             ThemeChoice::Dark => true,
@@ -84,7 +110,7 @@ impl App for ArtefactApp {
         // composited while they slide (see `Shell::update`).
         let moving = self.shell.progress(ctx, &self.nav);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
-        let Self { shell, nav, screens, data, wallpaper } = self;
+        let Self { shell, nav, screens, data, wallpaper, library, waking } = self;
         shell.update(
             ctx,
             nav,
@@ -95,6 +121,11 @@ impl App for ArtefactApp {
         // the welcome's wave, finishing over the desk.
         screens::files::overlays(ctx, nav, data);
         screens::onboarding::overlay(&mut screens.onboarding, ctx);
+        // Stars, renames, removals and recents go to the backend's library.
+        library.push(data);
+        if !*waking && data.backend.busy() {
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -154,8 +185,14 @@ pub fn main_with_args(args: Vec<String>) {
         }
         return;
     }
+    // The engine on the user's documents, unless `--mock` (or the build has
+    // no `engine` feature, or ARTEFACT_BACKEND=mock).
     #[cfg(not(target_os = "android"))]
-    if let Err(e) = run(options(), ArtefactApp::new()) {
+    let mut app = ArtefactApp::new();
+    #[cfg(not(target_os = "android"))]
+    app.use_backend(backend::start(&backend::AppDirs::desktop(), args.iter().any(|a| a == "--mock")));
+    #[cfg(not(target_os = "android"))]
+    if let Err(e) = run(options(), app) {
         eprintln!("{e}");
         std::process::exit(1);
     }

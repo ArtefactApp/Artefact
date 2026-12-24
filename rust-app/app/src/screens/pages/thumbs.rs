@@ -12,7 +12,7 @@ use std::ops::Range;
 
 use rust_glass::prelude::*;
 
-use super::backend::{PageBackend, ThumbKey};
+use crate::backend::{Backend, Image, Result, ThumbKey};
 use crate::mock::DocId;
 
 /// How many textures are kept, at most.
@@ -46,30 +46,32 @@ pub struct Thumbs {
 }
 
 impl Thumbs {
-    /// Takes the pictures that have arrived since the last frame.
-    pub fn take(&mut self, ctx: &mut Context, backend: &mut dyn PageBackend, doc: DocId) {
-        for (key, image) in backend.take_thumbnails(doc) {
-            if key.generation != self.generation {
-                continue;
-            }
-            match image {
-                Some(img) if img.width > 0 && img.height > 0 => {
-                    let id = ctx.add_image(img.width, img.height, img.rgba);
-                    let born = self.tex.get(&key.page).map_or(ctx.time, |t| if t.stale { t.born } else { ctx.time });
-                    if let Some(old) = self.tex.insert(
-                        key.page,
-                        Tex { image: id, size: (img.width, img.height), born, stale: false },
-                    ) {
-                        ctx.remove_image(old.image);
-                    }
-                    self.failed.remove(&key.page);
-                }
-                _ => {
-                    self.failed.insert(key.page);
-                }
-            }
-            ctx.request_repaint();
+    /// Takes in a picture the backend finished.
+    pub fn ingest(&mut self, ctx: &mut Context, key: ThumbKey, image: Result<Image>) {
+        if key.generation != self.generation || key.max_side != self.max_side {
+            return;
         }
+        match image {
+            Ok(img) if img.width > 0 && img.height > 0 => {
+                let (w, h) = (img.width, img.height);
+                let id = ctx.add_image(w, h, img.rgba);
+                let born = self.tex.get(&key.page).map_or(ctx.time, |t| if t.stale { t.born } else { ctx.time });
+                if let Some(old) = self.tex.insert(key.page, Tex { image: id, size: (w, h), born, stale: false }) {
+                    ctx.remove_image(old.image);
+                }
+                self.failed.remove(&key.page);
+            }
+            _ => {
+                self.failed.insert(key.page);
+            }
+        }
+        ctx.request_repaint();
+    }
+
+    /// What was last asked for is not known to the backend any more (another
+    /// kind of picture took its place): ask again.
+    pub fn forget_posted(&mut self) {
+        self.posted.clear();
     }
 
     /// Asks for the pages of `visible` and a margin around them, the
@@ -78,7 +80,7 @@ impl Thumbs {
     pub fn want(
         &mut self,
         ctx: &mut Context,
-        backend: &mut dyn PageBackend,
+        backend: &mut dyn Backend,
         doc: DocId,
         generation: u64,
         pages: usize,
@@ -186,6 +188,7 @@ impl Thumbs {
     }
 
     /// How many textures are held.
+    #[cfg(test)]
     pub fn count(&self) -> usize {
         self.tex.len()
     }

@@ -7,7 +7,7 @@ default-members = ["app"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.99"
 license = "MIT"
 
 [profile.dev]
@@ -20,3 +20,27 @@ debug = false
 [profile.release]
 lto = "thin"
 codegen-units = 4
+
+# The engine's patched crates (backend::EngineBackend links engine/mobile).
+# Cargo applies [patch] only from the workspace root, so these are copies of
+# engine/Cargo.toml's tables: keep them in step with it.
+[patch.crates-io]
+hayro-interpret = { path = "../engine/vendor/hayro-interpret" }
+hayro = { path = "../engine/vendor/hayro" }
+hayro-syntax = { path = "../engine/vendor/hayro-syntax" }
+hayro-cmap = { path = "../engine/vendor/hayro-cmap" }
+hayro-postscript = { path = "../engine/vendor/hayro-postscript" }
+hayro-jbig2 = { path = "../engine/vendor/hayro-jbig2" }
+lopdf = { path = "../engine/vendor/lopdf" }
+vello_cpu = { path = "../engine/vendor/vello_cpu" }
+vello_common = { path = "../engine/vendor/vello_common" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "c5a1cbfb5f9049f9270955caffb5bee5997aebf7" }
+
+[patch."https://github.com/storytold/wordcraft"]
+wordcraft-fonts = { path = "../engine/vendor/wordcraft-fonts" }
+
+[patch."https://github.com/storytold/gridcraft"]
+gridcraft-pdf = { path = "../engine/vendor/gridcraft-pdf" }
+
+[patch."https://github.com/storytold/deckcraft"]
+deckcraft-fonts = { path = "../engine/vendor/deckcraft-fonts" }

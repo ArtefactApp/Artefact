@@ -186,6 +186,13 @@ impl<'a> PageMap<'a> {
     }
 }
 
+/// A spring at `value` already moving at `velocity`.
+fn spring_at(value: f32, velocity: f32) -> Spring {
+    let mut s = Spring::new(value);
+    s.velocity = velocity;
+    s
+}
+
 fn get(v: Vec2, axis: usize) -> f32 {
     if axis == 0 { v.x } else { v.y }
 }
@@ -416,6 +423,13 @@ impl Canvas {
         }
     }
 
+    /// The view is at the very start of the document (the bars always show
+    /// there).
+    pub fn at_start(&self) -> bool {
+        let a = self.main_axis();
+        get(self.scroll, a) <= self.bounds(a, self.zoom).0 + 8.0
+    }
+
     /// How far down (or along) the document the view is, 0 to 1.
     pub fn progress(&self) -> f32 {
         let a = self.main_axis();
@@ -470,6 +484,27 @@ impl Canvas {
             Mode::Continuous | Mode::TwoPages => {
                 self.scroll.y = self.slots[page].min.y * self.zoom - self.pads.0 * self.zoom.min(1.0);
             }
+        }
+        self.clamp_now();
+    }
+
+    /// Puts the point `at` (PDF points) of `page` `from_top` points below the
+    /// top of the canvas (a comment picked in a list, a link's target).
+    pub fn go_to_point(&mut self, page: usize, at: Vec2, from_top: f32) {
+        if self.laid_out.is_none() || self.slots.is_empty() {
+            self.pending_page = Some(page);
+            return;
+        }
+        let page = page.min(self.slots.len() - 1);
+        if self.mode == Mode::Single {
+            self.go_to_page(page);
+            return;
+        }
+        self.stop();
+        let l = self.slots[page].min + at * self.scales[page];
+        self.scroll.y = l.y * self.zoom - from_top;
+        if self.zoom > 1.0 {
+            self.scroll.x = l.x * self.zoom - self.view.x * 0.5;
         }
         self.clamp_now();
     }
@@ -571,7 +606,7 @@ impl Canvas {
                 let mut y = top;
                 for size in &self.sizes {
                     let w = size.x * s;
-                    let r = Rect::from_min_size(vec2((v.x - w) * 0.5, y), size * s);
+                    let r = Rect::from_min_size(vec2((v.x - w) * 0.5, y), *size * s);
                     y = r.max.y + gap;
                     self.slots.push(r);
                     self.scales.push(s);
@@ -590,7 +625,7 @@ impl Canvas {
                         // The left page hugs the spine from the left, the right from the right.
                         let x = if k == 0 { col - w } else { col + gap };
                         let x = if pair.len() == 1 { (v.x - w) * 0.5 } else { x };
-                        self.slots.push(Rect::from_min_size(vec2(x, y + (h - size.y * s) * 0.5), size * s));
+                        self.slots.push(Rect::from_min_size(vec2(x, y + (h - size.y * s) * 0.5), *size * s));
                         self.scales.push(s);
                     }
                     y += h + gap;
@@ -859,7 +894,8 @@ impl Canvas {
         for a in 0..2 {
             if self.locked(a) {
                 self.glide[a] = Glide::Rest;
-                put(&mut self.scroll, a, self.bounds(a, self.zoom).0);
+                let lo = self.bounds(a, self.zoom).0;
+                put(&mut self.scroll, a, lo);
                 continue;
             }
             if a == 0 && self.mode == Mode::Single && self.zoom <= 1.01 {
@@ -873,13 +909,13 @@ impl Canvas {
                     page + (frac > 0.5) as i32
                 };
                 let target = target.clamp(0, self.slots.len() as i32 - 1) as usize;
-                self.glide[0] = Glide::Back(Spring { value: self.scroll.x, velocity: v.x, ..Spring::new(0.0) }, self.slots_x(target));
+                self.glide[0] = Glide::Back(spring_at(self.scroll.x, v.x), self.slots_x(target));
                 continue;
             }
             let (lo, hi) = self.bounds(a, self.zoom);
             let s = get(self.scroll, a);
             self.glide[a] = if s < lo || s > hi {
-                Glide::Back(Spring { value: s, velocity: get(v, a), ..Spring::new(0.0) }, s.clamp(lo, hi))
+                Glide::Back(spring_at(s, get(v, a)), s.clamp(lo, hi))
             } else if get(v, a).abs() > 30.0 {
                 Glide::Throw(get(v, a))
             } else {
@@ -927,7 +963,7 @@ impl Canvas {
                     let v = v * (-dt * if out { FRICTION_PAST_END } else { FRICTION }).exp();
                     put(&mut self.scroll, a, s);
                     self.glide[a] = if out && v.abs() < 90.0 {
-                        Glide::Back(Spring { value: s, velocity: v, ..Spring::new(0.0) }, s.clamp(lo, hi))
+                        Glide::Back(spring_at(s, v), s.clamp(lo, hi))
                     } else if !out && v.abs() < 8.0 {
                         Glide::Rest
                     } else {
@@ -1084,8 +1120,8 @@ impl Canvas {
             let shown = self.scales[i] * ppp;
             let base = tiles::base_scale(size, shown, self.zoom);
             let page = i as u32;
-            let gen = self.generation;
-            let base_key = TileKey { page, scale: base, rect: None, generation: gen };
+            let generation_now = self.generation;
+            let base_key = TileKey { page, scale: base, rect: None, generation: generation_now };
             self.tiles.want(base_key, frame);
             // The base, or any other base of the page still here.
             let mut base_img = self.tiles.get(&base_key, frame);
@@ -1093,7 +1129,7 @@ impl Canvas {
                 let levels: Vec<_> = self.tiles.levels(page).to_vec();
                 let mut best: Option<(f32, TileKey)> = None;
                 for s in levels {
-                    for g in [gen, gen.saturating_sub(1)] {
+                    for g in [generation_now, generation_now.saturating_sub(1)] {
                         let key = TileKey { page, scale: s, rect: None, generation: g };
                         if self.tiles.has(&key) {
                             let d = (s.get() / base.get()).ln().abs();
@@ -1140,7 +1176,7 @@ impl Canvas {
                 let detail_list = &mut self.detail;
                 let mut p = ui.painter();
                 tiles::cover(size, s, vis_pt, |px| {
-                    let key = TileKey { page, scale: s, rect: Some(px), generation: gen };
+                    let key = TileKey { page, scale: s, rect: Some(px), generation: generation_now };
                     if wanted && !tiles.has(&key) {
                         detail_list.push(key);
                     }

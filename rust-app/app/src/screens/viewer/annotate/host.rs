@@ -10,6 +10,7 @@ use std::sync::Arc;
 use rust_glass::prelude::*;
 
 use super::model::*;
+use crate::backend::Backend;
 
 /// Where the pages of the document are on screen right now. Pages are in
 /// PDF points, the origin at the top left, y down; on screen they are
@@ -87,6 +88,19 @@ pub trait PageMap {
 /// cheap shared handles: ask every frame; a host that is still fetching
 /// returns what it had. A change shows in [`EditHost::generation`].
 pub trait EditHost {
+    /// Reads the document's state from the backend, once a frame before the
+    /// canvas. A host that keeps its own state does nothing.
+    fn sync(&mut self, _backend: &mut dyn Backend) {}
+
+    /// Sends what the user did since the last frame to the backend, once a
+    /// frame after the chrome.
+    fn flush(&mut self, _backend: &mut dyn Backend) {}
+
+    /// What went wrong since last asked, as sentences for a toast.
+    fn take_messages(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Bumped by every change of the document.
     fn generation(&self) -> u64;
 

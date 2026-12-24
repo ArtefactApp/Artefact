@@ -11,3 +11,12 @@ default-run = "artefact-app"
 rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 zeno = "0.3.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The engine, called directly (crate `artefact`; no UniFFI on this path).
+artefact-mobile = { path = "../../engine/mobile", optional = true }
+
+[features]
+default = ["engine"]
+# The real engine (engine/mobile) behind `backend::EngineBackend`.
+engine = ["dep:artefact-mobile"]

@@ -139,6 +139,8 @@ pub struct ToolPrefs {
     pub fill_size: f32,
     hints: HashMap<String, u8>,
     snap_hints: u8,
+    /// Start hints are not shown (captures, tests).
+    quiet: bool,
 }
 
 impl Default for ToolPrefs {
@@ -154,6 +156,7 @@ impl Default for ToolPrefs {
             fill_size: 12.0,
             hints: HashMap::new(),
             snap_hints: 0,
+            quiet: false,
         }
     }
 }
@@ -186,6 +189,9 @@ impl ToolPrefs {
     /// Whether the start hint of `key` shows now (at most 4 times), counting
     /// this time.
     pub fn show_hint(&mut self, key: &str) -> bool {
+        if self.quiet {
+            return false;
+        }
         let n = self.hints.entry(key.to_string()).or_insert(0);
         if *n >= 4 {
             return false;
@@ -194,8 +200,16 @@ impl ToolPrefs {
         true
     }
 
+    /// Turns the start hints off.
+    pub fn hints_off(&mut self) {
+        self.quiet = true;
+    }
+
     /// Whether "Snap to shape on" shows now (at most 3 times).
     pub fn show_snap_hint(&mut self) -> bool {
+        if self.quiet {
+            return false;
+        }
         if self.snap_hints >= 3 {
             return false;
         }

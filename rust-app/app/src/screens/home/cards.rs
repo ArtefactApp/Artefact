@@ -390,19 +390,23 @@ fn todo(
         ui.painter().text(vec2(rect.center().x - l.size.x * 0.5, y + 2.0), &l, soft);
         return None;
     }
+    let _ = body;
     let mut toggled = None;
+    let mut rows = RowPress::default();
     for (n, text, done) in items.iter().take(4) {
-        let pill = Rect::from_min_size(vec2(rect.min.x + 10.0, y), vec2(rect.width() - 20.0, 38.0));
-        // A tap that began and ended on the line ticks it.
-        if let Some(b) = body
-            && b.clicked
-            && !locked
-            && let Some(pt) = b.pointer
-            && pill.contains(pt)
-            && pill.contains(ui.ctx.input.press_origin)
-        {
+        let slot = Rect::from_min_size(vec2(rect.min.x + 10.0, y), vec2(rect.width() - 20.0, 38.0));
+        // Each row is a target of its own: a tap ticks it and nothing else
+        // reacts; the card around it neither sinks nor opens. A long press on
+        // a row still lifts the whole card (the desk follows `rows`).
+        let r = ui.interact(ui_id(ui, key, *n), if locked { Rect::NOTHING } else { slot }, Sense::Click);
+        let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
+        let pill = slot.scale_from_center(sink, sink);
+        if r.clicked {
             toggled = Some((*n, *done));
         }
+        rows.pressed |= r.pressed;
+        rows.held |= r.held;
+        rows.claimed |= ui.ctx.claim_after_long_press(&r);
         let tick = ui.ctx.animate_bool(ui_id(ui, key, *n).with("tick"), *done, Tuning::SNAP).clamp(0.0, 1.0);
         let dark = ui.ctx.theme.dark;
         let wash = Color::TEAL.lerp(Color::BLACK, if dark { 0.7 } else { 0.55 }).alpha(0.88);
@@ -421,13 +425,20 @@ fn todo(
             p.fill(d, Corner::Capsule, Color::WHITE);
             p.icon(c, 14.0 * tick, Icon::Check, if dark { Color::TEAL } else { ink });
         }
-        p.text(vec2(pill.min.x + 8.0 + 24.0 + 10.0, pill.center().y - label.size.y * 0.5), &label, label_ink);
+        let text_at = vec2(pill.min.x + 8.0 + 24.0 + 10.0, pill.center().y - label.size.y * 0.5);
+        p.text(text_at, &label, label_ink);
+        if tick > 0.01 {
+            // Ticked: struck through, the line drawing across the words.
+            let y_line = pill.center().y;
+            p.line(vec2(text_at.x, y_line), vec2(text_at.x + label.size.x * tick, y_line), 1.4, label_ink.fade(0.9));
+        }
         y += 38.0 + 8.0;
     }
     if items.len() > 4 {
         let l = single(ui, &format!("{} more", items.len() - 4), 11.5, Weight::Regular, rect.width() - 40.0);
         ui.painter().text(vec2(rect.min.x + 20.0, y + 0.0), &l, soft);
     }
+    ui.ctx.set(row_press_id(key), rows);
     if let Some((n, done)) = toggled {
         data.toggle_todo(
             match card {
@@ -440,6 +451,21 @@ fn todo(
         return Some(Action::Ticked);
     }
     None
+}
+
+/// What the rows of a list card did this frame, for the desk: a row was
+/// pressed, is held, or its press was claimed after a long press (so the card
+/// can be lifted from a row too).
+#[derive(Clone, Copy, Default)]
+pub struct RowPress {
+    pub pressed: bool,
+    pub held: bool,
+    pub claimed: bool,
+}
+
+/// Where [`RowPress`] of the card `key` is kept.
+pub fn row_press_id(key: &str) -> Id {
+    Id::new(("desk card rows", key))
 }
 
 fn ui_id(ui: &Ui, key: &str, n: usize) -> Id {

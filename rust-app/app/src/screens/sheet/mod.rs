@@ -1,0 +1,344 @@
+//! Spreadsheets: `Route::Sheet(doc)`. A workbook is shown as a live grid, not
+//! as pages: a virtualised canvas of cells you pan, throw and pinch, with the
+//! column letters and row numbers on strips that stay put, frozen rows and
+//! columns, merged cells, a choice of a cell or a range with handles, the
+//! formula bar to type into, the sheet tabs, Find, the dock of formatting
+//! keys and charts floating over the cells.
+//!
+//! Only the cells in view are laid out, and each cell's text is shaped once
+//! and drawn at any zoom. The cells come in blocks from the backend
+//! (`data.backend`), a block more on every side; nothing waits for them.
+//!
+//! - `model`: the layout, the blocks of cells, the choice.
+//! - `geo`: where the sheet is on the screen, panes, hit tests.
+//! - `view`: painting the grid; `chart`: painting the charts.
+//! - `input`: taps, long presses, handles, pan, throw, pinch, wheel.
+//! - `bars`: the bars over the grid; `edit`: typing, Find, the numbers of a range.
+//! - `data`: the [`Book`] the screen reads and the backend's shapes;
+//!   `bridge`: the book over the backend; `mock`, `formula`, `mock_chart`: a
+//!   workbook of the screen's own, for the looks the backend does not carry.
+
+mod bars;
+mod bridge;
+#[cfg(test)]
+mod captures;
+mod chart;
+mod data;
+mod edit;
+mod formula;
+mod geo;
+mod icons;
+mod input;
+mod mock;
+mod mock_chart;
+mod model;
+mod picture;
+mod view;
+
+use rust_glass::paint::Feather;
+use rust_glass::prelude::*;
+
+use crate::mock::{Data, DocId};
+use crate::shell::{Nav, Route};
+use data::{Book, Command, Op, Span, Stats};
+use model::Grid;
+
+pub use mock::MockBook;
+
+/// What the screen asks of itself after a frame of reading input: things that
+/// need the workbook, done once the frame has been read.
+#[derive(Clone, Debug)]
+enum Act {
+    /// Writes `text` into a cell.
+    Commit { sheet: usize, row: u32, col: u32, text: String },
+    Command(Command),
+    Export(String),
+    Print,
+    Share,
+    /// Go to a place of the workbook (`Sheet2!B4`), or open an address.
+    Link(String),
+    /// Choose hit `i` of the search.
+    Hit(usize),
+    Back,
+}
+
+/// What a finished edit is for.
+#[derive(Clone, Debug)]
+enum Pending {
+    Edit,
+    /// A file written: its name comes with the result.
+    File,
+    Save,
+}
+
+/// The state of the screen. The workbook lives in the backend; a screen's own
+/// workbook can stand in for it (captures and tests).
+pub struct State {
+    core: Core,
+    local: Option<Box<dyn Book>>,
+    bridge: bridge::Bridge,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self { core: Core::default(), local: None, bridge: bridge::Bridge::default() }
+    }
+}
+
+#[derive(Default)]
+struct Core {
+    doc: Option<DocId>,
+    /// When the screen was last drawn, to tell a new visit from a frame.
+    seen: f64,
+    grid: Grid,
+    motion: input::Motion,
+    actions: Vec<Act>,
+    ops: Vec<(Op, Pending)>,
+    /// The formats the workbook exports to.
+    formats: Vec<String>,
+
+    // Find.
+    searching: bool,
+    query: String,
+    find_focus: bool,
+    find_since: Option<f64>,
+    find_key: Option<(String, usize)>,
+    find_version: Option<u32>,
+    find_pending: bool,
+    find_done: bool,
+
+    // Typing.
+    editing: bool,
+    text: String,
+    text_for: Option<(usize, u32, u32, u32)>,
+    focus: bool,
+    keyboard_up: bool,
+    keyboard_gone: Option<f64>,
+
+    // The numbers of a range.
+    stats: Option<Stats>,
+    stats_for: Option<(usize, Span, u32)>,
+    stats_since: Option<f64>,
+
+    // The bars.
+    last_top: Option<f32>,
+    bottom_bars: f32,
+    dock_chosen: bool,
+    dock_since: f64,
+    /// A cell to scroll into view, and to choose, once the layout is here.
+    want_cell: Option<(u32, u32, bool)>,
+    text_orig: String,
+    stats_want: Option<(usize, Span, u32)>,
+    find_reset: bool,
+    save_anchor: Rect,
+    fill_anchor: Rect,
+    /// The places of the bars and the grid in the last frame, for captures.
+    rects: Rects,
+}
+
+/// Where things were drawn last frame, in points: for captures and tests.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Rects {
+    pub view: Rect,
+    pub back: Rect,
+    pub find: Rect,
+    pub more: Rect,
+    pub formula: Rect,
+    pub name_box: Rect,
+    pub tabs: Rect,
+    pub dock: Rect,
+    pub done: Rect,
+}
+
+impl State {
+    /// Shows `book` instead of the backend's workbook: for captures and tests
+    /// that need what the backend does not carry (borders, charts, links).
+    pub fn use_book(&mut self, book: Box<dyn Book>) {
+        self.local = Some(book);
+    }
+
+    /// Where the bars and the grid were last frame.
+    pub fn rects(&self) -> Rects {
+        self.core.rects
+    }
+
+    pub fn zoom(&self) -> f32 {
+        self.core.grid.zoom
+    }
+
+    pub fn pan(&self) -> Vec2 {
+        self.core.grid.pan
+    }
+
+    /// The chosen range, as the name box says it ("B4", "B4:D9").
+    pub fn chosen(&self) -> String {
+        self.core.grid.name()
+    }
+
+    pub fn editing(&self) -> bool {
+        self.core.editing
+    }
+
+    /// What a cell shows, if its block is here.
+    pub fn cell_text(&self, row: u32, col: u32) -> Option<String> {
+        self.core.grid.slot(row, col).map(|s| s.cell.text.clone())
+    }
+
+    pub fn cell_bold(&self, row: u32, col: u32) -> bool {
+        self.core.grid.slot(row, col).is_some_and(|s| s.cell.bold)
+    }
+
+    /// The cells the search found, as (row, column).
+    pub fn hits(&self) -> &[(u32, u32)] {
+        &self.core.grid.hits
+    }
+
+    pub fn searching(&self) -> bool {
+        self.core.searching
+    }
+
+    /// The numbers of the chosen range, as the formula bar says them.
+    pub fn stats_words(&self) -> Option<String> {
+        self.core.stats.map(|s| format!("{} {} {}", s.filled, s.numbers, s.sum))
+    }
+
+    pub fn sheet(&self) -> usize {
+        self.core.grid.current
+    }
+
+    /// The screen rectangle of a cell, if it is on the screen (for captures).
+    pub fn cell_rect(&self, view: Rect, row: u32, col: u32) -> Option<Rect> {
+        let geo = self.core.make_geo(view)?;
+        let layout = self.core.grid.layout.as_ref()?;
+        let panes = geo.panes(layout);
+        let pane = panes.iter().find(|p| !p.is_empty() && row >= p.rows.0 && row < p.rows.1 && col >= p.cols.0 && col < p.cols.1)?;
+        let r = geo.span_rect(layout, pane, Span::cell(row, col));
+        r.intersects(&pane.clip).then_some(r)
+    }
+}
+
+/// How tall the strip of bars at the top is before Find and the formula bar.
+pub(crate) const TOP_ROW: f32 = 44.0;
+
+pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    let Route::Sheet(id) = nav.current() else { return };
+    let title = data.doc(id).map(|d| d.title()).unwrap_or_default();
+    let State { core, local, bridge } = state;
+    // A new visit, or another workbook: start from the first sheet.
+    if core.doc != Some(id) || ctx.time - core.seen > 1.0 {
+        let keep = std::mem::take(&mut core.ops);
+        *core = Core { doc: Some(id), ops: keep, ..Core::default() };
+        *bridge = bridge::Bridge::default();
+    }
+    core.seen = ctx.time;
+    match local {
+        Some(book) => core.frame(ctx, area, nav, book.as_mut(), &title),
+        None => {
+            data.backend.poll();
+            let mut book = bridge::BackendBook { backend: data.backend.as_mut(), doc: id, st: bridge };
+            core.frame(ctx, area, nav, &mut book, &title);
+        }
+    }
+}
+
+impl Core {
+    fn frame(&mut self, ctx: &mut Context, area: Rect, nav: &mut Nav, book: &mut dyn Book, title: &str) {
+        let st = book.state();
+        self.grid.update(book, &st);
+        self.grid.poll(book);
+        if self.formats.is_empty() {
+            self.formats = book.export_formats();
+        }
+        self.drain(ctx, book);
+
+        // The bars decide where the grid begins.
+        let bars = self.measure(ctx, area);
+        let screen = ctx.screen;
+        let view = Rect {
+            min: vec2(area.min.x, bars.top),
+            max: vec2(area.max.x, area.max.y.max(screen.max.y - ctx.keyboard_height)),
+        };
+        // Bars above the grid that come or go move the strips, not the cells.
+        if let Some(last) = self.last_top.replace(bars.top)
+            && (bars.top - last).abs() > 0.01
+        {
+            self.grid.pan.y -= bars.top - last;
+        }
+        self.rects.view = view;
+        self.bottom_bars = view.max.y - bars.dock_top;
+        let room = self.bottom_bars + 40.0;
+        let safe = Rect { min: vec2(view.min.x, view.min.y), max: vec2(view.max.x, bars.covered_top) };
+        let look = view::Look::new(ctx);
+
+        // Paper under everything, edge to edge.
+        region(ctx, "sheet paper", screen.expand(64.0), |ui| {
+            ui.painter().fill(screen.expand(64.0), 0.0, look.paper);
+        });
+
+        region(ctx, "sheet grid", screen, |ui| {
+            ui.clip = screen;
+            self.grid.upload(ui.ctx);
+            self.gestures(ui, view, safe, room);
+            self.step_motion(ui.ctx, view, room);
+            // A cell asked for is scrolled to once the bars are where they will stay.
+            if self.grid.layout.is_some()
+                && let Some((row, col, choose)) = self.want_cell.take()
+            {
+                if choose {
+                    self.grid.choose(Span::cell(row, col), (row, col));
+                }
+                self.reveal(view, safe, row, col, room);
+            }
+            if let Some(geo) = self.make_geo(view) {
+                let heading = self.heading();
+                let panes = geo.panes(self.grid.layout.as_ref().expect("the geometry has a layout"));
+                self.grid.want(book, &panes, heading);
+                let heads = view::prepare(&mut self.grid, &geo, &mut ui.ctx.text);
+                let hit = self.search_hit();
+                let fade = Rect { min: view.min, max: view.max };
+                let feather = Feather { bottom: 60.0, right: 8.0, ..Default::default() };
+                ui.mask = ui.painter().add_mask(fade, 0.0, false, feather);
+                let lift = ui.ctx.animate(Id::new("sheet handle lift"), f32::from(self.motion.held_handle), Tuning::SNAP);
+                view::draw(&mut ui.painter(), &self.grid, &geo, &look, &heads, hit, lift);
+            }
+        });
+        if self.grid.loading() || (self.grid.layout.is_none() && self.grid.failed.is_none()) {
+            self.loader(ctx, view);
+        }
+        if let Some(e) = self.grid.failed.clone() {
+            self.failed(ctx, view, &e);
+        }
+
+        // Edits that need the workbook, then the numbers of a range and Find.
+        self.refresh(ctx, book);
+        self.draw_bars(ctx, area, nav, book, title, &bars, &st);
+        self.run(ctx, nav, book);
+        self.keyboard(ctx);
+
+        let gliding = self.motion.gliding() || self.grid.loading() || book.busy() || self.find_pending;
+        if gliding {
+            ctx.request_repaint();
+        }
+    }
+
+    /// The loader while the layout or the first cells come.
+    fn loader(&self, ctx: &mut Context, view: Rect) {
+        let size = 36.0;
+        let at = Rect::from_center_size(vec2(view.center().x, view.min.y + 72.0), Vec2::splat(size));
+        region(ctx, "sheet loader", at, |ui| {
+            ui.spinner();
+        });
+        ctx.request_repaint_after(std::time::Duration::from_millis(32));
+    }
+
+    /// A workbook that did not open: what went wrong, plainly.
+    fn failed(&self, ctx: &mut Context, view: Rect, why: &str) {
+        let w = (view.width() - 48.0).clamp(120.0, 320.0);
+        let rect = Rect::from_center_size(view.center() - vec2(0.0, 60.0), vec2(w, 120.0));
+        region(ctx, "sheet failed", rect, |ui| {
+            ui.align = Align::Center;
+            ui.heading("This workbook did not open");
+            ui.secondary(why);
+        });
+    }
+}

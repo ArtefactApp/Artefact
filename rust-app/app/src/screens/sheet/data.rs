@@ -1,40 +1,25 @@
-//! What the sheet screen asks of a workbook and what it gets back: the shapes
-//! of the engine's `SheetInfo`, `CellView`, `SheetAxes`, `SheetStats` and
-//! `SheetChart` (engine/mobile/src/sheets.rs), and the [`Book`] trait the
-//! screen draws from.
+//! What the sheet screen asks of a workbook and what it gets back, and the
+//! [`Book`] trait the screen draws from.
 //!
-//! The screen never reaches into the engine. Everything goes through `Book`,
-//! which the backend wiring implements over `backend::Backend`; until then
-//! [`super::mock::MockBook`] serves a small workbook whose formulas it
-//! evaluates itself.
+//! The screen never reaches into the engine. Everything goes through `Book`.
+//! [`super::bridge::BackendBook`] implements it over `data.backend` (the
+//! shapes of `backend::SheetInfo`, `SheetAxes` and the rest are re-exported
+//! here); [`super::mock::MockBook`] implements it over a workbook of its own,
+//! richer than the backend's cells (borders, data bars, links, charts), for
+//! the looks the backend does not carry yet.
 //!
-//! Cells come in blocks, asked for with [`Book::request_cells`] and read
-//! with [`Book::poll`] the next frame, so a slow engine never stalls a frame.
-//! Everything else is cheap (the engine keeps it in memory) and is asked for
-//! directly.
+//! Queries return a [`Fetch`] like the backend's: ask again next frame while
+//! `Pending`. Cells come in blocks, asked for with [`Book::request_cells`] and
+//! read with [`Book::poll`]. Edits return an [`Op`], whose result
+//! [`Book::take_done`] gives once.
 
-/// A sheet as the grid lays it out.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SheetInfo {
-    pub name: String,
-    /// The used area: rows and columns from A1 to its far corner.
-    pub rows: u32,
-    pub cols: u32,
-    /// Frozen rows at the top and columns at the left.
-    pub frozen_rows: u32,
-    pub frozen_cols: u32,
-    pub gridlines: bool,
-    pub hidden: bool,
-    /// The colour of its tab, `0xRRGGBB`.
-    pub tab_color: Option<u32>,
-}
-
+pub use crate::backend::Fetch;
+/// A sheet as the grid lays it out: its used area, frozen panes, gridlines,
+/// whether it shows, the colour of its tab.
+pub use crate::backend::SheetInfo;
 /// Column widths and row heights of a sheet, in points.
-#[derive(Clone, Debug, Default)]
-pub struct Axes {
-    pub col_widths: Vec<f32>,
-    pub row_heights: Vec<f32>,
-}
+pub use crate::backend::SheetAxes as Axes;
+pub use crate::backend::{HAlign, VAlign};
 
 /// A border of a cell: its weight (1 thin, 2 medium, 3 thick; 0 none), its
 /// colour (`0xRRGGBB`, 0 is automatic) and how the line is drawn (0 solid,
@@ -44,22 +29,6 @@ pub struct Edge {
     pub weight: u8,
     pub color: u32,
     pub line: u8,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum HAlign {
-    #[default]
-    Left,
-    Center,
-    Right,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum VAlign {
-    Top,
-    Center,
-    #[default]
-    Bottom,
 }
 
 /// A cell as the grid draws it: the text it shows, in its looks. Colours are
@@ -184,7 +153,7 @@ pub struct Stats {
 /// A colour as the chart steps carry it: red, green, blue, alpha, each 0 to 1.
 pub type Rgba = [f32; 4];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Deserialize)]
 pub enum TextAlign {
     #[default]
     Left,
@@ -192,7 +161,7 @@ pub enum TextAlign {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Deserialize)]
 pub enum TextBase {
     #[default]
     Top,
@@ -230,6 +199,17 @@ pub enum Prim {
         /// Degrees, about (x, y).
         rotation: f32,
     },
+}
+
+/// A picture floating over a sheet: where (points from A1) and its encoded
+/// bytes, PNG or JPEG.
+#[derive(Clone, Debug)]
+pub struct Picture {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub data: Vec<u8>,
 }
 
 /// A chart floating over a sheet: where it sits (points from A1), its size
@@ -290,12 +270,18 @@ impl Command {
     }
 }
 
-/// What the document says about itself after an edit.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What the document says about itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DocState {
+    /// The document has answered: the rest is what it says.
+    pub known: bool,
+    /// Bumped by every change: what the screen has read is out of date.
+    pub generation: u64,
     pub dirty: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// Why it can't be edited, if it can't.
+    pub read_only: Option<String>,
 }
 
 /// The cells of a block, answered to [`Book::request_cells`].
@@ -316,33 +302,44 @@ pub enum Deliver {
     Share,
 }
 
+/// An edit or an export in flight: [`Book::take_done`] gives its result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Op(pub u64);
+
 /// A workbook as the sheet screen sees it.
 pub trait Book {
     /// The sheets, in tab order.
-    fn sheets(&mut self) -> Vec<SheetInfo>;
+    fn sheets(&mut self) -> Fetch<Vec<SheetInfo>>;
     /// Widths and heights of the first `cols` columns and `rows` rows.
-    fn axes(&mut self, sheet: usize, rows: u32, cols: u32) -> Axes;
-    fn merges(&mut self, sheet: usize) -> Vec<Span>;
-    fn charts(&mut self, sheet: usize) -> Vec<Chart>;
+    fn axes(&mut self, sheet: usize, rows: u32, cols: u32) -> Fetch<Axes>;
+    fn merges(&mut self, sheet: usize) -> Fetch<Vec<Span>>;
+    /// The charts floating over a sheet.
+    fn charts(&mut self, sheet: usize) -> Fetch<Vec<Chart>>;
+    /// The pictures floating over a sheet.
+    fn pictures(&mut self, sheet: usize) -> Fetch<Vec<Picture>>;
     /// Asks for the cells of a window. The answer comes from [`Book::poll`].
     fn request_cells(&mut self, sheet: usize, row0: u32, rows: u32, col0: u32, cols: u32);
     /// The answers that arrived since the last call.
     fn poll(&mut self) -> Vec<Reply>;
     /// What the formula bar shows for a cell: its formula, else its value as typed.
-    fn input(&mut self, sheet: usize, row: u32, col: u32) -> String;
-    fn stats(&mut self, sheet: usize, area: Span) -> Stats;
+    fn input(&mut self, sheet: usize, row: u32, col: u32) -> Fetch<String>;
+    fn stats(&mut self, sheet: usize, area: Span) -> Fetch<Stats>;
     /// The cells whose text holds `query`, row by row, at most `limit`.
-    fn find(&mut self, sheet: usize, query: &str, limit: usize) -> Vec<(u32, u32)>;
-    fn command(&mut self, sheet: usize, area: Span, command: &Command) -> Result<(), String>;
-    fn set_cell(&mut self, sheet: usize, row: u32, col: u32, input: &str) -> Result<(), String>;
-    fn state(&self) -> DocState;
-    /// The formats the workbook exports to, "pdf" first.
-    fn export_formats(&self) -> Vec<&'static str>;
-    /// Exports to Downloads in `format`. Returns the file's name.
-    fn export(&mut self, format: &str) -> Result<String, String>;
-    fn deliver(&mut self, how: Deliver) -> Result<String, String>;
+    fn find(&mut self, sheet: usize, query: &str, limit: usize) -> Fetch<Vec<(u32, u32)>>;
+    fn command(&mut self, sheet: usize, area: Span, command: &Command) -> Op;
+    fn set_cell(&mut self, sheet: usize, row: u32, col: u32, input: &str) -> Op;
+    fn state(&mut self) -> DocState;
+    /// The formats the workbook exports to ("pdf", "xlsx", "csv").
+    fn export_formats(&mut self) -> Vec<String>;
+    /// Exports to a file in `format`. The result is the file's name.
+    fn export(&mut self, format: &str) -> Op;
+    fn deliver(&mut self, how: Deliver) -> Op;
     /// Writes the working copy back (a save on close).
-    fn save(&mut self) -> Result<(), String>;
+    fn save(&mut self) -> Op;
+    /// The result of an edit, once. `None` while it runs.
+    fn take_done(&mut self, op: Op) -> Option<Result<String, String>>;
+    /// Work is in flight: keep repainting.
+    fn busy(&self) -> bool;
 }
 
 /// A column's letters: A, B, ... Z, AA, ...

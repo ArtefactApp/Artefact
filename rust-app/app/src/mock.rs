@@ -421,6 +421,9 @@ pub struct Data {
     pub desk_shelf: Option<Category>,
     /// The welcome was finished (or skipped). Off sends the app to Onboarding.
     pub onboarded: bool,
+    /// Documents' pages, text, annotations, saving: the mock backend, or the
+    /// engine once the app is given one (`backend::start`).
+    pub backend: crate::backend::Handle,
     next_id: u32,
 }
 
@@ -682,6 +685,7 @@ impl Data {
             Category::Audio,
         ];
         Self {
+            backend: Box::new(crate::backend::MockBackend::with_documents(documents.clone())),
             documents,
             notes,
             todos,

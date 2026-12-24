@@ -31,6 +31,7 @@ mod hub;
 mod library;
 mod mock;
 mod source;
+mod sync;
 mod text;
 
 #[cfg(feature = "engine")]
@@ -42,7 +43,8 @@ use std::sync::Arc;
 pub use crate::mock::{DocId, DocKind, Document};
 pub use hub::Hub;
 pub use library::Library;
-pub use mock::MockSource;
+pub use mock::{MockSource, PROTECTED, PROTECTED_PASSWORD};
+pub use sync::LibrarySync;
 pub use text::{Glyph, PageText};
 
 #[cfg(feature = "engine")]
@@ -92,9 +94,6 @@ impl PtRect {
         let dx = (self.x0 - x).max(x - self.x1).max(0.0);
         let dy = (self.y0 - y).max(y - self.y1).max(0.0);
         (dx * dx + dy * dy).sqrt()
-    }
-    pub(crate) fn from_slice(v: &[f32]) -> Option<PtRect> {
-        (v.len() >= 4).then(|| PtRect::new(v[0], v[1], v[2], v[3]))
     }
 }
 
@@ -528,6 +527,36 @@ pub enum VAlign {
     Bottom,
 }
 
+/// How a cell border is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    Double,
+    Hair,
+}
+
+/// One border of a cell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct CellEdge {
+    /// 0 none, 1 thin, 2 medium, 3 thick.
+    pub weight: u8,
+    /// 0xRRGGBB.
+    pub color: u32,
+    pub line: LineStyle,
+}
+
+/// The kind of face a cell's text is set in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FontFace {
+    #[default]
+    Sans,
+    Serif,
+    Mono,
+}
+
 /// A non-empty cell as shown.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cell {
@@ -547,6 +576,60 @@ pub struct Cell {
     pub align: HAlign,
     pub valign: VAlign,
     pub wrap: bool,
+    pub face: FontFace,
+    /// Indent steps from the aligned edge.
+    pub indent: u8,
+    /// Degrees the text is turned (-90..=90); 255 = stacked top to bottom.
+    pub rotation: i16,
+    /// A data bar: the share of the cell's width it fills (0 = none), and its colour.
+    pub bar: f32,
+    pub bar_color: u32,
+    /// A web or mail address, or a place in the workbook ("Sheet2!A1").
+    pub link: Option<String>,
+    pub left: CellEdge,
+    pub top: CellEdge,
+    pub right: CellEdge,
+    pub bottom: CellEdge,
+}
+
+/// A picture floating over a sheet: where (points from A1's top left) and
+/// its encoded bytes (PNG or JPEG).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetPicture {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub data: Vec<u8>,
+}
+
+/// A chart floating over a sheet: where it sits (as a picture), its own size
+/// in points, and GridCraft's drawing steps in those points (JSON of
+/// `gridcraft_chart::Prim`: `[{"Rect":{"x","y","w","h","fill":[r,g,b,a]|null,
+/// "stroke":[[r,g,b,a],w]|null,"radius"}}, {"Line":{"pts","color","width","dash"}},
+/// {"Polygon":..}, {"Wedge":..}, {"Circle":..}, {"Text":{"x","y","text","size","color",
+/// "bold","align":"Left|Center|Right","valign":"Top|Middle|Bottom","rotation"}}]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetChart {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub chart_width: f32,
+    pub chart_height: f32,
+    pub prims: String,
+}
+
+/// What a range of cells holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SheetStats {
+    /// Non-empty cells.
+    pub filled: u32,
+    /// Cells holding numbers, and their sum, least and greatest.
+    pub numbers: u32,
+    pub sum: f64,
+    pub min: f64,
+    pub max: f64,
 }
 
 // ------------------------------------------------------------------ text editing
@@ -712,6 +795,15 @@ pub trait Backend {
     /// The formula bar's text of a cell: "=SUM(A1:A3)" or the value as typed.
     fn sheet_input(&mut self, doc: DocId, sheet: u32, row: u32, col: u32) -> Fetch<Arc<String>>;
     fn set_cell(&mut self, doc: DocId, sheet: u32, row: u32, col: u32, input: &str) -> Ticket;
+    /// The pictures floating over a sheet.
+    fn sheet_pictures(&mut self, doc: DocId, sheet: u32) -> Fetch<Arc<Vec<SheetPicture>>>;
+    /// The charts over a sheet, as drawing steps.
+    fn sheet_charts(&mut self, doc: DocId, sheet: u32) -> Fetch<Arc<Vec<SheetChart>>>;
+    /// Count, sum, least and greatest of a range (the status bar of a selection).
+    fn sheet_stats(&mut self, doc: DocId, sheet: u32, area: CellSpan) -> Fetch<Arc<SheetStats>>;
+    /// The cells showing `query`, in reading order, at most `limit`.
+    fn sheet_find(&mut self, doc: DocId, sheet: u32, query: &str, case_sensitive: bool, limit: u32)
+    -> Fetch<Arc<Vec<CellSpan>>>;
     /// A GridCraft command ("home.bold", "edit.undo"...) on `area`.
     fn sheet_command(&mut self, doc: DocId, sheet: u32, area: CellSpan, command: &str, params_json: &str)
     -> Ticket;

@@ -8,6 +8,7 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use rust_glass::path::{LineCap, Path, Stroke};
+use rust_glass::Painter;
 use rust_glass::prelude::*;
 
 use super::host::PageMap;
@@ -69,7 +70,7 @@ pub fn annotations(
     // allow.
     struct Text {
         at: Vec2,
-        layout: std::rc::Rc<TextLayout>,
+        layout: std::rc::Rc<rust_glass::text::TextLayout>,
         color: Color,
     }
     let mut texts: Vec<Text> = Vec::new();
@@ -146,7 +147,7 @@ pub fn annotations(
                     p.stroke(r, 3.0 * scale, 1.0, color.fade(0.9));
                 }
                 Kind::Fill(f) => fill_mark(&mut p, f, a, xf, scale, map.rect_to_screen(page, a.rect)),
-                Kind::Note | Kind::Sound | Kind::FreeText => {}
+                Kind::Note | Kind::Sound | Kind::FreeText | Kind::Other => {}
             }
             if a.kind == Kind::FreeText {
                 // A text box has no frame of its own; nothing more.
@@ -184,10 +185,9 @@ fn fill_mark(p: &mut Painter, kind: FillKind, a: &Annot, xf: rust_glass::path::T
         }
         FillKind::Check => {
             let q = a.rect;
+            let at = |x: f32, y: f32| q.min + vec2(q.width() * x, q.height() * y);
             let mut path = Path::new();
-            path.move_to(q.min + q.size() * vec2(0.12, 0.55))
-                .line_to(q.min + q.size() * vec2(0.4, 0.85))
-                .line_to(q.min + q.size() * vec2(0.9, 0.15));
+            path.move_to(at(0.12, 0.55)).line_to(at(0.4, 0.85)).line_to(at(0.9, 0.15));
             p.stroke_path_transformed(&path, xf, &pen, color);
         }
         FillKind::Dot => p.fill(r.shrink(r.width() * 0.2), Corner::Capsule, color),

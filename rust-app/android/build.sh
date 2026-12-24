@@ -22,7 +22,7 @@ jobs="${JOBS:-4}"
 cd "$root"
 targets=""
 for abi in ${ABIS:-arm64-v8a}; do targets="$targets -t $abi"; done
-cargo ndk $targets -P 26 -o "$here/android/src/main/jniLibs" build --release -p artefact-android -j "$jobs"
+cargo ndk $targets -P 29 -o "$here/android/src/main/jniLibs" build --release -p artefact-android -j "$jobs"
 
 # The library's Java part (GlassActivity) ships inside the rust-glass crate.
 glass_dir="$(cargo metadata --format-version 1 --manifest-path "$root/Cargo.toml" | python -c "import json,sys,os; d=json.load(sys.stdin); print(os.path.dirname(next(p['manifest_path'] for p in d['packages'] if p['name']=='rust-glass')))")"

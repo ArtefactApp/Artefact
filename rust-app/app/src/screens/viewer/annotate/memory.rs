@@ -96,6 +96,20 @@ pub struct MemoryHost {
 }
 
 impl MemoryHost {
+    /// No pages yet; [`Self::ensure_pages`] adds them.
+    pub fn empty() -> Self {
+        let mut h = Self::demo(0);
+        h.glyphs.clear();
+        h
+    }
+
+    /// At least `n` pages.
+    pub fn ensure_pages(&mut self, n: usize) {
+        if self.doc.pages.len() < n {
+            self.doc.pages.resize(n, Vec::new());
+        }
+    }
+
     /// A document of `pages` pages of text, a form on the third page.
     pub fn demo(pages: usize) -> Self {
         let mut doc = Doc { pages: vec![Vec::new(); pages], ..Default::default() };
@@ -201,6 +215,25 @@ impl MemoryHost {
         self.doc.fields.iter().find(|f| f.name == name)
     }
 
+    /// The annotation `removed` of `page` is gone from another store: its
+    /// replies go, and the replies of the ones after it move up.
+    pub fn parent_removed(&mut self, page: usize, removed: usize) {
+        let Some(list) = self.doc.pages.get_mut(page) else { return };
+        if !list.iter().any(|a| a.reply_to.is_some_and(|r| r >= removed)) {
+            return;
+        }
+        list.retain(|a| a.reply_to != Some(removed));
+        for (i, a) in list.iter_mut().enumerate() {
+            a.id.index = i;
+            if let Some(r) = a.reply_to
+                && r > removed
+            {
+                a.reply_to = Some(r - 1);
+            }
+        }
+        self.changed();
+    }
+
     /// Replaces the annotations (a capture's starting state).
     pub fn set_annots(&mut self, annots: Vec<Annot>) {
         for p in &mut self.doc.pages {
@@ -229,7 +262,7 @@ fn add_label(kind: Kind) -> &'static str {
         Kind::Ink | Kind::Square | Kind::Circle => "Add drawing",
         Kind::Note | Kind::Sound => "Add comment",
         Kind::FreeText => "Add text",
-        Kind::Stamp => "Add stamp",
+        Kind::Stamp | Kind::Other => "Add stamp",
         Kind::Fill(_) => "Add to form",
     }
 }

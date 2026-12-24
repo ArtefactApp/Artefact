@@ -1,0 +1,392 @@
+//! What a finger or a mouse does to the grid: a tap chooses a cell or a
+//! whole column or row, a held press chooses a range that follows the finger,
+//! the handles of the choice drag its corners, one finger pans and throws,
+//! two fingers (or a touchpad, or the wheel with Ctrl) zoom, the wheel
+//! scrolls.
+//!
+//! A mouse has no long press: a drag from a cell chooses a range, and the
+//! wheel and the touchpad scroll.
+
+use rust_glass::haptics::Feel;
+use rust_glass::prelude::*;
+use rust_glass::widgets::press::TOUCH_SLOP;
+
+use super::Core;
+use super::data::Span;
+use super::geo::{Geo, Hit};
+use super::model::Layout;
+use super::view;
+
+/// How near a handle a press grabs it, in points.
+const GRAB: f32 = 26.0;
+/// How quickly a throw slows down: its speed is e^(-FRICTION t).
+const FRICTION: f32 = 2.4;
+/// The speed under which a lifted finger throws nothing, points a second.
+const THROW_MIN: f32 = 50.0;
+/// How near an edge a drag scrolls the grid, and how fast.
+const EDGE: f32 = 28.0;
+const EDGE_SPEED: f32 = 700.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Mode {
+    #[default]
+    Idle,
+    /// Down, not moved past the slop yet: a tap, a pan or a long press.
+    Pending,
+    Pan,
+    /// A range follows the pointer.
+    Select,
+    /// A whole run of columns (`true`) or rows follows the pointer.
+    Lines(bool),
+}
+
+#[derive(Default)]
+pub(super) struct Motion {
+    pub mode: Mode,
+    origin: Vec2,
+    last: Vec2,
+    down: Hit,
+    samples: Vec<(f64, Vec2)>,
+    /// The speed of a throw, points a second.
+    pub fling: Vec2,
+    /// Where the pan is going: the wheel's smoothed scroll, or a reveal.
+    pub goal: Option<Vec2>,
+    /// When the grid last zoomed.
+    pub zoomed_at: f64,
+    /// A handle is held, for it to grow.
+    pub held_handle: bool,
+    /// Where the held handle is from the finger, so a drag keeps its offset.
+    grab: Vec2,
+}
+
+impl Motion {
+    fn stop(&mut self) {
+        self.fling = Vec2::ZERO;
+        self.goal = None;
+    }
+
+    /// Whether the grid still moves of its own accord.
+    pub fn gliding(&self) -> bool {
+        self.fling != Vec2::ZERO || self.goal.is_some()
+    }
+}
+
+impl Core {
+    fn layout(&self) -> &Layout {
+        self.grid.layout.as_ref().expect("a grid that is drawn has its layout")
+    }
+
+    pub(super) fn make_geo(&self, view: Rect) -> Option<Geo> {
+        let layout = self.grid.layout.as_ref()?;
+        let info = self.grid.info()?;
+        Some(Geo::new(view, self.grid.zoom, self.grid.pan, (info.frozen_rows, info.frozen_cols), layout))
+    }
+
+    /// Reads the pointer over the grid. `room` is the space kept under the
+    /// last row for the bars; `safe` is the part of the grid no bar covers.
+    pub(super) fn gestures(&mut self, ui: &mut Ui, view: Rect, safe: Rect, room: f32) {
+        let Some(geo) = self.make_geo(view) else { return };
+        let id = Id::new("sheet grid input");
+        let touch = ui.ctx.input.touch;
+        let now = ui.ctx.time;
+        let r = ui.interact(id, view, Sense::Drag);
+        let pinch = ui.pinch(id.with("pinch"), view);
+        let wheel = ui.scroll_wheel(id.with("wheel"), view, true, true);
+
+        // Two fingers, a touchpad or Ctrl and the wheel: zoom about them.
+        if let Some(p) = pinch {
+            self.motion.mode = Mode::Idle;
+            self.motion.stop();
+            let (z, pan) = geo.zoomed(self.layout(), p.scale_delta, p.center, p.pan_delta, room);
+            self.grid.zoom = z;
+            self.grid.pan = pan;
+            self.motion.zoomed_at = now;
+            ui.ctx.request_repaint();
+            return;
+        }
+        if ui.ctx.pinching() {
+            self.motion.mode = Mode::Idle;
+            return;
+        }
+
+        // The wheel and the touchpad scroll, a little smoothed.
+        if wheel != Vec2::ZERO {
+            self.motion.fling = Vec2::ZERO;
+            let goal = self.motion.goal.unwrap_or(geo.pan) + wheel;
+            let goal = geo.clamp_pan(goal, self.layout(), room);
+            if ui.ctx.theme.reduce_motion {
+                self.grid.pan = goal;
+                self.motion.goal = None;
+            } else {
+                self.motion.goal = Some(goal);
+            }
+            ui.ctx.request_repaint();
+        }
+
+        if r.pressed {
+            let at = r.pointer.unwrap_or(view.center());
+            self.motion.stop();
+            self.motion.mode = Mode::Pending;
+            self.motion.origin = at;
+            self.motion.last = at;
+            self.motion.samples.clear();
+            self.motion.down = geo.hit(self.layout(), at);
+            self.motion.held_handle = false;
+            self.motion.grab = Vec2::ZERO;
+            // Down on a handle of the choice: it drags, the far corner stays.
+            if let Some(pts) = view::handles(&self.grid, &geo)
+                && let Some(sel) = self.grid.sel
+            {
+                let (d0, d1) = ((pts[0] - at).length(), (pts[1] - at).length());
+                let far = if d0 <= GRAB && d0 <= d1 {
+                    self.motion.grab = pts[0] - at + vec2(1.5, 1.5);
+                    Some((sel.span.row1, sel.span.col1))
+                } else if d1 <= GRAB {
+                    self.motion.grab = pts[1] - at - vec2(1.5, 1.5);
+                    Some((sel.span.row0, sel.span.col0))
+                } else {
+                    None
+                };
+                if let Some(anchor) = far {
+                    if let Some(s) = &mut self.grid.sel {
+                        s.anchor = anchor;
+                    }
+                    self.motion.mode = Mode::Select;
+                    self.motion.held_handle = true;
+                    ui.ctx.claim_touch(r.id);
+                    ui.ctx.haptic(Feel::Press);
+                }
+            }
+        }
+
+        if self.motion.mode == Mode::Idle {
+            return;
+        }
+        let at = r.pointer.or(ui.ctx.input.pointer).unwrap_or(self.motion.origin);
+        let ended = r.released || (!r.held && !r.pressed);
+        let slop = (at - self.motion.origin).length() > TOUCH_SLOP;
+
+        match self.motion.mode {
+            Mode::Pending => {
+                if slop {
+                    self.motion.mode = match (touch, self.motion.down) {
+                        (true, _) => Mode::Pan,
+                        (false, Hit::Cell(row, col)) => {
+                            self.grid.choose(Span::cell(row, col), (row, col));
+                            Mode::Select
+                        }
+                        (false, Hit::Col(col)) => {
+                            self.grid.choose_line(None, Some(col));
+                            Mode::Lines(true)
+                        }
+                        (false, Hit::Row(row)) => {
+                            self.grid.choose_line(Some(row), None);
+                            Mode::Lines(false)
+                        }
+                        (false, _) => Mode::Pan,
+                    };
+                    if matches!(self.motion.mode, Mode::Select | Mode::Lines(_)) {
+                        ui.ctx.haptic(Feel::Press);
+                    }
+                } else if touch
+                    && !ended
+                    && ui.ctx.claim_after_long_press(&r)
+                    && let Hit::Cell(row, col) = self.motion.down
+                {
+                    // Held still: the cell is the anchor of a range.
+                    self.grid.choose(Span::cell(row, col), (row, col));
+                    self.motion.mode = Mode::Select;
+                    ui.ctx.haptic(Feel::Press);
+                }
+            }
+            _ => {}
+        }
+
+        match self.motion.mode {
+            Mode::Pan => {
+                let d = at - self.motion.last;
+                self.motion.last = at;
+                let g = self.make_geo(view).unwrap_or(geo);
+                self.grid.pan = g.clamp_pan(g.pan + d, self.layout(), room);
+                self.motion.samples.push((now, at));
+                self.motion.samples.retain(|(t, _)| now - t < 0.1);
+                ui.ctx.request_repaint();
+            }
+            Mode::Select => {
+                let g = self.make_geo(view).unwrap_or(geo);
+                let cell = g.cell_near(self.layout(), at + self.motion.grab);
+                if self.grid.extend(cell) {
+                    ui.ctx.haptic(Feel::Tick);
+                }
+                self.edge_scroll(ui, &g, at, safe, room);
+                ui.ctx.request_repaint();
+            }
+            Mode::Lines(cols) => {
+                let g = self.make_geo(view).unwrap_or(geo);
+                let (row, col) = g.cell_near(self.layout(), at);
+                let (rows, ncols) = (self.layout().rows, self.layout().cols);
+                let anchor = self.grid.sel.map_or((row, col), |s| s.anchor);
+                let span = if cols {
+                    Span { row0: 0, col0: anchor.1.min(col), row1: rows - 1, col1: anchor.1.max(col) }
+                } else {
+                    Span { row0: anchor.0.min(row), col0: 0, row1: anchor.0.max(row), col1: ncols - 1 }
+                };
+                if self.grid.sel.map(|s| s.span) != Some(span) {
+                    ui.ctx.haptic(Feel::Tick);
+                    self.grid.sel = Some(super::model::Sel { span, active: (span.row0, span.col0), anchor });
+                }
+                self.edge_scroll(ui, &g, at, safe, room);
+                ui.ctx.request_repaint();
+            }
+            _ => {}
+        }
+
+        if ended {
+            let mode = self.motion.mode;
+            self.motion.mode = Mode::Idle;
+            self.motion.held_handle = false;
+            match mode {
+                Mode::Pending => {
+                    let down = self.motion.down;
+                    self.tap(ui.ctx, down);
+                }
+                Mode::Pan => {
+                    let s = &self.motion.samples;
+                    if let (Some(&(t0, p0)), Some(&(t1, p1))) = (s.first(), s.last())
+                        && t1 - t0 > 0.005
+                        && now - t1 < 0.08
+                    {
+                        let v = (p1 - p0) * (1.0 / (t1 - t0) as f32);
+                        if v.length() >= THROW_MIN && !ui.ctx.theme.reduce_motion {
+                            let k = (8000.0 / v.length()).min(1.0);
+                            self.motion.fling = v * k;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A drag near an edge scrolls the grid, towards the right and the
+    /// bottom always, towards the left and the top once it has scrolled.
+    fn edge_scroll(&mut self, ui: &mut Ui, geo: &Geo, at: Vec2, safe: Rect, room: f32) {
+        let step = EDGE_SPEED * ui.ctx.dt.min(0.05);
+        let body = geo.body();
+        let mut d = Vec2::ZERO;
+        if at.x > safe.max.x - EDGE {
+            d.x -= step;
+        } else if at.x < body.min.x + EDGE && geo.pan.x < 0.0 {
+            d.x += step;
+        }
+        if at.y > safe.max.y - EDGE {
+            d.y -= step;
+        } else if at.y < body.min.y + EDGE && geo.pan.y < 0.0 {
+            d.y += step;
+        }
+        if d != Vec2::ZERO {
+            self.grid.pan = geo.clamp_pan(geo.pan + d, self.layout(), room);
+        }
+    }
+
+    /// A tap: a column letter or a row number chooses the whole column or
+    /// row; a cell is chosen, and a cell already chosen is typed into.
+    fn tap(&mut self, ctx: &mut Context, hit: Hit) {
+        match hit {
+            Hit::Col(c) => {
+                self.leave_text(ctx);
+                self.grid.choose_line(None, Some(c));
+                ctx.haptic(Feel::Tick);
+            }
+            Hit::Row(r) => {
+                self.leave_text(ctx);
+                self.grid.choose_line(Some(r), None);
+                ctx.haptic(Feel::Tick);
+            }
+            Hit::Cell(row, col) => {
+                let first = self.layout().merge_of(row, col).map_or((row, col), |m| (m.row0, m.col0));
+                let chosen = self.grid.single() && self.grid.sel.is_some_and(|s| s.active == first);
+                if chosen && !self.editing {
+                    self.start_editing(ctx);
+                } else {
+                    self.leave_text(ctx);
+                    self.grid.choose(Span::cell(row, col), (row, col));
+                    ctx.haptic(Feel::Tick);
+                }
+            }
+            Hit::Corner | Hit::None => {}
+        }
+    }
+
+    /// Moves the grid on by what is left of a throw or a smooth scroll.
+    pub(super) fn step_motion(&mut self, ctx: &mut Context, view: Rect, room: f32) {
+        let Some(geo) = self.make_geo(view) else { return };
+        let dt = ctx.dt.min(0.05);
+        let mut pan = geo.pan;
+        let mut moving = false;
+        if let Some(goal) = self.motion.goal {
+            let k = 1.0 - (-dt * 16.0).exp();
+            pan += (goal - pan) * k;
+            if (goal - pan).length() < 0.25 || ctx.theme.reduce_motion {
+                pan = goal;
+                self.motion.goal = None;
+            }
+            moving = true;
+        }
+        if self.motion.fling != Vec2::ZERO {
+            pan += self.motion.fling * dt;
+            self.motion.fling = self.motion.fling * (-FRICTION * dt).exp();
+            if self.motion.fling.length() < 20.0 {
+                self.motion.fling = Vec2::ZERO;
+            }
+            moving = true;
+        }
+        if moving {
+            let clamped = geo.clamp_pan(pan, self.layout(), room);
+            // A throw that reaches an end loses its speed on that axis.
+            if (clamped.x - pan.x).abs() > 0.01 {
+                self.motion.fling.x = 0.0;
+                if let Some(g) = &mut self.motion.goal {
+                    g.x = clamped.x;
+                }
+            }
+            if (clamped.y - pan.y).abs() > 0.01 {
+                self.motion.fling.y = 0.0;
+                if let Some(g) = &mut self.motion.goal {
+                    g.y = clamped.y;
+                }
+            }
+            self.grid.pan = clamped;
+            ctx.request_repaint();
+        }
+    }
+
+    /// Scrolls the cell into the part of the grid nothing covers.
+    pub(super) fn reveal(&mut self, view: Rect, safe: Rect, row: u32, col: u32, room: f32) {
+        let Some(geo) = self.make_geo(view) else { return };
+        let layout = self.layout();
+        if row as usize + 1 >= layout.row_y.len() || col as usize + 1 >= layout.col_x.len() {
+            return;
+        }
+        let pan = geo.bring_into(layout, row, col, safe, 6.0);
+        let pan = geo.clamp_pan(pan, layout, room);
+        if (pan - geo.pan).length() > 0.5 {
+            self.motion.fling = Vec2::ZERO;
+            self.motion.goal = Some(pan);
+        }
+    }
+
+    /// Which way the grid is going, for the blocks to fetch ahead.
+    pub(super) fn heading(&self) -> (i32, i32) {
+        let v = if self.motion.fling != Vec2::ZERO {
+            self.motion.fling
+        } else if let Some(g) = self.motion.goal {
+            g - self.grid.pan
+        } else {
+            return (0, 0);
+        };
+        // The pan goes negative as the sheet moves forward.
+        let sign = |x: f32| if x < -15.0 { 1 } else if x > 15.0 { -1 } else { 0 };
+        (sign(v.x), sign(v.y))
+    }
+}

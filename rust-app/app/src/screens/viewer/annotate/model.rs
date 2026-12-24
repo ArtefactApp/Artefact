@@ -79,6 +79,9 @@ pub enum Kind {
     Sound,
     FreeText,
     Stamp,
+    /// Something the tools do not know (a link, a popup): not drawn, not
+    /// listed, not selected.
+    Other,
     /// An element of Fill & Sign: kept out of the comment list.
     Fill(FillKind),
 }
@@ -117,6 +120,7 @@ impl Kind {
             Kind::Sound => "Recorded a voice note",
             Kind::FreeText => "Added a text box",
             Kind::Stamp => "Stamped the page",
+            Kind::Other => "Commented",
             Kind::Fill(_) => "Filled in",
         }
     }
@@ -190,11 +194,12 @@ impl Annot {
             k if k.is_markup() => self.quads.iter().any(|q| q.expand(slop).contains(p)),
             Kind::Ink => {
                 let reach = self.width * 0.5 + slop;
+                // Ink whose strokes are not known (the engine's) is its box.
                 self.rect.expand(reach).contains(p)
-                    && self.strokes.iter().any(|s| {
+                    && (self.strokes.is_empty() || self.strokes.iter().any(|s| {
                         s.windows(2).any(|w| segment_distance(p, w[0], w[1]) <= reach)
                             || s.len() == 1 && (s[0] - p).length() <= reach
-                    })
+                    }))
             }
             _ => self.rect.expand(slop).contains(p),
         }

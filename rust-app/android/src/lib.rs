@@ -10,6 +10,13 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
     // storage, which adb can write to on a phone that is not rooted.
     let dirs = [app.internal_data_path(), app.external_data_path()];
     let mut artefact = artefact_app::ArtefactApp::new();
+    // The engine on the app's own files (files/Documents, and its folder on
+    // shared storage); the mock when the app has no files folder.
+    if let Some(internal) = app.internal_data_path() {
+        let external = app.external_data_path();
+        let dirs = artefact_app::backend::AppDirs::android(&internal, external.as_deref());
+        artefact.use_backend(artefact_app::backend::start(&dirs, false));
+    }
     if let Some(dir) = dirs.into_iter().flatten().find(|d| d.join("trace-on").exists()) {
         // Safe: nothing else runs yet.
         unsafe { std::env::set_var("RUST_GLASS_TRACE", dir.join("trace.txt")) };

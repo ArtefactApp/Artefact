@@ -564,7 +564,9 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         // A finger held still claims the touch: it no longer scrolls the desk
         // and the release is not a tap.
         let claimed = ui.ctx.claim_after_long_press(&hit);
-        track_press(state, &hit, &key, now, claimed);
+        // The rows of a list card take their own presses; they report here.
+        let rows: cards::RowPress = ui.ctx.get(cards::row_press_id(&key));
+        track_press(state, &hit, &key, now, claimed || rows.claimed, rows);
         let held_long = state.press.as_ref().is_some_and(|pr| pr.key == key && pr.long);
         let old = ui.opacity;
         ui.opacity = old * shown_p;
@@ -713,8 +715,15 @@ fn desk_scroll_get(ui: &mut Ui, region: Option<Id>) -> Vec2 {
 
 /// Follows a press on a card: held still for the long press time it is
 /// ready to be lifted.
-fn track_press(state: &mut State, hit: &Response, key: &str, now: f64, claimed: bool) {
-    if hit.pressed {
+fn track_press(
+    state: &mut State,
+    hit: &Response,
+    key: &str,
+    now: f64,
+    claimed: bool,
+    rows: cards::RowPress,
+) {
+    if hit.pressed || rows.pressed {
         state.press = Some(Press {
             key: key.to_string(),
             since: now,
@@ -724,7 +733,7 @@ fn track_press(state: &mut State, hit: &Response, key: &str, now: f64, claimed: 
     }
     if let Some(pr) = &mut state.press
         && pr.key == key
-        && hit.held
+        && (hit.held || rows.held)
         && !pr.long
         && let Some(pt) = hit.pointer
         && (pt - pr.origin).length() <= 8.0
