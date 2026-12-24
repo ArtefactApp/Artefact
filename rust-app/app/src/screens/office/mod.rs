@@ -27,9 +27,9 @@ const SKY: Color = word::SKY;
 /// Where the header ends, below the safe area's top.
 const HEADER: f32 = 64.0;
 /// The widest the header, the notes and the dock get; wider windows centre them.
-const COLUMN: f32 = 720.0;
+const COLUMN: f32 = 840.0;
 /// The widest a slide is drawn in the pager.
-const SLIDE_MAX: f32 = 960.0;
+const SLIDE_MAX: f32 = 1240.0;
 
 #[derive(Default)]
 pub struct State {
