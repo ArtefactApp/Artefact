@@ -67,11 +67,16 @@ pub struct Lab {
     preset: usize,
     /// The glass style last picked, lit while one tuned by hand matches none.
     last_style: usize,
+    /// Which of the app's glass the lab edits: 0 controls, 1 cards and sheets, 2 clear.
+    target: usize,
+    /// The lens holds the target's material (false until first shown, and
+    /// after the target or the switch changes).
+    synced: bool,
 }
 
 impl Default for Lab {
     fn default() -> Self {
-        Self { material: Material::CLEAR, position: None, size: 150.0, preset: 1, last_style: 0 }
+        Self { material: Material::CLEAR, position: None, size: 100.0, preset: 1, last_style: 0, target: 0, synced: false }
     }
 }
 
@@ -192,21 +197,59 @@ pub fn accessibility_section(ui: &mut Ui, legacy: bool) {
 
 /// The Material Lab: a lens to drag over a picture, and a slider for every
 /// parameter of its material.
-pub fn material_section(lab: &mut Lab, ui: &mut Ui, legacy: bool) {
+pub fn material_section(lab: &mut Lab, ui: &mut Ui, legacy: bool, advanced: &mut bool, custom: &mut [Material; 3]) {
     text::section_heading(ui, "Material lab", false);
     if legacy {
         hint(ui, "Not in Legacy: the Kotlin app has no material lab.");
     }
-    ui.add_enabled(!legacy, |ui| material_lab(lab, ui));
+    ui.add_enabled(!legacy, |ui| {
+        rows::panel(ui, |ui, list| {
+            let row = Row::new("Advanced liquid glass")
+                .icon(Icon::Sliders, Color::PURPLE)
+                .note("Tune the glass of every control, card and sheet by hand.")
+                .tint(Color::TEAL);
+            if list.toggle(ui, row, advanced) {
+                put_materials(&mut ui.ctx.theme, *advanced, custom);
+                lab.synced = false;
+            }
+        });
+    });
+    // Off, the lab stays in view, dimmed, so people see what they would get.
+    ui.add_enabled(!legacy && *advanced, |ui| material_lab(lab, ui, custom));
 }
 
-fn material_lab(lab: &mut Lab, ui: &mut Ui) {
+/// The app's glass: the Material Lab's materials while Advanced is on, the
+/// library's otherwise.
+pub fn put_materials(theme: &mut Theme, advanced: bool, custom: &[Material; 3]) {
+    let d = Theme::default();
+    let [regular, thick, clear] = if advanced { *custom } else { [d.regular, d.thick, d.clear] };
+    theme.regular = regular;
+    theme.thick = thick;
+    theme.clear = clear;
+}
+
+/// The library's material for target `i` (0 controls, 1 cards and sheets, 2 clear).
+fn default_material(i: usize) -> Material {
+    let d = Theme::default();
+    [d.regular, d.thick, d.clear][i.min(2)]
+}
+
+fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut [Material; 3]) {
+    if !lab.synced {
+        lab.material = custom[lab.target];
+        lab.synced = true;
+    }
     stage(lab, ui);
     ui.card(|ui| {
         ui.spacing = 6.0;
-        ui.caption("Material of the lens");
-        let names = MATERIALS.map(|m| m.0);
         let width = ui.available_width();
+        ui.caption("Glass to tune");
+        if ui.add(Segmented::new(&mut lab.target, &["Controls", "Cards & sheets", "Clear"]).width(width)).changed() {
+            lab.material = custom[lab.target];
+        }
+        ui.space(4.0);
+        ui.caption("Start from");
+        let names = MATERIALS.map(|m| m.0);
         if ui.add(Segmented::new(&mut lab.preset, &names).width(width)).changed() {
             lab.material = MATERIALS[lab.preset].1;
         }
@@ -258,7 +301,17 @@ fn material_lab(lab: &mut Lab, ui: &mut Ui) {
         for (title, mut sliders) in groups {
             group(ui, title, &mut sliders);
         }
+        ui.space(6.0);
+        if ui.add(Button::new("Reset this glass").icon(Icon::Backward)).clicked() {
+            lab.material = default_material(lab.target);
+            ui.ctx.toast(Some(Icon::Check), "Back to the library's glass");
+        }
     });
+    // Live: what the sliders say is the app's glass at once.
+    if lab.material != custom[lab.target] {
+        custom[lab.target] = lab.material;
+        put_materials(&mut ui.ctx.theme, true, custom);
+    }
 }
 
 /// The picture the lens bends, and the lens on it.

@@ -30,6 +30,11 @@ pub struct Look {
     pub reduce_transparency: bool,
     pub reduce_motion: bool,
     pub increase_contrast: bool,
+    /// Advanced liquid glass is on: `custom` replaces the library's materials.
+    pub advanced: bool,
+    /// The materials tuned in the Material Lab: controls (regular), cards and
+    /// sheets (thick), and clear glass. Kept while Advanced is off.
+    pub custom: [Material; 3],
 }
 
 impl Default for Look {
@@ -43,13 +48,15 @@ impl Default for Look {
             reduce_transparency: d.reduce_transparency,
             reduce_motion: d.reduce_motion,
             increase_contrast: d.increase_contrast,
+            advanced: false,
+            custom: [d.regular, d.thick, d.clear],
         }
     }
 }
 
 impl Look {
     /// The look of `theme`.
-    pub fn of(theme: &Theme, legacy: bool) -> Self {
+    pub fn of(theme: &Theme, legacy: bool, advanced: bool, custom: [Material; 3]) -> Self {
         Self {
             style: theme.glass_style,
             legacy,
@@ -58,6 +65,8 @@ impl Look {
             reduce_transparency: theme.reduce_transparency,
             reduce_motion: theme.reduce_motion,
             increase_contrast: theme.increase_contrast,
+            advanced,
+            custom,
         }
     }
 
@@ -69,6 +78,11 @@ impl Look {
         theme.reduce_transparency = self.reduce_transparency;
         theme.reduce_motion = self.reduce_motion;
         theme.increase_contrast = self.increase_contrast;
+        let d = Theme::default();
+        let [regular, thick, clear] = if self.advanced { self.custom } else { [d.regular, d.thick, d.clear] };
+        theme.regular = regular;
+        theme.thick = thick;
+        theme.clear = clear;
     }
 
     fn line(&self) -> String {
@@ -90,6 +104,12 @@ impl Look {
             self.reduce_transparency as u8,
             self.reduce_motion as u8,
             self.increase_contrast as u8,
+        ) + &format!(
+            "glass_advanced={}
+glass_custom={}
+",
+            self.advanced as u8,
+            self.custom.iter().map(material_line).collect::<Vec<_>>().join(";")
         )
     }
 
@@ -155,6 +175,15 @@ impl Prefs {
                     }
                 }
                 Some(("glass_more", v)) => p.look.parse_more(v),
+                Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
+                Some(("glass_custom", v)) => {
+                    let parts: Vec<&str> = v.split(';').collect();
+                    if parts.len() == 3 {
+                        for (slot, part) in p.look.custom.iter_mut().zip(parts) {
+                            parse_material(part, slot);
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -235,6 +264,8 @@ impl Data {
         self.theme = p.theme;
         self.quick_preview = p.quick_preview;
         self.glass_legacy = p.look.legacy;
+        self.glass_advanced = p.look.advanced;
+        self.glass_custom = p.look.custom;
         self.pending_look = Some(p.look);
     }
 }
@@ -396,3 +427,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
+
+/// The Material Lab's parameters of `m`, comma separated.
+fn material_line(m: &Material) -> String {
+    MATERIAL_FIELDS.iter().map(|f| f(&mut m.clone()).to_string()).collect::<Vec<_>>().join(",")
+}
+
+/// Reads what [`material_line`] wrote onto `m`; a malformed line changes nothing.
+fn parse_material(v: &str, m: &mut Material) {
+    let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+    if n.len() == MATERIAL_FIELDS.len() && n.iter().all(|x| x.is_finite()) {
+        for (f, x) in MATERIAL_FIELDS.iter().zip(n) {
+            *f(m) = x;
+        }
+    }
+}
+
+/// The material parameters the Material Lab edits, in a fixed order.
+type Field = fn(&mut Material) -> &mut f32;
+const MATERIAL_FIELDS: [Field; 19] = [
+    |m| &mut m.refraction,
+    |m| &mut m.depth,
+    |m| &mut m.outer_refraction,
+    |m| &mut m.dispersion,
+    |m| &mut m.magnify,
+    |m| &mut m.blur,
+    |m| &mut m.saturation,
+    |m| &mut m.light_range.0,
+    |m| &mut m.rim,
+    |m| &mut m.rim_width,
+    |m| &mut m.dark_edge,
+    |m| &mut m.light_spill,
+    |m| &mut m.inner_glow,
+    |m| &mut m.inner_shadow,
+    |m| &mut m.shadow,
+    |m| &mut m.shadow_tint,
+    |m| &mut m.shadow_radius,
+    |m| &mut m.liquidity,
+    |m| &mut m.style_response,
+];

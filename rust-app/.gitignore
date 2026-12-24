@@ -6,3 +6,4 @@
 /android/android/src/main/jniLibs/
 /android/android/local.properties
 /AGENTS.local.md
+/.cargo/config.local

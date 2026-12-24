@@ -152,7 +152,7 @@ impl App for ArtefactApp {
         let now = launch::Prefs {
             theme: self.data.theme,
             quick_preview: self.data.quick_preview,
-            look: launch::Look::of(&ctx.theme, self.data.glass_legacy),
+            look: launch::Look::of(&ctx.theme, self.data.glass_legacy, self.data.glass_advanced, self.data.glass_custom),
         };
         if now != self.saved {
             self.saved = now;

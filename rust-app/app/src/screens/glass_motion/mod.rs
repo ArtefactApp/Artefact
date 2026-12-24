@@ -50,13 +50,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         stage(state, ui);
         lab::glass_section(&mut state.lab, ui, &mut data.glass_legacy);
         lab::accessibility_section(ui, data.glass_legacy);
-        lab::material_section(&mut state.lab, ui, data.glass_legacy);
+        lab::material_section(&mut state.lab, ui, data.glass_legacy, &mut data.glass_advanced, &mut data.glass_custom);
         motion::style_section(&mut state.motion, ui);
         motion::haptics_section(ui, phone);
         motion::press_section(&mut state.motion, ui);
         motion::menus_section(&mut state.motion, ui, nav, phone);
         motion::transitions_section(&mut state.motion, ui);
-        reset(state, ui, &mut data.glass_legacy);
+        reset(state, ui, data);
     }) {
         nav.back();
     }
@@ -78,12 +78,14 @@ fn stage(state: &mut State, ui: &mut Ui) {
 }
 
 /// Puts every setting of this page back to the library's default.
-fn reset(state: &mut State, ui: &mut Ui, legacy: &mut bool) {
+fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
     ui.space(10.0);
     rows::panel(ui, |ui, list| {
         let row = Row::new("Reset to defaults").icon(Icon::Backward, Color::RED);
         if list.nav(ui, row).clicked {
-            *legacy = false;
+            data.glass_legacy = false;
+            data.glass_advanced = false;
+            data.glass_custom = [Theme::default().regular, Theme::default().thick, Theme::default().clear];
             let d = Theme::default();
             let t = &mut ui.ctx.theme;
             t.glass_style = d.glass_style;

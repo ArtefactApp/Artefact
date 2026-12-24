@@ -283,16 +283,16 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         }
         "home-taps" => {
             let mut rig = rig_at(Route::Home, dark, size)?;
-            // Tick the first line of the Onboarding list.
-            rig.click(vec2(118.0, 291.0));
+            // Tick the first line of the Onboarding list: only the line reacts.
+            rig.click(vec2(118.0, 410.0));
             rig.settle(1.0);
             let done = rig.app.data.todo(crate::mock::ListId(2)).is_some_and(|l| l.items[0].done);
-            println!("first line ticked: {done}");
+            println!("first line ticked: {done}, route {:?}", rig.app.nav.current());
             save(&rig, "home-ticked")?;
-            // Open the Design review note.
-            rig.click(vec2(100.0, 500.0));
+            // The title of the card opens the list.
+            rig.click(vec2(100.0, 355.0));
             rig.settle(1.0);
-            println!("route after tapping a note card: {:?}", rig.app.nav.current());
+            println!("route after tapping the card's title: {:?}", rig.app.nav.current());
             Ok(())
         }
         "home-touch" => {
@@ -586,6 +586,51 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        "plus-close" => {
+            // The + while the fan closes, every frame at 120 Hz, close up.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            let plus = vec2(176.0, 848.0);
+            let step = |rig: &mut Rig| rig.host.step(&mut rig.app, 1.0 / 120.0, &[]);
+            let zoom = |rig: &Rig| {
+                let f = rig.grab(780.0, 1.0);
+                image::imageops::crop_imm(&f, 120, 0, 280, f.height()).to_image()
+            };
+            rig.click(plus);
+            rig.settle(2.0);
+            let mut frames = Vec::new();
+            rig.click(plus);
+            for i in 0..96 {
+                step(&mut rig);
+                if i % 2 == 0 {
+                    frames.push(zoom(&rig));
+                }
+            }
+            sheet(&frames, 8, &format!("{dir}/plus-close-120{suffix}.png"))?;
+            Ok(())
+        }
+        "menu-dots" => {
+            // The four dots while the desk's menu opens and closes, 60 Hz.
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            let button = vec2(376.0, 33.0);
+            let zoom = |rig: &Rig| {
+                let f = rig.grab(0.0, 1.0);
+                image::imageops::crop_imm(&f, 560, 0, 264, 340).to_image()
+            };
+            let mut frames = Vec::new();
+            rig.click(button);
+            for _ in 0..16 {
+                rig.wait(1);
+                frames.push(zoom(&rig));
+            }
+            rig.settle(2.0);
+            rig.key(Key::Escape);
+            for _ in 0..16 {
+                rig.wait(1);
+                frames.push(zoom(&rig));
+            }
+            sheet(&frames, 8, &format!("{dir}/menu-dots{suffix}.png"))?;
+            Ok(())
+        }
         "dock-tap" => {
             // A finger's tap: down for several frames, a little jitter.
             let mut rig = rig_at(Route::Home, dark, size)?;
@@ -746,16 +791,17 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         "home-drag" => {
             let mut rig = rig_at(Route::Home, dark, size)?;
             // Lift the first card on the left, hold, then carry it right.
-            let from = vec2(100.0, 300.0);
+            let from = vec2(118.0, 410.0);
             rig.press(from);
             rig.wait(40);
             save(&rig, "home-longpress")?;
-            rig.drag(from, vec2(300.0, 520.0), 30);
+            rig.drag(from, vec2(300.0, 600.0), 30);
             save(&rig, "home-dragging")?;
             rig.wait(20);
             rig.release();
             rig.settle(2.0);
             save(&rig, "home-dropped")?;
+            println!("order after a drag from a row: {:?}", rig.app.data.desk_order.get(&crate::mock::Category::All));
             Ok(())
         }
         other => Err(format!("no scenario named {other}")),

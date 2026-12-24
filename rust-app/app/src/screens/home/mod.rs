@@ -4,6 +4,7 @@
 //! shelf, the filter chips, and a two column desk of cards that can be dragged
 //! into a new order. The create dock floats over the foot of it.
 
+mod art;
 mod cards;
 mod dock;
 mod model;

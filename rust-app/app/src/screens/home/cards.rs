@@ -339,13 +339,13 @@ pub fn draw(
         Card::Files => {
             // Kotlin's Butter tone's accent: a warm brown gold.
             let word = kotlin(ui, 0xB0862C, 0xFFD66B);
-            collection(ui, &key, rect, "Files", Color::YELLOW, word);
+            collection(ui, &key, rect, "Files", Color::YELLOW, word, super::art::files);
             None
         }
         Card::Pdfs => {
             // Kotlin's Orchid tone's accent: a magenta.
             let word = kotlin(ui, 0xC0258A, 0xF0A6FF);
-            collection(ui, &key, rect, "Pdf", Color::PURPLE, word);
+            collection(ui, &key, rect, "Pdf", Color::PURPLE, word, super::art::pdf);
             None
         }
         Card::Recent => recent(ui, data, &key, rect),
@@ -787,16 +787,18 @@ fn chip_pair(ui: &mut Ui, key: &str, rect: Rect, specs: &[(String, Option<Icon>)
 // ------------------------------------------------------------ files and pdf
 
 /// A collection ("Files", "Pdf"): its word big in DM Serif Display in
-/// `word_ink`, and two papers at the top right.
-fn collection(ui: &mut Ui, key: &str, rect: Rect, word: &str, tone: Color, word_ink: Color) {
+/// `word_ink`, and its picture (`art`) at the top right.
+fn collection(
+    ui: &mut Ui,
+    key: &str,
+    rect: Rect,
+    word: &str,
+    tone: Color,
+    word_ink: Color,
+    art: fn(&mut Ui, &str, Rect),
+) {
     glass_card(ui, key, rect, tone);
-    // Two papers at the top right.
-    let a =
-        Rect::from_center_size(vec2(rect.max.x - 14.0 - 60.0, rect.min.y + 14.0 + 32.0), vec2(46.0, 56.0));
-    let b =
-        Rect::from_center_size(vec2(rect.max.x - 14.0 - 22.0, rect.min.y + 14.0 + 36.0), vec2(46.0, 56.0));
-    paper(ui, a, DocKind::Pdf, false);
-    paper(ui, b, DocKind::Pdf, false);
+    art(ui, key, rect);
     // ClearType.SerifWord: 52 points, its baseline 32 points above the
     // card's foot, as Kotlin sets it.
     let size = 52.0;

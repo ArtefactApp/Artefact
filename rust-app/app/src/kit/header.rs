@@ -54,7 +54,9 @@ pub fn dots_menu(ui: &mut Ui, width: f32, f: impl FnOnce(&mut Ui)) -> Response {
     let ink = ui.surface.text_color().fade(fade);
     // Four dots of 2 points radius, 4.2 points from the middle (the Kotlin canvas).
     let c = r.rect.center();
-    let mut p = ui.painter();
+    // Above the morph, like the library's own icon: while the menu is out,
+    // its glass would blur dots drawn under it.
+    let mut p = rust_glass::widgets::popup::over_morph(ui, r.id);
     for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
         p.fill(Rect::from_center_size(c + vec2(dx, dy) * 4.2, Vec2::splat(4.0)), Corner::Capsule, ink);
     }

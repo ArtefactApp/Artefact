@@ -440,7 +440,9 @@ fn fan_drops<'a>(
         let label = ui.ctx.text.layout(item.label, &TextStyle::new(15.0).weight(Weight::Semibold));
         let w_full = 8.0 + DISC + 12.0 + label.size.x + 22.0;
         let slot = vec2(center_x, bottom - CHIP_H * 0.5 - rank as f32 * pitch);
-        let c = plus.lerp(slot, t);
+        // Closing, a spring that swings past 0 must not push the drop out the
+        // other side of the +: it would show as a wedge at its foot.
+        let c = plus.lerp(slot, t.max(0.0));
         // A drop inside the +, growing into its capsule as it pulls away.
         let drop = D * 0.45;
         let size = vec2(lerp(drop, w_full, tc), lerp(drop, CHIP_H, tc));
