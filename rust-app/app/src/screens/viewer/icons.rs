@@ -55,6 +55,10 @@ pub enum Glyph {
     ChevronDown,
     Copy,
     Hash,
+    /// Measure: a ruler.
+    Ruler,
+    /// Add link: two chain links.
+    Link,
 }
 
 impl Glyph {
@@ -201,6 +205,16 @@ impl Glyph {
             Glyph::Copy => &[
                 "M10 8 L20 8 A2 2 0 0 1 22 10 L22 20 A2 2 0 0 1 20 22 L10 22 A2 2 0 0 1 8 20 L8 10 A2 2 0 0 1 10 8 Z",
                 "M4 16 A2 2 0 0 1 2 14 L2 4 A2 2 0 0 1 4 2 L14 2 A2 2 0 0 1 16 4",
+            ],
+            Glyph::Ruler => &[
+                "M3 17 L17 3 L21 7 L7 21 Z",
+                "M6.5 12.5 L8.5 14.5",
+                "M9.5 9.5 L11.5 11.5",
+                "M12.5 6.5 L14.5 8.5",
+            ],
+            Glyph::Link => &[
+                "M10 13 A5 5 0 0 0 17.07 13.07 L20.07 10.07 A5 5 0 0 0 13 3 L11.5 4.5",
+                "M14 11 A5 5 0 0 0 6.93 10.93 L3.93 13.93 A5 5 0 0 0 11 21 L12.5 19.5",
             ],
             Glyph::Hash => &["M4 9 L20 9", "M4 15 L20 15", "M10 3 L8 21", "M16 3 L14 21"],
         }

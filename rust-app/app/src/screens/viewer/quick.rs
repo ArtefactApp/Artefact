@@ -35,6 +35,8 @@ pub enum QuickTool {
     ExportPdf,
     SaveAs,
     Print,
+    Measure,
+    AddLink,
 }
 
 impl QuickTool {
@@ -60,6 +62,8 @@ impl QuickTool {
             QuickTool::ExportPdf => Glyph::FileOutput,
             QuickTool::SaveAs => Glyph::SaveAs,
             QuickTool::Print => Glyph::Printer,
+            QuickTool::Measure => Glyph::Ruler,
+            QuickTool::AddLink => Glyph::Link,
         }
     }
 
@@ -86,6 +90,8 @@ impl QuickTool {
             QuickTool::ExportPdf => "Export as PDF",
             QuickTool::SaveAs => "Save as",
             QuickTool::Print => "Print",
+            QuickTool::Measure => "Measure",
+            QuickTool::AddLink => "Add link",
         }
     }
 
@@ -124,6 +130,8 @@ impl QuickTool {
             QuickTool::Present => Icon::Play,
             QuickTool::SaveAs => Icon::Folder,
             QuickTool::Print => Icon::Download,
+            QuickTool::Measure => Icon::Window,
+            QuickTool::AddLink => Icon::Link,
         }
     }
 
@@ -137,6 +145,8 @@ impl QuickTool {
                 | QuickTool::Draw
                 | QuickTool::FillSign
                 | QuickTool::Text
+                | QuickTool::Measure
+                | QuickTool::AddLink
         )
     }
 }
@@ -145,7 +155,7 @@ impl QuickTool {
 pub const PDF_BAR: [QuickTool; 5] =
     [QuickTool::Edit, QuickTool::Comment, QuickTool::Highlight, QuickTool::Draw, QuickTool::FillSign];
 /// The rest of the PDF tools, in More tools.
-pub const PDF_MORE: [QuickTool; 12] = [
+pub const PDF_MORE: [QuickTool; 14] = [
     QuickTool::Export,
     QuickTool::Combine,
     QuickTool::Compress,
@@ -157,6 +167,8 @@ pub const PDF_MORE: [QuickTool; 12] = [
     QuickTool::Text,
     QuickTool::Scan,
     QuickTool::ReadAloud,
+    QuickTool::Measure,
+    QuickTool::AddLink,
     QuickTool::Print,
 ];
 pub const WORD_BAR: [QuickTool; 5] =
