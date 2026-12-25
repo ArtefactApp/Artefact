@@ -151,6 +151,11 @@ fun docKind(doc: com.chethan616.clearpdf.ui.OpenDocument): ToolDocKind = when {
     else -> ToolDocKind.Pdf
 }
 
+/** The name under [this] tool on the bar: Edit says what it edits, a PDF or an office document. */
+@StringRes
+fun QuickTool.labelFor(kind: ToolDocKind): Int =
+    if (this == QuickTool.Edit && kind != ToolDocKind.Pdf) R.string.word_edit else label
+
 /** Tools only an office document has: never in a PDF's dock or lists. */
 private val OfficeOnlyTools = setOf(QuickTool.Present, QuickTool.ExportPdf, QuickTool.SaveAs)
 
