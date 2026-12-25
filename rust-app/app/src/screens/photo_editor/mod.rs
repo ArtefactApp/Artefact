@@ -858,42 +858,18 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
     let mode = state.mode;
 
     let mut ev = Events::default();
+    let marks_visible = !comparing;
+    let typing = state.typing;
+    let chosen = state.chosen.filter(|_| mode == TEXT);
+    // Keep the photo and all marks in one region: separate Order::Content layers
+    // reorder on touch, so touching the photo would raise it above the marks.
     region(ctx, "photo canvas", area, |ui| {
         ev = read_touch(state, ui, "photo touch", area);
         let img = original_id.unwrap_or(normal_id);
         let mut p = ui.painter();
         p.image(rect, 20.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
         p.stroke(rect, 20.0, 1.0, Color::white(0.08));
-    });
-    follow_view(state, ctx, &ev, area, mode == ADJUST);
-
-    // Hold to compare, and a double tap to zoom.
-    if mode == ADJUST {
-        let holding = ev.still_for > 0.22 && state.canvas.scale <= 1.01;
-        let target = if holding { 1.0 } else { 0.0 };
-        if holding && state.compare < 0.5 {
-            ctx.haptic(Feel::Tick);
-        }
-        state.compare = if holding { 1.0 } else { 0.0 };
-        let _ = target;
-        if ev.double {
-            if state.canvas.scale > 1.05 {
-                state.canvas.glide_to(1.0, area.center());
-            } else if let Some(p) = ctx.input.pointer {
-                state.canvas.glide_zoom(2.2, p);
-            }
-        }
-    } else {
-        state.compare = 0.0;
-    }
-
-    // Marks on top.
-    let marks_visible = !comparing;
-    let typing = state.typing;
-    let chosen = state.chosen.filter(|_| mode == TEXT);
-    region(ctx, "photo marks", area, |ui| {
         if marks_visible {
-            let mut p = ui.painter();
             marks::paint_pens(&mut p, &state.marks, &place);
             for (i, l) in state.marks.labels.iter().enumerate() {
                 marks::paint_label(ui, l, &place, chosen == Some(i), typing == Some(i));
@@ -919,18 +895,36 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
             p.stroke_path(&outer, &Stroke::new(1.0), Color::rgba(0.0, 0.0, 0.0, 0.25));
             p.stroke_path(&ring, &Stroke::new(1.5), Color::white(0.9));
         }
-    });
-
-    // The "Original" label.
-    if comparing {
-        let l = TextStyle::new(13.0).weight(Weight::Medium);
-        let layout = ctx.text.layout("Original", &l);
-        let pill =
-            Rect::from_center_size(vec2(area.center().x, area.min.y + 24.0), layout.size + vec2(28.0, 14.0));
-        region(ctx, "photo original", pill, |ui| {
+        // The "Original" label.
+        if comparing {
+            let l = TextStyle::new(13.0).weight(Weight::Medium);
+            let layout = ui.layout_text("Original", &l);
+            let pill =
+                Rect::from_center_size(vec2(area.center().x, area.min.y + 24.0), layout.size + vec2(28.0, 14.0));
             ui.painter().fill(pill, Corner::Capsule, Color::rgba(0.0, 0.0, 0.0, 0.58));
             ui.painter().text_centered(pill, &layout, Color::WHITE, 1.0);
-        });
+        }
+    });
+    follow_view(state, ctx, &ev, area, mode == ADJUST);
+
+    // Hold to compare, and a double tap to zoom.
+    if mode == ADJUST {
+        let holding = ev.still_for > 0.22 && state.canvas.scale <= 1.01;
+        let target = if holding { 1.0 } else { 0.0 };
+        if holding && state.compare < 0.5 {
+            ctx.haptic(Feel::Tick);
+        }
+        state.compare = if holding { 1.0 } else { 0.0 };
+        let _ = target;
+        if ev.double {
+            if state.canvas.scale > 1.05 {
+                state.canvas.glide_to(1.0, area.center());
+            } else if let Some(p) = ctx.input.pointer {
+                state.canvas.glide_zoom(2.2, p);
+            }
+        }
+    } else {
+        state.compare = 0.0;
     }
 
     // What the fingers did, by mode.
