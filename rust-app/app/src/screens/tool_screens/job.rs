@@ -279,16 +279,16 @@ mod tests {
 
     #[test]
     fn maps_common_errors_to_plain_messages() {
-        assert_eq!(friendly_error(&BackendError::NeedsPassword), "This PDF is password-protected.");
-        assert_eq!(friendly_error(&BackendError::WrongPassword), "That password didn't work.");
-        assert_eq!(friendly_error(&BackendError::NoDocument), "Couldn't read this file.");
+        assert_eq!(friendly_error(&BackendError::NeedsPassword), crate::i18n::tr("tools_unlock_title"));
+        assert_eq!(friendly_error(&BackendError::WrongPassword), crate::i18n::tr("common_wrong_password"));
+        assert_eq!(friendly_error(&BackendError::NoDocument), crate::i18n::tr("rs_err_cant_read"));
         assert_eq!(
             friendly_error(&BackendError::Failed("No space left on device (ENOSPC)".into())),
-            "Not enough storage space to save this file."
+            crate::i18n::tr("rs_err_no_space")
         );
         assert_eq!(
             friendly_error(&BackendError::Failed("os error 2: No such file or directory".into())),
-            "Couldn't read this file."
+            crate::i18n::tr("rs_err_cant_read")
         );
         assert_eq!(
             friendly_error(&BackendError::Failed("unexpected internal panic 0x42".into())),
