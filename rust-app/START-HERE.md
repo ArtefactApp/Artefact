@@ -2,28 +2,28 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-25 11:09 IST.
+**Last updated:** 2026-12-25 11:24 IST.
 
-## Current status (2026-12-25 11:09 IST)
+## Current status (2026-12-25 11:24 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
 | PARITY-1 | 220 | 15 | 3 |
 | PARITY-2 | 240 | 2 | 1 |
-| PARITY-3 | 239 | 28 | 2 |
-| **Total** | **699** | **45** | **6** |
+| PARITY-3 | 240 | 28 | 1 |
+| **Total** | **700** | **45** | **5** |
 
 **Lanes running:**
-- Claude (Sonnet): desk polish + i18n (RTL, dates, tilted cards, saved links preview, photo preview from desk, i18n for home/files/tools/settings/onboarding/folders) - screens/home, files, tools, settings, onboarding, folders, i18n
+- Claude (Sonnet): const-table strings via tr, link Open-with chooser (Java), right-to-left layout (rust-glass + app), tilted desk cards (rotation in rust-glass) - screens/home, tools, settings, glass_motion, rust-glass-app
 - Claude (Sonnet): remaining PARITY-3 app rows (note photo preview, photo editor custom font, tools, scan, QR, audio, to-do, mind map) + i18n for those screens
 - Done today: Android platform + widgets lane, photo preview + Markdown Quick Preview lane, PARITY-1 lane, merge of the cloud work.
 - Rules: compile only when needed, final build+test at the end, no APK until the owner says, docs with every piece. Codex is out of usage.
 
 **Landed in the last 15 minutes:**
-- ffe29c6d Android: Recent and Starred widget cards rendered offscreen, per-app language, window row
-- b4ef108a Document reveal rises out of the touch; saved links Preview and Open with
-- e9a2ea01 Photo preview screen, Markdown in Quick Preview, Reveal for the Text box, scanner beep, voice notes Previous/Next and loop
-- 4a12e592 Android: QR beep, local audio previous/next/loop, PARITY rows
-- 7a0d9d88 App lock cover, What's new mascot, Edit photo tool, Add files, i18n for desk, Files and menu texts
+- 062638e3 Quick Preview: make a mind map from an OPML or Excalidraw file
+- 98091a60 Photo preview from a note with an Edit menu, photo editor custom fonts, i18n for notes/tools/QR/audio/mind map screens
+- f1c197b2 Dates in the chosen language; PARITY notes for RTL and tilt
+- cf588e4d i18n: route fixed English UI strings through the table; desk photo cards open the preview
+- 56979fdb START-HERE: current status
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
