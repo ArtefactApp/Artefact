@@ -120,7 +120,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     ctx.set(Id::new("welcome page seen"), (true, page));
     let mut skip = false;
     let mut go = None;
-    region(ctx, "welcome chrome", area, |ui| {
+    let dark = ctx.theme.dark;
+    let layer = ctx.layer(Id::new("welcome chrome"), Order::Bar);
+    let mut ui = Ui::new(ctx, layer, Id::new("welcome chrome"), area);
+    ui.surface = Surface::Content { dark };
+    {
+        let ui = &mut ui;
         // Skip fades while the last page comes in.
         let alpha = 1.0 - (pos - (PAGES as f32 - 2.0)).clamp(0.0, 1.0);
         if alpha > 0.01 {
@@ -166,7 +171,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         if r.clicked {
             go = Some((last, r.pointer));
         }
-    });
+    }
 
     if let Some((last, pointer)) = go {
         if !last {

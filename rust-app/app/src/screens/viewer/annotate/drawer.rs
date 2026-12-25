@@ -4,7 +4,6 @@
 //! rust-glass's `sheet`.)
 
 use rust_glass::input::Key;
-use rust_glass::motion::fluid;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::rubber_band;
 
@@ -51,12 +50,18 @@ pub fn show(ctx: &mut Context, d: &Drawer, f: impl FnOnce(&mut Ui)) -> DrawerOut
     let height = d.height.min((area.height() - 16.0).max(120.0));
     let travel = height + 48.0;
     let target = if d.open { s.drag / travel } else { 1.0 };
-    let tune = if s.drag != 0.0 { Tuning::new(0.08, 1.0) } else { fluid::follow() };
-    let tune = if s.drag == 0.0 && d.open { Tuning::new(0.40, 0.84) } else { tune };
+    let tune = if s.drag != 0.0 {
+        Tuning::new(0.08, 1.0)
+    } else if d.open {
+        Tuning::new(0.34, 0.88)
+    } else {
+        // Fast, critically damped close so the panel never drags on exit.
+        Tuning::new(0.22, 1.0)
+    };
     if s.y.step(target, ctx.tuning(tune), ctx.dt) {
         ctx.request_repaint();
     }
-    if s.y.value > 0.998 && !d.open {
+    if s.y.value > 0.985 && !d.open {
         s.drag = 0.0;
         ctx.set(d.id, s);
         return out;
@@ -66,8 +71,10 @@ pub fn show(ctx: &mut Context, d: &Drawer, f: impl FnOnce(&mut Ui)) -> DrawerOut
     let r = Rect::from_min_size(vec2(area.center().x - w * 0.5, top), vec2(w, height));
     out.rect = r;
     let layer = ctx.layer(d.id, Order::Bar);
-    // The panel takes the touches that land on it.
-    ctx.interact(d.id.with("block"), r, Rect::EVERYTHING, layer, Sense::Hover);
+    if d.open {
+        // The panel takes the touches that land on it.
+        ctx.interact(d.id.with("block"), r, Rect::EVERYTHING, layer, Sense::Hover);
+    }
     let grip = Rect::from_min_size(r.min, vec2(w, 30.0));
     let gr = ctx.interact(d.id.with("grip"), grip, Rect::EVERYTHING, layer, Sense::Drag);
     if gr.held {
@@ -87,16 +94,22 @@ pub fn show(ctx: &mut Context, d: &Drawer, f: impl FnOnce(&mut Ui)) -> DrawerOut
     }
     let stretch = (-s.y.value * travel).max(0.0);
     let body = Rect { min: r.min, max: vec2(r.max.x, r.max.y + stretch) };
-    let presence = (1.0 - s.y.value).clamp(0.0, 1.0).max(0.4);
-    let mut g = Glass::new(body, Corner::Radius(34.0), ctx.theme.thick).presence(presence);
+    let presence = (1.0 - s.y.value).clamp(0.0, 1.0);
+    let dark = ctx.theme.dark;
+    let mut g = Glass::new(body, Corner::Radius(30.0), ctx.theme.thick).presence(presence);
     let a = ctx.prepare_glass(d.id, &mut g, false);
     let mut p = ctx.painter(layer, Rect::EVERYTHING);
     p.glass(&g);
-    let grab = a.surface().tertiary_color();
-    p.fill(Rect::from_center_size(vec2(r.center().x, r.min.y + 9.0), vec2(36.0, 5.0)), Corner::Capsule, grab);
-    let inner = Rect { min: r.min + vec2(0.0, 16.0), max: r.max - vec2(0.0, 6.0) };
+    // Clean frosted wash so PDF text and coloured badges behind the panel never
+    // bleed through as smudges.
+    let wash = if dark { Color::gray(0.11).fade(0.80) } else { Color::gray(0.98).fade(0.84) };
+    p.fill(body, 30.0, wash.fade(presence));
+    let grab = a.surface().tertiary_color().fade(presence);
+    p.fill(Rect::from_center_size(vec2(r.center().x, r.min.y + 10.0), vec2(36.0, 4.5)), Corner::Capsule, grab);
+    let inner = Rect { min: r.min + vec2(0.0, 18.0), max: r.max - vec2(0.0, 8.0) };
     let mut ui = Ui::new(ctx, layer, d.id, inner);
     ui.surface = a.surface();
+    ui.opacity = presence;
     ui.clip = body;
     ui.enabled = d.open;
     f(&mut ui);

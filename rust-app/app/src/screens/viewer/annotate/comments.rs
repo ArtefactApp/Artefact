@@ -52,19 +52,36 @@ fn clock(ms: u32) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-/// The player row of a voice comment: play or pause, the progress (tap to
-/// seek), how far and how long.
+/// The player row of a voice comment: a clean rounded card with play or pause,
+/// progress track (tap or drag to seek), how far and how long.
 fn voice_row(ui: &mut Ui, v: &mut Voice) {
     let (ink, sec) = (ui.surface.text_color(), ui.surface.secondary_color());
-    let row = ui.allocate(vec2(ui.available_width(), 52.0));
+    let dark = ui.ctx.theme.dark;
+    let slot = ui.allocate(vec2(ui.available_width(), 64.0));
+    let card = Rect { min: vec2(slot.min.x + 56.0, slot.min.y + 4.0), max: vec2(slot.max.x - 16.0, slot.max.y - 4.0) };
+    let card_bg = if dark { Color::white(0.07) } else { Color::black(0.045) };
+    let card_rim = if dark { Color::white(0.10) } else { Color::black(0.06) };
+    ui.painter().fill(card, 16.0, card_bg);
+    ui.painter().stroke(card, 16.0, 1.0, card_rim);
+
     if v.ready == Some(false) {
-        let l = ui.layout_text("This recording can\u{2019}t be played.", &TextStyle::new(14.0));
-        ui.painter().text(vec2(row.min.x + 56.0, row.center().y - l.size.y * 0.5), &l, sec);
+        let icon_at = vec2(card.min.x + 22.0, card.center().y);
+        ui.painter().icon(icon_at, 18.0, Icon::Warning, sec);
+        let l = ui.layout_text(
+            "This recording can\u{2019}t be played.",
+            &TextStyle::new(14.0).truncate((card.width() - 52.0).max(40.0)),
+        );
+        ui.painter().text(vec2(card.min.x + 40.0, card.center().y - l.size.y * 0.5), &l, sec);
+        return;
+    }
+    if v.ready.is_none() {
+        let l = ui.layout_text("Loading recording\u{2026}", &TextStyle::new(14.0));
+        ui.painter().text(vec2(card.min.x + 16.0, card.center().y - l.size.y * 0.5), &l, sec);
         return;
     }
     let accent = ui.ctx.theme.accent;
-    let c = vec2(row.min.x + 56.0 + 20.0, row.center().y);
-    let button = Rect::from_center_size(c, Vec2::splat(40.0));
+    let c = vec2(card.min.x + 28.0, card.center().y);
+    let button = Rect::from_center_size(c, Vec2::splat(38.0));
     let res = ui.interact(ui.make_id("voice play"), button, Sense::Click);
     let k = flat_press(ui.ctx, &res);
     let playing = v.player.is_playing();
@@ -76,11 +93,11 @@ fn voice_row(ui: &mut Ui, v: &mut Voice) {
         n.label(if playing { "Pause" } else { "Play audio" });
     }
     let (dur, pos) = (v.player.duration_ms(), v.player.position_ms());
-    let time = ui.layout_text(&format!("{} / {}", clock(pos), clock(dur)), &TextStyle::new(13.0));
-    let track_end = row.max.x - 16.0 - time.size.x - 12.0;
-    let track = Rect { min: vec2(button.max.x + 12.0, row.center().y - 12.0), max: vec2(track_end, row.center().y + 12.0) };
-    let tres = ui.interact(ui.make_id("voice track"), track, Sense::Click);
-    if tres.clicked
+    let time = ui.layout_text(&format!("{} / {}", clock(pos), clock(dur)), &TextStyle::new(12.5).weight(Weight::Medium));
+    let track_end = card.max.x - 14.0 - time.size.x - 10.0;
+    let track = Rect { min: vec2(button.max.x + 12.0, card.center().y - 14.0), max: vec2(track_end.max(button.max.x + 24.0), card.center().y + 14.0) };
+    let tres = ui.interact(ui.make_id("voice track"), track, Sense::Drag);
+    if (tres.clicked || tres.held)
         && v.ready == Some(true)
         && let Some(at) = tres.pointer
     {
@@ -88,15 +105,17 @@ fn voice_row(ui: &mut Ui, v: &mut Voice) {
     }
     let done = if dur > 0 { (pos as f32 / dur as f32).clamp(0.0, 1.0) } else { 0.0 };
     let mut p = ui.painter();
-    let ready = v.ready == Some(true);
-    p.fill(button.scale_from_center(k, k), Corner::Capsule, accent.fade(if ready { 1.0 } else { 0.45 }));
-    p.icon(c, 18.0, if playing { Icon::Pause } else { Icon::Play }, Color::WHITE);
-    let bar = Rect::from_min_size(vec2(track.min.x, row.center().y - 2.0), vec2(track.width(), 4.0));
-    p.fill(bar, Corner::Capsule, ink.fade(0.15));
-    p.fill(Rect::from_min_size(bar.min, vec2(bar.width() * done, 4.0)), Corner::Capsule, accent);
-    p.text(vec2(row.max.x - 16.0 - time.size.x, row.center().y - time.size.y * 0.5), &time, sec);
+    p.fill(button.scale_from_center(k, k), Corner::Capsule, accent);
+    p.icon(c, 16.0, if playing { Icon::Pause } else { Icon::Play }, Color::WHITE);
+    let bar = Rect::from_min_size(vec2(track.min.x, card.center().y - 2.0), vec2(track.width(), 4.0));
+    p.fill(bar, Corner::Capsule, ink.fade(0.14));
+    let fill_w = (bar.width() * done).max(if done > 0.0 { 4.0 } else { 0.0 });
+    p.fill(Rect::from_min_size(bar.min, vec2(fill_w, 4.0)), Corner::Capsule, accent);
+    let thumb = vec2(bar.min.x + bar.width() * done, card.center().y);
+    p.fill(Rect::from_center_size(thumb, Vec2::splat(10.0)), Corner::Capsule, accent);
+    p.text(vec2(card.max.x - 14.0 - time.size.x, card.center().y - time.size.y * 0.5), &time, sec);
     if playing {
-        ui.ctx.request_repaint();
+        ui.ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
 }
 
@@ -606,17 +625,17 @@ impl Annotator {
         let root = root_of(&annots, &root_sel);
         let rows = thread(&annots, &root);
         let can_edit = !root.locked && host.can_annotate();
-        // Opens at 40 percent of the screen, 60 once the thread was scrolled.
+        // Opens at 36 percent of the screen, 60 once the thread was scrolled.
         let scrolled: f32 = ctx.try_get::<f32>(id.with("scrolled")).unwrap_or(0.0);
         let portrait = ctx.screen.height() >= ctx.screen.width();
-        let base = if portrait { 0.40 } else { 0.50 };
+        let base = if portrait { 0.36 } else { 0.50 };
         let frac =
             ctx.animate(id.with("frac"), if scrolled > 1.0 { 0.60 } else { base }, Tuning::new(0.4, 0.9));
         let screen_h = ctx.screen.height();
         let height = (screen_h * frac).max(260.0) + if self.panel.palette { 120.0 } else { 0.0 };
         let d = Drawer { id, open, height, gap: 0.0, max_width: 620.0 };
         // The recording of a voice comment, for its player.
-        if root.kind == Kind::Sound {
+        if open && root.kind == Kind::Sound {
             if self.panel.voice.as_ref().is_none_or(|v| v.of != root.id) {
                 self.panel.voice = Some(Voice { of: root.id, player: Player::new(), ready: None });
             }
@@ -631,7 +650,8 @@ impl Annotator {
         if !open {
             self.panel.voice = None;
         }
-        let glyphs = host.page_glyphs(root.id.page);
+        // Skip glyph lookup while closing so exit frames stay instant.
+        let glyphs = if open { host.page_glyphs(root.id.page) } else { None };
         let list: Vec<&Annot> = annots.iter().filter(|a| is_listed(a)).collect();
         let pos = list.iter().position(|a| a.id == root.id);
         let mut nav: Option<isize> = None;
@@ -648,16 +668,16 @@ impl Annotator {
             let ink = ui.surface.text_color();
             let sec = ui.surface.secondary_color();
             // Navigator: ‹ 1 of 3 ›, and the colour button at the right.
-            let nav_rect = ui.allocate(vec2(ui.available_width(), 40.0));
+            let nav_rect = ui.allocate(vec2(ui.available_width(), 44.0));
             let n = list.len().max(1);
             let at = pos.map_or(1, |p| p + 1);
             let label = ui.layout_text(
                 &format!("{} of {}", at, if pos.is_none() { n + 1 } else { n }),
-                &TextStyle::new(15.0).weight(Weight::Medium),
+                &TextStyle::new(15.0).weight(Weight::Semibold),
             );
             let c = nav_rect.center();
-            let prev = Rect::from_center_size(vec2(c.x - 42.0, c.y), Vec2::splat(40.0));
-            let next = Rect::from_center_size(vec2(c.x + 42.0, c.y), Vec2::splat(40.0));
+            let prev = Rect::from_center_size(vec2(c.x - 46.0, c.y), Vec2::splat(36.0));
+            let next = Rect::from_center_size(vec2(c.x + 46.0, c.y), Vec2::splat(36.0));
             ui.painter().text(c - label.size * 0.5, &label, ink);
             for (r, icon, label, enabled, step) in [
                 (prev, Icon::ChevronLeft, "Previous comment", pos.is_some_and(|p| p > 0), -1),
@@ -671,8 +691,17 @@ impl Annotator {
                 if let Some(nd) = ui.access(res.id, rust_glass::accessibility::Role::Button, r) {
                     nd.label(label);
                 }
-                ui.painter().icon(r.center(), 20.0, icon, ink.fade(if enabled { 1.0 } else { 0.3 }));
+                ui.painter().icon(r.center(), 18.0, icon, ink.fade(if enabled { 0.9 } else { 0.25 }));
             }
+            // Subtle hairline separating the navigator from the thread.
+            ui.painter().fill(
+                Rect::from_min_size(
+                    vec2(nav_rect.min.x + 16.0, nav_rect.max.y - 1.0),
+                    vec2((nav_rect.width() - 32.0).max(0.0), 1.0),
+                ),
+                0.0,
+                ink.fade(0.08),
+            );
             let colorable = can_edit && !root.kind.is_note();
             if colorable {
                 let r = Rect::from_center_size(vec2(nav_rect.max.x - 36.0, c.y), Vec2::splat(40.0));
@@ -769,39 +798,48 @@ impl Annotator {
             let scrolled_y = off_y(ui, "comment thread");
             ui.ctx.set(id.with("scrolled"), scrolled_y);
             if can_edit {
-                // The reply box: an outlined field, Post once something is typed.
-                ui.padded(vec2(16.0, 6.0), |ui| {
+                // The reply box: a soft rounded filled well, Send button once typed.
+                ui.padded(vec2(16.0, 8.0), |ui| {
                     let w = ui.available_width();
-                    let rect = ui.allocate(vec2(w, 46.0));
-                    let border = sec.fade(0.6);
-                    ui.painter().stroke(rect, 5.0, 1.0, border);
+                    let rect = ui.allocate(vec2(w, 44.0));
+                    let dark = ui.ctx.theme.dark;
+                    let fill = if dark { Color::white(0.08) } else { Color::black(0.05) };
+                    let rim = if dark { Color::white(0.11) } else { Color::black(0.08) };
+                    ui.painter().fill(rect, Corner::Capsule, fill);
+                    ui.painter().stroke(rect, Corner::Capsule, 1.0, rim);
                     let typed = !panel.reply.trim().is_empty();
                     let inner = Rect {
-                        min: rect.min + vec2(10.0, 4.0),
-                        max: rect.max - vec2(if typed { 50.0 } else { 8.0 }, 4.0),
+                        min: rect.min + vec2(16.0, 7.0),
+                        max: rect.max - vec2(if typed { 48.0 } else { 16.0 }, 5.0),
                     };
                     let mut text = std::mem::take(&mut panel.reply);
                     ui.in_rect(ui.make_id("reply box"), inner, |ui| {
                         let fid = ui.make_id("reply field");
                         let bottom = rect.min.y - 8.0;
-                        let wrong = suggest::spelling(ui.ctx, fid, &mut text, bottom, true);
+                        let wrong = if open && !text.is_empty() {
+                            suggest::spelling(ui.ctx, fid, &mut text, bottom, true)
+                        } else {
+                            std::sync::Arc::new(Vec::new())
+                        };
                         Field::new(fid, &mut text)
                             .squiggles(&wrong)
                             .hint("Reply")
-                            .style(TextStyle::new(16.0))
+                            .style(TextStyle::new(15.5))
                             .newline()
-                            .min_height(34.0)
+                            .min_height(28.0)
                             .show(ui);
                     });
                     panel.reply = text;
                     if typed {
+                        let accent = ui.ctx.theme.accent;
                         let r = Rect::from_center_size(
-                            vec2(rect.max.x - 26.0, rect.center().y),
-                            Vec2::splat(40.0),
+                            vec2(rect.max.x - 22.0, rect.center().y),
+                            Vec2::splat(34.0),
                         );
                         let res = ui.interact(ui.make_id("post reply"), r, Sense::Click);
-                        let accent = ui.ctx.theme.accent;
-                        bar::face_draw(ui, r.center(), 22.0, Face::Mark(Mark::Send), accent);
+                        let k = flat_press(ui.ctx, &res);
+                        ui.painter().fill(r.scale_from_center(k, k), Corner::Capsule, accent);
+                        bar::face_draw(ui, r.center(), 17.0, Face::Mark(Mark::Send), Color::WHITE);
                         if res.clicked {
                             post = true;
                             ui.ctx.haptic(Feel::Tap);

@@ -39,6 +39,8 @@ pub struct VoiceSheet {
     pub open: bool,
     /// Milliseconds recorded.
     pub elapsed: f32,
+    /// Recording is paused (keeps the recording so far).
+    pub paused: bool,
     levels: Vec<f32>,
     next_level: f32,
     seed: u32,
@@ -126,12 +128,26 @@ impl VoiceSheet {
         ctx.haptic(Feel::Rise);
     }
 
+    /// Pauses or resumes the active recording without losing what was captured.
+    pub fn toggle_pause(&mut self, ctx: &mut Context) {
+        if self.phase != Phase::Recording {
+            return;
+        }
+        self.paused = !self.paused;
+        if self.real {
+            self.rec.set_paused(self.paused);
+        }
+        ctx.haptic(Feel::Tap);
+    }
+
     /// Stops recording; a recording with nothing in it is thrown away.
     pub fn stop(&mut self, ctx: &mut Context) {
         if self.phase != Phase::Recording {
             return;
         }
+        self.paused = false;
         if self.real {
+            self.rec.set_paused(false);
             match self.rec.stop() {
                 Some(r) => {
                     self.elapsed = r.ms as f32;
@@ -174,11 +190,12 @@ impl VoiceSheet {
     }
 }
 
-fn subtitle(phase: Phase, playing: bool) -> &'static str {
-    match (phase, playing) {
-        (Phase::Recording, _) => "Recording\u{2026}",
-        (Phase::Recorded, true) => "Playing\u{2026}",
-        (Phase::Recorded, false) => "Listen to your recording before posting it",
+fn subtitle(phase: Phase, paused: bool, playing: bool) -> &'static str {
+    match (phase, paused, playing) {
+        (Phase::Recording, true, _) => "Paused",
+        (Phase::Recording, false, _) => "Recording\u{2026}",
+        (Phase::Recorded, _, true) => "Playing\u{2026}",
+        (Phase::Recorded, _, false) => "Listen before posting",
         _ => "",
     }
 }
@@ -213,32 +230,36 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
     }
     let dt_ms = ctx.dt * 1000.0;
     let mut out = Outcome::None;
-    // The mock microphone.
+    // Live recording (paused freezes the clock, bars and GPU redraws).
     if st.phase == Phase::Recording && st.real {
-        st.elapsed = st.rec.elapsed_ms() as f32;
-        let bars = st.rec.new_bars();
-        st.levels.extend(bars);
-        let why = if st.rec.failed() { st.rec.refusal() } else { Refusal::None };
-        if why != Refusal::None && st.elapsed < 300.0 {
-            // It never started: say why, and the sheet goes.
-            st.discard();
-            st.rationale = tell_refusal(ctx, why);
-            st.open = false;
-            st.phase = Phase::Closed;
-            return Outcome::None;
-        }
-        if st.rec.failed() || st.rec.capped() {
-            if st.elapsed >= MAX_MS {
-                ctx.toast(Some(Icon::Info), "Recording stopped at 30 minutes.");
+        if !st.paused {
+            st.elapsed = st.rec.elapsed_ms() as f32;
+            let bars = st.rec.new_bars();
+            st.levels.extend(bars);
+            let why = if st.rec.failed() { st.rec.refusal() } else { Refusal::None };
+            if why != Refusal::None && st.elapsed < 300.0 {
+                // It never started: say why, and the sheet goes.
+                st.discard();
+                st.rationale = tell_refusal(ctx, why);
+                st.open = false;
+                st.phase = Phase::Closed;
+                return Outcome::None;
             }
-            st.stop(ctx);
+            if st.rec.failed() || st.rec.capped() {
+                if st.elapsed >= MAX_MS {
+                    ctx.toast(Some(Icon::Info), "Recording stopped at 30 minutes.");
+                }
+                st.stop(ctx);
+            }
+            if st.elapsed >= WARN_MS && !st.warned {
+                st.warned = true;
+                ctx.toast(Some(Icon::Info), crate::i18n::tr("voice_limit_warning"));
+            }
+            // Bars arrive every 50 ms; redrawing at 20 Hz keeps the waveform smooth
+            // without running liquid-glass blur at 60–120 fps.
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
-        if st.elapsed >= WARN_MS && !st.warned {
-            st.warned = true;
-            ctx.toast(Some(Icon::Info), crate::i18n::tr("voice_limit_warning"));
-        }
-        ctx.request_repaint();
-    } else if st.phase == Phase::Recording {
+    } else if st.phase == Phase::Recording && !st.paused {
         st.elapsed += dt_ms;
         st.next_level -= dt_ms;
         while st.next_level <= 0.0 {
@@ -253,7 +274,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         if st.elapsed >= MAX_MS {
             st.stop(ctx);
         }
-        ctx.request_repaint();
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
     }
     if st.phase == Phase::Recorded && st.real && st.player.is_open() {
         st.playing = st.player.is_playing();
@@ -263,7 +284,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
             st.player.seek_ms(0);
         }
         if st.playing {
-            ctx.request_repaint();
+            ctx.request_repaint_after(std::time::Duration::from_millis(33));
         }
     } else if st.phase == Phase::Recorded && st.playing {
         st.position += dt_ms;
@@ -271,38 +292,32 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
             st.playing = false;
             st.position = 0.0;
         }
-        ctx.request_repaint();
+        ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
 
     let was_open = st.open;
     let mut open = st.open;
     let phase = st.phase;
-    let (mut post, mut stop, mut delete, mut again, mut toggle) = (false, false, false, false, false);
+    let paused = st.paused;
+    let (mut post, mut stop, mut delete, mut again, mut toggle, mut pause_toggle) =
+        (false, false, false, false, false, false);
     let mut seek = None;
     let playing = st.playing;
     let elapsed = st.elapsed;
     let position = st.position;
     let progress = st.progress();
     let levels = std::mem::take(&mut st.levels);
-    // Match the My QR code sheet's scrim, width, height and frosted ground.
+    // Compact frosted sheet resting on dialog::sheet's own single scrim.
     const WIDTH: f32 = 380.0;
-    const HEIGHT: f32 = 522.0;
-    let dim = ctx.animate(Id::new("voice comment scrim"), open as u32 as f32, Tuning::new(0.35, 1.0));
-    if dim > 0.003 {
-        let layer = ctx.layer(Id::new("voice comment scrim layer"), Order::Window);
-        let screen = ctx.screen;
-        let mut p = ctx.painter(layer, screen.expand(64.0));
-        p.fill(screen.expand(64.0), 0.0, Color::black(0.34 * dim.clamp(0.0, 1.0)));
-        ctx.request_repaint();
-    }
+    const HEIGHT: f32 = 432.0;
     let width = WIDTH.min(ctx.screen.width() - 28.0);
     dialog::sheet(ctx, Id::new("voice comment sheet"), &mut open, width, HEIGHT, |ui| {
-        // Frosted wash matching my_qr.rs so the page behind never bleeds through.
+        // Subtle frosted wash so the document behind never bleeds through.
         let sheet = {
             let a = ui.available();
             Rect { min: a.min - vec2(24.0, 34.0), max: a.max + vec2(24.0, 20.0) }
         };
-        let wash = if ui.ctx.theme.dark { Color::gray(0.10).fade(0.72) } else { Color::gray(0.97).fade(0.74) };
+        let wash = if ui.ctx.theme.dark { Color::gray(0.11).fade(0.76) } else { Color::gray(0.97).fade(0.80) };
         ui.painter().fill(sheet, 34.0, wash);
 
         let w = ui.available_width();
@@ -310,117 +325,153 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         let soft = ui.surface.secondary_color();
         ui.spacing = 0.0;
 
-        // Title bar: title centred, Post pill at the end on its own row so it never
-        // overlaps the subtitle below.
-        let head = ui.allocate(vec2(w, 42.0));
-        let title_style = TextStyle::new(17.0).weight(Weight::Semibold).truncate((w - 148.0).max(80.0));
+        // Header: title + subtitle on the left (plenty of width so it never truncates),
+        // Post pill anchored on the right.
+        let head = ui.allocate(vec2(w, 48.0));
+        let pill_w = 68.0;
+        let text_w = (w - pill_w - 12.0).max(80.0);
+        let title_style = TextStyle::new(18.0).weight(Weight::Semibold).truncate(text_w);
         let title = ui.layout_text(crate::i18n::tr("voice_record_comment"), &title_style);
-        ui.painter().text(
-            vec2(head.center().x - title.size.x * 0.5, head.center().y - title.size.y * 0.5),
-            &title,
-            ink,
-        );
-        let pill = Rect::from_min_size(vec2(head.max.x - 64.0, head.center().y - 21.0), vec2(64.0, 42.0));
+        let sub_text = subtitle(phase, paused, playing);
+        let sub = ui.layout_text(sub_text, &TextStyle::new(13.5).truncate(text_w));
+        let block_h = title.size.y + 2.0 + sub.size.y;
+        let ty = head.center().y - block_h * 0.5;
+        ui.painter().text(vec2(head.min.x, ty), &title, ink);
+        let sub_color = if phase == Phase::Recording && !paused { TOMATO } else { soft };
+        ui.painter().text(vec2(head.min.x, ty + title.size.y + 2.0), &sub, sub_color);
+
+        let pill = Rect::from_min_size(vec2(head.max.x - pill_w, head.center().y - 19.0), vec2(pill_w, 38.0));
         let ready = phase == Phase::Recorded;
         let r = ui.interact(ui.make_id("post"), pill, Sense::Click);
         let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
         let shown = pill.scale_from_center(sink, sink);
-        ui.painter().fill(shown, Corner::Capsule, if ready { SKY } else { ink.fade(0.1) });
+        ui.painter().fill(shown, Corner::Capsule, if ready { SKY } else { ink.fade(0.09) });
         let l = ui.layout_text(crate::i18n::tr("common_post"), &TextStyle::new(15.0).weight(Weight::Semibold));
-        ui.painter().text_centered(shown, &l, if ready { Color::WHITE } else { ink.fade(0.35) }, 1.0);
+        ui.painter().text_centered(shown, &l, if ready { Color::WHITE } else { ink.fade(0.32) }, 1.0);
         post = r.clicked && ready;
 
-        // Subtitle on its own full-width line.
-        ui.space(6.0);
-        let sub_text = subtitle(phase, playing);
-        let sub_row = ui.allocate(vec2(w, 24.0));
-        if !sub_text.is_empty() {
-            let sub = ui.layout_text(sub_text, &TextStyle::new(14.0).truncate(w));
-            ui.painter().text(
-                vec2(sub_row.center().x - sub.size.x * 0.5, sub_row.center().y - sub.size.y * 0.5),
-                &sub,
-                soft,
-            );
-        }
-
-        // Waveform card, giving calm visual balance matching the QR plate.
-        ui.space(22.0);
-        let card = ui.allocate(vec2(w, 168.0));
-        let card_bg = if ui.ctx.theme.dark { Color::white(0.06) } else { Color::black(0.04) };
+        // Waveform card.
+        ui.space(20.0);
+        let card = ui.allocate(vec2(w, 148.0));
+        let dark = ui.ctx.theme.dark;
+        let card_bg = if dark { Color::white(0.06) } else { Color::black(0.04) };
+        let card_rim = if dark { Color::white(0.08) } else { Color::black(0.05) };
         ui.painter().fill(card, 22.0, card_bg);
-        let wave = Rect::from_center_size(card.center(), vec2((card.width() - 32.0).max(40.0), 88.0));
+        ui.painter().stroke(card, 22.0, 1.0, card_rim);
+        let wave = Rect::from_center_size(card.center(), vec2((card.width() - 32.0).max(40.0), 84.0));
         match phase {
             Phase::Recording => {
-                waveform::show(ui, wave, Wave::Live(&levels), false, SKY, ink.fade(0.14));
+                let wave_color = if paused { ink.fade(0.45) } else { SKY };
+                waveform::show(ui, wave, Wave::Live(&levels), false, wave_color, ink.fade(0.14));
             }
             _ => {
-                let mut bars = levels.clone();
-                if bars.is_empty() {
-                    bars.push(0.1);
+                if levels.is_empty() {
+                    let fallback = [0.1f32];
+                    seek = waveform::show(
+                        ui,
+                        wave,
+                        Wave::Played(&fallback, progress),
+                        true,
+                        SKY,
+                        ink.fade(0.14),
+                    );
+                } else {
+                    seek = waveform::show(
+                        ui,
+                        wave,
+                        Wave::Played(&levels, progress),
+                        true,
+                        SKY,
+                        ink.fade(0.14),
+                    );
                 }
-                seek = waveform::show(ui, wave, Wave::Played(&bars, progress), true, SKY, ink.fade(0.14));
             }
         }
 
-        // Clock.
-        ui.space(20.0);
+        // Clock with a subtle status dot while actively recording.
+        ui.space(18.0);
         let clock = if phase == Phase::Recording {
             waveform::clock(elapsed as u32)
         } else {
             format!("{} / {}", waveform::clock(position as u32), waveform::clock(elapsed as u32))
         };
-        let l = ui.layout_text(&clock, &TextStyle::new(22.0).weight(Weight::Semibold));
+        let l = ui.layout_text(&clock, &TextStyle::new(26.0).weight(Weight::Semibold));
         let r = ui.allocate(vec2(w, l.size.y));
-        ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.min.y), &l, ink);
-
-        // Push the controls neatly toward the bottom of the sheet.
-        let left = (ui.available().max.y - 72.0 - 8.0).max(16.0);
-        ui.space(left);
-        let row = ui.allocate(vec2(w, 72.0));
-        let cy = row.min.y + 32.0;
         if phase == Phase::Recording {
-            let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(56.0));
+            let dot_r = 4.0;
+            let gap = 8.0;
+            let total_w = dot_r * 2.0 + gap + l.size.x;
+            let x0 = r.center().x - total_w * 0.5;
+            let dot_color = if paused { ink.fade(0.35) } else { TOMATO };
+            ui.painter().fill(
+                Rect::from_center_size(vec2(x0 + dot_r, r.center().y), Vec2::splat(dot_r * 2.0)),
+                Corner::Capsule,
+                dot_color,
+            );
+            ui.painter().text(vec2(x0 + dot_r * 2.0 + gap, r.min.y), &l, ink);
+        } else {
+            ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.min.y), &l, ink);
+        }
+
+        // Push the control row cleanly to the bottom using remaining height (not screen Y).
+        let row_h = 80.0;
+        let gap = (ui.available_height() - row_h - 4.0).max(16.0);
+        ui.space(gap);
+        let row = ui.allocate(vec2(w, row_h));
+        let cy = row.min.y + 30.0;
+        let labelled = |ui: &mut Ui, x: f32, icon: Line, label: &str, tint: Color| -> bool {
+            let slot = Rect::from_center_size(vec2(x, cy + 8.0), vec2(88.0, 68.0));
+            let r = ui.interact(ui.make_id(("labelled", label)), slot, Sense::Click);
+            let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
+            let disc = Rect::from_center_size(vec2(slot.center().x, cy - 2.0), Vec2::splat(42.0))
+                .scale_from_center(sink, sink);
+            let disc_bg = if ui.ctx.theme.dark { Color::white(0.10) } else { Color::black(0.06) };
+            ui.painter().fill(disc, Corner::Capsule, disc_bg);
+            crate::kit::line_icons::draw(ui, disc.center(), 20.0 * sink, icon, tint);
+            let l = ui.layout_text(label, &TextStyle::new(12.0).weight(Weight::Medium));
+            ui.painter().text(
+                vec2(slot.center().x - l.size.x * 0.5, disc.max.y + 6.0),
+                &l,
+                ink.fade(0.86),
+            );
+            r.clicked
+        };
+        let side_offset = (w * 0.34).min(112.0);
+        if phase == Phase::Recording {
+            delete = labelled(ui, row.center().x - side_offset, Line::Trash, "Cancel", TOMATO);
+            let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(60.0));
             stop = ui.in_rect("stop recording", b, |ui| {
                 ui.add(
                     LineButton::new(Line::Stop, crate::i18n::tr("voice_stop_recording"))
-                        .diameter(56.0)
+                        .diameter(60.0)
                         .icon_size(24.0)
                         .tinted(TOMATO),
                 )
                 .clicked()
             });
+            pause_toggle = labelled(
+                ui,
+                row.center().x + side_offset,
+                if paused { Line::Play } else { Line::Pause },
+                if paused { "Resume" } else { "Pause" },
+                if paused { SKY } else { ink },
+            );
         } else {
-            let quarter = w / 4.0;
-            let labelled = |ui: &mut Ui, x: f32, icon: Line, label: &str| -> bool {
-                let slot = Rect::from_center_size(vec2(x, row.min.y + 30.0), vec2(88.0, 64.0));
-                let r = ui.interact(ui.make_id(("labelled", label)), slot, Sense::Click);
-                let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-                crate::kit::line_icons::draw(
-                    ui,
-                    vec2(slot.center().x, slot.min.y + 14.0),
-                    24.0 * sink,
-                    icon,
-                    ink,
-                );
-                let l = ui.layout_text(label, &TextStyle::new(12.0));
-                ui.painter().text(vec2(slot.center().x - l.size.x * 0.5, slot.min.y + 34.0), &l, ink);
-                r.clicked
-            };
-            delete = labelled(ui, row.min.x + quarter * 0.7, Line::Trash, "Delete");
-            again = labelled(ui, row.max.x - quarter * 0.7, Line::RotateCcw, "Record again");
-            let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(56.0));
+            delete = labelled(ui, row.center().x - side_offset, Line::Trash, "Delete", TOMATO);
+            let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(60.0));
             toggle = ui.in_rect("play recording", b, |ui| {
                 ui.add(
                     LineButton::new(
                         if playing { Line::Pause } else { Line::Play },
                         if playing { "Pause" } else { "Play" },
                     )
-                    .diameter(56.0)
+                    .diameter(60.0)
                     .icon_size(24.0)
                     .tinted(SKY),
                 )
                 .clicked()
             });
+            again = labelled(ui, row.center().x + side_offset, Line::RotateCcw, "Record again", ink);
         }
     });
     st.levels = levels;
@@ -441,6 +492,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         }
         st.open = false;
         st.phase = Phase::Closed;
+        st.paused = false;
         return out;
     }
     st.open = open;
@@ -449,6 +501,9 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         if st.real {
             st.player.seek_ms(st.position as u32);
         }
+    }
+    if pause_toggle {
+        st.toggle_pause(ctx);
     }
     if stop {
         st.stop(ctx);

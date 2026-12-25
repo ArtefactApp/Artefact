@@ -102,9 +102,10 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
     let tile = 72.0;
     let logo =
         Rect::from_center_size(vec2(area.center().x, area.min.y + 4.0 + tile * 0.5), Vec2::splat(tile));
-    fly::card(ctx, page, "logo", Fly::new(0.0, (0.0, -40.0), 0), |ctx| {
+    fly::card(ctx, page, "logo", Fly::new(0.0, (0.0, -40.0), 0), |ctx, off, alpha| {
         region(ctx, ("welcome logo", page.index), area, |ui| {
-            glyphs::draw_logo(ui, logo);
+            ui.opacity = alpha;
+            glyphs::draw_logo(ui, logo.translate(off));
         });
     });
     let mut bottom = 0.0;
@@ -139,17 +140,22 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
     let day = Rect::from_min_size(vec2(area.min.x + w * 0.124, top + w * 0.475), vec2(w * 0.497, w * 0.37));
     let (weekday, date) = (Stamp::now().weekday(), Stamp::now().month_day());
     let thought = &data.thought.quote;
-    fly::card(ctx, page, "note", Fly::new(-7.0, (-200.0, 60.0), 120), |ctx| {
+    fly::card(ctx, page, "note", Fly::new(-7.0, (-200.0, 60.0), 120), |ctx, off, alpha| {
         region(ctx, ("welcome note", page.index), area, |ui| {
-            cards::thought(ui, note, tr("seed_note_title"), &Stamp::now().short_date(), thought);
+            ui.opacity = alpha;
+            cards::thought(ui, note.translate(off), tr("seed_note_title"), &Stamp::now().short_date(), thought);
         });
     });
-    fly::card(ctx, page, "picture", Fly::new(6.0, (220.0, 40.0), 220), |ctx| {
-        region(ctx, ("welcome picture", page.index), area, |ui| cards::highlights(ui, picture, page));
+    fly::card(ctx, page, "picture", Fly::new(6.0, (220.0, 40.0), 220), |ctx, off, alpha| {
+        region(ctx, ("welcome picture", page.index), area, |ui| {
+            ui.opacity = alpha;
+            cards::highlights(ui, picture.translate(off), page);
+        });
     });
-    fly::card(ctx, page, "day", Fly::new(-2.0, (0.0, 200.0), 320), |ctx| {
+    fly::card(ctx, page, "day", Fly::new(-2.0, (0.0, 200.0), 320), |ctx, off, alpha| {
         region(ctx, ("welcome day", page.index), area, |ui| {
-            cards::day(ui, day, weekday, &date, tr("welcome_card_overview"));
+            ui.opacity = alpha;
+            cards::day(ui, day.translate(off), weekday, &date, tr("welcome_card_overview"));
         });
     });
 }
@@ -178,28 +184,34 @@ fn desk(ctx: &mut Context, page: &Page) {
     let list = Rect::from_min_size(vec2(left, files.min.y - gap - 178.0), vec2(col, 178.0));
     let pdf = Rect::from_min_size(vec2(right, floor - small), vec2(col, small));
     let voice = Rect::from_min_size(vec2(right, pdf.min.y - gap - 132.0), vec2(col, 132.0));
-    fly::card(ctx, page, "list", Fly::new(-3.0, (-120.0, 120.0), 80), |ctx| {
+    fly::card(ctx, page, "list", Fly::new(-3.0, (-120.0, 120.0), 80), |ctx, off, alpha| {
         region(ctx, ("welcome list", page.index), area, |ui| {
+            ui.opacity = alpha;
             cards::list(
                 ui,
-                list,
+                list.translate(off),
                 "list",
                 tr("seed_list_title"),
                 [(tr("seed_list_1"), true), (tr("seed_list_2"), false)],
             );
         });
     });
-    fly::card(ctx, page, "files", Fly::new(2.0, (-80.0, 200.0), 180), |ctx| {
+    fly::card(ctx, page, "files", Fly::new(2.0, (-80.0, 200.0), 180), |ctx, off, alpha| {
         region(ctx, ("welcome files", page.index), area, |ui| {
-            cards::collection(ui, files, "files", tr("home_tab_files"), Color::YELLOW);
+            ui.opacity = alpha;
+            cards::collection(ui, files.translate(off), "files", tr("home_tab_files"), Color::YELLOW);
         });
     });
-    fly::card(ctx, page, "voice", Fly::new(4.0, (120.0, 100.0), 140), |ctx| {
-        region(ctx, ("welcome voice", page.index), area, |ui| cards::voice(ui, voice, "voice"));
+    fly::card(ctx, page, "voice", Fly::new(4.0, (120.0, 100.0), 140), |ctx, off, alpha| {
+        region(ctx, ("welcome voice", page.index), area, |ui| {
+            ui.opacity = alpha;
+            cards::voice(ui, voice.translate(off), "voice");
+        });
     });
-    fly::card(ctx, page, "pdf", Fly::new(-4.0, (140.0, 220.0), 240), |ctx| {
+    fly::card(ctx, page, "pdf", Fly::new(-4.0, (140.0, 220.0), 240), |ctx, off, alpha| {
         region(ctx, ("welcome pdf", page.index), area, |ui| {
-            cards::collection(ui, pdf, "pdf", tr("desk_word_pdf"), Color::PURPLE);
+            ui.opacity = alpha;
+            cards::collection(ui, pdf.translate(off), "pdf", tr("desk_word_pdf"), Color::PURPLE);
         });
     });
 }
@@ -223,8 +235,11 @@ fn tools(ctx: &mut Context, page: &Page) {
     let stage = Rect::from_min_size(vec2(area.min.x, area.max.y - height), vec2(w, height));
     let sheet_w = (w * 0.55).min(240.0);
     let sheet = Rect::from_center_size(stage.center(), vec2(sheet_w, sheet_w * 1.33));
-    fly::card(ctx, page, "sheet", Fly::new(-4.0, (0.0, 220.0), 60), |ctx| {
-        region(ctx, ("welcome sheet", page.index), area, |ui| cards::document(ui, sheet));
+    fly::card(ctx, page, "sheet", Fly::new(-4.0, (0.0, 220.0), 60), |ctx, off, alpha| {
+        region(ctx, ("welcome sheet", page.index), area, |ui| {
+            ui.opacity = alpha;
+            cards::document(ui, sheet.translate(off));
+        });
     });
     // The four tools around it.
     let r = 33.0;
@@ -259,8 +274,11 @@ fn tools(ctx: &mut Context, page: &Page) {
         ),
     ];
     for (key, pic, color, at, f) in spots {
-        fly::card(ctx, page, key, f, |ctx| {
-            region(ctx, ("welcome tool", page.index, key), area, |ui| cards::tool(ui, at, key, pic, color));
+        fly::card(ctx, page, key, f, |ctx, off, alpha| {
+            region(ctx, ("welcome tool", page.index, key), area, |ui| {
+                ui.opacity = alpha;
+                cards::tool(ui, at + off, key, pic, color);
+            });
         });
     }
 }
@@ -292,19 +310,21 @@ fn promise(ctx: &mut Context, page: &Page) {
     let bot = 104.0;
     let first = floor - 3.0 * row_h - 2.0 * gap;
     let star = Rect::from_center_size(vec2(area.center().x, first - 24.0 - bot * 0.5), Vec2::splat(bot));
-    fly::card(ctx, page, "star", Fly::new(0.0, (0.0, 160.0), 100), |ctx| {
+    fly::card(ctx, page, "star", Fly::new(0.0, (0.0, 160.0), 100), |ctx, off, alpha| {
         region(ctx, ("welcome star", page.index), area, |ui| {
+            ui.opacity = alpha;
             let paused = page.offset.abs() > 0.6;
-            mascot::show(ui, "promise bot", star, "star", Mood::Happy, paused, page.tap, 1.0);
+            mascot::show(ui, "promise bot", star.translate(off), "star", Mood::Happy, paused, page.tap, 1.0);
         });
     });
     for (key, color, label, i) in rows {
         let y = first + i as f32 * (row_h + gap);
         let rect = Rect::from_min_size(vec2(area.min.x + side, y), vec2(w - 2.0 * side, row_h));
         let delay = 260 + 70 * i as u32;
-        fly::card(ctx, page, key, Fly::new(0.0, (0.0, 80.0), delay), |ctx| {
+        fly::card(ctx, page, key, Fly::new(0.0, (0.0, 80.0), delay), |ctx, off, alpha| {
             region(ctx, ("welcome promise", page.index, key), area, |ui| {
-                cards::promise(ui, rect, key, color, label, |ui, c| match i {
+                ui.opacity = alpha;
+                cards::promise(ui, rect.translate(off), key, color, label, |ui, c| match i {
                     0 => icons::draw(ui, c, 19.0, Pic::Shield, Color::WHITE),
                     1 => ui.painter().icon(c, 18.0, Icon::User, Color::WHITE),
                     _ => icons::draw(ui, c, 19.0, Pic::Sparkles, Color::WHITE),

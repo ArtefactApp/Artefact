@@ -836,8 +836,12 @@ impl EditHost for BackendHost {
         match self.sounds.get(&(id.page, id.index)) {
             Some(r) => r.clone(),
             None => {
-                let path = std::env::temp_dir()
-                    .join(format!("artefact-sound-{}-{}-{}.wav", std::process::id(), id.page, id.index));
+                // Must live under `crate::voice::dir()` (`files/voice` on Android),
+                // because `VoiceBridge.playOpen` rejects paths outside that folder.
+                let dir = crate::voice::dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let path =
+                    dir.join(format!("artefact-sound-{}-{}-{}.wav", std::process::id(), id.page, id.index));
                 let _ = std::fs::remove_file(&path);
                 self.sounds.insert((id.page, id.index), None);
                 self.outbox.push(Cmd::Sound(id, path));

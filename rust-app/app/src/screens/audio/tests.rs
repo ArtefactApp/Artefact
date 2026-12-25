@@ -201,3 +201,122 @@ fn a_too_short_comment_is_thrown_away() {
     sheet.stop(&mut ctx);
     assert_eq!(sheet.phase, voice_sheet::Phase::Closed);
 }
+
+#[test]
+fn voice_sheet_pauses_and_resumes_recording() {
+    let mut ctx = Context::new();
+    let mut sheet = voice_sheet::VoiceSheet::default();
+    let mut t = 0.0;
+    let frame = |ctx: &mut Context, t: &mut f64, sheet: &mut voice_sheet::VoiceSheet| {
+        *t += 1.0 / 60.0;
+        ctx.begin_frame(vec2(412.0, 892.0), 2.0, *t, &[]);
+        voice_sheet::show(sheet, ctx);
+        ctx.end_frame();
+    };
+    sheet.begin(&mut ctx);
+    for _ in 0..30 {
+        frame(&mut ctx, &mut t, &mut sheet);
+    }
+    let before = sheet.elapsed;
+    let bars_before = sheet.levels().len();
+    assert!(before > 300.0 && bars_before > 0);
+    sheet.toggle_pause(&mut ctx);
+    assert!(sheet.paused);
+    for _ in 0..30 {
+        frame(&mut ctx, &mut t, &mut sheet);
+    }
+    assert!((sheet.elapsed - before).abs() < 1e-3, "elapsed froze while paused");
+    assert_eq!(sheet.levels().len(), bars_before, "bars froze while paused");
+    sheet.toggle_pause(&mut ctx);
+    assert!(!sheet.paused);
+    for _ in 0..30 {
+        frame(&mut ctx, &mut t, &mut sheet);
+    }
+    assert!(sheet.elapsed > before + 300.0);
+    assert!(sheet.levels().len() > bars_before);
+    sheet.stop(&mut ctx);
+    assert_eq!(sheet.phase, voice_sheet::Phase::Recorded);
+    assert!(!sheet.paused);
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures/verify"]
+fn voice_sheet_captures() -> Result<(), String> {
+    use rust_glass::headless::Headless;
+    use crate::capture::{DT, PHONE};
+    struct Harness {
+        sheet: voice_sheet::VoiceSheet,
+        start: bool,
+        pause: bool,
+        stop: bool,
+    }
+    impl rust_glass::prelude::App for Harness {
+        fn setup(&mut self, ctx: &mut Context) {
+            crate::kit::fonts::register(ctx);
+        }
+        fn update(&mut self, ctx: &mut Context, _info: &rust_glass::FrameInfo) {
+            ctx.set_insets([0.0, 28.0, 0.0, 18.0, 0.0]);
+            let screen = ctx.screen;
+            region(ctx, "bg", screen, |ui| {
+                ui.painter().fill(screen, 0.0, Color::rgb(0.92, 0.94, 0.97));
+                let l = ui.layout_text(
+                    "LogPulse review brief — Page 1 of 2",
+                    &TextStyle::new(16.0).weight(Weight::Semibold),
+                );
+                ui.painter().text(vec2(28.0, 120.0), &l, Color::gray(0.18));
+                let b = ui.layout_text(
+                    "Sample document text behind the voice sheet.",
+                    &TextStyle::new(14.0),
+                );
+                ui.painter().text(vec2(28.0, 152.0), &b, Color::gray(0.4));
+            });
+            if self.start {
+                self.start = false;
+                self.sheet.begin(ctx);
+            }
+            if self.pause {
+                self.pause = false;
+                self.sheet.toggle_pause(ctx);
+            }
+            if self.stop {
+                self.stop = false;
+                self.sheet.stop(ctx);
+            }
+            voice_sheet::show(&mut self.sheet, ctx);
+        }
+    }
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../captures/verify");
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let save = |head: &Headless, name: &str| -> Result<(), String> {
+        image::save_buffer(
+            format!("{dir}/{name}.png"),
+            &head.pixels(),
+            PHONE.0,
+            PHONE.1,
+            image::ColorType::Rgba8,
+        )
+        .map_err(|e| e.to_string())
+    };
+    let mut head = Headless::new(PHONE.0, PHONE.1, PHONE.2)?;
+    let mut app = Harness { sheet: voice_sheet::VoiceSheet::default(), start: true, pause: false, stop: false };
+    app.setup(&mut head.ctx);
+    for _ in 0..150 {
+        head.step(&mut app, DT, &[]);
+    }
+    save(&head, "voice-recording")?;
+    app.pause = true;
+    for _ in 0..30 {
+        head.step(&mut app, DT, &[]);
+    }
+    save(&head, "voice-paused")?;
+    app.pause = true;
+    for _ in 0..30 {
+        head.step(&mut app, DT, &[]);
+    }
+    app.stop = true;
+    for _ in 0..30 {
+        head.step(&mut app, DT, &[]);
+    }
+    save(&head, "voice-recorded")?;
+    Ok(())
+}

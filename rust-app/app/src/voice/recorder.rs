@@ -45,12 +45,13 @@ struct Shared {
     bars: Vec<f32>,
     bar_peak: f32,
     bar_n: u32,
+    paused: bool,
     failed: bool,
 }
 
 impl Shared {
     fn push(&mut self, s: i16) {
-        if self.samples.len() as u32 >= MAX_MS / 1000 * RATE {
+        if self.paused || self.samples.len() as u32 >= MAX_MS / 1000 * RATE {
             return;
         }
         self.samples.push(s);
@@ -197,6 +198,15 @@ impl Recorder {
 
     pub fn is_recording(&self) -> bool {
         self.live
+    }
+
+    pub fn set_paused(&mut self, paused: bool) {
+        self.pump();
+        self.shared.lock().unwrap().paused = paused;
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.shared.lock().unwrap().paused
     }
 
     /// The microphone stopped working.

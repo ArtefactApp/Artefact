@@ -530,8 +530,8 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     );
     let top = Rect::from_min_size(vec2(area.min.x + 14.0, area.min.y + 8.0), vec2(area.width() - 28.0, 48.0));
     let picture = Rect {
-        min: vec2(area.min.x + side, top.max.y + 10.0),
-        max: vec2(area.max.x - side, bar1.min.y - 8.0),
+        min: vec2(area.min.x + side, top.max.y + 14.0),
+        max: vec2(area.max.x - side, bar1.min.y - 14.0),
     };
 
     // Typing takes the keys and the screen.
@@ -559,16 +559,28 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
         picture_view(state, ctx, picture, dim);
     }
 
-    // The picture fades under the bars, never cut by them.
-    region(ctx, "photo fades", picture.expand(2.0), |ui| {
-        let band = 18.0;
-        let top_band = Rect::from_min_size(picture.min - vec2(0.0, 2.0), vec2(picture.width(), band));
-        let bot_band =
-            Rect::from_min_size(vec2(picture.min.x, picture.max.y - band + 2.0), vec2(picture.width(), band));
-        let mut p = ui.painter();
-        p.gradient(top_band, 0.0, GROUND, GROUND.fade(0.0), vec2(0.0, 1.0));
-        p.gradient(bot_band, 0.0, GROUND.fade(0.0), GROUND, vec2(0.0, 1.0));
-    });
+    // Fade edges only when the zoomed/panned photo extends past the frame,
+    // keeping an unzoomed photo's rounded corners crisp and uncut.
+    let shown = shown_rect(state, picture, (state.crop.width() * dim.w) / (state.crop.height() * dim.h));
+    let clip_top = state.mode != CROP && shown.min.y < picture.min.y - 1.0;
+    let clip_bot = state.mode != CROP && shown.max.y > picture.max.y + 1.0;
+    if clip_top || clip_bot {
+        region(ctx, "photo fades", picture.expand(2.0), |ui| {
+            let band = 18.0;
+            let mut p = ui.painter();
+            if clip_top {
+                let top_band = Rect::from_min_size(picture.min - vec2(0.0, 2.0), vec2(picture.width(), band));
+                p.gradient(top_band, 0.0, GROUND, GROUND.fade(0.0), vec2(0.0, 1.0));
+            }
+            if clip_bot {
+                let bot_band = Rect::from_min_size(
+                    vec2(picture.min.x, picture.max.y - band + 2.0),
+                    vec2(picture.width(), band),
+                );
+                p.gradient(bot_band, 0.0, GROUND.fade(0.0), GROUND, vec2(0.0, 1.0));
+            }
+        });
+    }
 
     // ---- the top row
     let changed = state.changed();

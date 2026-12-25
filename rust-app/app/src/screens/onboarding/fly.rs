@@ -49,8 +49,18 @@ impl Default for State {
     }
 }
 
-/// Draws a card of `page` that flies in. `draw` draws the card at its place.
-pub fn card(ctx: &mut Context, page: &Page, id: impl Hash, fly: Fly, draw: impl FnOnce(&mut Context)) {
+/// Draws a card of `page` that flies in without allocating a nested
+/// full-screen cached layer per card. Cards containing glass therefore share
+/// one backdrop capture and blur chain with the rest of the page, eliminating
+/// the lag on pages 2–4 while keeping the exact same spring, stagger, fade
+/// and swipe sway.
+pub fn card(
+    ctx: &mut Context,
+    page: &Page,
+    id: impl Hash,
+    fly: Fly,
+    draw: impl FnOnce(&mut Context, Vec2, f32),
+) {
     let key = Id::new(("welcome card", page.index, page.epoch, Id::new(id).0));
     let mut st: State = ctx.get(key);
     let now = ctx.time;
@@ -73,5 +83,5 @@ pub fn card(ctx: &mut Context, page: &Page, id: impl Hash, fly: Fly, draw: impl 
     }
     let sway = page.sway() * page.area.width() * 0.18;
     let offset = fly.from * (1.0 - st.place.value) + vec2(sway, 0.0);
-    ctx.cached_layer(key, offset, alpha, draw);
+    draw(ctx, offset, alpha);
 }
