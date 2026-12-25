@@ -251,6 +251,13 @@ impl ArtefactApp {
         if came.is_empty() {
             return;
         }
+        // A picture on its own goes to the photo editor.
+        if let [(path, name)] = came.as_slice()
+            && let Some(id) = screens::photo_editor::open_file(&mut self.data, path, name)
+        {
+            self.nav.push(Route::PhotoEditor(id));
+            return;
+        }
         let ids: Vec<mock::DocId> = came.iter().filter_map(|(p, n)| self.take_in(p, n)).collect();
         match ids.first() {
             Some(&id) => {

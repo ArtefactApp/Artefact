@@ -286,17 +286,17 @@ Big picture
 | Branch colour palette (8 colours + inherit sweep swatch) | MindMap.kt:1229 | ✅ | mind_map/bars.rs, model.rs `PALETTE` |
 | Undo / Redo (80 snapshots) | MindMap.kt:738 | ✅ | mind_map/model.rs (`Work`) |
 | Haptics (Rise, Fall, ToggleOn/Off, Tick, Press, Confirm) | doc 62 §6 | ✅ | mind_map/mod.rs |
-| More menu: Fit, branch sides, Save as image / PDF / OPML | MindMap.kt:1185 | 🟡 menu present; exports only toast "Saved as X in Downloads" | mind_map/mod.rs:486 |
-| PNG export (4096 px cap), PDF export (one page), OPML write; Downloads + Open action | MindMap.kt:939 | ❌ UI only, engine not wired | none |
-| Six layouts: Balanced, Logic (right), Org, Tree, Timeline, Radial; "Layout" menu | MindMap.kt:215, 638-770 | 🟡 only two (both sides / right) | mind_map/model.rs |
-| Text direction Auto / LTR / RTL, mirrored layout | MindMap.kt:231, 268 | ❌ | none |
-| Search ideas with match count and highlight | MindMap.kt:1522 | ❌ | none |
-| Outline view (list of ideas with indent / outdent), "Map view" toggle | MindMap.kt:2027, 2047 | ❌ | none |
-| Per-idea text style: bold, italic, underline, strike, highlight mark, text colour, larger / smaller, alignment | MindMap.kt:158-190, 1694 | ❌ | none |
+| More menu: Fit, branch sides, Save as image / PDF / OPML | MindMap.kt:1185 | ✅ Fit, Search, Outline, Layout, Direction, three saves (branch sides are the Balanced / Logic layouts) | mind_map/bars.rs |
+| PNG export (4096 px cap), PDF export (one page), OPML write; Downloads + Open action | MindMap.kt:939 | 🟡 PNG (4096 px cap), one-page PDF (a picture of the map on white, not vector as Kotlin) and OPML written to Downloads with an Open toast; Downloads and Open need a phone test | mind_map/export.rs, mod.rs |
+| Six layouts: Balanced, Logic (right), Org, Tree, Timeline, Radial; "Layout" menu | MindMap.kt:215, 638-770 | ✅ six layouts, kept with the map, undoable | mind_map/layout.rs |
+| Text direction Auto / LTR / RTL, mirrored layout | MindMap.kt:231, 268 | ✅ Auto / LTR / RTL, mirrored | mind_map/layout.rs, model.rs |
+| Search ideas with match count and highlight | MindMap.kt:1522 | ✅ count, previous / next, ring on finds, opens folded branches | mind_map/bars.rs, mod.rs |
+| Outline view (list of ideas with indent / outdent), "Map view" toggle | MindMap.kt:2027, 2047 | ✅ lines typed in place, Enter for a new one, Indent / Outdent, Map view (the keys sit at the foot of the screen, not tracked to the keyboard; needs a phone test) | mind_map/outline.rs |
+| Per-idea text style: bold, italic, underline, strike, highlight mark, text colour, larger / smaller, alignment | MindMap.kt:158-190, 1694 | ✅ Style tool: bold, italic, underline, strike, highlight (one colour), text colour, larger / smaller, alignment | mind_map/bars.rs, layout.rs |
 | Text note outline parser (`parseOutline`: headings, bullets, indent, 400 cap) | MindMap.kt:415 | 🟡 a simpler lines-to-branches rule | note/mod.rs:296 |
-| 400-idea load cap | MindMap.kt:296 | ❌ | none |
-| OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml` | MindMap.kt:374, 1863 | ❌ | none |
-| Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler | MindMap.kt:2122, manifest | ❌ | none |
+| 400-idea load cap | MindMap.kt:296 | ✅ | mind_map/mod.rs |
+| OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml` | MindMap.kt:374, 1863 | 🟡 reader written and tested; no file handler or preview screen opens a file into a map (outside the mind map folder) | mind_map/import.rs |
+| Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler | MindMap.kt:2122, manifest | 🟡 reader written and tested; no `.excalidraw` file handler yet | mind_map/import.rs |
 | Read-only preview over a text note (`MindMapScreen`) | MindMap.kt:1851 | ❌ the note toolbar creates an editable map instead | note/mod.rs:289 |
 | Desk MapCard (92 dp map well, lavender) | Cards.kt:276 | ✅ | home/cards.rs |
 | Empty map pruned on close, new map starts typing the centre | AppViewModel.kt:2983 | ✅ | mind_map/mod.rs:628 |
@@ -319,13 +319,13 @@ Big picture
 | EXIF orientation as the start frame (orientation 1-8) | PhotoEditor.kt:1131 | ✅ a picture stored turned is stood upright (pixels rewritten, q95) when the editor opens it | photo_editor/bake.rs |
 | Blur mode: brush width 2..16 slider with size dot, Blur / Pixelate / Erase chips, Undo, brush ring under the finger | PhotoEditor.kt:916 | ✅ | photo_editor/marks.rs |
 | Draw: pen width 4..40, 10 colours, Undo | PhotoEditor.kt:938 | ✅ | marks.rs |
-| Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | 🟡 labels, drag, snap guide and typing exist; font count/styles and custom fonts not verified | marks.rs, mod.rs:760 |
+| Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | 🟡 4 fonts, 3 styles, 10 inks, pinch to size, snap guide; no two-finger turn (rust-glass draws no turned text) | marks.rs, mod.rs |
 | Custom font add / choose / "can't be used" (new) | PhotoEditor.kt (`photo_font_*`) | ❌ | none |
 | Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ | mod.rs:392 |
 | Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | 🟡 pinch zoom of the picture exists in every mode but Crop; no separate preview screen | mod.rs |
 | Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | 🟡 real note photos use `artefact::PhotoEditor` (LightCraft `render` at 720 px, cached by edit key); mock fallback when no file on disk | photo_editor/mod.rs |
 | Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ✅ LightCraft export, then blur / pixelate, pen and words painted into the JPEG (needs a phone test for the system monospace face) | photo_editor/bake.rs, mod.rs |
-| Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | ❌ | none |
+| Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | 🟡 a picture opened from another app (or the picker's Open) goes to the editor, Done saves "<name> edited.jpg" to Downloads; images are not listed in Files / Recent (needs a phone test) | lib.rs, photo_editor/mod.rs |
 | Tools tab ▸ Edit photo (pick photo, new note with it, save copy) | Common.kt, AppViewModel.kt `pickPhotoToEdit` | ❌ no Tools tile / `ToolKind` | none |
 | Desk Images shelf and long-press "Edit picture" open the editor | HomeScreen.kt:347, 607 | ✅ | home/mod.rs:489 |
 

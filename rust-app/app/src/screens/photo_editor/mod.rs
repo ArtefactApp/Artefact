@@ -35,7 +35,7 @@ use self::ui_bits::{Dial, dot_row, readout, round_tool, tab};
 use crate::kit::canvas::Canvas;
 use crate::kit::field::Field;
 use crate::kit::line_icons::{self, Line};
-use crate::mock::{Data, PhotoEdit, PhotoId};
+use crate::mock::{Data, NoteId, Photo, PhotoEdit, PhotoId};
 use crate::shell::Nav;
 
 /// The ground of the editor, always dark.
@@ -394,6 +394,57 @@ impl State {
 }
 
 /// The largest rectangle of `ratio` (width over height) in `area`, centered.
+/// A picture opened from a file, not from a note: its id and file name.
+static OPENED_FILE: std::sync::Mutex<Option<(PhotoId, String)>> = std::sync::Mutex::new(None);
+
+/// Takes an image file into the editor, as an upright JPEG copy that belongs
+/// to no note. The copy of the file opened before goes. `None` when it isn't
+/// a picture or nothing is kept on disk.
+pub fn open_file(data: &mut Data, path: &std::path::Path, name: &str) -> Option<PhotoId> {
+    let dir = data.data_dir.clone()?;
+    let is_picture = [".jpg", ".jpeg", ".png"].iter().any(|e| name.to_ascii_lowercase().ends_with(e));
+    if !is_picture {
+        return None;
+    }
+    let img = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?;
+    let mut file = OPENED_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let old: Vec<PhotoId> =
+        data.photos.iter().filter(|p| p.note == NoteId(0) && p.list.is_none()).map(|p| p.id).collect();
+    crate::screens::note::forget_photos(data, &old);
+    let id = PhotoId(data.new_id());
+    let copy = dir.join("opened.jpg");
+    // A JPEG is copied as it is (the editor stands it upright); others are made one.
+    let jpeg = std::fs::read(path).is_ok_and(|b| b.starts_with(&[0xFF, 0xD8]));
+    let ready = if jpeg {
+        std::fs::copy(path, &copy).is_ok()
+    } else {
+        img.to_rgb8().save_with_format(&copy, image::ImageFormat::Jpeg).is_ok()
+    };
+    if !ready || !crate::store::keep_photo(data, id, &copy) {
+        return None;
+    }
+    let _ = std::fs::remove_file(&copy);
+    data.photos.push(Photo { id, note: NoteId(0), list: None, seed: 0 });
+    *file = Some((id, name.to_string()));
+    Some(id)
+}
+
+/// Done on a picture opened from a file: "<name> edited.jpg" goes to
+/// Downloads. False for any other picture.
+fn save_copy(ctx: &mut Context, data: &Data, id: PhotoId) -> bool {
+    let file = OPENED_FILE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let Some((_, name)) = file.filter(|f| f.0 == id) else { return false };
+    let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+    let saved = crate::store::photo_path(data, id).and_then(|path| {
+        crate::host::save_download(ctx, data.data_dir.as_deref(), &path, &format!("{stem} edited.jpg"))
+    });
+    match saved {
+        Some(n) => ctx.toast(Some(Icon::Check), format!("Saved {n} to Downloads")),
+        None => ctx.toast(Some(Icon::Warning), "The picture couldn't be saved."),
+    }
+    true
+}
+
 fn fit(area: Rect, ratio: f32) -> Rect {
     let (w, h) = (area.width().max(1.0), area.height().max(1.0));
     let size = if w / h > ratio { vec2(h * ratio, h) } else { vec2(w, w / ratio) };
@@ -614,7 +665,9 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
                     }
                 }
             }
-            if saved_real {
+            if saved_real && save_copy(ctx, data, id) {
+                nav.back();
+            } else if saved_real {
                 let (mut crop, marks) =
                     ([0.0; 4], state.marks.pens.len() + state.marks.smudges.len() + state.marks.labels.len());
                 crop.copy_from_slice(&[state.crop.x0, state.crop.y0, state.crop.x1, state.crop.y1]);
