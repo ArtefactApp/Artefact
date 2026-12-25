@@ -13,6 +13,7 @@
 mod develop;
 mod geometry;
 mod marks;
+mod bake;
 pub mod thumb;
 mod ui_bits;
 
@@ -414,6 +415,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.opened = Some(id);
         state.seed = data.photo(id).map_or(11, |p| p.seed);
         state.real_path = crate::store::photo_path(data, id).filter(|p| p.is_file());
+        // A camera picture stored turned is stood upright first (EXIF 2 to 8).
+        if let Some(path) = &state.real_path
+            && bake::upright(path)
+        {
+            if let Some(thumb) = crate::store::thumb_path(id)
+                && let Ok(img) = image::open(path)
+            {
+                let _ = img.thumbnail(512, 512).to_rgb8().save_with_format(&thumb, image::ImageFormat::Jpeg);
+            }
+            thumb::invalidate(ctx, id);
+        }
         if let Some(path) = &state.real_path
             && let Ok(dims) = image::image_dimensions(path)
             && dims.1 > 0
@@ -574,6 +586,10 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
                     92,
                 ) {
                     Ok(()) => {
+                        if !bake::marks(&out_path, &state.marks, state.dim(), look.angle, look.crop) {
+                            ctx.toast(Some(Icon::Warning), "The marks couldn't be painted on the picture.");
+                        }
+                        state.marks.clear();
                         if let Some(thumb) = crate::store::thumb_path(id)
                             && let Ok(img) = image::open(&out_path)
                         {

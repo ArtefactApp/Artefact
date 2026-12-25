@@ -240,11 +240,11 @@ Big picture
 | Legacy "thought" notes (reading hint, delete when unedited after 700 ms) | AppViewModel.kt:2990 | ✅ "Tap here to continue…" while unedited; never-written thoughts are dropped on import | note/mod.rs, store.rs |
 | Mind map overlay for a text note (Make map from the outline) | NoteEditor.kt:121 | ✅ | note/mod.rs:289 |
 | Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard | AppLock.kt, Notes.kt:90 | 🟡 locked face, Unlock gate, re-locks after a minute; `host::authenticate` needs the Java answer (`auth?title=`); desktop opens straight away | note/mod.rs, host.rs |
-| Note folders (`folder` field, Folders store) | Folders.kt | 🟡 folders exist in the data store (Files area); note-in-folder not verified | store.rs:37 |
+| Note folders (`folder` field, Folders store) | Folders.kt | ✅ Kotlin folders.json and each item's `folder` are imported; folders list their notes | store.rs |
 | Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | 🟡 `.md` from the lists opens as blocks, tap to write in place, ticks, 700 ms autosave into the file the app opened; on Android the source the file was imported from is not written back (needs a phone test) | note/md_file.rs, note/md_screen.rs |
 | Markdown toolbar: Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, "Open as pages" | MarkdownNote.kt:333 | ✅ Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, Open as pages | note/md_screen.rs |
 | Quick Preview of a Markdown file (blocks as list items) | MarkdownNote.kt:376 | ❌ Quick Preview does not draw the blocks yet | none |
-| Persistence format `notes.json` (id, kind, title, body, items with completedAt, images, audio, wave, pinned, map, folder, archived) | Notes.kt | 🟡 own JSON; imports Kotlin `notes.json` once, no `archived`/`folder`/`completedAt` | store.rs |
+| Persistence format `notes.json` (id, kind, title, body, items with completedAt, images, audio, wave, pinned, map, folder, archived) | Notes.kt | ✅ own JSON; imports Kotlin `notes.json` once with `folder`, `completedAt` and `archived` items | store.rs |
 
 ---
 
@@ -316,7 +316,7 @@ Big picture
 | Crop: frame with corner arms, Free-shape edge handles, dim 72 %, thirds grid that fades in on drag, 56 dp minimum, constrained to the straightened picture | PhotoEditor.kt:527, 740 | ✅ | photo_editor/geometry.rs, mod.rs:835 |
 | Straighten dial ±45° (9 dp per degree, snap near 0, double-tap to 0, tick per degree) | PhotoEditor.kt:1209 | ✅ | photo_editor/ui_bits.rs (`Dial`) |
 | Rotate (quarter turns), Mirror, shape chips Free / Original / 1:1 / 4:5 / 3:4 / 4:3 / 16:9 / 9:16 | PhotoEditor.kt:380, 193 | ✅ | mod.rs:50 |
-| EXIF orientation as the start frame (orientation 1-8) | PhotoEditor.kt:1131 | ❌ (the picture is procedural) | none |
+| EXIF orientation as the start frame (orientation 1-8) | PhotoEditor.kt:1131 | ✅ a picture stored turned is stood upright (pixels rewritten, q95) when the editor opens it | photo_editor/bake.rs |
 | Blur mode: brush width 2..16 slider with size dot, Blur / Pixelate / Erase chips, Undo, brush ring under the finger | PhotoEditor.kt:916 | ✅ | photo_editor/marks.rs |
 | Draw: pen width 4..40, 10 colours, Undo | PhotoEditor.kt:938 | ✅ | marks.rs |
 | Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | 🟡 labels, drag, snap guide and typing exist; font count/styles and custom fonts not verified | marks.rs, mod.rs:760 |
@@ -324,7 +324,7 @@ Big picture
 | Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ | mod.rs:392 |
 | Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | 🟡 pinch zoom of the picture exists in every mode but Crop; no separate preview screen | mod.rs |
 | Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | 🟡 real note photos use `artefact::PhotoEditor` (LightCraft `render` at 720 px, cached by edit key); mock fallback when no file on disk | photo_editor/mod.rs |
-| Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | 🟡 exports JPEG q92 via LightCraft and refreshes thumbnail for real photos; painting marks onto the saved JPEG still pending | photo_editor/mod.rs, thumb.rs |
+| Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ✅ LightCraft export, then blur / pixelate, pen and words painted into the JPEG (needs a phone test for the system monospace face) | photo_editor/bake.rs, mod.rs |
 | Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | ❌ | none |
 | Tools tab ▸ Edit photo (pick photo, new note with it, save copy) | Common.kt, AppViewModel.kt `pickPhotoToEdit` | ❌ no Tools tile / `ToolKind` | none |
 | Desk Images shelf and long-press "Edit picture" open the editor | HomeScreen.kt:347, 607 | ✅ | home/mod.rs:489 |
