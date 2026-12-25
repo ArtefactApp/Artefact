@@ -241,7 +241,22 @@ public class ArtefactActivity extends GlassActivity {
     }
 
     /** Sets {@code ARTEFACT_SYSTEM_DARK} for the library, which reads it on its own thread. */
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(SettingsBridge.wrap(base));
+    }
+
+    /** The phone's language (with the per-app choice on Android 13+), for "System default" and the app's texts. */
+    protected final void handOverSystemLanguage() {
+        try {
+            Os.setenv("ARTEFACT_LOCALE", getResources().getConfiguration().getLocales().get(0).toLanguageTag(), true);
+        } catch (Exception ignored) {
+            // English.
+        }
+    }
+
     protected final void handOverSystemTheme() {
+        handOverSystemLanguage();
         int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         try {
             Os.setenv("ARTEFACT_SYSTEM_DARK", night == Configuration.UI_MODE_NIGHT_YES ? "1" : "0", true);

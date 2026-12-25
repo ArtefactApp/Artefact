@@ -256,7 +256,10 @@ object ArtefactWidgets {
             Shelf.Recent, Shelf.Starred -> {
                 val starred = shelf == Shelf.Starred
                 val docs = json.optJSONArray(if (starred) "starred" else "recent").objects()
-                val drawn = cards.docs(if (starred) "Starred" else "Recent", docs.map { WidgetCards.Doc(it.optString("name"), it.optString("kind"), it.optString("page").takeIf { p -> p.isNotBlank() && p != "null" }) },
+                // the desk's own Recent / document card, as the app drew it (the hand-painted card is the fallback)
+                val pic = json.optJSONObject(if (starred) "starred_card" else "recent_card")
+                    ?.takeIf { File(it.optString("file")).isFile }?.let { fit(it.optString("file"), w, h)?.first }
+                val drawn = if (pic != null) WidgetCards.DrawnDocs(pic, emptyList()) else cards.docs(if (starred) "Starred" else "Recent", docs.map { WidgetCards.Doc(it.optString("name"), it.optString("kind"), it.optString("page").takeIf { p -> p.isNotBlank() && p != "null" }) },
                     if (starred) "Star a file and it shows here" else "The documents you open show here", starred)
                 views.setImageViewBitmap(R.id.card_image, drawn.bitmap)
                 views.setContentDescription(R.id.card_image, if (starred) "Starred" else "Recent")

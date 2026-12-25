@@ -104,7 +104,11 @@ fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
     };
     let recent: Vec<_> = data.recent_docs().into_iter().take(6).map(doc).collect();
     let starred: Vec<_> = data.documents.iter().filter(|d| d.starred).take(6).map(doc).collect();
-    serde_json::json!({ "dark": dark, "lists": lists, "notes": notes, "recent": recent, "starred": starred })
+    serde_json::json!({
+        "dark": dark, "lists": lists, "notes": notes, "recent": recent, "starred": starred,
+        "recent_card": card_entry(dir, "recent", &recent_sig(data, dark)),
+        "starred_card": card_entry(dir, "starred", &starred_sig(data, dark)),
+    })
         .to_string()
 }
 
@@ -217,6 +221,16 @@ fn card_entry(dir: Option<&Path>, key: &str, sig: &str) -> serde_json::Value {
     }
 }
 
+fn recent_sig(data: &Data, dark: bool) -> String {
+    let docs: Vec<_> = data.recent_docs().into_iter().take(3).map(|d| (&d.name, kind(d.kind), d.id.0)).collect();
+    hash_of(&format!("{dark}|recent|{docs:?}"))
+}
+
+fn starred_sig(data: &Data, dark: bool) -> String {
+    let doc = data.starred_docs().into_iter().next().map(|d| (&d.name, kind(d.kind), d.id.0));
+    hash_of(&format!("{dark}|starred|{doc:?}"))
+}
+
 /// The lists and notes the widgets pick from, in their order, as (key, signature).
 fn wanted(data: &Data, dark: bool) -> Vec<(String, String)> {
     let mut lists: Vec<_> = data.todos.iter().collect();
@@ -228,6 +242,8 @@ fn wanted(data: &Data, dark: bool) -> Vec<(String, String)> {
         .take(MAX_CARDS)
         .map(|l| (format!("todo-{}", l.id.0), list_sig(l, dark)))
         .chain(notes.iter().take(MAX_CARDS).map(|n| (format!("note-{}", n.id.0), note_sig(n, dark))))
+        .chain(data.recent_docs().first().map(|_| ("recent".to_string(), recent_sig(data, dark))))
+        .chain(data.starred_docs().first().map(|_| ("starred".to_string(), starred_sig(data, dark))))
         .collect()
 }
 
@@ -281,15 +297,23 @@ fn cut(frame: &[u8], width: u32, height_pts: f32) -> image::RgbaImage {
 }
 
 /// Draws every list (and its flipped twin) and note to `dir/widget-cards`. Blocks, on a GPU.
-fn render_cards(dir: &Path, todos: Vec<crate::mock::TodoList>, notes: Vec<crate::mock::Note>, dark: bool) -> Result<(), String> {
+fn render_cards(dir: &Path, seed: Data, dark: bool) -> Result<(), String> {
     use crate::screens::home::model::Card;
     let out = dir.join(CARDS);
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let (w, h) = ((CARD_W + 40.0) * SCALE, 560.0 * SCALE);
     let mut host = rust_glass::headless::Headless::new(w as u32, h as u32, SCALE)?;
+    let (todos, notes) = (seed.todos.clone(), seed.notes.clone());
+    // The desk's own Recent card, and the document card of the first starred file (for Starred).
+    let recent_sig = recent_sig(&seed, dark);
+    let starred_sig = starred_sig(&seed, dark);
+    let first_starred = seed.starred_docs().first().map(|d| d.id);
+    let has_recent = !seed.recent_docs().is_empty();
     let mut data = Data::new();
-    data.todos = todos.clone();
-    data.notes = notes.clone();
+    data.todos = seed.todos.clone();
+    data.notes = seed.notes.clone();
+    data.documents = seed.documents.clone();
+    data.recents = seed.recents.clone();
     let mut app = CardApp {
         data,
         wall: crate::wallpaper::Wallpaper::new(),
@@ -347,6 +371,16 @@ fn render_cards(dir: &Path, todos: Vec<crate::mock::TodoList>, notes: Vec<crate:
             index.insert(key, serde_json::json!({ "sig": note_sig(n, dark), "w": pw, "h": ph, "spots": [] }));
         }
     }
+    if has_recent
+        && let Some((pw, ph)) = shoot(&mut app, &mut host, Card::Recent, "recent.png")
+    {
+        index.insert("recent".into(), serde_json::json!({ "sig": recent_sig, "w": pw, "h": ph, "spots": [] }));
+    }
+    if let Some(id) = first_starred
+        && let Some((pw, ph)) = shoot(&mut app, &mut host, Card::Doc(id), "starred.png")
+    {
+        index.insert("starred".into(), serde_json::json!({ "sig": starred_sig, "w": pw, "h": ph, "spots": [] }));
+    }
     let tmp = out.join("index.json.tmp");
     std::fs::write(&tmp, serde_json::Value::Object(index).to_string()).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, out.join("index.json")).map_err(|e| e.to_string())
@@ -370,9 +404,15 @@ fn start_cards(dir: &Path, data: &Data, dark: bool, tried: &mut Vec<(String, Str
         return;
     }
     *tried = want;
-    let (dir, todos, notes) = (dir.to_path_buf(), data.todos.clone(), data.notes.clone());
+    let dir = dir.to_path_buf();
+    // The thread builds its own Data (the app's holds the backend), from copies of what the cards show.
+    let (todos, notes, documents, recents) = (data.todos.clone(), data.notes.clone(), data.documents.clone(), data.recents.clone());
     std::thread::spawn(move || {
-        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render_cards(&dir, todos, notes, dark)));
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut seed = Data::new();
+            (seed.todos, seed.notes, seed.documents, seed.recents) = (todos, notes, documents, recents);
+            render_cards(&dir, seed, dark)
+        }));
         match done {
             Ok(Err(e)) => log::warn!("widget cards: {e}"),
             Err(_) => log::warn!("widget cards: the render panicked"),
@@ -389,7 +429,9 @@ mod tests {
     fn cards_are_rendered_with_their_pills() {
         let dir = std::env::temp_dir().join(format!("artefact-cards-{}", std::process::id()));
         let data = Data::new();
-        render_cards(&dir, data.todos.clone(), data.notes.clone(), false).unwrap();
+        let mut seed = Data::new();
+        seed.todos = data.todos.clone();
+        render_cards(&dir, seed, false).unwrap();
         let list = &data.todos[0];
         let entry = card_entry(Some(&dir), &format!("todo-{}", list.id.0), &list_sig(list, false));
         assert!(entry["spots"].as_array().is_some_and(|s| !s.is_empty()), "{entry}");

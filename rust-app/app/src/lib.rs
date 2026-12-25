@@ -472,6 +472,7 @@ impl App for ArtefactApp {
         self.wallpaper.choose(self.data.prefs.wallpaper, self.data.prefs.clean, gallery);
         kit::fonts::apply(ctx, self.data.prefs.font);
         i18n::choose(self.data.prefs.language, &self.system_tag);
+        host::follow_language(ctx, self.data.prefs.language);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
         let Self { shell, nav, screens, data, wallpaper, library, waking, last_touch, .. } = self;
         shell.update(

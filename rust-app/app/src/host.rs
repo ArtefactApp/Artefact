@@ -965,6 +965,26 @@ pub fn audio_loop(on: bool) {
     }
 }
 
+/// Tells the phone which language the app was set to (Settings ▸ App language; `None`: the phone's),
+/// so its own texts (pickers, permission dialogs) follow, as Android's per-app language. Cheap to
+/// call every frame: it only asks when the choice changed.
+pub fn follow_language(ctx: &mut Context, chosen: Option<usize>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static TOLD: AtomicUsize = AtomicUsize::new(usize::MAX - 1);
+    let now = chosen.unwrap_or(usize::MAX);
+    if TOLD.swap(now, Ordering::Relaxed) == now {
+        return;
+    }
+    // The first frame only records the start (the phone already has this choice).
+    let first = !TOLD_ONCE.swap(true, Ordering::Relaxed);
+    if !(first && chosen.is_none()) {
+        let tag = chosen.and_then(|i| crate::i18n::TAGS.get(i)).copied().unwrap_or("");
+        ask(ctx, "app_language", &[("tag", tag)]);
+    }
+}
+
+static TOLD_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// A short beep: the QR scanner read a code.
 pub fn beep(ctx: &mut Context) {
     if ANDROID {

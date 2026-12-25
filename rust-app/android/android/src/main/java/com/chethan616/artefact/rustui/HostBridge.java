@@ -233,6 +233,9 @@ final class HostBridge {
                     case "voice_settings":
                         settings.command(what, uri.getQueryParameter("on"));
                         break;
+                    case "app_language":
+                        settings.command(what, uri.getQueryParameter("tag"));
+                        break;
                     case "beep":
                         beep();
                         break;

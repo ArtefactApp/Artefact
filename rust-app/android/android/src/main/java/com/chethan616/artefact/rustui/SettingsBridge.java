@@ -48,6 +48,9 @@ final class SettingsBridge {
             case "app_lock":
                 setLock("1".equals(on));
                 break;
+            case "app_language":
+                setLanguage(on == null ? "" : on);
+                break;
             case "pdf_recents_cards":
                 prefs.edit().putBoolean("pdf_recents_cards", "1".equals(on)).apply();
                 break;
@@ -64,6 +67,39 @@ final class SettingsBridge {
             default:
                 break;
         }
+    }
+
+    /**
+     * The app's language (Android 13+: the system's per-app language, which the phone's own dialogs
+     * and pickers follow; earlier: kept, and applied to the activity's resources at the next start).
+     * Empty: the phone's.
+     */
+    private void setLanguage(String tag) {
+        prefs.edit().putString("app_language", tag).apply();
+        if (Build.VERSION.SDK_INT >= 33) {
+            android.app.LocaleManager manager = activity.getSystemService(android.app.LocaleManager.class);
+            if (manager != null) {
+                manager.setApplicationLocales(tag.isEmpty()
+                        ? android.os.LocaleList.getEmptyLocaleList()
+                        : android.os.LocaleList.forLanguageTags(tag));
+            }
+        }
+    }
+
+    /** Before Android 13: the chosen language on the activity's base context. */
+    static Context wrap(Context base) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return base;
+        }
+        String tag = base.getSharedPreferences("host", Context.MODE_PRIVATE).getString("app_language", "");
+        if (tag == null || tag.isEmpty()) {
+            return base;
+        }
+        java.util.Locale locale = java.util.Locale.forLanguageTag(tag);
+        java.util.Locale.setDefault(locale);
+        android.content.res.Configuration config = new android.content.res.Configuration(base.getResources().getConfiguration());
+        config.setLocale(locale);
+        return base.createConfigurationContext(config);
     }
 
     private void open(Intent first, Intent fallback) {
