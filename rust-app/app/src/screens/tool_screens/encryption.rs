@@ -55,14 +55,14 @@ pub fn show(
     let (bad_new, mismatch) = (bad(&state.new), !state.repeat.is_empty() && state.repeat != state.new);
     let can_set = !state.new.is_empty() && !state.repeat.is_empty() && !bad_new && !mismatch;
     let (label, enabled) =
-        if tab == 0 { ("Set password", can_set) } else { ("Remove password", is_locked) };
+        if tab == 0 { (crate::i18n::tr("common_tool_set_password"), can_set) } else { (crate::i18n::tr("tools_unlock_action"), is_locked) };
     let action = Action { label, enabled: enabled && !busy, foot: Foot::Right };
     let State { tab: tab_state, new, repeat, visible, info: about, .. } = &mut *state;
     let out = frame::show(
         ctx,
         area,
         "tool encryption",
-        Title::Large("Encryption"),
+        Title::Large(crate::i18n::tr("tool_encryption")),
         action,
         |ui| {
             if ui.add(Button::icon_only(Icon::Info)).clicked() {
@@ -82,37 +82,37 @@ pub fn show(
                 let ink = Surface::Content { dark: text::backdrop_dark(ui.ctx) }.text_color().fade(0.8);
                 tool_icons::draw(ui, at.center(), 15.0, glyph, ink);
                 let line =
-                    if is_locked { "This PDF is password-protected" } else { "This PDF has no password" };
+                    if is_locked { crate::i18n::tr("tools_unlock_title") } else { crate::i18n::tr("msg_no_password_yet") };
                 text::on_wallpaper(ui, line, TextStyle::new(ui.ctx.theme.caption_size + 1.0), 0.85);
             });
             ui.space(8.0);
-            let t = tabs::show(ui, "encryption tabs", &["Set password", "Remove password"], tab);
+            let t = tabs::show(ui, "encryption tabs", &[crate::i18n::tr("common_tool_set_password"), crate::i18n::tr("tools_unlock_action")], tab);
             if t != tab {
                 *tab_state = Some(t);
                 ui.ctx.request_repaint();
             }
             ui.space(4.0);
             if t == 0 {
-                text::intro(ui, "Save a copy that asks for a password before it opens");
-                if password::show(ui, "new password", new, "New password", *visible, bad_new) {
+                text::intro(ui, crate::i18n::tr("tools_set_password_body"));
+                if password::show(ui, "new password", new, crate::i18n::tr("rs_new_password"), *visible, bad_new) {
                     *visible = !*visible;
                 }
                 if bad_new {
-                    error(ui, "Use 6 to 128 characters: letters, numbers and symbols, no spaces.");
+                    error(ui, crate::i18n::tr("tools_password_rule"));
                 }
-                if password::show(ui, "repeat password", repeat, "Repeat the password", *visible, mismatch) {
+                if password::show(ui, "repeat password", repeat, crate::i18n::tr("rs_repeat_password"), *visible, mismatch) {
                     *visible = !*visible;
                 }
                 if mismatch {
-                    error(ui, "The passwords don't match.");
+                    error(ui, crate::i18n::tr("sign_password_mismatch"));
                 }
             } else if is_locked {
                 text::intro(
                     ui,
-                    "Save a copy that opens without its password, for good. Its restrictions on printing, copying and editing are lifted too.",
+                    crate::i18n::tr("tools_unlock_body"),
                 );
             } else {
-                text::intro(ui, "This PDF has no password to remove");
+                text::intro(ui, crate::i18n::tr("msg_no_password"));
             }
         },
     );
@@ -135,7 +135,7 @@ pub fn show(
             args["open_password"] = state.new.clone().into();
         }
         let ticket = data.backend.tool(doc.id, tool_name, &args.to_string());
-        let done = format!("Saved as {}_{suffix}.pdf in Downloads", doc.title());
+        let done = crate::i18n::trf("msg_saved_downloads", &[&format!("{}_{suffix}.pdf", doc.title())]);
         let mut next = Job::ticket(ctx, busy_text, ticket, Icon::Check, done).with_output(path);
         if tab == 1 {
             // A certificate's security, say, can't be lifted.
@@ -143,7 +143,7 @@ pub fn show(
         }
         *job = Some(next);
     }
-    let body = "The copy is encrypted with AES-256. Keep the password safe: it can't be recovered. To remove the password later, open the copy with it and choose Remove password.";
+    let body = crate::i18n::tr("tools_about_passwords_body");
     alert(ctx, Id::new("about passwords"), &mut state.info, "About passwords", body, &["OK"]);
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
         if done.ok {

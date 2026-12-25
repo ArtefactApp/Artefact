@@ -12,9 +12,9 @@ use crate::shell::Nav;
 
 /// The levels: name and what it does.
 const LEVELS: [(&str, &str); 3] = [
-    ("High compression", "Smallest file, images softer"),
-    ("Medium compression", "Balanced file size and quality"),
-    ("Low compression", "Bigger file, images sharpest"),
+    (crate::i18n::tk("tools_compress_high"), crate::i18n::tk("tools_compress_high_desc")),
+    (crate::i18n::tk("tools_compress_medium"), crate::i18n::tk("tools_compress_medium_desc")),
+    (crate::i18n::tk("tools_compress_low"), crate::i18n::tk("tools_compress_low_desc")),
 ];
 
 pub struct State {
@@ -38,22 +38,25 @@ pub fn show(
     card: &Card,
 ) {
     let busy = job.is_some();
-    let action = Action { label: "Compress", enabled: !busy, foot: Foot::Right };
+    let action = Action { label: crate::i18n::tr("tools_compress_action"), enabled: !busy, foot: Foot::Right };
     let out = frame::show(
         ctx,
         area,
         "tool compress",
-        Title::Large("Compress PDF"),
+        Title::Large(crate::i18n::tr("common_tool_compress")),
         action,
         |_| {},
         |ui, _| {
             ui.space(6.0);
             file_card(ui, card);
-            text::section_heading(ui, "Compression level", false);
+            text::section_heading(ui, crate::i18n::tr("tools_compression_level"), false);
             let width = ui.available_width();
-            ui.add(Segmented::new(&mut state.level, &["High", "Medium", "Low"]).width(width));
+            ui.add(Segmented::new(&mut state.level, &[crate::i18n::tr("rs_level_high"), crate::i18n::tr("rs_level_medium"), crate::i18n::tr("rs_level_low")]).width(width));
             ui.space(4.0);
             let (name, about) = LEVELS[state.level.min(2)];
+            let (name, about) = (crate::i18n::tt(name), crate::i18n::tt(about));
+            let (name, about) = (crate::i18n::tt(name), crate::i18n::tt(about));
+            let (name, about) = (crate::i18n::tt(name), crate::i18n::tt(about));
             note_card(ui, "compress level", name, about);
         },
     );
@@ -76,7 +79,7 @@ pub fn show(
             "remove_unreferenced_dests": true,
         });
         let ticket = data.backend.tool(doc.id, "doc_optimize", &args.to_string());
-        let done = format!("Saved as {}_compressed.pdf in Downloads", doc.title());
+        let done = crate::i18n::trf("msg_saved_downloads", &[&format!("{}_compressed.pdf", doc.title())]);
         *job = Some(
             Job::ticket(ctx, "Compressing\u{2026}", ticket, Icon::Check, done)
                 .with_output(path)

@@ -8,6 +8,7 @@ common_delete	Удалить
 common_done	Готово
 common_file_unreadable	Не удалось прочитать файл.
 common_open	Открыть
+common_password	Пароль
 common_post	Опубликовать
 common_rename	Переименовать
 common_save	Сохранить
@@ -28,17 +29,24 @@ common_tool_read_aloud	Читать вслух
 common_tool_recognize_text	Распознать текст
 common_tool_scan	Сканировать
 common_tool_set_password	Задать пароль
+common_wrong_password	Неверный пароль.
 common_yesterday	Вчера
 common_your_name	Ваше имя
+confirm_crop_all	Обрезать все страницы?
+confirm_crop_page	Обрезать эту страницу?
 create_list	Список задач
 create_note	Новая заметка
 create_photo_note	Заметка с фото
 create_voice	Записать голосовую заметку
 desk_filter_images	Фото
 desk_filter_todo	Задачи
+desk_highlights	Лучшее
 desk_photos_to_pdf	Фото в PDF
 desk_snapshots	Снимки
+desk_text	Текст
 desk_word_pdf	Pdf
+edit_bold	Жирный
+edit_font	Шрифт
 empty_audio_body	Нажмите на микрофон и говорите. Голосовые заметки остаются на этом телефоне.
 empty_audio_title	Скажите что-нибудь
 empty_folders_title	Папок пока нет
@@ -67,6 +75,7 @@ files_kind_word	Документы Word
 files_location_downloads	Загрузки
 files_menu_reverse	Обратный порядок
 files_this_week	На этой неделе
+fill_tab_image	Изображение
 folder_add	Добавить в папку
 folder_delete	Удалить папку
 folder_delete_title	Удалить эту папку?
@@ -190,6 +199,10 @@ lock_note_locked	Заблокировано
 lock_note_unlock	Разблокировать заметку
 lock_unlock	Разблокировать
 lock_unlock_title	Разблокировать Artefact
+md_add_paragraph	Добавить абзац
+md_add_task	Добавить задачу
+md_code	Код
+md_italic	Курсив
 md_open_as_pages	Открыть как страницы
 mindmap_add_idea	Добавить мысль
 mindmap_fit	По размеру экрана
@@ -200,15 +213,32 @@ mindmap_outdent	Уменьшить отступ
 mindmap_save_pdf	Сохранить как PDF
 mindmap_sibling	Соседняя
 mindmap_title	Ментальная карта
+msg_compress_no_gain	Этот файл уже настолько мал, насколько возможно.
 msg_copied	Скопировано
+msg_crop_all	Все страницы обрезаны.
+msg_crop_page	Страница обрезана.
+msg_no_password	У этого PDF нет пароля, который можно снять
+msg_no_password_yet	У этого PDF нет пароля
+msg_no_text_to_export	В этом PDF нет текста для экспорта. Сначала распознайте его текст.
 msg_not_map	Этот файл не является интеллект-картой (OPML или Excalidraw).
 msg_not_opml	Этот файл не план ментальной карты (OPML).
+msg_ocr_not_installed	Распознавание текста не установлено в этой сборке.
+msg_ocr_nothing	Ни одну страницу не нужно было распознавать
 msg_read_aloud_encrypted	Чтение вслух недоступно для документов с паролем.
+msg_saved_downloads	Сохранено как %1$s в «Загрузках»
+msg_saved_downloads_size	Сохранено как %1$s в «Загрузках» (%2$s)
+msg_split_pdf_only	Разделение работает с PDF
+msg_split_saved#few	%d файла сохранено в «Загрузки»
+msg_split_saved#many	%d файлов сохранено в «Загрузки»
+msg_split_saved#one	%d файл сохранён в «Загрузки»
+msg_split_saved#other	%d файлов сохранено в «Загрузки»
 msg_suggestions_cleared	Подсказки очищены
 msg_voice_no_mic	Для голосовых комментариев нужен доступ к микрофону.
 msg_voice_no_storage	Недостаточно места для записи. Освободите место и попробуйте снова.
+notes_add_item	Добавить пункт
 notes_body_hint	Нажмите, чтобы продолжить…
 notes_list_empty	Пока пусто
+notes_list_title_hint	Название списка
 notes_pin	Закрепить сверху
 notes_unpin	Открепить
 ocr_import_hint	Выберите srp.traineddata или srp_latn.traineddata из официальной коллекции tessdata_fast проекта Tesseract.
@@ -216,8 +246,12 @@ ocr_import_model	Импортировать языковой файл
 ocr_language	Язык распознавания текста
 ocr_remove_model	Удалить %1$s
 pages_rotate_left	Влево
+photo_blacks	Чёрные
 photo_blur	Размытие
+photo_clarity	Чёткость
+photo_contrast	Контраст
 photo_edit	Изменить изображение
+photo_exposure	Экспозиция
 photo_font_add	Добавить шрифт…
 photo_font_choose	Шрифт
 photo_font_sample	Aa
@@ -225,7 +259,13 @@ photo_font_unusable	Этот файл не является шрифтом, ко
 photo_highlights	Светлые участки
 photo_rotate	Повернуть
 photo_saturation	Насыщенность
+photo_shadows	Тени
+photo_sharpen	Резкость
 photo_straighten	Выровнять
+photo_texture	Смягчение / Текстура
+photo_vibrance	Красочность
+photo_vignette	Виньетка
+photo_whites	Белые
 preview_edit	Изменить
 preview_unlock	Открыть
 qr_scan_prompt	Наведите камеру на QR-код
@@ -236,6 +276,34 @@ read_aloud_language_selected	Выбрано
 read_aloud_stop_reading	Остановить чтение
 read_aloud_voice_settings	Настройки голоса
 root_skip	Пропустить
+rs_archive_n	Архив (%d)
+rs_choose_pages_export	Выберите страницы для экспорта в %s
+rs_completed_at	Выполнено %s
+rs_completion_unknown	Время выполнения неизвестно
+rs_err_cant_read	Не удалось прочитать файл.
+rs_err_no_space	Недостаточно места для сохранения файла.
+rs_err_permission	Доступ запрещён. Не удалось открыть файл.
+rs_err_signed	Подписанные PDF нельзя изменить таким образом.
+rs_err_try_again	Что-то пошло не так. Попробуйте ещё раз.
+rs_exporting_as	Экспорт в %s…
+rs_file_name_change	Имя файла: %s. Изменить
+rs_first_12_used	Использованы только первые 12 файлов.
+rs_level_high	Высокое
+rs_level_low	Низкое
+rs_level_medium	Среднее
+rs_new_password	Новый пароль
+rs_ocr_about	Распознаёт слова на отсканированных страницах и добавляет невидимый слой текста для поиска, копирования и пометок.
+rs_ocr_done	Текст распознан. Его можно выделять, копировать и искать.
+rs_ocr_skip	Пропускать страницы с текстом
+rs_ocr_title	PDF с поиском
+rs_repeat_password	Повторите пароль
+rs_saved_n_downloads	%s сохранён в «Загрузки»
+rs_split_pdf	Разделить PDF
+rs_split_saved	Части сохранены в «Загрузки»
+rs_texture	Текстура
+rs_tool_pdf_only	Этот инструмент работает с PDF
+rs_unlock_hint	Этот PDF защищён паролем. Введите пароль, чтобы работать с ним.
+rs_untitled_list	Список без названия
 saved_links	Сохранённые ссылки
 saved_links_delete	Удалить эту ссылку?
 saved_links_delete_folder_body	Ссылки из этой папки вернутся в раздел «Сохранённые ссылки».
@@ -299,6 +367,7 @@ settings_wallpaper_liquid	Жидкость
 settings_your_name	Ваше имя
 settings_your_name_hint	Показывается над приветствием «Сегодня»
 sheet_open_link	Открыть ссылку
+sign_password_mismatch	Пароли не совпадают.
 thought_title	Мысль дня
 thoughts_audios	Аудио
 thoughts_create_new	Создать
@@ -314,13 +383,40 @@ tool_encryption	Шифрование
 tool_split	Разделить
 tool_text_to_pdf	Текст в PDF
 toolbar_tool_text	Текст
+tools_about_passwords_body	Копия шифруется AES-256. Храните пароль надёжно: восстановить его нельзя. Чтобы потом снять пароль, откройте копию с ним и выберите «Снять пароль».
 tools_add_files	Добавить файлы
 tools_all_pages	Все страницы
+tools_browse_files	Выбрать файлы
+tools_compress_action	Сжать
+tools_compression_level	Степень сжатия:
+tools_create_from_text	Ввести или вставить текст
+tools_create_title	Выберите файлы для PDF
+tools_current_page	Текущая страница
+tools_export_action	Экспорт
+tools_export_document	Документ
+tools_or_make_new	Или создайте новый
+tools_page_number	Страница %1$d
+tools_page_of	Страница %1$d из %2$d
+tools_password_rule	От 6 до 128 символов: буквы, цифры и знаки, без пробелов.
 tools_reset	Сбросить
+tools_scan_document	Сканировать документ
+tools_set_password_body	Сохранить копию, которая перед открытием запрашивает пароль
+tools_split_bookmarks	По закладкам
+tools_split_bookmarks_desc	Файл для каждой закладки верхнего уровня, с её названием
+tools_split_every	Каждые %1$d страниц
+tools_split_how	Как разделить
+tools_split_one_page	В этом PDF всего одна страница.
+tools_split_pages	Каждая страница — отдельный файл
+tools_split_then	Затем
 tools_text_hint	Напишите или вставьте текст сюда
 tools_text_name	Название (необязательно)
+tools_unlock_action	Снять пароль
+tools_unlock_body	Сохранить копию, которая открывается без пароля, насовсем. Ограничения на печать, копирование и изменение тоже снимаются.
+tools_unlock_title	Этот PDF защищён паролем
 trash_erase	Удалить навсегда
 trash_restore	Восстановить
+ui_hide_password	Скрыть пароль
+ui_show_password	Показать пароль
 viewer_copy_text	Копировать текст
 voice_export	Сохранить в Загрузки
 voice_export_name	Голосовая заметка
@@ -412,3 +508,4 @@ whatsnew_x_retyped	Переписанный текст PDF больше не с�
 whatsnew_x_rotate	Текст PDF остаётся чётким после поворота в альбомный режим.
 whatsnew_x_tabs	Длинные названия листов остаются внутри вкладок.
 whatsnew_x_wallpaper	Текст хорошо читается поверх своих обоев.
+word_heading	Заголовок

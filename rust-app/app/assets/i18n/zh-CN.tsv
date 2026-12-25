@@ -8,6 +8,7 @@ common_delete	删除
 common_done	完成
 common_file_unreadable	无法读取文件。
 common_open	打开
+common_password	密码
 common_post	提交
 common_rename	重命名
 common_save	保存
@@ -28,17 +29,24 @@ common_tool_read_aloud	朗读
 common_tool_recognize_text	识别文字
 common_tool_scan	扫描
 common_tool_set_password	设置密码
+common_wrong_password	密码不正确。
 common_yesterday	昨天
 common_your_name	姓名
+confirm_crop_all	裁剪所有页面？
+confirm_crop_page	裁剪此页？
 create_list	新建待办清单
 create_note	新建笔记
 create_photo_note	照片笔记
 create_voice	录制语音笔记
 desk_filter_images	图片
 desk_filter_todo	待办
+desk_highlights	照片精选
 desk_photos_to_pdf	照片转 PDF
 desk_snapshots	扫描件
+desk_text	文本
 desk_word_pdf	PDF
+edit_bold	加粗
+edit_font	字体
 empty_audio_body	轻点麦克风就能开录。录好的语音笔记只保存在手机里。
 empty_audio_title	录下想说的话
 empty_folders_title	还没有文件夹
@@ -65,6 +73,7 @@ files_kind_word	Word 文档
 files_location_downloads	下载
 files_menu_reverse	倒序
 files_this_week	本周
+fill_tab_image	图片
 folder_add	添加到文件夹
 folder_delete	删除文件夹
 folder_delete_title	删除此文件夹？
@@ -188,6 +197,10 @@ lock_note_locked	已锁定
 lock_note_unlock	解锁笔记
 lock_unlock	解锁
 lock_unlock_title	解锁 Artefact
+md_add_paragraph	添加段落
+md_add_task	添加任务
+md_code	代码
+md_italic	斜体
 md_open_as_pages	以页面打开
 mindmap_add_idea	添加想法
 mindmap_fit	适应屏幕
@@ -198,15 +211,30 @@ mindmap_outdent	减少缩进
 mindmap_save_pdf	保存为 PDF
 mindmap_sibling	同级节点
 mindmap_title	思维导图
+msg_compress_no_gain	文件已经很小，无法再压缩。
 msg_copied	已复制
+msg_crop_all	已裁剪所有页面。
+msg_crop_page	已裁剪当前页。
+msg_no_password	这个 PDF 没有设置密码
+msg_no_password_yet	此 PDF 尚未设置密码
+msg_no_text_to_export	没找到可导出的文字。可以先用“识别文字”。
 msg_not_map	此文件不是思维导图（OPML 或 Excalidraw）。
 msg_not_opml	这个文件不是 OPML 格式的思维导图大纲。
+msg_ocr_not_installed	这个版本没有文字识别功能。
+msg_ocr_nothing	没有需要识别的页面
 msg_read_aloud_encrypted	有密码保护的文档暂时无法朗读。
+msg_saved_downloads	已将“%1$s”保存到下载文件夹
+msg_saved_downloads_size	已将“%1$s”保存到下载文件夹（%2$s）
+msg_split_pdf_only	拆分仅适用于 PDF
+msg_split_saved#one	%d 个文件已保存到下载
+msg_split_saved#other	%d 个文件已保存到下载
 msg_suggestions_cleared	已清除表单建议
 msg_voice_no_mic	先允许访问麦克风，才能录语音批注。
 msg_voice_no_storage	空间不足，无法录音。清理一些空间后再试。
+notes_add_item	添加事项
 notes_body_hint	轻点这里继续写…
 notes_list_empty	还没有待办事项
+notes_list_title_hint	清单名称
 notes_pin	置顶
 notes_unpin	取消置顶
 ocr_import_hint	请选择 Tesseract 官方 tessdata_fast 模型库中的 srp.traineddata 或 srp_latn.traineddata。
@@ -214,8 +242,12 @@ ocr_import_model	导入语言文件
 ocr_language	文字识别语言
 ocr_remove_model	移除%1$s
 pages_rotate_left	左转
+photo_blacks	黑色色阶
 photo_blur	模糊
+photo_clarity	清晰度
+photo_contrast	对比度
 photo_edit	编辑图片
+photo_exposure	曝光
 photo_font_add	添加字体…
 photo_font_choose	字体
 photo_font_sample	Aa
@@ -223,7 +255,13 @@ photo_font_unusable	该文件不是 Artefact 可用的字体
 photo_highlights	高光
 photo_rotate	旋转
 photo_saturation	饱和度
+photo_shadows	阴影
+photo_sharpen	锐化
 photo_straighten	拉直
+photo_texture	柔化与纹理
+photo_vibrance	自然饱和度
+photo_vignette	晕影
+photo_whites	白色色阶
 preview_edit	编辑
 preview_unlock	解锁
 qr_scan_prompt	将相机对准二维码
@@ -234,6 +272,34 @@ read_aloud_language_selected	使用中
 read_aloud_stop_reading	停止朗读
 read_aloud_voice_settings	语音设置
 root_skip	跳过
+rs_archive_n	归档 (%d)
+rs_choose_pages_export	选择要导出为 %s 的页面
+rs_completed_at	完成于 %s
+rs_completion_unknown	完成时间未知
+rs_err_cant_read	无法读取此文件。
+rs_err_no_space	存储空间不足,无法保存此文件。
+rs_err_permission	权限被拒绝,无法访问此文件。
+rs_err_signed	已签名的 PDF 无法这样修改。
+rs_err_try_again	出了点问题,请重试。
+rs_exporting_as	正在导出为 %s…
+rs_file_name_change	文件名:%s。点按更改
+rs_first_12_used	仅使用了前 12 个文件。
+rs_level_high	高
+rs_level_low	低
+rs_level_medium	中
+rs_new_password	新密码
+rs_ocr_about	识别扫描页面上的文字,并添加不可见的文字层,方便搜索、复制和标注。
+rs_ocr_done	文字已识别,现在可以选择、复制和搜索。
+rs_ocr_skip	跳过已有文字的页面
+rs_ocr_title	可搜索的 PDF
+rs_repeat_password	重复密码
+rs_saved_n_downloads	已将 %s 保存到“下载”
+rs_split_pdf	拆分 PDF
+rs_split_saved	各部分已保存到“下载”
+rs_texture	纹理
+rs_tool_pdf_only	此工具适用于 PDF
+rs_unlock_hint	此 PDF 受密码保护。输入密码后才能处理。
+rs_untitled_list	未命名清单
 saved_links	已保存的链接
 saved_links_delete	删除此链接？
 saved_links_delete_folder_body	此文件夹中的链接将移回“已保存的链接”。
@@ -297,6 +363,7 @@ settings_wallpaper_liquid	流动
 settings_your_name	称呼
 settings_your_name_hint	显示在“今日”页的问候语上方
 sheet_open_link	打开链接
+sign_password_mismatch	两次输入的密码不一致。
 thought_title	每日一思
 thoughts_audios	音频
 thoughts_create_new	新建
@@ -312,13 +379,40 @@ tool_encryption	加密
 tool_split	拆分
 tool_text_to_pdf	文本转 PDF
 toolbar_tool_text	文本
+tools_about_passwords_body	副本用 AES-256 加密，密码忘了就无法找回。以后想移除密码时，用密码打开副本，再选“移除密码”。
 tools_add_files	添加文件
 tools_all_pages	所有页面
+tools_browse_files	浏览文件
+tools_compress_action	压缩
+tools_compression_level	压缩级别
+tools_create_from_text	输入或粘贴文本
+tools_create_title	选择要转成 PDF 的文件
+tools_current_page	当前页
+tools_export_action	导出
+tools_export_document	文档
+tools_or_make_new	也可以从头创建
+tools_page_number	第 %1$d 页
+tools_page_of	第 %1$d 页，共 %2$d 页
+tools_password_rule	请输入 6 至 128 个字符，可用字母、数字和符号。空格不可用。
 tools_reset	重置
+tools_scan_document	扫描文档
+tools_set_password_body	另存一份副本，打开时需要输入密码
+tools_split_bookmarks	按书签
+tools_split_bookmarks_desc	每个顶级书签一个文件，以书签命名
+tools_split_every	每 %1$d 页
+tools_split_how	拆分方式
+tools_split_one_page	此 PDF 只有一页。
+tools_split_pages	每页一个文件
+tools_split_then	然后
 tools_text_hint	输入或粘贴文字
 tools_text_name	名称（可选）
+tools_unlock_action	移除密码
+tools_unlock_body	另存副本后，打开时无需密码，也可以自由打印、复制和编辑。
+tools_unlock_title	这个 PDF 有密码保护
 trash_erase	永久删除
 trash_restore	恢复
+ui_hide_password	隐藏密码
+ui_show_password	显示密码
 viewer_copy_text	复制文本
 voice_export	保存到下载文件夹
 voice_export_name	语音笔记
@@ -410,3 +504,4 @@ whatsnew_x_retyped	重新输入的 PDF 文字不再消失。
 whatsnew_x_rotate	横屏后 PDF 文字依然清晰。
 whatsnew_x_tabs	较长的工作表名称不再超出标签页。
 whatsnew_x_wallpaper	自定义壁纸上的文字清晰可读。
+word_heading	标题

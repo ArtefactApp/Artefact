@@ -188,7 +188,7 @@ pub fn show(
         key.2 = info.generation;
         state.draw_page(ctx, data, doc.id, info.generation);
     }
-    let title = if state.all { "All pages" } else { "Current page" };
+    let title = if state.all { crate::i18n::tr("tools_all_pages") } else { crate::i18n::tr("tools_current_page") };
     let busy = job.is_some();
     let changed = state.changed() && !busy;
     let action = Action { label: "", enabled: false, foot: Foot::None };
@@ -199,7 +199,7 @@ pub fn show(
         "tool crop",
         Title::Bar(title, 110.0),
         action,
-        |ui| save = frame::bar_action(ui, "Save", changed),
+        |ui| save = frame::bar_action(ui, crate::i18n::tr("common_save"), changed),
         |ui, room| body(state, ui, room, pages, ratio, key),
     );
     if out.back && !busy {
@@ -209,14 +209,14 @@ pub fn show(
         // A page's shape is not changed without being asked.
         state.asking = true;
     }
-    let question = if state.all { "Crop every page?" } else { "Crop this page?" };
+    let question = if state.all { crate::i18n::tr("confirm_crop_all") } else { crate::i18n::tr("confirm_crop_page") };
     let answer = alert(
         ctx,
         Id::new("crop ask"),
         &mut state.asking,
         question,
         "",
-        &["Cancel", "Crop pages"],
+        &[crate::i18n::tr("common_cancel"), crate::i18n::tr("common_tool_crop")],
     );
     if answer == Some(1) {
         let mut args = serde_json::json!({
@@ -226,7 +226,7 @@ pub fn show(
             args["pages"] = serde_json::json!([state.page]);
         }
         let ticket = data.backend.tool(doc.id, "page_set_box", &args.to_string());
-        let msg = if state.all { "Every page is cropped." } else { "The page is cropped." };
+        let msg = if state.all { crate::i18n::tr("msg_crop_all") } else { crate::i18n::tr("msg_crop_page") };
         *job = Some(Job::ticket(ctx, "Cropping\u{2026}", ticket, Icon::Check, msg));
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
@@ -287,7 +287,7 @@ fn body(state: &mut State, ui: &mut Ui, room: f32, pages: i32, ratio: f32, key: 
     let all = state.all;
     ui.horizontal_centered(|ui| {
         ui.spacing = 14.0;
-        let label = format!("Page {}", state.page);
+        let label = crate::i18n::trf("tools_page_number", &[&state.page]);
         let size = vec2(112.0, ui.ctx.theme.control_height);
         let at = ui.allocate(size);
         let id = ui.make_id("page pill");

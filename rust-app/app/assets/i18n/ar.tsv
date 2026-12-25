@@ -8,6 +8,7 @@ common_delete	حذف
 common_done	تم
 common_file_unreadable	تعذّرت قراءة الملف.
 common_open	فتح
+common_password	كلمة المرور
 common_post	نشر
 common_rename	إعادة تسمية
 common_save	حفظ
@@ -28,17 +29,24 @@ common_tool_read_aloud	القراءة بصوت عالٍ
 common_tool_recognize_text	التعرّف على النص
 common_tool_scan	مسح ضوئي
 common_tool_set_password	تعيين كلمة مرور
+common_wrong_password	كلمة المرور غير صحيحة.
 common_yesterday	أمس
 common_your_name	اسمك
+confirm_crop_all	قصّ كل الصفحات؟
+confirm_crop_page	قصّ هذه الصفحة؟
 create_list	قائمة مهام
 create_note	ملاحظة جديدة
 create_photo_note	ملاحظة بصورة
 create_voice	سجّل ملاحظة صوتية
 desk_filter_images	الصور
 desk_filter_todo	المهام
+desk_highlights	أبرز اللحظات
 desk_photos_to_pdf	صور إلى PDF
 desk_snapshots	لقطات
+desk_text	نص
 desk_word_pdf	Pdf
+edit_bold	عريض
+edit_font	الخط
 empty_audio_body	انقر على الميكروفون وتحدث. تبقى ملاحظاتك الصوتية على هذا الهاتف.
 empty_audio_title	قل شيئًا
 empty_folders_title	لا توجد مجلدات بعد
@@ -69,6 +77,7 @@ files_kind_word	مستندات Word
 files_location_downloads	التنزيلات
 files_menu_reverse	عكس الترتيب
 files_this_week	هذا الأسبوع
+fill_tab_image	صورة
 folder_add	إضافة إلى مجلد
 folder_delete	حذف المجلد
 folder_delete_title	حذف هذا المجلد؟
@@ -192,6 +201,10 @@ lock_note_locked	مقفلة
 lock_note_unlock	إلغاء قفل الملاحظة
 lock_unlock	فتح القفل
 lock_unlock_title	فتح قفل Artefact
+md_add_paragraph	إضافة فقرة
+md_add_task	إضافة مهمة
+md_code	رمز
+md_italic	مائل
 md_open_as_pages	فتح كصفحات
 mindmap_add_idea	إضافة فكرة
 mindmap_fit	ملاءمة الشاشة
@@ -202,15 +215,34 @@ mindmap_outdent	إزاحة للخارج
 mindmap_save_pdf	حفظ بصيغة PDF
 mindmap_sibling	مجاورة
 mindmap_title	خريطة ذهنية
+msg_compress_no_gain	هذا الملف بأصغر حجم ممكن بالفعل.
 msg_copied	تم النسخ
+msg_crop_all	تم اقتصاص جميع الصفحات.
+msg_crop_page	تم اقتصاص الصفحة.
+msg_no_password	لا توجد كلمة مرور لإزالتها من ملف PDF هذا
+msg_no_password_yet	لا توجد كلمة مرور لملف PDF هذا
+msg_no_text_to_export	لا يحتوي ملف PDF هذا على نص للتصدير. تعرّف على نصه أولًا.
 msg_not_map	هذا الملف ليس خريطة ذهنية (OPML أو Excalidraw).
 msg_not_opml	هذا الملف ليس مخطط خريطة ذهنية (OPML).
+msg_ocr_not_installed	التعرّف على النص غير مثبّت في هذه النسخة.
+msg_ocr_nothing	لا توجد صفحات تحتاج إلى التعرّف على النص
 msg_read_aloud_encrypted	القراءة بصوت عالٍ غير متاحة للمستندات المحمية بكلمة مرور.
+msg_saved_downloads	تم الحفظ باسم %1$s في التنزيلات
+msg_saved_downloads_size	حُفظ باسم %1$s في التنزيلات (%2$s)
+msg_split_pdf_only	التقسيم يعمل على ملفات PDF
+msg_split_saved#few	حُفظت %d ملفات في التنزيلات
+msg_split_saved#many	حُفظت %d ملفات في التنزيلات
+msg_split_saved#one	حُفظ ملف واحد في التنزيلات
+msg_split_saved#other	حُفظت %d ملفات في التنزيلات
+msg_split_saved#two	حُفظت %d ملفات في التنزيلات
+msg_split_saved#zero	حُفظت %d ملفات في التنزيلات
 msg_suggestions_cleared	تم مسح الاقتراحات
 msg_voice_no_mic	تتطلب التعليقات الصوتية الوصول إلى الميكروفون.
 msg_voice_no_storage	لا توجد مساحة كافية للتسجيل. أفرغ بعض المساحة وحاول مجددًا.
+notes_add_item	إضافة عنصر
 notes_body_hint	انقر هنا للمتابعة…
 notes_list_empty	لا شيء فيها بعد
+notes_list_title_hint	اسم القائمة
 notes_pin	تثبيت في الأعلى
 notes_unpin	إلغاء التثبيت
 ocr_import_hint	اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.
@@ -218,8 +250,12 @@ ocr_import_model	استيراد ملف لغة
 ocr_language	لغة التعرّف على النص
 ocr_remove_model	إزالة %1$s
 pages_rotate_left	يسار
+photo_blacks	الأسود
 photo_blur	تمويه
+photo_clarity	الوضوح
+photo_contrast	التباين
 photo_edit	تعديل الصورة
+photo_exposure	التعريض
 photo_font_add	إضافة خط…
 photo_font_choose	الخط
 photo_font_sample	Aa
@@ -227,7 +263,13 @@ photo_font_unusable	هذا الملف ليس خطًا يمكن لـ Artefact ا�
 photo_highlights	الإضاءات
 photo_rotate	تدوير
 photo_saturation	التشبع
+photo_shadows	الظلال
+photo_sharpen	الحدّة
 photo_straighten	تقويم
+photo_texture	تنعيم / ملمس
+photo_vibrance	الحيوية
+photo_vignette	تظليل الحواف
+photo_whites	الأبيض
 preview_edit	تعديل
 preview_unlock	فتح القفل
 qr_scan_prompt	وجّه الكاميرا نحو رمز QR
@@ -238,6 +280,34 @@ read_aloud_language_selected	محددة
 read_aloud_stop_reading	إيقاف القراءة
 read_aloud_voice_settings	إعدادات الصوت
 root_skip	تخطي
+rs_archive_n	الأرشيف (%d)
+rs_choose_pages_export	اختر الصفحات لتصديرها بصيغة %s
+rs_completed_at	اكتملت في %s
+rs_completion_unknown	وقت الإكمال غير معروف
+rs_err_cant_read	تعذرت قراءة هذا الملف.
+rs_err_no_space	لا توجد مساحة تخزين كافية لحفظ هذا الملف.
+rs_err_permission	تم رفض الإذن. تعذر الوصول إلى هذا الملف.
+rs_err_signed	لا يمكن تغيير ملفات PDF الموقّعة بهذه الطريقة.
+rs_err_try_again	حدث خطأ ما. حاول مرة أخرى.
+rs_exporting_as	جارٍ التصدير إلى %s…
+rs_file_name_change	اسم الملف: %s. تغيير
+rs_first_12_used	تم استخدام أول 12 ملفًا فقط.
+rs_level_high	مرتفع
+rs_level_low	منخفض
+rs_level_medium	متوسط
+rs_new_password	كلمة مرور جديدة
+rs_ocr_about	يقرأ الكلمات في الصفحات الممسوحة ويضيف طبقة نص غير مرئية لتتمكن من البحث فيها ونسخها ووضع علامات عليها.
+rs_ocr_done	تم التعرف على النص. يمكنك الآن تحديده ونسخه والبحث فيه.
+rs_ocr_skip	تخطَّ الصفحات التي تحتوي نصًا بالفعل
+rs_ocr_title	PDF قابل للبحث
+rs_repeat_password	أعد كتابة كلمة المرور
+rs_saved_n_downloads	تم حفظ %s في التنزيلات
+rs_split_pdf	تقسيم PDF
+rs_split_saved	تم حفظ الأجزاء في التنزيلات
+rs_texture	الملمس
+rs_tool_pdf_only	تعمل هذه الأداة مع ملفات PDF
+rs_unlock_hint	ملف PDF هذا محمي بكلمة مرور. اكتبها للعمل عليه.
+rs_untitled_list	قائمة بلا عنوان
 saved_links	الروابط المحفوظة
 saved_links_delete	هل تريد حذف هذا الرابط؟
 saved_links_delete_folder_body	ستعود روابط هذا المجلد إلى الروابط المحفوظة.
@@ -301,6 +371,7 @@ settings_wallpaper_liquid	سائل
 settings_your_name	اسمك
 settings_your_name_hint	يظهر فوق تحية اليوم
 sheet_open_link	فتح الرابط
+sign_password_mismatch	كلمتا المرور غير متطابقتين.
 thought_title	فكرة اليوم
 thoughts_audios	صوتيات
 thoughts_create_new	إنشاء جديد
@@ -316,13 +387,40 @@ tool_encryption	التشفير
 tool_split	تقسيم
 tool_text_to_pdf	نص إلى PDF
 toolbar_tool_text	نص
+tools_about_passwords_body	تُشفّر النسخة باستخدام AES-256. احتفظ بكلمة المرور بأمان؛ لا يمكن استعادتها. لإزالة كلمة المرور لاحقًا، افتح النسخة بها واختر إزالة كلمة المرور.
 tools_add_files	إضافة ملفات
 tools_all_pages	كل الصفحات
+tools_browse_files	استعراض الملفات
+tools_compress_action	ضغط
+tools_compression_level	مستوى الضغط:
+tools_create_from_text	اكتب نصًا أو الصقه
+tools_create_title	اختر ملفات لإنشاء PDF
+tools_current_page	الصفحة الحالية
+tools_export_action	تصدير
+tools_export_document	مستند
+tools_or_make_new	أو أنشئ ملفًا جديدًا
+tools_page_number	الصفحة %1$d
+tools_page_of	الصفحة %1$d من %2$d
+tools_password_rule	استخدم من ٦ إلى ١٢٨ حرفًا ورقمًا ورمزًا، دون مسافات.
 tools_reset	إعادة ضبط
+tools_scan_document	مسح مستند
+tools_set_password_body	حفظ نسخة تطلب كلمة مرور قبل فتحها
+tools_split_bookmarks	عند كل إشارة مرجعية
+tools_split_bookmarks_desc	ملف لكل إشارة مرجعية رئيسية، باسمها
+tools_split_every	كل %1$d صفحات
+tools_split_how	طريقة التقسيم
+tools_split_one_page	هذا الملف صفحة واحدة فقط.
+tools_split_pages	كل صفحة في ملف
+tools_split_then	ثم
 tools_text_hint	اكتب النص هنا أو الصقه
 tools_text_name	الاسم (اختياري)
+tools_unlock_action	إزالة كلمة المرور
+tools_unlock_body	حفظ نسخة تُفتح دون كلمة مرور، نهائيًا. وتُرفع أيضًا قيود الطباعة والنسخ والتعديل.
+tools_unlock_title	ملف PDF هذا محمي بكلمة مرور
 trash_erase	حذف نهائي
 trash_restore	استعادة
+ui_hide_password	إخفاء كلمة المرور
+ui_show_password	إظهار كلمة المرور
 viewer_copy_text	نسخ النص
 voice_export	حفظ في التنزيلات
 voice_export_name	ملاحظة صوتية
@@ -414,3 +512,4 @@ whatsnew_x_retyped	لم يعد نص PDF المُعاد كتابته يختفي.
 whatsnew_x_rotate	يبقى نص PDF واضحًا بعد التدوير إلى الوضع الأفقي.
 whatsnew_x_tabs	تبقى أسماء الأوراق الطويلة داخل علاماتها.
 whatsnew_x_wallpaper	يُقرأ النص بوضوح فوق الخلفيات المخصصة.
+word_heading	عنوان

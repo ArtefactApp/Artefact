@@ -55,7 +55,7 @@ pub fn show(ui: &mut Ui, id: impl Hash, text: &mut String, hint: &str, visible: 
         Rect::from_center_size(vec2(rect.max.x - EYE * 0.5 - 2.0, rect.center().y), Vec2::splat(EYE - 6.0));
     let r = ui.interact(id.with("eye"), eye, Sense::Click);
     if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, eye) {
-        n.label(if visible { "Hide password" } else { "Show password" });
+        n.label(if visible { crate::i18n::tr("ui_hide_password") } else { crate::i18n::tr("ui_show_password") });
     }
     if r.hovered {
         ui.ctx.cursor = rust_glass::context::Cursor::Pointer;

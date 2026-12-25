@@ -134,29 +134,29 @@ impl Job {
 fn friendly_error(err: &BackendError) -> String {
     log::warn!("tool job failed: {err}");
     match err {
-        BackendError::NeedsPassword => "This PDF is password-protected.".into(),
-        BackendError::WrongPassword => "That password didn't work.".into(),
-        BackendError::NoDocument => "Couldn't read this file.".into(),
+        BackendError::NeedsPassword => crate::i18n::tr("tools_unlock_title").into(),
+        BackendError::WrongPassword => crate::i18n::tr("common_wrong_password").into(),
+        BackendError::NoDocument => crate::i18n::tr("rs_err_cant_read").into(),
         BackendError::Failed(msg) => {
             let low = msg.to_ascii_lowercase();
             if low.contains("wrong password") || low.contains("bad password") {
-                "That password didn't work.".into()
+                crate::i18n::tr("common_wrong_password").into()
             } else if low.contains("password") || low.contains("encrypted") {
-                "This PDF is password-protected.".into()
+                crate::i18n::tr("tools_unlock_title").into()
             } else if low.contains("no space") || low.contains("enospc") || low.contains("disk full") {
-                "Not enough storage space to save this file.".into()
+                crate::i18n::tr("rs_err_no_space").into()
             } else if low.contains("permission") || low.contains("access is denied") {
-                "Permission denied. Couldn't access this file.".into()
+                crate::i18n::tr("rs_err_permission").into()
             } else if low.contains("not found") || low.contains("no such file") || low.contains("cannot find") {
-                "Couldn't read this file.".into()
+                crate::i18n::tr("rs_err_cant_read").into()
             } else if low.contains("signed") {
-                "Signed PDFs can't be changed this way.".into()
+                crate::i18n::tr("rs_err_signed").into()
             } else if low.contains("ocr") || low.contains("model") {
-                "Text recognition isn't installed in this build.".into()
+                crate::i18n::tr("msg_ocr_not_installed").into()
             } else if low.contains("no text to export") {
-                "This PDF has no text to export. Recognize its text first.".into()
+                crate::i18n::tr("msg_no_text_to_export").into()
             } else {
-                "Something went wrong. Please try again.".into()
+                crate::i18n::tr("rs_err_try_again").into()
             }
         }
     }
@@ -190,7 +190,7 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
                         Finished {
                             ok: true,
                             icon: Icon::Info,
-                            message: "This file is already as small as it can be.".into(),
+                            message: crate::i18n::tr("msg_compress_no_gain").into(),
                             output: None,
                             raw,
                         }
@@ -259,7 +259,7 @@ pub fn free_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
         .chars()
         .map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c })
         .collect();
-    let clean = if clean.is_empty() { "Document" } else { clean.as_str() };
+    let clean = if clean.is_empty() { crate::i18n::tr("tools_export_document") } else { clean.as_str() };
     let first = dir.join(format!("{clean}.{ext}"));
     if !first.exists() {
         return first;

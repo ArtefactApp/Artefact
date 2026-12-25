@@ -259,7 +259,7 @@ pub fn show(
             "doc_create_multiple"
         };
         let ticket = data.backend.tool(first_doc, tool, &args.to_string());
-        let done = format!("Saved as {name}.pdf in Downloads");
+        let done = crate::i18n::trf("msg_saved_downloads", &[&format!("{name}.pdf")]);
         *job = Some(Job::ticket(ctx, "Combining\u{2026}", ticket, Icon::Check, done).with_output(out_path));
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {

@@ -79,7 +79,24 @@ def esc(s):
     return s.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
 
 
+def load_extra():
+    """tools/rs_strings.tsv: `rs_key<TAB>en<TAB>ar<TAB>de<TAB>es<TAB>fr<TAB>it<TAB>pt<TAB>pt-BR<TAB>ru<TAB>tr<TAB>vi<TAB>zh-CN`
+    for the app's own words that the Kotlin app has no key for."""
+    out = {}
+    path = pathlib.Path(__file__).with_name("rs_strings.tsv")
+    if path.exists():
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            if not ln.strip() or ln.startswith("#"):
+                continue
+            c = ln.split(chr(9))
+            if len(c) != 13:
+                sys.exit(f"rs_strings.tsv: {c[0]} has {len(c) - 1} columns, want 12")
+            out[c[0]] = dict(zip(LANGS, c[1:]))
+    return out
+
+
 def main():
+    extra = load_extra()
     keys = sorted(used_keys())
     OUT.mkdir(parents=True, exist_ok=True)
     missing = []
@@ -87,11 +104,13 @@ def main():
         strings, plurals = load(tag)
         lines = []
         for k in keys:
-            if k in strings:
+            if k in extra:
+                lines.append(f"{k}{chr(9)}{esc(extra[k][tag])}")
+            elif k in strings:
                 lines.append(f"{k}\t{esc(strings[k])}")
             else:
                 found = [(q, v) for q, v in plurals.items() if q.startswith(k + "#")]
-                if not found and tag == "en":
+                if not found and tag == "en" and k not in extra:
                     missing.append(k)
                 lines.extend(f"{q}\t{esc(v)}" for q, v in sorted(found))
         (OUT / f"{tag}.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")

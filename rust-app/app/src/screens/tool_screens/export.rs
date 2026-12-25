@@ -53,18 +53,18 @@ pub fn show(
     // A file whose owner forbids copying says so.
     let barred = data.backend.info(doc.id).ready().is_some_and(|i| i.encrypted && !i.can_copy);
     let busy = job.is_some();
-    let action = Action { label: "Export", enabled: !busy, foot: Foot::Right };
+    let action = Action { label: crate::i18n::tr("tools_export_action"), enabled: !busy, foot: Foot::Right };
     let State { tab, format, .. } = &mut *state;
     let out = frame::show(
         ctx,
         area,
         "tool export",
-        Title::Large("Export PDF"),
+        Title::Large(crate::i18n::tr("common_tool_export")),
         action,
         |_| {},
         |ui, _| {
             ui.space(4.0);
-            let next = tabs::show(ui, "export tabs", &["Document", "Image"], *tab);
+            let next = tabs::show(ui, "export tabs", &[crate::i18n::tr("tools_export_document"), crate::i18n::tr("fill_tab_image")], *tab);
             if next != *tab {
                 *tab = next;
                 ui.ctx.request_repaint();
@@ -105,12 +105,12 @@ pub fn show(
             }
             // Image export chooses pages from the Pages grid.
             nav.replace(crate::shell::Route::Pages(doc.id));
-            ctx.toast(Some(Icon::Photo), format!("Choose pages to export as {}", picked.1.to_uppercase()));
+            ctx.toast(Some(Icon::Photo), crate::i18n::trf("rs_choose_pages_export", &[&picked.1.to_uppercase()]));
             return;
         }
         let path = deliver::out_path(data, &doc.title(), picked.1);
-        let busy_text = format!("Exporting to {}\u{2026}", picked.1.to_uppercase());
-        let done = format!("Saved as {}.{} in Downloads", doc.title(), picked.1);
+        let busy_text = crate::i18n::trf("rs_exporting_as", &[&picked.1.to_uppercase()]);
+        let done = crate::i18n::trf("msg_saved_downloads", &[&format!("{}.{}", doc.title(), picked.1)]);
         let ticket = data.backend.export(doc.id, picked.1, &path);
         *job = Some(Job::ticket(ctx, busy_text, ticket, Icon::Check, done).with_output(path));
     }

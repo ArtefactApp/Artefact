@@ -98,7 +98,7 @@ pub fn show(
             return;
         };
         if doc.kind != DocKind::Pdf {
-            let what = if kind == ToolKind::Split { "Split works on PDFs" } else { "This tool works on PDFs" };
+            let what = if kind == ToolKind::Split { crate::i18n::tr("msg_split_pdf_only") } else { crate::i18n::tr("rs_tool_pdf_only") };
             ctx.toast(Some(Icon::Info), what);
             nav.back();
             return;

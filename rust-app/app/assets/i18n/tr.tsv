@@ -8,6 +8,7 @@ common_delete	Sil
 common_done	Bitti
 common_file_unreadable	Dosya okunamadı.
 common_open	Aç
+common_password	Şifre
 common_post	Gönder
 common_rename	Yeniden adlandır
 common_save	Kaydet
@@ -28,18 +29,25 @@ common_tool_read_aloud	Sesli oku
 common_tool_recognize_text	Metni tanı
 common_tool_scan	Tara
 common_tool_set_password	Şifre belirle
+common_wrong_password	Şifre yanlış.
 common_yesterday	Dün
 common_your_name	Adınız
+confirm_crop_all	Tüm sayfalar kırpılsın mı?
+confirm_crop_page	Bu sayfa kırpılsın mı?
 create_list	Yapılacaklar listesi
 create_note	Yeni not
 create_photo_note	Fotoğraflı not
 create_voice	Sesli not kaydet
 desk_filter_images	Görüntüler
 desk_filter_todo	Yapılacaklar
+desk_highlights	Vurgular
 desk_photos_to_pdf	Fotoğraflardan PDF'e
 desk_snapshots	Anlık görüntüler
+desk_text	Metin
 desk_word_pdf	Pdf
 edit_add_link	Bağlantı ekle
+edit_bold	Kalın
+edit_font	Yazı tipi
 edit_link_address	Web adresi (https://…)
 empty_audio_body	Mikrofona dokunun ve konuşun. Sesli notlarınız bu telefonda kalır.
 empty_audio_title	Bir şey söyleyin
@@ -67,6 +75,7 @@ files_kind_word	Word belgeleri
 files_location_downloads	İndirilenler
 files_menu_reverse	Ters sıra
 files_this_week	Bu hafta
+fill_tab_image	Görüntü
 folder_add	Klasöre ekle
 folder_delete	Klasörü sil
 folder_delete_title	Bu klasör silinsin mi?
@@ -189,6 +198,10 @@ lock_note_locked	Kilitli
 lock_note_unlock	Notun kilidini aç
 lock_unlock	Kilidi aç
 lock_unlock_title	Artefact'ın kilidini aç
+md_add_paragraph	Paragraf ekle
+md_add_task	Görev ekle
+md_code	Kod
+md_italic	İtalik
 md_open_as_pages	Sayfalar olarak aç
 mindmap_add_idea	Fikir ekle
 mindmap_fit	Ekrana sığdır
@@ -199,23 +212,42 @@ mindmap_outdent	Girintiyi azalt
 mindmap_save_pdf	PDF olarak kaydet
 mindmap_sibling	Kardeş fikir
 mindmap_title	Zihin haritası
+msg_compress_no_gain	Bu dosya zaten olabileceği kadar küçük.
 msg_copied	Kopyalandı
+msg_crop_all	Tüm sayfalar kırpıldı.
+msg_crop_page	Sayfa kırpıldı.
+msg_no_password	Bu PDF'in kaldırılacak bir şifresi yok
+msg_no_password_yet	Bu PDF'in şifresi yok
+msg_no_text_to_export	Bu PDF'te dışa aktarılacak metin yok. Önce metin tanıma uygulayın.
 msg_not_map	Bu dosya bir zihin haritası (OPML veya Excalidraw) değil.
 msg_not_opml	Bu dosya bir zihin haritası taslağı (OPML) değil.
+msg_ocr_not_installed	Bu sürümde metin tanıma yüklü değil.
+msg_ocr_nothing	Tanınması gereken sayfa yoktu
 msg_read_aloud_encrypted	Şifreyle korunan belgelerde sesli okuma kullanılamaz.
+msg_saved_downloads	İndirilenler klasörüne %1$s olarak kaydedildi
+msg_saved_downloads_size	İndirilenler klasörüne %1$s olarak kaydedildi (%2$s)
+msg_split_pdf_only	Bölme yalnızca PDF'lerde çalışır
+msg_split_saved#one	%d dosya İndirilenler'e kaydedildi
+msg_split_saved#other	%d dosya İndirilenler'e kaydedildi
 msg_suggestions_cleared	Öneriler temizlendi
 msg_voice_no_mic	Sesli yorumlar için mikrofon erişimi gerekiyor.
 msg_voice_no_storage	Kayıt için yeterli boş alan yok. Biraz yer açıp tekrar deneyin.
 my_qr	QR kodum
 my_qr_scan	Kişi eklemek için tarayın
 my_qr_show	QR kodumu göster
+notes_add_item	Madde ekle
 notes_body_hint	Devam etmek için buraya dokunun…
 notes_list_empty	Henüz içinde bir şey yok
+notes_list_title_hint	Liste adı
 notes_pin	En üste sabitle
 notes_unpin	Sabitlemeyi kaldır
 pages_rotate_left	Sol
+photo_blacks	Siyahlar
 photo_blur	Bulanıklaştır
+photo_clarity	Netlik
+photo_contrast	Kontrast
 photo_edit	Resmi düzenle
+photo_exposure	Pozlama
 photo_font_add	Yazı tipi ekle…
 photo_font_choose	Yazı tipi
 photo_font_sample	Aa
@@ -223,7 +255,13 @@ photo_font_unusable	Bu dosya, Artefact'ın kullanabileceği bir yazı tipi deği
 photo_highlights	Açık tonlar
 photo_rotate	Döndür
 photo_saturation	Doygunluk
+photo_shadows	Gölgeler
+photo_sharpen	Keskinleştir
 photo_straighten	Düzelt
+photo_texture	Yumuşatma / Doku
+photo_vibrance	Canlılık
+photo_vignette	Vinyet
+photo_whites	Beyazlar
 preview_edit	Düzenle
 preview_preferred_apps	Hızlı Önizleme için tercih edilen uygulamalar
 preview_unlock	Kilidi aç
@@ -236,6 +274,34 @@ read_aloud_language_selected	Seçili
 read_aloud_stop_reading	Okumayı durdur
 read_aloud_voice_settings	Ses ayarları
 root_skip	Atla
+rs_archive_n	Arşiv (%d)
+rs_choose_pages_export	%s olarak dışa aktarılacak sayfaları seçin
+rs_completed_at	Tamamlandı: %s
+rs_completion_unknown	Tamamlanma zamanı bilinmiyor
+rs_err_cant_read	Bu dosya okunamadı.
+rs_err_no_space	Bu dosyayı kaydetmek için yeterli alan yok.
+rs_err_permission	İzin reddedildi. Bu dosyaya erişilemedi.
+rs_err_signed	İmzalı PDF'ler bu şekilde değiştirilemez.
+rs_err_try_again	Bir sorun oluştu. Lütfen tekrar deneyin.
+rs_exporting_as	%s olarak dışa aktarılıyor…
+rs_file_name_change	Dosya adı: %s. Değiştir
+rs_first_12_used	Yalnızca ilk 12 dosya kullanıldı.
+rs_level_high	Yüksek
+rs_level_low	Düşük
+rs_level_medium	Orta
+rs_new_password	Yeni parola
+rs_ocr_about	Taranmış sayfalardaki kelimeleri okur ve arama, kopyalama ve işaretleme için görünmez bir metin katmanı ekler.
+rs_ocr_done	Metin tanındı. Artık seçilebilir, kopyalanabilir ve aranabilir.
+rs_ocr_skip	Metni olan sayfaları atla
+rs_ocr_title	Aranabilir PDF
+rs_repeat_password	Parolayı tekrarlayın
+rs_saved_n_downloads	%s İndirilenler'e kaydedildi
+rs_split_pdf	PDF'yi böl
+rs_split_saved	Parçalar İndirilenler'e kaydedildi
+rs_texture	Doku
+rs_tool_pdf_only	Bu araç PDF'lerle çalışır
+rs_unlock_hint	Bu PDF parola korumalı. Üzerinde çalışmak için parolayı yazın.
+rs_untitled_list	Adsız liste
 seed_list_1	Bir tema seçin
 seed_list_2	Araç çubuğunuzu özelleştirin
 seed_list_3	Hızlı Önizleme'yi deneyin
@@ -292,6 +358,7 @@ settings_wallpaper_liquid	Sıvı
 settings_your_name	Adınız
 settings_your_name_hint	Bugün ekranındaki selamlamanın üstünde görünür
 sheet_open_link	Bağlantıyı aç
+sign_password_mismatch	Şifreler eşleşmiyor.
 thought_title	Günün düşüncesi
 thoughts_audios	Ses kayıtları
 thoughts_create_new	Yeni oluştur
@@ -307,13 +374,40 @@ tool_encryption	Şifreleme
 tool_split	Böl
 tool_text_to_pdf	Metinden PDF'e
 toolbar_tool_text	Metin
+tools_about_passwords_body	Kopya AES-256 ile şifrelenir. Şifreyi güvenli bir yerde saklayın: kurtarılamaz. Şifreyi daha sonra kaldırmak için kopyayı şifresiyle açın ve Şifreyi kaldır'ı seçin.
 tools_add_files	Dosya ekle
 tools_all_pages	Tüm sayfalar
+tools_browse_files	Dosyalara göz at
+tools_compress_action	Sıkıştır
+tools_compression_level	Sıkıştırma düzeyi:
+tools_create_from_text	Metin yazın veya yapıştırın
+tools_create_title	PDF oluşturmak için dosya seçin
+tools_current_page	Geçerli sayfa
+tools_export_action	Dışa aktar
+tools_export_document	Belge
+tools_or_make_new	Ya da yeni bir tane oluşturun
+tools_page_number	Sayfa %1$d
+tools_page_of	Sayfa %1$d/%2$d
+tools_password_rule	6 ile 128 karakter arasında harf, rakam ve sembol kullanın; boşluk kullanmayın.
 tools_reset	Sıfırla
+tools_scan_document	Belge tara
+tools_set_password_body	Açılmadan önce şifre soran bir kopya kaydedin
+tools_split_bookmarks	Her yer işaretinde
+tools_split_bookmarks_desc	Her üst düzey yer işareti için onun adını taşıyan bir dosya
+tools_split_every	Her %1$d sayfada bir
+tools_split_how	Nasıl bölünsün
+tools_split_one_page	Bu PDF'in yalnızca bir sayfası var.
+tools_split_pages	Her sayfa ayrı bir dosya
+tools_split_then	Sonra
 tools_text_hint	Metni buraya yazın veya yapıştırın
 tools_text_name	Ad (isteğe bağlı)
+tools_unlock_action	Şifreyi kaldır
+tools_unlock_body	Şifresiz açılan bir kopyasını kalıcı olarak kaydedin. Yazdırma, kopyalama ve düzenleme kısıtlamaları da kaldırılır.
+tools_unlock_title	Bu PDF şifreyle korunuyor
 trash_erase	Kalıcı olarak sil
 trash_restore	Geri yükle
+ui_hide_password	Şifreyi gizle
+ui_show_password	Şifreyi göster
 viewer_copy_text	Metni kopyala
 voice_export	İndirilenler'e kaydet
 voice_export_name	Sesli not
@@ -408,3 +502,4 @@ whatsnew_x_retyped	Yeniden yazılan PDF metni artık görünmez olmuyor.
 whatsnew_x_rotate	PDF metni yatay moda geçince net kalıyor.
 whatsnew_x_tabs	Uzun sayfa adları sekmelerinin içinde kalıyor.
 whatsnew_x_wallpaper	Metin özel duvar kâğıtlarının üzerinde rahatça okunuyor.
+word_heading	Başlık

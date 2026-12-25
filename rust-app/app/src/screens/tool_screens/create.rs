@@ -59,28 +59,28 @@ pub fn show(
         ctx,
         area,
         "tool create",
-        Title::Bar("Choose files to make a PDF", 0.0),
+        Title::Bar(crate::i18n::tr("tools_create_title"), 0.0),
         action,
         |_| {},
         |ui, _| {
             ui.space(4.0);
             rows::panel(ui, |ui, list| {
-                let row = Row::new("Photos").icon(Icon::Photo, Color::ORANGE).chevron();
+                let row = Row::new(crate::i18n::tr("home_photos")).icon(Icon::Photo, Color::ORANGE).chevron();
                 if list.nav(ui, row).clicked && !busy {
                     pick = Some(&["image/*"]);
                 }
-                let row = Row::new("Browse files").icon(Icon::Folder, Color::INDIGO).chevron();
+                let row = Row::new(crate::i18n::tr("tools_browse_files")).icon(Icon::Folder, Color::INDIGO).chevron();
                 if list.nav(ui, row).clicked && !busy {
                     pick = Some(TYPES);
                 }
             });
-            text::section_heading(ui, "Or make a new one", false);
+            text::section_heading(ui, crate::i18n::tr("tools_or_make_new"), false);
             rows::panel(ui, |ui, list| {
-                let row = Row::new("Type or paste text").icon(Icon::Keyboard, Color::BLUE).chevron();
+                let row = Row::new(crate::i18n::tr("tools_create_from_text")).icon(Icon::Keyboard, Color::BLUE).chevron();
                 if list.nav(ui, row).clicked {
                     *typing = true;
                 }
-                let row = Row::new("Scan a document").icon(Icon::Camera, Color::RED).chevron();
+                let row = Row::new(crate::i18n::tr("tools_scan_document")).icon(Icon::Camera, Color::RED).chevron();
                 if list.nav(ui, row).clicked {
                     scan = true;
                 }
@@ -96,7 +96,7 @@ pub fn show(
     if let Some(types) = pick {
         if data.backend.name() == "mock" {
             // The mock has no files to pick from: a blank page stands in.
-            let path = deliver::out_path(data, "Photos", "pdf");
+            let path = deliver::out_path(data, crate::i18n::tr("home_photos"), "pdf");
             let args = serde_json::json!({ "paths": [], "out": path.to_string_lossy() });
             let ticket = data.backend.tool(picked_id(data), "doc_create_multiple", &args.to_string());
             *job = Some(creating(ctx, ticket, path));
@@ -112,11 +112,11 @@ pub fn show(
         state.picking = false;
         if let Some(first) = files.first() {
             if files.len() > MOST {
-                ctx.toast(Some(Icon::Info), "Only the first 12 files were used.");
+                ctx.toast(Some(Icon::Info), crate::i18n::tr("rs_first_12_used"));
             }
             let paths: Vec<String> =
                 files.iter().take(MOST).map(|p| p.to_string_lossy().into_owned()).collect();
-            let stem = first.file_stem().map_or_else(|| "Document".into(), |s| s.to_string_lossy().into_owned());
+            let stem = first.file_stem().map_or_else(|| crate::i18n::tr("tools_export_document").into(), |s| s.to_string_lossy().into_owned());
             let path = deliver::out_path(data, &stem, "pdf");
             let args = serde_json::json!({ "paths": paths, "out": path.to_string_lossy(), "mode": "combine" });
             let ticket = data.backend.tool(picked_id(data), "doc_create_multiple", &args.to_string());
@@ -169,7 +169,7 @@ fn picked_id(data: &Data) -> DocId {
 }
 
 fn creating(ctx: &Context, ticket: crate::backend::Ticket, path: std::path::PathBuf) -> Job {
-    let done = format!("Saved as {} in Downloads", deliver::name_of(&path));
+    let done = crate::i18n::trf("msg_saved_downloads", &[&deliver::name_of(&path)]);
     Job::ticket(ctx, "Creating PDF\u{2026}", ticket, Icon::Check, done).with_output(path)
 }
 
@@ -179,7 +179,7 @@ fn title_of(name: &str, body: &str) -> String {
         return name.trim().to_string();
     }
     let first = body.lines().map(|l| l.trim().trim_start_matches('#').trim()).find(|l| !l.is_empty());
-    first.map_or("Text".to_string(), |l| l.chars().take(40).collect())
+    first.map_or(crate::i18n::tr("desk_text").to_string(), |l| l.chars().take(40).collect())
 }
 
 /// "Type or paste text": a name, the text, and two buttons.
@@ -189,7 +189,7 @@ fn ask_text(ctx: &mut Context, open: &mut bool, name: &mut String, body: &mut St
         ui.spacing = 12.0;
         let ink = ui.surface.text_color();
         let title = TextStyle::new(20.0).weight(Weight::Bold);
-        ui.styled_text("Type or paste text", title, ink);
+        ui.styled_text(crate::i18n::tr("tools_create_from_text"), title, ink);
         let width = ui.available_width();
         ui.add(TextEdit::new(name).hint(crate::i18n::tr("tools_text_name")).width(width));
         ui.add(TextEdit::new(body).hint(crate::i18n::tr("tools_text_hint")).rows(6).width(width));

@@ -40,7 +40,7 @@ fn family_of(bytes: &[u8]) -> Option<String> {
 
 /// The name in the list: the file's, after the time it was added.
 fn shown(file: &Path) -> String {
-    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("Font");
+    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or(crate::i18n::tr("edit_font"));
     let name = name.split_once('_').map_or(name, |(_, n)| n);
     name.rsplit_once('.').map_or(name, |(n, _)| n).to_string()
 }

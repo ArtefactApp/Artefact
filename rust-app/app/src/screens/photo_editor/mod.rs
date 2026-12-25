@@ -43,11 +43,11 @@ use crate::shell::Nav;
 const GROUND: Color = Color::rgb(0.035, 0.039, 0.059);
 
 const MODES: [(Line, &str); 5] = [
-    (Line::Adjust, "Adjust"),
-    (Line::Crop, "Crop"),
-    (Line::Blur, "Blur"),
-    (Line::Pen, "Draw"),
-    (Line::TextT, "Text"),
+    (Line::Adjust, crate::i18n::tk("photo_adjust")),
+    (Line::Crop, crate::i18n::tk("photo_crop")),
+    (Line::Blur, crate::i18n::tk("photo_blur")),
+    (Line::Pen, crate::i18n::tk("photo_draw")),
+    (Line::TextT, crate::i18n::tk("photo_text")),
 ];
 const ADJUST: usize = 0;
 const CROP: usize = 1;
@@ -57,8 +57,8 @@ const TEXT: usize = 4;
 
 /// The shapes of the crop. `None` is free, the original keeps the picture's.
 const SHAPES: [(&str, Option<f32>); 8] = [
-    ("Free", None),
-    ("Original", None),
+    (crate::i18n::tk("photo_free"), None),
+    (crate::i18n::tk("photo_original"), None),
     ("1:1", Some(1.0)),
     ("4:5", Some(4.0 / 5.0)),
     ("3:4", Some(3.0 / 4.0)),
@@ -443,7 +443,7 @@ fn save_copy(ctx: &mut Context, data: &Data, id: PhotoId) -> bool {
         crate::host::save_download(ctx, data.data_dir.as_deref(), &path, &format!("{stem} edited.jpg"))
     });
     match saved {
-        Some(n) => ctx.toast(Some(Icon::Check), format!("Saved {n} to Downloads")),
+        Some(n) => ctx.toast(Some(Icon::Check), crate::i18n::trf("rs_saved_n_downloads", &[&n])),
         None => ctx.toast(Some(Icon::Warning), "The picture couldn't be saved."),
     }
     true
@@ -1288,7 +1288,7 @@ fn mode_switch(state: &mut State, ctx: &mut Context, rect: Rect) {
                 );
                 let hit = ui.interact(ui.make_id(("mode", i)), r, Sense::Click);
                 if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, r) {
-                    n.label(*label);
+                    n.label(crate::i18n::tt(label));
                 }
                 let sink = rust_glass::widgets::press::flat_press(ui.ctx, &hit);
                 // The label under the thumb is white; the others are the surface's ink.
@@ -1298,7 +1298,7 @@ fn mode_switch(state: &mut State, ctx: &mut Context, rect: Rect) {
                 let center = r.center() + vec2(0.0, -5.5);
                 line_icons::draw(ui, center, 15.0 * sink, *icon, color);
                 let weight = if near > 0.5 { Weight::Semibold } else { Weight::Medium };
-                let l = ui.layout_text(label, &TextStyle::new(9.5).weight(weight));
+                let l = ui.layout_text(crate::i18n::tt(label), &TextStyle::new(9.5).weight(weight));
                 ui.painter().text_centered(
                     Rect::from_center_size(r.center() + vec2(0.0, 11.0), l.size),
                     &l,
@@ -1459,7 +1459,7 @@ fn crop_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, dim: 
                     ui.spacing = 6.0;
                     ui.space(2.0);
                     for (i, (name, _)) in SHAPES.iter().enumerate() {
-                        if chip(ui, name, i == state.shape, strip.height()).clicked() {
+                        if chip(ui, crate::i18n::tt(name), i == state.shape, strip.height()).clicked() {
                             shape = Some(i);
                         }
                     }

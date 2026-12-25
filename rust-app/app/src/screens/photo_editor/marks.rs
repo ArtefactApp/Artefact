@@ -63,8 +63,7 @@ pub struct Label {
     pub pos: Vec2,
     /// Share of the long side.
     pub size: f32,
-    /// Radians. Kept with the label; the text itself is drawn upright, as
-    /// rust-glass has no turned text yet.
+    /// Radians, clockwise on screen: the text is drawn turned about its middle.
     pub rotation: f32,
     pub ink: usize,
     pub style: u8,
@@ -292,6 +291,54 @@ pub fn label_style(font: u8, size: f32) -> TextStyle {
     }
 }
 
+/// A label turned by its rotation: the text and its box turn about the middle.
+/// The soft shadow of the plain style is a hard offset copy while turned.
+#[allow(clippy::too_many_arguments)]
+fn paint_turned(ui: &mut Ui, layout: &std::rc::Rc<rust_glass::text::TextLayout>, l: &Label, size: f32, ink: Color, at: Vec2, c: Vec2, boxr: Rect) {
+    let a = l.rotation;
+    let mut p = ui.painter();
+    match l.style % 3 {
+        0 => {
+            let shadow =
+                if light(ink) { Color::rgba(0.0, 0.0, 0.0, 0.35) } else { Color::rgba(1.0, 1.0, 1.0, 0.25) };
+            p.text_rotated(at + vec2(0.0, 0.05 * size), layout, shadow, a, c);
+            p.text_rotated(at, layout, ink, a, c);
+        }
+        1 => {
+            let (sn, cs) = a.sin_cos();
+            let turn = |v: Vec2| {
+                let d = v - c;
+                c + vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs)
+            };
+            let rad = (0.36 * size).min(boxr.height() * 0.5);
+            let (x0, y0, x1, y1) = (boxr.min.x, boxr.min.y, boxr.max.x, boxr.max.y);
+            let mut path = Path::new();
+            path.move_to(turn(vec2(x0 + rad, y0)));
+            path.line_to(turn(vec2(x1 - rad, y0)));
+            path.quad_to(turn(vec2(x1, y0)), turn(vec2(x1, y0 + rad)));
+            path.line_to(turn(vec2(x1, y1 - rad)));
+            path.quad_to(turn(vec2(x1, y1)), turn(vec2(x1 - rad, y1)));
+            path.line_to(turn(vec2(x0 + rad, y1)));
+            path.quad_to(turn(vec2(x0, y1)), turn(vec2(x0, y1 - rad)));
+            path.line_to(turn(vec2(x0, y0 + rad)));
+            path.quad_to(turn(vec2(x0, y0)), turn(vec2(x0 + rad, y0)));
+            path.close();
+            p.fill_path(&path, ink);
+            let on = if light(ink) { Color::rgb(0.078, 0.078, 0.078) } else { Color::WHITE };
+            p.text_rotated(at, layout, on, a, c);
+        }
+        _ => {
+            let edge = if light(ink) { Color::rgb(0.078, 0.078, 0.078) } else { Color::WHITE };
+            let rr = 0.07 * size;
+            for k in 0..8 {
+                let t = k as f32 * std::f32::consts::TAU / 8.0;
+                p.text_rotated(at + vec2(t.cos(), t.sin()) * rr, layout, edge, a, c);
+            }
+            p.text_rotated(at, layout, ink, a, c);
+        }
+    }
+}
+
 /// Draws one label: its text in its ink, by its style (0 plain with a
 /// shadow, 1 a tag, 2 outlined), and a dashed frame when `chosen`.
 pub fn paint_label(ui: &mut Ui, l: &Label, place: &Placement, chosen: bool, hidden: bool) {
@@ -305,7 +352,9 @@ pub fn paint_label(ui: &mut Ui, l: &Label, place: &Placement, chosen: bool, hidd
     let at = center - layout.size * 0.5;
     let pad = 0.34 * size;
     let boxr = Rect::from_center_size(center, vec2(layout.size.x + pad * 2.0, layout.size.y + pad * 1.2));
-    if !hidden && !l.text.is_empty() {
+    if !hidden && !l.text.is_empty() && l.rotation.abs() > 1e-3 {
+        paint_turned(ui, &layout, l, size, ink, at, center, boxr);
+    } else if !hidden && !l.text.is_empty() {
         let mut p = ui.painter();
         match l.style % 3 {
             0 => {

@@ -8,6 +8,7 @@ common_delete	Löschen
 common_done	Fertig
 common_file_unreadable	Die Datei konnte nicht gelesen werden.
 common_open	Öffnen
+common_password	Passwort
 common_post	Veröffentlichen
 common_rename	Umbenennen
 common_save	Speichern
@@ -28,17 +29,24 @@ common_tool_read_aloud	Vorlesen
 common_tool_recognize_text	Text erkennen
 common_tool_scan	Scannen
 common_tool_set_password	Passwort festlegen
+common_wrong_password	Das Passwort ist falsch.
 common_yesterday	Gestern
 common_your_name	Dein Name
+confirm_crop_all	Alle Seiten zuschneiden?
+confirm_crop_page	Diese Seite zuschneiden?
 create_list	To-do-Liste
 create_note	Neue Notiz
 create_photo_note	Fotonotiz
 create_voice	Sprachnotiz aufnehmen
 desk_filter_images	Bilder
 desk_filter_todo	To-do
+desk_highlights	Highlights
 desk_photos_to_pdf	Fotos zu PDF
 desk_snapshots	Schnappschüsse
+desk_text	Text
 desk_word_pdf	Pdf
+edit_bold	Fett
+edit_font	Schriftart
 empty_audio_body	Tippe auf das Mikrofon und sprich. Deine Sprachnotizen bleiben auf diesem Telefon.
 empty_audio_title	Sag etwas
 empty_folders_title	Noch keine Ordner
@@ -65,6 +73,7 @@ files_kind_word	Word-Dokumente
 files_location_downloads	Downloads
 files_menu_reverse	Umgekehrte Reihenfolge
 files_this_week	Diese Woche
+fill_tab_image	Bild
 folder_add	Zu Ordner hinzufügen
 folder_delete	Ordner löschen
 folder_delete_title	Diesen Ordner löschen?
@@ -188,6 +197,10 @@ lock_note_locked	Gesperrt
 lock_note_unlock	Notiz entsperren
 lock_unlock	Entsperren
 lock_unlock_title	Artefact entsperren
+md_add_paragraph	Absatz hinzufügen
+md_add_task	Aufgabe hinzufügen
+md_code	Code
+md_italic	Kursiv
 md_open_as_pages	Als Seiten öffnen
 mindmap_add_idea	Idee hinzufügen
 mindmap_fit	An Bildschirm anpassen
@@ -198,15 +211,30 @@ mindmap_outdent	Ausrücken
 mindmap_save_pdf	Als PDF speichern
 mindmap_sibling	Nebenidee
 mindmap_title	Mindmap
+msg_compress_no_gain	Diese Datei lässt sich nicht weiter verkleinern.
 msg_copied	Kopiert
+msg_crop_all	Alle Seiten wurden zugeschnitten.
+msg_crop_page	Die Seite wurde zugeschnitten.
+msg_no_password	Dieses PDF hat kein Passwort zum Entfernen
+msg_no_password_yet	Dieses PDF hat kein Passwort
+msg_no_text_to_export	Dieses PDF enthält keinen Text zum Exportieren. Lass zuerst seinen Text erkennen.
 msg_not_map	Diese Datei ist keine Mindmap (OPML oder Excalidraw).
 msg_not_opml	Diese Datei ist keine Mindmap-Gliederung (OPML).
+msg_ocr_not_installed	Die Texterkennung ist in dieser Version nicht installiert.
+msg_ocr_nothing	Auf keiner Seite war eine Texterkennung erforderlich
 msg_read_aloud_encrypted	Vorlesen ist für passwortgeschützte Dokumente nicht verfügbar.
+msg_saved_downloads	Als %1$s in „Downloads“ gespeichert
+msg_saved_downloads_size	Als %1$s in „Downloads“ gespeichert (%2$s)
+msg_split_pdf_only	Teilen geht mit PDFs
+msg_split_saved#one	%d Datei in Downloads gespeichert
+msg_split_saved#other	%d Dateien in Downloads gespeichert
 msg_suggestions_cleared	Vorschläge gelöscht
 msg_voice_no_mic	Für Sprachkommentare ist Zugriff auf das Mikrofon erforderlich.
 msg_voice_no_storage	Nicht genügend freier Speicherplatz für die Aufnahme. Schaffe Speicherplatz und versuche es erneut.
+notes_add_item	Eintrag hinzufügen
 notes_body_hint	Hier tippen, um weiterzuschreiben…
 notes_list_empty	Noch nichts drauf
+notes_list_title_hint	Name der Liste
 notes_pin	Oben anheften
 notes_unpin	Lösen
 ocr_import_hint	Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.
@@ -214,8 +242,12 @@ ocr_import_model	Sprachdatei importieren
 ocr_language	Sprache der Texterkennung
 ocr_remove_model	%1$s entfernen
 pages_rotate_left	Links
+photo_blacks	Schwarz
 photo_blur	Weichzeichnen
+photo_clarity	Klarheit
+photo_contrast	Kontrast
 photo_edit	Bild bearbeiten
+photo_exposure	Belichtung
 photo_font_add	Schrift hinzufügen…
 photo_font_choose	Schrift
 photo_font_sample	Aa
@@ -223,7 +255,13 @@ photo_font_unusable	Diese Datei ist keine Schrift, die Artefact verwenden kann
 photo_highlights	Lichter
 photo_rotate	Drehen
 photo_saturation	Sättigung
+photo_shadows	Tiefen
+photo_sharpen	Schärfen
 photo_straighten	Gerade ausrichten
+photo_texture	Weichzeichnen / Struktur
+photo_vibrance	Dynamik
+photo_vignette	Vignette
+photo_whites	Weiß
 preview_edit	Bearbeiten
 preview_unlock	Entsperren
 qr_scan_prompt	Richte die Kamera auf einen QR-Code
@@ -234,6 +272,34 @@ read_aloud_language_selected	Ausgewählt
 read_aloud_stop_reading	Vorlesen beenden
 read_aloud_voice_settings	Spracheinstellungen
 root_skip	Überspringen
+rs_archive_n	Archiv (%d)
+rs_choose_pages_export	Seiten für den Export als %s wählen
+rs_completed_at	Erledigt am %s
+rs_completion_unknown	Zeitpunkt unbekannt
+rs_err_cant_read	Diese Datei konnte nicht gelesen werden.
+rs_err_no_space	Nicht genug Speicherplatz, um diese Datei zu speichern.
+rs_err_permission	Zugriff verweigert. Die Datei ist nicht erreichbar.
+rs_err_signed	Signierte PDFs lassen sich so nicht ändern.
+rs_err_try_again	Etwas ist schiefgelaufen. Bitte versuche es erneut.
+rs_exporting_as	Export nach %s …
+rs_file_name_change	Dateiname: %s. Ändern
+rs_first_12_used	Nur die ersten 12 Dateien wurden verwendet.
+rs_level_high	Hoch
+rs_level_low	Niedrig
+rs_level_medium	Mittel
+rs_new_password	Neues Passwort
+rs_ocr_about	Liest Wörter auf gescannten Seiten und fügt eine unsichtbare Textebene hinzu, damit du suchen, kopieren und markieren kannst.
+rs_ocr_done	Text erkannt. Er lässt sich jetzt auswählen, kopieren und durchsuchen.
+rs_ocr_skip	Seiten mit vorhandenem Text überspringen
+rs_ocr_title	Durchsuchbares PDF
+rs_repeat_password	Passwort wiederholen
+rs_saved_n_downloads	%s in Downloads gespeichert
+rs_split_pdf	PDF teilen
+rs_split_saved	Teile in Downloads gespeichert
+rs_texture	Textur
+rs_tool_pdf_only	Dieses Werkzeug funktioniert mit PDFs
+rs_unlock_hint	Dieses PDF ist passwortgeschützt. Gib das Passwort ein, um es zu bearbeiten.
+rs_untitled_list	Unbenannte Liste
 saved_links	Gespeicherte Links
 saved_links_delete	Diesen Link löschen?
 saved_links_delete_folder_body	Die Links in diesem Ordner werden zurück zu „Gespeicherte Links“ verschoben.
@@ -297,6 +363,7 @@ settings_wallpaper_liquid	Flüssig
 settings_your_name	Dein Name
 settings_your_name_hint	Steht über dem Gruß in Heute
 sheet_open_link	Link öffnen
+sign_password_mismatch	Die Passwörter stimmen nicht überein.
 thought_title	Gedanke des Tages
 thoughts_audios	Audios
 thoughts_create_new	Neu erstellen
@@ -312,13 +379,40 @@ tool_encryption	Verschlüsselung
 tool_split	Teilen
 tool_text_to_pdf	Text zu PDF
 toolbar_tool_text	Text
+tools_about_passwords_body	Die Kopie wird mit AES-256 verschlüsselt. Bewahre das Passwort sicher auf: Es kann nicht wiederhergestellt werden. Um das Passwort später zu entfernen, öffne die Kopie damit und wähle „Passwort entfernen“.
 tools_add_files	Dateien hinzufügen
 tools_all_pages	Alle Seiten
+tools_browse_files	Dateien durchsuchen
+tools_compress_action	Komprimieren
+tools_compression_level	Komprimierungsstufe:
+tools_create_from_text	Text eingeben oder einfügen
+tools_create_title	Dateien zum Erstellen eines PDFs auswählen
+tools_current_page	Aktuelle Seite
+tools_export_action	Exportieren
+tools_export_document	Dokument
+tools_or_make_new	Oder neu erstellen
+tools_page_number	Seite %1$d
+tools_page_of	Seite %1$d von %2$d
+tools_password_rule	Verwende 6 bis 128 Zeichen: Buchstaben, Zahlen und Symbole, keine Leerzeichen.
 tools_reset	Zurücksetzen
+tools_scan_document	Dokument scannen
+tools_set_password_body	Eine Kopie speichern, die vor dem Öffnen nach einem Passwort fragt
+tools_split_bookmarks	An jedem Lesezeichen
+tools_split_bookmarks_desc	Eine Datei je Lesezeichen der obersten Ebene, nach ihm benannt
+tools_split_every	Alle %1$d Seiten
+tools_split_how	Wie teilen
+tools_split_one_page	Dieses PDF hat nur eine Seite.
+tools_split_pages	Jede Seite eine eigene Datei
+tools_split_then	Danach
 tools_text_hint	Text hier schreiben oder einfügen
 tools_text_name	Name (optional)
+tools_unlock_action	Passwort entfernen
+tools_unlock_body	Eine Kopie speichern, die sich dauerhaft ohne Passwort öffnet. Auch die Einschränkungen für Drucken, Kopieren und Bearbeiten werden aufgehoben.
+tools_unlock_title	Dieses PDF ist passwortgeschützt
 trash_erase	Endgültig löschen
 trash_restore	Wiederherstellen
+ui_hide_password	Passwort ausblenden
+ui_show_password	Passwort anzeigen
 viewer_copy_text	Text kopieren
 voice_export	In Downloads speichern
 voice_export_name	Sprachnotiz
@@ -410,3 +504,4 @@ whatsnew_x_retyped	Neu geschriebener PDF-Text wird nicht mehr unsichtbar.
 whatsnew_x_rotate	PDF-Text bleibt scharf, wenn du ins Querformat drehst.
 whatsnew_x_tabs	Lange Tabellennamen bleiben in ihren Tabs.
 whatsnew_x_wallpaper	Text ist über eigenen Hintergrundbildern gut lesbar.
+word_heading	Überschrift

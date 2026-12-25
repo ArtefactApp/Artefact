@@ -411,7 +411,7 @@ fn completion_line(ui: &mut Ui, rid: Id, item: &TodoItem) {
 
 fn when(item: &TodoItem) -> String {
     item.completed_at
-        .map_or_else(|| "Completion time unknown".into(), |s| format!("Completed {}", s.date_time()))
+        .map_or_else(|| crate::i18n::tr("rs_completion_unknown").into(), |s| crate::i18n::trf("rs_completed_at", &[&s.date_time()]))
 }
 
 /// "Archive (N)" with a chevron. Returns `true` when it is tapped.
@@ -423,7 +423,7 @@ fn archive_header(ui: &mut Ui, count: usize, open: bool) -> bool {
     let shown = rect.scale_from_center(sink, sink);
     let ink = editor::ink(ui.ctx);
     let dark = ui.ctx.theme.dark;
-    let title = format!("Archive ({count})");
+    let title = crate::i18n::trf("rs_archive_n", &[&count]);
     let size = ui.ctx.theme.body_size + 1.0;
     let label = ui.layout_text(&title, &TextStyle::new(size));
     shaded_text(ui, vec2(shown.min.x, shown.center().y - label.size.y * 0.5), &label, ink, dark);

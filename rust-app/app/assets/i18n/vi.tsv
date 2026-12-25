@@ -8,6 +8,7 @@ common_delete	Xóa
 common_done	Xong
 common_file_unreadable	Không thể đọc tệp.
 common_open	Mở
+common_password	Mật khẩu
 common_post	Đăng
 common_rename	Đổi tên
 common_save	Lưu
@@ -28,17 +29,24 @@ common_tool_read_aloud	Đọc thành tiếng
 common_tool_recognize_text	Nhận dạng văn bản
 common_tool_scan	Quét
 common_tool_set_password	Đặt mật khẩu
+common_wrong_password	Mật khẩu không chính xác.
 common_yesterday	Hôm qua
 common_your_name	Tên của bạn
+confirm_crop_all	Cắt mọi trang?
+confirm_crop_page	Cắt trang này?
 create_list	Danh sách việc cần làm
 create_note	Ghi chú mới
 create_photo_note	Ghi chú ảnh
 create_voice	Ghi âm ghi chú giọng nói
 desk_filter_images	Hình ảnh
 desk_filter_todo	Việc cần làm
+desk_highlights	Đoạn tô sáng
 desk_photos_to_pdf	Ảnh sang PDF
 desk_snapshots	Ảnh chụp
+desk_text	Văn bản
 desk_word_pdf	Pdf
+edit_bold	Đậm
+edit_font	Phông chữ
 empty_audio_body	Chạm vào micrô và nói. Ghi chú giọng nói của bạn chỉ nằm trên điện thoại này.
 empty_audio_title	Nói gì đó đi
 empty_folders_title	Chưa có thư mục nào
@@ -65,6 +73,7 @@ files_kind_word	Tài liệu Word
 files_location_downloads	Downloads
 files_menu_reverse	Đảo thứ tự
 files_this_week	Tuần này
+fill_tab_image	Hình ảnh
 folder_add	Thêm vào thư mục
 folder_delete	Xóa thư mục
 folder_delete_title	Xóa thư mục này?
@@ -188,6 +197,10 @@ lock_note_locked	Đã khóa
 lock_note_unlock	Mở khóa ghi chú
 lock_unlock	Mở khóa
 lock_unlock_title	Mở khóa Artefact
+md_add_paragraph	Thêm đoạn văn
+md_add_task	Thêm công việc
+md_code	Mã
+md_italic	Nghiêng
 md_open_as_pages	Mở dưới dạng trang
 mindmap_add_idea	Thêm ý tưởng
 mindmap_fit	Vừa màn hình
@@ -198,15 +211,30 @@ mindmap_outdent	Giảm thụt lề
 mindmap_save_pdf	Lưu thành PDF
 mindmap_sibling	Ý ngang hàng
 mindmap_title	Sơ đồ tư duy
+msg_compress_no_gain	Tệp này đã nhỏ hết mức có thể.
 msg_copied	Đã sao chép
+msg_crop_all	Đã cắt mọi trang.
+msg_crop_page	Đã cắt trang.
+msg_no_password	PDF này không có mật khẩu để gỡ
+msg_no_password_yet	PDF này chưa có mật khẩu
+msg_no_text_to_export	PDF này không có văn bản để xuất. Hãy nhận dạng văn bản trước.
 msg_not_map	Tệp này không phải sơ đồ tư duy (OPML hoặc Excalidraw).
 msg_not_opml	Tệp này không phải dàn ý sơ đồ tư duy (OPML).
+msg_ocr_not_installed	Bản dựng này chưa cài nhận dạng văn bản.
+msg_ocr_nothing	Không có trang nào cần nhận dạng
 msg_read_aloud_encrypted	Không dùng được Đọc thành tiếng cho tài liệu có mật khẩu.
+msg_saved_downloads	Đã lưu thành %1$s trong Downloads
+msg_saved_downloads_size	Đã lưu thành %1$s trong Downloads (%2$s)
+msg_split_pdf_only	Tách chỉ dùng được với PDF
+msg_split_saved#one	Đã lưu %d tệp vào Downloads
+msg_split_saved#other	Đã lưu %d tệp vào Downloads
 msg_suggestions_cleared	Đã xóa các gợi ý
 msg_voice_no_mic	Nhận xét giọng nói cần quyền truy cập micrô.
 msg_voice_no_storage	Không đủ bộ nhớ trống để ghi âm. Hãy giải phóng bớt dung lượng rồi thử lại.
+notes_add_item	Thêm mục
 notes_body_hint	Chạm vào đây để tiếp tục…
 notes_list_empty	Chưa có gì
+notes_list_title_hint	Tên danh sách
 notes_pin	Ghim lên đầu
 notes_unpin	Bỏ ghim
 ocr_import_hint	Chọn srp.traineddata hoặc srp_latn.traineddata từ bộ tessdata_fast chính thức của Tesseract.
@@ -214,8 +242,12 @@ ocr_import_model	Nhập tệp ngôn ngữ
 ocr_language	Ngôn ngữ nhận dạng văn bản
 ocr_remove_model	Xóa %1$s
 pages_rotate_left	Trái
+photo_blacks	Màu đen
 photo_blur	Làm mờ
+photo_clarity	Độ rõ
+photo_contrast	Tương phản
 photo_edit	Sửa ảnh
+photo_exposure	Phơi sáng
 photo_font_add	Thêm phông chữ…
 photo_font_choose	Phông chữ
 photo_font_sample	Aa
@@ -223,7 +255,13 @@ photo_font_unusable	Tệp đó không phải phông chữ Artefact dùng đượ
 photo_highlights	Vùng sáng
 photo_rotate	Xoay
 photo_saturation	Độ bão hòa
+photo_shadows	Vùng tối
+photo_sharpen	Làm nét
 photo_straighten	Làm thẳng
+photo_texture	Làm mềm / Tạo vân
+photo_vibrance	Độ rực màu
+photo_vignette	Làm tối viền
+photo_whites	Màu trắng
 preview_edit	Sửa
 preview_unlock	Mở khóa
 qr_scan_prompt	Hướng máy ảnh vào mã QR
@@ -234,6 +272,34 @@ read_aloud_language_selected	Đã chọn
 read_aloud_stop_reading	Dừng đọc
 read_aloud_voice_settings	Cài đặt giọng đọc
 root_skip	Bỏ qua
+rs_archive_n	Lưu trữ (%d)
+rs_choose_pages_export	Chọn trang để xuất thành %s
+rs_completed_at	Hoàn thành %s
+rs_completion_unknown	Không rõ thời điểm hoàn thành
+rs_err_cant_read	Không thể đọc tệp này.
+rs_err_no_space	Không đủ dung lượng để lưu tệp này.
+rs_err_permission	Bị từ chối quyền. Không thể truy cập tệp này.
+rs_err_signed	Không thể thay đổi PDF đã ký theo cách này.
+rs_err_try_again	Đã xảy ra lỗi. Vui lòng thử lại.
+rs_exporting_as	Đang xuất sang %s…
+rs_file_name_change	Tên tệp: %s. Đổi
+rs_first_12_used	Chỉ 12 tệp đầu tiên được sử dụng.
+rs_level_high	Cao
+rs_level_low	Thấp
+rs_level_medium	Trung bình
+rs_new_password	Mật khẩu mới
+rs_ocr_about	Đọc chữ trên các trang đã quét và thêm lớp văn bản vô hình để bạn tìm kiếm, sao chép và đánh dấu.
+rs_ocr_done	Đã nhận dạng văn bản. Giờ bạn có thể chọn, sao chép và tìm kiếm.
+rs_ocr_skip	Bỏ qua trang đã có văn bản
+rs_ocr_title	PDF có thể tìm kiếm
+rs_repeat_password	Nhập lại mật khẩu
+rs_saved_n_downloads	Đã lưu %s vào Tải xuống
+rs_split_pdf	Tách PDF
+rs_split_saved	Đã lưu các phần vào Tải xuống
+rs_texture	Kết cấu
+rs_tool_pdf_only	Công cụ này dùng cho PDF
+rs_unlock_hint	PDF này được bảo vệ bằng mật khẩu. Nhập mật khẩu để làm việc với nó.
+rs_untitled_list	Danh sách chưa đặt tên
 saved_links	Liên kết đã lưu
 saved_links_delete	Xóa liên kết này?
 saved_links_delete_folder_body	Các liên kết trong thư mục này sẽ trở về mục Liên kết đã lưu.
@@ -297,6 +363,7 @@ settings_wallpaper_liquid	Chất lỏng
 settings_your_name	Tên của bạn
 settings_your_name_hint	Hiện phía trên lời chào ở Hôm nay
 sheet_open_link	Mở liên kết
+sign_password_mismatch	Mật khẩu không khớp.
 thought_title	Suy nghĩ trong ngày
 thoughts_audios	Âm thanh
 thoughts_create_new	Tạo mới
@@ -312,13 +379,40 @@ tool_encryption	Mã hóa
 tool_split	Tách
 tool_text_to_pdf	Văn bản sang PDF
 toolbar_tool_text	Văn bản
+tools_about_passwords_body	Bản sao được mã hóa bằng AES-256. Hãy giữ mật khẩu cẩn thận: không thể khôi phục nó. Để gỡ mật khẩu sau này, mở bản sao bằng mật khẩu đó rồi chọn Gỡ mật khẩu.
 tools_add_files	Thêm tệp
 tools_all_pages	Tất cả trang
+tools_browse_files	Duyệt tệp
+tools_compress_action	Nén
+tools_compression_level	Mức nén:
+tools_create_from_text	Nhập hoặc dán văn bản
+tools_create_title	Chọn tệp để tạo PDF
+tools_current_page	Trang hiện tại
+tools_export_action	Xuất
+tools_export_document	Tài liệu
+tools_or_make_new	Hoặc tạo mới
+tools_page_number	Trang %1$d
+tools_page_of	Trang %1$d / %2$d
+tools_password_rule	Dùng 6 đến 128 ký tự: chữ cái, chữ số và ký hiệu, không có dấu cách.
 tools_reset	Đặt lại
+tools_scan_document	Quét tài liệu
+tools_set_password_body	Lưu bản sao cần mật khẩu để mở
+tools_split_bookmarks	Tại mỗi dấu trang
+tools_split_bookmarks_desc	Mỗi dấu trang cấp cao nhất một tệp, đặt theo tên dấu trang
+tools_split_every	Cứ mỗi %1$d trang
+tools_split_how	Cách tách
+tools_split_one_page	PDF này chỉ có một trang.
+tools_split_pages	Mỗi trang một tệp
+tools_split_then	Sau đó
 tools_text_hint	Nhập hoặc dán văn bản tại đây
 tools_text_name	Tên (không bắt buộc)
+tools_unlock_action	Gỡ mật khẩu
+tools_unlock_body	Lưu bản sao có thể mở mà không cần mật khẩu. Các hạn chế in, sao chép và chỉnh sửa cũng được gỡ bỏ.
+tools_unlock_title	PDF này được bảo vệ bằng mật khẩu
 trash_erase	Xóa vĩnh viễn
 trash_restore	Khôi phục
+ui_hide_password	Ẩn mật khẩu
+ui_show_password	Hiện mật khẩu
 viewer_copy_text	Sao chép văn bản
 voice_export	Lưu vào Downloads
 voice_export_name	Ghi chú giọng nói
@@ -410,3 +504,4 @@ whatsnew_x_retyped	Chữ PDF được gõ lại không còn bị ẩn.
 whatsnew_x_rotate	Chữ trong PDF vẫn sắc nét khi xoay ngang.
 whatsnew_x_tabs	Tên trang tính dài nằm gọn trong thẻ.
 whatsnew_x_wallpaper	Chữ dễ đọc trên hình nền tùy chỉnh.
+word_heading	Tiêu đề

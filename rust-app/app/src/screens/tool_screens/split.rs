@@ -39,7 +39,7 @@ fn files(n: u32) -> String {
 }
 
 fn saved(n: usize) -> String {
-    if n == 1 { "1 file saved to Downloads".into() } else { format!("{n} files saved to Downloads") }
+    crate::i18n::plural("msg_split_saved", n as i64)
 }
 
 /// The paths of the parts in the engine's answer.
@@ -67,22 +67,22 @@ pub fn show(
     let pages = info.map_or(doc.pages, |i| i.page_count()).max(1);
     state.every = state.every.clamp(1, pages.saturating_sub(1).max(1));
     let busy = job.is_some();
-    let action = Action { label: "Split", enabled: !busy && pages > 1, foot: Foot::Right };
+    let action = Action { label: crate::i18n::tr("tool_split"), enabled: !busy && pages > 1, foot: Foot::Right };
     let out = frame::show(
         ctx,
         area,
         "tool split",
-        Title::Large("Split PDF"),
+        Title::Large(crate::i18n::tr("rs_split_pdf")),
         action,
         |_| {},
         |ui, _| {
             ui.space(6.0);
             file_card(ui, card);
-            text::section_heading(ui, "How to split", false);
+            text::section_heading(ui, crate::i18n::tr("tools_split_how"), false);
             let how = [
-                ("Every page its own file".to_string(), files(pages)),
-                (format!("Every {} pages", state.every), files(parts(pages, state.every))),
-                ("At each bookmark".to_string(), "A file for each top-level bookmark, named after it".to_string()),
+                (crate::i18n::tr("tools_split_pages").to_string(), files(pages)),
+                (crate::i18n::trf("tools_split_every", &[&state.every]), files(parts(pages, state.every))),
+                (crate::i18n::tr("tools_split_bookmarks").to_string(), crate::i18n::tr("tools_split_bookmarks_desc").to_string()),
             ];
             rows::panel(ui, |ui, list| {
                 for (i, (label, about)) in how.iter().enumerate() {
@@ -131,9 +131,9 @@ pub fn show(
                     ui.ctx.haptic(Feel::Tick);
                 }
             }
-            text::section_heading(ui, "Then", false);
+            text::section_heading(ui, crate::i18n::tr("tools_split_then"), false);
             rows::panel(ui, |ui, list| {
-                for (i, label) in ["Save to Downloads", "Share"].iter().enumerate() {
+                for (i, label) in [crate::i18n::tr("voice_export"), crate::i18n::tr("common_share")].iter().enumerate() {
                     let r = list.custom(ui, 50.0, ("split then", i), rows::PAD);
                     radio_row(ui, &r, label, None, state.share == (i == 1));
                     if r.clicked && state.share != (i == 1) {
@@ -144,7 +144,7 @@ pub fn show(
             });
             if pages <= 1 {
                 let style = TextStyle::new(ui.ctx.theme.body_size);
-                ui.padded(vec2(10.0, 8.0), |ui| ui.styled_text("This PDF has only one page.", style, Color::RED));
+                ui.padded(vec2(10.0, 8.0), |ui| ui.styled_text(crate::i18n::tr("tools_split_one_page"), style, Color::RED));
             }
         },
     );
@@ -170,7 +170,7 @@ pub fn show(
         let done = match state.mode {
             0 => saved(pages as usize),
             1 => saved(parts(pages, state.every) as usize),
-            _ => "Saved the parts to Downloads".to_string(),
+            _ => crate::i18n::tr("rs_split_saved").to_string(),
         };
         *job = Some(Job::ticket(ctx, "Splitting\u{2026}", ticket, Icon::Check, done));
     }

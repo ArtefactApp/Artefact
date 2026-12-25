@@ -48,25 +48,25 @@ pub const ADJ: [Adj; 12] = [
 impl Adj {
     pub fn label(self) -> &'static str {
         match self {
-            Adj::Exposure => "Exposure",
-            Adj::Contrast => "Contrast",
-            Adj::Highlights => "Highlights",
-            Adj::Shadows => "Shadows",
-            Adj::Whites => "Whites",
-            Adj::Blacks => "Blacks",
-            Adj::Vibrance => "Vibrance",
-            Adj::Saturation => "Saturation",
-            Adj::Clarity => "Clarity",
-            Adj::Sharpen => "Sharpen",
-            Adj::Vignette => "Vignette",
-            Adj::Texture => "Soften / Texture",
+            Adj::Exposure => crate::i18n::tr("photo_exposure"),
+            Adj::Contrast => crate::i18n::tr("photo_contrast"),
+            Adj::Highlights => crate::i18n::tr("desk_highlights"),
+            Adj::Shadows => crate::i18n::tr("photo_shadows"),
+            Adj::Whites => crate::i18n::tr("photo_whites"),
+            Adj::Blacks => crate::i18n::tr("photo_blacks"),
+            Adj::Vibrance => crate::i18n::tr("photo_vibrance"),
+            Adj::Saturation => crate::i18n::tr("photo_saturation"),
+            Adj::Clarity => crate::i18n::tr("photo_clarity"),
+            Adj::Sharpen => crate::i18n::tr("photo_sharpen"),
+            Adj::Vignette => crate::i18n::tr("photo_vignette"),
+            Adj::Texture => crate::i18n::tr("photo_texture"),
         }
     }
 
     /// The label under its tab, which is short.
     pub fn tab(self) -> &'static str {
         match self {
-            Adj::Texture => "Texture",
+            Adj::Texture => crate::i18n::tr("rs_texture"),
             other => other.label(),
         }
     }

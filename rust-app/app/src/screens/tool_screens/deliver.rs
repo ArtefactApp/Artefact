@@ -36,13 +36,13 @@ pub fn out_path(data: &Data, stem: &str, ext: &str) -> PathBuf {
 
 /// The name a path ends in.
 pub fn name_of(path: &Path) -> String {
-    path.file_name().map_or_else(|| "Document".into(), |n| n.to_string_lossy().into_owned())
+    path.file_name().map_or_else(|| crate::i18n::tr("tools_export_document").into(), |n| n.to_string_lossy().into_owned())
 }
 
 /// "Saved as X.pdf in Downloads (1.2 MB)".
 fn saved_line(name: &str, bytes: u64) -> String {
     let kb = ((bytes + 512) / 1024).max(1).min(u32::MAX as u64) as u32;
-    format!("Saved as {name} in Downloads ({})", size_text(kb))
+    crate::i18n::trf("msg_saved_downloads_size", &[&name, &size_text(kb)])
 }
 
 /// Takes `path` into the library: its id, when the backend knows the kind.
@@ -68,7 +68,7 @@ pub fn file(ctx: &mut Context, data: &mut Data, path: &Path) -> Option<DocId> {
         _ => Opens::File(path.to_path_buf(), name),
     };
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(opens);
-    ctx.toast_with_action(Some(Icon::Check), saved_line(&shown, bytes), "Open", OPEN);
+    ctx.toast_with_action(Some(Icon::Check), saved_line(&shown, bytes), crate::i18n::tr("common_open"), OPEN);
     id
 }
 

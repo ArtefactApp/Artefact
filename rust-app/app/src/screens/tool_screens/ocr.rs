@@ -25,13 +25,13 @@ pub fn show(
     card: &Card,
 ) {
     let busy = job.is_some();
-    let action = Action { label: "Recognize text", enabled: !busy, foot: Foot::Wide };
+    let action = Action { label: crate::i18n::tr("common_tool_recognize_text"), enabled: !busy, foot: Foot::Wide };
     let skip = &mut state.skip_text_pages;
     let out = frame::show(
         ctx,
         area,
         "tool ocr",
-        Title::Large("Recognize text"),
+        Title::Large(crate::i18n::tr("common_tool_recognize_text")),
         action,
         |_| {},
         |ui, _| {
@@ -41,11 +41,11 @@ pub fn show(
             note_card(
                 ui,
                 "ocr about",
-                "Searchable PDF",
-                "Reads words on scanned pages and adds an invisible text layer so you can search, copy, and mark them up.",
+                crate::i18n::tr("rs_ocr_title"),
+                crate::i18n::tr("rs_ocr_about"),
             );
             ui.space(6.0);
-            ui.add(Toggle::new(skip).label("Skip pages that already have text"));
+            ui.add(Toggle::new(skip).label(crate::i18n::tr("rs_ocr_skip")));
         },
     );
     if out.back && !busy {
@@ -54,13 +54,13 @@ pub fn show(
     if out.action {
         let args = serde_json::json!({ "skip_text_pages": state.skip_text_pages });
         let ticket = data.backend.tool(doc.id, "ocr_recognize", &args.to_string());
-        *job = Some(Job::ticket(ctx, "Recognizing text\u{2026}", ticket, Icon::Check, "Text recognized. It can now be selected, copied and searched."));
+        *job = Some(Job::ticket(ctx, "Recognizing text\u{2026}", ticket, Icon::Check, crate::i18n::tr("rs_ocr_done")));
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
         let mut message = done.message;
         if done.ok {
             if recognized(&done.raw) == Some(0) {
-                message = "No pages needed recognizing".into();
+                message = crate::i18n::tr("msg_ocr_nothing").into();
                 nav.back();
             } else {
                 super::to_viewer(nav, doc.id);

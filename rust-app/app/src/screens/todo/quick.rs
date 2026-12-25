@@ -76,10 +76,10 @@ pub fn show(q: &mut Quick, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &
         ui.horizontal(|ui| {
             ui.spacing = 8.0;
             let title = if making {
-                "New list".to_string()
+                crate::i18n::tr("quick_todo_new_list").to_string()
             } else {
                 list.and_then(|l| data.todo(l))
-                    .map(|l| if l.title.trim().is_empty() { "Untitled list".to_string() } else { l.title.clone() })
+                    .map(|l| if l.title.trim().is_empty() { crate::i18n::tr("rs_untitled_list").to_string() } else { l.title.clone() })
                     .unwrap_or_default()
             };
             let size = ui.ctx.theme.body_size + 6.0;
@@ -96,7 +96,7 @@ pub fn show(q: &mut Quick, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &
         ui.horizontal(|ui| {
             ui.spacing = 8.0;
             for l in &data.todos {
-                let name = if l.title.trim().is_empty() { "Untitled list" } else { l.title.as_str() };
+                let name = if l.title.trim().is_empty() { crate::i18n::tr("rs_untitled_list") } else { l.title.as_str() };
                 let mut b = Button::new(name);
                 if Some(l.id) == list && !making {
                     b = b.prominent();
@@ -131,7 +131,7 @@ pub fn show(q: &mut Quick, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &
         ui.space(6.0);
         let width = ui.available_width();
         let out = Field::new(id.with("add"), &mut q.draft)
-            .hint(if making { "List name" } else { "Add an item" })
+            .hint(if making { crate::i18n::tr("notes_list_title_hint") } else { crate::i18n::tr("notes_add_item") })
             .style(TextStyle::new(ui.ctx.theme.body_size + 1.0))
             .ink(ink)
             .width(width)

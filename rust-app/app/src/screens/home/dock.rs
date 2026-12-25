@@ -14,6 +14,7 @@
 //! and moved as a picture, so a frame of the fan is a few quads, not eight
 //! glass elements over the whole desk.
 
+use crate::i18n::tk;
 use crate::i18n::{tr, tt};
 use rust_glass::geometry::{lerp, smoothstep};
 use rust_glass::input::Key;

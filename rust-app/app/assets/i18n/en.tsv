@@ -8,6 +8,7 @@ common_delete	Delete
 common_done	Done
 common_file_unreadable	The file couldn't be read.
 common_open	Open
+common_password	Password
 common_post	Post
 common_rename	Rename
 common_save	Save
@@ -28,18 +29,25 @@ common_tool_read_aloud	Read aloud
 common_tool_recognize_text	Recognize text
 common_tool_scan	Scan
 common_tool_set_password	Set password
+common_wrong_password	The password is incorrect.
 common_yesterday	Yesterday
 common_your_name	Your name
+confirm_crop_all	Crop every page?
+confirm_crop_page	Crop this page?
 create_list	To-do list
 create_note	New note
 create_photo_note	Photo note
 create_voice	Record a voice note
 desk_filter_images	Images
 desk_filter_todo	To-Do
+desk_highlights	Highlights
 desk_photos_to_pdf	Photos to PDF
 desk_snapshots	Snapshots
+desk_text	Text
 desk_word_pdf	Pdf
 edit_add_link	Add link
+edit_bold	Bold
+edit_font	Font
 edit_link_address	Web address (https://…)
 empty_audio_body	Tap the microphone and talk. Your voice notes stay on this phone.
 empty_audio_title	Say something
@@ -67,6 +75,7 @@ files_kind_word	Word documents
 files_location_downloads	Downloads
 files_menu_reverse	Reverse order
 files_this_week	This week
+fill_tab_image	Image
 folder_add	Add to folder
 folder_delete	Delete folder
 folder_delete_title	Delete this folder?
@@ -190,6 +199,10 @@ lock_note_locked	Locked
 lock_note_unlock	Unlock note
 lock_unlock	Unlock
 lock_unlock_title	Unlock Artefact
+md_add_paragraph	Add a paragraph
+md_add_task	Add a task
+md_code	Code
+md_italic	Italic
 md_open_as_pages	Open as pages
 mindmap_add_idea	Add idea
 mindmap_fit	Fit to screen
@@ -200,18 +213,33 @@ mindmap_outdent	Outdent
 mindmap_save_pdf	Save as PDF
 mindmap_sibling	Sibling
 mindmap_title	Mind map
+msg_compress_no_gain	This file is already as small as it can be.
 msg_copied	Copied
+msg_crop_all	Every page is cropped.
+msg_crop_page	The page is cropped.
+msg_no_password	This PDF has no password to remove
+msg_no_password_yet	This PDF has no password
+msg_no_text_to_export	This PDF has no text to export. Recognize its text first.
 msg_not_map	This file isn't a mind map (OPML or Excalidraw).
 msg_not_opml	This file isn't a mind map outline (OPML).
+msg_ocr_not_installed	Text recognition isn't installed in this build.
+msg_ocr_nothing	No pages needed recognizing
 msg_read_aloud_encrypted	Read aloud isn't available for password-protected documents.
+msg_saved_downloads	Saved as %1$s in Downloads
+msg_saved_downloads_size	Saved as %1$s in Downloads (%2$s)
+msg_split_pdf_only	Split works on PDFs
+msg_split_saved#one	%d file saved to Downloads
+msg_split_saved#other	%d files saved to Downloads
 msg_suggestions_cleared	Suggestions cleared
 msg_voice_no_mic	Voice comments need access to the microphone.
 msg_voice_no_storage	Not enough free storage to record. Free up some space and try again.
 my_qr	My QR code
 my_qr_scan	Scan to add contact
 my_qr_show	Show my QR code
+notes_add_item	Add an item
 notes_body_hint	Tap here to continue…
 notes_list_empty	Nothing on it yet
+notes_list_title_hint	List name
 notes_pin	Pin to the top
 notes_unpin	Unpin
 ocr_import_hint	Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.
@@ -219,8 +247,12 @@ ocr_import_model	Import language file
 ocr_language	Text recognition language
 ocr_remove_model	Remove %1$s
 pages_rotate_left	Left
+photo_blacks	Blacks
 photo_blur	Blur
+photo_clarity	Clarity
+photo_contrast	Contrast
 photo_edit	Edit picture
+photo_exposure	Exposure
 photo_font_add	Add a font…
 photo_font_choose	Font
 photo_font_sample	Aa
@@ -228,7 +260,13 @@ photo_font_unusable	That file isn't a font Artefact can use
 photo_highlights	Highlights
 photo_rotate	Rotate
 photo_saturation	Saturation
+photo_shadows	Shadows
+photo_sharpen	Sharpen
 photo_straighten	Straighten
+photo_texture	Soften / Texture
+photo_vibrance	Vibrance
+photo_vignette	Vignette
+photo_whites	Whites
 preview_edit	Edit
 preview_preferred_apps	Preferred apps for Quick Preview
 preview_unlock	Unlock
@@ -241,6 +279,34 @@ read_aloud_language_selected	Selected
 read_aloud_stop_reading	Stop reading
 read_aloud_voice_settings	Voice settings
 root_skip	Skip
+rs_archive_n	Archive (%d)
+rs_choose_pages_export	Choose pages to export as %s
+rs_completed_at	Completed %s
+rs_completion_unknown	Completion time unknown
+rs_err_cant_read	Couldn't read this file.
+rs_err_no_space	Not enough storage space to save this file.
+rs_err_permission	Permission denied. Couldn't access this file.
+rs_err_signed	Signed PDFs can't be changed this way.
+rs_err_try_again	Something went wrong. Please try again.
+rs_exporting_as	Exporting to %s…
+rs_file_name_change	File name: %s. Change
+rs_first_12_used	Only the first 12 files were used.
+rs_level_high	High
+rs_level_low	Low
+rs_level_medium	Medium
+rs_new_password	New password
+rs_ocr_about	Reads words on scanned pages and adds an invisible text layer so you can search, copy, and mark them up.
+rs_ocr_done	Text recognized. It can now be selected, copied and searched.
+rs_ocr_skip	Skip pages that already have text
+rs_ocr_title	Searchable PDF
+rs_repeat_password	Repeat the password
+rs_saved_n_downloads	Saved %s to Downloads
+rs_split_pdf	Split PDF
+rs_split_saved	Saved the parts to Downloads
+rs_texture	Texture
+rs_tool_pdf_only	This tool works on PDFs
+rs_unlock_hint	This PDF is password-protected. Type its password to work on it.
+rs_untitled_list	Untitled list
 saved_links	Saved links
 saved_links_delete	Delete this link?
 saved_links_delete_folder_body	The links in this folder will move back to Saved links.
@@ -304,6 +370,7 @@ settings_wallpaper_liquid	Liquid
 settings_your_name	Your name
 settings_your_name_hint	Shown above Today's greeting
 sheet_open_link	Open link
+sign_password_mismatch	The passwords don't match.
 thought_title	Thought of the day
 thoughts_audios	Audios
 thoughts_create_new	Create new
@@ -319,13 +386,40 @@ tool_encryption	Encryption
 tool_split	Split
 tool_text_to_pdf	Text to PDF
 toolbar_tool_text	Text
+tools_about_passwords_body	The copy is encrypted with AES-256. Keep the password safe: it can't be recovered. To remove the password later, open the copy with it and choose Remove password.
 tools_add_files	Add files
 tools_all_pages	All pages
+tools_browse_files	Browse files
+tools_compress_action	Compress
+tools_compression_level	Compression level:
+tools_create_from_text	Type or paste text
+tools_create_title	Choose files to make a PDF
+tools_current_page	Current page
+tools_export_action	Export
+tools_export_document	Document
+tools_or_make_new	Or make a new one
+tools_page_number	Page %1$d
+tools_page_of	Page %1$d of %2$d
+tools_password_rule	Use 6 to 128 characters: letters, numbers and symbols, no spaces.
 tools_reset	Reset
+tools_scan_document	Scan a document
+tools_set_password_body	Save a copy that asks for a password before it opens
+tools_split_bookmarks	At each bookmark
+tools_split_bookmarks_desc	A file for each top-level bookmark, named after it
+tools_split_every	Every %1$d pages
+tools_split_how	How to split
+tools_split_one_page	This PDF has only one page.
+tools_split_pages	Every page its own file
+tools_split_then	Then
 tools_text_hint	Write or paste the text here
 tools_text_name	Name (optional)
+tools_unlock_action	Remove password
+tools_unlock_body	Save a copy that opens without its password, for good. Its restrictions on printing, copying and editing are lifted too.
+tools_unlock_title	This PDF is password-protected
 trash_erase	Delete permanently
 trash_restore	Restore
+ui_hide_password	Hide password
+ui_show_password	Show password
 viewer_copy_text	Copy text
 voice_export	Save to Downloads
 voice_export_name	Voice note
@@ -420,3 +514,4 @@ whatsnew_x_retyped	Retyped PDF text no longer goes invisible.
 whatsnew_x_rotate	PDF text stays sharp after you turn to landscape.
 whatsnew_x_tabs	Long sheet names stay inside their tabs.
 whatsnew_x_wallpaper	Text reads clearly over custom wallpapers.
+word_heading	Heading

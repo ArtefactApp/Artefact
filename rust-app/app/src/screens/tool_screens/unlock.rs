@@ -28,7 +28,7 @@ pub fn show(
     card: &Card,
     wrong: bool,
 ) {
-    let action = Action { label: "Open", enabled: !state.password.is_empty(), foot: Foot::Right };
+    let action = Action { label: crate::i18n::tr("common_open"), enabled: !state.password.is_empty(), foot: Foot::Right };
     let State { password: pw, visible } = &mut *state;
     let out = frame::show(
         ctx,
@@ -41,8 +41,8 @@ pub fn show(
             ui.space(6.0);
             file_card(ui, card);
             ui.space(8.0);
-            text::intro(ui, "This PDF is password-protected. Type its password to work on it.");
-            if password::show(ui, "open password", pw, "Password", *visible, wrong) {
+            text::intro(ui, crate::i18n::tr("rs_unlock_hint"));
+            if password::show(ui, "open password", pw, crate::i18n::tr("common_password"), *visible, wrong) {
                 *visible = !*visible;
             }
             if wrong {

@@ -8,6 +8,7 @@ common_delete	Supprimer
 common_done	Terminé
 common_file_unreadable	Impossible de lire le fichier.
 common_open	Ouvrir
+common_password	Mot de passe
 common_post	Publier
 common_rename	Renommer
 common_save	Enregistrer
@@ -28,17 +29,24 @@ common_tool_read_aloud	Lecture à voix haute
 common_tool_recognize_text	Reconnaître le texte
 common_tool_scan	Numériser
 common_tool_set_password	Définir un mot de passe
+common_wrong_password	Le mot de passe est incorrect.
 common_yesterday	Hier
 common_your_name	Votre nom
+confirm_crop_all	Rogner toutes les pages ?
+confirm_crop_page	Rogner cette page ?
 create_list	Liste à faire
 create_note	Nouvelle note
 create_photo_note	Note photo
 create_voice	Enregistrer une note vocale
 desk_filter_images	Images
 desk_filter_todo	À faire
+desk_highlights	Moments forts
 desk_photos_to_pdf	Photos en PDF
 desk_snapshots	Instantanés
+desk_text	Texte
 desk_word_pdf	Pdf
+edit_bold	Gras
+edit_font	Police
 empty_audio_body	Touchez le micro et parlez. Vos notes vocales restent sur ce téléphone.
 empty_audio_title	Dites quelque chose
 empty_folders_title	Aucun dossier pour le moment
@@ -65,6 +73,7 @@ files_kind_word	Documents Word
 files_location_downloads	Téléchargements
 files_menu_reverse	Ordre inversé
 files_this_week	Cette semaine
+fill_tab_image	Image
 folder_add	Ajouter à un dossier
 folder_delete	Supprimer le dossier
 folder_delete_title	Supprimer ce dossier ?
@@ -188,6 +197,10 @@ lock_note_locked	Verrouillée
 lock_note_unlock	Déverrouiller la note
 lock_unlock	Déverrouiller
 lock_unlock_title	Déverrouiller Artefact
+md_add_paragraph	Ajouter un paragraphe
+md_add_task	Ajouter une tâche
+md_code	Code
+md_italic	Italique
 md_open_as_pages	Ouvrir en pages
 mindmap_add_idea	Ajouter une idée
 mindmap_fit	Ajuster à l'écran
@@ -198,15 +211,30 @@ mindmap_outdent	Diminuer le retrait
 mindmap_save_pdf	Enregistrer en PDF
 mindmap_sibling	Voisine
 mindmap_title	Carte mentale
+msg_compress_no_gain	Ce fichier est déjà aussi petit que possible.
 msg_copied	Copié
+msg_crop_all	Toutes les pages sont rognées.
+msg_crop_page	La page est rognée.
+msg_no_password	Ce PDF n'a pas de mot de passe à retirer
+msg_no_password_yet	Ce PDF n'a pas de mot de passe
+msg_no_text_to_export	Ce PDF n'a pas de texte à exporter. Faites d'abord reconnaître son texte.
 msg_not_map	Ce fichier n'est pas une carte mentale (OPML ou Excalidraw).
 msg_not_opml	Ce fichier n'est pas un plan de carte mentale (OPML).
+msg_ocr_not_installed	La reconnaissance de texte n'est pas installée dans cette version.
+msg_ocr_nothing	Aucune page ne nécessitait de reconnaissance
 msg_read_aloud_encrypted	La lecture à voix haute n'est pas disponible pour les documents protégés par mot de passe.
+msg_saved_downloads	Enregistré sous %1$s dans Téléchargements
+msg_saved_downloads_size	Enregistré sous %1$s dans Téléchargements (%2$s)
+msg_split_pdf_only	La division fonctionne avec les PDF
+msg_split_saved#one	%d fichier enregistré dans Téléchargements
+msg_split_saved#other	%d fichiers enregistrés dans Téléchargements
 msg_suggestions_cleared	Suggestions effacées
 msg_voice_no_mic	Les commentaires vocaux nécessitent l'accès au microphone.
 msg_voice_no_storage	Pas assez d'espace de stockage pour enregistrer. Libérez de l'espace et réessayez.
+notes_add_item	Ajouter un élément
 notes_body_hint	Touchez ici pour continuer…
 notes_list_empty	Encore vide
+notes_list_title_hint	Nom de la liste
 notes_pin	Épingler en haut
 notes_unpin	Désépingler
 ocr_import_hint	Choisissez srp.traineddata ou srp_latn.traineddata dans la collection officielle tessdata_fast de Tesseract.
@@ -214,8 +242,12 @@ ocr_import_model	Importer un fichier de langue
 ocr_language	Langue de reconnaissance du texte
 ocr_remove_model	Supprimer %1$s
 pages_rotate_left	Gauche
+photo_blacks	Noirs
 photo_blur	Flou
+photo_clarity	Clarté
+photo_contrast	Contraste
 photo_edit	Modifier l'image
+photo_exposure	Exposition
 photo_font_add	Ajouter une police…
 photo_font_choose	Police
 photo_font_sample	Aa
@@ -223,7 +255,13 @@ photo_font_unusable	Ce fichier n'est pas une police qu'Artefact peut utiliser
 photo_highlights	Hautes lumières
 photo_rotate	Pivoter
 photo_saturation	Saturation
+photo_shadows	Ombres
+photo_sharpen	Netteté
 photo_straighten	Redresser
+photo_texture	Adoucir / Texture
+photo_vibrance	Vibrance
+photo_vignette	Vignettage
+photo_whites	Blancs
 preview_edit	Modifier
 preview_unlock	Déverrouiller
 qr_scan_prompt	Pointez la caméra vers un code QR
@@ -234,6 +272,34 @@ read_aloud_language_selected	Sélectionnée
 read_aloud_stop_reading	Arrêter la lecture
 read_aloud_voice_settings	Réglages de la voix
 root_skip	Passer
+rs_archive_n	Archives (%d)
+rs_choose_pages_export	Choisissez les pages à exporter en %s
+rs_completed_at	Terminée le %s
+rs_completion_unknown	Heure de fin inconnue
+rs_err_cant_read	Impossible de lire ce fichier.
+rs_err_no_space	Pas assez d'espace de stockage pour enregistrer ce fichier.
+rs_err_permission	Autorisation refusée. Impossible d'accéder à ce fichier.
+rs_err_signed	Les PDF signés ne peuvent pas être modifiés ainsi.
+rs_err_try_again	Un problème est survenu. Réessayez.
+rs_exporting_as	Exportation en %s…
+rs_file_name_change	Nom du fichier : %s. Modifier
+rs_first_12_used	Seuls les 12 premiers fichiers ont été utilisés.
+rs_level_high	Élevée
+rs_level_low	Faible
+rs_level_medium	Moyenne
+rs_new_password	Nouveau mot de passe
+rs_ocr_about	Lit les mots des pages numérisées et ajoute une couche de texte invisible pour rechercher, copier et annoter.
+rs_ocr_done	Texte reconnu. Il peut maintenant être sélectionné, copié et recherché.
+rs_ocr_skip	Ignorer les pages qui ont déjà du texte
+rs_ocr_title	PDF interrogeable
+rs_repeat_password	Répétez le mot de passe
+rs_saved_n_downloads	%s enregistré dans Téléchargements
+rs_split_pdf	Diviser le PDF
+rs_split_saved	Parties enregistrées dans Téléchargements
+rs_texture	Texture
+rs_tool_pdf_only	Cet outil fonctionne avec les PDF
+rs_unlock_hint	Ce PDF est protégé par mot de passe. Saisissez-le pour le modifier.
+rs_untitled_list	Liste sans titre
 saved_links	Liens enregistrés
 saved_links_delete	Supprimer ce lien ?
 saved_links_delete_folder_body	Les liens de ce dossier retourneront dans les liens enregistrés.
@@ -297,6 +363,7 @@ settings_wallpaper_liquid	Liquide
 settings_your_name	Votre nom
 settings_your_name_hint	Affiché au-dessus du message d’Aujourd’hui
 sheet_open_link	Ouvrir le lien
+sign_password_mismatch	Les mots de passe ne correspondent pas.
 thought_title	Pensée du jour
 thoughts_audios	Audios
 thoughts_create_new	Créer
@@ -312,13 +379,40 @@ tool_encryption	Chiffrement
 tool_split	Diviser
 tool_text_to_pdf	Texte en PDF
 toolbar_tool_text	Texte
+tools_about_passwords_body	La copie est chiffrée en AES-256. Conservez bien le mot de passe : il est impossible de le récupérer. Pour supprimer le mot de passe plus tard, ouvrez la copie avec celui-ci et choisissez Supprimer le mot de passe.
 tools_add_files	Ajouter des fichiers
 tools_all_pages	Toutes les pages
+tools_browse_files	Parcourir les fichiers
+tools_compress_action	Compresser
+tools_compression_level	Niveau de compression :
+tools_create_from_text	Saisir ou coller du texte
+tools_create_title	Choisissez des fichiers pour créer un PDF
+tools_current_page	Page actuelle
+tools_export_action	Exporter
+tools_export_document	Document
+tools_or_make_new	Ou en créer un nouveau
+tools_page_number	Page %1$d
+tools_page_of	Page %1$d sur %2$d
+tools_password_rule	Utilisez de 6 à 128 caractères : lettres, chiffres et symboles, sans espaces.
 tools_reset	Réinitialiser
+tools_scan_document	Numériser un document
+tools_set_password_body	Enregistrer une copie qui demande un mot de passe avant de s'ouvrir
+tools_split_bookmarks	À chaque signet
+tools_split_bookmarks_desc	Un fichier par signet principal, à son nom
+tools_split_every	Toutes les %1$d pages
+tools_split_how	Comment diviser
+tools_split_one_page	Ce PDF n'a qu'une page.
+tools_split_pages	Chaque page dans son fichier
+tools_split_then	Ensuite
 tools_text_hint	Écrivez ou collez le texte ici
 tools_text_name	Nom (facultatif)
+tools_unlock_action	Retirer le mot de passe
+tools_unlock_body	Enregistrer une copie qui s'ouvre sans mot de passe, pour de bon. Ses restrictions d'impression, de copie et de modification sont levées aussi.
+tools_unlock_title	Ce PDF est protégé par un mot de passe
 trash_erase	Supprimer définitivement
 trash_restore	Restaurer
+ui_hide_password	Masquer le mot de passe
+ui_show_password	Afficher le mot de passe
 viewer_copy_text	Copier le texte
 voice_export	Enregistrer dans Téléchargements
 voice_export_name	Note vocale
@@ -410,3 +504,4 @@ whatsnew_x_retyped	Le texte retapé dans un PDF ne devient plus invisible.
 whatsnew_x_rotate	Le texte des PDF reste net quand vous passez en paysage.
 whatsnew_x_tabs	Les noms de feuilles longs restent dans leurs onglets.
 whatsnew_x_wallpaper	Le texte se lit bien sur les fonds d'écran personnalisés.
+word_heading	Titre

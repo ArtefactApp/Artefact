@@ -26,7 +26,13 @@ use crate::mock::{Data, DocId, Stamp};
 use crate::shell::{Nav, Route};
 
 /// The looks of a scan, applied to every page: label, engine mode, level.
-const LOOKS: [&str; 5] = ["Original", "Auto colour", "Grayscale", "Whiteboard", "Light text"];
+const LOOKS: [&str; 5] = [
+    crate::i18n::tk("tools_filter_original"),
+    crate::i18n::tk("tools_filter_auto_colour"),
+    crate::i18n::tk("tools_filter_grayscale"),
+    crate::i18n::tk("tools_filter_whiteboard"),
+    crate::i18n::tk("tools_filter_light_text"),
+];
 const LOOK_MODES: [(&str, i32); 5] = [
     ("original", 0),
     ("colour", 50),
@@ -634,7 +640,7 @@ pub fn show(
     // Pages ▸ Insert ▸ From a scan: the pages go into that document, no file of their own.
     let into = crate::screens::pages::scan_target();
     let title =
-        if has { format!("Page {} of {}", state.current + 1, state.pages.len()) } else { "Scan".to_string() };
+        if has { crate::i18n::trf("tools_page_of", &[&(state.current + 1), &state.pages.len()]) } else { "Scan".to_string() };
     let action = Action { label: "Save PDF", enabled: has && !busy, foot: Foot::Wide };
     let mut ask = Ask::default();
     let out = frame::show(
@@ -749,7 +755,7 @@ pub fn show(
             "path": out_path.to_string_lossy(),
         });
         let ticket = data.backend.tool(doc, "artefact_scan_save", &args.to_string());
-        let done = format!("Saved as {}.pdf ({} KB)", state.name, 140 * state.pages.len());
+        let done = crate::i18n::trf("msg_saved_downloads_size", &[&format!("{}.pdf", state.name), &format!("{} KB", 140 * state.pages.len())]);
         *job = Some(Job::ticket(ctx, "Saving scan\u{2026}", ticket, Icon::Check, done).with_output(out_path));
     }
     name_panel(ctx, &mut state.naming, &mut state.name_edit, &mut state.name);
@@ -921,7 +927,7 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask, named: bool)
         ui.painter().text(vec2(shown.min.x + 52.0, shown.center().y - label.size.y * 0.5), &label, ink);
         tool_icons::draw(ui, vec2(shown.max.x - 28.0, shown.center().y), 18.0, ToolGlyph::Pencil, soft);
         if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, rect) {
-            n.label(format!("File name: {}. Change", state.name));
+            n.label(crate::i18n::trf("rs_file_name_change", &[&state.name]));
         }
         if r.clicked {
             ask.name = true;
@@ -1004,7 +1010,7 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask, named: bool)
                 let r = ui.interact(id, thumb, Sense::Click);
                 ui.ctx.focusable(id);
                 if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, thumb) {
-                    n.label(format!("Page {}", i + 1)).selected(i == state.current);
+                    n.label(crate::i18n::trf("tools_page_number", &[&(i + 1)])).selected(i == state.current);
                 }
                 let on = ui.ctx.animate_bool(id.with("on"), i == state.current, Tuning::SNAP).clamp(0.0, 1.0);
                 let mut p = ui.painter();
@@ -1045,7 +1051,7 @@ fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask, named: bool)
             ui.spacing = 10.0;
             for (i, name) in LOOKS.iter().enumerate() {
                 let id = ui.make_id(("scan look", i));
-                if crate::kit::chips::add(ui, id, name, i == state.look, false).clicked {
+                if crate::kit::chips::add(ui, id, crate::i18n::tt(name), i == state.look, false).clicked {
                     state.look = i;
                 }
             }
