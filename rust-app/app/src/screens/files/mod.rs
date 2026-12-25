@@ -17,6 +17,7 @@ mod glyphs;
 mod menu;
 mod model;
 mod rows;
+mod to_folder;
 
 use rust_glass::animation::Tuning;
 use rust_glass::input::Key;
@@ -85,6 +86,7 @@ impl State {
 }
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    prune_copies(data);
     let groups = model::groups(state, data);
     let ticked = actions::with(ctx, |s| s.selection.clone());
     let selection = ticked.len();
@@ -237,8 +239,11 @@ fn selection_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data,
     if let Some(i) = picked {
         let selected = actions::with(ui.ctx, |s| s.selection.clone());
         match items[i].1 {
-            "Share" => ui.ctx.toast(Some(Icon::Share), "Share sheet opens here"),
-            "Combine files" => nav.push(Route::ToolScreen(ToolKind::Merge)),
+            "Share" => crate::host::share_docs(ui.ctx, data, &selected),
+            "Combine files" => {
+                data.combine_files = selected.clone();
+                nav.push(Route::ToolScreen(ToolKind::Merge));
+            }
             _ => data.recents.retain(|r| !selected.contains(r)),
         }
         actions::with(ui.ctx, |s| s.selection.clear());
@@ -505,4 +510,37 @@ fn place_row(ui: &mut Ui, list: &mut List, i: usize, label: &str, mark: Mark, ti
         ui.ctx.haptic(Feel::Tap);
     }
     r.clicked
+}
+
+/// Keep copies (Settings) off: the copies of files lent by other apps that are
+/// not in Recent, Starred or a folder are deleted, once a run, as the Kotlin
+/// app does when it lists its files. They live in `picked/` of the app's files.
+fn prune_copies(data: &mut Data) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if data.prefs.keep_copies || cfg!(test) || DONE.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let Some(dir) = data.data_dir.as_ref().map(|d| d.join("picked")) else { return };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return };
+    let mut kept: Vec<std::path::PathBuf> = Vec::new();
+    for d in &data.documents {
+        let wanted = d.starred || data.recents.contains(&d.id) || data.tool_doc == Some(d.id);
+        if wanted && let Some(p) = data.backend.path(d.id) {
+            kept.push(p);
+        }
+    }
+    for f in data.folders.iter().flat_map(|f| f.files.iter()).filter(|f| !f.path.is_empty()) {
+        kept.push(std::path::PathBuf::from(&f.path));
+    }
+    let mut removed = false;
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_file() && !kept.iter().any(|k| *k == p) {
+            removed |= std::fs::remove_file(&p).is_ok();
+        }
+    }
+    if removed {
+        data.backend.rescan();
+    }
 }

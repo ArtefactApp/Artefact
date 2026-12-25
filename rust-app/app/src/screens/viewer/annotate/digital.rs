@@ -192,30 +192,6 @@ impl Annotator {
     // ----- the frame
 
     /// Everything of digital signing above the canvas.
-    /// On opening a signed document: whether its signatures hold, with the
-    /// details one tap away (Kotlin `announceSignatures`). Looks for a few
-    /// seconds while the signatures load; says nothing for a document that
-    /// is signed later.
-    pub(super) fn announce_signatures(&mut self, ctx: &mut Context, host: &mut dyn EditHost) {
-        if ctx.toast_taken("annotate signatures") {
-            self.cert.sheet = true;
-            self.cert.expanded = None;
-        }
-        if self.announced {
-            return;
-        }
-        let until = *self.announce_until.get_or_insert(ctx.time + 8.0);
-        let sigs = host.signatures();
-        if let Some(text) = announce_text(&sigs) {
-            self.announced = true;
-            ctx.toast_with_action(Some(Icon::Info), text, "Details", "annotate signatures");
-        } else if ctx.time > until {
-            self.announced = true;
-        } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(250));
-        }
-    }
-
     pub(super) fn digital_ui(&mut self, ctx: &mut Context, info: &Chrome, host: &mut dyn EditHost) {
         self.placing_hint(ctx, info);
         self.field_choice_dialog(ctx, host);
@@ -804,91 +780,9 @@ fn row(ui: &mut Ui, label: &str, icon: Icon) -> bool {
     res.clicked
 }
 
-/// The sentence for the signatures of a document just opened: `None` when
-/// none of them is signed.
-pub(super) fn announce_text(sigs: &[SigInfo]) -> Option<String> {
-    let signed: Vec<&SigInfo> = sigs.iter().filter(|s| s.status != SigStatus::Unsigned).collect();
-    let one = (signed.len() == 1).then(|| signed[0]);
-    let name = one.map(|s| s.signer.trim()).filter(|n| !n.is_empty());
-    Some(if signed.is_empty() {
-        return None;
-    } else if signed.iter().any(|s| s.status == SigStatus::Invalid) {
-        if one.is_some() {
-            "This document's signature is invalid.".to_string()
-        } else {
-            "At least one signature in this document is invalid.".to_string()
-        }
-    } else if signed.iter().all(|s| s.status == SigStatus::Valid) {
-        match (one, name) {
-            (Some(_), Some(n)) => format!("Signed by {n}. The signature is valid."),
-            (Some(_), None) => "Signed by an unknown signer. The signature is valid.".to_string(),
-            _ => format!("All {} signatures are valid.", signed.len()),
-        }
-    } else {
-        match (one, name) {
-            (Some(_), Some(n)) => {
-                format!("Signed by {n}. The document hasn't changed since, but the signer isn't verified.")
-            }
-            (Some(_), None) => "Signed by an unknown signer. The document hasn't changed since, but the \
-                                signer isn't verified."
-                .to_string(),
-            _ => "Signed. Some of the signers aren't verified.".to_string(),
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn sig(status: SigStatus, signer: &str) -> SigInfo {
-        SigInfo {
-            field: "Sig".into(),
-            status,
-            signer: signer.into(),
-            date: String::new(),
-            reason: String::new(),
-            location: String::new(),
-            page: None,
-            rect: None,
-            certified: false,
-            self_signed: false,
-            issuer: String::new(),
-            valid_until: String::new(),
-            trusted: false,
-            details: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn the_announcement_says_whether_signatures_hold() {
-        assert_eq!(announce_text(&[]), None);
-        assert_eq!(announce_text(&[sig(SigStatus::Unsigned, "")]), None);
-        assert_eq!(
-            announce_text(&[sig(SigStatus::Valid, "Ana")]).as_deref(),
-            Some("Signed by Ana. The signature is valid.")
-        );
-        assert_eq!(
-            announce_text(&[sig(SigStatus::Valid, "")]).as_deref(),
-            Some("Signed by an unknown signer. The signature is valid.")
-        );
-        assert_eq!(
-            announce_text(&[sig(SigStatus::Valid, "A"), sig(SigStatus::Valid, "B")]).as_deref(),
-            Some("All 2 signatures are valid.")
-        );
-        assert_eq!(
-            announce_text(&[sig(SigStatus::Invalid, "A")]).as_deref(),
-            Some("This document's signature is invalid.")
-        );
-        assert_eq!(
-            announce_text(&[sig(SigStatus::Valid, "A"), sig(SigStatus::Invalid, "B")]).as_deref(),
-            Some("At least one signature in this document is invalid.")
-        );
-        assert_eq!(
-            announce_text(&[sig(SigStatus::Unknown, "A"), sig(SigStatus::Valid, "B")]).as_deref(),
-            Some("Signed. Some of the signers aren't verified.")
-        );
-    }
 
     #[test]
     fn a_tap_makes_the_default_box_inside_the_page() {

@@ -20,9 +20,7 @@ use rust_glass::motion;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 
-use crate::kit::field::Field;
 use crate::kit::glyphs::{self, Glyph};
-use crate::kit::rows;
 use crate::mock::{Category, Data, Stamp, Voice, VoiceId};
 use crate::shell::{Nav, Route, ToolKind};
 
@@ -60,11 +58,6 @@ pub struct State {
     search: bool,
     /// A finger is down on the + or the microphone's drop.
     pressing: bool,
-    /// The New folder dialog is open, what was typed, and for how many frames
-    /// its field has been asked for focus.
-    naming: bool,
-    folder_name: String,
-    focus: u32,
 }
 
 impl Default for State {
@@ -78,9 +71,6 @@ impl Default for State {
             alive: false,
             search: false,
             pressing: false,
-            naming: false,
-            folder_name: String::new(),
-            focus: 0,
         }
     }
 }
@@ -103,6 +93,15 @@ impl State {
 
     pub fn is_recording(&self) -> bool {
         self.recording.is_some()
+    }
+
+    /// Starts a voice note (the microphone's drop widens into the recorder).
+    pub fn start_recording(&mut self, ctx: &mut Context) {
+        if self.recording.is_none() {
+            self.recording = Some(ctx.time);
+            self.real = self.rec.start().is_ok();
+            ctx.haptic(Feel::Rise);
+        }
     }
 
     /// Whether the search button was tapped since the last call.
@@ -198,7 +197,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         ctx.haptic(Feel::Fall);
     }
 
-    folder_dialog(state, ctx, data);
 
     let layer = ctx.layer(Id::new("create dock"), Order::Bar);
     let screen = ctx.screen;
@@ -303,9 +301,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             nav.push(Route::Files);
             ui.ctx.haptic(Feel::Tap);
         } else {
-            state.recording = Some(ui.ctx.time);
-            state.real = state.rec.start().is_ok();
-            ui.ctx.haptic(Feel::Rise);
+            state.start_recording(ui.ctx);
         }
     }
     let mut elapsed = state.recording.map_or(0.0, |s| (ui.ctx.time - s).max(0.0));
@@ -354,12 +350,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if let Some(i) = chosen {
         state.open = false;
         match i {
-            // The name is asked for first; the folder is made on Create.
-            3 => {
-                state.naming = true;
-                state.folder_name.clear();
-                state.focus = 0;
-            }
+            // The name is asked for first (screens::folders); the folder opens when made.
+            3 => crate::screens::folders::ask_new(ui.ctx),
             // My QR code opens as a sheet over the desk (screens::qr).
             5 => crate::screens::qr::request_my_qr(ui.ctx),
             _ => create(i, nav, data, ui.ctx),
@@ -610,77 +602,6 @@ fn create(item: usize, nav: &mut Nav, data: &mut Data, ctx: &mut Context) {
         8 => nav.push(Route::ToolScreen(ToolKind::ImagesToPdf)),
         _ => nav.push(Route::ToolScreen(ToolKind::Merge)),
     }
-}
-
-/// The New folder dialog, as Kotlin's: a name, Cancel and Create. Create makes
-/// a mock folder in the data (there is no folder page yet to open on it).
-fn folder_dialog(state: &mut State, ctx: &mut Context, data: &mut Data) {
-    let mut open = state.naming;
-    let mut name = std::mem::take(&mut state.folder_name);
-    let first = state.focus < 4;
-    if open {
-        state.focus += 1;
-    }
-    let mut answer = None;
-    rust_glass::widgets::dialog::modal(ctx, Id::new("new folder dialog"), &mut open, 320.0, |ui| {
-        ui.spacing = 12.0;
-        ui.align = Align::Center;
-        let tile = ui.allocate(Vec2::splat(rows::TILE + 8.0));
-        rows::icon_tile(ui, tile.center(), Icon::Folder, Color::GREEN);
-        let ink = ui.surface.text_color();
-        ui.styled_text(
-            "New folder",
-            TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center),
-            ink,
-        );
-        ui.align = Align::Start;
-        let width = ui.available_width();
-        let field = ui.allocate(vec2(width, 46.0));
-        ui.painter().fill(field, 14.0, ink.fade(0.08));
-        let valid = !name.trim().is_empty();
-        ui.in_rect("new folder field", field.shrink2(vec2(14.0, 0.0)), |ui| {
-            let id = ui.make_id("new folder name");
-            let out = Field::new(id, &mut name)
-                .style(TextStyle::new(16.0))
-                .hint("Folder name")
-                .focus(first)
-                .caret_at_end(true)
-                .width(width - 28.0)
-                .show(ui);
-            if out.enter && valid {
-                answer = Some(true);
-            }
-        });
-        if name.chars().count() > 80 {
-            name = name.chars().take(80).collect();
-        }
-        ui.space(2.0);
-        let gap = 10.0;
-        let each = (width - gap) / 2.0;
-        ui.spacing = gap;
-        ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked {
-                answer = Some(false);
-            }
-            let create = ui.add_enabled(valid, |ui| ui.add(Button::new("Create").prominent().width(each)));
-            if create.clicked {
-                answer = Some(true);
-            }
-        });
-    });
-    if answer.is_some() {
-        open = false;
-    }
-    if answer == Some(true)
-        && let Some(id) = data.new_folder(&name)
-    {
-        let made = data.folders.iter().find(|f| f.id == id).map_or_else(String::new, |f| f.name.clone());
-        ctx.haptic(Feel::Confirm);
-        ctx.toast(Some(Icon::Folder), format!("Folder \u{201c}{made}\u{201d} created"));
-        name.clear();
-    }
-    state.naming = open;
-    state.folder_name = name;
 }
 
 /// What the widened pill shows: the pulse, the time, the live wave and the

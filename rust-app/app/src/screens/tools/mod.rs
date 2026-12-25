@@ -28,6 +28,8 @@ const FOOT: f32 = 40.0;
 /// The narrowest a tile column gets, and the widest the page grows.
 const MIN_COLUMN: f32 = 170.0;
 const CONTENT_MAX: f32 = 1100.0;
+/// The widest the Clean list of rows gets.
+const CLEAN_MAX: f32 = 640.0;
 /// How far the tiles dissolve into the top and the foot of the page.
 const FADE_TOP: f32 = 20.0;
 const FADE_FOOT: f32 = 28.0;
@@ -59,7 +61,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         && let Some(files) = crate::host::take_files("tool")
     {
         state.pending = None;
-        if let Some(path) = files.first()
+        if key == "combine" {
+            let ids: Vec<DocId> = files.iter().filter_map(|p| data.backend.add_path(p).ok()).collect();
+            if !ids.is_empty() {
+                data.backend.rescan();
+                data.combine_files = ids;
+                if let Some(tool) = catalog::TOOLS.iter().find(|t| t.key == key) {
+                    open(tool, nav, data);
+                }
+            }
+        } else if let Some(path) = files.first()
             && let Ok(id) = data.backend.add_path(path)
         {
             data.backend.rescan();
@@ -81,9 +92,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let scroll = ScrollArea::new().id("tools").hide_bars();
         scroll.fade(FADE_TOP, FADE_FOOT + bottom).insets(FADE_TOP, FOOT + bottom).show(ui, |ui| {
             ui.spacing = 0.0;
-            ui.padded(vec2(MARGIN, 0.0), |ui| back = header(ui));
+            let clean = data.prefs.clean;
+            ui.padded(vec2(MARGIN, 0.0), |ui| back = header(ui, clean));
             chips(state, ui);
-            ui.padded(vec2(MARGIN, 0.0), |ui| bento(state, ui, nav, data));
+            if clean {
+                ui.padded(vec2(MARGIN, 0.0), |ui| clean_list(state, ui, nav, data));
+            } else {
+                ui.padded(vec2(MARGIN, 0.0), |ui| bento(state, ui, nav, data));
+            }
         });
     });
     if back {
@@ -93,12 +109,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
 /// The back button and the big title, in the face the Kotlin app sets it in.
 /// Returns `true` on the beat after Back was tapped.
-fn header(ui: &mut Ui) -> bool {
+fn header(ui: &mut Ui, clean: bool) -> bool {
     ui.space(10.0);
     let back = ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked();
     ui.space(2.0);
     ui.padded(vec2(4.0, 0.0), |ui| {
-        text::hero_on_wallpaper(ui, "Tools", Face::FrauncesTools.at(44.0));
+        // Clean appearance sets it in the interface's own face, as every other screen.
+        let face = if clean { Face::Outfit(600).at(ui.ctx.theme.title_size + 12.0) } else { Face::FrauncesTools.at(44.0) };
+        text::hero_on_wallpaper(ui, "Tools", face);
     });
     if back {
         ui.ctx.request_repaint();
@@ -204,14 +222,63 @@ fn bento(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ui.focus_ring(id, shown, tile::RADIUS);
         ui.opacity = old;
         if hit.clicked {
-            ui.ctx.haptic(Feel::Tap);
-            if needs_file(tool) && !cfg!(test) {
-                // A document picker first, as in the Kotlin app.
-                state.pending = Some(tool.key);
-                crate::host::pick_files(ui.ctx, "tool", &["application/pdf"], false);
-            } else {
-                open(tool, nav, data);
-            }
+            tapped(state, ui, tool, nav, data);
+        }
+    }
+}
+
+/// What a tap on a tile does: the picker first for the tools that start on a
+/// file, as in the Kotlin app.
+fn tapped(state: &mut State, ui: &mut Ui, tool: &'static Tool, nav: &mut Nav, data: &mut Data) {
+    ui.ctx.haptic(Feel::Tap);
+    if tool.key == "combine" && !cfg!(test) {
+        state.pending = Some(tool.key);
+        crate::host::pick_files(ui.ctx, "tool", super::tool_screens::combine::COMBINE_TYPES, true);
+    } else if needs_file(tool) && !cfg!(test) {
+        state.pending = Some(tool.key);
+        crate::host::pick_files(ui.ctx, "tool", &["application/pdf"], false);
+    } else {
+        open(tool, nav, data);
+    }
+}
+
+/// Clean appearance: the tools as plain solid rows with their icon, name and
+/// what they do, a column in the middle of a wide screen.
+fn clean_list(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
+    ui.space(6.0);
+    let avail = ui.available_width();
+    let width = avail.min(CLEAN_MAX);
+    let dark = crate::kit::text::backdrop_dark(ui.ctx);
+    for tool in catalog::shown(state.filter) {
+        let about = ui.layout_text(tool.about, &TextStyle::new(ui.ctx.theme.body_size).wrap(width - 32.0 - 36.0));
+        let name = ui.layout_text(tool.label, &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold).truncate(width - 68.0));
+        let h = (16.0 + name.size.y + 2.0 + about.size.y + 16.0).max(64.0);
+        let mut row = ui.allocate(vec2(avail, h + 6.0));
+        row.min.x += (avail - width) * 0.5;
+        row.max.x = row.min.x + width;
+        let row = Rect { min: row.min + vec2(0.0, 3.0), max: row.max - vec2(0.0, 3.0) };
+        let id = ui.make_id(("clean tool", tool.key));
+        let hit = ui.interact(id, row, Sense::Click);
+        ui.ctx.focusable(id);
+        if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, row) {
+            n.label(format!("{}. {}", tool.label, tool.about));
+        }
+        let sink = flat_press(ui.ctx, &hit);
+        let shown = row.scale_from_center(sink, sink);
+        let ink = if dark { Color::gray(0.97) } else { Color::gray(0.06) };
+        let soft = ink.fade(0.62);
+        ui.painter().fill(shown, 16.0, if dark { Color::gray(0.13) } else { Color::white(1.0) });
+        crate::kit::tool_icons::draw(ui, vec2(shown.min.x + 16.0 + 11.0, shown.center().y), 24.0, tool.glyph, ink.fade(0.8));
+        let x = shown.min.x + 16.0 + 22.0 + 14.0;
+        let top = shown.center().y - (name.size.y + 2.0 + about.size.y) * 0.5;
+        {
+            let mut p = ui.painter();
+            p.text(vec2(x, top), &name, ink);
+            p.text(vec2(x, top + name.size.y + 2.0), &about, soft);
+        }
+        ui.focus_ring(id, shown, 16.0);
+        if hit.clicked {
+            tapped(state, ui, tool, nav, data);
         }
     }
 }
@@ -245,9 +312,10 @@ fn picked_pdf(data: &Data) -> Option<DocId> {
 fn open(tool: &Tool, nav: &mut Nav, data: &mut Data) {
     match tool.go {
         Go::Screen(kind) => nav.push(Route::ToolScreen(kind)),
-        Go::Viewer => {
+        Go::ViewerWith(t) => {
             if let Some(id) = picked_pdf(data) {
                 data.tool_doc = None;
+                data.start_tool = Some(t);
                 crate::launch::open_doc(nav, data, id);
             }
         }
@@ -279,5 +347,47 @@ mod routing {
         assert_eq!(nav.current(), Route::ToolScreen(ToolKind::ReadAloud));
         assert_eq!(data.read_aloud_doc, picked_pdf(&data));
         assert!(data.read_aloud_doc.is_some());
+    }
+
+    use crate::soft::Soft;
+
+    fn tap_label(s: &mut Soft, label: &str) {
+        let r = s.ctx.access_nodes().iter().find(|n| n.label.starts_with(label)).map(|n| n.rect);
+        let r = r.unwrap_or_else(|| panic!("no {label} on screen"));
+        s.click(r.center());
+        s.wait(30);
+    }
+
+    #[test]
+    fn the_catalog_has_every_kotlin_tool_with_codes_third() {
+        let keys: Vec<&str> = catalog::TOOLS.iter().map(|t| t.key).collect();
+        assert_eq!(keys.len(), 15);
+        assert_eq!(&keys[..4], ["edit", "sign", "codes", "scan"]);
+    }
+
+    #[test]
+    fn the_codes_tile_opens_the_codes_screen_on_a_wide_window() {
+        let mut s = Soft::open_sized(Route::Tools, vec2(1100.0, 800.0));
+        s.wait(40);
+        tap_label(&mut s, "QR codes");
+        assert_eq!(s.route(), Route::ToolScreen(ToolKind::Qr));
+    }
+
+    #[test]
+    fn clean_appearance_lists_the_tools_as_rows() {
+        let mut s = Soft::open_sized(Route::Tools, vec2(900.0, 800.0));
+        s.app.data.prefs.clean = true;
+        s.wait(40);
+        tap_label(&mut s, "QR codes");
+        assert_eq!(s.route(), Route::ToolScreen(ToolKind::Qr));
+    }
+
+    #[test]
+    fn the_edit_tile_asks_the_viewer_to_start_editing() {
+        let mut data = Data::default();
+        let tool = catalog::TOOLS.iter().find(|t| t.key == "edit").unwrap();
+        let mut nav = Nav::new(Route::Tools);
+        open(tool, &mut nav, &mut data);
+        assert_eq!(data.start_tool, Some(crate::screens::viewer::quick::QuickTool::Edit));
     }
 }

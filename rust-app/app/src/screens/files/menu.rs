@@ -114,6 +114,7 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
         (Act::Export, "Export as...", false),
         (Act::Compress, "Compress PDF", false),
         (Act::SetPassword, "Set password", false),
+        (Act::AddToFolder, "Add to folder", false),
         (Act::Duplicate, "Duplicate", false),
         (Act::SaveCopy, "Save a copy", false),
     ]);

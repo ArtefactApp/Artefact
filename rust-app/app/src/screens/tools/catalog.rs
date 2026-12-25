@@ -5,6 +5,7 @@
 use rust_glass::prelude::*;
 
 use crate::kit::tool_icons::ToolGlyph;
+use crate::screens::viewer::quick::QuickTool;
 use crate::shell::ToolKind;
 
 /// The chips under the title.
@@ -37,8 +38,8 @@ impl Filter {
 pub enum Go {
     /// A tool screen of its own.
     Screen(ToolKind),
-    /// The viewer, on the file a picker would have returned.
-    Viewer,
+    /// The viewer, on the file a picker would have returned, with a tool started.
+    ViewerWith(QuickTool),
     /// The pages of that file.
     Pages,
     /// Read aloud, on the newest PDF.
@@ -67,7 +68,7 @@ pub const TOOLS: [Tool; 15] = [
         glyph: ToolGlyph::EditNote,
         tone: Color::PINK,
         filters: &[Filter::Edit],
-        go: Go::Viewer,
+        go: Go::ViewerWith(QuickTool::Edit),
     },
     Tool {
         key: "sign",
@@ -76,12 +77,12 @@ pub const TOOLS: [Tool; 15] = [
         glyph: ToolGlyph::Signature,
         tone: Color::INDIGO,
         filters: &[],
-        go: Go::Viewer,
+        go: Go::ViewerWith(QuickTool::FillSign),
     },
     Tool {
         key: "codes",
-        label: "QR Toolkit",
-        about: "Create a QR code for a link, contact or message",
+        label: "QR codes",
+        about: "Scan, make and keep QR codes",
         glyph: ToolGlyph::QrCode,
         tone: Color::BLUE,
         filters: &[Filter::Create, Filter::Read],
@@ -121,7 +122,7 @@ pub const TOOLS: [Tool; 15] = [
         glyph: ToolGlyph::Comment,
         tone: Color::YELLOW,
         filters: &[],
-        go: Go::Viewer,
+        go: Go::ViewerWith(QuickTool::Comment),
     },
     Tool {
         key: "read",

@@ -37,8 +37,9 @@ struct Entry {
     size_kb: u32,
 }
 
-/// What the picker offers to join.
-const TYPES: &[&str] = &[
+/// What the picker offers to join (Tools' Combine tile asks with it too):
+/// PDFs as they are, pictures, text and Office files converted on the way.
+pub const COMBINE_TYPES: &[&str] = &[
     "application/pdf",
     "image/*",
     "text/plain",
@@ -82,6 +83,27 @@ impl State {
     #[cfg(test)]
     pub(super) fn names(&self) -> Vec<String> {
         self.files.iter().map(|f| f.name.clone()).collect()
+    }
+
+    /// Lists the documents `ids`, each once (the ticked files of Files, or
+    /// the ones Tools' picker chose). Returns how many went in.
+    fn add_ids(&mut self, data: &mut Data, ids: &[DocId]) -> usize {
+        let mut n = 0;
+        for id in ids {
+            if self.files.iter().any(|f| f.id == id.0) || self.files.len() >= MOST + 1 {
+                continue;
+            }
+            if let Some(doc) = data.doc(*id) {
+                let entry =
+                    Entry { id: doc.id.0, name: doc.title(), badge: doc.kind.badge().to_string(), size_kb: doc.size_kb };
+                self.files.push(entry);
+                n += 1;
+            } else if let Some(path) = data.backend.path(*id) {
+                // Just added to the library: not among the documents yet.
+                n += usize::from(self.add_path(data, &path));
+            }
+        }
+        n
     }
 
     fn add(&mut self, data: &Data) -> bool {
@@ -130,7 +152,10 @@ pub fn show(
     let mock = data.backend.name() == "mock";
     if !state.seeded {
         state.seeded = true;
-        if mock {
+        let chosen = std::mem::take(&mut data.combine_files);
+        if !chosen.is_empty() {
+            state.add_ids(data, &chosen);
+        } else if mock {
             for _ in 0..2 {
                 state.add(data);
             }
@@ -196,7 +221,7 @@ pub fn show(
             }
         } else {
             state.picking = true;
-            crate::host::pick_files(ctx, "combine", TYPES, true);
+            crate::host::pick_files(ctx, "combine", COMBINE_TYPES, true);
         }
     }
     if let Some(id) = removed {

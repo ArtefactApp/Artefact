@@ -78,15 +78,6 @@ impl Motion {
 }
 
 impl Core {
-    /// The edge being dragged, for its live guide: whether it is a row, where
-    /// the edge started and where the pointer is, on the screen.
-    pub(super) fn resize_guide(&self) -> Option<(bool, f32, f32)> {
-        match self.motion.mode {
-            Mode::Resize(rows) => Some((rows, self.motion.resize.1, self.motion.resize.2)),
-            _ => None,
-        }
-    }
-
     fn layout(&self) -> &Layout {
         self.grid.layout.as_ref().expect("a grid that is drawn has its layout")
     }

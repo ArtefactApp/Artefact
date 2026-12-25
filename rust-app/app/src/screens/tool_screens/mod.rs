@@ -3,7 +3,7 @@
 //! what its Kotlin screen does, on the real engine through `data.backend`;
 //! what a tool writes goes to Downloads and the library (see [`deliver`]).
 
-mod combine;
+pub mod combine;
 mod common;
 mod compress;
 mod create;

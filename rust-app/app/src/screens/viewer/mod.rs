@@ -271,6 +271,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.night = data.prefs.night_mode;
     }
     keep_awake(state, ctx, data);
+    if let Some(t) = data.start_tool.take() {
+        state.pending_tool = Some(t);
+    }
     if state.opened_at.is_none() {
         state.restore = data.pdf_tabs.iter().find(|t| t.0 == doc).map(|t| t.1).filter(|p| *p > 0);
     }

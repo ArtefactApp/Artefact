@@ -537,6 +537,59 @@ pub fn hand_doc(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock
     hand_file(ctx, data.data_dir.as_deref(), &src, &d.name, how);
 }
 
+/// Shares several documents at once. Android answers the `share_many`
+/// command (`paths` one per line, files staged in `share/`, and one `mime`);
+/// one document goes through [`hand_doc`].
+pub fn share_docs(ctx: &mut Context, data: &mut crate::mock::Data, ids: &[crate::mock::DocId]) {
+    if let [one] = ids {
+        hand_doc(ctx, data, *one, Hand::Share);
+        return;
+    }
+    let mut paths = Vec::new();
+    let mut mimes = Vec::new();
+    for id in ids {
+        let (Some(d), Some(src)) = (data.doc(*id).cloned(), data.backend.path(*id)) else { continue };
+        if ANDROID {
+            if let Some(staged) = data.data_dir.as_deref().and_then(|dir| stage(dir, &src, &d.name)) {
+                paths.push(staged.to_string_lossy().into_owned());
+                mimes.push(mime_of(&d.name).to_string());
+            }
+        } else {
+            paths.push(src.to_string_lossy().into_owned());
+        }
+    }
+    if paths.is_empty() {
+        ctx.toast(Some(Icon::Info), "The share sheet opens here");
+    } else if ANDROID {
+        // Java's `share_many` takes one type for them all: theirs when they agree.
+        let mime = if mimes.iter().all(|m| *m == mimes[0]) { mimes[0].as_str() } else { "*/*" };
+        ask(ctx, "share_many", &[("paths", &paths.join("\n")), ("mime", mime)]);
+    } else {
+        ctx.copy_text(paths.join("\n"));
+        ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The files\u{2019} paths are copied.");
+    }
+}
+
+/// Opens document `id` in a window of its own beside this one (split screen,
+/// a tablet's desktop). Android answers the `window` command (a new task with
+/// the file, launched adjacent); a desktop has no such window and says so.
+pub fn open_window(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock::DocId) {
+    let Some(d) = data.doc(id).cloned() else { return };
+    let Some(src) = data.backend.path(id) else {
+        ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
+        return;
+    };
+    if ANDROID {
+        let Some(staged) = data.data_dir.as_deref().and_then(|dir| stage(dir, &src, &d.name)) else {
+            ctx.toast(Some(Icon::Warning), "The file couldn\u{2019}t be read.");
+            return;
+        };
+        ask(ctx, "window", &[("path", &staged.to_string_lossy()), ("mime", mime_of(&d.name))]);
+    } else {
+        ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
+    }
+}
+
 // ----- documents coming in: open with, shared to the app, the file picker -----
 
 /// What came in, by the picker's tag: `open` (documents to open), `id` (a

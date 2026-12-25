@@ -1,0 +1,146 @@
+app_style_clean_detail	Bề mặt đặc
+app_style_glass	Kính lỏng
+app_style_glass_detail	Mặc định · Bề mặt trong suốt
+common_cancel	Hủy
+common_tool_read_aloud	Đọc thành tiếng
+create_note	Ghi chú mới
+home_author_hint	Chạm để nhập tên hiển thị trong nhận xét
+home_author_title	Tên của bạn trong nhận xét
+home_category_move_down	Di chuyển xuống
+home_category_move_up	Di chuyển lên
+home_clear_suggestions	Xóa đề xuất
+home_continue	Tiếp tục
+home_keep_screen_on	Giữ màn hình luôn bật
+home_keep_screen_on_body	Giữ màn hình bật khi bạn đọc, tối đa 30 phút nếu không chạm.
+home_keyboard_shortcuts	Phím tắt
+home_keyboard_shortcuts_body	Khi có bàn phím: N hoặc Page Down để sang trang sau, P hoặc Page Up để về trang trước, phím mũi tên để cuộn, Ctrl+P để in, Ctrl và + hoặc − để thu phóng.
+home_leaving_body	Trang web sẽ mở trong trình duyệt của bạn.
+home_leaving_title	Rời Artefact
+home_legal_notice	Artefact được xây dựng trên engine Rust của PdfCraft do storytold làm, và trên PdfCraft cho Android do ArtCraft Team làm. MIT OR Apache-2.0. Artefact không liên kết với Adobe; Acrobat là nhãn hiệu của Adobe Inc.
+home_licences	Giấy phép mã nguồn mở
+home_offer_suggestions	Đề xuất các từ đã dùng khi điền biểu mẫu
+home_report_problem	Báo cáo sự cố hoặc đề xuất tính năng
+home_scan_qr	Quét mã QR
+home_search_count	Hiển thị số lượng kết quả tìm kiếm
+home_search_count_body	Tìm trong tài liệu cho biết bạn đang ở kết quả nào và có bao nhiêu kết quả, như 3 trên 12.
+home_settings	Cài đặt
+home_source_code	Mã nguồn
+home_status_bar_in_documents	Hiển thị thanh trạng thái trong tài liệu
+home_status_bar_in_documents_body	Thanh trạng thái hiện cùng thanh công cụ. Khi bạn chạm để ẩn chúng, trang dùng toàn bộ màn hình, kể cả quanh máy ảnh.
+home_version	Phiên bản %1$s (bộ máy %2$s)
+home_version_copied	Đã sao chép phiên bản
+licences_intro	Artefact dựa trên các dự án mã nguồn mở này. Chạm vào một dự án để xem giấy phép; mũi tên sẽ mở mã nguồn.
+licences_row	Xây dựng bằng mã nguồn mở
+licences_text_at_source	Toàn văn giấy phép nằm cùng mã nguồn.
+lock_app	Khóa ứng dụng
+lock_app_body	Yêu cầu vân tay, khuôn mặt hoặc mã PIN điện thoại khi mở Artefact
+msg_suggestions_cleared	Đã xóa các gợi ý
+ocr_import_hint	Chọn srp.traineddata hoặc srp_latn.traineddata từ bộ tessdata_fast chính thức của Tesseract.
+ocr_import_model	Nhập tệp ngôn ngữ
+ocr_language	Ngôn ngữ nhận dạng văn bản
+ocr_remove_model	Xóa %1$s
+quick_todo_add_tile	Ô Việc cần làm trong Cài đặt nhanh
+read_aloud_language_selected	Đã chọn
+read_aloud_voice_settings	Cài đặt giọng đọc
+seed_list_1	Chọn chủ đề
+seed_list_2	Tùy chỉnh thanh công cụ
+seed_list_3	Thử Xem nhanh
+seed_list_title	Làm quen
+seed_note_body	Mỗi ngày là một khởi đầu mới. Hãy đón nhận nó bằng **hy vọng và can đảm**, và để mỗi khoảnh khắc truyền cảm hứng cho bạn lớn lên và tỏa sáng **rực rỡ hơn** trước.
+seed_note_title	Suy nghĩ trong ngày
+settings_about	Giới thiệu
+settings_app_appearance	Giao diện ứng dụng
+settings_credits_body	Artefact được xây dựng trên mã nguồn mở: các engine PdfCraft, WordCraft, DeckCraft, GridCraft và LightCraft của storytold, PdfCraft cho Android của ArtCraft Team, và kính lỏng của Kyant0.
+settings_export_library	Xuất thư viện
+settings_export_library_failed	Không thể xuất thư viện.
+settings_export_library_scope	Lưu ghi chú, thư mục và tệp đa phương tiện vào tệp ZIP. Ghi chú đã khóa, tài liệu được liên kết và cài đặt sẽ được loại trừ.
+settings_forms	Biểu mẫu
+settings_glass_motion	Kính lỏng & chuyển động
+settings_haptics	Phản hồi rung
+settings_home_categories	Danh mục trang chủ
+settings_home_categories_body	Chọn các thẻ hiện trên màn hình chính và thứ tự của chúng. Tắt hết để có màn hình chính đơn giản hơn, không có thẻ.
+settings_home_shortcut	Lối tắt trên màn hình chính
+settings_keep_copies	Giữ bản sao của tệp đã mở
+settings_keep_copies_body	Gần đây mở lại mọi tệp ứng dụng khác đã chia sẻ. Khi tắt, chỉ giữ các tệp mới nhất, tối đa 200 MB
+settings_language	Ngôn ngữ ứng dụng
+settings_language_body	Chọn ngôn ngữ hiển thị trong Artefact.
+settings_language_system	Mặc định hệ thống (%1$s)
+settings_look	Giao diện & cảm nhận
+settings_open_button	Nút Mở trong tài liệu
+settings_open_button_body	Trong tài liệu, nút Chia sẻ trở thành nút Mở, để mở tệp khác. Nhấn giữ để chia sẻ.
+settings_open_in_night_mode	Luôn mở PDF và tài liệu ở chế độ ban đêm
+settings_open_in_night_mode_body	Mở mỗi PDF và tài liệu với chế độ ban đêm đã bật.
+settings_pdf_recents_cards	Thẻ PDF riêng trong ứng dụng gần đây
+settings_pdf_recents_cards_body	Mở mỗi tệp PDF trong một thẻ riêng trên màn hình ứng dụng gần đây của Android.
+settings_personalization	Cá nhân hóa
+settings_quick_preview	Xem trước nhanh
+settings_quick_preview_body	Tệp do ứng dụng khác mở sẽ hiện trước trong một thẻ nổi phía trên chúng
+settings_read_aloud_language	Ngôn ngữ đọc thành tiếng
+settings_read_aloud_language_body	Chọn ngôn ngữ dùng để đọc tài liệu thành tiếng.
+settings_reading	Đọc
+settings_show_welcome	Xem lại màn hình chào mừng
+settings_toolbar_labels	Nhãn thanh công cụ
+settings_toolbar_labels_body	Hiển thị tên từng công cụ bên dưới biểu tượng.
+settings_wallpaper	Hình nền
+settings_wallpaper_failed	Không dùng được ảnh đó
+settings_your_name	Tên của bạn
+settings_your_name_hint	Hiện phía trên lời chào ở Hôm nay
+voice_note	Ghi chú giọng nói
+whatsnew_better_eyebrow	Cải tiến
+whatsnew_done_body	Cảm ơn Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 và FeiLiuEM vì các pull request, và mọi người đã báo lỗi và thử nghiệm.
+whatsnew_e_files	Tệp nhanh hơn
+whatsnew_e_files_body	Nhãn loại tệp dưới ô tìm kiếm, Sao chép tên tệp và Gần đây từ biểu tượng ứng dụng.
+whatsnew_e_home	Trang chủ theo cách của bạn
+whatsnew_e_home_body	Bộ lọc Thư mục, vuốt giữa các danh mục và chọn lối tắt cạnh nút +.
+whatsnew_e_languages	Tiếng Thổ Nhĩ Kỳ
+whatsnew_e_languages_body	Artefact giờ có tiếng Thổ Nhĩ Kỳ, và mọi ngôn ngữ đều đầy đủ.
+whatsnew_e_notes	Ghi chú sinh động hơn
+whatsnew_e_notes_body	Markdown hiện khi bạn gõ, danh sách tự tiếp tục, liên kết có thể chạm và văn bản sao chép chỉ một chạm.
+whatsnew_e_ocr	Nhận dạng tiếng Serbia
+whatsnew_e_ocr_body	Bản quét chữ Kirin và Latinh, ngoại tuyến.
+whatsnew_e_photo	Thu phóng trong trình sửa ảnh
+whatsnew_e_photo_body	Chụm để xem chi tiết khi chỉnh sửa.
+whatsnew_e_preview	Ứng dụng trong Xem nhanh
+whatsnew_e_preview_body	Chọn những ứng dụng mà Mở hiển thị trong Xem nhanh.
+whatsnew_e_reader	Đọc thư thái hơn
+whatsnew_e_reader_body	Khóa độ sáng, ẩn thanh công cụ và sao chép dưới dạng ảnh.
+whatsnew_e_sheets	Đổi cỡ cột bảng tính
+whatsnew_e_sheets_body	Kéo tiêu đề hàng hoặc cột để đổi kích thước.
+whatsnew_e_smooth	Trang chủ mượt hơn
+whatsnew_e_smooth_body	Menu thẻ không còn giật khi cuộn.
+whatsnew_f_archive	Lưu trữ việc cần làm
+whatsnew_f_archive_body	Việc đã xóa được giữ trong kho lưu trữ của mỗi danh sách.
+whatsnew_f_audio	Nhạc vẫn phát
+whatsnew_f_audio_body	Âm thanh tiếp tục khi bạn đọc và khi Artefact chạy nền.
+whatsnew_f_deleted	Đã xóa gần đây
+whatsnew_f_deleted_body	Tệp đã xóa được giữ ở đó một thời gian, và lưu bản sao vẫn giữ bản gốc.
+whatsnew_f_eraser	Tẩy khi vẽ
+whatsnew_f_eraser_body	Xóa cả nét hoặc chỉ một phần, với một lần Hoàn tác cho tất cả.
+whatsnew_f_highlights	Xuất phần đánh dấu
+whatsnew_f_highlights_body	Lưu phần tô sáng và gạch chân của PDF dưới dạng văn bản hoặc Markdown.
+whatsnew_f_library	Xuất thư viện
+whatsnew_f_library_body	Lưu ghi chú, thư mục và nội dung của chúng thành tệp ZIP từ Cài đặt.
+whatsnew_f_links	Liên kết trong PDF
+whatsnew_f_links_body	Thêm liên kết web và liên kết đến trang khác trong trình sửa PDF.
+whatsnew_f_qr	Mã QR
+whatsnew_f_qr_body	Tạo và tùy chỉnh mã QR trong Công cụ, lưu mục yêu thích, xuất PNG hoặc PDF, tạo hàng loạt từ CSV và quét từ ảnh.
+whatsnew_f_saved_links	Xem trước liên kết
+whatsnew_f_saved_links_body	Xem trước liên kết trong ghi chú và PDF, rồi lưu chúng vào Liên kết đã lưu.
+whatsnew_f_tabs	Thẻ PDF
+whatsnew_f_tabs_body	Chuyển giữa các PDF đang mở, mỗi tệp giữ nguyên chỗ bạn đang đọc.
+whatsnew_f_typed_sign	Chữ ký gõ
+whatsnew_f_typed_sign_body	Gõ tên bạn trong Điền và ký thay vì vẽ.
+whatsnew_fixed_eyebrow	Lỗi đã sửa
+whatsnew_hello_body	Mã QR theo ý bạn, thẻ PDF, chữ ký gõ, Đã xóa gần đây và nhiều hơn nữa. Đây là những thay đổi trong %1$s.
+whatsnew_new_eyebrow	Tính năng mới
+whatsnew_row	Có gì mới
+whatsnew_x_chinese	Chữ Trung trong hộp văn bản hiện đúng như đã viết, không còn dấu hỏi.
+whatsnew_x_crop	Cắt tất cả trang của PDF hoạt động trở lại.
+whatsnew_x_hidden	Các nút ẩn của trình đọc không còn phản hồi khi chạm.
+whatsnew_x_photo_save	Chỉnh sửa ảnh được giữ lại nếu lưu thất bại.
+whatsnew_x_quick_todo	Việc cần làm nhanh mở trên màn hình chính mà không lóe đen.
+whatsnew_x_recent	Tệp chia sẻ từ ứng dụng khác lại mở được từ Gần đây.
+whatsnew_x_retyped	Chữ PDF được gõ lại không còn bị ẩn.
+whatsnew_x_rotate	Chữ trong PDF vẫn sắc nét khi xoay ngang.
+whatsnew_x_tabs	Tên trang tính dài nằm gọn trong thẻ.
+whatsnew_x_wallpaper	Chữ dễ đọc trên hình nền tùy chỉnh.

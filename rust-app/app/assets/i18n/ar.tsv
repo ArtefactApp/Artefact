@@ -1,0 +1,146 @@
+app_style_clean_detail	أسطح معتمة
+app_style_glass	الزجاج السائل
+app_style_glass_detail	الافتراضي · أسطح شبه شفافة
+common_cancel	إلغاء
+common_tool_read_aloud	القراءة بصوت عالٍ
+create_note	ملاحظة جديدة
+home_author_hint	اضغط لإدخال اسمك ليظهر في تعليقاتك
+home_author_title	اسمك في التعليقات
+home_category_move_down	نقل لأسفل
+home_category_move_up	نقل لأعلى
+home_clear_suggestions	مسح الاقتراحات
+home_continue	متابعة
+home_keep_screen_on	إبقاء الشاشة مضاءة
+home_keep_screen_on_body	تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.
+home_keyboard_shortcuts	اختصارات لوحة المفاتيح
+home_keyboard_shortcuts_body	عند توصيل لوحة مفاتيح: N أو Page Down للصفحة التالية، وP أو Page Up للسابقة، والأسهم للتمرير، وCtrl+P للطباعة، وCtrl مع + أو − للتكبير والتصغير.
+home_leaving_body	سيُفتح موقع في متصفحك.
+home_leaving_title	مغادرة Artefact
+home_legal_notice	بُني Artefact على محرك Rust الخاص بـ PdfCraft من storytold، وعلى PdfCraft لأندرويد من فريق ArtCraft. MIT OR Apache-2.0. لا يرتبط Artefact بشركة Adobe؛ وAcrobat علامة تجارية لشركة Adobe Inc.
+home_licences	تراخيص المصادر المفتوحة
+home_offer_suggestions	اقتراح كلمات استخدمتها سابقًا عند تعبئة النماذج
+home_report_problem	الإبلاغ عن مشكلة أو طلب ميزة
+home_scan_qr	مسح رمز QR
+home_search_count	إظهار عدد نتائج البحث
+home_search_count_body	يعرض البحث في المستند رقم النتيجة الحالية وعدد النتائج كلها، مثل 3 من 12.
+home_settings	الإعدادات
+home_source_code	الشيفرة المصدرية
+home_status_bar_in_documents	إظهار شريط الحالة داخل المستندات
+home_status_bar_in_documents_body	يظهر شريط الحالة مع أشرطة الأدوات. عند الضغط لإخفائها، يستخدم المستند الشاشة كاملة، بما فيها المساحة حول الكاميرا.
+home_version	الإصدار %1$s (المحرك %2$s)
+home_version_copied	تم نسخ الإصدار
+licences_intro	يقوم Artefact على هذه الأعمال مفتوحة المصدر. انقر على أحدها لترى ترخيصه؛ يفتح السهم شيفرته المصدرية.
+licences_row	مبني بالمصادر المفتوحة
+licences_text_at_source	النص الكامل للترخيص موجود مع شيفرته المصدرية.
+lock_app	قفل التطبيق
+lock_app_body	اطلب بصمتك أو وجهك أو رمز PIN للهاتف عند فتح Artefact
+msg_suggestions_cleared	تم مسح الاقتراحات
+ocr_import_hint	اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.
+ocr_import_model	استيراد ملف لغة
+ocr_language	لغة التعرّف على النص
+ocr_remove_model	إزالة %1$s
+quick_todo_add_tile	مربع المهام في الإعدادات السريعة
+read_aloud_language_selected	محددة
+read_aloud_voice_settings	إعدادات الصوت
+seed_list_1	اختر سمة
+seed_list_2	خصص شريط الأدوات
+seed_list_3	جرّب النظرة السريعة
+seed_list_title	البدء
+seed_note_body	كل يوم بداية جديدة. استقبله **بالأمل والشجاعة**، ودع كل لحظة تلهمك لتنمو وتتألق **أكثر** من قبل.
+seed_note_title	فكرة اليوم
+settings_about	حول
+settings_app_appearance	مظهر التطبيق
+settings_credits_body	يعمل Artefact على محرك Rust الخاص بـ PdfCraft من storytold وعلى PdfCraft لأندرويد من فريق ArtCraft. زجاجه من مكتبة backdrop لـ Kyant0.
+settings_export_library	تصدير المكتبة
+settings_export_library_failed	تعذر تصدير المكتبة.
+settings_export_library_scope	احفظ الملاحظات والمجلدات ووسائطها في ملف ZIP. لا يشمل التصدير الملاحظات المقفلة والمستندات المرتبطة والإعدادات.
+settings_forms	النماذج
+settings_glass_motion	الزجاج السائل & الحركة
+settings_haptics	الاستجابة اللمسية
+settings_home_categories	فئات الشاشة الرئيسية
+settings_home_categories_body	اختر الفئات التي تظهر في الشاشة الرئيسية وترتيبها. أوقفها كلها لشاشة رئيسية أبسط بدون فئات.
+settings_home_shortcut	اختصار الشاشة الرئيسية
+settings_keep_copies	الاحتفاظ بنسخ من الملفات المفتوحة
+settings_keep_copies_body	تعيد قائمة الأخيرة فتح كل ملف شاركته تطبيقات أخرى. عند الإيقاف تحتفظ بأحدثها فقط، حتى 200 ميغابايت
+settings_language	لغة التطبيق
+settings_language_body	اختر اللغة المستخدمة في Artefact.
+settings_language_system	لغة النظام (%1$s)
+settings_look	المظهر والإحساس
+settings_open_button	زر الفتح في المستندات
+settings_open_button_body	في المستند يصبح زر المشاركة زر فتح لملف آخر. اضغط عليه مطولًا للمشاركة.
+settings_open_in_night_mode	افتح ملفات PDF والمستندات دائمًا بالوضع الليلي
+settings_open_in_night_mode_body	افتح كل ملف PDF ومستند مع تفعيل الوضع الليلي.
+settings_pdf_recents_cards	بطاقة منفصلة لكل ملف PDF في تطبيقات Android الأخيرة
+settings_pdf_recents_cards_body	افتح كل ملف PDF في بطاقة خاصة به على شاشة التطبيقات الأخيرة في Android.
+settings_personalization	التخصيص
+settings_quick_preview	معاينة سريعة
+settings_quick_preview_body	تظهر الملفات التي تفتحها تطبيقات أخرى أولًا في بطاقة عائمة فوقها
+settings_read_aloud_language	لغة القراءة بصوت عالٍ
+settings_read_aloud_language_body	اختر اللغة المستخدمة لقراءة المستندات بصوت عالٍ.
+settings_reading	القراءة
+settings_show_welcome	عرض الترحيب مرة أخرى
+settings_toolbar_labels	تسميات شريط الأدوات
+settings_toolbar_labels_body	ضع اسم كل أداة أسفل رمزها في الأشرطة.
+settings_wallpaper	الخلفية
+settings_wallpaper_failed	تعذّر استخدام تلك الصورة
+settings_your_name	اسمك
+settings_your_name_hint	يظهر فوق تحية اليوم
+voice_note	ملاحظة صوتية
+whatsnew_better_eyebrow	تحسينات
+whatsnew_done_body	شكرًا لـ Kzyube وSuryakarthik-1 وthe-abhishekroy وBehdad-kanaani وHiccupHaddock30 وFeiLiuEM على مساهماتهم، ولكل من أبلغ عن مشكلات واختبر التطبيق.
+whatsnew_e_files	ملفات أسرع
+whatsnew_e_files_body	شارات نوع الملف أسفل البحث، ونسخ اسم الملف، والأخيرة من أيقونة التطبيق.
+whatsnew_e_home	الرئيسية كما تحب
+whatsnew_e_home_body	مرشّح للمجلدات، والتمرير بين الفئات، واختيار الاختصار بجانب +.
+whatsnew_e_languages	التركية
+whatsnew_e_languages_body	يتحدث Artefact التركية الآن، وكل اللغات مكتملة.
+whatsnew_e_notes	ملاحظات أكثر حيوية
+whatsnew_e_notes_body	يظهر Markdown أثناء الكتابة، وتستمر القوائم، ويمكن لمس الروابط، ويُنسخ النص بلمسة.
+whatsnew_e_ocr	التعرف على النص الصربي
+whatsnew_e_ocr_body	مسح بالأبجدية السيريلية واللاتينية دون اتصال.
+whatsnew_e_photo	تكبير في محرر الصور
+whatsnew_e_photo_body	قرّب المعاينة بإصبعين لرؤية التفاصيل أثناء التعديل.
+whatsnew_e_preview	تطبيقات المعاينة السريعة
+whatsnew_e_preview_body	اختر التطبيقات التي يعرضها فتح في المعاينة السريعة.
+whatsnew_e_reader	قراءة أهدأ
+whatsnew_e_reader_body	اقفل السطوع، وأخفِ شريط الأدوات، وانسخ كصورة.
+whatsnew_e_sheets	تغيير حجم الأعمدة
+whatsnew_e_sheets_body	اسحب ترويسة صف أو عمود لتغيير حجمه.
+whatsnew_e_smooth	رئيسية أكثر سلاسة
+whatsnew_e_smooth_body	لم تعد قوائم البطاقات تتقطع أثناء التمرير.
+whatsnew_f_archive	أرشيف المهام
+whatsnew_f_archive_body	تُحفظ المهام المنجزة في أرشيف كل قائمة.
+whatsnew_f_audio	موسيقاك لا تتوقف
+whatsnew_f_audio_body	يستمر الصوت أثناء القراءة وعندما يعمل Artefact في الخلفية.
+whatsnew_f_deleted	المحذوفة مؤخرًا
+whatsnew_f_deleted_body	تبقى الملفات المحذوفة هناك لفترة، وحفظ نسخة يحافظ على الأصل.
+whatsnew_f_eraser	ممحاة الرسم
+whatsnew_f_eraser_body	امحُ خطوطًا كاملة أو أجزاء منها، مع تراجع واحد للكل.
+whatsnew_f_highlights	تصدير التظليل
+whatsnew_f_highlights_body	احفظ التظليل والتسطير في ملف PDF كنص أو Markdown.
+whatsnew_f_library	تصدير مكتبتك
+whatsnew_f_library_body	احفظ الملاحظات والمجلدات ووسائطها كملف ZIP من الإعدادات.
+whatsnew_f_links	روابط في PDF
+whatsnew_f_links_body	أضف روابط ويب وروابط إلى صفحات أخرى في محرر PDF.
+whatsnew_f_qr	رموز QR
+whatsnew_f_qr_body	أنشئ رموز QR ونسّقها من الأدوات، واحفظ المفضلة، وصدّرها PNG أو PDF، وأنشئ دفعات من ملف CSV، وامسح رمزًا من صورة.
+whatsnew_f_saved_links	معاينة الروابط
+whatsnew_f_saved_links_body	عاين الروابط في الملاحظات وملفات PDF واحتفظ بها في الروابط المحفوظة.
+whatsnew_f_tabs	علامات تبويب PDF
+whatsnew_f_tabs_body	تنقّل بين ملفات PDF المفتوحة، ويبقى كل منها حيث تركته.
+whatsnew_f_typed_sign	تواقيع مكتوبة
+whatsnew_f_typed_sign_body	اكتب اسمك في التعبئة والتوقيع بدل رسمه.
+whatsnew_fixed_eyebrow	أخطاء مصلحة
+whatsnew_hello_body	رموز QR بتصميمك، وعلامات تبويب PDF، وتواقيع مكتوبة، والمحذوفة مؤخرًا، والكثير غير ذلك. إليك ما تغيّر في %1$s.
+whatsnew_new_eyebrow	ميزات جديدة
+whatsnew_row	ما الجديد
+whatsnew_x_chinese	يظهر النص الصيني في مربع النص كما كُتب، لا كعلامات استفهام.
+whatsnew_x_crop	عاد قص كل صفحات ملف PDF إلى العمل.
+whatsnew_x_hidden	لم تعد أزرار القارئ المخفية تستجيب للمس.
+whatsnew_x_photo_save	تُحفظ تعديلات الصور إذا فشل الحفظ.
+whatsnew_x_quick_todo	تفتح قائمة المهام السريعة فوق الشاشة الرئيسية دون وميض أسود.
+whatsnew_x_recent	تُفتح الملفات المشاركة من تطبيقات أخرى من الأخيرة مجددًا.
+whatsnew_x_retyped	لم يعد نص PDF المُعاد كتابته يختفي.
+whatsnew_x_rotate	يبقى نص PDF واضحًا بعد التدوير إلى الوضع الأفقي.
+whatsnew_x_tabs	تبقى أسماء الأوراق الطويلة داخل علاماتها.
+whatsnew_x_wallpaper	يُقرأ النص بوضوح فوق الخلفيات المخصصة.

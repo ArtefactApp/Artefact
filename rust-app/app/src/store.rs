@@ -53,6 +53,17 @@ struct Saved {
     aloud_screen: Vec<(String, [u32; 3])>,
     #[serde(default)]
     prefs: Option<crate::mock::SettingsPrefs>,
+    /// Home shortcut beside + (0 Voice, 1 Scan QR, 2 New note, 3 None).
+    #[serde(default)]
+    home_shortcut: usize,
+    #[serde(default)]
+    saved_links: crate::screens::home::links::LinkLibrary,
+    /// The name shown above Today's greeting.
+    #[serde(default)]
+    owner_name: String,
+    /// The welcome was finished. Files from before this field were.
+    #[serde(default)]
+    onboarded: Option<bool>,
 }
 
 impl Saved {
@@ -87,6 +98,10 @@ impl Saved {
             viewer: Some(d.viewer_prefs.clone()),
             aloud_screen: d.aloud_screen.clone(),
             prefs: Some(d.prefs.clone()),
+            home_shortcut: d.home_shortcut,
+            saved_links: d.saved_links.clone(),
+            owner_name: d.owner_name.clone(),
+            onboarded: Some(d.onboarded),
         }
     }
 
@@ -117,6 +132,12 @@ impl Saved {
         d.hidden_categories = self.hidden_categories;
         if !self.category_order.is_empty() {
             d.category_order = self.category_order;
+            // Shelves added since the file was written join at their usual place.
+            for c in Category::ALL {
+                if !d.category_order.contains(&c) {
+                    d.category_order.push(c);
+                }
+            }
         }
         d.desk_order = self.desk_order.into_iter().collect::<HashMap<_, _>>();
         if let Some(q) = self.qr {
@@ -132,7 +153,61 @@ impl Saved {
         if let Some(p) = self.prefs {
             d.prefs = p;
         }
+        d.home_shortcut = self.home_shortcut.min(3);
+        d.saved_links = self.saved_links;
+        d.owner_name = self.owner_name;
+        d.onboarded = self.onboarded.unwrap_or(true);
     }
+}
+
+/// A first start: the demo content goes, the desk is empty until the welcome
+/// is finished (then [`seed_notes`] puts the Kotlin app's two starter cards on it).
+pub fn start_fresh(d: &mut Data) {
+    d.notes.clear();
+    d.todos.clear();
+    d.maps.clear();
+    d.voices.clear();
+    d.photos.clear();
+    d.photo_files.clear();
+    d.photo_edits.clear();
+    d.folders.clear();
+    d.desk_order.clear();
+    d.onboarded = false;
+}
+
+/// A fresh desk gets a welcome note and a small list, so it shows what it is
+/// for (Kotlin `AppViewModel.seedNotes`: only on an empty desk, the list last
+/// so it is the newest and leads the desk).
+pub fn seed_notes(d: &mut Data) {
+    if !(d.notes.is_empty() && d.todos.is_empty() && d.maps.is_empty() && d.voices.is_empty()) {
+        return;
+    }
+    let id = NoteId(d.new_id());
+    d.notes.push(Note {
+        id,
+        title: crate::i18n::tr("seed_note_title").to_string(),
+        body: crate::i18n::tr("seed_note_body").to_string(),
+        updated: Stamp::now(),
+        pinned: false,
+        thought: true,
+        pictures: Vec::new(),
+        locked: false,
+    });
+    let id = ListId(d.new_id());
+    let item = |text: &str| TodoItem { text: text.to_string(), done: false, completed_at: None };
+    d.todos.push(TodoList {
+        id,
+        title: crate::i18n::tr("seed_list_title").to_string(),
+        items: vec![
+            item(crate::i18n::tr("seed_list_1")),
+            item(crate::i18n::tr("seed_list_2")),
+            item(crate::i18n::tr("seed_list_3")),
+        ],
+        updated: Stamp::now(),
+        pinned: false,
+        pictures: Vec::new(),
+        archived: Vec::new(),
+    });
 }
 
 /// How a start found the saved content.
@@ -653,6 +728,39 @@ mod tests {
         assert_eq!(b.desk_order[&Category::All], vec!["note:1".to_string()]);
         assert_eq!(b.photo_edits[&PhotoId(1)].saved, 2);
         assert!(b.new_id() > n.0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn settings_survive_a_restart_and_a_first_start_is_the_welcome_then_the_seed() {
+        use crate::screens::settings::{AppFont, Wallpaper};
+        let d = dir("settings");
+        let mut a = Data::new();
+        let mut s = Store::new(&d);
+        assert_eq!(s.load(&mut a), Loaded::Seed);
+        start_fresh(&mut a);
+        assert!(!a.onboarded && a.notes.is_empty() && a.todos.is_empty());
+        seed_notes(&mut a);
+        assert_eq!((a.notes.len(), a.todos.len()), (1, 1));
+        assert_eq!(a.todos[0].items.len(), 3);
+        // A second call on a desk with cards adds nothing.
+        seed_notes(&mut a);
+        assert_eq!((a.notes.len(), a.todos.len()), (1, 1));
+        a.onboarded = true;
+        a.owner_name = "Ada".into();
+        a.home_shortcut = 2;
+        a.prefs.wallpaper = Wallpaper::Liquid;
+        a.prefs.font = AppFont::Jakarta;
+        a.prefs.keep_screen_on = true;
+        a.prefs.language = Some(2);
+        s.flush(&a);
+        let mut b = Data::new();
+        assert_eq!(Store::new(&d).load(&mut b), Loaded::Saved);
+        assert!(b.onboarded);
+        assert_eq!((b.owner_name.as_str(), b.home_shortcut), ("Ada", 2));
+        assert_eq!((b.prefs.wallpaper, b.prefs.font), (Wallpaper::Liquid, AppFont::Jakarta));
+        assert!(b.prefs.keep_screen_on && b.prefs.toolbar_labels);
+        assert_eq!(b.prefs.language, Some(2));
         let _ = std::fs::remove_dir_all(&d);
     }
 

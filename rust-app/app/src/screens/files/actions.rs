@@ -24,6 +24,7 @@ pub enum Act {
     Print,
     OpenWith,
     NewWindow,
+    AddToFolder,
     EditPdf,
     ReadAloud,
     Export,
@@ -125,11 +126,19 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
         }
         Act::Print => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
         Act::OpenWith => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::OpenWith),
-        Act::NewWindow => ctx.toast(Some(Icon::Window), "Opens in a new window"),
-        Act::EditPdf | Act::ReadAloud => open(nav, data, doc),
-        Act::Export => nav.push(Route::ToolScreen(ToolKind::Convert)),
-        Act::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
-        Act::SetPassword => nav.push(Route::ToolScreen(ToolKind::Protect)),
+        Act::NewWindow => crate::host::open_window(ctx, data, doc),
+        Act::AddToFolder => super::to_folder::ask(ctx, doc),
+        Act::EditPdf => {
+            data.start_tool = Some(crate::screens::viewer::quick::QuickTool::Edit);
+            open(nav, data, doc);
+        }
+        Act::ReadAloud => {
+            data.read_aloud_doc = Some(doc);
+            nav.push(Route::ToolScreen(ToolKind::ReadAloud));
+        }
+        Act::Export => tool_on(nav, data, doc, ToolKind::Export),
+        Act::Compress => tool_on(nav, data, doc, ToolKind::Compress),
+        Act::SetPassword => tool_on(nav, data, doc, ToolKind::Protect),
         Act::Duplicate => duplicate(ctx, data, &d),
         Act::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
         Act::RemoveFromRecent => data.recents.retain(|r| *r != doc),
@@ -138,6 +147,12 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
             s.delete_open = true;
         }),
     }
+}
+
+/// Opens a tool screen on `doc`.
+fn tool_on(nav: &mut Nav, data: &mut Data, doc: DocId, kind: ToolKind) {
+    data.tool_doc = Some(doc);
+    nav.push(Route::ToolScreen(kind));
 }
 
 /// Runs `act` once the menu has folded away.
@@ -210,6 +225,8 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
             ctx.request_repaint();
         }
     }
+
+    super::to_folder::overlays(ctx, data);
 
     // Rename.
     let mut open = s.rename_open;
@@ -486,6 +503,7 @@ pub fn mark(act: Act) -> super::glyphs::Mark {
         Act::Print => Glyph::Print.into(),
         Act::OpenWith => Glyph::OpenWith.into(),
         Act::NewWindow => Mark::Lib(Icon::Window),
+        Act::AddToFolder => Mark::Lib(Icon::Folder),
         Act::EditPdf => Glyph::EditNote.into(),
         Act::ReadAloud => Glyph::ReadAloud.into(),
         Act::Export => Glyph::Export.into(),

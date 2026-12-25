@@ -788,6 +788,8 @@ pub struct Data {
     /// The remembered glass settings, put on the theme in the first frame.
     /// What Settings keeps (switches, language, name on comments, OCR models).
     pub prefs: SettingsPrefs,
+    /// Shortcut keys waiting for the viewer (`take_viewer_keys`), filled while Keyboard shortcuts is on.
+    pub viewer_keys: Vec<ViewerKey>,
     pub pending_look: Option<crate::launch::Look>,
     /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
     pub glass_legacy: bool,
@@ -802,8 +804,14 @@ pub struct Data {
     pub read_aloud_doc: Option<DocId>,
     /// The file the Tools picker chose for the tool screen being opened.
     pub tool_doc: Option<DocId>,
+    /// Files Combine starts with (the ticked files of Files, or the picker's).
+    pub combine_files: Vec<DocId>,
+    /// A viewer tool to start once the viewer opens (Tools: Edit PDF, Fill & Sign, Add comment).
+    pub start_tool: Option<crate::screens::viewer::quick::QuickTool>,
     /// The button beside +: 0 voice note, 1 scan a QR code, 2 new note, 3 none.
     pub home_shortcut: usize,
+    /// The Saved links page: links and their folders.
+    pub saved_links: crate::screens::home::links::LinkLibrary,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -822,7 +830,7 @@ pub struct Data {
     pub theme: ThemeChoice,
     /// Categories hidden from the desk.
     pub hidden_categories: Vec<Category>,
-    /// Read aloud screen: remembered position per document.
+    /// Read aloud screen: paragraph, word and speed per document.
     pub aloud_screen: Vec<(String, [u32; 3])>,
     /// The order of the filter chips after "All".
     pub category_order: Vec<Category>,
@@ -1060,15 +1068,6 @@ impl Data {
 
     /// The categories shown as chips after "All": in the user's order, minus
     /// the hidden ones.
-    /// The chips of the desk: the shown shelves, then Folders unless hidden.
-    pub fn desk_categories(&self) -> Vec<Category> {
-        let mut v = self.shown_categories();
-        if !v.contains(&Category::Folders) && !self.hidden_categories.contains(&Category::Folders) {
-            v.push(Category::Folders);
-        }
-        v
-    }
-
     pub fn shown_categories(&self) -> Vec<Category> {
         self.category_order.iter().copied().filter(|c| !self.hidden_categories.contains(c)).collect()
     }
@@ -1250,6 +1249,7 @@ impl Data {
             Category::Slides,
             Category::Images,
             Category::Audio,
+            Category::Folders,
         ];
         Self {
             backend: Box::new(crate::backend::MockBackend::with_documents(documents.clone())),
@@ -1272,7 +1272,10 @@ impl Data {
             office: HashMap::new(),
             read_aloud_doc: None,
             tool_doc: None,
+            combine_files: Vec::new(),
+            start_tool: None,
             home_shortcut: 0,
+            saved_links: Default::default(),
             recents,
             thought: thought_for_day(Stamp::now().epoch_day()),
             owner_name: String::new(),
@@ -1283,6 +1286,8 @@ impl Data {
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
             prefs: SettingsPrefs::default(),
+            viewer_keys: Vec::new(),
+            aloud_screen: Vec::new(),
             qr_library: vec![
                 SavedQr {
                     id: 1,
@@ -1301,7 +1306,6 @@ impl Data {
             ],
             theme: ThemeChoice::Light,
             hidden_categories: Vec::new(),
-            aloud_screen: Vec::new(),
             category_order,
             desk_order: HashMap::new(),
             desk_shelf: None,
@@ -1345,6 +1349,57 @@ pub struct SettingsPrefs {
     pub preferred_apps: Vec<String>,
     /// The picture chosen for the Gallery wallpaper, in the app's files.
     pub wallpaper_picture: Option<String>,
+    /// Which sky sits behind the app.
+    pub wallpaper: crate::screens::settings::Wallpaper,
+    /// The face of the interface text.
+    pub font: crate::screens::settings::AppFont,
+}
+
+/// A key of the viewer's keyboard shortcuts (Settings > Keyboard shortcuts),
+/// as Kotlin `viewerKey` takes them. `lib.rs` queues them in `Data::viewer_keys`;
+/// the viewer drains the queue (`Data::take_viewer_keys`) and acts on them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewerKey {
+    NextPage,
+    PreviousPage,
+    /// The arrow keys: a tenth of the view.
+    ScrollDown,
+    ScrollUp,
+    ScrollRight,
+    ScrollLeft,
+    Print,
+    ZoomIn,
+    ZoomOut,
+}
+
+impl SettingsPrefs {
+    /// Name each tool under its glyph in the bars (Toolbar labels).
+    pub fn toolbar_labels(&self) -> bool {
+        self.toolbar_labels
+    }
+    /// In a document the Share button becomes Open, for another file (hold it to share).
+    pub fn open_button_in_viewer(&self) -> bool {
+        self.open_button
+    }
+    /// Find shows "3 of 12".
+    pub fn search_count(&self) -> bool {
+        self.search_count
+    }
+    /// The status bar shows with the toolbars in documents.
+    pub fn status_bar_in_documents(&self) -> bool {
+        self.status_bar
+    }
+    /// The viewer takes keys from a keyboard.
+    pub fn keyboard_shortcuts(&self) -> bool {
+        self.shortcuts
+    }
+}
+
+impl Data {
+    /// The shortcut keys pressed since the viewer last asked, oldest first.
+    pub fn take_viewer_keys(&mut self) -> Vec<ViewerKey> {
+        std::mem::take(&mut self.viewer_keys)
+    }
 }
 
 impl Default for SettingsPrefs {
@@ -1358,7 +1413,7 @@ impl Default for SettingsPrefs {
             shortcuts: false,
             offer_suggestions: true,
             dock_search: false,
-            toolbar_labels: false,
+            toolbar_labels: true,
             open_button: false,
             pdf_recents_cards: false,
             app_lock: false,
@@ -1370,6 +1425,8 @@ impl Default for SettingsPrefs {
             ocr_models: Vec::new(),
             preferred_apps: Vec::new(),
             wallpaper_picture: None,
+            wallpaper: Default::default(),
+            font: Default::default(),
         }
     }
 }
