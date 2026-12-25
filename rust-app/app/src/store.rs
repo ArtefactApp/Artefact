@@ -131,10 +131,11 @@ impl Saved {
         d.contact = self.contact;
         d.hidden_categories = self.hidden_categories;
         if !self.category_order.is_empty() {
-            d.category_order = self.category_order;
+            // `All` is always pinned first by the desk, never stored in the order.
+            d.category_order = self.category_order.into_iter().filter(|c| *c != Category::All).collect();
             // Shelves added since the file was written join at their usual place.
             for c in Category::ALL {
-                if !d.category_order.contains(&c) {
+                if c != Category::All && !d.category_order.contains(&c) {
                     d.category_order.push(c);
                 }
             }

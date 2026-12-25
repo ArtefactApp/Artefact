@@ -1145,7 +1145,11 @@ impl Data {
     /// The desk's chips after "All": the shown categories, with Folders after
     /// Notes while there is at least one folder (Kotlin shows the chip then).
     pub fn desk_categories(&self) -> Vec<Category> {
-        let mut shown: Vec<Category> = self.shown_categories().into_iter().filter(|c| *c != Category::Folders).collect();
+        let mut shown: Vec<Category> = self
+            .shown_categories()
+            .into_iter()
+            .filter(|c| *c != Category::All && *c != Category::Folders)
+            .collect();
         if !self.folders.is_empty() && !self.hidden_categories.contains(&Category::Folders) {
             let at = shown.iter().position(|c| *c == Category::Notes).map_or(0, |i| i + 1);
             shown.insert(at, Category::Folders);
