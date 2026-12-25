@@ -124,6 +124,8 @@ pub struct State {
     path: Option<PathBuf>,
     pages: pages::Pages,
     password: String,
+    /// The ideas of a mind map file, for "Make it a mind map".
+    map_nodes: Option<Vec<crate::mock::MapNode>>,
 }
 
 impl State {
@@ -205,13 +207,23 @@ impl State {
                     let small = std::fs::metadata(p).is_ok_and(|m| m.len() <= MAP_BYTES);
                     small.then(|| std::fs::read_to_string(p).ok()).flatten()
                 });
-                match read.as_deref().and_then(opml::parse) {
+                let excalidraw = name.to_ascii_lowercase().ends_with(".excalidraw");
+                let nodes = read.as_deref().and_then(|t| {
+                    if excalidraw {
+                        crate::screens::mind_map::import::from_excalidraw(t)
+                    } else {
+                        crate::screens::mind_map::import::from_opml(t)
+                    }
+                });
+                match nodes.as_deref().and_then(opml::from_nodes) {
                     Some(root) => {
                         let body = map_body(ctx, &root);
+                        self.map_nodes = nodes;
                         self.set(ctx, body);
                     }
                     None => {
-                        self.set(ctx, Body::Failed("This file isn\u{2019}t a mind map (OPML or Excalidraw).".into()));
+                        let why = if excalidraw { crate::i18n::tr("msg_not_map") } else { crate::i18n::tr("msg_not_opml") };
+                        self.set(ctx, Body::Failed(why.into()));
                     }
                 }
             }
@@ -234,7 +246,8 @@ impl State {
 }
 
 fn is_map(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".opml")
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".opml") || n.ends_with(".excalidraw")
 }
 
 /// The map's boxes, measured before the card draws it.
@@ -377,11 +390,19 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     // Open (Edit for a picture), at the foot.
     let ready = ui.ctx.animate_bool(Id::new("quick preview open"), st.body.ready(), Tuning::SNAP);
     if st.body.ready() && ready > 0.004 {
-        let open = Rect::from_center_size(vec2(card.center().x, card.max.y - 18.0 - 25.0), vec2(150.0, 50.0));
+        let wide = if matches!(st.body, Body::Map(_)) && st.map_nodes.is_some() { 230.0 } else { 150.0 };
+        let open = Rect::from_center_size(vec2(card.center().x, card.max.y - 18.0 - 25.0), vec2(wide, 50.0));
         ui.opacity *= ready;
         let picture = matches!(st.body, Body::Picture(_));
         ui.in_rect("qp open", open, |ui| {
-            let button = if picture { Button::new("Edit").icon(Icon::Sliders) } else { Button::new("Open") };
+            let make = matches!(st.body, Body::Map(_)) && st.map_nodes.is_some();
+            let button = if picture {
+                Button::new("Edit").icon(Icon::Sliders)
+            } else if make {
+                Button::new(crate::i18n::tr("mindmap_make"))
+            } else {
+                Button::new("Open")
+            };
             let r = ui.add(button.tinted(SKY).large());
             if picture {
                 ui.ctx.access_label(r.id, "Edit the picture");
@@ -431,6 +452,16 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                 if !nav.back() {
                     nav.replace(Route::Home);
                 }
+            }
+            Leave::Open if st.map_nodes.is_some() && matches!(st.body, Body::Map(_)) => {
+                // A mind map file becomes a mind map of the library, opened.
+                let map = data.new_map();
+                let title = doc.title();
+                if let Some(m) = data.maps.iter_mut().find(|m| m.id == map) {
+                    m.nodes = st.map_nodes.take().unwrap_or_default();
+                    m.title = title;
+                }
+                nav.replace(Route::MindMap(map));
             }
             Leave::Open => {
                 data.touch_recent(id);

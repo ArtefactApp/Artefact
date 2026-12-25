@@ -148,6 +148,18 @@ fn unescape(s: &str) -> String {
     out
 }
 
+/// The tree of a flat map (the first node is the centre), for the preview of
+/// an Excalidraw drawing.
+pub fn from_nodes(nodes: &[crate::mock::MapNode]) -> Option<Idea> {
+    fn build(nodes: &[crate::mock::MapNode], at: usize) -> Idea {
+        Idea {
+            text: nodes[at].text.clone(),
+            kids: (0..nodes.len()).filter(|&k| nodes[k].parent == Some(at)).map(|k| build(nodes, k)).collect(),
+        }
+    }
+    (!nodes.is_empty()).then(|| build(nodes, 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

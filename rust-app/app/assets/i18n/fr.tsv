@@ -103,6 +103,7 @@ home_duplicate	Dupliquer
 home_enter_name	Saisir un nom
 home_export_as	Exporter en...
 home_internal_storage	STOCKAGE INTERNE
+home_just_now	À l'instant
 home_keep_screen_on	Garder l'écran allumé
 home_keep_screen_on_body	Garde l'écran allumé pendant la lecture, jusqu'à 30 minutes sans toucher l'écran.
 home_keyboard_shortcuts	Raccourcis clavier
@@ -162,6 +163,8 @@ mindmap_save_pdf	Enregistrer en PDF
 mindmap_sibling	Voisine
 mindmap_title	Carte mentale
 msg_copied	Copié
+msg_not_map	Ce fichier n'est pas une carte mentale (OPML ou Excalidraw).
+msg_not_opml	Ce fichier n'est pas un plan de carte mentale (OPML).
 msg_read_aloud_encrypted	La lecture à voix haute n'est pas disponible pour les documents protégés par mot de passe.
 msg_suggestions_cleared	Suggestions effacées
 msg_voice_no_mic	Les commentaires vocaux nécessitent l'accès au microphone.

@@ -103,6 +103,7 @@ home_duplicate	Duplizieren
 home_enter_name	Namen eingeben
 home_export_as	Exportieren als...
 home_internal_storage	INTERNER SPEICHER
+home_just_now	Gerade eben
 home_keep_screen_on	Bildschirm eingeschaltet lassen
 home_keep_screen_on_body	Der Bildschirm bleibt beim Lesen bis zu 30 Minuten ohne Berührung eingeschaltet.
 home_keyboard_shortcuts	Tastenkombinationen
@@ -162,6 +163,8 @@ mindmap_save_pdf	Als PDF speichern
 mindmap_sibling	Nebenidee
 mindmap_title	Mindmap
 msg_copied	Kopiert
+msg_not_map	Diese Datei ist keine Mindmap (OPML oder Excalidraw).
+msg_not_opml	Diese Datei ist keine Mindmap-Gliederung (OPML).
 msg_read_aloud_encrypted	Vorlesen ist für passwortgeschützte Dokumente nicht verfügbar.
 msg_suggestions_cleared	Vorschläge gelöscht
 msg_voice_no_mic	Für Sprachkommentare ist Zugriff auf das Mikrofon erforderlich.

@@ -14,7 +14,7 @@ mod bars;
 mod captures;
 mod draw;
 mod export;
-mod import;
+pub(crate) mod import;
 mod layout;
 mod model;
 mod outline;

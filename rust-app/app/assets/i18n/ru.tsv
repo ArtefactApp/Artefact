@@ -105,6 +105,7 @@ home_duplicate	Дублировать
 home_enter_name	Введите имя
 home_export_as	Экспорт в...
 home_internal_storage	ВНУТРЕННЯЯ ПАМЯТЬ
+home_just_now	Только что
 home_keep_screen_on	Не выключать экран
 home_keep_screen_on_body	Экран не гаснет, пока вы читаете, до 30 минут без касаний.
 home_keyboard_shortcuts	Сочетания клавиш
@@ -164,6 +165,8 @@ mindmap_save_pdf	Сохранить как PDF
 mindmap_sibling	Соседняя
 mindmap_title	Ментальная карта
 msg_copied	Скопировано
+msg_not_map	Этот файл не является интеллект-картой (OPML или Excalidraw).
+msg_not_opml	Этот файл не план ментальной карты (OPML).
 msg_read_aloud_encrypted	Чтение вслух недоступно для документов с паролем.
 msg_suggestions_cleared	Подсказки очищены
 msg_voice_no_mic	Для голосовых комментариев нужен доступ к микрофону.

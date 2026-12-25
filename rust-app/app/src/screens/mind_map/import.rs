@@ -2,9 +2,8 @@
 //! Excalidraw drawing (`mindFromExcalidraw`). Each gives the flat list of
 //! ideas `mock::MindMap` keeps, the centre first.
 //!
-//! Nothing opens these files into a map yet: the file handlers live outside
-//! this screen.
-#![allow(dead_code)]
+//! The Quick Preview of an `.opml` or `.excalidraw` file reads them here and
+//! offers "Make it a mind map".
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

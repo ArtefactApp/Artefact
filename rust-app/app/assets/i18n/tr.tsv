@@ -104,6 +104,7 @@ home_duplicate	Çoğalt
 home_enter_name	Ad girin
 home_export_as	Farklı dışa aktar...
 home_internal_storage	DAHİLİ DEPOLAMA
+home_just_now	Az önce
 home_keep_screen_on	Ekranı açık tut
 home_keep_screen_on_body	Okurken, dokunulmadan 30 dakikaya kadar ekranı açık tutar.
 home_keyboard_shortcuts	Klavye kısayolları
@@ -163,6 +164,8 @@ mindmap_save_pdf	PDF olarak kaydet
 mindmap_sibling	Kardeş fikir
 mindmap_title	Zihin haritası
 msg_copied	Kopyalandı
+msg_not_map	Bu dosya bir zihin haritası (OPML veya Excalidraw) değil.
+msg_not_opml	Bu dosya bir zihin haritası taslağı (OPML) değil.
 msg_read_aloud_encrypted	Şifreyle korunan belgelerde sesli okuma kullanılamaz.
 msg_suggestions_cleared	Öneriler temizlendi
 msg_voice_no_mic	Sesli yorumlar için mikrofon erişimi gerekiyor.

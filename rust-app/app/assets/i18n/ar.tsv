@@ -107,6 +107,7 @@ home_duplicate	إنشاء نسخة
 home_enter_name	أدخل الاسم
 home_export_as	تصدير بصيغة…
 home_internal_storage	وحدة التخزين الداخلية
+home_just_now	الآن
 home_keep_screen_on	إبقاء الشاشة مضاءة
 home_keep_screen_on_body	تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.
 home_keyboard_shortcuts	اختصارات لوحة المفاتيح
@@ -166,6 +167,8 @@ mindmap_save_pdf	حفظ بصيغة PDF
 mindmap_sibling	مجاورة
 mindmap_title	خريطة ذهنية
 msg_copied	تم النسخ
+msg_not_map	هذا الملف ليس خريطة ذهنية (OPML أو Excalidraw).
+msg_not_opml	هذا الملف ليس مخطط خريطة ذهنية (OPML).
 msg_read_aloud_encrypted	القراءة بصوت عالٍ غير متاحة للمستندات المحمية بكلمة مرور.
 msg_suggestions_cleared	تم مسح الاقتراحات
 msg_voice_no_mic	تتطلب التعليقات الصوتية الوصول إلى الميكروفون.

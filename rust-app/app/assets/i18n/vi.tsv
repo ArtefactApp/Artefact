@@ -103,6 +103,7 @@ home_duplicate	Nhân bản
 home_enter_name	Nhập tên
 home_export_as	Xuất thành…
 home_internal_storage	BỘ NHỚ TRONG
+home_just_now	Vừa xong
 home_keep_screen_on	Giữ màn hình luôn bật
 home_keep_screen_on_body	Giữ màn hình bật khi bạn đọc, tối đa 30 phút nếu không chạm.
 home_keyboard_shortcuts	Phím tắt
@@ -162,6 +163,8 @@ mindmap_save_pdf	Lưu thành PDF
 mindmap_sibling	Ý ngang hàng
 mindmap_title	Sơ đồ tư duy
 msg_copied	Đã sao chép
+msg_not_map	Tệp này không phải sơ đồ tư duy (OPML hoặc Excalidraw).
+msg_not_opml	Tệp này không phải dàn ý sơ đồ tư duy (OPML).
 msg_read_aloud_encrypted	Không dùng được Đọc thành tiếng cho tài liệu có mật khẩu.
 msg_suggestions_cleared	Đã xóa các gợi ý
 msg_voice_no_mic	Nhận xét giọng nói cần quyền truy cập micrô.
