@@ -1,6 +1,7 @@
 //! The fixed lists of Settings: languages, read aloud voices, and the open
 //! source works Artefact is built from.
 
+use crate::i18n::tr;
 /// A language the interface is translated to.
 #[allow(dead_code)]
 pub struct Language {

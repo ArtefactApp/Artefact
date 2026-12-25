@@ -1,6 +1,7 @@
 //! What the Files screen lists: the tab, the filters, the search, and the
 //! groups of rows they make from the mock documents.
 
+use crate::i18n::tr;
 use super::State;
 use super::glyphs::{Glyph, Mark};
 use crate::mock::{Data, DocId, DocKind, Document};
@@ -20,9 +21,9 @@ impl Tab {
 
     pub fn label(self) -> &'static str {
         match self {
-            Tab::Recent => "Recent",
-            Tab::Starred => "Starred",
-            Tab::Device => "On device",
+            Tab::Recent => tr("home_list_recent"),
+            Tab::Starred => tr("home_list_starred"),
+            Tab::Device => tr("home_list_on_device"),
         }
     }
 
@@ -63,14 +64,14 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Kind::All => "All files",
-            Kind::Pdfs => "PDFs",
-            Kind::Word => "Word documents",
-            Kind::Slides => "Presentations",
-            Kind::Sheets => "Spreadsheets",
-            Kind::Text => "Text files",
-            Kind::Pictures => "Pictures",
-            Kind::MindMaps => "Mind maps",
+            Kind::All => tr("files_kind_all"),
+            Kind::Pdfs => tr("files_kind_pdf"),
+            Kind::Word => tr("files_kind_word"),
+            Kind::Slides => tr("files_kind_slides"),
+            Kind::Sheets => tr("files_kind_sheets"),
+            Kind::Text => tr("files_kind_text"),
+            Kind::Pictures => tr("files_kind_images"),
+            Kind::MindMaps => tr("files_kind_mindmaps"),
         }
     }
 
@@ -171,7 +172,7 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
                 let docs: Vec<DocId> =
                     docs.iter().filter(|d| day_bucket(d) == bucket).map(|d| d.id).collect();
                 if !docs.is_empty() {
-                    let title = ["Today", "Yesterday", "This week", "Earlier"][bucket];
+                    let title = [tr("common_today"), tr("common_yesterday"), tr("files_this_week"), tr("files_earlier")][bucket];
                     out.push(Group { title: Some(title.into()), docs });
                 }
             }
@@ -182,7 +183,7 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
             let mut out: Vec<(String, Vec<DocId>)> = Vec::new();
             for d in &docs {
                 let name =
-                    if d.folder.is_empty() { "INTERNAL STORAGE".to_string() } else { d.folder.clone() };
+                    if d.folder.is_empty() { tr("home_internal_storage").to_string() } else { d.folder.clone() };
                 match out.iter_mut().find(|g| g.0 == name) {
                     Some(g) => g.1.push(d.id),
                     None => out.push((name, vec![d.id])),

@@ -2,6 +2,7 @@
 //! changed, a star and a ⋯ that opens the file menu, or a tick circle while
 //! files are being selected.
 
+use crate::i18n::tr;
 use rust_glass::haptics::Feel;
 use rust_glass::motion::{fluid, glass};
 use rust_glass::prelude::*;
@@ -89,7 +90,7 @@ pub fn thumb(ui: &mut Ui, rect: Rect, kind: DocKind) {
 pub fn star(ui: &mut Ui, id: Id, rect: Rect, starred: bool, disc: bool) -> bool {
     let r = ui.interact(id, rect, Sense::Click);
     if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
-        n.label(if starred { "Unstar" } else { "Star" });
+        n.label(if starred { tr("home_unstar") } else { tr("home_star") });
     }
     let motion = ui.ctx.motion();
     let sink = ui.ctx.animate(id.with("sink"), if r.held { 0.86 } else { 1.0 }, fluid::press_in());

@@ -6,6 +6,7 @@
 //! points whose top left sits at [`origin`]; a frame draws it with a
 //! translation only, so the paths are rasterized once and moved.
 
+use crate::i18n::tr;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use rust_glass::Painter;
@@ -339,7 +340,7 @@ pub fn pdf(ui: &mut Ui, _key: &str, card: Rect) {
     let dark = ui.ctx.theme.dark;
     let o = origin(card);
     let at = Transform::translate(o);
-    let tag_text = ui.layout_text("PDF", &Face::Outfit(800).at(8.5));
+    let tag_text = ui.layout_text(tr("format_pdf"), &Face::Outfit(800).at(8.5));
     let paper = if dark { Color::gray(0.95) } else { Color::WHITE };
     let behind = if dark { Color::gray(0.70) } else { Color::hex(0xF0EAF9) };
     let shade = if dark { Color::gray(0.84) } else { Color::hex(0xECE7F6) };

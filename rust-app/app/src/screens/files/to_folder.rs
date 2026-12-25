@@ -2,6 +2,7 @@
 //! the one the file is in), New folder and Take out of folder. The folders
 //! themselves (their page, icons, delete) belong to `screens/folders`.
 
+use crate::i18n::tr;
 use rust_glass::prelude::*;
 use rust_glass::widgets::dialog::{modal, sheet};
 use rust_glass::widgets::press::flat_press;
@@ -67,7 +68,7 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
         let rows_n = folders.len() + 1 + usize::from(current.is_some());
         let height = (110.0 + rows_n as f32 * 52.0).min(ctx.screen.height() * 0.7);
         sheet(ctx, id, &mut open, 380.0, height, |ui| {
-            ui.heading(if current.is_some() { "Move to folder" } else { "Add to folder" });
+            ui.heading(if current.is_some() { tr("folder_move") } else { tr("folder_add") });
             ui.space(6.0);
             ScrollArea::new().id("files folder picker rows").hide_bars().fade(8.0, 16.0).show(ui, |ui| {
                 let ink = ui.surface.text_color();
@@ -92,7 +93,7 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
                 if row(ui, 1000, Icon::Plus, "New folder\u{2026}", false) {
                     pick = Some(Pick::New);
                 }
-                if current.is_some() && row(ui, 1001, Icon::Minus, "Take out of folder", false) {
+                if current.is_some() && row(ui, 1001, Icon::Minus, tr("folder_take_out"), false) {
                     pick = Some(Pick::Out);
                 }
             });
@@ -134,7 +135,7 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
         modal(ctx, Id::new("files new folder dialog"), &mut naming, 320.0, |ui| {
             ui.spacing = 12.0;
             let ink = ui.surface.text_color();
-            ui.styled_text("New folder", TextStyle::new(17.0).weight(Weight::Semibold), ink);
+            ui.styled_text(tr("folder_new"), TextStyle::new(17.0).weight(Weight::Semibold), ink);
             let width = ui.available_width();
             let field = ui.allocate(vec2(width, 46.0));
             ui.painter().fill(field, 14.0, ink.fade(0.08));

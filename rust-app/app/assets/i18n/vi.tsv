@@ -1,34 +1,108 @@
 app_style_clean_detail	Bề mặt đặc
 app_style_glass	Kính lỏng
 app_style_glass_detail	Mặc định · Bề mặt trong suốt
+common_back	Quay lại
 common_cancel	Hủy
 common_create	Tạo
 common_delete	Xóa
 common_done	Xong
 common_file_unreadable	Không thể đọc tệp.
 common_open	Mở
+common_post	Đăng
 common_rename	Đổi tên
 common_save	Lưu
+common_save_copy	Lưu bản sao
+common_share	Chia sẻ
+common_sign	Ký
 common_today	Hôm nay
+common_tool_combine	Gộp tệp
+common_tool_compress	Nén PDF
+common_tool_create_pdf	Tạo PDF
+common_tool_crop	Cắt trang
+common_tool_edit_pdf	Chỉnh sửa PDF
+common_tool_export	Xuất PDF
+common_tool_highlight	Tô sáng
+common_tool_organize	Sắp xếp trang
 common_tool_read_aloud	Đọc thành tiếng
+common_tool_recognize_text	Nhận dạng văn bản
+common_tool_scan	Quét
+common_tool_set_password	Đặt mật khẩu
+common_yesterday	Hôm qua
 common_your_name	Tên của bạn
+create_list	Danh sách việc cần làm
 create_note	Ghi chú mới
+create_photo_note	Ghi chú ảnh
 create_voice	Ghi âm ghi chú giọng nói
+desk_filter_images	Hình ảnh
+desk_filter_todo	Việc cần làm
+desk_snapshots	Ảnh chụp
+desk_word_pdf	Pdf
+empty_audio_body	Chạm vào micrô và nói. Ghi chú giọng nói của bạn chỉ nằm trên điện thoại này.
+empty_audio_title	Nói gì đó đi
+empty_folders_title	Chưa có thư mục nào
+empty_images_body	Thêm ảnh vào ghi chú và chúng sẽ tập hợp ở đây.
+empty_images_title	Chưa có ảnh nào
+empty_lists_body	Đi chợ, xếp đồ, việc hôm nay: đánh dấu xong ngay trên thẻ.
+empty_lists_title	Chưa có danh sách nào
+empty_notes_body	Ghi lại một suy nghĩ, một kế hoạch, bất cứ điều gì.
+empty_notes_title	Bàn làm việc gọn gàng
+empty_pdfs_body	Mở một tệp, quét trang bằng máy ảnh, hoặc biến ảnh thành PDF.
+empty_pdfs_title	Chưa có PDF nào
 files_count#one	%1$d tệp
 files_count#other	%1$d tệp
+files_earlier	Trước đó
+files_error_save_downloads	Không lưu được tệp vào Downloads.
+files_kind_all	Tất cả tệp
+files_kind_images	Hình ảnh
+files_kind_mindmaps	Sơ đồ tư duy
+files_kind_pdf	PDF
+files_kind_sheets	Bảng tính
+files_kind_slides	Bài trình chiếu
+files_kind_text	Tệp văn bản
+files_kind_word	Tài liệu Word
+files_location_downloads	Downloads
 files_menu_reverse	Đảo thứ tự
+files_this_week	Tuần này
 folder_add	Thêm vào thư mục
 folder_delete	Xóa thư mục
 folder_delete_title	Xóa thư mục này?
 folder_move	Chuyển vào thư mục
 folder_name_hint	Tên thư mục
+folder_new	Thư mục mới
+folder_take_out	Lấy ra khỏi thư mục
+format_pdf	PDF
+gm_bloom	Lan tỏa
+gm_blur	Độ mờ
+gm_bounce	Độ nảy
+gm_brightness	Độ sáng
+gm_chromatic	Viền lăng kính
+gm_depth	Độ sâu
+gm_duration	Thời lượng
+gm_fine_tune	Tinh chỉnh
+gm_press	Nhấn
+gm_speed	Tốc độ
+gm_spring	Độ đàn hồi của kính
+gm_spring_body	Cách kính phồng lên, bật quá đà rồi lắng lại. Chạm vào biểu đồ để tạm dừng.
+gm_stretch	Co giãn
+gm_transitions	Chuyển cảnh màn hình
+gm_wobble	Rung lắc
+home_add_folder	Thêm thư mục
 home_author_hint	Chạm để nhập tên hiển thị trong nhận xét
 home_author_title	Tên của bạn trong nhận xét
+home_category_all	Tất cả
+home_category_convert	Chuyển đổi
+home_category_edit	Chỉnh sửa
 home_category_move_down	Di chuyển xuống
 home_category_move_up	Di chuyển lên
+home_category_read	Đọc
+home_clear_recent	Xóa danh sách gần đây
 home_clear_suggestions	Xóa đề xuất
 home_continue	Tiếp tục
+home_copy_filename	Sao chép tên tệp
+home_duplicate	Nhân bản
 home_enter_name	Nhập tên
+home_export_as	Xuất thành…
+home_internal_storage	BỘ NHỚ TRONG
 home_keep_screen_on	Giữ màn hình luôn bật
 home_keep_screen_on_body	Giữ màn hình bật khi bạn đọc, tối đa 30 phút nếu không chạm.
 home_keyboard_shortcuts	Phím tắt
@@ -37,21 +111,35 @@ home_leaving_body	Trang web sẽ mở trong trình duyệt của bạn.
 home_leaving_title	Rời Artefact
 home_legal_notice	Artefact được xây dựng trên engine Rust của PdfCraft do storytold làm, và trên PdfCraft cho Android do ArtCraft Team làm. MIT OR Apache-2.0. Artefact không liên kết với Adobe; Acrobat là nhãn hiệu của Adobe Inc.
 home_licences	Giấy phép mã nguồn mở
+home_list_on_device	Trên thiết bị
+home_list_recent	Gần đây
+home_list_starred	Đã đánh dấu
 home_offer_suggestions	Đề xuất các từ đã dùng khi điền biểu mẫu
+home_open_file	Mở tệp
+home_open_in_new_window	Mở trong cửa sổ mới
 home_open_with	Mở bằng
+home_photos	Ảnh
+home_print	In
+home_refresh	Làm mới
+home_remove_from_recent	Xóa khỏi danh sách gần đây
 home_report_problem	Báo cáo sự cố hoặc đề xuất tính năng
 home_scan_qr	Quét mã QR
 home_search_count	Hiển thị số lượng kết quả tìm kiếm
 home_search_count_body	Tìm trong tài liệu cho biết bạn đang ở kết quả nào và có bao nhiêu kết quả, như 3 trên 12.
 home_search_your_files	Tìm kiếm tệp
 home_settings	Cài đặt
+home_sort_by_date	Sắp xếp theo ngày
+home_sort_by_name	Sắp xếp theo tên
 home_source_code	Mã nguồn
+home_star	Đánh dấu
 home_status_bar_in_documents	Hiển thị thanh trạng thái trong tài liệu
 home_status_bar_in_documents_body	Thanh trạng thái hiện cùng thanh công cụ. Khi bạn chạm để ẩn chúng, trang dùng toàn bộ màn hình, kể cả quanh máy ảnh.
 home_tab_files	Tệp
 home_tab_tools	Công cụ
+home_unstar	Bỏ đánh dấu
 home_version	Phiên bản %1$s (bộ máy %2$s)
 home_version_copied	Đã sao chép phiên bản
+info_size	Kích thước
 licences_intro	Artefact dựa trên các dự án mã nguồn mở này. Chạm vào một dự án để xem giấy phép; mũi tên sẽ mở mã nguồn.
 licences_row	Xây dựng bằng mã nguồn mở
 licences_text_at_source	Toàn văn giấy phép nằm cùng mã nguồn.
@@ -59,20 +147,52 @@ lock_app	Khóa ứng dụng
 lock_app_body	Yêu cầu vân tay, khuôn mặt hoặc mã PIN điện thoại khi mở Artefact
 lock_locked	Artefact đã bị khóa
 lock_note_lock	Khóa ghi chú
+lock_note_locked	Đã khóa
 lock_note_unlock	Mở khóa ghi chú
 lock_unlock	Mở khóa
 lock_unlock_title	Mở khóa Artefact
+md_open_as_pages	Mở dưới dạng trang
+mindmap_add_idea	Thêm ý tưởng
+mindmap_fit	Vừa màn hình
+mindmap_indent	Thụt lề
+mindmap_make	Biến thành sơ đồ tư duy
+mindmap_map_view	Dạng sơ đồ
+mindmap_outdent	Giảm thụt lề
+mindmap_save_pdf	Lưu thành PDF
+mindmap_sibling	Ý ngang hàng
+mindmap_title	Sơ đồ tư duy
 msg_copied	Đã sao chép
+msg_read_aloud_encrypted	Không dùng được Đọc thành tiếng cho tài liệu có mật khẩu.
 msg_suggestions_cleared	Đã xóa các gợi ý
+msg_voice_no_mic	Nhận xét giọng nói cần quyền truy cập micrô.
+msg_voice_no_storage	Không đủ bộ nhớ trống để ghi âm. Hãy giải phóng bớt dung lượng rồi thử lại.
+notes_body_hint	Chạm vào đây để tiếp tục…
+notes_list_empty	Chưa có gì
 notes_pin	Ghim lên đầu
 notes_unpin	Bỏ ghim
 ocr_import_hint	Chọn srp.traineddata hoặc srp_latn.traineddata từ bộ tessdata_fast chính thức của Tesseract.
 ocr_import_model	Nhập tệp ngôn ngữ
 ocr_language	Ngôn ngữ nhận dạng văn bản
 ocr_remove_model	Xóa %1$s
+pages_rotate_left	Trái
+photo_blur	Làm mờ
+photo_edit	Sửa ảnh
+photo_font_add	Thêm phông chữ…
+photo_font_choose	Phông chữ
+photo_font_sample	Aa
+photo_font_unusable	Tệp đó không phải phông chữ Artefact dùng được
+photo_highlights	Vùng sáng
+photo_rotate	Xoay
+photo_saturation	Độ bão hòa
+photo_straighten	Làm thẳng
 preview_edit	Sửa
+preview_unlock	Mở khóa
+qr_scan_prompt	Hướng máy ảnh vào mã QR
+qr_scanner	Quét mã QR
 quick_todo_add_tile	Ô Việc cần làm trong Cài đặt nhanh
+quick_todo_new_list	Danh sách mới
 read_aloud_language_selected	Đã chọn
+read_aloud_stop_reading	Dừng đọc
 read_aloud_voice_settings	Cài đặt giọng đọc
 root_skip	Bỏ qua
 saved_links	Liên kết đã lưu
@@ -96,6 +216,10 @@ settings_export_library	Xuất thư viện
 settings_export_library_failed	Không thể xuất thư viện.
 settings_export_library_scope	Lưu ghi chú, thư mục và tệp đa phương tiện vào tệp ZIP. Ghi chú đã khóa, tài liệu được liên kết và cài đặt sẽ được loại trừ.
 settings_forms	Biểu mẫu
+settings_glass	Kính
+settings_glass_crystal	Pha lê
+settings_glass_frosted	Mờ
+settings_glass_lite	Nhẹ
 settings_glass_motion	Kính lỏng & chuyển động
 settings_haptics	Phản hồi rung
 settings_home_categories	Danh mục trang chủ
@@ -107,6 +231,7 @@ settings_language	Ngôn ngữ ứng dụng
 settings_language_body	Chọn ngôn ngữ hiển thị trong Artefact.
 settings_language_system	Mặc định hệ thống (%1$s)
 settings_look	Giao diện & cảm nhận
+settings_motion	Chuyển động nút
 settings_open_button	Nút Mở trong tài liệu
 settings_open_button_body	Trong tài liệu, nút Chia sẻ trở thành nút Mở, để mở tệp khác. Nhấn giữ để chia sẻ.
 settings_open_in_night_mode	Luôn mở PDF và tài liệu ở chế độ ban đêm
@@ -120,22 +245,75 @@ settings_read_aloud_language	Ngôn ngữ đọc thành tiếng
 settings_read_aloud_language_body	Chọn ngôn ngữ dùng để đọc tài liệu thành tiếng.
 settings_reading	Đọc
 settings_show_welcome	Xem lại màn hình chào mừng
+settings_theme_dark	Tối
+settings_theme_light	Sáng
+settings_theme_system	Tự động
 settings_toolbar_labels	Nhãn thanh công cụ
 settings_toolbar_labels_body	Hiển thị tên từng công cụ bên dưới biểu tượng.
 settings_wallpaper	Hình nền
+settings_wallpaper_aurora	Cực quang
+settings_wallpaper_custom	Thư viện ảnh
 settings_wallpaper_failed	Không dùng được ảnh đó
+settings_wallpaper_liquid	Chất lỏng
 settings_your_name	Tên của bạn
 settings_your_name_hint	Hiện phía trên lời chào ở Hôm nay
+sheet_open_link	Mở liên kết
 thought_title	Suy nghĩ trong ngày
+thoughts_audios	Âm thanh
 thoughts_create_new	Tạo mới
+thoughts_empty	Chưa có gì ở đây. Tạo một cái bên dưới.
+today_afternoon	Chào buổi chiều
+today_all_done	Không còn việc gì
+today_evening	Chào buổi tối
+today_morning	Chào buổi sáng
+today_night	Chúc ngủ ngon
+today_overview	Tổng quan hôm nay
 tool_edit_photo	Chỉnh sửa ảnh
+tool_encryption	Mã hóa
+tool_split	Tách
+tool_text_to_pdf	Văn bản sang PDF
+toolbar_tool_text	Văn bản
 tools_add_files	Thêm tệp
+tools_all_pages	Tất cả trang
+tools_reset	Đặt lại
+tools_text_hint	Nhập hoặc dán văn bản tại đây
+tools_text_name	Tên (không bắt buộc)
 trash_erase	Xóa vĩnh viễn
 trash_restore	Khôi phục
 viewer_copy_text	Sao chép văn bản
+voice_export	Lưu vào Downloads
+voice_export_name	Ghi chú giọng nói
 voice_import	Nhập âm thanh
+voice_imported	Đã thêm âm thanh vào bàn làm việc
+voice_limit_warning	Bản ghi sẽ dừng sau 30 phút.
+voice_mic_failed	Không thể khởi động micrô. Có thể ứng dụng khác đang sử dụng micrô.
+voice_name_hint	Tên
+voice_name_it	Đặt tên
 voice_note	Ghi chú giọng nói
+voice_nothing_recorded	Không có gì được ghi âm.
+voice_record_comment	Ghi âm nhận xét
+voice_saved	Đã lưu ghi chú giọng nói
+voice_stop_recording	Dừng ghi âm
+voice_too_short	Quá ngắn để giữ lại. Giữ lâu hơn một chút nhé.
+welcome_card_overview	Tổng quan hôm nay
+welcome_desk_accent	ở cùng một chỗ.
+welcome_desk_body	PDF, ghi chú, danh sách việc cần làm, ảnh và ghi chú giọng nói nằm cạnh nhau, mỗi thứ trên một thẻ riêng.
+welcome_desk_eyebrow	Một bàn làm việc
+welcome_desk_title	Mọi thứ bạn tạo,
+welcome_hello_title	Xin chào,
+welcome_promise_1	Không bao giờ có quảng cáo
+welcome_promise_2	Không cần tạo tài khoản
+welcome_promise_3	Tệp của bạn không bao giờ rời khỏi điện thoại
+welcome_promise_accent	chỉ của bạn.
+welcome_promise_body	Artefact miễn phí và mã nguồn mở, cho tất cả mọi người.
+welcome_promise_eyebrow	Lời hứa của chúng tôi
+welcome_promise_title	Của bạn, và
+welcome_tools_accent	điền biểu mẫu.
+welcome_tools_body	Tô sáng, nhận xét, ký, sửa văn bản, điền biểu mẫu, quét giấy và nhận dạng chữ, tất cả trên điện thoại của bạn.
+welcome_tools_eyebrow	Công cụ PDF thực thụ
+welcome_tools_title	Đọc, ký và
 whatsnew_better_eyebrow	Cải tiến
+whatsnew_done_accent	Artefact
 whatsnew_done_body	Cảm ơn Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 và FeiLiuEM vì các pull request, và mọi người đã báo lỗi và thử nghiệm.
 whatsnew_e_files	Tệp nhanh hơn
 whatsnew_e_files_body	Nhãn loại tệp dưới ô tìm kiếm, Sao chép tên tệp và Gần đây từ biểu tượng ứng dụng.

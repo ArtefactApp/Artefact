@@ -2,6 +2,7 @@
 //! They are drawn with the palette of rust-glass, small enough to read as a
 //! hint of what the choice does.
 
+use crate::i18n::tr;
 use std::rc::Rc;
 
 use rust_glass::paint::{Feather, Painter};
@@ -23,9 +24,9 @@ impl Wallpaper {
     pub const ALL: [Wallpaper; 3] = [Wallpaper::Aurora, Wallpaper::Liquid, Wallpaper::Gallery];
     pub fn name(self) -> &'static str {
         match self {
-            Wallpaper::Aurora => "Aurora",
-            Wallpaper::Liquid => "Liquid",
-            Wallpaper::Gallery => "Gallery",
+            Wallpaper::Aurora => tr("settings_wallpaper_aurora"),
+            Wallpaper::Liquid => tr("settings_wallpaper_liquid"),
+            Wallpaper::Gallery => tr("settings_wallpaper_custom"),
         }
     }
 }
@@ -142,13 +143,13 @@ fn wallpaper_picture(p: &mut Painter, r: Rect, i: usize, dark: bool, pictures: [
 
 /// The three theme tiles. Returns the index tapped.
 pub fn theme_tiles(ui: &mut Ui, selected: usize) -> Option<usize> {
-    picker(ui, "theme", &["Auto", "Light", "Dark"], selected, Height::Aspect(1.2), &theme_picture)
+    picker(ui, "theme", &[tr("settings_theme_system"), tr("settings_theme_light"), tr("settings_theme_dark")], selected, Height::Aspect(1.2), &theme_picture)
 }
 
 /// The three app font tiles: "Aa" in each face.
 pub fn font_tiles(ui: &mut Ui, selected: usize) -> Option<usize> {
     let ink = ui.surface.text_color();
-    let sample = ui.layout_text("Aa", &TextStyle::new(26.0).weight(Weight::Semibold));
+    let sample = ui.layout_text(tr("photo_font_sample"), &TextStyle::new(26.0).weight(Weight::Semibold));
     let fill = ui.surface.fill_color();
     let picture = move |p: &mut Painter, r: Rect, _: usize| {
         let layout: &Rc<TextLayout> = &sample;

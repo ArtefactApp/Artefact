@@ -63,7 +63,7 @@ pub fn overlay(ctx: &mut Context, prefs: &mut ViewerPrefs) {
         let sec = ui.surface.secondary_color();
         // Title, cross and tick on one row.
         let row = ui.allocate(vec2(ui.available_width(), 40.0));
-        let title = ui.layout_text("Customize dock", &TextStyle::new(18.0).weight(Weight::Semibold));
+        let title = ui.layout_text(tr("settings_customize_dock"), &TextStyle::new(18.0).weight(Weight::Semibold));
         ui.painter().text(vec2(row.min.x + 4.0, row.center().y - title.size.y * 0.5), &title, ink);
         let b = 40.0;
         let tick = Rect::from_center_size(vec2(row.max.x - b * 0.5, row.center().y), Vec2::splat(b));

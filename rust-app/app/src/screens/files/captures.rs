@@ -174,8 +174,8 @@ fn files_empty() -> Result<(), String> {
     rig.settle(2.0);
     shoot(&rig, "empty-device")?;
     // Adding a folder looks for files first.
-    rig.app.screens.files.folders.push("Downloads".into());
-    rig.app.data.documents.retain(|d| d.folder != "Downloads");
+    rig.app.screens.files.folders.push(crate::i18n::tr("files_location_downloads").into());
+    rig.app.data.documents.retain(|d| d.folder != crate::i18n::tr("files_location_downloads"));
     rig.app.screens.files.scanning_until = rig.host.ctx.time + 3.0;
     rig.wait(10);
     shoot(&rig, "empty-device-scanning")?;

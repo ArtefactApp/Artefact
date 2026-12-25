@@ -3,6 +3,7 @@
 //! `lab.rs` and `settings.rs`. They edit the live `ctx.theme`, so the whole
 //! app follows.
 
+use crate::i18n::tr;
 use rust_glass::animation::Spring2d;
 use rust_glass::prelude::*;
 
@@ -107,14 +108,14 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
     } else {
         !GlassStyle::PRESETS.iter().any(|p| p.1 == ui.ctx.theme.glass_style)
     };
-    section(ui, "Glass", custom, |ui| {
+    section(ui, tr("settings_glass"), custom, |ui| {
         hint(
             ui,
             "The glass every control, bar and sheet is made of. Lite draws fastest. Legacy is the Kotlin app's Crystal glass, with only the settings that app had.",
         );
         ui.caption("Glass style of every glass");
         let width = ui.available_width();
-        let names = ["Default", "Frosted", "Crystal", "Lite", "Legacy"];
+        let names = ["Default", tr("settings_glass_frosted"), tr("settings_glass_crystal"), tr("settings_glass_lite"), "Legacy"];
         // A style tuned by hand keeps the last one picked lit.
         let mut picked = if *legacy {
             4
@@ -135,7 +136,7 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
     });
 
     card(ui, |ui| {
-        ui.collapsing("Fine-tune", |ui| {
+        ui.collapsing(tr("gm_fine_tune"), |ui| {
             ui.spacing = 4.0;
             // The system wide transparency setting: clear to tinted.
             ui.caption(if *legacy {
@@ -149,7 +150,7 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
             }
             let mut style = ui.ctx.theme.glass_style;
             let mut sliders: Vec<Param> = vec![
-                ("Blur", &mut style.blur, 0.0, 3.0),
+                (tr("photo_blur"), &mut style.blur, 0.0, 3.0),
                 ("Bend width", &mut style.refraction_height, 0.0, if *legacy { 2.5 } else { 2.0 }),
                 ("Bend", &mut style.refraction_amount, 0.0, if *legacy { 2.5 } else { 2.0 }),
                 (
@@ -159,18 +160,18 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
                     if *legacy { LEGACY_SATURATION.1 } else { 2.0 },
                 ),
                 (
-                    "Brightness",
+                    tr("gm_brightness"),
                     &mut style.brightness,
                     if *legacy { -0.3 } else { -0.5 },
                     if *legacy { 0.3 } else { 0.5 },
                 ),
                 ("Milkiness", &mut style.tint, 0.0, if *legacy { 2.5 } else { 3.0 }),
-                ("Highlight", &mut style.highlight, 0.0, 2.0),
+                (tr("common_tool_highlight"), &mut style.highlight, 0.0, 2.0),
             ];
             group(ui, "Glass style, every glass", &mut sliders);
             // A switch per row, in line with the sliders' names.
             for (name, on) in
-                [("Dome", &mut style.depth_effect), ("Prism edge", &mut style.chromatic_aberration)]
+                [("Dome", &mut style.depth_effect), (tr("gm_chromatic"), &mut style.chromatic_aberration)]
             {
                 ui.horizontal(|ui| {
                     ui.spacing = 8.0;
@@ -331,22 +332,22 @@ fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut Glasses) {
                 "Bend",
                 vec![
                     ("Refraction", &mut m.refraction, 0.0, 80.0),
-                    ("Depth", &mut m.depth, 1.0, 60.0),
+                    (tr("gm_depth"), &mut m.depth, 1.0, 60.0),
                     ("Outer ring", &mut m.outer_refraction, 0.0, 20.0),
                     ("Dispersion", &mut m.dispersion, 0.0, 0.5),
                     ("Magnify", &mut m.magnify, 0.6, 2.0),
                 ],
             ),
             (
-                "Frost",
+                tr("gm_blur"),
                 vec![
-                    ("Blur", &mut m.blur, 0.0, 24.0),
-                    ("Saturation", &mut m.saturation, 0.0, 2.5),
+                    (tr("photo_blur"), &mut m.blur, 0.0, 24.0),
+                    (tr("photo_saturation"), &mut m.saturation, 0.0, 2.5),
                     ("Light floor", &mut m.light_range.0, 0.0, 0.95),
                 ],
             ),
             (
-                "Light",
+                tr("settings_theme_light"),
                 vec![
                     ("Rim", &mut m.rim, 0.0, 1.0),
                     ("Rim width", &mut m.rim_width, 0.3, 4.0),
@@ -361,7 +362,7 @@ fn material_lab(lab: &mut Lab, ui: &mut Ui, custom: &mut Glasses) {
                 vec![
                     ("Shadow", &mut m.shadow, 0.0, 0.6),
                     ("Color", &mut m.shadow_tint, 0.0, 1.0),
-                    ("Size", &mut m.shadow_radius, 2.0, 60.0),
+                    (tr("info_size"), &mut m.shadow_radius, 2.0, 60.0),
                 ],
             ),
             (

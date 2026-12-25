@@ -1,36 +1,110 @@
 app_style_clean_detail	Solid surfaces
 app_style_glass	Liquid Glass
 app_style_glass_detail	Default · Translucent surfaces
+common_back	Back
 common_cancel	Cancel
 common_create	Create
 common_delete	Delete
 common_done	Done
 common_file_unreadable	The file couldn't be read.
 common_open	Open
+common_post	Post
 common_rename	Rename
 common_save	Save
+common_save_copy	Save a copy
+common_share	Share
+common_sign	Sign
 common_today	Today
+common_tool_combine	Combine files
+common_tool_compress	Compress PDF
+common_tool_create_pdf	Create PDF
+common_tool_crop	Crop pages
+common_tool_edit_pdf	Edit PDF
+common_tool_export	Export PDF
+common_tool_highlight	Highlight
+common_tool_organize	Organize pages
 common_tool_read_aloud	Read aloud
+common_tool_recognize_text	Recognize text
+common_tool_scan	Scan
+common_tool_set_password	Set password
+common_yesterday	Yesterday
 common_your_name	Your name
+create_list	To-do list
 create_note	New note
+create_photo_note	Photo note
 create_voice	Record a voice note
+desk_filter_images	Images
+desk_filter_todo	To-Do
+desk_snapshots	Snapshots
+desk_word_pdf	Pdf
 edit_add_link	Add link
 edit_link_address	Web address (https://…)
+empty_audio_body	Tap the microphone and talk. Your voice notes stay on this phone.
+empty_audio_title	Say something
+empty_folders_title	No folders yet
+empty_images_body	Add photos to a note and they gather here.
+empty_images_title	No pictures yet
+empty_lists_body	Shopping, packing, today's jobs: tick them off right on the card.
+empty_lists_title	No lists yet
+empty_notes_body	Jot down a thought, a plan, anything at all.
+empty_notes_title	A clean desk
+empty_pdfs_body	Open one, scan a page with the camera, or turn photos into a PDF.
+empty_pdfs_title	No PDFs yet
 files_count#one	%1$d file
 files_count#other	%1$d files
+files_earlier	Earlier
+files_error_save_downloads	The file couldn't be saved to Downloads.
+files_kind_all	All files
+files_kind_images	Pictures
+files_kind_mindmaps	Mind maps
+files_kind_pdf	PDFs
+files_kind_sheets	Spreadsheets
+files_kind_slides	Presentations
+files_kind_text	Text files
+files_kind_word	Word documents
+files_location_downloads	Downloads
 files_menu_reverse	Reverse order
+files_this_week	This week
 folder_add	Add to folder
 folder_delete	Delete folder
 folder_delete_title	Delete this folder?
 folder_move	Move to folder
 folder_name_hint	Folder name
+folder_new	New folder
+folder_take_out	Take out of folder
+format_pdf	PDF
+gm_bloom	Bloom
+gm_blur	Frost
+gm_bounce	Bounce
+gm_brightness	Brightness
+gm_chromatic	Prism edge
+gm_depth	Depth
+gm_duration	Duration
+gm_fine_tune	Fine-tune
+gm_press	Press
+gm_speed	Speed
+gm_spring	Glass spring
+gm_spring_body	How glass swells, springs past and settles. Tap the graph to pause it.
+gm_stretch	Stretch
+gm_transitions	Screen transitions
+gm_wobble	Wobble
+home_add_folder	Add a folder
 home_author_hint	Tap to enter your name, to show on your comments
 home_author_title	Your name on comments
+home_category_all	All
+home_category_convert	Convert
+home_category_edit	Edit
 home_category_move_down	Move down
 home_category_move_up	Move up
+home_category_read	Read
+home_clear_recent	Clear recent
 home_clear_suggestions	Clear suggestions
 home_continue	Continue
+home_copy_filename	Copy filename
+home_duplicate	Duplicate
 home_enter_name	Enter name
+home_export_as	Export as...
+home_internal_storage	INTERNAL STORAGE
 home_keep_screen_on	Keep the screen on
 home_keep_screen_on_body	Keeps the screen on while you read, for up to 30 minutes without a touch.
 home_keyboard_shortcuts	Keyboard shortcuts
@@ -39,21 +113,35 @@ home_leaving_body	This opens a web page in your browser.
 home_leaving_title	Leaving Artefact
 home_legal_notice	Artefact is built on the Rust engine of PdfCraft by storytold, and on PdfCraft for Android by the ArtCraft Team. MIT OR Apache-2.0. Artefact is not affiliated with Adobe; Acrobat is a trademark of Adobe Inc.
 home_licences	Open-source licences
+home_list_on_device	On device
+home_list_recent	Recent
+home_list_starred	Starred
 home_offer_suggestions	Offer words you used before when filling in forms
+home_open_file	Open file
+home_open_in_new_window	Open in new window
 home_open_with	Open with
+home_photos	Photos
+home_print	Print
+home_refresh	Refresh
+home_remove_from_recent	Remove from recent
 home_report_problem	Report a problem or request a feature
 home_scan_qr	Scan QR code
 home_search_count	Show the number of search results
 home_search_count_body	Find in a document shows which result you're on and how many there are, such as 3 of 12.
 home_search_your_files	Search your files
 home_settings	Settings
+home_sort_by_date	Sort by date
+home_sort_by_name	Sort by name
 home_source_code	Source code
+home_star	Star
 home_status_bar_in_documents	Show the status bar in documents
 home_status_bar_in_documents_body	The status bar shows with the toolbars. When you tap to hide them, the page uses the whole screen, around the camera too.
 home_tab_files	Files
 home_tab_tools	Tools
+home_unstar	Unstar
 home_version	Version %1$s (engine %2$s)
 home_version_copied	Version copied
+info_size	Size
 licences_intro	Artefact stands on these open-source works. Tap one for its licence; the arrow opens its source.
 licences_row	Built with open source
 licences_text_at_source	The full licence text is with its source.
@@ -61,21 +149,57 @@ lock_app	App lock
 lock_app_body	Ask for your fingerprint, face or phone PIN when Artefact opens
 lock_locked	Artefact is locked
 lock_note_lock	Lock note
+lock_note_locked	Locked
 lock_note_unlock	Unlock note
 lock_unlock	Unlock
 lock_unlock_title	Unlock Artefact
+md_open_as_pages	Open as pages
+mindmap_add_idea	Add idea
+mindmap_fit	Fit to screen
+mindmap_indent	Indent
+mindmap_make	Make it a mind map
+mindmap_map_view	Map view
+mindmap_outdent	Outdent
+mindmap_save_pdf	Save as PDF
+mindmap_sibling	Sibling
+mindmap_title	Mind map
 msg_copied	Copied
+msg_read_aloud_encrypted	Read aloud isn't available for password-protected documents.
 msg_suggestions_cleared	Suggestions cleared
+msg_voice_no_mic	Voice comments need access to the microphone.
+msg_voice_no_storage	Not enough free storage to record. Free up some space and try again.
+my_qr	My QR code
+my_qr_scan	Scan to add contact
+my_qr_show	Show my QR code
+notes_body_hint	Tap here to continue…
+notes_list_empty	Nothing on it yet
 notes_pin	Pin to the top
 notes_unpin	Unpin
 ocr_import_hint	Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.
 ocr_import_model	Import language file
 ocr_language	Text recognition language
 ocr_remove_model	Remove %1$s
+pages_rotate_left	Left
+photo_blur	Blur
+photo_edit	Edit picture
+photo_font_add	Add a font…
+photo_font_choose	Font
+photo_font_sample	Aa
+photo_font_unusable	That file isn't a font Artefact can use
+photo_highlights	Highlights
+photo_rotate	Rotate
+photo_saturation	Saturation
+photo_straighten	Straighten
 preview_edit	Edit
 preview_preferred_apps	Preferred apps for Quick Preview
+preview_unlock	Unlock
+qr_from_image	Scan from image
+qr_scan_prompt	Point the camera at a QR code
+qr_scanner	QR Scanner
 quick_todo_add_tile	To-do tile in Quick Settings
+quick_todo_new_list	New list
 read_aloud_language_selected	Selected
+read_aloud_stop_reading	Stop reading
 read_aloud_voice_settings	Voice settings
 root_skip	Skip
 saved_links	Saved links
@@ -99,6 +223,10 @@ settings_export_library	Export library
 settings_export_library_failed	Could not export the library.
 settings_export_library_scope	Save notes, folders and their media as a ZIP. Locked notes, linked documents and settings are excluded.
 settings_forms	Forms
+settings_glass	Glass
+settings_glass_crystal	Crystal
+settings_glass_frosted	Frosted
+settings_glass_lite	Lite
 settings_glass_motion	Liquid glass & motion
 settings_haptics	Haptic feedback
 settings_home_categories	Home categories
@@ -110,6 +238,7 @@ settings_language	App language
 settings_language_body	Choose the language used throughout Artefact.
 settings_language_system	System default (%1$s)
 settings_look	Look & feel
+settings_motion	Button motion
 settings_open_button	Open button in documents
 settings_open_button_body	In a document, the Share button becomes Open, for another file. Hold it to share.
 settings_open_in_night_mode	Always open PDFs and documents in night mode
@@ -123,25 +252,78 @@ settings_read_aloud_language	Read aloud language
 settings_read_aloud_language_body	Choose the language used when reading documents aloud.
 settings_reading	Reading
 settings_show_welcome	Show the welcome again
+settings_theme_dark	Dark
+settings_theme_light	Light
+settings_theme_system	Auto
 settings_toolbar_labels	Toolbar labels
 settings_toolbar_labels_body	Name each tool under its glyph in the bars.
 settings_wallpaper	Wallpaper
+settings_wallpaper_aurora	Aurora
+settings_wallpaper_custom	Gallery
 settings_wallpaper_failed	Couldn't use that picture
+settings_wallpaper_liquid	Liquid
 settings_your_name	Your name
 settings_your_name_hint	Shown above Today's greeting
+sheet_open_link	Open link
 thought_title	Thought of the day
+thoughts_audios	Audios
 thoughts_create_new	Create new
+thoughts_empty	Nothing here yet. Create one below.
+today_afternoon	Good Afternoon
+today_all_done	Nothing left to do
+today_evening	Good Evening
+today_morning	Good Morning
+today_night	Good Night
+today_overview	Daily Overview
 tool_edit_photo	Edit photo
+tool_encryption	Encryption
+tool_split	Split
+tool_text_to_pdf	Text to PDF
+toolbar_tool_text	Text
 tools_add_files	Add files
+tools_all_pages	All pages
+tools_reset	Reset
+tools_text_hint	Write or paste the text here
+tools_text_name	Name (optional)
 trash_erase	Delete permanently
 trash_restore	Restore
 viewer_copy_text	Copy text
+voice_export	Save to Downloads
+voice_export_name	Voice note
 voice_import	Import audio
+voice_imported	Audio added to your desk
+voice_limit_warning	Recording stops at 30 minutes.
+voice_mic_failed	The microphone couldn't be started. Another app may be using it.
+voice_name_hint	Name
+voice_name_it	Name it
 voice_note	Voice note
+voice_nothing_recorded	Nothing was recorded.
+voice_record_comment	Record voice comment
+voice_saved	Voice note saved
+voice_stop_recording	Stop recording
+voice_too_short	Too short to keep. Hold on a little longer.
 web_copy	Copy link
 web_open	Open in browser
 web_preview	Preview link
+welcome_card_overview	Daily overview
+welcome_desk_accent	together.
+welcome_desk_body	PDFs, notes, to-do lists, photos and voice notes live side by side, each on its own card.
+welcome_desk_eyebrow	One desk
+welcome_desk_title	Everything you make,
+welcome_hello_title	Hello,
+welcome_promise_1	No ads, ever
+welcome_promise_2	No account to make
+welcome_promise_3	Your files never leave your phone
+welcome_promise_accent	only yours.
+welcome_promise_body	Artefact is free and open source, for everyone.
+welcome_promise_eyebrow	Our promise
+welcome_promise_title	Yours, and
+welcome_tools_accent	fill in.
+welcome_tools_body	Highlight, comment, sign, edit text, fill forms, scan paper and recognise its words, all on your phone.
+welcome_tools_eyebrow	Real PDF tools
+welcome_tools_title	Read, sign and
 whatsnew_better_eyebrow	Enhancements
+whatsnew_done_accent	Artefact
 whatsnew_done_body	Thanks to Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 and FeiLiuEM for their pull requests, and to everyone who reported issues and tested.
 whatsnew_e_files	Quicker Files
 whatsnew_e_files_body	File type chips under search, Copy filename, and Recent from the app icon.

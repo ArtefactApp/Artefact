@@ -2,6 +2,7 @@
 //! like the desk's cards (the same corner, the same glass tints, the same
 //! paper), because the welcome shows what the desk is made of.
 
+use crate::i18n::tr;
 use rust_glass::prelude::*;
 
 use super::icons::{self, Pic};
@@ -71,7 +72,7 @@ pub fn highlights(ui: &mut Ui, rect: Rect, page: &Page) {
     let mut p = ui.painter();
     p.shadow(rect.translate(vec2(0.0, 4.0)), RADIUS, 14.0, Color::black(0.12));
     p.gradient(rect, RADIUS, top, bottom, vec2(0.35, 1.0));
-    let t = ui.layout_text("Highlights", &style(15.0, Weight::Semibold));
+    let t = ui.layout_text(tr("photo_highlights"), &style(15.0, Weight::Semibold));
     ui.painter().text(rect.min + vec2(14.0, 14.0), &t, Color::WHITE);
     let side = (rect.width() * 0.66).min(rect.height() * 0.5);
     let bot = Rect::from_center_size(vec2(rect.center().x, rect.center().y + 14.0), Vec2::splat(side));

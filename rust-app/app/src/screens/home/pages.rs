@@ -1,6 +1,7 @@
 //! The two pages of the desk: Today (a greeting and three cards) and the
 //! Thought of the day (a deck of notes to swipe through).
 
+use crate::i18n::tr;
 use rust_glass::geometry::smoothstep;
 use rust_glass::motion;
 use rust_glass::prelude::*;
@@ -110,16 +111,16 @@ fn centered(ui: &mut Ui, text: &str, size: f32, weight: Weight, fade: f32) -> Re
 /// The greeting for the hour.
 fn greeting(hour: u32) -> &'static str {
     match hour {
-        5..=11 => "Good Morning",
-        12..=16 => "Good Afternoon",
-        17..=21 => "Good Evening",
-        _ => "Good Night",
+        5..=11 => tr("today_morning"),
+        12..=16 => tr("today_afternoon"),
+        17..=21 => tr("today_evening"),
+        _ => tr("today_night"),
     }
 }
 
 pub fn today(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let trash_label = match data.backend.recently_deleted().len() {
-        0 => "Recently Deleted".to_string(),
+        0 => tr("whatsnew_f_deleted").to_string(),
         n => format!("Recently Deleted ({n})"),
     };
     let page = Rect { min: vec2(area.min.x, ctx.screen.min.y), max: vec2(area.max.x, ctx.screen.max.y) };
@@ -183,15 +184,15 @@ fn name_dialog(pages: &mut Pages, ctx: &mut Context, data: &mut Data) {
     let mut draft = std::mem::take(&mut pages.name_draft);
     modal(ctx, Id::new("today name"), &mut open, 300.0, |ui| {
         ui.heading(crate::i18n::tr("common_your_name"));
-        ui.secondary("Shown above Today's greeting");
+        ui.secondary(tr("settings_your_name_hint"));
         ui.space(8.0);
-        ui.text_edit(&mut draft, "Your name");
+        ui.text_edit(&mut draft, tr("common_your_name"));
         ui.space(10.0);
         ui.horizontal(|ui| {
-            if ui.button("Cancel").clicked() {
+            if ui.button(tr("common_cancel")).clicked() {
                 cancel = true;
             }
-            if ui.prominent_button("Done").clicked() {
+            if ui.prominent_button(tr("common_done")).clicked() {
                 done = true;
             }
         });
@@ -212,7 +213,7 @@ fn today_body(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     // The name, then the greeting.
     ui.space(34.0);
     let name =
-        if data.owner_name.is_empty() { "Your name".to_string() } else { data.owner_name.to_uppercase() };
+        if data.owner_name.is_empty() { tr("common_your_name").to_string() } else { data.owner_name.to_uppercase() };
     let l = ui.layout_text(&name, &TextStyle::new(15.0).weight(Weight::Light));
     let r = ui.allocate(vec2(width, l.size.y + 12.0));
     let hit = ui.interact(
@@ -267,7 +268,7 @@ fn thought_card(ui: &mut Ui, rect: Rect, _data: &Data, nav: &mut Nav) {
     let x = rect.min.x + 16.0;
     let inner = rect.width() - 30.0;
     let title =
-        ui.layout_text("Thought of the day", &TextStyle::new(14.0).weight(Weight::Medium).truncate(inner));
+        ui.layout_text(tr("seed_note_title"), &TextStyle::new(14.0).weight(Weight::Medium).truncate(inner));
     let today = ui.layout_text(&Stamp::now().short_date(), &TextStyle::new(10.5).truncate(inner));
     let thought = crate::mock::thought_for_day(Stamp::now().epoch_day());
     let text = format!("{} {}", thought.quote, thought.reflection).replace("**", "");
@@ -307,7 +308,7 @@ fn picture_card(ui: &mut Ui, _state: &mut State, rect: Rect, data: &mut Data, na
             vec2(0.0, 1.0),
         );
     }
-    let t = ui.layout_text("Highlights", &TextStyle::new(14.0).weight(Weight::Medium));
+    let t = ui.layout_text(tr("photo_highlights"), &TextStyle::new(14.0).weight(Weight::Medium));
     let d = ui.layout_text(&date, &TextStyle::new(11.0).weight(Weight::Medium));
     let mut p = ui.painter();
     p.text(rect.min + vec2(18.0, 18.0), &t, Color::WHITE);
@@ -346,13 +347,13 @@ fn date_card(ui: &mut Ui, _state: &mut State, rect: Rect, data: &mut Data, nav: 
     let day =
         ui.layout_text(&Stamp::now().month_day(), &TextStyle::new(22.0).weight(Weight::Light).truncate(inner));
     let left = if open.is_empty() {
-        "Nothing left to do".to_string()
+        tr("today_all_done").to_string()
     } else {
         format!("{} to-dos left", open.len())
     };
     let left = ui.layout_text(&left, &TextStyle::new(13.0).weight(Weight::Medium).truncate(inner));
     let next = ui.layout_text(open.first().map_or("", String::as_str), &TextStyle::new(12.0).truncate(inner));
-    let overview = ui.layout_text("Daily Overview", &TextStyle::new(11.5).truncate(inner));
+    let overview = ui.layout_text(tr("today_overview"), &TextStyle::new(11.5).truncate(inner));
     let mut y = rect.min.y + 14.0;
     let mut p = ui.painter();
     p.text(vec2(x, y), &week, surface.text_color());
@@ -420,7 +421,7 @@ fn lead_and_rest(body: &str) -> (String, String) {
 
 pub fn thoughts(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let trash_label = match data.backend.recently_deleted().len() {
-        0 => "Recently Deleted".to_string(),
+        0 => tr("whatsnew_f_deleted").to_string(),
         n => format!("Recently Deleted ({n})"),
     };
     let page = Rect { min: vec2(area.min.x, ctx.screen.min.y), max: vec2(area.max.x, ctx.screen.max.y) };
@@ -472,7 +473,7 @@ the day",
                 ui.space(18.0);
                 ui.horizontal_centered(|ui| {
                     ui.spacing = 10.0;
-                    for (i, label) in ["Text", "Images", "Audios"].iter().enumerate() {
+                    for (i, label) in [tr("toolbar_tool_text"), tr("desk_filter_images"), tr("thoughts_audios")].iter().enumerate() {
                         let id = ui.make_id(("thought shelf", i));
                         let r = crate::kit::chips::add(ui, id, label, state.pages.shelf == i, false);
                         if r.clicked && state.pages.shelf != i {
@@ -525,7 +526,7 @@ fn deck(pages: &mut Pages, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ui.space(20.0);
         let (c, dark) = ink(ui);
         let l = ui.layout_text(
-            "Nothing here yet. Create one below.",
+            tr("thoughts_empty"),
             &TextStyle::new(14.0).wrap(width - 40.0).align(TextAlign::Center),
         );
         let r = ui.allocate(vec2(width, l.size.y + 40.0));

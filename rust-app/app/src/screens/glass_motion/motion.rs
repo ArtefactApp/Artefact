@@ -3,6 +3,7 @@
 //! the haptic feels, the glass press and the morph menus, to try them. They
 //! edit the live `ctx.theme`, so the whole app moves the way they say.
 
+use crate::i18n::tr;
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
@@ -44,14 +45,14 @@ impl Motion {
 
 /// The rows of the test menus.
 fn rows(ui: &mut Ui, picked: &mut &'static str) {
-    for (icon, name) in [(Icon::Folder, "New Folder"), (Icon::Copy, "Duplicate"), (Icon::Share, "Share")] {
+    for (icon, name) in [(Icon::Folder, "New Folder"), (Icon::Copy, tr("home_duplicate")), (Icon::Share, tr("common_share"))] {
         if ui.add(MenuItem::new(name).icon(icon)).clicked {
             *picked = name;
         }
     }
     ui.separator();
-    if ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked {
-        *picked = "Delete";
+    if ui.add(MenuItem::new(tr("common_delete")).icon(Icon::Trash).destructive()).clicked {
+        *picked = tr("common_delete");
     }
 }
 
@@ -59,7 +60,7 @@ fn rows(ui: &mut Ui, picked: &mut &'static str) {
 /// they make, and each number.
 pub fn style_section(state: &mut Motion, ui: &mut Ui) {
     let custom = !MotionStyle::PRESETS.iter().any(|p| p.1 == ui.ctx.motion());
-    section(ui, "Button motion", custom, |ui| {
+    section(ui, tr("settings_motion"), custom, |ui| {
         hint(ui, "How bouncy, quick and lively everything moves. Bouncy is the default.");
         let names: Vec<&str> = MotionStyle::PRESETS.iter().map(|p| p.0).collect();
         let width = ui.available_width();
@@ -72,28 +73,28 @@ pub fn style_section(state: &mut Motion, ui: &mut Ui) {
     });
 
     card(ui, |ui| {
-        ui.subheading("Glass spring");
-        hint(ui, "How glass swells, springs past and settles. Tap the graph to pause it.");
+        ui.subheading(tr("gm_spring"));
+        hint(ui, tr("gm_spring_body"));
         graphs::spring(&mut state.spring, ui);
     });
 
     card(ui, |ui| {
-        ui.collapsing("Fine-tune", |ui| {
+        ui.collapsing(tr("gm_fine_tune"), |ui| {
             let mut m = ui.ctx.motion();
             let mut changed = false;
             // Every row has the same three columns: the name, the slider, which
             // takes what is left, and the value, right aligned at the end.
             let size = ui.ctx.theme.body_size;
-            let name_w = ui.ctx.measure("Duration", size, Weight::Regular).x + 12.0;
+            let name_w = ui.ctx.measure(tr("gm_duration"), size, Weight::Regular).x + 12.0;
             let value_w = ui.ctx.measure("×0.00", size, Weight::Regular).x + 2.0;
             let slider_w = (ui.available_width() - name_w - value_w - 2.0 * ui.spacing).clamp(80.0, 260.0);
             for (name, value, lo, hi) in [
-                ("Bounce", &mut m.bounce, 0.0, 1.0),
-                ("Speed", &mut m.speed, 0.4, 2.5),
-                ("Press", &mut m.press, 0.0, 2.5),
-                ("Wobble", &mut m.wobble, 0.0, 3.0),
-                ("Stretch", &mut m.stretch, 0.0, 2.5),
-                ("Bloom", &mut m.bloom, 0.0, 2.5),
+                (tr("gm_bounce"), &mut m.bounce, 0.0, 1.0),
+                (tr("gm_speed"), &mut m.speed, 0.4, 2.5),
+                (tr("gm_press"), &mut m.press, 0.0, 2.5),
+                (tr("gm_wobble"), &mut m.wobble, 0.0, 3.0),
+                (tr("gm_stretch"), &mut m.stretch, 0.0, 2.5),
+                (tr("gm_bloom"), &mut m.bloom, 0.0, 2.5),
             ] {
                 ui.horizontal(|ui| {
                     ui.vertical(name_w, |ui| ui.label(name));
@@ -143,7 +144,7 @@ pub fn haptics_section(ui: &mut Ui, phone: bool) {
 
 /// The glass press: a tap, a long press that blooms, and a drag across.
 pub fn press_section(state: &mut Motion, ui: &mut Ui) {
-    section(ui, "Press", false, |ui| {
+    section(ui, tr("gm_press"), false, |ui| {
         hint(ui, "Tap, or rest a finger on Hold me until it blooms.");
         row(ui, "press", 56.0, |ui| {
             if ui.add(Button::new("Tap").prominent()).clicked() {
@@ -181,7 +182,7 @@ pub fn menus_section(state: &mut Motion, ui: &mut Ui, nav: &mut Nav, phone: bool
         );
         let picked = &mut state.picked;
         ui.horizontal(|ui| {
-            MenuButton::new("Left").icon(Icon::Ellipsis).show(ui, |ui| rows(ui, picked));
+            MenuButton::new(tr("pages_rotate_left")).icon(Icon::Ellipsis).show(ui, |ui| rows(ui, picked));
             MenuButton::new("Tinted").tinted(Color::BLUE).show(ui, |ui| rows(ui, picked));
             // At the far end of the same row on a phone, so it opens from the
             // right edge without a row of its own.
@@ -201,7 +202,7 @@ pub fn menus_section(state: &mut Motion, ui: &mut Ui, nav: &mut Nav, phone: bool
         let mut buttons = |ui: &mut Ui| {
             MenuButton::new("Go to").icon(Icon::ChevronRight).show(ui, |ui| {
                 for (name, route) in
-                    [("Files", Route::Files), ("Tools", Route::Tools), ("Settings", Route::Settings)]
+                    [(tr("home_tab_files"), Route::Files), (tr("home_tab_tools"), Route::Tools), (tr("home_settings"), Route::Settings)]
                 {
                     if ui.add(MenuItem::new(name)).clicked {
                         go.push(route);
@@ -246,9 +247,9 @@ pub fn transitions_section(state: &mut Motion, ui: &mut Ui) {
     // Every row has the same three columns: the name, the slider or picker,
     // which takes what is left, and the value, right aligned at the end.
     let size = ui.ctx.theme.body_size;
-    let name_w = ui.ctx.measure("Duration", size, Weight::Regular).x + 12.0;
+    let name_w = ui.ctx.measure(tr("gm_duration"), size, Weight::Regular).x + 12.0;
     let value_w = ui.ctx.measure("×0.00", size, Weight::Regular).x + 2.0;
-    section(ui, "Screen transitions", custom, |ui| {
+    section(ui, tr("gm_transitions"), custom, |ui| {
         hint(ui, "The curve screens, sheets and fades travel on. Tap the graph to pause it.");
         graphs::curve(&mut state.screen_curve, ui);
         let slider_w = (ui.available_width() - name_w - value_w - 2.0 * ui.spacing).clamp(80.0, 260.0);
@@ -268,7 +269,7 @@ pub fn transitions_section(state: &mut Motion, ui: &mut Ui) {
     card(ui, |ui| {
         let slider_w = (ui.available_width() - name_w - value_w - 2.0 * ui.spacing).clamp(80.0, 260.0);
         ui.horizontal(|ui| {
-            ui.vertical(name_w, |ui| ui.label("Duration"));
+            ui.vertical(name_w, |ui| ui.label(tr("gm_duration")));
             let mut d = ui.ctx.theme.motion_duration;
             if ui.add(Slider::new(&mut d, 0.3..=3.0).width(slider_w)).changed() {
                 ui.ctx.theme.motion_duration = d;

@@ -2,6 +2,7 @@
 //! rectangle; the pager moves and fades it. Titles are on the wallpaper, and
 //! each card flies in on its own (see [`super::fly`]).
 
+use crate::i18n::tr;
 use rust_glass::prelude::*;
 
 use super::cards;
@@ -122,8 +123,8 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
         y += 2.0;
         let big = ui.ctx.theme.title_size + 28.0;
         let st = TextStyle::new(big).weight(Weight::Bold);
-        y = centred(ui, area, y, "Hello,", st, c.text, c.dark);
-        y = centred(ui, area, y, "Artefact", st, c.accent, c.dark);
+        y = centred(ui, area, y, tr("welcome_hello_title"), st, c.text, c.dark);
+        y = centred(ui, area, y, tr("whatsnew_done_accent"), st, c.accent, c.dark);
         bottom = y + 14.0;
     });
 
@@ -140,7 +141,7 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
     let thought = &data.thought.quote;
     fly::card(ctx, page, "note", Fly::new(-7.0, (-200.0, 60.0), 120), |ctx| {
         region(ctx, ("welcome note", page.index), area, |ui| {
-            cards::thought(ui, note, "Thought of the day", &Stamp::now().short_date(), thought);
+            cards::thought(ui, note, tr("seed_note_title"), &Stamp::now().short_date(), thought);
         });
     });
     fly::card(ctx, page, "picture", Fly::new(6.0, (220.0, 40.0), 220), |ctx| {
@@ -148,7 +149,7 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
     });
     fly::card(ctx, page, "day", Fly::new(-2.0, (0.0, 200.0), 320), |ctx| {
         region(ctx, ("welcome day", page.index), area, |ui| {
-            cards::day(ui, day, weekday, &date, "Daily overview");
+            cards::day(ui, day, weekday, &date, tr("welcome_card_overview"));
         });
     });
 }
@@ -161,10 +162,10 @@ fn desk(ctx: &mut Context, page: &Page) {
         heading(
             ui,
             area,
-            "One desk",
-            "Everything you make,",
-            "together.",
-            "PDFs, notes, to-do lists, photos and voice notes live side by side, each on its own card.",
+            tr("welcome_desk_eyebrow"),
+            tr("welcome_desk_title"),
+            tr("welcome_desk_accent"),
+            tr("welcome_desk_body"),
         );
     });
     let w = area.width();
@@ -183,14 +184,14 @@ fn desk(ctx: &mut Context, page: &Page) {
                 ui,
                 list,
                 "list",
-                "Onboarding",
-                [("Choose a theme", true), ("Customize your toolbar", false)],
+                tr("seed_list_title"),
+                [(tr("seed_list_1"), true), (tr("seed_list_2"), false)],
             );
         });
     });
     fly::card(ctx, page, "files", Fly::new(2.0, (-80.0, 200.0), 180), |ctx| {
         region(ctx, ("welcome files", page.index), area, |ui| {
-            cards::collection(ui, files, "files", "Files", Color::YELLOW);
+            cards::collection(ui, files, "files", tr("home_tab_files"), Color::YELLOW);
         });
     });
     fly::card(ctx, page, "voice", Fly::new(4.0, (120.0, 100.0), 140), |ctx| {
@@ -198,7 +199,7 @@ fn desk(ctx: &mut Context, page: &Page) {
     });
     fly::card(ctx, page, "pdf", Fly::new(-4.0, (140.0, 220.0), 240), |ctx| {
         region(ctx, ("welcome pdf", page.index), area, |ui| {
-            cards::collection(ui, pdf, "pdf", "Pdf", Color::PURPLE);
+            cards::collection(ui, pdf, "pdf", tr("desk_word_pdf"), Color::PURPLE);
         });
     });
 }
@@ -211,10 +212,10 @@ fn tools(ctx: &mut Context, page: &Page) {
         heading(
             ui,
             area,
-            "Real PDF tools",
-            "Read, sign and",
-            "fill in.",
-            "Highlight, comment, sign, edit text, fill forms, scan paper and recognise its words, all on your phone.",
+            tr("welcome_tools_eyebrow"),
+            tr("welcome_tools_title"),
+            tr("welcome_tools_accent"),
+            tr("welcome_tools_body"),
         );
     });
     let w = area.width();
@@ -272,10 +273,10 @@ fn promise(ctx: &mut Context, page: &Page) {
         heading(
             ui,
             area,
-            "Our promise",
-            "Yours, and",
-            "only yours.",
-            "Artefact is free and open source, for everyone.",
+            tr("welcome_promise_eyebrow"),
+            tr("welcome_promise_title"),
+            tr("welcome_promise_accent"),
+            tr("welcome_promise_body"),
         );
     });
     let w = area.width();
@@ -284,9 +285,9 @@ fn promise(ctx: &mut Context, page: &Page) {
     let gap = 10.0;
     let floor = area.max.y - 8.0;
     let rows = [
-        ("ads", Color::GREEN, "No ads, ever", 0usize),
-        ("account", Color::BLUE, "No account to make", 1),
-        ("phone", Color::PINK, "Your files never leave your phone", 2),
+        ("ads", Color::GREEN, tr("welcome_promise_1"), 0usize),
+        ("account", Color::BLUE, tr("welcome_promise_2"), 1),
+        ("phone", Color::PINK, tr("welcome_promise_3"), 2),
     ];
     let bot = 104.0;
     let first = floor - 3.0 * row_h - 2.0 * gap;

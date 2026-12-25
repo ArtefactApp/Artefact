@@ -14,6 +14,7 @@
 //! and moved as a picture, so a frame of the fan is a few quads, not eight
 //! glass elements over the whole desk.
 
+use crate::i18n::tr;
 use rust_glass::geometry::{lerp, smoothstep};
 use rust_glass::input::Key;
 use rust_glass::motion;
@@ -344,10 +345,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             });
             ui.ctx.haptic(Feel::Confirm);
             ui.ctx.set(Id::new("voice just saved"), Some(id));
-            ui.ctx.toast_with_action(Some(Icon::Check), "Voice note saved", "Name it", "name voice");
+            ui.ctx.toast_with_action(Some(Icon::Check), tr("voice_saved"), tr("voice_name_it"), "name voice");
         } else {
             ui.ctx.haptic(Feel::Reject);
-            ui.ctx.toast(Some(Icon::Warning), "Too short to keep. Hold on a little longer.");
+            ui.ctx.toast(Some(Icon::Warning), tr("voice_too_short"));
         }
     }
     if let Some(i) = chosen {
@@ -433,7 +434,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
     if let Some(n) = ui.access(plus.id, rust_glass::accessibility::Role::Button, plus_rest) {
-        n.label(if recording { "Cancel" } else { "Create" }).expanded(open);
+        n.label(if recording { tr("common_cancel") } else { tr("common_create") }).expanded(open);
     }
 
     // The microphone's drop: the microphone, and once it has widened, the
@@ -464,10 +465,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     {
         n.label(match shortcut {
             1 => "Scan a QR code",
-            2 => "New note",
+            2 => tr("create_note"),
             3 => "No shortcut",
-            _ if search => "Search your files",
-            _ => "Record a voice note",
+            _ if search => tr("home_search_your_files"),
+            _ => tr("create_voice"),
         });
     }
     let rec_alpha = smoothstep(0.55, 1.0, t);

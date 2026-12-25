@@ -1,34 +1,108 @@
 app_style_clean_detail	实色表面
 app_style_glass	液态玻璃
 app_style_glass_detail	默认 · 半透明表面
+common_back	返回
 common_cancel	取消
 common_create	新建
 common_delete	删除
 common_done	完成
 common_file_unreadable	无法读取文件。
 common_open	打开
+common_post	提交
 common_rename	重命名
 common_save	保存
+common_save_copy	保存副本
+common_share	分享
+common_sign	签名
 common_today	今天
+common_tool_combine	合并文件
+common_tool_compress	压缩 PDF
+common_tool_create_pdf	创建 PDF
+common_tool_crop	裁剪页面
+common_tool_edit_pdf	编辑 PDF
+common_tool_export	导出 PDF
+common_tool_highlight	高亮
+common_tool_organize	整理页面
 common_tool_read_aloud	朗读
+common_tool_recognize_text	识别文字
+common_tool_scan	扫描
+common_tool_set_password	设置密码
+common_yesterday	昨天
 common_your_name	姓名
+create_list	新建待办清单
 create_note	新建笔记
+create_photo_note	照片笔记
 create_voice	录制语音笔记
+desk_filter_images	图片
+desk_filter_todo	待办
+desk_snapshots	扫描件
+desk_word_pdf	PDF
+empty_audio_body	轻点麦克风就能开录。录好的语音笔记只保存在手机里。
+empty_audio_title	录下想说的话
+empty_folders_title	还没有文件夹
+empty_images_body	给笔记加几张照片，就能在这里一起看。
+empty_images_title	还没有图片
+empty_lists_body	购物、打包或今天的任务，都可以列个清单，做完一项就在卡片上勾掉。
+empty_lists_title	还没有清单
+empty_notes_body	想到什么就记下来，点子、计划都可以。
+empty_notes_title	还没有笔记
+empty_pdfs_body	打开一份 PDF，也可以用相机扫描，或把照片转成 PDF。
+empty_pdfs_title	还没有 PDF
 files_count#one	%1$d 个文件
 files_count#other	%1$d 个文件
+files_earlier	更早
+files_error_save_downloads	无法将文件保存到下载文件夹。
+files_kind_all	所有文件
+files_kind_images	图片
+files_kind_mindmaps	思维导图
+files_kind_pdf	PDF
+files_kind_sheets	电子表格
+files_kind_slides	演示文稿
+files_kind_text	文本文件
+files_kind_word	Word 文档
+files_location_downloads	下载
 files_menu_reverse	倒序
+files_this_week	本周
 folder_add	添加到文件夹
 folder_delete	删除文件夹
 folder_delete_title	删除此文件夹？
 folder_move	移到文件夹
 folder_name_hint	文件夹名称
+folder_new	新建文件夹
+folder_take_out	移出文件夹
+format_pdf	PDF
+gm_bloom	展开幅度
+gm_blur	磨砂程度
+gm_bounce	回弹幅度
+gm_brightness	亮度
+gm_chromatic	彩色边缘
+gm_depth	立体效果
+gm_duration	时长
+gm_fine_tune	细节设置
+gm_press	按压幅度
+gm_speed	速度
+gm_spring	回弹曲线
+gm_spring_body	看看玻璃怎样弹起、回弹和停稳。轻点曲线图可暂停预览。
+gm_stretch	拉伸
+gm_transitions	页面切换动效
+gm_wobble	晃动幅度
+home_add_folder	添加文件夹
 home_author_hint	点这里设置批注署名
 home_author_title	批注署名
+home_category_all	全部
+home_category_convert	转换
+home_category_edit	编辑
 home_category_move_down	下移
 home_category_move_up	上移
+home_category_read	阅读
+home_clear_recent	清空最近记录
 home_clear_suggestions	清空表单填写建议
 home_continue	继续
+home_copy_filename	复制文件名
+home_duplicate	复制文件
 home_enter_name	输入名称
+home_export_as	导出为…
+home_internal_storage	内部存储
 home_keep_screen_on	保持屏幕常亮
 home_keep_screen_on_body	阅读时保持屏幕常亮。30 分钟没有触碰屏幕时，恢复系统熄屏设置。
 home_keyboard_shortcuts	键盘快捷键
@@ -37,21 +111,35 @@ home_leaving_body	接下来的页面会在浏览器中打开。
 home_leaving_title	在浏览器里继续？
 home_legal_notice	Artefact 基于 storytold 的 PdfCraft Rust 引擎及 ArtCraft Team 的 Android 版 PdfCraft。采用 MIT 或 Apache-2.0 许可证。Artefact 与 Adobe 无关联。Acrobat 是 Adobe Inc. 的商标。
 home_licences	开源许可证
+home_list_on_device	本机
+home_list_recent	最近
+home_list_starred	收藏
 home_offer_suggestions	填写表单时提示用过的内容
+home_open_file	打开文件
+home_open_in_new_window	在新窗口中打开
 home_open_with	用其他应用打开
+home_photos	照片
+home_print	打印
+home_refresh	刷新
+home_remove_from_recent	从最近记录中移除
 home_report_problem	问题反馈与功能建议
 home_scan_qr	扫描二维码
 home_search_count	显示搜索结果计数
 home_search_count_body	在文档里搜索时，会标出当前是第几条，一共有几条。例如“第 3 条，共 12 条”。
 home_search_your_files	搜索文件
 home_settings	设置
+home_sort_by_date	按日期排序
+home_sort_by_name	按名称排序
 home_source_code	源代码
+home_star	收藏
 home_status_bar_in_documents	在文档中显示状态栏
 home_status_bar_in_documents_body	状态栏随工具栏一起显示。轻点页面将它们收起，就能全屏阅读。
 home_tab_files	文件
 home_tab_tools	工具
+home_unstar	取消收藏
 home_version	版本 %1$s（引擎 %2$s）
 home_version_copied	已复制版本号
+info_size	大小
 licences_intro	轻点项目查看许可证，点右侧箭头打开源代码。
 licences_row	使用的开源项目
 licences_text_at_source	完整许可证内容见项目源代码。
@@ -59,20 +147,52 @@ lock_app	应用锁
 lock_app_body	打开 Artefact 时验证指纹、面容或手机 PIN 码
 lock_locked	Artefact 已锁定
 lock_note_lock	锁定笔记
+lock_note_locked	已锁定
 lock_note_unlock	解锁笔记
 lock_unlock	解锁
 lock_unlock_title	解锁 Artefact
+md_open_as_pages	以页面打开
+mindmap_add_idea	添加想法
+mindmap_fit	适应屏幕
+mindmap_indent	增加缩进
+mindmap_make	生成思维导图
+mindmap_map_view	导图视图
+mindmap_outdent	减少缩进
+mindmap_save_pdf	保存为 PDF
+mindmap_sibling	同级节点
+mindmap_title	思维导图
 msg_copied	已复制
+msg_read_aloud_encrypted	有密码保护的文档暂时无法朗读。
 msg_suggestions_cleared	已清除表单建议
+msg_voice_no_mic	先允许访问麦克风，才能录语音批注。
+msg_voice_no_storage	空间不足，无法录音。清理一些空间后再试。
+notes_body_hint	轻点这里继续写…
+notes_list_empty	还没有待办事项
 notes_pin	置顶
 notes_unpin	取消置顶
 ocr_import_hint	请选择 Tesseract 官方 tessdata_fast 模型库中的 srp.traineddata 或 srp_latn.traineddata。
 ocr_import_model	导入语言文件
 ocr_language	文字识别语言
 ocr_remove_model	移除%1$s
+pages_rotate_left	左转
+photo_blur	模糊
+photo_edit	编辑图片
+photo_font_add	添加字体…
+photo_font_choose	字体
+photo_font_sample	Aa
+photo_font_unusable	该文件不是 Artefact 可用的字体
+photo_highlights	高光
+photo_rotate	旋转
+photo_saturation	饱和度
+photo_straighten	拉直
 preview_edit	编辑
+preview_unlock	解锁
+qr_scan_prompt	将相机对准二维码
+qr_scanner	二维码扫描
 quick_todo_add_tile	快捷设置中的待办图块
+quick_todo_new_list	新建清单
 read_aloud_language_selected	使用中
+read_aloud_stop_reading	停止朗读
 read_aloud_voice_settings	语音设置
 root_skip	跳过
 saved_links	已保存的链接
@@ -96,6 +216,10 @@ settings_export_library	导出资料库
 settings_export_library_failed	无法导出资料库。
 settings_export_library_scope	将笔记、文件夹及其媒体保存为 ZIP 文件。不包含已锁定的笔记、链接的文档和设置。
 settings_forms	表单
+settings_glass	玻璃效果
+settings_glass_crystal	水晶
+settings_glass_frosted	磨砂
+settings_glass_lite	轻量
 settings_glass_motion	液态玻璃与动效
 settings_haptics	触感反馈
 settings_home_categories	主屏幕分类
@@ -107,6 +231,7 @@ settings_language	应用语言
 settings_language_body	选择应用里显示的语言。
 settings_language_system	跟随系统（%1$s）
 settings_look	外观与触感
+settings_motion	按钮动效
 settings_open_button	文档中的“打开”按钮
 settings_open_button_body	在文档中，“分享”按钮变为“打开”，用于打开其他文件。长按即可分享。
 settings_open_in_night_mode	文档默认用夜间模式
@@ -120,22 +245,75 @@ settings_read_aloud_language	朗读语言
 settings_read_aloud_language_body	文档会用你选的语言朗读。
 settings_reading	阅读
 settings_show_welcome	再次查看欢迎页
+settings_theme_dark	深色
+settings_theme_light	浅色
+settings_theme_system	跟随系统
 settings_toolbar_labels	工具栏文字
 settings_toolbar_labels_body	在各栏图标下方显示工具名称。
 settings_wallpaper	壁纸
+settings_wallpaper_aurora	极光
+settings_wallpaper_custom	相册
 settings_wallpaper_failed	这张图片无法设为壁纸
+settings_wallpaper_liquid	流动
 settings_your_name	称呼
 settings_your_name_hint	显示在“今日”页的问候语上方
+sheet_open_link	打开链接
 thought_title	每日一思
+thoughts_audios	音频
 thoughts_create_new	新建
+thoughts_empty	这里还是空的，可以从下方新建。
+today_afternoon	下午好
+today_all_done	今天没有待办了
+today_evening	晚上好
+today_morning	早上好
+today_night	晚安
+today_overview	今日概览
 tool_edit_photo	编辑照片
+tool_encryption	加密
+tool_split	拆分
+tool_text_to_pdf	文本转 PDF
+toolbar_tool_text	文本
 tools_add_files	添加文件
+tools_all_pages	所有页面
+tools_reset	重置
+tools_text_hint	输入或粘贴文字
+tools_text_name	名称（可选）
 trash_erase	永久删除
 trash_restore	恢复
 viewer_copy_text	复制文本
+voice_export	保存到下载文件夹
+voice_export_name	语音笔记
 voice_import	导入音频
+voice_imported	音频已添加到桌面
+voice_limit_warning	每次最多录 30 分钟，到时会自动停止。
+voice_mic_failed	麦克风打不开，可能有其他应用正在使用。
+voice_name_hint	名称
+voice_name_it	命名
 voice_note	语音笔记
+voice_nothing_recorded	没录到声音。
+voice_record_comment	录制语音批注
+voice_saved	已保存语音笔记
+voice_stop_recording	停止录音
+voice_too_short	录音太短了，长按稍久一点再试。
+welcome_card_overview	今日概览
+welcome_desk_accent	都在这里
+welcome_desk_body	把 PDF、笔记、待办清单、照片和录音放在同一个桌面。想找什么，直接点卡片。
+welcome_desk_eyebrow	一个桌面
+welcome_desk_title	文件和笔记
+welcome_hello_title	你好，
+welcome_promise_1	始终无广告
+welcome_promise_2	无需注册账号
+welcome_promise_3	文件始终留在本机
+welcome_promise_accent	由你掌握
+welcome_promise_body	Artefact 免费开源，人人都能使用。
+welcome_promise_eyebrow	我们的承诺
+welcome_promise_title	你的文件
+welcome_tools_accent	填表与签名
+welcome_tools_body	在手机上就能划重点、加批注、编辑文字、填写表单和签名。也可以扫描纸质文档，识别其中的文字。
+welcome_tools_eyebrow	PDF 工具
+welcome_tools_title	阅读和编辑
 whatsnew_better_eyebrow	改进
+whatsnew_done_accent	Artefact
 whatsnew_done_body	感谢 Kzyube、Suryakarthik-1、the-abhishekroy、Behdad-kanaani、HiccupHaddock30 和 FeiLiuEM 提交的代码，也感谢所有报告问题和参与测试的人。
 whatsnew_e_files	更快的文件
 whatsnew_e_files_body	搜索下方的文件类型标签、复制文件名，以及从应用图标打开最近文件。

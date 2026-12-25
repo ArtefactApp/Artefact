@@ -70,7 +70,7 @@ fn an_empty_folder_offers_a_note_that_lands_in_it() {
     let f = s.app.data.new_folder("Empty").unwrap();
     s.app.nav.start_at(Route::Folder(f));
     s.wait(40);
-    let at = s.ctx.access_nodes().iter().find(|n| n.label == "New note").map(|n| n.rect.center());
+    let at = s.ctx.access_nodes().iter().find(|n| n.label == crate::i18n::tr("create_note")).map(|n| n.rect.center());
     s.click(at.expect("a New note button"));
     s.wait(10);
     let Route::Note(n) = s.app.nav.current() else { panic!("no note opened: {:?}", s.app.nav.current()) };

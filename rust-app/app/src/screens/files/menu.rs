@@ -1,6 +1,7 @@
 //! The two menus of the screen: the file menu (a header with the file, four
 //! round quick actions and the rest as rows) and the ⋯ menu of the header.
 
+use crate::i18n::tr;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 
@@ -83,10 +84,10 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
     // Four round quick actions.
     ui.space(4.0);
     let quick = [
-        (Act::Share, "Share", Color::BLUE),
-        (Act::Rename, "Rename", Color::PURPLE),
-        (Act::Print, "Print", Color::TEAL),
-        (Act::OpenWith, "Open with", Color::ORANGE),
+        (Act::Share, tr("common_share"), Color::BLUE),
+        (Act::Rename, tr("common_rename"), Color::PURPLE),
+        (Act::Print, tr("home_print"), Color::TEAL),
+        (Act::OpenWith, tr("home_open_with"), Color::ORANGE),
     ];
     ui.spacing = 4.0;
     ui.grid(4, 4.0, |ui, i| {
@@ -105,24 +106,24 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
     let wide = ui.ctx.screen.width() >= 600.0;
     let mut tools: Vec<(Act, &str, bool)> = Vec::new();
     if wide {
-        tools.push((Act::NewWindow, "Open in new window", false));
+        tools.push((Act::NewWindow, tr("home_open_in_new_window"), false));
     }
     tools.extend([
-        (Act::CopyFilename, "Copy filename", false),
-        (Act::EditPdf, "Edit PDF", false),
-        (Act::ReadAloud, "Read aloud", false),
-        (Act::Export, "Export as...", false),
-        (Act::Compress, "Compress PDF", false),
-        (Act::SetPassword, "Set password", false),
-        (Act::AddToFolder, "Add to folder", false),
-        (Act::Duplicate, "Duplicate", false),
-        (Act::SaveCopy, "Save a copy", false),
-        (Act::AddToFolder, "Add to folder", false),
+        (Act::CopyFilename, tr("home_copy_filename"), false),
+        (Act::EditPdf, tr("common_tool_edit_pdf"), false),
+        (Act::ReadAloud, tr("common_tool_read_aloud"), false),
+        (Act::Export, tr("home_export_as"), false),
+        (Act::Compress, tr("common_tool_compress"), false),
+        (Act::SetPassword, tr("common_tool_set_password"), false),
+        (Act::AddToFolder, tr("folder_add"), false),
+        (Act::Duplicate, tr("home_duplicate"), false),
+        (Act::SaveCopy, tr("common_save_copy"), false),
+        (Act::AddToFolder, tr("folder_add"), false),
     ]);
     if recent {
-        tools.push((Act::RemoveFromRecent, "Remove from recent", false));
+        tools.push((Act::RemoveFromRecent, tr("home_remove_from_recent"), false));
     }
-    tools.push((Act::Delete, "Delete", true));
+    tools.push((Act::Delete, tr("common_delete"), true));
     for (act, label, destructive) in tools {
         if row(ui, label, actions::mark(act), destructive) {
             actions::perform(ui.ctx, nav, data, doc, act);
@@ -182,7 +183,7 @@ pub fn more_rows(
     folders: &[String],
 ) -> Option<Pick> {
     let mut pick = None;
-    let label = if sort_by_name { "Sort by date" } else { "Sort by name" };
+    let label = if sort_by_name { tr("home_sort_by_date") } else { tr("home_sort_by_name") };
     if row(ui, label, Glyph::Sort, false) {
         pick = Some(Pick::SortFlip);
     }
@@ -225,16 +226,16 @@ pub fn more_rows(
     }
     if tab == Tab::Recent && can_clear {
         ui.separator();
-        if row(ui, "Clear recent", Glyph::RemoveCircle, false) {
+        if row(ui, tr("home_clear_recent"), Glyph::RemoveCircle, false) {
             pick = Some(Pick::ClearRecent);
         }
     }
     if tab == Tab::Device {
         ui.separator();
-        if row(ui, "Refresh", Glyph::Refresh, false) {
+        if row(ui, tr("home_refresh"), Glyph::Refresh, false) {
             pick = Some(Pick::Refresh);
         }
-        if row(ui, "Add a folder", Glyph::AddFolder, false) {
+        if row(ui, tr("home_add_folder"), Glyph::AddFolder, false) {
             pick = Some(Pick::AddFolder);
         }
         for f in folders {

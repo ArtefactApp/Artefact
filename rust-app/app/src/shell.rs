@@ -7,6 +7,7 @@
 //! sliding on rust-glass's screen curve (`theme.motion_curve`, scaled by
 //! `theme.motion_duration`).
 
+use crate::i18n::tr;
 use rust_glass::input::Key;
 use rust_glass::motion::{fluid, tween};
 use rust_glass::prelude::*;
@@ -50,28 +51,28 @@ pub enum ToolKind {
 impl ToolKind {
     pub fn title(self) -> &'static str {
         match self {
-            ToolKind::Export => "Export PDF",
-            ToolKind::Crop => "Crop pages",
-            ToolKind::Create => "Create PDF",
-            ToolKind::TextToPdf => "Text to PDF",
-            ToolKind::Merge => "Combine files",
-            ToolKind::Split => "Split",
-            ToolKind::Compress => "Compress PDF",
-            ToolKind::Rotate => "Rotate",
-            ToolKind::Organize => "Organize pages",
+            ToolKind::Export => tr("common_tool_export"),
+            ToolKind::Crop => tr("common_tool_crop"),
+            ToolKind::Create => tr("common_tool_create_pdf"),
+            ToolKind::TextToPdf => tr("tool_text_to_pdf"),
+            ToolKind::Merge => tr("common_tool_combine"),
+            ToolKind::Split => tr("tool_split"),
+            ToolKind::Compress => tr("common_tool_compress"),
+            ToolKind::Rotate => tr("photo_rotate"),
+            ToolKind::Organize => tr("common_tool_organize"),
             ToolKind::Extract => "Extract pages",
             ToolKind::ImagesToPdf => "Images to PDF",
             ToolKind::PdfToImages => "PDF to images",
-            ToolKind::Scan => "Scan",
-            ToolKind::Ocr => "Recognize text",
-            ToolKind::Sign => "Sign",
-            ToolKind::Protect => "Encryption",
-            ToolKind::Unlock => "Unlock",
+            ToolKind::Scan => tr("common_tool_scan"),
+            ToolKind::Ocr => tr("common_tool_recognize_text"),
+            ToolKind::Sign => tr("common_sign"),
+            ToolKind::Protect => tr("tool_encryption"),
+            ToolKind::Unlock => tr("preview_unlock"),
             ToolKind::Watermark => "Watermark",
             ToolKind::PageNumbers => "Page numbers",
-            ToolKind::Convert => "Convert",
-            ToolKind::Qr => "QR codes",
-            ToolKind::ReadAloud => "Read aloud",
+            ToolKind::Convert => tr("home_category_convert"),
+            ToolKind::Qr => tr("whatsnew_f_qr"),
+            ToolKind::ReadAloud => tr("common_tool_read_aloud"),
             ToolKind::VoiceNotes => "Voice notes",
             ToolKind::Redact => "Redact",
             ToolKind::Compare => "Compare",
@@ -130,10 +131,10 @@ impl Route {
     pub fn name(self) -> String {
         match self {
             Route::Home => "Home".into(),
-            Route::Today => "Today".into(),
-            Route::Files => "Files".into(),
-            Route::Tools => "Tools".into(),
-            Route::Settings => "Settings".into(),
+            Route::Today => tr("common_today").into(),
+            Route::Files => tr("home_tab_files").into(),
+            Route::Tools => tr("home_tab_tools").into(),
+            Route::Settings => tr("home_settings").into(),
             Route::GlassAndMotion => "Glass and motion".into(),
             Route::Onboarding => "Welcome".into(),
             Route::Viewer(d) => format!("Viewer {}", d.0),
@@ -147,9 +148,9 @@ impl Route {
             Route::Office(d) => format!("Document {}", d.0),
             Route::QuickPreview(d) => format!("Quick preview {}", d.0),
             Route::ToolScreen(t) => t.title().into(),
-            Route::Thoughts => "Thought of the day".into(),
-            Route::SavedLinks => "Saved links".into(),
-            Route::QrScanner => "QR Scanner".into(),
+            Route::Thoughts => tr("seed_note_title").into(),
+            Route::SavedLinks => tr("saved_links").into(),
+            Route::QrScanner => tr("qr_scanner").into(),
             Route::Folder(f) => format!("Folder {}", f.0),
         }
     }

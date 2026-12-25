@@ -2,6 +2,7 @@
 //! drawn. Glass cards are the library's glass tinted with its own named
 //! colours; the plain ones use the library's card fill.
 
+use crate::i18n::tr;
 use std::rc::Rc;
 
 use rust_glass::prelude::*;
@@ -186,7 +187,7 @@ pub fn height(ui: &mut Ui, data: &Data, card: Card, w: f32, index: usize) -> f32
         }
         Card::Map(id) => {
             let Some(map) = data.map(id) else { return 156.0 };
-            let title = if map.title.trim().is_empty() { "Mind map" } else { map.title.trim() };
+            let title = if map.title.trim().is_empty() { tr("mindmap_title") } else { map.title.trim() };
             let t = card_title(ui, title, inner, 3);
             (PAD + 16.0 + 6.0 + t.size.y + 10.0 + 92.0 + 12.0 + 14.0 + PAD).max(156.0)
         }
@@ -209,7 +210,7 @@ fn single_wrapped_name(ui: &mut Ui, doc: &Document, width: f32) -> Rc<TextLayout
 }
 
 fn list_name(list: &crate::mock::TodoList) -> String {
-    if list.title.trim().is_empty() { "To-Do".into() } else { list.title.trim().to_string() }
+    if list.title.trim().is_empty() { tr("desk_filter_todo").into() } else { list.title.trim().to_string() }
 }
 
 /// Everything a note card lays out.
@@ -225,7 +226,7 @@ fn note_content(ui: &mut Ui, note: &Note, inner: f32) -> NoteContent {
     // The body shows under a short, real title only; a locked note shows its
     // title and "Locked", never what is in it.
     let body = (note.locked || (!note.title.trim().is_empty() && note.title.trim().chars().count() < 40))
-        .then(|| if note.locked { "Locked".to_string() } else { note.preview() })
+        .then(|| if note.locked { tr("lock_note_locked").to_string() } else { note.preview() })
         .filter(|b| !b.is_empty())
         .map(|b| {
             // A thought's quote is slanted, as Kotlin sets it.
@@ -273,7 +274,7 @@ pub fn draw(
         Card::Picture(id) => {
             let (title, sub) = match data.note(id) {
                 Some(n) => (n.display_title(), n.updated.short_date()),
-                None => ("Images".into(), String::new()),
+                None => (tr("desk_filter_images").into(), String::new()),
             };
             let seed = data.note(id).and_then(|n| Thumb::first(data, &n.pictures)).unwrap_or(NO_PHOTO);
             let extra = data.note(id).map_or(0, |n| n.pictures.len().saturating_sub(1));
@@ -300,14 +301,14 @@ pub fn draw(
                 ui,
                 &key,
                 rect,
-                "Highlights",
+                tr("photo_highlights"),
                 &sub,
                 seed,
                 [Color::PINK, Color::ORANGE],
                 false,
                 count.saturating_sub(1),
                 Some(Category::Images),
-                Some("Photos"),
+                Some(tr("home_photos")),
             )
         }
         Card::Snapshots => {
@@ -317,7 +318,7 @@ pub fn draw(
                 ui,
                 &key,
                 rect,
-                "Snapshots",
+                tr("desk_snapshots"),
                 &sub,
                 Thumb { seed: 5, ..NO_PHOTO },
                 [Color::YELLOW, Color::ORANGE],
@@ -381,7 +382,7 @@ fn todo(
     ui.painter().text(vec2(rect.min.x + 14.0, rect.min.y + 18.0), &t, dots);
     let mut y = rect.min.y + 18.0 + t.size.y + 14.0;
     if items.is_empty() {
-        let l = single(ui, "Nothing on it yet", 13.0, Weight::Medium, rect.width() - 28.0);
+        let l = single(ui, tr("notes_list_empty"), 13.0, Weight::Medium, rect.width() - 28.0);
         ui.painter().text(vec2(rect.center().x - l.size.x * 0.5, y + 2.0), &l, soft);
         return None;
     }
@@ -545,10 +546,10 @@ fn map(ui: &mut Ui, data: &Data, id: crate::mock::MapId, key: &str, rect: Rect) 
     let x = rect.min.x + PAD;
     let mut y = rect.min.y + PAD;
     glyphs::draw(ui, vec2(x + 7.0, y + 8.0), 14.0, Glyph::MindMap, ink.fade(0.75));
-    let eyebrow = single(ui, "Mind map", 11.0, Weight::Regular, inner);
+    let eyebrow = single(ui, tr("mindmap_title"), 11.0, Weight::Regular, inner);
     ui.painter().text(vec2(x + 20.0, y + 8.0 - eyebrow.size.y * 0.5), &eyebrow, ink.fade(0.75));
     y += 16.0 + 6.0;
-    let title = if m.title.trim().is_empty() { "Mind map" } else { m.title.trim() };
+    let title = if m.title.trim().is_empty() { tr("mindmap_title") } else { m.title.trim() };
     let t = card_title(ui, title, inner, 3);
     ui.painter().text(vec2(x, y), &t, ink);
     y += t.size.y + 10.0;

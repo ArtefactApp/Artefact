@@ -2,6 +2,7 @@
 //! library colour it is tinted with, the chips it shows under and where a tap
 //! on it leads.
 
+use crate::i18n::tr;
 use rust_glass::prelude::*;
 
 use crate::kit::tool_icons::ToolGlyph;
@@ -24,11 +25,11 @@ impl Filter {
 
     pub fn label(self) -> &'static str {
         match self {
-            Filter::All => "All",
-            Filter::Read => "Read",
-            Filter::Create => "Create",
-            Filter::Edit => "Edit",
-            Filter::Convert => "Convert",
+            Filter::All => tr("home_category_all"),
+            Filter::Read => tr("home_category_read"),
+            Filter::Create => tr("common_create"),
+            Filter::Edit => tr("home_category_edit"),
+            Filter::Convert => tr("home_category_convert"),
         }
     }
 }

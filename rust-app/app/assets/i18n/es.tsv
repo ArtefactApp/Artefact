@@ -1,34 +1,108 @@
 app_style_clean_detail	Superficies opacas
 app_style_glass	Cristal líquido
 app_style_glass_detail	Predeterminado · Superficies translúcidas
+common_back	Atrás
 common_cancel	Cancelar
 common_create	Crear
 common_delete	Eliminar
 common_done	Hecho
 common_file_unreadable	No se pudo leer el archivo.
 common_open	Abrir
+common_post	Publicar
 common_rename	Cambiar nombre
 common_save	Guardar
+common_save_copy	Guardar una copia
+common_share	Compartir
+common_sign	Firmar
 common_today	Hoy
+common_tool_combine	Combinar archivos
+common_tool_compress	Comprimir PDF
+common_tool_create_pdf	Crear PDF
+common_tool_crop	Recortar páginas
+common_tool_edit_pdf	Editar PDF
+common_tool_export	Exportar PDF
+common_tool_highlight	Resaltar
+common_tool_organize	Organizar páginas
 common_tool_read_aloud	Leer en voz alta
+common_tool_recognize_text	Reconocer texto
+common_tool_scan	Escanear
+common_tool_set_password	Establecer contraseña
+common_yesterday	Ayer
 common_your_name	Tu nombre
+create_list	Lista de tareas
 create_note	Nueva nota
+create_photo_note	Nota con foto
 create_voice	Grabar una nota de voz
+desk_filter_images	Imágenes
+desk_filter_todo	Tareas
+desk_snapshots	Instantáneas
+desk_word_pdf	Pdf
+empty_audio_body	Toca el micrófono y habla. Tus notas de voz se quedan en este teléfono.
+empty_audio_title	Di algo
+empty_folders_title	Todavía no hay carpetas
+empty_images_body	Añade fotos a una nota y se reunirán aquí.
+empty_images_title	Aún no hay imágenes
+empty_lists_body	La compra, la maleta, las tareas de hoy: márcalas en la propia tarjeta.
+empty_lists_title	Aún no hay listas
+empty_notes_body	Apunta una idea, un plan, lo que sea.
+empty_notes_title	Un escritorio limpio
+empty_pdfs_body	Abre uno, escanea una página con la cámara o convierte fotos en un PDF.
+empty_pdfs_title	Aún no hay PDF
 files_count#one	%1$d archivo
 files_count#other	%1$d archivos
+files_earlier	Antes
+files_error_save_downloads	No se pudo guardar el archivo en Descargas.
+files_kind_all	Todos los archivos
+files_kind_images	Imágenes
+files_kind_mindmaps	Mapas mentales
+files_kind_pdf	PDF
+files_kind_sheets	Hojas de cálculo
+files_kind_slides	Presentaciones
+files_kind_text	Archivos de texto
+files_kind_word	Documentos de Word
+files_location_downloads	Descargas
 files_menu_reverse	Orden inverso
+files_this_week	Esta semana
 folder_add	Añadir a una carpeta
 folder_delete	Eliminar carpeta
 folder_delete_title	¿Eliminar esta carpeta?
 folder_move	Mover a una carpeta
 folder_name_hint	Nombre de la carpeta
+folder_new	Nueva carpeta
+folder_take_out	Sacar de la carpeta
+format_pdf	PDF
+gm_bloom	Florecer
+gm_blur	Escarcha
+gm_bounce	Rebote
+gm_brightness	Brillo
+gm_chromatic	Borde prismático
+gm_depth	Profundidad
+gm_duration	Duración
+gm_fine_tune	Ajuste fino
+gm_press	Pulsación
+gm_speed	Velocidad
+gm_spring	Muelle del cristal
+gm_spring_body	Cómo el cristal se hincha, se pasa y se asienta. Toca el gráfico para pausarlo.
+gm_stretch	Estirar
+gm_transitions	Transiciones de pantalla
+gm_wobble	Vaivén
+home_add_folder	Añadir carpeta
 home_author_hint	Toca para escribir tu nombre y mostrarlo en tus comentarios
 home_author_title	Tu nombre en los comentarios
+home_category_all	Todas
+home_category_convert	Convertir
+home_category_edit	Editar
 home_category_move_down	Bajar
 home_category_move_up	Subir
+home_category_read	Leer
+home_clear_recent	Borrar recientes
 home_clear_suggestions	Borrar sugerencias
 home_continue	Continuar
+home_copy_filename	Copiar nombre del archivo
+home_duplicate	Duplicar
 home_enter_name	Escribir nombre
+home_export_as	Exportar como...
+home_internal_storage	ALMACENAMIENTO INTERNO
 home_keep_screen_on	Mantener la pantalla encendida
 home_keep_screen_on_body	Mantiene la pantalla encendida mientras lees, hasta 30 minutos sin tocarla.
 home_keyboard_shortcuts	Atajos de teclado
@@ -37,21 +111,35 @@ home_leaving_body	Esto abre una página web en tu navegador.
 home_leaving_title	Sales de Artefact
 home_legal_notice	Artefact se basa en el motor Rust de PdfCraft de storytold y en PdfCraft para Android del equipo ArtCraft. MIT OR Apache-2.0. Artefact no está afiliado a Adobe; Acrobat es una marca de Adobe Inc.
 home_licences	Licencias de código abierto
+home_list_on_device	En el dispositivo
+home_list_recent	Recientes
+home_list_starred	Destacados
 home_offer_suggestions	Sugerir palabras que ya usaste al rellenar formularios
+home_open_file	Abrir archivo
+home_open_in_new_window	Abrir en una ventana nueva
 home_open_with	Abrir con
+home_photos	Fotos
+home_print	Imprimir
+home_refresh	Actualizar
+home_remove_from_recent	Quitar de recientes
 home_report_problem	Informar de un problema o pedir una función
 home_scan_qr	Escanear código QR
 home_search_count	Mostrar el número de resultados de búsqueda
 home_search_count_body	Buscar en un documento muestra en qué resultado estás y cuántos hay, por ejemplo 3 de 12.
 home_search_your_files	Busca en tus archivos
 home_settings	Ajustes
+home_sort_by_date	Ordenar por fecha
+home_sort_by_name	Ordenar por nombre
 home_source_code	Código fuente
+home_star	Destacar
 home_status_bar_in_documents	Mostrar la barra de estado en los documentos
 home_status_bar_in_documents_body	La barra de estado se muestra con las barras de herramientas. Al tocar para ocultarlas, la página ocupa toda la pantalla, también alrededor de la cámara.
 home_tab_files	Archivos
 home_tab_tools	Herramientas
+home_unstar	Quitar de destacados
 home_version	Versión %1$s (motor %2$s)
 home_version_copied	Versión copiada
+info_size	Tamaño
 licences_intro	Artefact se apoya en estas obras de código abierto. Toca una para ver su licencia; la flecha abre su código fuente.
 licences_row	Hecho con código abierto
 licences_text_at_source	El texto completo de la licencia está con su código fuente.
@@ -59,20 +147,52 @@ lock_app	Bloqueo de la app
 lock_app_body	Pedir tu huella, cara o PIN del teléfono al abrir Artefact
 lock_locked	Artefact está bloqueada
 lock_note_lock	Bloquear nota
+lock_note_locked	Bloqueada
 lock_note_unlock	Desbloquear nota
 lock_unlock	Desbloquear
 lock_unlock_title	Desbloquear Artefact
+md_open_as_pages	Abrir como páginas
+mindmap_add_idea	Añadir idea
+mindmap_fit	Ajustar a la pantalla
+mindmap_indent	Aumentar sangría
+mindmap_make	Convertir en mapa mental
+mindmap_map_view	Vista de mapa
+mindmap_outdent	Reducir sangría
+mindmap_save_pdf	Guardar como PDF
+mindmap_sibling	Hermana
+mindmap_title	Mapa mental
 msg_copied	Copiado
+msg_read_aloud_encrypted	Leer en voz alta no está disponible para documentos protegidos con contraseña.
 msg_suggestions_cleared	Sugerencias borradas
+msg_voice_no_mic	Los comentarios de voz necesitan acceso al micrófono.
+msg_voice_no_storage	No hay almacenamiento libre suficiente para grabar. Libera espacio e inténtalo de nuevo.
+notes_body_hint	Toca aquí para seguir…
+notes_list_empty	Aún no tiene nada
 notes_pin	Fijar arriba
 notes_unpin	No fijar
 ocr_import_hint	Selecciona srp.traineddata o srp_latn.traineddata de la colección oficial tessdata_fast de Tesseract.
 ocr_import_model	Importar archivo de idioma
 ocr_language	Idioma del reconocimiento de texto
 ocr_remove_model	Eliminar %1$s
+pages_rotate_left	Izquierda
+photo_blur	Desenfocar
+photo_edit	Editar imagen
+photo_font_add	Añadir una fuente…
+photo_font_choose	Fuente
+photo_font_sample	Aa
+photo_font_unusable	Ese archivo no es una fuente que Artefact pueda usar
+photo_highlights	Luces
+photo_rotate	Girar
+photo_saturation	Saturación
+photo_straighten	Enderezar
 preview_edit	Editar
+preview_unlock	Desbloquear
+qr_scan_prompt	Apunta la cámara a un código QR
+qr_scanner	Escáner QR
 quick_todo_add_tile	Icono de Tareas en Ajustes rápidos
+quick_todo_new_list	Nueva lista
 read_aloud_language_selected	Seleccionado
+read_aloud_stop_reading	Dejar de leer
 read_aloud_voice_settings	Ajustes de voz
 root_skip	Omitir
 saved_links	Enlaces guardados
@@ -96,6 +216,10 @@ settings_export_library	Exportar biblioteca
 settings_export_library_failed	No se pudo exportar la biblioteca.
 settings_export_library_scope	Guarda las notas, las carpetas y sus archivos multimedia en un ZIP. Se excluyen las notas bloqueadas, los documentos vinculados y los ajustes.
 settings_forms	Formularios
+settings_glass	Cristal
+settings_glass_crystal	Cristalino
+settings_glass_frosted	Esmerilado
+settings_glass_lite	Ligero
 settings_glass_motion	Cristal líquido & movimiento
 settings_haptics	Respuesta háptica
 settings_home_categories	Categorías de inicio
@@ -107,6 +231,7 @@ settings_language	Idioma de la aplicación
 settings_language_body	Elige el idioma de Artefact.
 settings_language_system	Idioma del sistema (%1$s)
 settings_look	Aspecto y sensación
+settings_motion	Movimiento de los botones
 settings_open_button	Botón Abrir en documentos
 settings_open_button_body	En un documento, el botón Compartir pasa a ser Abrir, para otro archivo. Mantenlo pulsado para compartir.
 settings_open_in_night_mode	Abrir siempre archivos PDF y documentos en modo nocturno
@@ -120,22 +245,75 @@ settings_read_aloud_language	Idioma de lectura en voz alta
 settings_read_aloud_language_body	Elige el idioma con el que se leen los documentos en voz alta.
 settings_reading	Lectura
 settings_show_welcome	Mostrar de nuevo la bienvenida
+settings_theme_dark	Oscuro
+settings_theme_light	Claro
+settings_theme_system	Auto
 settings_toolbar_labels	Etiquetas de la barra
 settings_toolbar_labels_body	Poner el nombre de cada herramienta bajo su icono.
 settings_wallpaper	Fondo de pantalla
+settings_wallpaper_aurora	Aurora
+settings_wallpaper_custom	Galería
 settings_wallpaper_failed	No se pudo usar esa imagen
+settings_wallpaper_liquid	Líquido
 settings_your_name	Tu nombre
 settings_your_name_hint	Se muestra sobre el saludo de Hoy
+sheet_open_link	Abrir enlace
 thought_title	Pensamiento del día
+thoughts_audios	Audios
 thoughts_create_new	Crear nuevo
+thoughts_empty	Aún no hay nada. Crea uno abajo.
+today_afternoon	Buenas tardes
+today_all_done	No queda nada por hacer
+today_evening	Buenas noches
+today_morning	Buenos días
+today_night	Buenas noches
+today_overview	Resumen del día
 tool_edit_photo	Editar foto
+tool_encryption	Cifrado
+tool_split	Dividir
+tool_text_to_pdf	Texto a PDF
+toolbar_tool_text	Texto
 tools_add_files	Añadir archivos
+tools_all_pages	Todas las páginas
+tools_reset	Restablecer
+tools_text_hint	Escribe o pega el texto aquí
+tools_text_name	Nombre (opcional)
 trash_erase	Eliminar definitivamente
 trash_restore	Restaurar
 viewer_copy_text	Copiar texto
+voice_export	Guardar en Descargas
+voice_export_name	Nota de voz
 voice_import	Importar audio
+voice_imported	Audio añadido a tu escritorio
+voice_limit_warning	La grabación se detiene a los 30 minutos.
+voice_mic_failed	No se pudo iniciar el micrófono. Puede que otra app lo esté usando.
+voice_name_hint	Nombre
+voice_name_it	Ponerle nombre
 voice_note	Nota de voz
+voice_nothing_recorded	No se grabó nada.
+voice_record_comment	Grabar comentario de voz
+voice_saved	Nota de voz guardada
+voice_stop_recording	Detener grabación
+voice_too_short	Demasiado corta para guardarla. Aguanta un poco más.
+welcome_card_overview	Resumen del día
+welcome_desk_accent	junto.
+welcome_desk_body	PDF, notas, listas de tareas, fotos y notas de voz conviven uno al lado del otro, cada uno en su tarjeta.
+welcome_desk_eyebrow	Un escritorio
+welcome_desk_title	Todo lo que haces,
+welcome_hello_title	Hola,
+welcome_promise_1	Sin anuncios, nunca
+welcome_promise_2	Sin cuenta que crear
+welcome_promise_3	Tus archivos nunca salen de tu teléfono
+welcome_promise_accent	solo tuyo.
+welcome_promise_body	Artefact es gratis y de código abierto, para todo el mundo.
+welcome_promise_eyebrow	Nuestra promesa
+welcome_promise_title	Tuyo, y
+welcome_tools_accent	rellena.
+welcome_tools_body	Resalta, comenta, firma, edita texto, rellena formularios, escanea papel y reconoce sus palabras, todo en tu teléfono.
+welcome_tools_eyebrow	Herramientas PDF de verdad
+welcome_tools_title	Lee, firma y
 whatsnew_better_eyebrow	Mejoras
+whatsnew_done_accent	Artefact
 whatsnew_done_body	Gracias a Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 y FeiLiuEM por sus aportes, y a todos los que informaron errores y probaron.
 whatsnew_e_files	Archivos más rápidos
 whatsnew_e_files_body	Chips de tipo de archivo bajo la búsqueda, Copiar nombre y Recientes desde el icono de la app.

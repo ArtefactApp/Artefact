@@ -11,6 +11,7 @@ pub(crate) mod links;
 pub(crate) mod model;
 mod pages;
 
+use crate::i18n::tr;
 use rust_glass::input::Key;
 use rust_glass::motion::{self, fluid, tween};
 use rust_glass::prelude::*;
@@ -302,7 +303,7 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             let trash_label = if trash_n > 0 {
                 format!("Recently Deleted ({trash_n})")
             } else {
-                "Recently Deleted".to_string()
+                tr("whatsnew_f_deleted").to_string()
             };
             if ui.add(MenuItem::new(&trash_label).icon(Icon::Trash)).clicked() {
                 crate::screens::files::open_trash(ui.ctx);
@@ -358,7 +359,7 @@ fn imported_audio(ctx: &mut Context, data: &mut Data) {
         updated: crate::mock::Stamp::now(),
         pinned: false,
     });
-    ctx.toast(Some(Icon::Check), "Audio added to your desk");
+    ctx.toast(Some(Icon::Check), tr("voice_imported"));
 }
 
 // ------------------------------------------------------------ title
@@ -550,7 +551,7 @@ pub(crate) fn open(
 ) {
     match card {
         Card::Note(id) => {
-            if data.note(id).is_some_and(|n| n.thought || n.title == "Thought of the day") {
+            if data.note(id).is_some_and(|n| n.thought || n.title == tr("seed_note_title")) {
                 nav.push(Route::Thoughts);
             } else {
                 nav.push(Route::Note(id));
@@ -562,7 +563,7 @@ pub(crate) fn open(
         Card::Picture(id) => {
             let photo = data.note(id).and_then(|n| n.pictures.first().copied());
             match (filter, photo) {
-                (Category::Images, Some(p)) => nav.push(Route::PhotoEditor(p)),
+                (Category::Images, Some(p)) => nav.push(Route::PhotoPreview(p)),
                 _ => nav.push(Route::Note(id)),
             }
         }
@@ -936,7 +937,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                     let path = crate::voice::note_path(v.0);
                     if ui.add(MenuItem::new("Export voice note").icon(Icon::Share)).clicked() {
                         if path.exists() {
-                            let name = crate::screens::audio::voice_file_name(data.voice(v).map_or("Voice note", |x| x.title.as_str()), &path, false);
+                            let name = crate::screens::audio::voice_file_name(data.voice(v).map_or(tr("voice_export_name"), |x| x.title.as_str()), &path, false);
                             crate::host::hand_file(ui.ctx, data.data_dir.as_deref(), &path, &name, crate::host::Hand::Share);
                         } else {
                             ui.ctx.toast(Some(Icon::Warning), "No recording to export");
@@ -957,7 +958,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                     && ui.add(MenuItem::new(crate::i18n::tr("viewer_copy_text")).icon(Icon::Copy)).clicked()
                 {
                     ui.ctx.copy_text(text);
-                    ui.ctx.toast(Some(Icon::Copy), "Copied");
+                    ui.ctx.toast(Some(Icon::Copy), tr("msg_copied"));
                     close = true;
                 }
                 ui.separator();
@@ -1064,35 +1065,35 @@ fn delete(data: &mut Data, card: Card) {
 fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let (title, body, action): (&str, &str, &str) = match state.filter {
         Category::All | Category::Notes => {
-            ("A clean desk", "Jot down a thought, a plan, anything at all.", "New note")
+            (tr("empty_notes_title"), tr("empty_notes_body"), tr("create_note"))
         }
-        Category::Folders => ("No folders yet", "Gather notes and files that belong together.", "New folder"),
-        Category::Todo => ("No lists yet",
-            "Shopping, packing, today's jobs: tick them off right on the card.",
-            "To-do list",
+        Category::Folders => (tr("empty_folders_title"), "Gather notes and files that belong together.", tr("folder_new")),
+        Category::Todo => (tr("empty_lists_title"),
+            tr("empty_lists_body"),
+            tr("create_list"),
         ),
-        Category::Pdfs => ("No PDFs yet",
-            "Open one, scan a page with the camera, or turn photos into a PDF.",
-            "Open file",
+        Category::Pdfs => (tr("empty_pdfs_title"),
+            tr("empty_pdfs_body"),
+            tr("home_open_file"),
         ),
         Category::Word => ("No documents yet",
             "Open one from your phone or from another app and it will show up here.",
-            "Open file",
+            tr("home_open_file"),
         ),
         Category::Sheets => ("No spreadsheets yet",
             "Open one from your phone or from another app and it will show up here.",
-            "Open file",
+            tr("home_open_file"),
         ),
         Category::Slides => ("No presentations yet",
             "Open one from your phone or from another app and it will show up here.",
-            "Open file",
+            tr("home_open_file"),
         ),
         Category::Images => {
-            ("No pictures yet", "Add photos to a note and they gather here.", "Photo note")
+            (tr("empty_images_title"), tr("empty_images_body"), tr("create_photo_note"))
         }
-        Category::Audio => ("Say something",
-            "Tap the microphone and talk. Your voice notes stay on this phone.",
-            "Record a voice note",
+        Category::Audio => (tr("empty_audio_title"),
+            tr("empty_audio_body"),
+            tr("create_voice"),
         ),
     };
     let dark = backdrop_dark(ui.ctx);

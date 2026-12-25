@@ -1,36 +1,110 @@
 app_style_clean_detail	Непрозрачные панели
 app_style_glass	Жидкое стекло
 app_style_glass_detail	По умолчанию · Полупрозрачные панели
+common_back	Назад
 common_cancel	Отмена
 common_create	Создать
 common_delete	Удалить
 common_done	Готово
 common_file_unreadable	Не удалось прочитать файл.
 common_open	Открыть
+common_post	Опубликовать
 common_rename	Переименовать
 common_save	Сохранить
+common_save_copy	Сохранить копию
+common_share	Поделиться
+common_sign	Подписать
 common_today	Сегодня
+common_tool_combine	Объединить файлы
+common_tool_compress	Сжать PDF
+common_tool_create_pdf	Создать PDF
+common_tool_crop	Обрезать страницы
+common_tool_edit_pdf	Изменить PDF
+common_tool_export	Экспорт PDF
+common_tool_highlight	Выделить
+common_tool_organize	Упорядочить страницы
 common_tool_read_aloud	Читать вслух
+common_tool_recognize_text	Распознать текст
+common_tool_scan	Сканировать
+common_tool_set_password	Задать пароль
+common_yesterday	Вчера
 common_your_name	Ваше имя
+create_list	Список задач
 create_note	Новая заметка
+create_photo_note	Заметка с фото
 create_voice	Записать голосовую заметку
+desk_filter_images	Фото
+desk_filter_todo	Задачи
+desk_snapshots	Снимки
+desk_word_pdf	Pdf
+empty_audio_body	Нажмите на микрофон и говорите. Голосовые заметки остаются на этом телефоне.
+empty_audio_title	Скажите что-нибудь
+empty_folders_title	Папок пока нет
+empty_images_body	Добавьте фото в заметку, и они соберутся здесь.
+empty_images_title	Фото пока нет
+empty_lists_body	Покупки, сборы, дела на сегодня: отмечайте их прямо на карточке.
+empty_lists_title	Списков пока нет
+empty_notes_body	Запишите мысль, план, что угодно.
+empty_notes_title	Чистый стол
+empty_pdfs_body	Откройте файл, отсканируйте страницу камерой или превратите фото в PDF.
+empty_pdfs_title	PDF пока нет
 files_count#few	%1$d файла
 files_count#many	%1$d файлов
 files_count#one	%1$d файл
 files_count#other	%1$d файла
+files_earlier	Раньше
+files_error_save_downloads	Не удалось сохранить файл в «Загрузки».
+files_kind_all	Все файлы
+files_kind_images	Изображения
+files_kind_mindmaps	Ментальные карты
+files_kind_pdf	PDF
+files_kind_sheets	Таблицы
+files_kind_slides	Презентации
+files_kind_text	Текстовые файлы
+files_kind_word	Документы Word
+files_location_downloads	Загрузки
 files_menu_reverse	Обратный порядок
+files_this_week	На этой неделе
 folder_add	Добавить в папку
 folder_delete	Удалить папку
 folder_delete_title	Удалить эту папку?
 folder_move	Переместить в папку
 folder_name_hint	Название папки
+folder_new	Новая папка
+folder_take_out	Убрать из папки
+format_pdf	PDF
+gm_bloom	Расцвет
+gm_blur	Иней
+gm_bounce	Отскок
+gm_brightness	Яркость
+gm_chromatic	Призменная кромка
+gm_depth	Глубина
+gm_duration	Длительность
+gm_fine_tune	Тонкая настройка
+gm_press	Нажатие
+gm_speed	Скорость
+gm_spring	Пружина стекла
+gm_spring_body	Как стекло набухает, проскакивает и успокаивается. Нажмите на график, чтобы приостановить его.
+gm_stretch	Растяжение
+gm_transitions	Переходы экранов
+gm_wobble	Колебание
+home_add_folder	Добавить папку
 home_author_hint	Нажмите, чтобы ввести имя для ваших комментариев
 home_author_title	Ваше имя в комментариях
+home_category_all	Все
+home_category_convert	Конвертация
+home_category_edit	Правка
 home_category_move_down	Ниже
 home_category_move_up	Выше
+home_category_read	Чтение
+home_clear_recent	Очистить недавние
 home_clear_suggestions	Очистить подсказки
 home_continue	Продолжить
+home_copy_filename	Копировать имя файла
+home_duplicate	Дублировать
 home_enter_name	Введите имя
+home_export_as	Экспорт в...
+home_internal_storage	ВНУТРЕННЯЯ ПАМЯТЬ
 home_keep_screen_on	Не выключать экран
 home_keep_screen_on_body	Экран не гаснет, пока вы читаете, до 30 минут без касаний.
 home_keyboard_shortcuts	Сочетания клавиш
@@ -39,21 +113,35 @@ home_leaving_body	Откроется веб-страница в браузере
 home_leaving_title	Выход из Artefact
 home_legal_notice	Artefact построен на Rust-движке PdfCraft от storytold и на PdfCraft для Android от команды ArtCraft. MIT OR Apache-2.0. Artefact не связан с Adobe; Acrobat является товарным знаком Adobe Inc.
 home_licences	Лицензии открытого ПО
+home_list_on_device	На устройстве
+home_list_recent	Недавние
+home_list_starred	Избранное
 home_offer_suggestions	Предлагать слова, которые вы уже вводили в формах
+home_open_file	Открыть файл
+home_open_in_new_window	Открыть в новом окне
 home_open_with	Открыть с помощью
+home_photos	Фото
+home_print	Печать
+home_refresh	Обновить
+home_remove_from_recent	Убрать из недавних
 home_report_problem	Сообщить о проблеме или предложить функцию
 home_scan_qr	Сканировать QR-код
 home_search_count	Показывать число результатов поиска
 home_search_count_body	Поиск в документе показывает, на каком вы результате и сколько их всего, например 3 из 12.
 home_search_your_files	Поиск по файлам
 home_settings	Настройки
+home_sort_by_date	По дате
+home_sort_by_name	По имени
 home_source_code	Исходный код
+home_star	В избранное
 home_status_bar_in_documents	Показывать строку состояния в документах
 home_status_bar_in_documents_body	Строка состояния показывается вместе с панелями. Когда вы их скрываете касанием, страница занимает весь экран, в том числе вокруг камеры.
 home_tab_files	Файлы
 home_tab_tools	Инструменты
+home_unstar	Убрать из избранного
 home_version	Версия %1$s (движок %2$s)
 home_version_copied	Версия скопирована
+info_size	Размер
 licences_intro	Artefact стоит на этих открытых проектах. Нажмите на любой, чтобы увидеть лицензию; стрелка открывает исходный код.
 licences_row	Сделано на открытом коде
 licences_text_at_source	Полный текст лицензии лежит рядом с исходным кодом.
@@ -61,20 +149,52 @@ lock_app	Блокировка приложения
 lock_app_body	Запрашивать отпечаток, лицо или PIN телефона при открытии Artefact
 lock_locked	Artefact заблокирован
 lock_note_lock	Заблокировать заметку
+lock_note_locked	Заблокировано
 lock_note_unlock	Разблокировать заметку
 lock_unlock	Разблокировать
 lock_unlock_title	Разблокировать Artefact
+md_open_as_pages	Открыть как страницы
+mindmap_add_idea	Добавить мысль
+mindmap_fit	По размеру экрана
+mindmap_indent	Увеличить отступ
+mindmap_make	Сделать ментальной картой
+mindmap_map_view	Карта
+mindmap_outdent	Уменьшить отступ
+mindmap_save_pdf	Сохранить как PDF
+mindmap_sibling	Соседняя
+mindmap_title	Ментальная карта
 msg_copied	Скопировано
+msg_read_aloud_encrypted	Чтение вслух недоступно для документов с паролем.
 msg_suggestions_cleared	Подсказки очищены
+msg_voice_no_mic	Для голосовых комментариев нужен доступ к микрофону.
+msg_voice_no_storage	Недостаточно места для записи. Освободите место и попробуйте снова.
+notes_body_hint	Нажмите, чтобы продолжить…
+notes_list_empty	Пока пусто
 notes_pin	Закрепить сверху
 notes_unpin	Открепить
 ocr_import_hint	Выберите srp.traineddata или srp_latn.traineddata из официальной коллекции tessdata_fast проекта Tesseract.
 ocr_import_model	Импортировать языковой файл
 ocr_language	Язык распознавания текста
 ocr_remove_model	Удалить %1$s
+pages_rotate_left	Влево
+photo_blur	Размытие
+photo_edit	Изменить изображение
+photo_font_add	Добавить шрифт…
+photo_font_choose	Шрифт
+photo_font_sample	Aa
+photo_font_unusable	Этот файл не является шрифтом, который может использовать Artefact
+photo_highlights	Светлые участки
+photo_rotate	Повернуть
+photo_saturation	Насыщенность
+photo_straighten	Выровнять
 preview_edit	Изменить
+preview_unlock	Открыть
+qr_scan_prompt	Наведите камеру на QR-код
+qr_scanner	QR-сканер
 quick_todo_add_tile	Плитка «Задачи» в быстрых настройках
+quick_todo_new_list	Новый список
 read_aloud_language_selected	Выбрано
+read_aloud_stop_reading	Остановить чтение
 read_aloud_voice_settings	Настройки голоса
 root_skip	Пропустить
 saved_links	Сохранённые ссылки
@@ -98,6 +218,10 @@ settings_export_library	Экспорт библиотеки
 settings_export_library_failed	Не удалось экспортировать библиотеку.
 settings_export_library_scope	Сохраните заметки, папки и их медиафайлы в ZIP. Заблокированные заметки, связанные документы и настройки исключаются.
 settings_forms	Формы
+settings_glass	Стекло
+settings_glass_crystal	Кристалл
+settings_glass_frosted	Матовое
+settings_glass_lite	Лёгкое
 settings_glass_motion	Жидкое стекло & движение
 settings_haptics	Тактильный отклик
 settings_home_categories	Категории главного экрана
@@ -109,6 +233,7 @@ settings_language	Язык приложения
 settings_language_body	Выберите язык Artefact.
 settings_language_system	Язык системы (%1$s)
 settings_look	Внешний вид
+settings_motion	Анимация кнопок
 settings_open_button	Кнопка «Открыть» в документах
 settings_open_button_body	В документе кнопка «Поделиться» становится кнопкой «Открыть» для другого файла. Удерживайте её, чтобы поделиться.
 settings_open_in_night_mode	Всегда открывать PDF и документы в ночном режиме
@@ -122,22 +247,75 @@ settings_read_aloud_language	Язык чтения вслух
 settings_read_aloud_language_body	Выберите язык, на котором документы читаются вслух.
 settings_reading	Чтение
 settings_show_welcome	Показать приветствие снова
+settings_theme_dark	Тёмная
+settings_theme_light	Светлая
+settings_theme_system	Авто
 settings_toolbar_labels	Подписи на панели
 settings_toolbar_labels_body	Показывать название каждого инструмента под значком.
 settings_wallpaper	Обои
+settings_wallpaper_aurora	Аврора
+settings_wallpaper_custom	Галерея
 settings_wallpaper_failed	Не удалось использовать это изображение
+settings_wallpaper_liquid	Жидкость
 settings_your_name	Ваше имя
 settings_your_name_hint	Показывается над приветствием «Сегодня»
+sheet_open_link	Открыть ссылку
 thought_title	Мысль дня
+thoughts_audios	Аудио
 thoughts_create_new	Создать
+thoughts_empty	Здесь пока пусто. Создайте ниже.
+today_afternoon	Добрый день
+today_all_done	Все дела сделаны
+today_evening	Добрый вечер
+today_morning	Доброе утро
+today_night	Доброй ночи
+today_overview	Обзор дня
 tool_edit_photo	Изменить фото
+tool_encryption	Шифрование
+tool_split	Разделить
+tool_text_to_pdf	Текст в PDF
+toolbar_tool_text	Текст
 tools_add_files	Добавить файлы
+tools_all_pages	Все страницы
+tools_reset	Сбросить
+tools_text_hint	Напишите или вставьте текст сюда
+tools_text_name	Название (необязательно)
 trash_erase	Удалить навсегда
 trash_restore	Восстановить
 viewer_copy_text	Копировать текст
+voice_export	Сохранить в Загрузки
+voice_export_name	Голосовая заметка
 voice_import	Импортировать аудио
+voice_imported	Аудио добавлено на ваш стол
+voice_limit_warning	Запись остановится через 30 минут.
+voice_mic_failed	Не удалось включить микрофон. Возможно, его использует другое приложение.
+voice_name_hint	Название
+voice_name_it	Назвать
 voice_note	Голосовая заметка
+voice_nothing_recorded	Ничего не записано.
+voice_record_comment	Записать голосовой комментарий
+voice_saved	Голосовая заметка сохранена
+voice_stop_recording	Остановить запись
+voice_too_short	Слишком коротко, чтобы сохранить. Подержите чуть дольше.
+welcome_card_overview	Обзор дня
+welcome_desk_accent	вместе.
+welcome_desk_body	PDF, заметки, списки задач, фото и голосовые заметки живут рядом, каждое на своей карточке.
+welcome_desk_eyebrow	Один стол
+welcome_desk_title	Всё, что вы создаёте,
+welcome_hello_title	Привет,
+welcome_promise_1	Никакой рекламы
+welcome_promise_2	Не нужен аккаунт
+welcome_promise_3	Ваши файлы никогда не покидают телефон
+welcome_promise_accent	только ваше.
+welcome_promise_body	Artefact бесплатный и с открытым кодом, для всех.
+welcome_promise_eyebrow	Наше обещание
+welcome_promise_title	Ваше, и
+welcome_tools_accent	заполняйте.
+welcome_tools_body	Выделяйте, комментируйте, подписывайте, правьте текст, заполняйте формы, сканируйте бумагу и распознавайте слова, всё на вашем телефоне.
+welcome_tools_eyebrow	Настоящие инструменты PDF
+welcome_tools_title	Читайте, подписывайте и
 whatsnew_better_eyebrow	Улучшения
+whatsnew_done_accent	Artefact
 whatsnew_done_body	Спасибо Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 и FeiLiuEM за их pull request, а также всем, кто сообщал о проблемах и тестировал.
 whatsnew_e_files	Быстрее в файлах
 whatsnew_e_files_body	Чипы типов файлов под поиском, «Копировать имя» и «Недавние» со значка приложения.

@@ -1,36 +1,109 @@
 app_style_clean_detail	Düz yüzeyler
 app_style_glass	Sıvı Cam
 app_style_glass_detail	Varsayılan · Yarı saydam yüzeyler
+common_back	Geri
 common_cancel	İptal
 common_create	Oluştur
 common_delete	Sil
 common_done	Bitti
 common_file_unreadable	Dosya okunamadı.
 common_open	Aç
+common_post	Gönder
 common_rename	Yeniden adlandır
 common_save	Kaydet
+common_save_copy	Kopyasını kaydet
+common_share	Paylaş
+common_sign	İmzala
 common_today	Bugün
+common_tool_combine	Dosyaları birleştir
+common_tool_compress	PDF'i sıkıştır
+common_tool_create_pdf	PDF oluştur
+common_tool_crop	Sayfaları kırp
+common_tool_edit_pdf	PDF'i düzenle
+common_tool_export	PDF'i dışa aktar
+common_tool_highlight	Vurgula
+common_tool_organize	Sayfaları düzenle
 common_tool_read_aloud	Sesli oku
+common_tool_recognize_text	Metni tanı
+common_tool_scan	Tara
+common_tool_set_password	Şifre belirle
+common_yesterday	Dün
 common_your_name	Adınız
+create_list	Yapılacaklar listesi
 create_note	Yeni not
+create_photo_note	Fotoğraflı not
 create_voice	Sesli not kaydet
+desk_filter_images	Görüntüler
+desk_filter_todo	Yapılacaklar
+desk_snapshots	Anlık görüntüler
+desk_word_pdf	Pdf
 edit_add_link	Bağlantı ekle
 edit_link_address	Web adresi (https://…)
+empty_audio_body	Mikrofona dokunun ve konuşun. Sesli notlarınız bu telefonda kalır.
+empty_audio_title	Bir şey söyleyin
+empty_folders_title	Henüz klasör yok
+empty_images_body	Bir nota fotoğraf ekleyin, burada toplansınlar.
+empty_images_title	Henüz resim yok
+empty_lists_body	Alışveriş, bavul hazırlığı, bugünün işleri: Hepsini doğrudan kartın üzerinde işaretleyin.
+empty_lists_title	Henüz liste yok
+empty_notes_body	Bir düşünce, bir plan, aklınıza ne gelirse not alın.
+empty_notes_title	Tertemiz bir masa
+empty_pdfs_body	Bir PDF açın, kamerayla bir sayfa tarayın ya da fotoğrafları PDF'e dönüştürün.
+empty_pdfs_title	Henüz PDF yok
 files_count#one	%1$d dosya
 files_count#other	%1$d dosya
+files_earlier	Daha önce
+files_error_save_downloads	Dosya İndirilenler klasörüne kaydedilemedi.
+files_kind_all	Tüm dosyalar
+files_kind_images	Resimler
+files_kind_mindmaps	Zihin haritaları
+files_kind_pdf	PDF'ler
+files_kind_sheets	Elektronik tablolar
+files_kind_slides	Sunular
+files_kind_text	Metin dosyaları
+files_kind_word	Word belgeleri
+files_location_downloads	İndirilenler
 files_menu_reverse	Ters sıra
+files_this_week	Bu hafta
 folder_add	Klasöre ekle
 folder_delete	Klasörü sil
 folder_delete_title	Bu klasör silinsin mi?
 folder_move	Klasöre taşı
 folder_name_hint	Klasör adı
+folder_new	Yeni klasör
+folder_take_out	Klasörden çıkar
+format_pdf	PDF
+gm_bloom	Parlama
+gm_blur	Buzlanma
+gm_bounce	Sekme
+gm_brightness	Parlaklık
+gm_chromatic	Prizma kenarı
+gm_depth	Derinlik
+gm_duration	Süre
+gm_fine_tune	İnce ayar
+gm_press	Basma
+gm_speed	Hız
+gm_spring	Cam yayı
+gm_spring_body	Camın nasıl genişlediği, yaylandığı ve yerine oturduğu. Duraklatmak için grafiğe dokunun.
+gm_stretch	Esneme
+gm_transitions	Ekran geçişleri
+gm_wobble	Sallanma
+home_add_folder	Klasör ekle
 home_author_hint	Yorumlarınızda görünecek adınızı girmek için dokunun
 home_author_title	Yorumlardaki adınız
+home_category_all	Tümü
+home_category_convert	Dönüştür
+home_category_edit	Düzenle
 home_category_move_down	Aşağı taşı
 home_category_move_up	Yukarı taşı
+home_category_read	Oku
+home_clear_recent	Son kullanılanları temizle
 home_clear_suggestions	Önerileri temizle
 home_continue	Devam
+home_duplicate	Çoğalt
 home_enter_name	Ad girin
+home_export_as	Farklı dışa aktar...
+home_internal_storage	DAHİLİ DEPOLAMA
 home_keep_screen_on	Ekranı açık tut
 home_keep_screen_on_body	Okurken, dokunulmadan 30 dakikaya kadar ekranı açık tutar.
 home_keyboard_shortcuts	Klavye kısayolları
@@ -39,21 +112,35 @@ home_leaving_body	Bu işlem tarayıcınızda bir web sayfası açar.
 home_leaving_title	Artefact'tan çıkılıyor
 home_legal_notice	Artefact, storytold'un geliştirdiği PdfCraft'ın Rust motoru ve ArtCraft Ekibi'nin geliştirdiği PdfCraft for Android üzerine kurulmuştur. MIT VEYA Apache-2.0. Artefact'ın Adobe ile bir bağlantısı yoktur; Acrobat, Adobe Inc.'in ticari markasıdır.
 home_licences	Açık kaynak lisansları
+home_list_on_device	Cihazda
+home_list_recent	Son kullanılanlar
+home_list_starred	Yıldızlı
 home_offer_suggestions	Form doldururken daha önce kullandığınız kelimeleri öner
+home_open_file	Dosya aç
+home_open_in_new_window	Yeni pencerede aç
 home_open_with	Birlikte aç
+home_photos	Fotoğraflar
+home_print	Yazdır
+home_refresh	Yenile
+home_remove_from_recent	Son kullanılanlardan kaldır
 home_report_problem	Sorun bildirin veya özellik isteyin
 home_scan_qr	QR kod tara
 home_search_count	Arama sonuçlarının sayısını göster
 home_search_count_body	Belgede bul, kaçıncı sonuçta olduğunuzu ve toplam kaç sonuç olduğunu gösterir; örneğin 3/12.
 home_search_your_files	Dosyalarınızda arayın
 home_settings	Ayarlar
+home_sort_by_date	Tarihe göre sırala
+home_sort_by_name	Ada göre sırala
 home_source_code	Kaynak kodu
+home_star	Yıldızla
 home_status_bar_in_documents	Belgelerde durum çubuğunu göster
 home_status_bar_in_documents_body	Durum çubuğu araç çubuklarıyla birlikte görünür. Onları gizlemek için dokunduğunuzda sayfa, kameranın çevresi de dahil olmak üzere tüm ekranı kullanır.
 home_tab_files	Dosyalar
 home_tab_tools	Araçlar
+home_unstar	Yıldızı kaldır
 home_version	Sürüm %1$s (motor %2$s)
 home_version_copied	Sürüm kopyalandı
+info_size	Boyut
 licences_intro	Artefact bu açık kaynak çalışmalar üzerine kuruludur. Lisansını görmek için birine dokunun; ok, kaynağını açar.
 licences_row	Açık kaynakla yapıldı
 licences_text_at_source	Lisansın tam metni kaynak koduyla birlikte bulunur.
@@ -61,17 +148,53 @@ lock_app	Uygulama kilidi
 lock_app_body	Artefact açılırken parmak izinizi, yüzünüzü veya telefon PIN'inizi iste
 lock_locked	Artefact kilitli
 lock_note_lock	Notu kilitle
+lock_note_locked	Kilitli
 lock_note_unlock	Notun kilidini aç
 lock_unlock	Kilidi aç
 lock_unlock_title	Artefact'ın kilidini aç
+md_open_as_pages	Sayfalar olarak aç
+mindmap_add_idea	Fikir ekle
+mindmap_fit	Ekrana sığdır
+mindmap_indent	Girintiyi artır
+mindmap_make	Zihin haritasına dönüştür
+mindmap_map_view	Harita görünümü
+mindmap_outdent	Girintiyi azalt
+mindmap_save_pdf	PDF olarak kaydet
+mindmap_sibling	Kardeş fikir
+mindmap_title	Zihin haritası
 msg_copied	Kopyalandı
+msg_read_aloud_encrypted	Şifreyle korunan belgelerde sesli okuma kullanılamaz.
 msg_suggestions_cleared	Öneriler temizlendi
+msg_voice_no_mic	Sesli yorumlar için mikrofon erişimi gerekiyor.
+msg_voice_no_storage	Kayıt için yeterli boş alan yok. Biraz yer açıp tekrar deneyin.
+my_qr	QR kodum
+my_qr_scan	Kişi eklemek için tarayın
+my_qr_show	QR kodumu göster
+notes_body_hint	Devam etmek için buraya dokunun…
+notes_list_empty	Henüz içinde bir şey yok
 notes_pin	En üste sabitle
 notes_unpin	Sabitlemeyi kaldır
+pages_rotate_left	Sol
+photo_blur	Bulanıklaştır
+photo_edit	Resmi düzenle
+photo_font_add	Yazı tipi ekle…
+photo_font_choose	Yazı tipi
+photo_font_sample	Aa
+photo_font_unusable	Bu dosya, Artefact'ın kullanabileceği bir yazı tipi değil
+photo_highlights	Açık tonlar
+photo_rotate	Döndür
+photo_saturation	Doygunluk
+photo_straighten	Düzelt
 preview_edit	Düzenle
 preview_preferred_apps	Hızlı Önizleme için tercih edilen uygulamalar
+preview_unlock	Kilidi aç
+qr_from_image	Görüntüden tara
+qr_scan_prompt	Kamerayı bir QR koduna doğrultun
+qr_scanner	QR Tarayıcı
 quick_todo_add_tile	Hızlı Ayarlar'da Yapılacaklar kutucuğu
+quick_todo_new_list	Yeni liste
 read_aloud_language_selected	Seçili
+read_aloud_stop_reading	Okumayı durdur
 read_aloud_voice_settings	Ses ayarları
 root_skip	Atla
 seed_list_1	Bir tema seçin
@@ -88,6 +211,10 @@ settings_export_library	Kitaplığı dışa aktar
 settings_export_library_failed	Kitaplık dışa aktarılamadı.
 settings_export_library_scope	Notları, klasörleri ve medyalarını ZIP olarak kaydedin. Kilitli notlar, bağlantılı belgeler ve ayarlar dahil edilmez.
 settings_forms	Formlar
+settings_glass	Cam
+settings_glass_crystal	Kristal
+settings_glass_frosted	Buzlu
+settings_glass_lite	Hafif
 settings_glass_motion	Sıvı cam ve hareket
 settings_haptics	Dokunsal geri bildirim
 settings_home_categories	Ana ekran kategorileri
@@ -99,6 +226,7 @@ settings_language	Uygulama dili
 settings_language_body	Artefact genelinde kullanılacak dili seçin.
 settings_language_system	Sistem varsayılanı (%1$s)
 settings_look	Görünüm ve deneyim
+settings_motion	Düğme hareketi
 settings_open_button	Belgelerde Aç düğmesi
 settings_open_button_body	Belge içindeyken Paylaş düğmesi, başka bir dosya açmak için Aç düğmesine dönüşür. Paylaşmak için basılı tutun.
 settings_open_in_night_mode	PDF'leri ve belgeleri her zaman gece modunda aç
@@ -112,25 +240,78 @@ settings_read_aloud_language	Sesli okuma dili
 settings_read_aloud_language_body	Belgeleri sesli okurken kullanılacak dili seçin.
 settings_reading	Okuma
 settings_show_welcome	Karşılama ekranını tekrar göster
+settings_theme_dark	Koyu
+settings_theme_light	Açık
+settings_theme_system	Otomatik
 settings_toolbar_labels	Araç çubuğu etiketleri
 settings_toolbar_labels_body	Çubuklardaki her aracın adını simgesinin altında gösterir.
 settings_wallpaper	Duvar kâğıdı
+settings_wallpaper_aurora	Kutup ışıkları
+settings_wallpaper_custom	Galeri
 settings_wallpaper_failed	Bu resim kullanılamadı
+settings_wallpaper_liquid	Sıvı
 settings_your_name	Adınız
 settings_your_name_hint	Bugün ekranındaki selamlamanın üstünde görünür
+sheet_open_link	Bağlantıyı aç
 thought_title	Günün düşüncesi
+thoughts_audios	Ses kayıtları
 thoughts_create_new	Yeni oluştur
+thoughts_empty	Burada henüz bir şey yok. Aşağıdan bir tane oluşturun.
+today_afternoon	Tünaydın
+today_all_done	Yapılacak bir şey kalmadı
+today_evening	İyi akşamlar
+today_morning	Günaydın
+today_night	İyi geceler
+today_overview	Günlük özet
 tool_edit_photo	Fotoğrafı düzenle
+tool_encryption	Şifreleme
+tool_split	Böl
+tool_text_to_pdf	Metinden PDF'e
+toolbar_tool_text	Metin
 tools_add_files	Dosya ekle
+tools_all_pages	Tüm sayfalar
+tools_reset	Sıfırla
+tools_text_hint	Metni buraya yazın veya yapıştırın
+tools_text_name	Ad (isteğe bağlı)
 trash_erase	Kalıcı olarak sil
 trash_restore	Geri yükle
 viewer_copy_text	Metni kopyala
+voice_export	İndirilenler'e kaydet
+voice_export_name	Sesli not
 voice_import	Ses içe aktar
+voice_imported	Ses masanıza eklendi
+voice_limit_warning	Kayıt 30 dakikada durur.
+voice_mic_failed	Mikrofon başlatılamadı. Başka bir uygulama kullanıyor olabilir.
+voice_name_hint	Ad
+voice_name_it	Adlandır
 voice_note	Sesli not
+voice_nothing_recorded	Hiçbir şey kaydedilmedi.
+voice_record_comment	Sesli yorum kaydet
+voice_saved	Sesli not kaydedildi
+voice_stop_recording	Kaydı durdur
+voice_too_short	Saklamak için çok kısa. Biraz daha uzun basılı tutun.
 web_copy	Bağlantıyı kopyala
 web_open	Tarayıcıda aç
 web_preview	Bağlantıyı önizle
+welcome_card_overview	Günlük özet
+welcome_desk_accent	bir arada.
+welcome_desk_body	PDF'ler, notlar, yapılacaklar listeleri, fotoğraflar ve sesli notlar, her biri kendi kartında, yan yana durur.
+welcome_desk_eyebrow	Tek masa
+welcome_desk_title	Oluşturduğunuz her şey,
+welcome_hello_title	Merhaba,
+welcome_promise_1	Asla reklam yok
+welcome_promise_2	Hesap açmak yok
+welcome_promise_3	Dosyalarınız telefonunuzdan asla çıkmaz
+welcome_promise_accent	yalnızca sizin.
+welcome_promise_body	Artefact ücretsiz ve açık kaynaklıdır, herkes için.
+welcome_promise_eyebrow	Sözümüz
+welcome_promise_title	Sizin,
+welcome_tools_accent	doldurun.
+welcome_tools_body	Vurgulayın, yorum ekleyin, imzalayın, metni düzenleyin, form doldurun, kâğıt tarayıp metin tanıma uygulayın; hepsi telefonunuzda.
+welcome_tools_eyebrow	Gerçek PDF araçları
+welcome_tools_title	Okuyun, imzalayın ve
 whatsnew_better_eyebrow	İyileştirmeler
+whatsnew_done_accent	keyfini çıkarın
 whatsnew_done_body	Pull request'leri için Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 ve FeiLiuEM'e, sorun bildiren ve test eden herkese teşekkürler.
 whatsnew_e_files	Daha hızlı Dosyalar
 whatsnew_e_files_body	Aramanın altında dosya türü çipleri, Dosya adını kopyala ve uygulama simgesinden Son kullanılanlar.
