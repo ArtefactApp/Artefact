@@ -326,7 +326,7 @@ Big picture
 | Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | 🟡 real note photos use `artefact::PhotoEditor` (LightCraft `render` at 720 px, cached by edit key); mock fallback when no file on disk | photo_editor/mod.rs |
 | Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ✅ LightCraft export, then blur / pixelate, pen and words painted into the JPEG (needs a phone test for the system monospace face) | photo_editor/bake.rs, mod.rs |
 | Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | 🟡 a picture opened from another app (or the picker's Open) goes to the editor, Done saves "<name> edited.jpg" to Downloads; images are not listed in Files / Recent (needs a phone test) | lib.rs, photo_editor/mod.rs |
-| Tools tab ▸ Edit photo (pick photo, new note with it, save copy) | Common.kt, AppViewModel.kt `pickPhotoToEdit` | ❌ no Tools tile / `ToolKind` | none |
+| Tools tab ▸ Edit photo (pick photo, new note with it, save copy) | Common.kt, AppViewModel.kt `pickPhotoToEdit` | ✅ Edit photo tool tile opens the picker, then the editor (7a0d9d88) | tools/mod.rs |
 | Desk Images shelf and long-press "Edit picture" open the editor | HomeScreen.kt:347, 607 | ✅ | home/mod.rs:489 |
 
 ---

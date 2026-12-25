@@ -236,6 +236,20 @@ final class HostBridge {
                     case "app_language":
                         settings.command(what, uri.getQueryParameter("tag"));
                         break;
+                    case "openurl": {
+                        // "Open with": the system's app chooser for a web address.
+                        String target = uri.getQueryParameter("url");
+                        if (target != null && !target.isEmpty()) {
+                            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(target));
+                            Intent chooser = Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            try {
+                                activity.startActivity(chooser);
+                            } catch (Exception ignored) {
+                                // No app takes it.
+                            }
+                        }
+                        break;
+                    }
                     case "beep":
                         beep();
                         break;

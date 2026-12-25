@@ -68,7 +68,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Menu item Today | HomeScreen.kt:450 | ✅ | mod.rs:240 |
 | Menu item Thought of the day | :451 | ✅ | mod.rs:244 |
 | Menu item Files | :452 | ✅ | mod.rs:244 |
-| Menu item Saved links (screen with folders, add/edit/delete, preview, copy, retry, invalid-URL errors) | :453, desk/SavedLinksScreen.kt | ✅ `Route::SavedLinks` (desk menu): folders and links, Add link / New folder, per row Copy, Edit, Move to folder, Delete (+ rename/delete folder), invalid-address hint, empty mascot; text from the i18n table. In-app link preview and Open with are not built (a tap opens the browser) | screens/home/links.rs |
+| Menu item Saved links (screen with folders, add/edit/delete, preview, copy, retry, invalid-URL errors) | :453, desk/SavedLinksScreen.kt | ✅ `Route::SavedLinks` (desk menu): folders and links, Add link / New folder, per row Copy, Edit, Move to folder, Delete (+ rename/delete folder), invalid-address hint, empty mascot; text from the i18n table. Row menu has Preview link and Open with (Android: host command `openurl?choose=1&url=` answered in HostBridge.java with Intent.createChooser) | screens/home/links.rs |
 | Menu item Tools | :454 | ✅ | mod.rs |
 | Menu item Import audio (picker, makes a voice card) | :455, vm.pickAudio | ✅ picker (`host::pick_files "audio"`) copies the file into a voice card | mod.rs import_audio |
 | Menu item Settings | :456 | ✅ | mod.rs |
