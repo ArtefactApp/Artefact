@@ -284,23 +284,42 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
     let position = st.position;
     let progress = st.progress();
     let levels = std::mem::take(&mut st.levels);
-    dialog::sheet(ctx, Id::new("voice comment sheet"), &mut open, 380.0, 330.0, |ui| {
+    // Match the My QR code sheet's scrim, width, height and frosted ground.
+    const WIDTH: f32 = 380.0;
+    const HEIGHT: f32 = 522.0;
+    let dim = ctx.animate(Id::new("voice comment scrim"), open as u32 as f32, Tuning::new(0.35, 1.0));
+    if dim > 0.003 {
+        let layer = ctx.layer(Id::new("voice comment scrim layer"), Order::Window);
+        let screen = ctx.screen;
+        let mut p = ctx.painter(layer, screen.expand(64.0));
+        p.fill(screen.expand(64.0), 0.0, Color::black(0.34 * dim.clamp(0.0, 1.0)));
+        ctx.request_repaint();
+    }
+    let width = WIDTH.min(ctx.screen.width() - 28.0);
+    dialog::sheet(ctx, Id::new("voice comment sheet"), &mut open, width, HEIGHT, |ui| {
+        // Frosted wash matching my_qr.rs so the page behind never bleeds through.
+        let sheet = {
+            let a = ui.available();
+            Rect { min: a.min - vec2(24.0, 34.0), max: a.max + vec2(24.0, 20.0) }
+        };
+        let wash = if ui.ctx.theme.dark { Color::gray(0.10).fade(0.72) } else { Color::gray(0.97).fade(0.74) };
+        ui.painter().fill(sheet, 34.0, wash);
+
         let w = ui.available_width();
         let ink = ui.surface.text_color();
-        // The header: the title centred, Post at the end.
-        let head = ui.allocate(vec2(w, 44.0));
-        let title = ui.layout_text(crate::i18n::tr("voice_record_comment"), &TextStyle::new(17.0).weight(Weight::Semibold));
-        let sub = ui.layout_text(subtitle(phase, playing), &TextStyle::new(12.0));
-        let total = title.size.y + if sub.size.x > 0.0 { sub.size.y } else { 0.0 };
-        let ty = head.center().y - total * 0.5;
-        ui.painter().text(vec2(head.center().x - title.size.x * 0.5, ty), &title, ink);
-        if sub.size.x > 0.0 {
-            ui.painter().text(
-                vec2(head.center().x - sub.size.x * 0.5, ty + title.size.y),
-                &sub,
-                ink.fade(0.6),
-            );
-        }
+        let soft = ui.surface.secondary_color();
+        ui.spacing = 0.0;
+
+        // Title bar: title centred, Post pill at the end on its own row so it never
+        // overlaps the subtitle below.
+        let head = ui.allocate(vec2(w, 42.0));
+        let title_style = TextStyle::new(17.0).weight(Weight::Semibold).truncate((w - 148.0).max(80.0));
+        let title = ui.layout_text(crate::i18n::tr("voice_record_comment"), &title_style);
+        ui.painter().text(
+            vec2(head.center().x - title.size.x * 0.5, head.center().y - title.size.y * 0.5),
+            &title,
+            ink,
+        );
         let pill = Rect::from_min_size(vec2(head.max.x - 64.0, head.center().y - 21.0), vec2(64.0, 42.0));
         let ready = phase == Phase::Recorded;
         let r = ui.interact(ui.make_id("post"), pill, Sense::Click);
@@ -310,31 +329,53 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         let l = ui.layout_text(crate::i18n::tr("common_post"), &TextStyle::new(15.0).weight(Weight::Semibold));
         ui.painter().text_centered(shown, &l, if ready { Color::WHITE } else { ink.fade(0.35) }, 1.0);
         post = r.clicked && ready;
-        ui.space(12.0);
-        // The waveform: live while recording, whole after.
-        let wave = ui.allocate(vec2(w, 56.0));
+
+        // Subtitle on its own full-width line.
+        ui.space(6.0);
+        let sub_text = subtitle(phase, playing);
+        let sub_row = ui.allocate(vec2(w, 24.0));
+        if !sub_text.is_empty() {
+            let sub = ui.layout_text(sub_text, &TextStyle::new(14.0).truncate(w));
+            ui.painter().text(
+                vec2(sub_row.center().x - sub.size.x * 0.5, sub_row.center().y - sub.size.y * 0.5),
+                &sub,
+                soft,
+            );
+        }
+
+        // Waveform card, giving calm visual balance matching the QR plate.
+        ui.space(22.0);
+        let card = ui.allocate(vec2(w, 168.0));
+        let card_bg = if ui.ctx.theme.dark { Color::white(0.06) } else { Color::black(0.04) };
+        ui.painter().fill(card, 22.0, card_bg);
+        let wave = Rect::from_center_size(card.center(), vec2((card.width() - 32.0).max(40.0), 88.0));
         match phase {
             Phase::Recording => {
-                waveform::show(ui, wave, Wave::Live(&levels), false, SKY, ink.fade(0.1));
+                waveform::show(ui, wave, Wave::Live(&levels), false, SKY, ink.fade(0.14));
             }
             _ => {
                 let mut bars = levels.clone();
                 if bars.is_empty() {
                     bars.push(0.1);
                 }
-                seek = waveform::show(ui, wave, Wave::Played(&bars, progress), true, SKY, ink.fade(0.1));
+                seek = waveform::show(ui, wave, Wave::Played(&bars, progress), true, SKY, ink.fade(0.14));
             }
         }
-        ui.space(8.0);
+
+        // Clock.
+        ui.space(20.0);
         let clock = if phase == Phase::Recording {
             waveform::clock(elapsed as u32)
         } else {
             format!("{} / {}", waveform::clock(position as u32), waveform::clock(elapsed as u32))
         };
-        let l = ui.layout_text(&clock, &TextStyle::new(15.0));
+        let l = ui.layout_text(&clock, &TextStyle::new(22.0).weight(Weight::Semibold));
         let r = ui.allocate(vec2(w, l.size.y));
         ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.min.y), &l, ink);
-        ui.space(12.0);
+
+        // Push the controls neatly toward the bottom of the sheet.
+        let left = (ui.available().max.y - 72.0 - 8.0).max(16.0);
+        ui.space(left);
         let row = ui.allocate(vec2(w, 72.0));
         let cy = row.min.y + 32.0;
         if phase == Phase::Recording {
