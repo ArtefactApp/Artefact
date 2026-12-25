@@ -306,6 +306,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let kind = info.kind;
     let count = state.sizes.len();
     remember::sync(state, data, doc);
+    aloud::take_start(state);
     if data.viewer_prefs.brightness > 0.0 {
         crate::host::set_brightness(data.viewer_prefs.brightness);
     }
@@ -902,7 +903,7 @@ fn read_aloud(
     count: usize,
 ) {
     let Some(a) = &mut state.aloud else { return };
-    if a.show(ctx, area, data.backend.as_mut(), doc, title, count, &mut state.canvas) {
+    if a.show(ctx, area, data, doc, title, count, &mut state.canvas) {
         state.aloud = None;
     }
 }

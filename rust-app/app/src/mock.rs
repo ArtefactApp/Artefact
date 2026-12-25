@@ -333,7 +333,7 @@ const THOUGHTS: [(&str, &str); 30] = [
 /// The thought for `day` (local epoch day), rotating through all thirty.
 pub fn thought_for_day(day: i64) -> Thought {
     let i = day.rem_euclid(THOUGHTS.len() as i64) as usize;
-    let (quote, reflection) = THOUGHTS[i];
+    let (quote, reflection) = crate::screens::audio::thoughts::localized(crate::i18n::language(), i).unwrap_or(THOUGHTS[i]);
     Thought { quote: quote.into(), reflection: reflection.into() }
 }
 
@@ -453,6 +453,10 @@ pub struct ViewerPrefs {
     /// The window brightness locked while reading, 0.05 to 1 (0: the system's).
     #[serde(default)]
     pub brightness: f32,
+    /// Read aloud's speed, an index of `audio::player::SPEEDS` (Kotlin
+    /// `readAloud/speed`); `None` for 1.0x.
+    #[serde(default)]
+    pub aloud_speed: Option<usize>,
 }
 
 // ---------------------------------------------------------------- notes

@@ -339,11 +339,17 @@ fn imported_audio(ctx: &mut Context, data: &mut Data) {
         ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t use that audio file");
         return;
     }
+    // Its length from the file (a WAV's header, or the phone's player).
+    let Some(duration_ms) = crate::screens::audio::audio_duration(&to) else {
+        let _ = std::fs::remove_file(&to);
+        ctx.toast(Some(Icon::Warning), "This audio can\u{2019}t be played here. On a computer, choose a WAV file.");
+        return;
+    };
     let title = path.file_stem().map_or("Imported audio".to_string(), |s| s.to_string_lossy().into_owned());
     data.voices.push(crate::mock::Voice {
         id,
         title,
-        duration_ms: 0,
+        duration_ms,
         updated: crate::mock::Stamp::now(),
         pinned: false,
     });
@@ -925,7 +931,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                     let path = crate::voice::note_path(v.0);
                     if ui.add(MenuItem::new("Export voice note").icon(Icon::Share)).clicked() {
                         if path.exists() {
-                            let name = format!("{}.m4a", data.voice(v).map_or("Voice note", |x| x.title.as_str()));
+                            let name = crate::screens::audio::voice_file_name(data.voice(v).map_or("Voice note", |x| x.title.as_str()), &path, false);
                             crate::host::hand_file(ui.ctx, data.data_dir.as_deref(), &path, &name, crate::host::Hand::Share);
                         } else {
                             ui.ctx.toast(Some(Icon::Warning), "No recording to export");

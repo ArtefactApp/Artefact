@@ -114,9 +114,31 @@ pub struct PageMap<'a> {
     sizes: &'a [Vec2],
     visible: (usize, usize),
     current: usize,
+    /// The page images drawn this frame: page, where on screen, the image.
+    drawn: &'a [(usize, Rect, ImageId)],
 }
 
 impl<'a> PageMap<'a> {
+    /// Multiplies `color` into the page's pixels inside `r` (screen points),
+    /// as Compose's `BlendMode.Multiply`: the page images under `r` are drawn
+    /// again there, tinted. White paper takes the colour, black ink stays
+    /// black. Read aloud marks its paragraph and word this way.
+    pub fn multiply(&self, p: &mut rust_glass::Painter, page: usize, r: Rect, color: Color) {
+        for (pg, at, img) in self.drawn {
+            if *pg != page {
+                continue;
+            }
+            let part = at.intersect(r);
+            if !part.is_positive() {
+                continue;
+            }
+            let size = at.size();
+            let f = |v: Vec2| vec2((v.x - at.min.x) / size.x.max(1e-6), (v.y - at.min.y) / size.y.max(1e-6));
+            let uv = Rect { min: f(part.min), max: f(part.max) };
+            p.image(part, 0.0, *img, uv, color);
+        }
+    }
+
     /// The canvas on screen.
     pub fn area(&self) -> Rect {
         self.area
@@ -286,6 +308,8 @@ pub struct Canvas {
     area: Rect,
     night: bool,
     waker_set: bool,
+    /// The page images drawn this frame ([`PageMap::multiply`]).
+    drawn: Vec<(usize, Rect, ImageId)>,
 }
 
 impl Default for Canvas {
@@ -324,6 +348,7 @@ impl Canvas {
             area: Rect::NOTHING,
             night: false,
             waker_set: false,
+            drawn: Vec::new(),
         }
     }
 
@@ -470,6 +495,7 @@ impl Canvas {
             sizes: &self.sizes,
             visible: (visible.start, visible.end),
             current: self.current_page(),
+            drawn: &self.drawn,
         }
     }
 
@@ -1160,6 +1186,7 @@ impl Canvas {
         let visible = self.visible();
         self.tiles.begin();
         self.detail.clear();
+        self.drawn.clear();
         let full = rust_glass::rect(0.0, 0.0, 1.0, 1.0);
         let snap = |v: f32| (v * ppp).round() / ppp;
         for i in visible.clone() {
@@ -1205,6 +1232,7 @@ impl Canvas {
             }
             if let Some(img) = base_img {
                 ui.painter().image(r, 0.0, img, full, Color::WHITE);
+                self.drawn.push((i, r, img));
             }
             // The part of the page on screen, in its points.
             let vis = r.intersect(area);
@@ -1236,6 +1264,7 @@ impl Canvas {
                 let scale = s.get();
                 let tiles = &mut self.tiles;
                 let detail_list = &mut self.detail;
+                let drawn = &mut self.drawn;
                 let mut p = ui.painter();
                 tiles::cover(size, s, vis_pt, |px| {
                     let key = TileKey { page, scale: s, rect: Some(px), generation: generation_now };
@@ -1246,6 +1275,7 @@ impl Canvas {
                         let at = r.min + vec2(px.x as f32, px.y as f32) / scale * k;
                         let sz = vec2(px.width as f32, px.height as f32) / scale * k;
                         p.image(Rect::from_min_size(at, sz), 0.0, img, full, Color::WHITE);
+                        drawn.push((i, Rect::from_min_size(at, sz), img));
                     }
                 });
             }

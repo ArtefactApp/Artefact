@@ -2,7 +2,9 @@
 //! or a mock with levels from a timer when there is none), stops on the red button, then lets you listen to the
 //! recording on its waveform (tap or drag to seek) before Post, Delete or
 //! Record again. Closing the sheet while recording posts what was recorded;
-//! closing after stopping throws it away.
+//! closing after stopping throws it away. A microphone that was refused gets
+//! Kotlin's toast, or, refused before, the "Use the microphone?" dialog with
+//! Open settings; under 60 MB free the recording does not start.
 
 use rust_glass::prelude::*;
 use rust_glass::widgets::dialog;
@@ -10,7 +12,7 @@ use rust_glass::widgets::dialog;
 use super::waveform::{self, SKY, TOMATO, Wave};
 use crate::kit::line_group::LineButton;
 use crate::kit::line_icons::Line;
-use crate::voice::{Player, Recorder};
+use crate::voice::{Player, Recorder, Refusal};
 
 /// The longest a comment can be, in milliseconds, and when the warning comes.
 pub const MAX_MS: f32 = 30.0 * 60.0 * 1000.0;
@@ -44,6 +46,49 @@ pub struct VoiceSheet {
     /// Playback.
     pub playing: bool,
     pub position: f32,
+    /// "Use the microphone?" is up.
+    pub rationale: bool,
+}
+
+/// What the person is told when the microphone did not record. `true` when
+/// the dialog should explain instead (it was refused before).
+pub fn tell_refusal(ctx: &mut Context, why: Refusal) -> bool {
+    match why {
+        Refusal::None => {}
+        Refusal::Denied => ctx.toast(Some(Icon::Warning), "Voice comments need access to the microphone."),
+        Refusal::NoStorage => {
+            ctx.toast(Some(Icon::Warning), "Not enough free storage to record. Free up some space and try again.")
+        }
+        Refusal::Failed => {
+            ctx.toast(Some(Icon::Warning), "The microphone couldn't be started. Another app may be using it.")
+        }
+        Refusal::AskedBefore => return true,
+    }
+    ctx.haptic(Feel::Reject);
+    false
+}
+
+/// "Use the microphone?" (Kotlin `MicRationaleDialog`): Open settings takes
+/// the person to the app's page in the phone's settings.
+pub fn rationale_dialog(ctx: &mut Context, open: &mut bool) {
+    if !*open {
+        return;
+    }
+    let pick = dialog::alert(
+        ctx,
+        Id::new("voice mic rationale"),
+        open,
+        "Use the microphone?",
+        "Artefact needs the microphone to record voice comments. You can allow it in the app's settings.",
+        &["Not now", "Open settings"],
+    );
+    if pick == Some(1) {
+        if crate::host::ANDROID {
+            crate::voice::bridge::ask("rec-settings", &[]);
+        } else {
+            ctx.toast(Some(Icon::Phone), "The app's settings open on the phone");
+        }
+    }
 }
 
 /// What the sheet gave back this frame.
@@ -131,6 +176,7 @@ fn subtitle(phase: Phase, playing: bool) -> &'static str {
 
 /// Runs the sheet for one frame.
 pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
+    rationale_dialog(ctx, &mut st.rationale);
     if st.phase == Phase::Closed && !st.open {
         return Outcome::None;
     }
@@ -141,6 +187,15 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         st.elapsed = st.rec.elapsed_ms() as f32;
         let bars = st.rec.new_bars();
         st.levels.extend(bars);
+        let why = if st.rec.failed() { st.rec.refusal() } else { Refusal::None };
+        if why != Refusal::None && st.elapsed < 300.0 {
+            // It never started: say why, and the sheet goes.
+            st.discard();
+            st.rationale = tell_refusal(ctx, why);
+            st.open = false;
+            st.phase = Phase::Closed;
+            return Outcome::None;
+        }
         if st.rec.failed() || st.rec.capped() {
             if st.elapsed >= MAX_MS {
                 ctx.toast(Some(Icon::Info), "Recording stopped at 30 minutes.");

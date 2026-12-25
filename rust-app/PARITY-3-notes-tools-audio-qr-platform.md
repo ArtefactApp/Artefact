@@ -175,18 +175,18 @@ Big picture
 | Back 15 / Play-Pause (56 dp Sky) / Forward 15 / Stop (34 dp), "Read again" when finished | ReadAloud.kt:532 | ✅ | player.rs |
 | Skip math: round(15 s x 128 wpm / 60 x speed), min 1 word, across paragraphs and pages | ReadAloud.kt:332 | ✅ (`SKIP_WORDS`) | audio/read_aloud.rs:23 |
 | Speech: TextToSpeech with word range events, rate = speed, re-speak on rate change | ReadAloud.kt:186 | ✅ on the Tools tile screen via `voice::Speech` / `VoiceBridge`; falls back to a timer with no voice | audio/read_aloud.rs, voice/speech.rs |
-| Highlight: paragraph #FFFFBB, word #F8D904, Multiply blend, over real page lines | ReadAloud.kt:467 | 🟡 pale/strong yellow on a mock paragraph card, Normal blend, not on real PDF page rects | audio/read_aloud.rs:400 |
-| Viewer integration: bar over the viewer, follow-scroll to the paragraph, page change | ReadAloud.kt:240, ViewerScreen.kt:542 | ❌ viewer's read aloud is a timer-driven progress bar, no speech, no text, no highlight | screens/viewer/mod.rs:611 |
-| Tap a word on the page moves the reading (12 dp slop) | ViewerScreen.kt:259 | 🟡 works on the Tools-screen mock document only | audio/read_aloud.rs |
-| Real paragraphs from `readingBlocks` / `textRects` / glyph mapping | lib.rs:1043 | ❌ (reads `mock_office` text) | none |
-| Resume position per doc (`pos:<key>`), "Reading on from where you stopped" + Start over | AppViewModel.kt:756 | ❌ | none |
-| Speed persisted (`readAloud/speed`) | ReadAloud.kt:392 | ❌ | none |
-| Language preference (Settings page "Read aloud language") | SettingsScreen.kt:389 | 🟡 page exists; index is not wired to `Speech` | settings/mod.rs:186 |
-| Encrypted document refusal toast | AppViewModel.kt:758 | ❌ | none |
+| Highlight: paragraph #FFFFBB, word #F8D904, Multiply blend, over real page lines | ReadAloud.kt:467 | ✅ multiplied into the page images over the engine line rects (PDF); Word and slides read on their own screen with tinted text | screens/viewer/aloud.rs, viewer/canvas.rs |
+| Viewer integration: bar over the viewer, follow-scroll to the paragraph, page change | ReadAloud.kt:240, ViewerScreen.kt:542 | ✅ PDF read over its pages with the bar, speech, follow-scroll and page turns; needs a phone test for the voice | screens/viewer/aloud.rs |
+| Tap a word on the page moves the reading (12 dp slop) | ViewerScreen.kt:259 | ✅ 12 dp slop on PDF pages and on the reading screen | screens/viewer/aloud.rs |
+| Real paragraphs from `readingBlocks` / `textRects` / glyph mapping | lib.rs:1043 | 🟡 PDFs use the engine page text; Word and slides still read the stand-in text of the reading screen | screens/viewer/aloud.rs, audio/read_aloud.rs |
+| Resume position per doc (`pos:<key>`), "Reading on from where you stopped" + Start over | AppViewModel.kt:756 | ✅ "Reading on from where you stopped" with Start over | screens/viewer/aloud.rs, audio/read_aloud.rs |
+| Speed persisted (`readAloud/speed`) | ReadAloud.kt:392 | ✅ `viewer_prefs.aloud_speed` | audio/mod.rs |
+| Language preference (Settings page "Read aloud language") | SettingsScreen.kt:389 | ✅ the Settings choice is the language handed to speech; needs a phone test | audio/mod.rs |
+| Encrypted document refusal toast | AppViewModel.kt:758 | ✅ | screens/viewer/aloud.rs, audio/read_aloud.rs |
 | "Read aloud needs a text-to-speech voice on this phone." problem text | ReadAloud.kt:186 | ✅ on Android when no voice | audio/read_aloud.rs
-| Entry points: page menu, More sheet, quick tool, selection menu "Read aloud / Read from here", Tools tile | PageMenu.kt:95 | 🟡 More sheet, quick tool, Tools tile; selection entries not verified | viewer/mod.rs:543, 591 |
-| ReadAloudService: foreground (mediaPlayback) service, MediaSession, ongoing notification with Back 15 / Play-Pause / Forward 15 / Stop, swipe-away stops, task removed stops | ReadAloudService.kt | ❌ no service, no channel, no notification | rust-android manifest |
-| Manifest: FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK | AndroidManifest.xml:36 | ❌ | rust-android manifest |
+| Entry points: page menu, More sheet, quick tool, selection menu "Read aloud / Read from here", Tools tile | PageMenu.kt:95 | ✅ including selection "Read aloud / Read from here" | viewer/mod.rs, viewer/select.rs |
+| ReadAloudService: foreground (mediaPlayback) service, MediaSession, ongoing notification with Back 15 / Play-Pause / Forward 15 / Stop, swipe-away stops, task removed stops | ReadAloudService.kt | ✅ service and media buttons wired to the bar; needs a phone test | ReadAloudService.java, screens/viewer/aloud.rs |
+| Manifest: FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK | AndroidManifest.xml:36 | ✅ | AndroidManifest.xml |
 
 ---
 
@@ -195,24 +195,24 @@ Big picture
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
 | Recorder: 16 kHz mono 16-bit WAV, 50 ms level chunks, 30 min cap, 29 min warning | VoiceRecorder.kt:26 | ✅ (`voice/recorder.rs`, AudioRecord via `VoiceBridge`) | voice/recorder.rs |
-| Noise suppressor when available | VoiceRecorder.kt:60 | 🟡 not verified in `VoiceBridge.java` | rust-android VoiceBridge.java |
+| Noise suppressor when available | VoiceRecorder.kt:60 | ✅ needs a phone test | VoiceBridge.java |
 | Player: play/pause, seek by fraction, 100 ms ticker, "m:ss" clock | VoiceRecorder.kt:175 | ✅ | voice/player.rs |
 | RECORD_AUDIO runtime request on first record | MainActivity.kt:144 | ✅ (`requestPermissions` in VoiceBridge) | VoiceBridge.java:302 |
-| Mic rationale dialog "Use the microphone?" and refusal toast "Voice comments need access to the microphone." | VoiceSheet.kt:250 | ❌ | none |
-| < 60 MB free storage guard (voice comments) | AppViewModel.kt (`startVoice`) | ❌ | none |
+| Mic rationale dialog "Use the microphone?" and refusal toast "Voice comments need access to the microphone." | VoiceSheet.kt:250 | ✅ dialog with Open settings, and the refusal toasts; needs a phone test | audio/voice_sheet.rs, VoiceBridge.java |
+| < 60 MB free storage guard (voice comments) | AppViewModel.kt (`startVoice`) | ✅ needs a phone test | VoiceBridge.java |
 | Desk capsule recorder: Cancel, pulsing Tomato dot, clock, 22-bar live wave, white Stop; morph spring and jelly | CreateDock.kt:461 | ✅ | audio/voice_notes.rs |
 | Keep rules: under 600 ms is deleted, "Too short to keep…"; Rise / Reject / Confirm haptics | CreateDock.kt:127 | ✅ | voice_notes.rs:28, 139, 165 |
 | Name sheet "Name this voice note" with date and m:ss; Rename | HomeScreen.kt:617 | ✅ | voice_notes.rs:567 |
 | Voice card: 92 dp, periwinkle gradient, play on tap, shared player (tap another loads it) | Cards.kt:370 | ✅ | voice_notes.rs |
-| Card menu: Rename, Save to Downloads, Pin, Delete | HomeScreen.kt:591 | 🟡 menu present; "Save to Downloads" only toasts ".m4a" (the WAV is not converted or written to Downloads) | voice_notes.rs:335, 425 |
-| WAV to M4A encode (`wavToM4a`) and export to Downloads | AudioExport.kt, AppViewModel.kt:3084 | ❌ | none |
-| Import audio (`GetContent audio/*`, copy into notes media) | HomeScreen.kt:422 | ❌ menu item adds a fake 95 s "Imported audio" | screens/home/mod.rs:277 |
+| Card menu: Rename, Save to Downloads, Pin, Delete | HomeScreen.kt:591 | ✅ Save to Downloads writes the file | audio/voice_notes.rs |
+| WAV to M4A encode (`wavToM4a`) and export to Downloads | AudioExport.kt, AppViewModel.kt:3084 | ✅ AAC .m4a on a phone (WAV kept with a note if it cannot encode); desktop saves the .wav; needs a phone test | AudioExport.java, DocBridge.java |
+| Import audio (`GetContent audio/*`, copy into notes media) | HomeScreen.kt:422 | ✅ the picked file is copied and its length read; desktop takes WAV only | screens/home/mod.rs |
 | Waveform of 48 bars from the recording | Notes.kt:228 | ✅ | voice_notes.rs:114 |
 | Voice comment sheet: "Record voice comment", state subtitles, Post, 56 dp Stop, waveform with seek, Delete / Play / Record again, close-while-recording posts | VoiceSheet.kt:63 | ✅ UI | audio/voice_sheet.rs |
 | 29 min "Recording stops at 30 minutes." toast, 30 min stop | VoiceSheet.kt:107 | ✅ | voice_sheet.rs:146 |
-| Post as a PDF Sound annotation (`comment_add type:"sound"`) | AppViewModel.kt:1165 | ❌ toast only | voice_notes.rs:381, annotate/chrome.rs:561 |
-| Voice comment playback inside the comment panel (`saveSound`, play/seek) | VoiceSheet.kt:213 | ❌ | none |
-| Local audio playback service (notes list player: previous/next/loop, notification) | LocalAudioService.kt | ❌ | none |
+| Post as a PDF Sound annotation (`comment_add type:"sound"`) | AppViewModel.kt:1165 | ✅ from the viewer (`NewAnnotation::Sound`); the voice notes screen has no document to post to | viewer/annotate/chrome.rs |
+| Voice comment playback inside the comment panel (`saveSound`, play/seek) | VoiceSheet.kt:213 | ✅ needs a phone test | viewer/annotate/comments.rs |
+| Local audio playback service (notes list player: previous/next/loop, notification) | LocalAudioService.kt | 🟡 playback goes on in the background with Play/Pause and Stop; no previous, next or loop; needs a phone test | LocalAudioService.java |
 
 ---
 
@@ -337,11 +337,11 @@ Big picture
 |---|---|---|---|
 | Today card shows quote + reflection (`**` removed, 5 lines, fading) | DeskPages.kt:650 | ✅ | home/pages.rs:264 |
 | Daily rotation: `floorMod(epochDay, 30)` over 30 quotes and reflections, changes at local midnight | Thoughts.kt:13 | ✅ | mock.rs, home/pages.rs |
-| Localised quotes (ar, de, es, fr, it, pt, pt-BR, ru) | strings arrays | ❌ English only | none |
+| Localised quotes (ar, de, es, fr, it, pt, pt-BR, ru) | strings arrays | ✅ ar, de, es, fr, it, pt, pt-BR, ru, tr, zh-CN | audio/thoughts.rs |
 | Thoughts page: title, three shelves Text / Images / Audios, deck of up to three cards, empty text, "Create new" pill | DeskPages.kt:220 | ✅ | home/pages.rs |
 | Deck depth transform (36 k up, scale .863, tints), spring (0.9, 420), swipe with rotation x/width x 9°, throw past quarter width or 1400 px/s with Tick | DeskPages.kt:358 | ✅ | home/pages.rs:598 |
 | Front card content (title, date, lead line, pictures, voice length) and long-press menu with Rename sheet | DeskPages.kt:524 | ✅ | home/pages.rs |
-| Voice playback from the deck | DeskPages.kt:245 | 🟡 depends on the Voice note player (E) | home/pages.rs |
+| Voice playback from the deck | DeskPages.kt:245 | ✅ a tap on the front voice card plays it | home/pages.rs, home/cards.rs |
 | Starter note "Thought of the day" whose card opens the page | HomeScreen.kt:341 | ✅ | home/mod.rs |
 | Sky "Thoughts" aurora wallpaper (`sky_thoughts`) | ClearApp.kt:182 | 🟡 not verified | wallpaper.rs |
 

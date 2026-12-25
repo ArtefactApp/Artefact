@@ -2,8 +2,9 @@
 //! circle at the foot turns into a dark capsule while recording (Cancel, a
 //! pulsing dot, the time, a live wave, Stop); Stop asks for a name and the
 //! note joins the list. A card plays on tap (a timer is the player) and its
-//! menu renames, saves to Downloads, pins and deletes. Everything is mock:
-//! levels come from a timer, nothing is recorded or played.
+//! menu renames, saves to Downloads (as .m4a on a phone, which encodes the
+//! WAV recording; as the .wav itself on a desktop), pins and deletes. With no
+//! microphone the levels come from a timer and nothing is recorded.
 
 use std::collections::HashMap;
 
@@ -73,6 +74,8 @@ pub struct State {
     comment: VoiceSheet,
     /// How many comments were posted, for the toast and the tests.
     pub comments: u32,
+    /// "Use the microphone?" is up (refused before).
+    rationale: bool,
 }
 
 impl Default for State {
@@ -100,6 +103,7 @@ impl Default for State {
             pending: None,
             comment: VoiceSheet::default(),
             comments: 0,
+            rationale: false,
         }
     }
 }
@@ -174,6 +178,24 @@ impl State {
     }
 }
 
+/// Save to Downloads (Kotlin `exportVoiceNote`): a phone encodes the WAV to
+/// AAC in an .m4a (`AudioExport.java`, or keeps the .wav when it can't); a
+/// desktop has no encoder and saves the .wav.
+pub(crate) fn save_to_downloads(ctx: &mut Context, data: &mut Data, id: VoiceId) {
+    let title = data.voice(id).map(|v| v.title.clone()).unwrap_or_default();
+    let path = note_path(id.0);
+    if !path.is_file() {
+        ctx.haptic(Feel::Reject);
+        ctx.toast(Some(Icon::Warning), "This voice note has no recording to save.");
+        return;
+    }
+    let name = super::voice_file_name(&title, &path, crate::host::ANDROID);
+    match crate::host::save_download(ctx, data.data_dir.as_deref(), &path, &name) {
+        Some(saved) => ctx.toast(Some(Icon::Download), format!("Saved {saved} to Downloads")),
+        None => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t save to Downloads."),
+    }
+}
+
 /// The card's colours: periwinkle, lighter in light mode.
 fn card_colors(dark: bool) -> (Color, Color, Color) {
     if dark {
@@ -185,6 +207,7 @@ fn card_colors(dark: bool) -> (Color, Color, Color) {
 
 pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let dt = ctx.dt;
+    voice_sheet::rationale_dialog(ctx, &mut st.rationale);
     // The mock microphone.
     if st.rec == Rec::Recording && st.real {
         st.elapsed = st.mic.elapsed_ms() as f32;
@@ -195,7 +218,12 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             st.levels.drain(..extra);
         }
         st.pulse += dt * (std::f32::consts::TAU / 0.7);
-        if st.mic.failed() || st.mic.capped() {
+        let why = if st.mic.failed() { st.mic.refusal() } else { crate::voice::Refusal::None };
+        if why != crate::voice::Refusal::None && st.elapsed < 300.0 {
+            // It never started (refused, busy, no room): say why, no note.
+            st.finish(ctx, false, 0);
+            st.rationale = voice_sheet::tell_refusal(ctx, why);
+        } else if st.mic.failed() || st.mic.capped() {
             let n = data.voices.len();
             st.finish(ctx, true, n);
         }
@@ -420,10 +448,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                 st.name_open = true;
                 st.focus = 0;
             }
-            1 => {
-                let t = data.voice(id).map(|v| v.title.clone()).unwrap_or_default();
-                ctx.toast(Some(Icon::Download), format!("Saved as {t}.m4a in Downloads"));
-            }
+            1 => save_to_downloads(ctx, data, id),
             2 => {
                 if let Some(v) = data.voices.iter_mut().find(|v| v.id == id) {
                     v.pinned = !v.pinned;

@@ -1,4 +1,5 @@
-//! Read aloud, with a mock voice. The document is read paragraph by
+//! Read aloud of Word documents and slides (a PDF goes to the viewer, which
+//! reads over its pages: `viewer::aloud`). The document is read paragraph by
 //! paragraph; the paragraph being read is tinted pale yellow and the word a
 //! stronger yellow, the page follows the reading, a tap on a word moves it
 //! there. The words are spoken by [`crate::voice::Speech`] and the highlight
@@ -21,6 +22,7 @@ use crate::voice::{Speech, SpeechEvent};
 const WORDS_PER_SECOND: f32 = 160.0 / 60.0;
 /// What 15 seconds are, in words, at 1.0x (128 words a minute).
 const SKIP_WORDS: f32 = 15.0 * 128.0 / 60.0;
+const START_OVER: &str = "read aloud screen start over";
 
 /// One paragraph: its words as byte ranges, and the page it is on.
 struct Block {
@@ -78,6 +80,9 @@ pub struct State {
     base: usize,
     /// The document the notification was told about.
     title_sent: Option<DocId>,
+    /// The key the place is kept under in `Data::aloud_screen`.
+    key: String,
+    lang: &'static str,
 }
 
 impl Default for State {
@@ -105,6 +110,8 @@ impl Default for State {
             resync: false,
             base: 0,
             title_sent: None,
+            key: String::new(),
+            lang: "",
         }
     }
 }
@@ -125,6 +132,36 @@ impl State {
             .map(|(i, text)| Block { words: words_of(&text), page: i * self.pages / n, text })
             .collect();
         self.block_y = vec![0.0; self.blocks.len()];
+        self.speed = super::saved_speed(data);
+        self.lang = super::speech_lang(data);
+        self.key = match data.backend.path(id) {
+            Some(p) => p.to_string_lossy().into_owned(),
+            None => doc.name.clone(),
+        };
+    }
+
+    /// The remembered place of this document: paragraph and word, if any.
+    fn saved(&self, data: &Data) -> Option<(usize, usize)> {
+        let p = data.aloud_screen.iter().find(|(k, _)| *k == self.key)?.1;
+        let b = self.blocks.get(p[0] as usize)?;
+        Some((p[0] as usize, (p[1] as usize).min(b.words.len().saturating_sub(1))))
+    }
+
+    /// Keeps the place (gone once the reading is over or stopped).
+    fn remember(&self, data: &mut Data) {
+        let at = data.aloud_screen.iter().position(|(k, _)| *k == self.key);
+        let keep = self.started && !self.finished;
+        match (keep, at) {
+            (true, Some(i)) => data.aloud_screen[i].1 = [self.block as u32, self.word as u32, self.speed as u32],
+            (true, None) => {
+                data.aloud_screen.push((self.key.clone(), [self.block as u32, self.word as u32, self.speed as u32]))
+            }
+            (false, Some(i)) if self.finished => {
+                data.aloud_screen.remove(i);
+            }
+            _ => {}
+        }
+        data.aloud_screen.truncate(200);
     }
 
     fn total_words(&self) -> usize {
@@ -154,7 +191,7 @@ impl State {
         let at = b.words.get(self.word).map_or(0, |w| w.0);
         self.base = at;
         let (text, rate) = (b.text[at..].to_string(), SPEEDS[self.speed]);
-        self.speech.speak(&text, rate, "")
+        self.speech.speak(&text, rate, self.lang)
     }
 
     /// Follows the voice for `dt` seconds, or the timer when there is none.
@@ -306,8 +343,47 @@ fn paper(dark: bool) -> (Color, Color) {
 
 pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let want = data.read_aloud_doc.unwrap_or(DocId(1));
+    // A PDF is read over its pages, in the viewer (Kotlin `startPendingTool`).
+    if data.read_aloud_doc.is_some() && data.doc(want).is_some_and(|d| d.kind == crate::mock::DocKind::Pdf) {
+        data.read_aloud_doc = None;
+        data.start_tool = Some(crate::screens::viewer::quick::QuickTool::ReadAloud);
+        data.touch_recent(want);
+        nav.replace(crate::shell::Route::Viewer(want));
+        ctx.request_repaint();
+        return;
+    }
     if st.doc != Some(want) {
+        if let crate::backend::Fetch::Ready(i) = data.backend.info(want)
+            && i.encrypted
+        {
+            ctx.haptic(Feel::Reject);
+            ctx.toast(Some(Icon::Warning), "Read aloud isn't available for password-protected documents.");
+            data.read_aloud_doc = None;
+            nav.back();
+            return;
+        }
         st.load(data, want);
+        if let Some((b, w)) = st.saved(data) {
+            st.block = b;
+            st.word = w;
+            st.last_block = b;
+            ctx.toast_with_action(None, "Reading on from where you stopped", "Start over", START_OVER);
+        }
+    }
+    if ctx.toast_taken(START_OVER) {
+        st.speech.stop();
+        st.live = false;
+        st.block = 0;
+        st.word = 0;
+        st.word_t = 0.0;
+        st.finished = false;
+        st.last_block = usize::MAX;
+        if st.playing {
+            st.resync = true;
+        }
+        if let Some(i) = data.aloud_screen.iter().position(|(k, _)| *k == st.key) {
+            data.aloud_screen.remove(i);
+        }
     }
     let dt = ctx.dt;
     st.pump(dt);
@@ -530,6 +606,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     }
     if let Some(i) = out.speed {
         st.speed = i;
+        data.viewer_prefs.aloud_speed = Some(i);
         st.resync = true;
         ctx.haptic(Feel::Tick);
     }
@@ -540,6 +617,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         st.shown_progress = Spring::new(0.0);
         ctx.haptic(Feel::Fall);
     }
+    st.remember(data);
     if back {
         crate::host::read_aloud_end();
         st.stop();

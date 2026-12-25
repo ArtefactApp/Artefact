@@ -78,16 +78,22 @@ impl Player {
 
     #[cfg(target_os = "android")]
     fn load(&mut self, path: &Path) -> Result<(), String> {
-        // The levels come from the file, the sound from the activity's MediaPlayer.
-        let w = super::wav::read(path)?;
-        let step = (w.rate as usize * w.channels as usize / 20).max(1);
-        self.peaks = w
-            .samples
-            .chunks(step)
-            .map(|c| (c.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0) as f32 / 32768.0 * 2.5).min(1.0))
-            .collect();
+        // The levels come from the file, the sound from the activity's
+        // MediaPlayer, which also plays what is not a WAV (an imported MP3,
+        // M4A...): that has no levels.
+        let w = super::wav::read(path).ok();
+        self.peaks = match &w {
+            Some(w) => {
+                let step = (w.rate as usize * w.channels as usize / 20).max(1);
+                w.samples
+                    .chunks(step)
+                    .map(|c| (c.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0) as f32 / 32768.0 * 2.5).min(1.0))
+                    .collect()
+            }
+            None => Vec::new(),
+        };
         let ms = super::bridge::play_open(&path.to_string_lossy()).ok_or("the player could not open it")?;
-        self.duration = ms.max(w.duration_ms());
+        self.duration = ms.max(w.map_or(0, |w| w.duration_ms()));
         Ok(())
     }
 

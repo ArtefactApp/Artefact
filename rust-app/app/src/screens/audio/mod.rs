@@ -1,11 +1,11 @@
-//! The audio screens: Read aloud (the player bar over the reading, with the
-//! words lit by a mock voice) and Voice notes (the recorder, the cards, the
-//! voice comment sheet). Both are mock: no microphone, no speech. The pieces
-//! they share, the waveform and the wavy progress, are [`waveform`]; the
-//! player bar is [`player`].
+//! The audio screens: Read aloud (the player bar over the reading, the words
+//! said by the phone's voice) and Voice notes (the recorder, the cards, the
+//! voice comment sheet). The pieces they share, the waveform and the wavy
+//! progress, are [`waveform`]; the player bar is [`player`].
 
 pub mod player;
 pub mod read_aloud;
+pub mod thoughts;
 pub mod voice_notes;
 pub mod voice_sheet;
 pub mod waveform;
@@ -22,6 +22,73 @@ use crate::shell::Nav;
 pub struct State {
     pub read_aloud: read_aloud::State,
     pub voice_notes: voice_notes::State,
+}
+
+/// The language tag Read aloud speaks in: Settings ▸ Read aloud language
+/// (an index of `settings::data::VOICES`), "" for the phone's own.
+pub fn speech_lang(data: &Data) -> &'static str {
+    const TAGS: [&str; 14] = [
+        "ar", "zh-CN", "nl-NL", "en-IN", "en-GB", "en-US", "fr-FR", "de-DE", "it-IT", "ja-JP", "pt-BR", "ru-RU",
+        "es-ES", "es-US",
+    ];
+    data.prefs.voice.and_then(|i| TAGS.get(i).copied()).unwrap_or("")
+}
+
+/// Read aloud's speed (an index of [`player::SPEEDS`]), the same in the
+/// viewer and on the Read aloud screen, kept between sessions.
+pub fn saved_speed(data: &Data) -> usize {
+    data.viewer_prefs.aloud_speed.unwrap_or(2).min(player::SPEEDS.len() - 1)
+}
+
+/// What kind of audio a file holds, by its first bytes: the extension it
+/// leaves the app with ("wav", "mp3", "m4a", "ogg", "flac"; "audio" unknown).
+pub fn audio_kind(path: &std::path::Path) -> &'static str {
+    use std::io::Read;
+    let mut head = [0u8; 12];
+    let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    let h = &head[..n];
+    if h.len() >= 12 && &h[..4] == b"RIFF" && &h[8..12] == b"WAVE" {
+        "wav"
+    } else if h.starts_with(b"ID3") || (h.len() >= 2 && h[0] == 0xFF && h[1] & 0xE0 == 0xE0) {
+        "mp3"
+    } else if h.len() >= 8 && &h[4..8] == b"ftyp" {
+        "m4a"
+    } else if h.starts_with(b"OggS") {
+        "ogg"
+    } else if h.starts_with(b"fLaC") {
+        "flac"
+    } else {
+        "audio"
+    }
+}
+
+/// How long the audio at `path` plays, in milliseconds: from a WAV's header,
+/// else (on the phone) from its player. `None` when it can't be played here.
+pub fn audio_duration(path: &std::path::Path) -> Option<u32> {
+    if let Ok(w) = crate::voice::wav::read(path) {
+        return Some(w.duration_ms());
+    }
+    if !crate::host::ANDROID {
+        return None;
+    }
+    let mut p = crate::voice::Player::new();
+    p.open(path).ok()?;
+    let ms = p.duration_ms();
+    p.close();
+    Some(ms)
+}
+
+/// The name a voice note leaves the app with: its title and the extension of
+/// what it holds. `encode` (Save to Downloads on a phone) asks for `.m4a`
+/// for a WAV, which the phone encodes on the way (`AudioExport.java`).
+pub fn voice_file_name(title: &str, path: &std::path::Path, encode: bool) -> String {
+    let base: String = title.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c }).collect();
+    let base = if base.trim().is_empty() { "Voice note".to_string() } else { base.trim().to_string() };
+    let ext = match audio_kind(path) {
+        "wav" if encode => "m4a",
+        other => other,
+    };
+    format!("{base}.{ext}")
 }
 
 /// The Read aloud screen (`ToolKind::ReadAloud`).
