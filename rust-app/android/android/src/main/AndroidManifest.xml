@@ -125,6 +125,24 @@
                 android:value="artefact_android" />
         </activity>
 
+        <!-- Quick to-do: the shortcut's and the tile's floating panel, translucent over the app in front.
+             Its own task and process (the library holds one window per process), not in Recents. -->
+        <activity
+            android:name=".QuickTodoActivity"
+            android:process=":quicktodo"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Artefact.Floating"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="artefact_android" />
+        </activity>
+
         <!-- Quick Preview (the Kotlin app's, ported): files other apps open with Artefact show first in
              a floating card, translucent over the app that opened them. Its own task and process, not
              in Recents; Open hands the file to ArtefactActivity. -->

@@ -12,9 +12,9 @@
         android:shortcutShortLabel="@string/quick_todo_name">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetClass="com.chethan616.artefact.rustui.ArtefactActivity"
+            android:targetClass="com.chethan616.artefact.rustui.QuickTodoActivity"
             android:targetPackage="com.chethan616.artefact.rustui">
-            <extra android:name="RUST_GLASS_ARTEFACT_GO" android:value="todo" />
+            <extra android:name="RUST_GLASS_ARTEFACT_GO" android:value="quicktodo" />
         </intent>
     </shortcut>
     <shortcut

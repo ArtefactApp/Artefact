@@ -218,6 +218,10 @@ final class HostBridge {
                     case "voice_settings":
                         settings.command(what, uri.getQueryParameter("on"));
                         break;
+                    case "quick_todo_close":
+                        activity.finish();
+                        activity.overridePendingTransition(0, 0);
+                        break;
                     case "widgets":
                         ArtefactWidgets.refresh(activity);
                         break;

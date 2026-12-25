@@ -22,9 +22,9 @@ public final class QuickTodoTile extends TileService {
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @SuppressWarnings("deprecation")
     public void onClick() {
-        Intent open = new Intent(this, ArtefactActivity.class)
+        Intent open = new Intent(this, QuickTodoActivity.class)
                 .setAction("com.chethan616.artefact.QUICK_TODO")
-                .putExtra(HostBridge.EXTRA_GO, "todo")
+                .putExtra(HostBridge.EXTRA_GO, "quicktodo")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, open,

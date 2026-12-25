@@ -101,15 +101,19 @@ public class ArtefactActivity extends GlassActivity {
         host.docs.prepareStart(getIntent());
         // The system's splash stays until Rust's first frame is on the display (the surface is
         // black until then), and hands over to the desk with the mark flying to its place.
-        SplashScreen splash = SplashScreen.installSplashScreen(this);
-        splash.setKeepOnScreenCondition(() -> !ready);
-        splash.setOnExitAnimationListener(this::leaveSplash);
+        if (!floating()) {
+            SplashScreen splash = SplashScreen.installSplashScreen(this);
+            splash.setKeepOnScreenCondition(() -> !ready);
+            splash.setOnExitAnimationListener(this::leaveSplash);
+        }
         super.onCreate(savedInstanceState);
-        sky = new View(this);
-        sky.setBackgroundColor(getColor(R.color.window_background));
-        // On the decor itself: setContentView (the activity's own) must not take it away.
-        ((ViewGroup) getWindow().getDecorView()).addView(sky, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (!floating()) {
+            sky = new View(this);
+            sky.setBackgroundColor(getColor(R.color.window_background));
+            // On the decor itself: setContentView (the activity's own) must not take it away.
+            ((ViewGroup) getWindow().getDecorView()).addView(sky, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         mark("created");
         host.setFirstFrameListener(this::firstFrame);
         // Recently Deleted is emptied of what is past its 30 days once a day, also while the app is closed.
@@ -133,6 +137,11 @@ public class ArtefactActivity extends GlassActivity {
         mark("first frame told");
         Choreographer c = Choreographer.getInstance();
         c.postFrameCallback(t -> c.postFrameCallback(t2 -> setReady()));
+    }
+
+    /** A translucent window over another app (Quick to-do): no splash, no sky. */
+    protected boolean floating() {
+        return false;
     }
 
     private void setReady() {

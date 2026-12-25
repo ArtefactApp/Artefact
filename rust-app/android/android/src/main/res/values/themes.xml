@@ -28,6 +28,18 @@
         <item name="postSplashScreenTheme">@style/Theme.Artefact</item>
     </style>
 
+    <!-- Quick to-do: the app's own window, translucent over the app in front (the panel draws its scrim). -->
+    <style name="Theme.Artefact.Floating" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+
     <!-- Quick Preview: a floating window over the app that opened the file. Translucent, so that app
          stays drawn behind it; no dim of the system's (the card draws its own scrim and animates it). -->
     <style name="Theme.Artefact.Preview" parent="android:Theme.Material.Light.NoActionBar">

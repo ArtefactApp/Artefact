@@ -369,14 +369,14 @@ Big picture
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
 | Launcher activity, singleTask, adjustResize, configChanges | AndroidManifest.xml:111 | ✅ | rust-android AndroidManifest.xml |
-| Static shortcuts: Quick to-do, Files | shortcuts.xml | 🟡 present, but "todo" opens the To-Do shelf in the app (no floating panel); Files opens the Files tab | rust-android res/xml/shortcuts.xml, launch.rs:249 |
+| Static shortcuts: Quick to-do, Files | shortcuts.xml | ✅ Quick to-do opens `QuickTodoActivity` (go `quicktodo`); Files opens the Files tab | rust-android res/xml/shortcuts.xml, launch.rs:249 |
 | Dynamic shortcuts for the two newest documents (`doc:<id>`, icon per kind) | HostBridge shortcuts | ✅ (Rust-only addition) | host.rs:152, HostBridge.java:174 |
 | Quick Preview activity (own process, translucent, VIEW filter for PDF / images / text / Office / Markdown / CSV) | AndroidManifest.xml:169 | ✅ | rust-android AndroidManifest.xml |
 | VIEW filter on the main activity for `content://` any type (open with Artefact) | AndroidManifest.xml:7 | ✅ VIEW/SEND intents handled in code (copied into files/Documents and opened, also into a running app via onNewIntent); VIEW filters stay on Quick Preview as in Kotlin | DocBridge.java, lib.rs take_in |
 | SEND / SEND_MULTIPLE share target for PDFs, Word, Excel, PPT, images, OPML, excalidraw, md, csv, txt | AndroidManifest.xml:125-165, MainActivity.kt:284 | ✅ (first file opens, the others join the library) | rust-android AndroidManifest.xml, DocBridge.java |
 | VIEW filters for `.opml` and `.excalidraw` by file name | AndroidManifest.xml:187-217 | 🟡 filters added to the Quick Preview activity; opening as a mind map depends on the mind map import; needs a phone test | AndroidManifest.xml |
 | `WindowActivity` ("Open in new window", multi-window document task) | AndroidManifest.xml:150 | 🟡 document task in a process of its own; needs a phone test | WindowActivity.java, host.rs |
-| `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | 🟡 Quick Settings tile `QuickTodoTile` (opens the app on To-Do; no floating panel); Settings row asks `quick_todo_tile` | QuickTodoTile.java, SettingsBridge.java |
+| `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | 🟡 `QuickTodoActivity` (translucent, own process, `Theme.Artefact.Floating`, finished by host command `quick_todo_close`), opened by the shortcut and the Quick Settings tile; needs a phone test (transparent surface) | QuickTodoTile.java, SettingsBridge.java |
 | `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | 🟡 daily JobService, scheduled at start; needs a phone test | TrashCleanup.java |
 | `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | ✅ both written and wired (LocalAudioService keeps voice-note playback going in the background); needs a phone test | ReadAloudService.java, LocalAudioService.java |
 | Widget receivers and `WidgetPickActivity` | AndroidManifest.xml:56-110 | ✅ | manifest |
