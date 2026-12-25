@@ -838,6 +838,8 @@ pub struct Data {
     pub notes: Vec<Note>,
     pub todos: Vec<TodoList>,
     pub maps: Vec<MindMap>,
+    /// The Quick to-do panel is out (launcher shortcut or tile) instead of the list page.
+    pub quick_todo: bool,
     /// A map shown read-only (a text note seen as a map); dropped when left.
     pub map_preview: Option<MapId>,
     pub voices: Vec<Voice>,
@@ -1338,6 +1340,7 @@ impl Data {
             pending_look: None,
             preview_external: false,
             map_preview: None,
+            quick_todo: false,
             pdf_tabs: Vec::new(),
             quick_preview: true,
             prefs: SettingsPrefs::default(),

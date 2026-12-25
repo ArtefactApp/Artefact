@@ -8,6 +8,7 @@
 //! list that is left empty is thrown away when the page closes.
 
 mod archive;
+mod quick;
 #[cfg(test)]
 mod captures;
 
@@ -33,6 +34,7 @@ enum Target {
 
 #[derive(Default)]
 pub struct State {
+    quick: quick::Quick,
     /// The list the screen showed last, to start afresh for another one.
     opened: Option<ListId>,
     /// A field that takes the focus in the next frame, and whether the caret

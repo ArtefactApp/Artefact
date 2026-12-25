@@ -163,7 +163,8 @@ impl ArtefactApp {
     pub fn go(&mut self, go: launch::Go, quietly: bool) {
         let route = match go {
             launch::Go::Files => Route::Files,
-            launch::Go::Todo => {
+            launch::Go::Todo | launch::Go::QuickTodo => {
+                self.data.quick_todo = matches!(go, launch::Go::QuickTodo);
                 let list = self.data.todos.iter().find(|l| l.pinned).or(self.data.todos.first()).map(|l| l.id);
                 Route::Todo(list.unwrap_or_else(|| self.data.new_todo()))
             }
@@ -485,6 +486,7 @@ impl App for ArtefactApp {
         screens::folders::overlays(ctx, nav, data);
         screens::onboarding::overlay(&mut screens.onboarding, ctx);
         screens::qr::overlays(&mut screens.qr, ctx, data);
+        screens::settings::app_lock_cover(ctx, data);
         // Keep the screen on while a document is open: up to 30 minutes without a touch.
         if ctx.input.fingers_down() > 0 || *last_touch == 0.0 {
             *last_touch = ctx.time;

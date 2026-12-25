@@ -269,7 +269,7 @@ Big picture
 | Today card "N to-dos left" / "Nothing left to do", opens the To-Do shelf | DeskPages.kt:696 | ✅ | home/pages.rs:340 |
 | Starter "Onboarding" list and migration | AppViewModel.kt:2956 | ✅ `store::seed_notes` puts the welcome note and the Onboarding list on an empty desk (Kotlin `seedNotes`) | store.rs, mock.rs |
 | Widget tick path (`NoteFile.toggle`, flipNow) | ArtefactWidgets.kt:447 | ✅ the widget's ticks are applied to the lists (Rust side) | widgets.rs |
-| Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | ❌ the shortcut opens the To-Do shelf inside the app instead | rust-android shortcuts.xml, launch.rs:249 |
+| Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | 🟡 Rust panel done: go `quicktodo` draws the dim and the sage card (list chips, items, add field, Open in Artefact, Close; `todo/quick.rs`). Android: point the shortcut and tile at go `quicktodo`, show the activity floating and translucent, finish it on host command `quick_todo_close` | rust-android shortcuts.xml, launch.rs:249 |
 
 ---
 

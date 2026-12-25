@@ -267,6 +267,8 @@ pub struct Launch {
 pub enum Go {
     /// A to-do list: the first one, or a new one.
     Todo,
+    /// The Quick to-do panel over the desk.
+    QuickTodo,
     /// The Files screen.
     Files,
     /// A recent document, by its library id.
@@ -278,6 +280,7 @@ impl Go {
     pub fn parse(text: &str) -> Option<Go> {
         match text.trim() {
             "todo" => Some(Go::Todo),
+            "quicktodo" => Some(Go::QuickTodo),
             "files" => Some(Go::Files),
             t => t.strip_prefix("doc:")?.parse().ok().map(|id| Go::Doc(crate::mock::DocId(id))),
         }
