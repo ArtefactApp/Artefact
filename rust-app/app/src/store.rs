@@ -586,7 +586,7 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                 }
                 let id = MapId(data.new_id());
                 in_folder.push((folder, format!("m-{}", id.0)));
-                maps.push(MindMap { id, title, nodes, updated, pinned });
+                maps.push(MindMap { id, title, nodes, updated, pinned, look: Default::default() });
             }
             _ => {
                 let thought = r.get("thought").and_then(Value::as_i64).unwrap_or(0) != 0;

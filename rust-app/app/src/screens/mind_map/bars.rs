@@ -12,7 +12,7 @@ use rust_glass::widgets::popup::{popup, popup_progress};
 use rust_glass::widgets::press::PressEffect;
 use rust_glass::widgets::slider::Stepper;
 
-use super::model::PALETTE;
+use super::model::{Direction, MapLayout, PALETTE};
 use crate::kit::glyph_button::{GlyphButton, GlyphGroup};
 use crate::kit::glyphs::{self, Glyph};
 use crate::kit::text;
@@ -24,7 +24,16 @@ pub enum Action {
     Undo,
     Redo,
     Fit,
-    ToggleSides,
+    /// Look for words in the map.
+    Search,
+    /// The next (1) or previous (-1) idea found.
+    SearchStep(i8),
+    SearchClose,
+    Style(StyleOp),
+    /// The map as an outline.
+    Outline,
+    Layout(MapLayout),
+    Direction(Direction),
     /// Save as: "png", "pdf" or "opml".
     Export(&'static str),
     ZoomIn,
@@ -38,6 +47,19 @@ pub enum Action {
     Delete,
     Done,
     AddIdea,
+}
+
+/// A change to how an idea's words are set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StyleOp {
+    Bold,
+    Italic,
+    Underline,
+    Strike,
+    Mark,
+    Ink(Option<u32>),
+    Size(bool),
+    Align(i8),
 }
 
 /// Space between a bar and the edge of the screen.
@@ -81,12 +103,32 @@ pub struct Top<'a> {
     pub title: &'a str,
     pub can_undo: bool,
     pub can_redo: bool,
-    pub one_sided: bool,
+    pub layout: MapLayout,
+    pub direction: Direction,
+}
+
+/// Which list the More menu shows: its own, or the layouts or directions
+/// to choose from, which open where it was once it has folded away.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum MenuMode {
+    #[default]
+    Main,
+    Layout,
+    Direction,
+}
+
+/// What the More menu keeps between frames.
+#[derive(Default)]
+pub struct MenuState {
+    mode: MenuMode,
+    /// The list to open next, once the menu is back in its button.
+    reopen: Option<MenuMode>,
+    id: Option<Id>,
 }
 
 /// Back, the name, undo and redo, More; the zoom buttons under them. Returns
 /// where the bar ends.
-pub fn top(ctx: &mut Context, area: Rect, bar: Top, out: &mut Vec<Action>) -> f32 {
+pub fn top(ctx: &mut Context, area: Rect, bar: Top, menu: &mut MenuState, out: &mut Vec<Action>) -> f32 {
     let h = ctx.theme.control_height + 4.0;
     let y = area.min.y + 8.0;
     let (left, right) = (area.min.x + MARGIN, area.max.x - MARGIN);
@@ -131,7 +173,7 @@ pub fn top(ctx: &mut Context, area: Rect, bar: Top, out: &mut Vec<Action>) -> f3
                 None => {}
             }
         });
-        ui.in_rect("more", more, |ui| more_menu(ui, bar.one_sided, out));
+        ui.in_rect("more", more, |ui| more_menu(ui, &bar, menu, out));
     });
 
     // The zoom buttons: in the bar on a wide window, under it on a phone.
@@ -170,30 +212,74 @@ fn name_capsule(ui: &mut Ui, rect: Rect, title: &str) {
     }
 }
 
-/// The More menu: fit, the sides, and the three ways to save.
-fn more_menu(ui: &mut Ui, one_sided: bool, out: &mut Vec<Action>) {
+/// The More menu: fit, search, the outline, the layout and direction, and the
+/// three ways to save (Kotlin's order). Layout and Direction fold it away and
+/// open their own list in its place.
+fn more_menu(ui: &mut Ui, bar: &Top, state: &mut MenuState, out: &mut Vec<Action>) {
+    if let (Some(next), Some(id)) = (state.reopen, state.id)
+        && !ui.ctx.popup_open(id)
+        && popup_progress(ui.ctx, id) <= 0.001
+    {
+        state.reopen = None;
+        state.mode = next;
+        ui.ctx.set_popup(id, true);
+        ui.ctx.haptic(Feel::Rise);
+    }
+    let was_open = state.id.is_some_and(|id| ui.ctx.popup_open(id));
+    let mode = state.mode;
     let mut chosen = None;
-    let menu = MenuButton::new("").icon(Icon::Ellipsis).menu_width(250.0).show(ui, |ui| {
-        if ui.add(MenuItem::new("Fit to screen").icon(Icon::ChevronsUpDown)).clicked() {
-            chosen = Some(Action::Fit);
+    let menu = MenuButton::new("").icon(Icon::Ellipsis).menu_width(250.0).show(ui, |ui| match mode {
+        MenuMode::Main => {
+            let items: [(&str, Icon, Action); 8] = [
+                ("Fit to screen", Icon::ChevronsUpDown, Action::Fit),
+                ("Search in map", Icon::Search, Action::Search),
+                ("Outline view", Icon::Layers, Action::Outline),
+                ("Layout", Icon::Grid, Action::Layout(bar.layout)),
+                ("Direction", Icon::Forward, Action::Direction(bar.direction)),
+                ("Save as image", Icon::Photo, Action::Export("png")),
+                ("Save as PDF", Icon::Download, Action::Export("pdf")),
+                ("Export as OPML", Icon::Share, Action::Export("opml")),
+            ];
+            for (k, (label, icon, a)) in items.into_iter().enumerate() {
+                if ui.add(MenuItem::new(label).icon(icon)).clicked() {
+                    chosen = Some(match k {
+                        3 => None,
+                        4 => None,
+                        _ => Some(a),
+                    });
+                    if k == 3 {
+                        state.reopen = Some(MenuMode::Layout);
+                    } else if k == 4 {
+                        state.reopen = Some(MenuMode::Direction);
+                    }
+                }
+            }
         }
-        let sides = if one_sided { "Branches on both sides" } else { "Branches to the right" };
-        if ui.add(MenuItem::new(sides).icon(Icon::Layers)).clicked() {
-            chosen = Some(Action::ToggleSides);
+        MenuMode::Layout => {
+            for l in MapLayout::ALL {
+                if ui.add(MenuItem::new(l.name()).checked(l == bar.layout)).clicked() {
+                    chosen = Some(Some(Action::Layout(l)));
+                }
+            }
         }
-        if ui.add(MenuItem::new("Save as image").icon(Icon::Photo)).clicked() {
-            chosen = Some(Action::Export("png"));
-        }
-        if ui.add(MenuItem::new("Save as PDF").icon(Icon::Download)).clicked() {
-            chosen = Some(Action::Export("pdf"));
-        }
-        if ui.add(MenuItem::new("Export as OPML").icon(Icon::Share)).clicked() {
-            chosen = Some(Action::Export("opml"));
+        MenuMode::Direction => {
+            for d in Direction::ALL {
+                if ui.add(MenuItem::new(d.name()).checked(d == bar.direction)).clicked() {
+                    chosen = Some(Some(Action::Direction(d)));
+                }
+            }
         }
     });
+    state.id = Some(menu.id);
+    // Opened from its button: its own list.
+    if !was_open && ui.ctx.popup_open(menu.id) && state.reopen.is_none() && menu.clicked {
+        state.mode = MenuMode::Main;
+    }
     if let Some(a) = chosen {
         ui.ctx.set_popup(menu.id, false);
-        out.push(a);
+        if let Some(a) = a {
+            out.push(a);
+        }
     }
 }
 
@@ -301,6 +387,8 @@ pub struct Tools {
     /// Its colour now, and which of the palette it is, if any.
     pub colour: Color,
     pub palette_slot: Option<usize>,
+    /// How its words are set: bold, italic, underline, strike, mark.
+    pub set: [bool; 5],
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -308,6 +396,7 @@ enum Tool {
     Child,
     Sibling,
     Edit,
+    Style,
     Colour,
     Fold,
     Delete,
@@ -328,6 +417,7 @@ impl Tools {
             set.push(Tool::Sibling);
         }
         set.push(Tool::Edit);
+        set.push(Tool::Style);
         if !self.centre {
             set.push(Tool::Colour);
         }
@@ -356,6 +446,7 @@ fn face_of(tool: Tool, folded: bool) -> (Face, &'static str) {
         Tool::Sibling => (Face::Glyph(Glyph::RowsAdd), "Sibling"),
         Tool::Edit => (Face::Icon(Icon::Pencil), "Edit"),
         Tool::Colour => (Face::Icon(Icon::Palette), "Colour"),
+        Tool::Style => (Face::Icon(Icon::Star), "Style"),
         Tool::Fold if folded => (Face::Icon(Icon::Eye), "Unfold"),
         Tool::Fold => (Face::Glyph(Glyph::EyeOff), "Fold"),
         Tool::Delete => (Face::Icon(Icon::Trash), "Delete"),
@@ -372,6 +463,7 @@ fn tools_content(ui: &mut Ui, inner: Rect, t: &Tools, out: &mut Vec<Action>) {
         let id = ui.make_id(("tool", k));
         match tool {
             Tool::Colour => colour_cell(ui, cell, label, t, out),
+            Tool::Style => style_cell(ui, id, cell, face, label, t, out),
             _ => {
                 if cell_button(ui, id, cell, face, label, *tool == Tool::Delete) {
                     out.push(match tool {
@@ -436,6 +528,130 @@ fn cell_button(ui: &mut Ui, id: Id, cell: Rect, face: Face, label: &str, danger:
     draw_face(ui, circle.center(), 19.0 * gel.scale, &face, ink);
     label_of(ui, cell, label, ink.fade(0.85));
     r.clicked
+}
+
+/// The id of the Style tool's panel, which closes when the selection moves.
+pub fn style_tool() -> Id {
+    Id::new("mind map style tool")
+}
+
+/// The Style tool and its panel: marks, size and alignment, text colour.
+fn style_cell(ui: &mut Ui, id: Id, cell: Rect, face: Face, label: &str, t: &Tools, out: &mut Vec<Action>) {
+    let panel = style_tool();
+    if cell_button(ui, id, cell, face, label, false) {
+        let open = ui.ctx.popup_open(panel);
+        ui.ctx.set_popup(panel, !open);
+    }
+    let mut pick = None;
+    popup(ui.ctx, panel, circle_of(cell), 252.0, |ui| {
+        ui.spacing = 6.0;
+        let ops = [StyleOp::Bold, StyleOp::Italic, StyleOp::Underline, StyleOp::Strike, StyleOp::Mark];
+        ui.horizontal(|ui| {
+            for (k, (name, op)) in ["B", "I", "U", "S", "Mark"].into_iter().zip(ops).enumerate() {
+                if chip(ui, name, t.set[k]) {
+                    pick = Some(op);
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            for (name, op) in [
+                ("A-", StyleOp::Size(false)),
+                ("A+", StyleOp::Size(true)),
+                ("Left", StyleOp::Align(-1)),
+                ("Mid", StyleOp::Align(0)),
+                ("Right", StyleOp::Align(1)),
+            ] {
+                if chip(ui, name, false) {
+                    pick = Some(op);
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            if chip(ui, "Auto", false) {
+                pick = Some(StyleOp::Ink(None));
+            }
+            for k in [0, 1, 3, 6, 7] {
+                if swatch(ui, k + 1, None) {
+                    pick = Some(StyleOp::Ink(Some(PALETTE[k].to_hex())));
+                }
+            }
+        });
+    });
+    if let Some(op) = pick {
+        out.push(Action::Style(op));
+    }
+}
+
+/// A small worded button of the style panel, lit when on.
+fn chip(ui: &mut Ui, label: &str, on: bool) -> bool {
+    let r = ui.allocate_response(vec2(42.0, 38.0), Sense::Click);
+    let gel = PressEffect::update(ui.ctx, &r, 1.0);
+    if r.clicked {
+        ui.ctx.haptic(Feel::Tick);
+    }
+    if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
+        n.label(label);
+    }
+    ui.ctx.focusable(r.id);
+    let fill = ui.surface.fill_color();
+    let accent = ui.ctx.theme.accent;
+    let ink = if on { Color::WHITE } else { ui.surface.text_color() };
+    ui.painter().fill(gel.rect, Corner::Capsule, if on { accent } else { fill });
+    let l = ui.layout_text(label, &TextStyle::new(13.0).weight(Weight::Semibold));
+    ui.painter().text(gel.rect.center() - l.size * 0.5, &l, ink);
+    r.clicked
+}
+
+// ------------------------------------------------------------------ search
+
+/// The search field under the top bar, with the count and the arrows.
+pub fn search(
+    ctx: &mut Context,
+    area: Rect,
+    query: &mut String,
+    focus: &mut bool,
+    found: (usize, usize),
+    out: &mut Vec<Action>,
+) {
+    let area = column(area);
+    let y = area.min.y + 8.0 + ctx.theme.control_height + 4.0 + 52.0;
+    let rect = Rect { min: vec2(area.min.x + MARGIN, y), max: vec2(area.max.x - MARGIN, y + 48.0) };
+    on_bar(ctx, "search", rect, |ui| {
+        let id = ui.make_id("search glass");
+        ui.interact(id, rect, Sense::Hover);
+        let material = ui.ctx.theme.regular;
+        let surface = ui.glass(id, rect, Corner::Capsule, material, true);
+        ui.surface = surface;
+        let b = 36.0;
+        let button = |k: f32| Rect::from_min_size(vec2(rect.max.x - 6.0 - b * k - 2.0 * (k - 1.0), rect.min.y + 6.0), Vec2::splat(b));
+        let field = Rect { min: vec2(rect.min.x + 12.0, rect.min.y + 6.0), max: vec2(button(3.0).min.x - 68.0, rect.max.y - 6.0) };
+        ui.in_rect("search field", field, |ui| {
+            let r = ui.add(TextEdit::new(query).hint("Search ideas").frameless().width(field.width()));
+            if std::mem::take(focus) {
+                ui.ctx.set_focus(Some(r.id));
+            }
+        });
+        if !query.trim().is_empty() {
+            let words = match found.1 {
+                0 => "No matches".to_string(),
+                n => format!("{} of {n}", found.0 + 1),
+            };
+            let l = ui.layout_text(&words, &TextStyle::new(12.0).weight(Weight::Medium));
+            let ink = ui.surface.text_color();
+            ui.painter().text(vec2(button(3.0).min.x - 6.0 - l.size.x, rect.center().y - l.size.y * 0.5), &l, ink.fade(0.7));
+        }
+        for (k, icon, a) in [
+            (3.0, Icon::ChevronUp, Action::SearchStep(-1)),
+            (2.0, Icon::ChevronDown, Action::SearchStep(1)),
+            (1.0, Icon::Close, Action::SearchClose),
+        ] {
+            ui.in_rect(("search button", k as u32), button(k), |ui| {
+                if ui.add(Button::icon_only(icon)).clicked() {
+                    out.push(a);
+                }
+            });
+        }
+    });
 }
 
 /// The Colour tool. Lit while its palette is out, which opens out of it as a
@@ -732,7 +948,7 @@ mod fit_tests {
     #[test]
     fn the_tools_never_run_past_a_narrow_screen() {
         let t =
-            Tools { centre: false, has_kids: true, folded: false, colour: Color::RED, palette_slot: None };
+            Tools { centre: false, has_kids: true, folded: false, colour: Color::RED, palette_slot: None, set: [false; 5] };
         for w in [298.0, 320.0, 360.0, 412.0] {
             let area = Rect::from_min_size(Vec2::ZERO, vec2(w, 800.0));
             let r = tools_rect(area, &t);

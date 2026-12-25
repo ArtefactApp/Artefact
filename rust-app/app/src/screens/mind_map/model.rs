@@ -6,12 +6,9 @@
 //! ideas with their parent, side and colour. Everything else lives in [`Work`],
 //! one entry per idea, edited in step with it.
 
-use std::rc::Rc;
-
 use rust_glass::prelude::*;
-use rust_glass::text::TextLayout;
 
-use crate::mock::{MapNode, MindMap, Stamp};
+use crate::mock::{IdeaLook, MapLook, MapNode, MindMap, Stamp};
 
 /// The eight colours a branch takes, in the order they are given out.
 pub const PALETTE: [Color; 8] = [
@@ -27,20 +24,132 @@ pub const PALETTE: [Color; 8] = [
 
 /// How many steps of undo are kept.
 const MAX_UNDO: usize = 80;
-/// The most lines an idea's text takes.
-const MAX_LINES: u16 = 6;
 
-/// What the screen knows of one idea beyond the map.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Extra {
-    /// The branch is folded.
-    pub collapsed: bool,
-    /// How far the idea was dragged from where the layout puts it.
-    pub dx: f32,
-    pub dy: f32,
-    /// Its colour was picked, so it does not follow its parent's.
-    pub picked: bool,
+/// What the screen knows of one idea beyond the map: its fold, drag offset,
+/// whether its colour was picked, and how its words are set. Kept with the
+/// map in `MindMap::look`.
+pub type Extra = IdeaLook;
+
+/// How a map is set out (Kotlin `MapLayout`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MapLayout {
+    /// The centre in the middle, ideas to both sides in turn.
+    #[default]
+    Balanced,
+    /// Every idea to one side: a left-to-right logic chart.
+    Logic,
+    /// Top down: each idea's own ideas in a row under it.
+    Org,
+    /// An indented tree, each idea on a line of its own under the one before.
+    Tree,
+    /// The first ideas along a line, their own ideas above and below it in turn.
+    Timeline,
+    /// The centre in the middle, the ideas around it on rings.
+    Radial,
 }
+
+impl MapLayout {
+    pub const ALL: [MapLayout; 6] = [
+        MapLayout::Balanced,
+        MapLayout::Logic,
+        MapLayout::Org,
+        MapLayout::Tree,
+        MapLayout::Timeline,
+        MapLayout::Radial,
+    ];
+
+    /// How it is kept (Kotlin's keys, so a map reads the same in both apps).
+    pub fn key(self) -> &'static str {
+        match self {
+            MapLayout::Balanced => "both",
+            MapLayout::Logic => "right",
+            MapLayout::Org => "org",
+            MapLayout::Tree => "tree",
+            MapLayout::Timeline => "timeline",
+            MapLayout::Radial => "radial",
+        }
+    }
+
+    pub fn from_key(key: &str) -> MapLayout {
+        Self::ALL.into_iter().find(|l| l.key() == key).unwrap_or_default()
+    }
+
+    /// Its name in the Layout menu.
+    pub fn name(self) -> &'static str {
+        match self {
+            MapLayout::Balanced => "Balanced map",
+            MapLayout::Logic => "Logic chart",
+            MapLayout::Org => "Org chart",
+            MapLayout::Tree => "Tree chart",
+            MapLayout::Timeline => "Timeline",
+            MapLayout::Radial => "Radial map",
+        }
+    }
+}
+
+/// Which way a map reads (Kotlin `MapDirection`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Direction {
+    /// As its words read.
+    #[default]
+    Auto,
+    Ltr,
+    Rtl,
+}
+
+impl Direction {
+    pub const ALL: [Direction; 3] = [Direction::Auto, Direction::Ltr, Direction::Rtl];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Direction::Auto => "auto",
+            Direction::Ltr => "ltr",
+            Direction::Rtl => "rtl",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Direction {
+        Self::ALL.into_iter().find(|d| d.key() == key).unwrap_or_default()
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Direction::Auto => "Automatic",
+            Direction::Ltr => "Left to right",
+            Direction::Rtl => "Right to left",
+        }
+    }
+}
+
+/// Whether the first letter of `s` that has a direction reads right to left
+/// (Hebrew, Arabic and the like); `None` when no letter has one.
+pub fn first_strong_rtl(s: &str) -> Option<bool> {
+    s.chars().find_map(|c| {
+        let u = c as u32;
+        let rtl = matches!(u,
+            0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF);
+        if rtl {
+            Some(true)
+        } else if c.is_alphabetic() {
+            Some(false)
+        } else {
+            None
+        }
+    })
+}
+
+/// Whether `map` reads right to left: as set, or (Auto) as its centre's
+/// words do, else its ideas' first words that have a direction.
+pub fn reads_rtl(map: &MindMap, direction: Direction) -> bool {
+    match direction {
+        Direction::Ltr => false,
+        Direction::Rtl => true,
+        Direction::Auto => map.nodes.iter().find_map(|n| first_strong_rtl(&n.text)).unwrap_or(false),
+    }
+}
+
+/// The sizes an idea's words step through: a step on its depth's own.
+pub const SIZE_STEPS: [f32; 5] = [0.8, 1.0, 1.25, 1.5, 1.85];
 
 /// The whole of a map at one moment, for undo.
 #[derive(Clone, Debug)]
@@ -48,13 +157,15 @@ pub struct Snapshot {
     title: String,
     nodes: Vec<MapNode>,
     extras: Vec<Extra>,
-    one_sided: bool,
+    layout: MapLayout,
+    direction: Direction,
 }
 
 impl Snapshot {
     fn same_as(&self, other: &Snapshot) -> bool {
         self.title == other.title
-            && self.one_sided == other.one_sided
+            && self.layout == other.layout
+            && self.direction == other.direction
             && self.extras == other.extras
             && self.nodes.len() == other.nodes.len()
             && self.nodes.iter().zip(&other.nodes).all(|(a, b)| {
@@ -67,8 +178,10 @@ impl Snapshot {
 #[derive(Default)]
 pub struct Work {
     pub extras: Vec<Extra>,
-    /// All branches go to the right of the centre.
-    pub one_sided: bool,
+    pub layout: MapLayout,
+    pub direction: Direction,
+    /// The layout and direction were read from the map.
+    read: bool,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
 }
@@ -77,11 +190,38 @@ pub struct Work {
 pub type Remap = Vec<Option<usize>>;
 
 impl Work {
-    /// Makes the extras as long as the map, after a change elsewhere.
+    /// Makes the extras as long as the map, after a change elsewhere: what
+    /// the map keeps of its ideas when it fits, else nothing set.
     pub fn sync(&mut self, map: &MindMap) {
-        if self.extras.len() != map.nodes.len() {
-            self.extras = vec![Extra::default(); map.nodes.len()];
+        if !self.read {
+            self.read = true;
+            self.layout = MapLayout::from_key(&map.look.layout);
+            self.direction = Direction::from_key(&map.look.dir);
         }
+        if self.extras.len() != map.nodes.len() {
+            self.extras = if map.look.ideas.len() == map.nodes.len() {
+                map.look.ideas.clone()
+            } else {
+                vec![Extra::default(); map.nodes.len()]
+            };
+        }
+    }
+
+    /// Writes what the screen keeps into the map, so it is saved with it.
+    pub fn store(&self, map: &mut MindMap) {
+        let look = MapLook {
+            layout: if self.layout == MapLayout::Balanced { String::new() } else { self.layout.key().into() },
+            dir: if self.direction == Direction::Auto { String::new() } else { self.direction.key().into() },
+            ideas: if self.extras.iter().all(|e| *e == Extra::default()) { Vec::new() } else { self.extras.clone() },
+        };
+        if map.look != look {
+            map.look = look;
+        }
+    }
+
+    /// All branches go to the right of the centre.
+    pub fn one_sided(&self) -> bool {
+        self.layout != MapLayout::Balanced
     }
 
     pub fn can_undo(&self) -> bool {
@@ -97,7 +237,8 @@ impl Work {
             title: map.title.clone(),
             nodes: map.nodes.clone(),
             extras: self.extras.clone(),
-            one_sided: self.one_sided,
+            layout: self.layout,
+            direction: self.direction,
         }
     }
 
@@ -125,7 +266,8 @@ impl Work {
         map.nodes = s.nodes;
         map.updated = Stamp::now();
         self.extras = s.extras;
-        self.one_sided = s.one_sided;
+        self.layout = s.layout;
+        self.direction = s.direction;
     }
 
     /// One step back. Returns `true` if there was one.
@@ -303,7 +445,7 @@ fn lighter_side(root: &Tree, one_sided: bool) -> i8 {
 /// Adds an empty idea under `parent`. Returns where it is, and where the
 /// others went.
 pub fn add_child(map: &mut MindMap, work: &mut Work, parent: usize) -> (usize, Remap) {
-    let one_sided = work.one_sided;
+    let one_sided = work.one_sided();
     let place = map.nodes.iter().filter(|n| n.parent == Some(0)).count();
     let (remap, created) = restructure(map, work, |root| {
         let side = lighter_side(root, one_sided);
@@ -322,7 +464,7 @@ pub fn add_child(map: &mut MindMap, work: &mut Work, parent: usize) -> (usize, R
 pub fn add_sibling(map: &mut MindMap, work: &mut Work, n: usize) -> Option<(usize, Remap)> {
     map.nodes.get(n)?.parent?;
     let place = map.nodes.iter().filter(|x| x.parent == Some(0)).count();
-    let one_sided = work.one_sided;
+    let one_sided = work.one_sided();
     let (remap, created) = restructure(map, work, |root| {
         let side = lighter_side(root, one_sided);
         if let Some((p, pos)) = find_parent(root, n) {
@@ -407,15 +549,32 @@ pub fn toggle_fold(map: &mut MindMap, work: &mut Work, n: usize) -> bool {
     work.extras[n].collapsed
 }
 
-/// Puts every branch to the right of the centre, or on both sides again.
-pub fn set_one_sided(map: &mut MindMap, work: &mut Work, one: bool) {
+/// Sets the map out another way. Back to Balanced, the centre's ideas go to
+/// both sides again in turn, as Kotlin sets them.
+pub fn set_layout(map: &mut MindMap, work: &mut Work, layout: MapLayout) {
     work.sync(map);
-    work.one_sided = one;
+    work.layout = layout;
+    if layout == MapLayout::Balanced {
+        balance(map);
+    }
+    map.updated = Stamp::now();
+}
+
+/// Sets which way the map reads.
+pub fn set_direction(map: &mut MindMap, work: &mut Work, direction: Direction) {
+    work.sync(map);
+    work.direction = direction;
+    map.updated = Stamp::now();
+}
+
+/// The centre's ideas to the right and the left in turn, their own ideas
+/// with them.
+fn balance(map: &mut MindMap) {
     let mut k = 0;
     for n in map.nodes.iter_mut() {
         if n.parent == Some(0) {
             // Both sides again: the first goes right, the next left, and so on.
-            n.side = if one || k % 2 == 0 { 1 } else { -1 };
+            n.side = if k % 2 == 0 { 1 } else { -1 };
             k += 1;
         }
     }
@@ -427,11 +586,6 @@ pub fn set_one_sided(map: &mut MindMap, work: &mut Work, one: bool) {
             stack.push(k);
         }
     }
-    for e in work.extras.iter_mut() {
-        e.dx = 0.0;
-        e.dy = 0.0;
-    }
-    map.updated = Stamp::now();
 }
 
 /// Sets the words of `n`, and the title of the map when it is the centre.
@@ -465,309 +619,186 @@ pub fn file_stem(map: &MindMap) -> String {
     if cleaned.is_empty() { "Mind map".into() } else { cleaned }
 }
 
-// ---------------------------------------------------------------- layout
 
-/// One idea placed on the canvas, in map space.
-#[derive(Clone, Debug)]
-pub struct Placed {
-    /// Not under a folded idea.
-    pub shown: bool,
-    pub depth: u32,
-    /// -1 left of the centre, 1 right of it, 0 the centre.
-    pub side: i8,
-    pub rect: Rect,
-    pub text: Option<Rc<TextLayout>>,
-    /// Its words are empty: the hint is shown.
-    pub blank: bool,
-    pub folded: bool,
-    /// How many ideas are under it, for the fold badge.
-    pub hidden: usize,
-    pub colour: Color,
-    pub radius: f32,
+/// Changes how the words of `n` are set.
+pub fn set_style(map: &mut MindMap, work: &mut Work, n: usize, change: impl FnOnce(&mut Extra)) {
+    work.sync(map);
+    if let Some(e) = work.extras.get_mut(n) {
+        change(e);
+        e.size = e.size.clamp(0.5, 2.5);
+        e.align = e.align.clamp(-1, 1);
+    }
+    map.updated = Stamp::now();
+}
+
+/// The next size step up (`up`) or down from `size`, if there is one.
+pub fn size_step(size: f32, up: bool) -> Option<f32> {
+    if up {
+        SIZE_STEPS.iter().copied().find(|s| *s > size + 0.01)
+    } else {
+        SIZE_STEPS.iter().rev().copied().find(|s| *s < size - 0.01)
+    }
+}
+
+// ---------------------------------------------------------------- the outline
+
+/// A row of the outline: an idea, how deep it sits, its parent and that one's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Row {
+    pub node: usize,
+    pub depth: usize,
     pub parent: Option<usize>,
-    pub has_kids: bool,
+    pub grand: Option<usize>,
 }
 
-impl Default for Placed {
-    fn default() -> Self {
-        Self {
-            shown: false,
-            depth: 0,
-            side: 0,
-            rect: Rect::default(),
-            text: None,
-            blank: false,
-            folded: false,
-            hidden: 0,
-            colour: Color::WHITE,
-            radius: 0.0,
-            parent: None,
-            has_kids: false,
+/// Every idea in the map's order, folded branches too: the outline's rows.
+pub fn outline_rows(nodes: &[MapNode]) -> Vec<Row> {
+    if nodes.is_empty() {
+        return Vec::new();
+    }
+    let kids = children_lists(nodes);
+    let mut out = Vec::with_capacity(nodes.len());
+    let mut stack = vec![(0usize, 0usize, None, None)];
+    while let Some((n, depth, parent, grand)) = stack.pop() {
+        out.push(Row { node: n, depth, parent, grand });
+        for &k in kids[n].iter().rev() {
+            stack.push((k, depth + 1, Some(n), parent));
         }
     }
+    out
 }
 
-/// The map placed: every idea's box, the order they are drawn in, and the
-/// bounds of it all.
-#[derive(Default)]
-pub struct Layout {
-    pub nodes: Vec<Placed>,
-    pub order: Vec<usize>,
-    pub bounds: Rect,
-}
-
-/// How the ideas of one depth are set.
-struct Look {
-    size: f32,
-    weight: Weight,
-    max_width: f32,
-    pad: Vec2,
-    min_width: f32,
-    radius: f32,
-}
-
-fn look(ctx: &Context, depth: u32) -> Look {
-    let (body, title) = (ctx.theme.body_size, ctx.theme.title_size);
-    match depth {
-        0 => Look {
-            size: title - 3.0,
-            weight: Weight::Bold,
-            max_width: 240.0,
-            pad: vec2(26.0, 16.0),
-            min_width: 96.0,
-            radius: 26.0,
-        },
-        1 => Look {
-            size: body + 2.0,
-            weight: Weight::Semibold,
-            max_width: 210.0,
-            pad: vec2(18.0, 11.0),
-            min_width: 56.0,
-            radius: 18.0,
-        },
-        _ => Look {
-            size: body,
-            weight: Weight::Medium,
-            max_width: 210.0,
-            pad: vec2(14.0, 9.0),
-            min_width: 56.0,
-            radius: 13.0,
-        },
+/// A new empty idea after `n` in the outline: the first under the centre
+/// when `n` is the centre, else the next beside `n`.
+pub fn outline_new(map: &mut MindMap, work: &mut Work, n: usize) -> Option<(usize, Remap)> {
+    if n >= map.nodes.len() {
+        return None;
     }
+    if n != 0 {
+        return add_sibling(map, work, n);
+    }
+    let one_sided = work.one_sided();
+    let (remap, created) = restructure(map, work, |root| {
+        let side = lighter_side(root, one_sided);
+        root.extra.collapsed = false;
+        let colour = PALETTE[root.kids.len() % PALETTE.len()];
+        root.kids.insert(0, fresh("", colour, side));
+    });
+    created.map(|c| (c, remap))
 }
 
-/// The room between the ideas of the centre, and between all others.
-const GAP_CENTRE: f32 = 24.0;
-const GAP: f32 = 12.0;
-/// How far an idea stands from its parent's edge.
-const REACH_FIRST: f32 = 64.0;
-const REACH: f32 = 40.0;
-/// Half the width of the fold badge, for the bounds.
-pub const BADGE_RADIUS: f32 = 11.0;
-
-impl Layout {
-    /// Places every idea of `map`. Words are measured in the theme's type;
-    /// a blank idea is measured as its hint.
-    pub fn new(ctx: &mut Context, map: &MindMap, work: &Work) -> Layout {
-        let n = map.nodes.len();
-        if n == 0 {
-            return Layout::default();
+/// Puts `n` under the idea before it, as its last. Not the first of its parent's.
+pub fn indent(map: &mut MindMap, work: &mut Work, n: usize) -> Option<Remap> {
+    map.nodes.get(n)?.parent?;
+    let mut done = false;
+    let (remap, _) = restructure(map, work, |root| {
+        let Some((p, pos)) = find_parent(root, n) else { return };
+        if pos == 0 {
+            return;
         }
+        let mut moved = p.kids.remove(pos);
+        let before = &mut p.kids[pos - 1];
+        before.extra.collapsed = false;
+        let colour = Color::hex(before.node.color);
+        moved.extra.dx = 0.0;
+        moved.extra.dy = 0.0;
+        follow(&mut moved, colour);
+        before.kids.push(moved);
+        done = true;
+    });
+    done.then_some(remap)
+}
+
+/// Puts `n` after its parent, under the parent's own. Not under the centre.
+pub fn outdent(map: &mut MindMap, work: &mut Work, n: usize) -> Option<Remap> {
+    let parent = map.nodes.get(n)?.parent?;
+    map.nodes.get(parent)?.parent?;
+    let one_sided = work.one_sided();
+    let place = map.nodes.iter().filter(|x| x.parent == Some(0)).count();
+    let mut done = false;
+    let (remap, _) = restructure(map, work, |root| {
+        let side = lighter_side(root, one_sided);
+        let Some((g, ppos)) = find_parent(root, parent) else { return };
+        let at_root = g.old == Some(0);
+        let g_colour = Color::hex(g.node.color);
+        let p = &mut g.kids[ppos];
+        let Some(pos) = p.kids.iter().position(|k| k.old == Some(n)) else { return };
+        let mut moved = p.kids.remove(pos);
+        moved.extra.dx = 0.0;
+        moved.extra.dy = 0.0;
+        if at_root {
+            moved.node.side = side;
+        }
+        let colour = if at_root { PALETTE[place % PALETTE.len()] } else { g_colour };
+        follow(&mut moved, colour);
+        g.kids.insert(ppos + 1, moved);
+        done = true;
+    });
+    done.then_some(remap)
+}
+
+// ---------------------------------------------------------------- search
+
+/// The ideas holding `query` (any case), in the map's order, folded ones too.
+pub fn matches(nodes: &[MapNode], query: &str) -> Vec<usize> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    outline_rows(nodes).into_iter().map(|r| r.node).filter(|&i| nodes[i].text.to_lowercase().contains(&q)).collect()
+}
+
+/// Opens the folded branches over `n`. Returns `true` if any was folded.
+pub fn unfold_to(map: &MindMap, work: &mut Work, n: usize) -> bool {
+    work.sync(map);
+    let mut opened = false;
+    let mut at = map.nodes.get(n).and_then(|x| x.parent);
+    let mut guard = 0;
+    while let Some(p) = at {
+        if guard > map.nodes.len() {
+            break;
+        }
+        guard += 1;
+        if let Some(e) = work.extras.get_mut(p)
+            && e.collapsed
+        {
+            e.collapsed = false;
+            opened = true;
+        }
+        at = map.nodes[p].parent;
+    }
+    opened
+}
+
+/// The map as OPML 2.0, which desktop outliners and mind-map apps open.
+pub fn opml(map: &MindMap) -> String {
+    fn esc(s: &str) -> String {
+        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\n', "&#10;")
+    }
+    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n  <head><title>");
+    out.push_str(&esc(map.nodes.first().map_or("", |n| n.text.as_str())));
+    out.push_str("</title></head>\n  <body>\n");
+    if !map.nodes.is_empty() {
         let kids = children_lists(&map.nodes);
-        let extra = |i: usize| work.extras.get(i).copied().unwrap_or_default();
-        let one_sided = work.one_sided;
-
-        // Which ideas are shown, how deep, and the order they are drawn in.
-        let mut nodes = vec![Placed::default(); n];
-        let mut order = Vec::with_capacity(n);
-        fn walk(
-            i: usize,
-            d: u32,
-            kids: &[Vec<usize>],
-            folded: &dyn Fn(usize) -> bool,
-            nodes: &mut [Placed],
-            order: &mut Vec<usize>,
-        ) {
-            nodes[i].shown = true;
-            nodes[i].depth = d;
-            order.push(i);
-            if folded(i) {
-                return;
-            }
-            for &k in &kids[i] {
-                if !nodes[k].shown {
-                    walk(k, d + 1, kids, folded, nodes, order);
+        fn walk(out: &mut String, nodes: &[MapNode], kids: &[Vec<usize>], n: usize, depth: usize) {
+            let indent = "  ".repeat(depth + 2);
+            out.push_str(&indent);
+            out.push_str("<outline text=\"");
+            out.push_str(&esc(&nodes[n].text));
+            out.push('"');
+            if kids[n].is_empty() {
+                out.push_str("/>\n");
+            } else {
+                out.push_str(">\n");
+                for &k in &kids[n] {
+                    walk(out, nodes, kids, k, depth + 1);
                 }
+                out.push_str(&indent);
+                out.push_str("</outline>\n");
             }
         }
-        walk(0, 0, &kids, &|i| extra(i).collapsed, &mut nodes, &mut order);
-
-        // Measure: the words in a box.
-        let mut size = vec![Vec2::ZERO; n];
-        for &i in &order {
-            let depth = nodes[i].depth;
-            let l = look(ctx, depth);
-            let blank = map.nodes[i].text.trim().is_empty();
-            let words = if blank {
-                if i == 0 { "Central idea" } else { "New idea" }
-            } else {
-                map.nodes[i].text.as_str()
-            };
-            let style = TextStyle::new(l.size).weight(l.weight);
-            let flat = ctx.text.layout(words, &style);
-            let text = if flat.size.x <= l.max_width {
-                flat
-            } else {
-                ctx.text.layout(words, &style.wrap(l.max_width).align(TextAlign::Center).max_lines(MAX_LINES))
-            };
-            let w = (text.size.x.ceil() + 2.0 * l.pad.x).max(l.min_width);
-            let h = text.size.y + 2.0 * l.pad.y;
-            size[i] = vec2(w, h);
-            let hidden = if extra(i).collapsed { descendants(&map.nodes, i).len() } else { 0 };
-            let p = &mut nodes[i];
-            p.text = Some(text);
-            p.blank = blank;
-            p.folded = hidden > 0;
-            p.hidden = hidden;
-            p.has_kids = !kids[i].is_empty();
-            p.parent = map.nodes[i].parent;
-            p.colour = Color::hex(map.nodes[i].color);
-            p.radius = (h * 0.5).min(l.radius);
-        }
-
-        // Spans: how much height an idea and what is under it need.
-        let mut span = vec![0.0f32; n];
-        for &i in order.iter().rev() {
-            let shown: Vec<usize> = if extra(i).collapsed {
-                Vec::new()
-            } else {
-                kids[i].iter().copied().filter(|&k| nodes[k].shown).collect()
-            };
-            let below: f32 =
-                shown.iter().map(|&k| span[k]).sum::<f32>() + GAP * shown.len().saturating_sub(1) as f32;
-            span[i] = size[i].y.max(below);
-        }
-
-        // Place: the centre in the middle, its ideas stacked on each side.
-        let mut rect = vec![Rect::default(); n];
-        rect[0] = Rect::from_center_size(Vec2::ZERO, size[0]);
-        let side_of = |c: usize| -> i8 { if one_sided || map.nodes[c].side >= 0 { 1 } else { -1 } };
-        for side in [1i8, -1] {
-            let group: Vec<usize> = if extra(0).collapsed {
-                Vec::new()
-            } else {
-                kids[0].iter().copied().filter(|&c| side_of(c) == side).collect()
-            };
-            if group.is_empty() {
-                continue;
-            }
-            let total: f32 =
-                group.iter().map(|&c| span[c]).sum::<f32>() + GAP_CENTRE * (group.len() - 1) as f32;
-            let mut y = -total * 0.5;
-            let edge = if side > 0 { rect[0].max.x } else { rect[0].min.x };
-            for c in group {
-                place(c, side, edge, y + span[c] * 0.5, &kids, &extra, &size, &span, &mut rect, &mut nodes);
-                y += span[c] + GAP_CENTRE;
-            }
-        }
-
-        // Drag offsets carry down the branch.
-        let mut off = vec![Vec2::ZERO; n];
-        for &i in &order {
-            let own = if i == 0 { Vec2::ZERO } else { vec2(extra(i).dx, extra(i).dy) };
-            let up = nodes[i].parent.map_or(Vec2::ZERO, |p| off[p]);
-            off[i] = up + own;
-            rect[i] = rect[i].translate(off[i]);
-            nodes[i].rect = rect[i];
-        }
-
-        let mut bounds = Rect::NOTHING;
-        for &i in &order {
-            bounds = bounds.union(nodes[i].rect);
-        }
-        let mut out = Layout { nodes, order, bounds };
-        for i in out.order.clone() {
-            if out.nodes[i].folded {
-                let c = out.badge_centre(i);
-                out.bounds =
-                    out.bounds.union(Rect::from_center_size(c, Vec2::splat(2.0 * BADGE_RADIUS + 2.0)));
-            }
-        }
-        out
+        walk(&mut out, &map.nodes, &kids, 0, 0);
     }
-
-    /// Where the fold badge of `i` sits: on the outer edge of its box.
-    pub fn badge_centre(&self, i: usize) -> Vec2 {
-        let p = &self.nodes[i];
-        let x = if p.side < 0 { p.rect.min.x } else { p.rect.max.x };
-        vec2(x, p.rect.center().y)
-    }
-
-    /// The idea last drawn that holds `at`, with its box grown by `slop`,
-    /// leaving out `skip` and what is under it.
-    pub fn hit(&self, at: Vec2, slop: f32, skip: Option<usize>) -> Option<usize> {
-        self.order.iter().rev().copied().find(|&i| {
-            self.nodes[i].rect.expand(slop).contains(at) && !skip.is_some_and(|s| self.in_branch(i, s))
-        })
-    }
-
-    /// The folded idea whose badge is within `reach` of `at`.
-    pub fn badge_at(&self, at: Vec2, reach: f32) -> Option<usize> {
-        self.order
-            .iter()
-            .rev()
-            .copied()
-            .find(|&i| self.nodes[i].folded && (self.badge_centre(i) - at).length() <= reach)
-    }
-
-    /// Whether `i` is `root` or under it.
-    pub fn in_branch(&self, mut i: usize, root: usize) -> bool {
-        let mut guard = 0;
-        loop {
-            if i == root {
-                return true;
-            }
-            match self.nodes[i].parent {
-                Some(p) if guard < self.nodes.len() => {
-                    i = p;
-                    guard += 1;
-                }
-                _ => return false,
-            }
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn place(
-    i: usize,
-    side: i8,
-    edge: f32,
-    centre_y: f32,
-    kids: &[Vec<usize>],
-    extra: &dyn Fn(usize) -> Extra,
-    size: &[Vec2],
-    span: &[f32],
-    rect: &mut [Rect],
-    nodes: &mut [Placed],
-) {
-    nodes[i].side = side;
-    let reach = if nodes[i].depth == 1 { REACH_FIRST } else { REACH };
-    let (w, h) = (size[i].x, size[i].y);
-    let left = if side > 0 { edge + reach } else { edge - reach - w };
-    rect[i] = Rect::from_min_size(vec2(left, centre_y - h * 0.5), vec2(w, h));
-    if extra(i).collapsed {
-        return;
-    }
-    let shown: Vec<usize> = kids[i].iter().copied().filter(|&k| nodes[k].shown).collect();
-    if shown.is_empty() {
-        return;
-    }
-    let total: f32 = shown.iter().map(|&k| span[k]).sum::<f32>() + GAP * (shown.len() - 1) as f32;
-    let mut y = centre_y - total * 0.5;
-    let next_edge = if side > 0 { rect[i].max.x } else { rect[i].min.x };
-    for k in shown {
-        place(k, side, next_edge, y + span[k] * 0.5, kids, extra, size, span, rect, nodes);
-        y += span[k] + GAP;
-    }
+    out.push_str("  </body>\n</opml>\n");
+    out
 }

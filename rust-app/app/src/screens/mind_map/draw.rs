@@ -9,7 +9,8 @@ use rust_glass::path::{FillRule, Path, Transform};
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::tinted;
 
-use super::model::{BADGE_RADIUS, Layout, Placed};
+use super::layout::{BADGE_RADIUS, Layout, Placed};
+use super::model::MapLayout;
 use crate::kit::canvas::Canvas;
 
 /// What to draw.
@@ -25,6 +26,8 @@ pub struct Scene<'a> {
     pub lifted: Option<usize>,
     /// How far it is lifted, from 0 to 1.
     pub lift: f32,
+    /// The ideas holding the words looked for, ringed.
+    pub found: &'a [usize],
 }
 
 /// The ink of the dots, the branches' outline and the like: the theme's text.
@@ -56,7 +59,7 @@ pub fn dots(ui: &mut Ui, canvas: &Canvas, view: Rect) {
 
 /// How thick a branch is where it leaves its parent and where it ends, in
 /// map units, by the depth of the idea it leads to.
-fn widths(depth: u32) -> (f32, f32) {
+pub fn widths(depth: u32) -> (f32, f32) {
     match depth {
         0 | 1 => (8.0, 3.0),
         2 => (3.8, 2.0),
@@ -67,22 +70,20 @@ fn widths(depth: u32) -> (f32, f32) {
 /// How many points of each edge of a branch the outline passes through.
 const RIBBON_STEPS: usize = 14;
 
-/// The outline of a branch from the origin to `to`, in map units: the curve
-/// leaves and arrives level, `w0` thick at its start and `w1` at its end,
+/// The outline of a branch along the cubic from the origin through `c1` and
+/// `c2` to `to`, in map units: `w0` thick at its start and `w1` at its end,
 /// with a round cap at each. Each side is a smooth cubic curve through
 /// points offset from the centre line, so the taper has no corners.
-fn ribbon(to: Vec2, w0: f32, w1: f32) -> Path {
-    let mid = to.x * 0.5;
-    // The centre line, a cubic whose inner points sit at the middle x, and
-    // the way it points.
+pub fn ribbon(c1: Vec2, c2: Vec2, to: Vec2, w0: f32, w1: f32) -> Path {
     let at = |t: f32| {
         let u = 1.0 - t;
-        let (b, c, d) = (3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-        vec2((b + c) * mid + d * to.x, (c + d) * to.y)
+        c1 * (3.0 * u * u * t) + c2 * (3.0 * u * t * t) + to * (t * t * t)
     };
+    let chord = if to.length() > 0.001 { to.normalized() } else { vec2(1.0, 0.0) };
     let along = |t: f32| {
         let u = 1.0 - t;
-        vec2(3.0 * (u * u + t * t) * mid, 6.0 * u * t * to.y).normalized()
+        let d = c1 * (3.0 * u * u) + (c2 - c1) * (6.0 * u * t) + (to - c2) * (3.0 * t * t);
+        if d.length() > 0.001 { d.normalized() } else { chord }
     };
     let n = RIBBON_STEPS;
     let mut left = Vec::with_capacity(n + 1);
@@ -121,17 +122,91 @@ fn ribbon(to: Vec2, w0: f32, w1: f32) -> Path {
     path
 }
 
-/// One branch: from the screen point `from`, `delta` further in map units,
-/// drawn at `scale`. The only place that knows how a branch is drawn. The
-/// path is the same while the map is only panned or zoomed, so it is
-/// rasterized once.
-fn branch(p: &mut Painter, from: Vec2, delta: Vec2, scale: f32, w0: f32, w1: f32, color: Color) {
-    if delta.x.abs() < 1.0 {
-        // Straight up or down: a plain line.
-        p.line(from, from + delta * scale, ((w0 + w1) * 0.5 * scale).max(0.8), color);
-        return;
-    }
-    let path = ribbon(delta, w0.max(0.8 / scale), w1.max(0.8 / scale));
+/// One branch as the layout draws it: where it starts, its two handles and
+/// where it ends, in map units, and how thick it is at each end.
+#[derive(Clone, Copy, Debug)]
+pub struct Branch {
+    pub from: Vec2,
+    pub c1: Vec2,
+    pub c2: Vec2,
+    pub to: Vec2,
+    pub w0: f32,
+    pub w1: f32,
+}
+
+/// The branch to idea `i` from its parent, in each layout's own way:
+/// sideways S-curves, down from the parent, elbows from its edge, a line
+/// from stop to stop, or straight spokes out of the middle (Kotlin `drawMind`).
+pub fn branch_of(layout: &Layout, i: usize) -> Option<Branch> {
+    let node = &layout.nodes[i];
+    let parent = &layout.nodes[node.parent?];
+    let (w0, w1) = widths(node.depth);
+    let (p, r) = (parent.rect, node.rect);
+    let rtl = layout.rtl;
+    let elbow_x = if rtl { p.max.x - (16.0f32).min(p.width() * 0.5) } else { p.min.x + (16.0f32).min(p.width() * 0.5) };
+    let s_curve = |a: Vec2, b: Vec2, w0: f32, w1: f32| {
+        let mx = (a.x + b.x) * 0.5;
+        Branch { from: a, c1: vec2(mx, a.y), c2: vec2(mx, b.y), to: b, w0, w1 }
+    };
+    Some(match layout.kind {
+        MapLayout::Org => {
+            let my = (p.max.y + r.min.y) * 0.5;
+            Branch {
+                from: vec2(p.center().x, p.max.y),
+                c1: vec2(p.center().x, my),
+                c2: vec2(r.center().x, my),
+                to: vec2(r.center().x, r.min.y),
+                w0,
+                w1,
+            }
+        }
+        MapLayout::Tree => elbow(p, r, elbow_x, rtl, w0, w1),
+        MapLayout::Timeline if node.depth >= 2 => elbow(p, r, elbow_x, rtl, w0, w1),
+        MapLayout::Timeline => {
+            // The line runs from stop to stop: from the one before, or from the centre.
+            let before = node.place.checked_sub(1).and_then(|k| layout.kids[node.parent?].get(k).copied());
+            let from = before.map_or(p, |b| layout.nodes[b].rect);
+            let x0 = if rtl { from.min.x } else { from.max.x };
+            let x1 = if rtl { r.max.x } else { r.min.x };
+            let a = if before.is_none() { w0 } else { w1 * 1.6 };
+            s_curve(vec2(x0, from.center().y), vec2(x1, r.center().y), a, w1 * 1.6)
+        }
+        MapLayout::Radial => {
+            let (a, b) = (p.center(), r.center());
+            Branch { from: a, c1: a + (b - a) / 3.0, c2: a + (b - a) * (2.0 / 3.0), to: b, w0, w1 }
+        }
+        MapLayout::Balanced | MapLayout::Logic => {
+            let right = r.center().x >= p.center().x;
+            let side = if right { 1.0 } else { -1.0 };
+            let x0 = if parent.parent.is_none() {
+                p.center().x + side * 0.3 * p.width()
+            } else if right {
+                p.max.x
+            } else {
+                p.min.x
+            };
+            let x1 = if right { r.min.x } else { r.max.x };
+            s_curve(vec2(x0, p.center().y), vec2(x1, r.center().y), w0, w1)
+        }
+    })
+}
+
+fn elbow(p: Rect, r: Rect, elbow_x: f32, rtl: bool, w0: f32, w1: f32) -> Branch {
+    let below = r.center().y > p.center().y;
+    let y0 = if below { p.max.y } else { p.min.y };
+    let x1 = if rtl { r.max.x } else { r.min.x };
+    let corner = vec2(elbow_x, r.center().y);
+    Branch { from: vec2(elbow_x, y0), c1: corner, c2: corner, to: vec2(x1, r.center().y), w0, w1 }
+}
+
+/// One branch at the canvas's `scale`, its start at the screen point
+/// `from`. The only place that knows how a branch is painted. The path is
+/// the same while the map is only panned or zoomed, so it is rasterized once.
+fn branch(p: &mut Painter, from: Vec2, b: &Branch, scale: f32, color: Color) {
+    let (c1, c2, to) = (b.c1 - b.from, b.c2 - b.from, b.to - b.from);
+    let w0 = b.w0.max(0.8 / scale);
+    let w1 = b.w1.max(0.8 / scale);
+    let path = ribbon(c1, c2, to, w0, w1);
     p.fill_path_transformed(&path, Transform::scale(scale).then_translate(from), FillRule::NonZero, color);
 }
 
@@ -141,25 +216,12 @@ pub fn branches(ui: &mut Ui, scene: &Scene) {
     let reach = scene.view.expand(40.0);
     let mut p = ui.painter();
     for &i in &layout.order {
-        let node = &layout.nodes[i];
-        let Some(parent) = node.parent.map(|q| &layout.nodes[q]) else { continue };
-        let side = if node.side < 0 { -1.0 } else { 1.0 };
-        let start_x = if parent.parent.is_none() {
-            parent.rect.center().x + side * 0.3 * parent.rect.width()
-        } else if side > 0.0 {
-            parent.rect.max.x
-        } else {
-            parent.rect.min.x
-        };
-        let end_x = if side > 0.0 { node.rect.min.x } else { node.rect.max.x };
-        let start = vec2(start_x, parent.rect.center().y);
-        let end = vec2(end_x, node.rect.center().y);
-        let (from, to) = (canvas.to_screen(start), canvas.to_screen(end));
-        if !(Rect { min: from.min(to), max: from.max(to) }).intersects(&reach) {
+        let Some(b) = branch_of(layout, i) else { continue };
+        let (from, to) = (canvas.to_screen(b.from), canvas.to_screen(b.to));
+        if !(Rect { min: from.min(to), max: from.max(to) }).expand(8.0).intersects(&reach) {
             continue;
         }
-        let (w0, w1) = widths(node.depth);
-        branch(&mut p, from, end - start, canvas.scale, w0, w1, node.colour);
+        branch(&mut p, from, &b, canvas.scale, layout.nodes[i].colour);
     }
 }
 
@@ -261,6 +323,8 @@ fn pass(ui: &mut Ui, scene: &Scene, id: Id, lifted_pass: bool) {
             marks.push((r.expand(grow), ring, Color::GREEN, (2.5 * s).max(2.0)));
         } else if scene.selected == Some(i) {
             marks.push((r.expand(grow), ring, accent, (2.5 * s).max(2.0)));
+        } else if scene.found.contains(&i) {
+            marks.push((r.expand(grow), ring, Color::ORANGE, (2.5 * s).max(2.0)));
         }
         let tone = match node.depth {
             0 => paper,
@@ -268,17 +332,48 @@ fn pass(ui: &mut Ui, scene: &Scene, id: Id, lifted_pass: bool) {
             _ => plain_text,
         };
         if let Some(text) = &node.text {
-            words.push((r, text.clone(), if node.blank { tone.fade(0.5) } else { tone }));
+            let colour = if node.blank {
+                tone.fade(0.5)
+            } else {
+                node.look.ink.map_or(tone, Color::hex)
+            };
+            words.push((i, r, text.clone(), colour));
         }
     }
     let mut p = ui.painter();
     for (r, c, color, w) in marks {
         p.stroke(r, c, w, color);
     }
-    for (r, text, color) in words {
+    for (i, r, text, color) in words {
+        let node = &layout.nodes[i];
         let centre = r.center();
         let k = if lifted_pass { s * (1.0 + 0.06 * scene.lift) } else { s };
+        let at = |v: Vec2| centre + (v - text.size * 0.5) * k;
+        let e = &node.look;
+        if !node.blank
+            && let Some(mark) = e.mark
+        {
+            for l in &node.lines {
+                let a = at(vec2(l[0] - 2.0, l[2] + l[3] * 0.08));
+                let b = at(vec2(l[1] + 2.0, l[2] + l[3] * 0.94));
+                p.fill(Rect { min: a, max: b }, Corner::Radius(3.0 * k), Color::hex(mark));
+            }
+        }
+        // On a highlight the words keep their own colour unless it is pale.
+        let color = if !node.blank && e.mark.is_some() && e.ink.is_none() { Color::gray(0.1) } else { color };
         p.text_scaled(centre - text.size * 0.5, &text, color, k, centre);
+        if !node.blank {
+            let thick = (text.font_size * 0.07).max(1.0) * k;
+            for l in &node.lines {
+                for (on, y) in [(e.underline, 0.90), (e.strike, 0.55)] {
+                    if on {
+                        let a = at(vec2(l[0], l[2] + l[3] * y));
+                        let b = at(vec2(l[1], l[2] + l[3] * y));
+                        p.line(a, b, thick, color);
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -606,6 +606,70 @@ pub struct MindMap {
     pub nodes: Vec<MapNode>,
     pub updated: Stamp,
     pub pinned: bool,
+    /// How it is set out and how its ideas look (the mind map screen's).
+    #[serde(default)]
+    pub look: MapLook,
+}
+
+/// How a mind map is set out and what its ideas keep beyond their words: the
+/// Kotlin `MindDoc`'s layout and direction, each `MindNode`'s fold, drag
+/// offset and text style. `ideas` is one entry a node, in the nodes' order,
+/// when it is kept at all (the mind map screen fills it).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MapLook {
+    /// Kotlin's key: "both" (or empty), "right", "org", "tree", "timeline", "radial".
+    #[serde(default)]
+    pub layout: String,
+    /// "auto" (or empty), "ltr", "rtl".
+    #[serde(default)]
+    pub dir: String,
+    #[serde(default)]
+    pub ideas: Vec<IdeaLook>,
+}
+
+/// What one idea of a map keeps beyond its words.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct IdeaLook {
+    /// Its branch is folded.
+    pub collapsed: bool,
+    /// How far it was dragged from where the layout puts it.
+    pub dx: f32,
+    pub dy: f32,
+    /// Its colour was picked, so it does not follow its parent's.
+    pub picked: bool,
+    /// Bold or not; `None`: the depth's own weight.
+    pub bold: Option<bool>,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    /// A step on the depth's size (1: as the map sets it).
+    pub size: f32,
+    /// The words' colour, 0xRRGGBB; `None`: the map's own.
+    pub ink: Option<u32>,
+    /// A highlight behind the words, 0xRRGGBB.
+    pub mark: Option<u32>,
+    /// -1 start, 0 centre (the map's own), 1 end.
+    pub align: i8,
+}
+
+impl Default for IdeaLook {
+    fn default() -> Self {
+        Self {
+            collapsed: false,
+            dx: 0.0,
+            dy: 0.0,
+            picked: false,
+            bold: None,
+            italic: false,
+            underline: false,
+            strike: false,
+            size: 1.0,
+            ink: None,
+            mark: None,
+            align: 0,
+        }
+    }
 }
 
 /// A folder of the desk, made from the dock's New folder.
@@ -1066,6 +1130,7 @@ impl Data {
             nodes: vec![MapNode { text: "Main idea".into(), parent: None, side: 0, color: 0x1C2433 }],
             updated: Stamp::now(),
             pinned: false,
+            look: Default::default(),
         });
         id
     }
@@ -1219,6 +1284,7 @@ impl Data {
             ],
             updated: Stamp::hours(2),
             pinned: false,
+            look: Default::default(),
         }];
         let voices = vec![
             Voice {
