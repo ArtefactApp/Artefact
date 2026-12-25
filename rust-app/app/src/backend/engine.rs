@@ -980,9 +980,19 @@ impl Source for EngineSource {
                         .and_then(|v| v.get("available").and_then(Value::as_bool))
                         .unwrap_or(false);
                     if ocr_ok {
-                        let _ = self
-                            .session
-                            .execute("ocr_recognize".into(), json!({ "doc": id }).to_string());
+                        // The language Settings chose; the engine refuses one it has no model for.
+                        let lang = super::OCR_LANGUAGE.lock().map(|l| l.clone()).unwrap_or_default();
+                        let chosen = (!lang.is_empty()).then(|| {
+                            self.session.execute(
+                                "ocr_recognize".into(),
+                                json!({ "doc": id, "language": lang }).to_string(),
+                            )
+                        });
+                        if !matches!(chosen, Some(Ok(_))) {
+                            let _ = self
+                                .session
+                                .execute("ocr_recognize".into(), json!({ "doc": id }).to_string());
+                        }
                     }
                     self.session
                         .execute(

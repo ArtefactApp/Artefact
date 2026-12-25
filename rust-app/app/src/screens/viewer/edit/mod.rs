@@ -813,7 +813,7 @@ impl EditPdf {
                     }
                     None => self.drag = Vec2::ZERO,
                 }
-            } else if body.clicked && self.drag == Vec2::ZERO {
+            } else if (body.clicked || body.released) && self.drag == Vec2::ZERO && !self.settling {
                 ui.ctx.haptic(Feel::Tap);
                 self.open_editor(false);
                 return;

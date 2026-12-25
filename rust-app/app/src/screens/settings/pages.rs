@@ -52,6 +52,10 @@ pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
         if list.nav(ui, row).clicked {
             data.prefs.voice = None;
         }
+        if VOICES.is_empty() {
+            let none = "There is no voice on this phone. Install one in the phone's voice settings.";
+            ui.padded(vec2(18.0, 12.0), |ui| ui.caption(none));
+        }
         for (i, name) in VOICES.iter().enumerate() {
             let on = data.prefs.voice == Some(i);
             let tile = if on { Color::BLUE } else { Color::INDIGO };

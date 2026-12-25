@@ -116,6 +116,7 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
         (Act::SetPassword, "Set password", false),
         (Act::Duplicate, "Duplicate", false),
         (Act::SaveCopy, "Save a copy", false),
+        (Act::AddToFolder, "Add to folder", false),
     ]);
     if recent {
         tools.push((Act::RemoveFromRecent, "Remove from recent", false));

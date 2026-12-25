@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod bridge;
+pub mod export;
 pub mod player;
 pub mod recorder;
 pub mod speech;

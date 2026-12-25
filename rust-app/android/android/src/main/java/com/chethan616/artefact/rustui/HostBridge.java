@@ -88,6 +88,8 @@ final class HostBridge {
     private final VoiceBridge voice;
     /** Documents in and out: open with, the file picker, share, Downloads, print. */
     final DocBridge docs;
+    /** Settings' rows that act on the phone (app lock, tile, default apps, voice settings). */
+    final SettingsBridge settings;
 
     /** One run of the camera. All fields change on the main thread, except what the frame callback reads. */
     private static final class Session {
@@ -117,6 +119,7 @@ final class HostBridge {
         this.activity = activity;
         voice = new VoiceBridge(activity);
         docs = new DocBridge(activity);
+        settings = new SettingsBridge(activity);
         picker = activity.registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::picked);
     }
 
@@ -180,6 +183,13 @@ final class HostBridge {
                         } else {
                             activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                         }
+                        break;
+                    case "app_lock":
+                    case "pdf_recents_cards":
+                    case "quick_todo_tile":
+                    case "preferred_apps":
+                    case "voice_settings":
+                        settings.command(what, uri.getQueryParameter("on"));
                         break;
                     case "widgets":
                         ArtefactWidgets.refresh(activity);

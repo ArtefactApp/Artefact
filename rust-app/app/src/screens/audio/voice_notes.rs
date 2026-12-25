@@ -422,7 +422,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             }
             1 => {
                 let t = data.voice(id).map(|v| v.title.clone()).unwrap_or_default();
-                ctx.toast(Some(Icon::Download), format!("Saved as {t}.m4a in Downloads"));
+                crate::voice::export::save_m4a(ctx, data.data_dir.as_deref(), &note_path(id.0), &t);
             }
             2 => {
                 if let Some(v) = data.voices.iter_mut().find(|v| v.id == id) {

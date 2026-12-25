@@ -44,7 +44,12 @@ pub struct VoiceSheet {
     /// Playback.
     pub playing: bool,
     pub position: f32,
+    /// The "Use the microphone?" dialog is up.
+    rationale: bool,
 }
+
+/// The microphone was refused once already (the second refusal explains).
+static REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What the sheet gave back this frame.
 #[derive(Debug, PartialEq)]
@@ -62,6 +67,12 @@ pub enum Outcome {
 impl VoiceSheet {
     /// Opens the sheet and starts recording at once.
     pub fn begin(&mut self, ctx: &mut Context) {
+        // Under 60 MB free there is no room to record.
+        if !crate::voice::export::enough_storage(&crate::voice::dir()) {
+            ctx.toast(Some(Icon::Warning), "Not enough free storage to record. Free up some space and try again.");
+            ctx.haptic(Feel::Reject);
+            return;
+        }
         *self = Self {
             open: true,
             phase: Phase::Recording,
@@ -129,8 +140,31 @@ fn subtitle(phase: Phase, playing: bool) -> &'static str {
     }
 }
 
+/// The explanation after a second refusal: "Use the microphone?" with the app's settings.
+fn mic_rationale(st: &mut VoiceSheet, ctx: &mut Context) {
+    if !st.rationale {
+        return;
+    }
+    let mut open = true;
+    let pick = dialog::alert(
+        ctx,
+        Id::new("mic rationale"),
+        &mut open,
+        "Use the microphone?",
+        "Artefact needs the microphone to record voice comments. You can allow it in the app’s settings.",
+        &["Not now", "Open settings"],
+    );
+    if pick == Some(1) {
+        crate::voice::export::open_app_settings(ctx);
+    }
+    if !open {
+        st.rationale = false;
+    }
+}
+
 /// Runs the sheet for one frame.
 pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
+    mic_rationale(st, ctx);
     if st.phase == Phase::Closed && !st.open {
         return Outcome::None;
     }
@@ -141,6 +175,19 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         st.elapsed = st.rec.elapsed_ms() as f32;
         let bars = st.rec.new_bars();
         st.levels.extend(bars);
+        if st.rec.failed() && st.elapsed < 1.0 && crate::host::ANDROID {
+            // The microphone was refused (or is busy): nothing to keep.
+            st.discard();
+            st.open = false;
+            st.phase = Phase::Closed;
+            ctx.haptic(Feel::Reject);
+            if REFUSED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                st.rationale = true;
+            } else {
+                ctx.toast(Some(Icon::Warning), "Voice comments need access to the microphone.");
+            }
+            return Outcome::None;
+        }
         if st.rec.failed() || st.rec.capped() {
             if st.elapsed >= MAX_MS {
                 ctx.toast(Some(Icon::Info), "Recording stopped at 30 minutes.");

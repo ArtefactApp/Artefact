@@ -36,6 +36,8 @@ pub enum Action {
     Share,
     /// The tabs button: the sheet of open PDFs.
     Tabs,
+    /// The Open button (Settings): another file.
+    Open,
     Undo,
     Redo,
     Menu(MenuAction),
@@ -222,6 +224,8 @@ pub struct Top<'a> {
     pub pdf: bool,
     /// Open PDF tabs.
     pub tabs: usize,
+    /// The Share button is Open (Settings); holding it shares.
+    pub open_button: bool,
     pub slides: bool,
     pub starred: bool,
     pub bookmarked: bool,
@@ -310,7 +314,14 @@ fn top_row(ui: &mut Ui, row: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec<Act
             });
         }
         ui.in_rect("share", share, |ui| {
-            if ui.add(Button::icon_only(Icon::Share)).clicked() {
+            if bar.open_button {
+                let r = ui.add(Button::icon_only(Icon::Folder).long_press());
+                if r.long_pressed {
+                    out.push(Action::Share);
+                } else if r.clicked() {
+                    out.push(Action::Open);
+                }
+            } else if ui.add(Button::icon_only(Icon::Share)).clicked() {
                 out.push(Action::Share);
             }
         });

@@ -195,6 +195,8 @@ const LIT: f64 = 0.42;
 /// What the dock remembers.
 #[derive(Default)]
 pub struct Dock {
+    /// Names under the icons (Settings: Toolbar labels).
+    pub labels: bool,
     lit: Option<(QuickTool, f64)>,
 }
 
@@ -297,7 +299,17 @@ fn dock_row(
                 Color::BLUE.fade(lit),
             );
         }
-        icons::draw(ui, c, 23.0 * gels[i].scale, tool.glyph(), ink.lerp(Color::WHITE, lit), 0.0);
+        let color = ink.lerp(Color::WHITE, lit);
+        if state.labels {
+            let name = ui.layout_text(
+                tool.label(),
+                &TextStyle::new(10.0).weight(Weight::Medium).truncate((cell - 4.0).max(16.0)),
+            );
+            icons::draw(ui, c - vec2(0.0, 7.0), 21.0 * gels[i].scale, tool.glyph(), color, 0.0);
+            ui.painter().text(vec2(c.x - name.size.x * 0.5, c.y + 10.0), &name, color.fade(0.85));
+        } else {
+            icons::draw(ui, c, 23.0 * gels[i].scale, tool.glyph(), color, 0.0);
+        }
     }
     if let Some((_, at)) = state.lit {
         if now - at < LIT {

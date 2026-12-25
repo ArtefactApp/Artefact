@@ -74,8 +74,8 @@ impl Page {
         if let Some(p) = self.photo.as_mut()
             && p.looks[look].is_none()
         {
-            let px = look_pixels(&p.rgba, look);
             let (w, h) = small(p.w, p.h);
+            let px = look_pixels(&p.rgba, w, h, look);
             p.looks[look] = Some(ctx.add_image(w, h, px));
         }
     }
@@ -128,7 +128,21 @@ fn load(src: &Path, stamp: u128, n: usize) -> Option<Loaded> {
 /// The picture as a look shows it: Original as it is, Auto colour with its
 /// levels stretched, Grayscale, Whiteboard (paper to white) and Light text
 /// (black and white).
-fn look_pixels(rgba: &[u8], look: usize) -> Vec<u8> {
+fn look_pixels(rgba: &[u8], w: u32, h: u32, look: usize) -> Vec<u8> {
+    // The engine's own clean-up (what Save does to the page), same mode and level.
+    #[cfg(feature = "engine")]
+    {
+        let (mode, level) = LOOK_MODES[look.min(4)];
+        if let Some(img) = artefact::scan_look(rgba, w, h, mode, level as u8) {
+            return img.rgba;
+        }
+    }
+    let _ = (w, h);
+    hand_look(rgba, look)
+}
+
+/// The looks drawn by hand (no engine, or it refused the picture).
+fn hand_look(rgba: &[u8], look: usize) -> Vec<u8> {
     let mut out = rgba.to_vec();
     if look == 0 {
         return out;
@@ -183,6 +197,8 @@ pub struct State {
     retaking: Option<u32>,
     /// Edge detection running, per page.
     finding: Vec<(u32, crate::backend::Ticket)>,
+    /// The text of the session last written.
+    saved: String,
 }
 
 impl Default for State {
@@ -204,6 +220,7 @@ impl Default for State {
             reading: 0,
             retaking: None,
             finding: Vec::new(),
+            saved: String::new(),
         }
     }
 }
@@ -233,11 +250,14 @@ pub fn show(
 ) {
     if !state.seeded {
         state.seeded = true;
-        state.add_page();
-        state.add_page();
-        state.current = 0;
         let now = Stamp::now();
         state.name = format!("Scan {} {}.00", now.date_digits(), now.time().replace(':', "."));
+        // A scan the app was closed in the middle of comes back.
+        if !restore(state, ctx, data) {
+            state.add_page();
+            state.add_page();
+            state.current = 0;
+        }
     }
     // Photos picked from the gallery arrive.
     if let Some(files) = crate::host::take_files("scan") {
@@ -302,6 +322,7 @@ pub fn show(
     for page in &mut state.pages {
         page.ensure(ctx, state.look);
     }
+    keep(state, data);
     if state.cropping.is_some() {
         crop_view(state, ctx, area);
         return;
@@ -325,7 +346,10 @@ pub fn show(
     );
     if out.back && !busy {
         // Back throws the scan away, as it does in the app.
+        forget(data);
+        *state = State::default();
         nav.back();
+        return;
     }
     if ask.retake {
         let page = &mut state.pages[state.current];
@@ -420,6 +444,8 @@ pub fn show(
         {
             data.backend.rescan();
             data.touch_recent(id);
+            forget(data);
+            *state = State::default();
             nav.replace(Route::Viewer(id));
             ctx.toast(Some(done.icon), done.message);
             return;
@@ -429,6 +455,113 @@ pub fn show(
         }
         ctx.toast(Some(done.icon), done.message);
     }
+}
+
+// ---- the scan survives the app being closed (Kotlin's ScanSession) ----
+
+/// Where the scan in progress is kept: a text file and a copy of each photo.
+fn session_dir(data: &Data) -> Option<PathBuf> {
+    data.data_dir.as_ref().map(|d| d.join("scan-session"))
+}
+
+/// What is saved of the scan: the name, the look, and per page the photo's file and corners.
+fn session_text(state: &State) -> String {
+    let mut out = format!("name\t{}\nlook\t{}\n", state.name.replace(['\n', '\t'], " "), state.look);
+    for p in &state.pages {
+        let Some(photo) = &p.photo else { continue };
+        let Some(file) = photo.path.file_name() else { continue };
+        let c = p.corners.iter().map(|v| format!("{} {}", v.x, v.y)).collect::<Vec<_>>().join(" ");
+        out.push_str(&format!("page\t{}\t{c}\n", file.to_string_lossy()));
+    }
+    out
+}
+
+/// Writes the session when it changed (pages with a picture only; nothing to keep otherwise).
+fn keep(state: &mut State, data: &Data) {
+    let Some(dir) = session_dir(data) else { return };
+    if state.reading > 0 || state.cropping.is_some() {
+        return;
+    }
+    let text = session_text(state);
+    if text == state.saved {
+        return;
+    }
+    state.saved = text.clone();
+    if !state.pages.iter().any(|p| p.photo.is_some()) {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    let mut used = Vec::new();
+    for p in &state.pages {
+        if let Some(photo) = &p.photo
+            && let Some(name) = photo.path.file_name()
+        {
+            let to = dir.join(name);
+            if !to.exists() {
+                let _ = std::fs::copy(&photo.path, &to);
+            }
+            used.push(name.to_os_string());
+        }
+    }
+    // Pictures of deleted pages go.
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            if e.path().extension().is_some_and(|x| x == "jpg") && !used.contains(&e.file_name()) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let _ = std::fs::write(dir.join("session.txt"), text);
+}
+
+/// Throws the saved scan away (Back, or the PDF was saved).
+fn forget(data: &Data) {
+    if let Some(dir) = session_dir(data) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Brings back a saved scan: true when there was one.
+fn restore(state: &mut State, ctx: &mut Context, data: &Data) -> bool {
+    let Some(dir) = session_dir(data) else { return false };
+    let Ok(text) = std::fs::read_to_string(dir.join("session.txt")) else { return false };
+    let mut look = state.look;
+    let mut name = None;
+    let mut pages = Vec::new();
+    for line in text.lines() {
+        let mut f = line.split('\t');
+        match f.next() {
+            Some("name") => name = f.next().map(str::to_string),
+            Some("look") => look = f.next().and_then(|v| v.parse().ok()).unwrap_or(look).min(4),
+            Some("page") => {
+                let (Some(file), Some(c)) = (f.next(), f.next()) else { continue };
+                let n: Vec<f32> = c.split(' ').filter_map(|v| v.parse().ok()).collect();
+                if n.len() == 8 && n.iter().all(|v| (-0.5..=1.5).contains(v)) {
+                    let q = [vec2(n[0], n[1]), vec2(n[2], n[3]), vec2(n[4], n[5]), vec2(n[6], n[7])];
+                    pages.push((dir.join(file), q));
+                }
+            }
+            _ => {}
+        }
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    for (n, (file, q)) in pages.into_iter().enumerate() {
+        let Some(l) = load(&file, stamp, n) else { continue };
+        let photo = Photo { path: l.path, w: l.w, h: l.h, rgba: Arc::new(l.rgba), looks: [None; 5] };
+        state.pages.push(Page { id: state.next_id, seed: 0, corners: q, detected: None, photo: Some(photo) });
+        state.next_id += 1;
+    }
+    if state.pages.is_empty() {
+        return false;
+    }
+    state.look = look;
+    if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
+        state.name = n;
+    }
+    state.current = 0;
+    ctx.toast(Some(Icon::Camera), "Your scan is back");
+    true
 }
 
 #[derive(Default)]

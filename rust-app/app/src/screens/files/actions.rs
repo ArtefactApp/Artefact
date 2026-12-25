@@ -31,6 +31,7 @@ pub enum Act {
     SetPassword,
     Duplicate,
     SaveCopy,
+    AddToFolder,
     RemoveFromRecent,
     Delete,
 }
@@ -132,6 +133,7 @@ pub fn perform(ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, ac
         Act::SetPassword => nav.push(Route::ToolScreen(ToolKind::Protect)),
         Act::Duplicate => duplicate(ctx, data, &d),
         Act::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
+        Act::AddToFolder => crate::screens::folders::pick_for(ctx, format!("file:{}", d.name)),
         Act::RemoveFromRecent => data.recents.retain(|r| *r != doc),
         Act::Delete => with(ctx, |s| {
             s.delete_doc = Some(doc);
@@ -493,6 +495,7 @@ pub fn mark(act: Act) -> super::glyphs::Mark {
         Act::SetPassword => Glyph::Lock.into(),
         Act::Duplicate => Mark::Lib(Icon::Copy),
         Act::SaveCopy => Mark::Lib(Icon::Download),
+        Act::AddToFolder => Mark::Lib(Icon::Folder),
         Act::RemoveFromRecent => Glyph::RemoveCircle.into(),
         Act::Delete => Mark::Lib(Icon::Trash),
     }

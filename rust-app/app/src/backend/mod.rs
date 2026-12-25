@@ -38,6 +38,9 @@ mod text;
 #[cfg(feature = "engine")]
 mod engine;
 
+/// The text recognition language Settings chose (the model file's code, empty for English).
+pub static OCR_LANGUAGE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

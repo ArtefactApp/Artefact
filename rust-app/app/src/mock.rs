@@ -333,7 +333,8 @@ const THOUGHTS: [(&str, &str); 30] = [
 /// The thought for `day` (local epoch day), rotating through all thirty.
 pub fn thought_for_day(day: i64) -> Thought {
     let i = day.rem_euclid(THOUGHTS.len() as i64) as usize;
-    let (quote, reflection) = THOUGHTS[i];
+    // In the system language when the Kotlin app has the thoughts in it.
+    let (quote, reflection) = crate::thoughts::localized(i).unwrap_or(THOUGHTS[i]);
     Thought { quote: quote.into(), reflection: reflection.into() }
 }
 
@@ -532,6 +533,16 @@ pub struct TodoList {
     pub pinned: bool,
     /// Photos attached to the list, in order.
     pub pictures: Vec<PhotoId>,
+    /// Ticked items cleared from the list, newest last.
+    #[serde(default)]
+    pub archive: Vec<ArchivedItem>,
+}
+
+/// A ticked item that "Clear ticked items" moved out of the list.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct ArchivedItem {
+    pub text: String,
+    pub at: Stamp,
 }
 
 /// A node of a mind map. `parent` is an index into the map's nodes.
@@ -649,6 +660,8 @@ pub enum Category {
     Slides,
     Images,
     Audio,
+    /// The Folders chip of the desk (not one of Settings' categories).
+    Folders,
 }
 
 impl Category {
@@ -676,6 +689,7 @@ impl Category {
             Category::Slides => "Slides",
             Category::Images => "Images",
             Category::Audio => "Audio",
+            Category::Folders => "Folders",
         }
     }
 
@@ -691,6 +705,7 @@ impl Category {
             Category::Slides => "Your Slides",
             Category::Images => "Your Images",
             Category::Audio => "Voice Notes",
+            Category::Folders => "Your Folders",
         }
     }
 }
@@ -727,13 +742,13 @@ pub struct Data {
     pub pdf_tabs: Vec<(DocId, usize)>,
     /// Whether a file another app opens shows in the floating card first.
     pub quick_preview: bool,
+    /// What Settings keeps (switches, language, name on comments, OCR models).
+    pub prefs: SettingsPrefs,
     /// The app's own folder, where the choices are kept (Android).
     pub data_dir: Option<std::path::PathBuf>,
     /// The system is in dark mode (what `ThemeChoice::System` follows).
     pub system_dark: bool,
     /// The remembered glass settings, put on the theme in the first frame.
-    /// What Settings keeps (switches, language, name on comments, OCR models).
-    pub prefs: SettingsPrefs,
     pub pending_look: Option<crate::launch::Look>,
     /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
     pub glass_legacy: bool,
@@ -746,10 +761,14 @@ pub struct Data {
     pub office: HashMap<DocId, crate::mock_office::OfficeDoc>,
     /// The document the Read aloud screen reads, set by whoever opens it.
     pub read_aloud_doc: Option<DocId>,
+    /// The Read aloud screen's place per document: paragraph, word, speed index.
+    pub aloud_screen: Vec<(String, [u32; 3])>,
     /// The file the Tools picker chose for the tool screen being opened.
     pub tool_doc: Option<DocId>,
     /// The button beside +: 0 voice note, 1 scan a QR code, 2 new note, 3 none.
     pub home_shortcut: usize,
+    /// The links Home's menu opens (Saved links), with their folders.
+    pub saved_links: LinkLibrary,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -984,6 +1003,7 @@ impl Data {
             updated: Stamp::now(),
             pinned: false,
             pictures: Vec::new(),
+            archive: Vec::new(),
         });
         id
     }
@@ -1005,6 +1025,15 @@ impl Data {
     /// the hidden ones.
     pub fn shown_categories(&self) -> Vec<Category> {
         self.category_order.iter().copied().filter(|c| !self.hidden_categories.contains(c)).collect()
+    }
+
+    /// The chips of the desk: the shown categories, then Folders when there are folders.
+    pub fn desk_categories(&self) -> Vec<Category> {
+        let mut v = self.shown_categories();
+        if !self.folders.is_empty() {
+            v.push(Category::Folders);
+        }
+        v
     }
 
     /// The fake data set.
@@ -1102,6 +1131,7 @@ impl Data {
                     item("Olive oil", false),
                 ],
                 updated: Stamp::minutes(90),
+                archive: Vec::new(),
                 pinned: false,
                 pictures: Vec::new(),
             },
@@ -1115,6 +1145,7 @@ impl Data {
                     item("Try Quick Look", false),
                 ],
                 updated: Stamp::minutes(5),
+                archive: Vec::new(),
                 pinned: false,
                 pictures: Vec::new(),
             },
@@ -1188,12 +1219,15 @@ impl Data {
             preview_external: false,
             pdf_tabs: Vec::new(),
             quick_preview: true,
+            prefs: SettingsPrefs::default(),
             data_dir: None,
             system_dark: false,
             office: HashMap::new(),
             read_aloud_doc: None,
+            aloud_screen: Vec::new(),
             tool_doc: None,
             home_shortcut: 0,
+            saved_links: LinkLibrary::default(),
             recents,
             thought: thought_for_day(Stamp::now().epoch_day()),
             owner_name: String::new(),
@@ -1204,7 +1238,6 @@ impl Data {
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
             qr_library: vec![
-            prefs: SettingsPrefs::default(),
                 SavedQr {
                     id: 1,
                     name: "Studio Wi-Fi".into(),
@@ -1234,6 +1267,30 @@ impl Data {
 
 /// What Settings keeps between starts. Rows that only the phone can act on
 /// (app lock, Recents cards, preferred apps) keep their choice here for the host.
+/// A link kept in Saved links (Kotlin `SavedLink`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SavedLink {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    pub folder: Option<String>,
+}
+
+/// A folder of saved links.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct LinkFolder {
+    pub id: String,
+    pub name: String,
+}
+
+/// The saved links and their folders, newest link first.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct LinkLibrary {
+    pub links: Vec<SavedLink>,
+    pub folders: Vec<LinkFolder>,
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct SettingsPrefs {

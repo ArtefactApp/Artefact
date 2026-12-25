@@ -53,6 +53,11 @@ struct Saved {
     aloud_screen: Vec<(String, [u32; 3])>,
     #[serde(default)]
     prefs: Option<crate::mock::SettingsPrefs>,
+    /// The button beside + (0 voice, 1 QR, 2 note, 3 none).
+    #[serde(default)]
+    home_shortcut: usize,
+    #[serde(default)]
+    saved_links: crate::mock::LinkLibrary,
 }
 
 impl Saved {
@@ -87,6 +92,8 @@ impl Saved {
             viewer: Some(d.viewer_prefs.clone()),
             aloud_screen: d.aloud_screen.clone(),
             prefs: Some(d.prefs.clone()),
+            home_shortcut: d.home_shortcut,
+            saved_links: d.saved_links.clone(),
         }
     }
 
@@ -129,6 +136,8 @@ impl Saved {
             d.viewer_prefs = v;
         }
         d.aloud_screen = self.aloud_screen;
+        d.home_shortcut = self.home_shortcut.min(3);
+        d.saved_links = self.saved_links;
         if let Some(p) = self.prefs {
             d.prefs = p;
         }
@@ -470,7 +479,7 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                     photos.push(mk(*p, NoteId(0), Some(owner.1)));
                 }
                 in_folder.push((folder, format!("l-{}", owner.1.0)));
-                todos.push(TodoList { id: owner.1, title, items, updated, pinned, pictures });
+                todos.push(TodoList { id: owner.1, title, items, updated, pinned, pictures, archive: Vec::new() });
             }
             "Voice" => {
                 let id = VoiceId(data.new_id());

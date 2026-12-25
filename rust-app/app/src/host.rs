@@ -634,6 +634,23 @@ pub fn apply_window(ctx: &mut Context) {
     }
 }
 
+// ----- the voices for Settings -----
+
+/// The speech voices installed (Settings ▸ Voice). On Android the list comes
+/// a moment after the first call (the engine starts then); call it again.
+pub fn tts_voices() -> Vec<crate::voice::VoiceInfo> {
+    #[cfg(target_os = "android")]
+    {
+        crate::voice::bridge::tts_open();
+        crate::voice::bridge::tts_voices()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        static VOICES: OnceLock<Vec<crate::voice::VoiceInfo>> = OnceLock::new();
+        VOICES.get_or_init(|| crate::voice::Speech::new().voices()).clone()
+    }
+}
+
 /// The home-screen widgets read `widgets.json` again.
 pub fn refresh_widgets(ctx: &mut Context) {
     if ANDROID {

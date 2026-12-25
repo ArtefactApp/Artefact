@@ -47,6 +47,8 @@ pub struct State {
     shadow: Option<TodoList>,
     /// The height of the keyboard in the last frame.
     keyboard: f32,
+    /// Whether the archive of cleared items is unfolded.
+    archive_open: bool,
 }
 
 impl State {
@@ -230,6 +232,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             ui.space(6.0);
         }
         add_row = add_item_row(ui);
+        if !list.archive.is_empty() {
+            archive_section(ui, &list.archive, &mut state.archive_open, size);
+        }
 
         match editor::pictures(ui, &seeds) {
             Some(Picture::Open(i)) => acts.push(Act::OpenPhoto(pics[i].0)),
@@ -279,7 +284,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             let mut i = 0;
             while i < list.items.len() {
                 if list.items[i].done {
-                    list.items.remove(i);
+                    let gone = list.items.remove(i);
+                    if !gone.text.trim().is_empty() {
+                        list.archive.push(crate::mock::ArchivedItem { text: gone.text, at: Stamp::now() });
+                    }
                     keys.remove(i);
                     removed += 1;
                 } else {
@@ -400,6 +408,39 @@ fn add_item_row(ui: &mut Ui) -> bool {
     r.clicked
 }
 
+/// The folded "Archive" of cleared items, newest first, each with its time.
+fn archive_section(ui: &mut Ui, archive: &[crate::mock::ArchivedItem], open: &mut bool, size: f32) {
+    ui.space(10.0);
+    let rect = ui.allocate(vec2(ui.available_width(), 44.0));
+    let r = ui.interact(ui.make_id("archive head"), rect, Sense::Click);
+    ui.ctx.focusable(r.id);
+    let sink = flat_press(ui.ctx, &r);
+    let shown = rect.scale_from_center(sink, sink);
+    let dark = ui.ctx.theme.dark;
+    let ink = editor::ink(ui.ctx).fade(0.6);
+    let label = ui.layout_text(&format!("Archive ({})", archive.len()), &TextStyle::new(size - 2.0));
+    let t = ui.ctx.animate_bool(ui.make_id("archive open"), *open, Tuning::SMOOTH);
+    let icon = if *open { Icon::ChevronDown } else { Icon::ChevronRight };
+    ui.painter().icon(vec2(shown.min.x + 11.0, shown.center().y), 18.0, icon, ink);
+    shaded_text(ui, vec2(shown.min.x + 41.0, shown.center().y - label.size.y * 0.5), &label, ink, dark);
+    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
+        n.label("Archive");
+    }
+    if r.clicked {
+        ui.ctx.haptic(Feel::Tap);
+        *open = !*open;
+    }
+    if t > 0.01 {
+        for item in archive.iter().rev() {
+            let line = format!("{}   {}", item.text, item.at.when_label());
+            let text = ui.layout_text(&line, &TextStyle::new(size - 1.0));
+            let row = ui.allocate(vec2(ui.available_width(), 34.0));
+            let c = ink.fade(0.7 * t);
+            shaded_text(ui, vec2(row.min.x + 41.0, row.center().y - text.size.y * 0.5), &text, c, dark);
+        }
+    }
+}
+
 /// The list as plain text, for sharing: the title, then a line per row.
 fn share_text(list: &TodoList) -> String {
     let mut out = String::new();
@@ -453,6 +494,7 @@ mod tests {
             updated: Stamp::now(),
             pinned: false,
             pictures: Vec::new(),
+            archive: Vec::new(),
         }
     }
 

@@ -27,6 +27,8 @@ pub mod perf;
 pub mod screens;
 pub mod shell;
 pub mod store;
+pub mod thoughts;
+mod thoughts_i18n;
 #[cfg(test)]
 mod soft;
 pub mod voice;
@@ -53,6 +55,8 @@ pub struct ArtefactApp {
     pub screens: screens::Screens,
     pub data: Data,
     pub wallpaper: wallpaper::Wallpaper,
+    /// The wallpaper choice Settings showed last frame.
+    wall_seen: Option<screens::settings::Wallpaper>,
     /// Keeps `data`'s documents and the backend's library in step.
     pub library: backend::LibrarySync,
     /// The backend was given the window's waker.
@@ -98,6 +102,7 @@ impl ArtefactApp {
             screens: screens::Screens::default(),
             data: Data::new(),
             wallpaper: wallpaper::Wallpaper::new(),
+            wall_seen: None,
             library: backend::LibrarySync::default(),
             waking: false,
             saved: launch::Prefs::default(),
@@ -425,6 +430,34 @@ impl App for ArtefactApp {
         // moving page's glass reads its own sky, so the pages are only
         // composited while they slide (see `Shell::update`).
         let moving = self.shell.progress(ctx, &self.nav);
+        // The wallpaper choice lives in Settings' state; the picture's name is what is kept, so the
+        // choice is Gallery while a picture is set, and leaving Gallery lets the picture go.
+        {
+            use screens::settings::Wallpaper as Choice;
+            let now = self.screens.settings.wallpaper;
+            match self.wall_seen {
+                None if self.data.prefs.clean => ctx.theme.reduce_transparency = true,
+                None => match self.data.prefs.wallpaper_picture.as_deref() {
+                    Some("@liquid") => self.screens.settings.wallpaper = Choice::Liquid,
+                    Some(_) => self.screens.settings.wallpaper = Choice::Gallery,
+                    None => {}
+                },
+                Some(was) if was != now => match now {
+                    Choice::Liquid => self.data.prefs.wallpaper_picture = Some("@liquid".into()),
+                    Choice::Aurora => self.data.prefs.wallpaper_picture = None,
+                    Choice::Gallery => {}
+                },
+                _ => {}
+            }
+            self.wall_seen = Some(self.screens.settings.wallpaper);
+        }
+        ctx.set(Id::new("artefact clean look"), self.data.prefs.clean);
+        self.wallpaper.set_look(
+            self.data.prefs.clean,
+            true,
+            self.data.prefs.wallpaper_picture.as_deref(),
+            self.data.data_dir.as_deref(),
+        );
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
         let Self { shell, nav, screens, data, wallpaper, library, waking, .. } = self;
         shell.update(

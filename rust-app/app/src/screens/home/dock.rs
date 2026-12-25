@@ -208,13 +208,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // The drops. Idle they sit side by side in the capsule, centred;
     // recording, the group widens: the + (now cancel) goes to the left end
     // and the microphone's drop stretches into the recorder.
-    let idle_w = D * 2.0 + GAP;
+    // None as the shortcut takes the button away: the drop shrinks into the + and fades.
+    let shortcut = data.home_shortcut.min(3);
+    let vis = ui.ctx.animate_bool(Id::new("dock shortcut"), shortcut != 3 || state.recording.is_some(), Tuning::new(0.36, 0.95));
+    let idle_w = D + (D + GAP) * vis;
     let rec_w = (area.width() - 2.0 * (16.0 + PAD)).min(330.0);
     let w = lerp(idle_w, rec_w, t);
     let left = area.center().x - w * 0.5;
     let top = area.max.y - BOTTOM - PAD - D;
     let plus_rest = Rect::from_min_size(vec2(left, top), Vec2::splat(D));
-    let mic_rest = Rect { min: vec2(left + D + GAP, top), max: vec2(left + w, top + D) };
+    let mic_rest = Rect { min: vec2(left + D + GAP * vis, top), max: vec2(left + w, top + D) };
+    let mic_here = vis > 0.5;
     let capsule = Rect { min: plus_rest.min - Vec2::splat(PAD), max: mic_rest.max + Vec2::splat(PAD) };
     let recording = state.recording.is_some();
     let open = state.open && !recording;
@@ -239,7 +243,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // Interaction.
     let plus = ui.interact(ui.make_id("dock plus"), plus_rest, Sense::Click);
     let mic =
-        ui.interact(ui.make_id("dock mic"), if recording { Rect::NOTHING } else { mic_rest }, Sense::Click);
+        ui.interact(ui.make_id("dock mic"), if recording || !mic_here { Rect::NOTHING } else { mic_rest }, Sense::Click);
     state.pressing = plus.held || plus.pressed || mic.held || mic.pressed;
     let stop_rest =
         Rect::from_center_size(vec2(mic_rest.max.x - 4.0 - 22.0, mic_rest.center().y), Vec2::splat(44.0));
@@ -287,7 +291,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     // With voice notes hidden the microphone is a search button.
     let search = data.hidden_categories.contains(&Category::Audio);
-    let shortcut = data.home_shortcut.min(3);
     if mic.clicked && !recording {
         state.open = false;
         if shortcut == 1 {
@@ -383,8 +386,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let white = Color::WHITE.alpha(if ui.ctx.theme.dark { 0.82 } else { 0.9 });
     let mut shapes = vec![
         GlassShape::new(plus_gel.rect, Corner::Capsule).tint(Some(white)),
-        GlassShape::new(mic_gel.rect, Corner::Capsule).tint(Some(Color::white(0.16))),
     ];
+    if vis > 0.02 {
+        shapes.push(GlassShape::new(mic_gel.rect, Corner::Capsule).tint(Some(Color::white(0.16 * vis))));
+    }
     shapes.extend(fan.drops.iter().map(|d| GlassShape::new(d.gel.rect, Corner::Capsule)));
     let mut g = Glass::group(shapes, ui.ctx.theme.regular).fuse(pull.max(neck).max(0.001));
     let a = ui.ctx.prepare_glass(id, &mut g, true);
@@ -445,7 +450,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // swell, the pull towards the + and the widening all move it.
     let drop = mic_gel.rect;
     let glyph_c = vec2(drop.min.x + drop.height() * 0.5, drop.center().y);
-    let mic_glyph = 1.0 - smoothstep(0.0, 0.3, t);
+    let mic_glyph = (1.0 - smoothstep(0.0, 0.3, t)) * smoothstep(0.4, 1.0, vis);
     if mic_glyph > 0.01 {
         if shortcut == 1 {
             ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Grid, ink.fade(mic_glyph));
@@ -463,6 +468,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     if let Some(n) = ui.access(mic.id, rust_glass::accessibility::Role::Button, mic_rest)
         && !recording
+        && mic_here
     {
         n.label(match shortcut {
             1 => "Scan a QR code",

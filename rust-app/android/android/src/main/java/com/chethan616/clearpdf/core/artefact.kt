@@ -805,6 +805,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_artefact_checksum_method_mobilesession_word_command(
     ): Int
+    external fun uniffi_artefact_checksum_method_mobilesession_word_marks(
+    ): Int
     external fun uniffi_artefact_checksum_method_mobilesession_word_paragraph_at(
     ): Int
     external fun uniffi_artefact_checksum_method_mobilesession_export_highlights(
@@ -935,6 +937,8 @@ internal object UniffiLib {
     external fun uniffi_artefact_fn_method_mobilesession_word_caret(`ptr`: Long,`doc`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_artefact_fn_method_mobilesession_word_command(`ptr`: Long,`doc`: Long,`command`: RustBuffer.ByValue,`paramsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_artefact_fn_method_mobilesession_word_marks(`ptr`: Long,`doc`: Long,`page`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_artefact_fn_method_mobilesession_word_paragraph_at(`ptr`: Long,`doc`: Long,`page`: Int,`x`: Float,`y`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1253,6 +1257,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_artefact_checksum_method_mobilesession_word_command() and 0xFFFF) != 8431) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_artefact_checksum_method_mobilesession_word_marks() and 0xFFFF) != 16812) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_artefact_checksum_method_mobilesession_word_paragraph_at() and 0xFFFF) != 62372) {
@@ -2119,6 +2126,11 @@ public interface MobileSessionInterface {
      * Its JSON result.
      */
     fun `wordCommand`(`doc`: kotlin.ULong, `command`: kotlin.String, `paramsJson`: kotlin.String): kotlin.String
+    
+    /**
+     * The table lines, cell fills and pictures of page `page` of Word document `doc`.
+     */
+    fun `wordMarks`(`doc`: kotlin.ULong, `page`: kotlin.UInt): List<WordMark>
     
     /**
      * The paragraph at a point of Word document `doc`, selected for editing in place.
@@ -3101,6 +3113,25 @@ open class MobileSession: Disposable, AutoCloseable, MobileSessionInterface
         FfiConverterULong.lower(`doc`),
         FfiConverterString.lower(`command`),
         FfiConverterString.lower(`paramsJson`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The table lines, cell fills and pictures of page `page` of Word document `doc`.
+     */
+    @Throws(MobileException::class)override fun `wordMarks`(`doc`: kotlin.ULong, `page`: kotlin.UInt): List<WordMark> {
+            return FfiConverterSequenceTypeWordMark.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MobileException) { _status ->
+    UniffiLib.uniffi_artefact_fn_method_mobilesession_word_marks(
+        it,
+        
+        FfiConverterULong.lower(`doc`),
+        FfiConverterUInt.lower(`page`),_status)
 }
     }
     )
@@ -5577,6 +5608,73 @@ public object FfiConverterTypeWordCaret: FfiConverterRustBuffer<WordCaret> {
 
 
 /**
+ * A mark of a Word page: a cell fill (`kind` 0), a table line (1) or a picture (2), in page points
+ * (top-left origin); `color` is 0xRRGGBB.
+ */
+data class WordMark (
+    var `kind`: kotlin.UByte
+    , 
+    var `x0`: kotlin.Float
+    , 
+    var `y0`: kotlin.Float
+    , 
+    var `x1`: kotlin.Float
+    , 
+    var `y1`: kotlin.Float
+    , 
+    var `width`: kotlin.Float
+    , 
+    var `color`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWordMark: FfiConverterRustBuffer<WordMark> {
+    override fun read(buf: ByteBuffer): WordMark {
+        return WordMark(
+            FfiConverterUByte.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WordMark) = (
+            FfiConverterUByte.allocationSize(value.`kind`) +
+            FfiConverterFloat.allocationSize(value.`x0`) +
+            FfiConverterFloat.allocationSize(value.`y0`) +
+            FfiConverterFloat.allocationSize(value.`x1`) +
+            FfiConverterFloat.allocationSize(value.`y1`) +
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterUInt.allocationSize(value.`color`)
+    )
+
+    override fun write(value: WordMark, buf: ByteBuffer) {
+            FfiConverterUByte.write(value.`kind`, buf)
+            FfiConverterFloat.write(value.`x0`, buf)
+            FfiConverterFloat.write(value.`y0`, buf)
+            FfiConverterFloat.write(value.`x1`, buf)
+            FfiConverterFloat.write(value.`y1`, buf)
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterUInt.write(value.`color`, buf)
+    }
+}
+
+
+
+/**
  * A paragraph picked for editing in place: its text, and the box it fills on its page (points).
  */
 data class WordParagraph (
@@ -6912,6 +7010,34 @@ public object FfiConverterSequenceTypeWidgetInfo: FfiConverterRustBuffer<List<Wi
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWidgetInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWordMark: FfiConverterRustBuffer<List<WordMark>> {
+    override fun read(buf: ByteBuffer): List<WordMark> {
+        val len = buf.getInt()
+        return List<WordMark>(len) {
+            FfiConverterTypeWordMark.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WordMark>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWordMark.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WordMark>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWordMark.write(it, buf)
         }
     }
 }

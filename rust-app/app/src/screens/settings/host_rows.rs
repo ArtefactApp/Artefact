@@ -36,6 +36,10 @@ pub fn model_label(file: &str) -> String {
 
 /// The picker answers: a language file for text recognition, a wallpaper picture.
 pub fn poll(state: &mut State, ctx: &mut Context, data: &mut Data) {
+    // Text recognition reads the language file chosen (srp.traineddata: "srp").
+    if let Ok(mut l) = crate::backend::OCR_LANGUAGE.lock() {
+        *l = data.prefs.ocr_model.as_deref().map(|m| m.trim_end_matches(".traineddata").to_string()).unwrap_or_default();
+    }
     if state.ocr_pending {
         if let Some(files) = host::take_files("ocr") {
             state.ocr_pending = false;

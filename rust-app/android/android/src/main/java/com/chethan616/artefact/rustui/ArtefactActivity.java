@@ -64,6 +64,18 @@ public class ArtefactActivity extends GlassActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        host.settings.onStart();
+    }
+
+    @Override
+    protected void onStop() {
+        host.settings.onStop();
+        super.onStop();
+    }
+
+    @Override
     protected void onPause() {
         host.onPause();
         super.onPause();

@@ -509,6 +509,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         redo: redo.as_deref(),
         pdf: kind == DocKind::Pdf,
         tabs: data.pdf_tabs.len(),
+        open_button: data.prefs.open_button,
         slides: kind == DocKind::Slides,
         starred,
         bookmarked: bookmarks_of(data, doc).iter().any(|b| b.0 == page),
@@ -568,6 +569,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         } else {
             (quick::bar_for(kind).to_vec(), Vec::new())
         };
+        state.dock.labels = data.prefs.toolbar_labels;
         quick::dock(ctx, area, shown, &tools, &more, pdf, &mut state.dock, &mut actions);
     }
 
@@ -652,6 +654,7 @@ fn act(
             state.find.start();
         }
         Action::Tabs => state.tabs.show(),
+        Action::Open => crate::host::pick_documents(ctx),
         Action::Share => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Share),
         Action::Undo => {
             data.backend.undo(doc);
@@ -896,6 +899,7 @@ fn not_open(
         redo: None,
         pdf: false,
         tabs: 0,
+        open_button: false,
         slides: false,
         starred: false,
         bookmarked: false,

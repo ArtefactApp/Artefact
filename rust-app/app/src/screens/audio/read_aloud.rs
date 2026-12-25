@@ -125,6 +125,49 @@ impl State {
             .map(|(i, text)| Block { words: words_of(&text), page: i * self.pages / n, text })
             .collect();
         self.block_y = vec![0.0; self.blocks.len()];
+        // Where this document was left, and how fast.
+        let key = Self::key(data, id);
+        if let Some((_, [b, w, sp])) = data.aloud_screen.iter().find(|(k, _)| *k == key) {
+            self.speed = (*sp as usize).min(SPEEDS.len() - 1);
+            let (b, w) = (*b as usize, *w as usize);
+            if b < self.blocks.len() && w < self.blocks[b].words.len() {
+                self.block = b;
+                self.word = w;
+            }
+        }
+    }
+
+    fn key(data: &Data, id: DocId) -> String {
+        match data.backend.path(id) {
+            Some(p) => p.to_string_lossy().into_owned(),
+            None => data.doc(id).map(|d| d.name.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// Keeps the place and speed of this document in the saved data.
+    fn remember(&self, data: &mut Data) {
+        let Some(id) = self.doc else { return };
+        let key = Self::key(data, id);
+        let at = data.aloud_screen.iter().position(|(k, _)| *k == key);
+        // Finished or stopped: the next start is from the top.
+        let (b, w) = if self.finished || (!self.started && self.block == 0 && self.word == 0) {
+            (0, 0)
+        } else {
+            (self.block as u32, self.word as u32)
+        };
+        let entry = [b, w, self.speed as u32];
+        match at {
+            Some(i) => {
+                if data.aloud_screen[i].1 != entry {
+                    data.aloud_screen[i].1 = entry;
+                }
+            }
+            None if b != 0 || w != 0 || self.speed != 2 => {
+                data.aloud_screen.push((key, entry));
+                data.aloud_screen.truncate(200);
+            }
+            None => {}
+        }
     }
 
     fn total_words(&self) -> usize {
@@ -311,6 +354,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     }
     let dt = ctx.dt;
     st.pump(dt);
+    st.remember(data);
     let target = st.progress();
     if st.shown_progress.step(target, ctx.tuning(rust_glass::motion::fluid::follow()), dt) {
         ctx.request_repaint();
