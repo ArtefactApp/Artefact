@@ -2,27 +2,27 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-25 (local agent: night-of-Dec-24 local work merged with the cloud work; build green).
+**Last updated:** 2026-12-25 10:39 IST.
 
-## Current status (2026-12-25, after the local merge, counted by table row)
+## Current status (2026-12-25 10:39 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
 | PARITY-1 | 207 | 21 | 10 |
 | PARITY-2 | 239 | 3 | 1 |
-| PARITY-3 | 225 | 37 | 7 |
-| **Total** | **671** | **61** | **18** |
+| PARITY-3 | 224 | 38 | 7 |
+| **Total** | **670** | **62** | **18** |
 
-No cloud or local lanes are running. One local agent takes over from here; `rust-ui` holds everything.
+**Lanes running:**
+- Claude (Sonnet) lane 1: PARITY-1 remaining rows incl. languages on every screen - screens/home, files, tools, settings, onboarding, glass_motion, shell.rs, wallpaper.rs, i18n
+- Claude (Sonnet) lane 2: PARITY-3 app rows (tool screens, scan, QR, read aloud, voice, to-do, mind map, notes, photo editor, thought of the day) + last PARITY-2 rows - those screens, viewer for PARITY-2 only
+- Claude (Sonnet) lane 3: PARITY-3 K/L (widgets, platform) + Android leftovers - rust-app/android/**, host.rs, widgets.rs
+- Rules: compile only when needed, final build+test at the end, no APK until the owner says, docs with every piece. Codex is out of usage.
 
-## Next steps for the local agent (in this order)
-1. `git pull` on `rust-ui`. Build: `cargo build -j 3 -p artefact-app`; test: `cargo test -j 3 -p artefact-app --lib`
-   (328 pass, 62 ignored in the cloud). Examples/`cargo test` without `--lib` did not compile at the last check (annotate_dev).
-2. Build the Android APK (`rust-app/android/build.sh`). **None of the new Java has ever been compiled**
-   (DocBridge, HostBridge, VoiceBridge, AudioExport, LocalAudioService, TrashCleanup, WindowActivity, manifest); fix errors first.
-3. Phone/emulator test the list at the end of HANDOFF.md, and take captures of the new screens (none were checked).
-4. Restore what the merge dropped: Text tool scrolls clear of the keyboard, sheet references in any letter case,
-   spelling-suggestion order (old code: `git show 52a6622`, and `855c54b` for `viewer/annotate/reveal.rs`).
-5. Finish the remaining PARITY 🟡/❌ rows (HANDOFF.md, newest Progress note), languages last.
+**Landed in the last 15 minutes:**
+- 3d80eb06 Complete the local/cloud merge: the merged files from the working tree (the merge commit recorded too little)
+- a5ac9d6b Docs: status after the local merge
+- 66335638 Merge origin/rust-ui into the local swarm work: cloud side kept where both built the same feature
+- d1c112e9 Rust app: local swarm work in progress from the night of Dec 24 (stopped at the usage limit)
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
