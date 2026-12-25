@@ -32,7 +32,7 @@ final class SettingsBridge {
     private static final long GRACE_MS = 30_000;
 
     private final AppCompatActivity activity;
-    private final SharedPreferences prefs;
+    private SharedPreferences prefs;
     private boolean unlocked;
     private long leftAt;
     private boolean prompting;
@@ -40,7 +40,13 @@ final class SettingsBridge {
 
     SettingsBridge(AppCompatActivity activity) {
         this.activity = activity;
-        prefs = activity.getSharedPreferences("host", Context.MODE_PRIVATE);
+    }
+
+    private SharedPreferences prefs() {
+        if (prefs == null) {
+            prefs = activity.getSharedPreferences("host", Context.MODE_PRIVATE);
+        }
+        return prefs;
     }
 
     void command(String what, String on) {
@@ -52,7 +58,7 @@ final class SettingsBridge {
                 setLanguage(on == null ? "" : on);
                 break;
             case "pdf_recents_cards":
-                prefs.edit().putBoolean("pdf_recents_cards", "1".equals(on)).apply();
+                prefs().edit().putBoolean("pdf_recents_cards", "1".equals(on)).apply();
                 break;
             case "quick_todo_tile":
                 addTile();
@@ -75,7 +81,7 @@ final class SettingsBridge {
      * Empty: the phone's.
      */
     private void setLanguage(String tag) {
-        prefs.edit().putString("app_language", tag).apply();
+        prefs().edit().putString("app_language", tag).apply();
         if (Build.VERSION.SDK_INT >= 33) {
             android.app.LocaleManager manager = activity.getSystemService(android.app.LocaleManager.class);
             if (manager != null) {
@@ -144,13 +150,13 @@ final class SettingsBridge {
             toast("Set a screen lock in Android settings first.");
             return;
         }
-        prefs.edit().putBoolean("app_lock", on).apply();
+        prefs().edit().putBoolean("app_lock", on).apply();
         // Turned on from inside the app: it is open now.
         unlocked = true;
     }
 
     private boolean locked() {
-        return prefs.getBoolean("app_lock", false) && secure();
+        return prefs().getBoolean("app_lock", false) && secure();
     }
 
     void onStart() {
