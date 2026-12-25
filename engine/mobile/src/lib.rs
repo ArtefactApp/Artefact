@@ -29,6 +29,8 @@ mod highlights;
 mod markdown;
 mod office;
 mod photo;
+mod scan;
+pub use scan::scan_look;
 mod ppt;
 mod sheets;
 mod slides;
