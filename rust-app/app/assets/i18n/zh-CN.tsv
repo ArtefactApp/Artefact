@@ -2,8 +2,15 @@ app_style_clean_detail	实色表面
 app_style_glass	液态玻璃
 app_style_glass_detail	默认 · 半透明表面
 common_cancel	取消
+common_delete	删除
+common_rename	重命名
+common_save	保存
 common_tool_read_aloud	朗读
 create_note	新建笔记
+folder_delete	删除文件夹
+folder_delete_title	删除此文件夹？
+folder_move	移到文件夹
+folder_name_hint	文件夹名称
 home_author_hint	点这里设置批注署名
 home_author_title	批注署名
 home_category_move_down	下移
@@ -34,14 +41,23 @@ licences_row	使用的开源项目
 licences_text_at_source	完整许可证内容见项目源代码。
 lock_app	应用锁
 lock_app_body	打开 Artefact 时验证指纹、面容或手机 PIN 码
+msg_copied	已复制
 msg_suggestions_cleared	已清除表单建议
 ocr_import_hint	请选择 Tesseract 官方 tessdata_fast 模型库中的 srp.traineddata 或 srp_latn.traineddata。
 ocr_import_model	导入语言文件
 ocr_language	文字识别语言
 ocr_remove_model	移除%1$s
+preview_edit	编辑
 quick_todo_add_tile	快捷设置中的待办图块
 read_aloud_language_selected	使用中
 read_aloud_voice_settings	语音设置
+saved_links	已保存的链接
+saved_links_delete	删除此链接？
+saved_links_delete_folder_body	此文件夹中的链接将移回“已保存的链接”。
+saved_links_empty	此处还没有链接。点按“添加链接”保存链接。
+saved_links_invalid	请输入以 http:// 或 https:// 开头的有效网址。
+saved_links_no_folder	无文件夹
+saved_links_title_hint	标题（可选）
 seed_list_1	选择主题
 seed_list_2	自定义工具栏
 seed_list_3	试试快速预览

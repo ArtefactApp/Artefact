@@ -2,8 +2,15 @@ app_style_clean_detail	Superfícies opacas
 app_style_glass	Vidro líquido
 app_style_glass_detail	Predefinido · Superfícies translúcidas
 common_cancel	Cancelar
+common_delete	Eliminar
+common_rename	Mudar o nome
+common_save	Guardar
 common_tool_read_aloud	Ler em voz alta
 create_note	Nova nota
+folder_delete	Eliminar pasta
+folder_delete_title	Eliminar esta pasta?
+folder_move	Mover para uma pasta
+folder_name_hint	Nome da pasta
 home_author_hint	Toque para introduzir o seu nome, que aparece nos seus comentários
 home_author_title	O seu nome nos comentários
 home_category_move_down	Mover para baixo
@@ -34,14 +41,23 @@ licences_row	Feito com código aberto
 licences_text_at_source	O texto completo da licença está junto do código-fonte.
 lock_app	Bloqueio da app
 lock_app_body	Pedir a impressão digital, o rosto ou o PIN do telemóvel ao abrir o Artefact
+msg_copied	Copiado
 msg_suggestions_cleared	Sugestões limpas
 ocr_import_hint	Selecione srp.traineddata ou srp_latn.traineddata na coleção oficial tessdata_fast do Tesseract.
 ocr_import_model	Importar ficheiro de idioma
 ocr_language	Idioma do reconhecimento de texto
 ocr_remove_model	Remover %1$s
+preview_edit	Editar
 quick_todo_add_tile	Mosaico Tarefas nas Definições rápidas
 read_aloud_language_selected	Selecionado
 read_aloud_voice_settings	Definições de voz
+saved_links	Ligações guardadas
+saved_links_delete	Eliminar esta ligação?
+saved_links_delete_folder_body	As ligações desta pasta voltam para Ligações guardadas.
+saved_links_empty	Ainda não há ligações aqui. Toque em «Adicionar ligação» para guardar uma.
+saved_links_invalid	Introduza um endereço Web válido que comece por http:// ou https://.
+saved_links_no_folder	Sem pasta
+saved_links_title_hint	Título (opcional)
 seed_list_1	Escolher um tema
 seed_list_2	Personalizar a barra de ferramentas
 seed_list_3	Experimentar a Pré-visualização rápida

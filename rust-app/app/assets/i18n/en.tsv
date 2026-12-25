@@ -2,8 +2,17 @@ app_style_clean_detail	Solid surfaces
 app_style_glass	Liquid Glass
 app_style_glass_detail	Default · Translucent surfaces
 common_cancel	Cancel
+common_delete	Delete
+common_rename	Rename
+common_save	Save
 common_tool_read_aloud	Read aloud
 create_note	New note
+edit_add_link	Add link
+edit_link_address	Web address (https://…)
+folder_delete	Delete folder
+folder_delete_title	Delete this folder?
+folder_move	Move to folder
+folder_name_hint	Folder name
 home_author_hint	Tap to enter your name, to show on your comments
 home_author_title	Your name on comments
 home_category_move_down	Move down
@@ -34,15 +43,24 @@ licences_row	Built with open source
 licences_text_at_source	The full licence text is with its source.
 lock_app	App lock
 lock_app_body	Ask for your fingerprint, face or phone PIN when Artefact opens
+msg_copied	Copied
 msg_suggestions_cleared	Suggestions cleared
 ocr_import_hint	Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.
 ocr_import_model	Import language file
 ocr_language	Text recognition language
 ocr_remove_model	Remove %1$s
+preview_edit	Edit
 preview_preferred_apps	Preferred apps for Quick Preview
 quick_todo_add_tile	To-do tile in Quick Settings
 read_aloud_language_selected	Selected
 read_aloud_voice_settings	Voice settings
+saved_links	Saved links
+saved_links_delete	Delete this link?
+saved_links_delete_folder_body	The links in this folder will move back to Saved links.
+saved_links_empty	No links here yet. Tap Add link to save one.
+saved_links_invalid	Enter a valid web address starting with http:// or https://.
+saved_links_no_folder	No folder
+saved_links_title_hint	Title (optional)
 seed_list_1	Choose a theme
 seed_list_2	Customize your toolbar
 seed_list_3	Try Quick Look
@@ -87,6 +105,7 @@ settings_wallpaper_failed	Couldn't use that picture
 settings_your_name	Your name
 settings_your_name_hint	Shown above Today's greeting
 voice_note	Voice note
+web_copy	Copy link
 whatsnew_better_eyebrow	Enhancements
 whatsnew_done_body	Thanks to Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 and FeiLiuEM for their pull requests, and to everyone who reported issues and tested.
 whatsnew_e_files	Quicker Files

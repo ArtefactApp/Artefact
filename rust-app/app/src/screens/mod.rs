@@ -60,7 +60,7 @@ pub struct Screens {
 impl Screens {
     /// Draws `route` into `area`.
     pub fn show(&mut self, route: Route, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
-        let from_desk = matches!(route, Route::Home | Route::Today | Route::Thoughts | Route::Folder(_));
+        let from_desk = matches!(route, Route::Home | Route::Today | Route::Thoughts | Route::SavedLinks | Route::Folder(_));
         if !matches!(route, Route::Viewer(_)) {
             self.note.md.leave();
         }
@@ -70,6 +70,7 @@ impl Screens {
             Route::Folder(id) => folders::show(&mut self.folders, id, ctx, area, nav, data),
             Route::Onboarding => onboarding::show(&mut self.onboarding, ctx, area, nav, data),
             Route::Today => home::show_today(&mut self.home, ctx, area, nav, data),
+            Route::SavedLinks => home::links::show(ctx, area, nav, data),
             Route::Thoughts => home::show_thoughts(&mut self.home, ctx, area, nav, data),
             Route::Settings => settings::show(&mut self.settings, ctx, area, nav, data),
             Route::GlassAndMotion => glass_motion::show(&mut self.glass_motion, ctx, area, nav, data),

@@ -2,8 +2,15 @@ app_style_clean_detail	Непрозрачные панели
 app_style_glass	Жидкое стекло
 app_style_glass_detail	По умолчанию · Полупрозрачные панели
 common_cancel	Отмена
+common_delete	Удалить
+common_rename	Переименовать
+common_save	Сохранить
 common_tool_read_aloud	Читать вслух
 create_note	Новая заметка
+folder_delete	Удалить папку
+folder_delete_title	Удалить эту папку?
+folder_move	Переместить в папку
+folder_name_hint	Название папки
 home_author_hint	Нажмите, чтобы ввести имя для ваших комментариев
 home_author_title	Ваше имя в комментариях
 home_category_move_down	Ниже
@@ -34,14 +41,23 @@ licences_row	Сделано на открытом коде
 licences_text_at_source	Полный текст лицензии лежит рядом с исходным кодом.
 lock_app	Блокировка приложения
 lock_app_body	Запрашивать отпечаток, лицо или PIN телефона при открытии Artefact
+msg_copied	Скопировано
 msg_suggestions_cleared	Подсказки очищены
 ocr_import_hint	Выберите srp.traineddata или srp_latn.traineddata из официальной коллекции tessdata_fast проекта Tesseract.
 ocr_import_model	Импортировать языковой файл
 ocr_language	Язык распознавания текста
 ocr_remove_model	Удалить %1$s
+preview_edit	Изменить
 quick_todo_add_tile	Плитка «Задачи» в быстрых настройках
 read_aloud_language_selected	Выбрано
 read_aloud_voice_settings	Настройки голоса
+saved_links	Сохранённые ссылки
+saved_links_delete	Удалить эту ссылку?
+saved_links_delete_folder_body	Ссылки из этой папки вернутся в раздел «Сохранённые ссылки».
+saved_links_empty	Здесь пока нет ссылок. Нажмите «Добавить ссылку», чтобы сохранить её.
+saved_links_invalid	Введите действительный веб-адрес, начинающийся с http:// или https://.
+saved_links_no_folder	Без папки
+saved_links_title_hint	Название (необязательно)
 seed_list_1	Выберите тему
 seed_list_2	Настройте панель инструментов
 seed_list_3	Попробуйте быстрый просмотр

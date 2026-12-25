@@ -105,6 +105,8 @@ pub enum Route {
     ToolScreen(ToolKind),
     /// The thought of the day page.
     Thoughts,
+    /// The saved web links (from the desk menu).
+    SavedLinks,
     /// The QR scanner (the camera, and Scan from image).
     QrScanner,
     /// A folder's own page: its notes and documents.
@@ -117,7 +119,7 @@ impl Route {
     pub fn depth(self) -> u32 {
         match self {
             Route::Onboarding | Route::Home => 0,
-            Route::Today | Route::Thoughts | Route::Files | Route::Tools | Route::Folder(_) => 1,
+            Route::Today | Route::Thoughts | Route::SavedLinks | Route::Files | Route::Tools | Route::Folder(_) => 1,
             _ => 2,
         }
     }
@@ -143,6 +145,7 @@ impl Route {
             Route::QuickPreview(d) => format!("Quick preview {}", d.0),
             Route::ToolScreen(t) => t.title().into(),
             Route::Thoughts => "Thought of the day".into(),
+            Route::SavedLinks => "Saved links".into(),
             Route::QrScanner => "QR Scanner".into(),
             Route::Folder(f) => format!("Folder {}", f.0),
         }

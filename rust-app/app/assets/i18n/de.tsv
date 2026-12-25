@@ -2,8 +2,15 @@ app_style_clean_detail	Deckende Flächen
 app_style_glass	Flüssiges Glas
 app_style_glass_detail	Standard · Durchscheinende Flächen
 common_cancel	Abbrechen
+common_delete	Löschen
+common_rename	Umbenennen
+common_save	Speichern
 common_tool_read_aloud	Vorlesen
 create_note	Neue Notiz
+folder_delete	Ordner löschen
+folder_delete_title	Diesen Ordner löschen?
+folder_move	In Ordner verschieben
+folder_name_hint	Ordnername
 home_author_hint	Tippe hier, um deinen Namen einzugeben, der bei deinen Kommentaren angezeigt wird.
 home_author_title	Dein Name bei Kommentaren
 home_category_move_down	Nach unten
@@ -34,14 +41,23 @@ licences_row	Mit Open Source gebaut
 licences_text_at_source	Der vollständige Lizenztext liegt beim Quellcode.
 lock_app	App-Sperre
 lock_app_body	Beim Öffnen von Artefact nach Fingerabdruck, Gesicht oder Telefon-PIN fragen
+msg_copied	Kopiert
 msg_suggestions_cleared	Vorschläge gelöscht
 ocr_import_hint	Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.
 ocr_import_model	Sprachdatei importieren
 ocr_language	Sprache der Texterkennung
 ocr_remove_model	%1$s entfernen
+preview_edit	Bearbeiten
 quick_todo_add_tile	To-do-Kachel in den Schnelleinstellungen
 read_aloud_language_selected	Ausgewählt
 read_aloud_voice_settings	Spracheinstellungen
+saved_links	Gespeicherte Links
+saved_links_delete	Diesen Link löschen?
+saved_links_delete_folder_body	Die Links in diesem Ordner werden zurück zu „Gespeicherte Links“ verschoben.
+saved_links_empty	Hier sind noch keine Links. Tippe auf „Link hinzufügen“, um einen zu speichern.
+saved_links_invalid	Gib eine gültige Webadresse ein, die mit http:// oder https:// beginnt.
+saved_links_no_folder	Kein Ordner
+saved_links_title_hint	Titel (optional)
 seed_list_1	Design auswählen
 seed_list_2	Symbolleiste anpassen
 seed_list_3	Quick Look ausprobieren

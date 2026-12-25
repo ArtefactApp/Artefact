@@ -2,8 +2,17 @@ app_style_clean_detail	Düz yüzeyler
 app_style_glass	Sıvı Cam
 app_style_glass_detail	Varsayılan · Yarı saydam yüzeyler
 common_cancel	İptal
+common_delete	Sil
+common_rename	Yeniden adlandır
+common_save	Kaydet
 common_tool_read_aloud	Sesli oku
 create_note	Yeni not
+edit_add_link	Bağlantı ekle
+edit_link_address	Web adresi (https://…)
+folder_delete	Klasörü sil
+folder_delete_title	Bu klasör silinsin mi?
+folder_move	Klasöre taşı
+folder_name_hint	Klasör adı
 home_author_hint	Yorumlarınızda görünecek adınızı girmek için dokunun
 home_author_title	Yorumlardaki adınız
 home_category_move_down	Aşağı taşı
@@ -34,7 +43,9 @@ licences_row	Açık kaynakla yapıldı
 licences_text_at_source	Lisansın tam metni kaynak koduyla birlikte bulunur.
 lock_app	Uygulama kilidi
 lock_app_body	Artefact açılırken parmak izinizi, yüzünüzü veya telefon PIN'inizi iste
+msg_copied	Kopyalandı
 msg_suggestions_cleared	Öneriler temizlendi
+preview_edit	Düzenle
 preview_preferred_apps	Hızlı Önizleme için tercih edilen uygulamalar
 quick_todo_add_tile	Hızlı Ayarlar'da Yapılacaklar kutucuğu
 read_aloud_language_selected	Seçili
@@ -83,6 +94,7 @@ settings_wallpaper_failed	Bu resim kullanılamadı
 settings_your_name	Adınız
 settings_your_name_hint	Bugün ekranındaki selamlamanın üstünde görünür
 voice_note	Sesli not
+web_copy	Bağlantıyı kopyala
 whatsnew_better_eyebrow	İyileştirmeler
 whatsnew_done_body	Pull request'leri için Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 ve FeiLiuEM'e, sorun bildiren ve test eden herkese teşekkürler.
 whatsnew_e_files	Daha hızlı Dosyalar

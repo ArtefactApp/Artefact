@@ -68,9 +68,9 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Menu item Today | HomeScreen.kt:450 | ✅ | mod.rs:240 |
 | Menu item Thought of the day | :451 | ✅ | mod.rs:244 |
 | Menu item Files | :452 | ✅ | mod.rs:244 |
-| Menu item Saved links (screen with folders, add/edit/delete, preview, copy, retry, invalid-URL errors) | :453, desk/SavedLinksScreen.kt | ❌ | n/a |
+| Menu item Saved links (screen with folders, add/edit/delete, preview, copy, retry, invalid-URL errors) | :453, desk/SavedLinksScreen.kt | ✅ `Route::SavedLinks` (desk menu): folders and links, Add link / New folder, per row Copy, Edit, Move to folder, Delete (+ rename/delete folder), invalid-address hint, empty mascot; text from the i18n table. In-app link preview and Open with are not built (a tap opens the browser) | screens/home/links.rs |
 | Menu item Tools | :454 | ✅ | mod.rs |
-| Menu item Import audio (picker, makes a voice card) | :455, vm.pickAudio | 🟡 adds a mock "Imported audio" card, no picker; hidden when Audio category hidden (Rust-only rule) | mod.rs:277 |
+| Menu item Import audio (picker, makes a voice card) | :455, vm.pickAudio | ✅ picker (`host::pick_files "audio"`) copies the file into a voice card | mod.rs import_audio |
 | Menu item Settings | :456 | ✅ | mod.rs |
 | Menu item Recently Deleted (with count) | :457, desk/RecentlyDeletedDialog.kt | ✅ | screens/home/mod.rs, files/actions.rs |
 | Light/Dark theme toggle in the menu | n/a in Kotlin | ✅ Rust extra | mod.rs:252 |
@@ -93,17 +93,17 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Card: Highlights (note pictures), Snapshots (scans) | HomeScreen.kt:168-171 | ✅ | cards.rs |
 | Card: document (Doc) on the PDFs shelf, opens the right screen per kind | HomeScreen.kt PDFs filter | ✅ | cards.rs:1003, mod.rs:466 |
 | Card: Folder (count, icon) | DeskItem.Folder, DeskFolders.kt | ✅ pastel card, icon (line icon for the emoji), serif name, "N items" | home/cards.rs `folder` |
-| Locked note card (title only, "Locked") | HomeScreen.kt:326 | ❌ | n/a |
+| Locked note card (title only, "Locked") | HomeScreen.kt:326 | ✅ title and "Locked" only | cards.rs:227 |
 | Card order on All (notes, Recent at 1, folders at 2, Files at 3, Highlights 4, Snapshots 5, PDFs 6; pinned first) | HomeScreen.kt:168-182 | ✅ notes in a folder leave All | home/model.rs |
 | Drag to reorder: long press lifts, others glide, edge auto-scroll, Press haptic on lift, Confirm on drop, order saved per shelf | DeskDrag.kt, HomeScreen.kt:285-305 | ✅ | mod.rs:55-77,744; store.rs |
 | Long-press menu for a note: Open | HomeScreen.kt:643 | ✅ | mod.rs:818 |
 | ...Pin / Unpin | :640 | ✅ (Rust label "Pin to the top") | mod.rs:826 |
 | ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ✅ Rename dialog (voice cards) | mod.rs voice_rename |
-| ...Export voice note | :638 | ❌ | n/a |
+| ...Export voice note | :638 | ✅ `host::hand_file` share | mod.rs card_menu |
 | ...Move to folder (picker unfolds where the menu was) | :641 | ✅ opens a picker sheet (rust-glass sheet in place of a menu-anchored unfold): folders with tick, New folder…, Take out of folder | home/mod.rs card_menu, folders/mod.rs |
 | ...Copy text | :642 | ✅ | mod.rs |
-| ...Lock / Unlock note | :646 | ❌ | n/a |
-| ...Edit photo (note with picture) | :647 | ❌ | n/a |
+| ...Lock / Unlock note | :646 | ✅ toggles `locked`; the note asks for the fingerprint on open | mod.rs, note/mod.rs:94 |
+| ...Edit photo (note with picture) | :647 | ✅ opens the photo editor on the first picture | mod.rs card_menu |
 | ...Delete (Reject haptic) | :648 | ✅ | mod.rs |
 | Long-press a document card: file menu (shared with Files) | HomeScreen.kt, FileMenu.kt | ✅ | mod.rs:803, files/menu.rs |
 | Long-press the Recent card: Open Recent | n/a | ✅ Rust extra | mod.rs:814 |
@@ -219,7 +219,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Tool: Encryption (set / remove password) | :101 | ✅ real engine | catalog.rs |
 | Tool: Create PDF (incl. text to PDF) | :92, :106 | ✅ | catalog.rs |
 | Tool: Edit photo (picks a photo) | :102 | ✅ (mock picture) | catalog.rs |
-| Tool: PDF to text, Find fields, Photos to PDF tile | :103-108 | 🟡 not tiles in Kotlin All list either; Photos to PDF is a dock item only | n/a |
+| Tool: PDF to text, Find fields, Photos to PDF tile | :103-108 | ✅ same as Kotlin: dock items only | n/a |
 | Tools needing a PDF open a picker then the tool | `toolForFile` | ✅ system file picker (`pick_files` tag `tool`), then the tool on that file; Combine picks several and opens on them; Edit PDF, Fill & Sign and Add comment start their viewer tool (`Data.start_tool`); the file menu's Edit PDF, Read aloud, Export, Compress, Set password open on that file; tests skip the picker | tools/mod.rs, files/actions.rs |
 
 ## 8. Settings (doc 20)

@@ -30,7 +30,7 @@ impl Mood {
         match route {
             Route::Home | Route::Folder(_) => Mood::Desk,
             Route::Today => Mood::Today,
-            Route::Thoughts => Mood::Thoughts,
+            Route::Thoughts | Route::SavedLinks => Mood::Thoughts,
             Route::Files => Mood::Files,
             Route::Tools => Mood::Tools,
             Route::Settings | Route::GlassAndMotion => Mood::Settings,

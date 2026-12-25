@@ -2,8 +2,15 @@ app_style_clean_detail	Surfaces opaques
 app_style_glass	Verre liquide
 app_style_glass_detail	Par défaut · Surfaces translucides
 common_cancel	Annuler
+common_delete	Supprimer
+common_rename	Renommer
+common_save	Enregistrer
 common_tool_read_aloud	Lecture à voix haute
 create_note	Nouvelle note
+folder_delete	Supprimer le dossier
+folder_delete_title	Supprimer ce dossier ?
+folder_move	Déplacer vers un dossier
+folder_name_hint	Nom du dossier
 home_author_hint	Touchez pour saisir votre nom, affiché sur vos commentaires
 home_author_title	Votre nom sur les commentaires
 home_category_move_down	Descendre
@@ -34,14 +41,23 @@ licences_row	Conçu avec l'open source
 licences_text_at_source	Le texte complet de la licence se trouve avec son code source.
 lock_app	Verrouillage de l'app
 lock_app_body	Demander ton empreinte, ton visage ou le code du téléphone à l'ouverture d'Artefact
+msg_copied	Copié
 msg_suggestions_cleared	Suggestions effacées
 ocr_import_hint	Choisissez srp.traineddata ou srp_latn.traineddata dans la collection officielle tessdata_fast de Tesseract.
 ocr_import_model	Importer un fichier de langue
 ocr_language	Langue de reconnaissance du texte
 ocr_remove_model	Supprimer %1$s
+preview_edit	Modifier
 quick_todo_add_tile	Vignette À faire dans les Réglages rapides
 read_aloud_language_selected	Sélectionnée
 read_aloud_voice_settings	Réglages de la voix
+saved_links	Liens enregistrés
+saved_links_delete	Supprimer ce lien ?
+saved_links_delete_folder_body	Les liens de ce dossier retourneront dans les liens enregistrés.
+saved_links_empty	Aucun lien ici pour le moment. Touchez « Ajouter un lien » pour en enregistrer un.
+saved_links_invalid	Saisissez une adresse web valide commençant par http:// ou https://.
+saved_links_no_folder	Sans dossier
+saved_links_title_hint	Titre (facultatif)
 seed_list_1	Choisir un thème
 seed_list_2	Personnaliser la barre d’outils
 seed_list_3	Essayer Aperçu rapide

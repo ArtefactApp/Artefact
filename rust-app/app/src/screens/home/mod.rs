@@ -283,6 +283,11 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 nav.push(Route::Files);
                 close = true;
             }
+            if ui.add(MenuItem::new(crate::i18n::tr("saved_links")).icon(Icon::Link)).clicked() {
+                links::reset(ui.ctx);
+                nav.push(Route::SavedLinks);
+                close = true;
+            }
             if ui.add(MenuItem::new("Tools").icon(Icon::Sliders)).clicked() {
                 nav.push(Route::Tools);
                 close = true;

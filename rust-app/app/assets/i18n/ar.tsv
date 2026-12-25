@@ -2,8 +2,15 @@ app_style_clean_detail	أسطح معتمة
 app_style_glass	الزجاج السائل
 app_style_glass_detail	الافتراضي · أسطح شبه شفافة
 common_cancel	إلغاء
+common_delete	حذف
+common_rename	إعادة تسمية
+common_save	حفظ
 common_tool_read_aloud	القراءة بصوت عالٍ
 create_note	ملاحظة جديدة
+folder_delete	حذف المجلد
+folder_delete_title	حذف هذا المجلد؟
+folder_move	نقل إلى مجلد
+folder_name_hint	اسم المجلد
 home_author_hint	اضغط لإدخال اسمك ليظهر في تعليقاتك
 home_author_title	اسمك في التعليقات
 home_category_move_down	نقل لأسفل
@@ -34,14 +41,23 @@ licences_row	مبني بالمصادر المفتوحة
 licences_text_at_source	النص الكامل للترخيص موجود مع شيفرته المصدرية.
 lock_app	قفل التطبيق
 lock_app_body	اطلب بصمتك أو وجهك أو رمز PIN للهاتف عند فتح Artefact
+msg_copied	تم النسخ
 msg_suggestions_cleared	تم مسح الاقتراحات
 ocr_import_hint	اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.
 ocr_import_model	استيراد ملف لغة
 ocr_language	لغة التعرّف على النص
 ocr_remove_model	إزالة %1$s
+preview_edit	تعديل
 quick_todo_add_tile	مربع المهام في الإعدادات السريعة
 read_aloud_language_selected	محددة
 read_aloud_voice_settings	إعدادات الصوت
+saved_links	الروابط المحفوظة
+saved_links_delete	هل تريد حذف هذا الرابط؟
+saved_links_delete_folder_body	ستعود روابط هذا المجلد إلى الروابط المحفوظة.
+saved_links_empty	لا توجد روابط هنا بعد. اضغط على «إضافة رابط» لحفظ رابط.
+saved_links_invalid	أدخل عنوان ويب صالحًا يبدأ بـ http:// أو https://.
+saved_links_no_folder	بلا مجلد
+saved_links_title_hint	العنوان (اختياري)
 seed_list_1	اختر سمة
 seed_list_2	خصص شريط الأدوات
 seed_list_3	جرّب النظرة السريعة

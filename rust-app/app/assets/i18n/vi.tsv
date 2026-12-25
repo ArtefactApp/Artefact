@@ -2,8 +2,15 @@ app_style_clean_detail	Bề mặt đặc
 app_style_glass	Kính lỏng
 app_style_glass_detail	Mặc định · Bề mặt trong suốt
 common_cancel	Hủy
+common_delete	Xóa
+common_rename	Đổi tên
+common_save	Lưu
 common_tool_read_aloud	Đọc thành tiếng
 create_note	Ghi chú mới
+folder_delete	Xóa thư mục
+folder_delete_title	Xóa thư mục này?
+folder_move	Chuyển vào thư mục
+folder_name_hint	Tên thư mục
 home_author_hint	Chạm để nhập tên hiển thị trong nhận xét
 home_author_title	Tên của bạn trong nhận xét
 home_category_move_down	Di chuyển xuống
@@ -34,14 +41,23 @@ licences_row	Xây dựng bằng mã nguồn mở
 licences_text_at_source	Toàn văn giấy phép nằm cùng mã nguồn.
 lock_app	Khóa ứng dụng
 lock_app_body	Yêu cầu vân tay, khuôn mặt hoặc mã PIN điện thoại khi mở Artefact
+msg_copied	Đã sao chép
 msg_suggestions_cleared	Đã xóa các gợi ý
 ocr_import_hint	Chọn srp.traineddata hoặc srp_latn.traineddata từ bộ tessdata_fast chính thức của Tesseract.
 ocr_import_model	Nhập tệp ngôn ngữ
 ocr_language	Ngôn ngữ nhận dạng văn bản
 ocr_remove_model	Xóa %1$s
+preview_edit	Sửa
 quick_todo_add_tile	Ô Việc cần làm trong Cài đặt nhanh
 read_aloud_language_selected	Đã chọn
 read_aloud_voice_settings	Cài đặt giọng đọc
+saved_links	Liên kết đã lưu
+saved_links_delete	Xóa liên kết này?
+saved_links_delete_folder_body	Các liên kết trong thư mục này sẽ trở về mục Liên kết đã lưu.
+saved_links_empty	Chưa có liên kết nào ở đây. Nhấn «Thêm liên kết» để lưu một liên kết.
+saved_links_invalid	Nhập địa chỉ web hợp lệ bắt đầu bằng http:// hoặc https://.
+saved_links_no_folder	Không có thư mục
+saved_links_title_hint	Tiêu đề (không bắt buộc)
 seed_list_1	Chọn chủ đề
 seed_list_2	Tùy chỉnh thanh công cụ
 seed_list_3	Thử Xem nhanh
