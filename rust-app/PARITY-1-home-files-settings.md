@@ -20,11 +20,11 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Toasts (GlassToast with action button, e.g. "Voice note saved" + Name it) | ClearApp.kt:314 | ✅ rust-glass toast_with_action (6 s; Kotlin 8 s needs a library change) | lib.rs ctx.toast |
 | Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | ✅ document rises out of the touch (scale 0.3 to 1, corners 44 to 0, fade), desk stays; falls back on Back (rust-glass `cached_layer_scaled`) | shell.rs |
 | Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ✅ the desk is not redrawn while the document covers it | n/a |
-| PDF tabs (several open documents, tab sheet, PdfTab picker) | viewer/PdfTabSheet.kt, MainActivity.kt:102-179, ToolScreens FilePickKind.PdfTab | ❌ | n/a |
+| PDF tabs (several open documents, tab sheet, PdfTab picker) | viewer/PdfTabSheet.kt, MainActivity.kt:102-179, ToolScreens FilePickKind.PdfTab | ✅ built in the viewer lane (screens/viewer/tabs.rs, Data::pdf_tabs, tab-count button) | screens/viewer/tabs.rs |
 | Open in new window (split screen / tablet) | FileMenu.kt:149 | 🟡 menu row shows when width >= 600, action is a toast | screens/files/menu.rs:108 |
 | Launcher shortcuts (Quick to-do, Open files) | res/xml/shortcuts.xml | ✅ | launch.rs:231, host.rs:122 |
-| Quick Settings To-do tile | todo/QuickTodoTile, SettingsScreen.kt:204 | ❌ | n/a |
-| Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | ❌ (handoff item 4) | n/a |
+| Quick Settings To-do tile | todo/QuickTodoTile, SettingsScreen.kt:204 | 🟡 built (Android tile opens the floating Quick to-do); needs a phone test | rust-app/android (QuickTodoActivity), screens/todo/quick.rs |
+| Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | 🟡 built (rendered glass cards, instant ticks); needs a phone test | widgets.rs, rust-app/android ArtefactWidgets.kt |
 | Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | 🟡 Quick Preview ported, untested on phone; open-with handoff pending | screens/quick_preview, launch.rs |
 | App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ✅ Rust side: with the switch on, a full-screen cover and `host::authenticate("Unlock Artefact")` at start; Unlock asks again; Java answers `auth` (untested on a phone) | screens/settings/app_lock.rs, lib.rs |
 | Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | ✅ keys run only while the setting is on (screens/viewer/keys.rs); `lib.rs` also queues them as `ViewerKey` in `Data::viewer_keys` (`take_viewer_keys`), which the viewer does not drain yet (capped at 16) | screens/viewer/keys.rs, mod.rs, lib.rs, mock.rs |

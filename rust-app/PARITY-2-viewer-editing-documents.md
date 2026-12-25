@@ -106,7 +106,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Clear (X) button in field | ViewerBars.kt | ✅ small X in the field while there are words; the round button closes Find | viewer/search.rs |
 | Search runs page by page from the current page, hits stream in | Search.kt:48-84 | ✅ | viewer/search.rs |
 | Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | ✅ #E8461E 60 %, others #FFE24D 40 % | viewer/search.rs |
-| Case sensitive / whole words | Search.kt (never set) | ❌ not in either UI (Kotlin never exposes them) | n/a |
+| Case sensitive / whole words | Search.kt (never set) | n/a: Kotlin never exposes them in its UI | n/a |
 | Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | ✅ toast "These words are pictures." with "Recognize text", which opens the tool | viewer/search.rs, lib.rs |
 | Back closes Find first | ViewerScreen.kt:221 | ✅ | viewer/mod.rs |
 
