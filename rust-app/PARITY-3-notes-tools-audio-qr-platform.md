@@ -178,7 +178,7 @@ Big picture
 | Highlight: paragraph #FFFFBB, word #F8D904, Multiply blend, over real page lines | ReadAloud.kt:467 | ✅ multiplied into the page images over the engine line rects (PDF); Word and slides read on their own screen with tinted text | screens/viewer/aloud.rs, viewer/canvas.rs |
 | Viewer integration: bar over the viewer, follow-scroll to the paragraph, page change | ReadAloud.kt:240, ViewerScreen.kt:542 | ✅ PDF read over its pages with the bar, speech, follow-scroll and page turns; needs a phone test for the voice | screens/viewer/aloud.rs |
 | Tap a word on the page moves the reading (12 dp slop) | ViewerScreen.kt:259 | ✅ 12 dp slop on PDF pages and on the reading screen | screens/viewer/aloud.rs |
-| Real paragraphs from `readingBlocks` / `textRects` / glyph mapping | lib.rs:1043 | 🟡 PDFs use the engine page text; Word and slides still read the stand-in text of the reading screen | screens/viewer/aloud.rs, audio/read_aloud.rs |
+| Real paragraphs from `readingBlocks` / `textRects` / glyph mapping | lib.rs:1043 | ✅ PDFs use the engine page text; Word and slides hand their real paragraphs / slide text over (office `real_text`) | screens/viewer/aloud.rs, audio/read_aloud.rs |
 | Resume position per doc (`pos:<key>`), "Reading on from where you stopped" + Start over | AppViewModel.kt:756 | ✅ "Reading on from where you stopped" with Start over | screens/viewer/aloud.rs, audio/read_aloud.rs |
 | Speed persisted (`readAloud/speed`) | ReadAloud.kt:392 | ✅ `viewer_prefs.aloud_speed` | audio/mod.rs |
 | Language preference (Settings page "Read aloud language") | SettingsScreen.kt:389 | ✅ the Settings choice is the language handed to speech; needs a phone test | audio/mod.rs |
@@ -267,7 +267,7 @@ Big picture
 | More menu Pin / Share / Delete; share lines `☑`/`☐` | NoteEditor.kt:418 | ✅ share sheet (`host::share_text`), delete removes its photos | todo/mod.rs |
 | Close prunes an all-blank list | Notes.kt:129 | ✅ | todo/mod.rs:420 |
 | Today card "N to-dos left" / "Nothing left to do", opens the To-Do shelf | DeskPages.kt:696 | ✅ | home/pages.rs:340 |
-| Starter "Onboarding" list and migration | AppViewModel.kt:2956 | 🟡 mock seed content | mock.rs |
+| Starter "Onboarding" list and migration | AppViewModel.kt:2956 | ✅ `store::seed_notes` puts the welcome note and the Onboarding list on an empty desk (Kotlin `seedNotes`) | store.rs, mock.rs |
 | Widget tick path (`NoteFile.toggle`, flipNow) | ArtefactWidgets.kt:447 | ✅ the widget's ticks are applied to the lists (Rust side) | widgets.rs |
 | Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | ❌ the shortcut opens the To-Do shelf inside the app instead | rust-android shortcuts.xml, launch.rs:249 |
 
@@ -352,10 +352,10 @@ Big picture
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
 | To-Do widget (110x200 dp min, 2x3, resizable to 340x420), ListCard snapshot with up to 8 tickable row targets (Android 12+) | ArtefactWidgets.kt:407, widget_todo_info.xml | ✅ (hand-painted ListCard, row targets on 12+) | rust-android ArtefactWidgets.kt, WidgetCards.kt; app widgets.rs |
-| Instant ticks by "twin" pixel swap, cached PNGs, TOGGLE broadcast, ToggleOn/Off haptic, writes the notes file | ArtefactWidgets.kt:447, 544 | 🟡 tick redraws the card at once (no twin pixel swap), click/tick haptic, `widget_ticks.txt` taken in by the app | rust-android ArtefactWidgets.kt, WidgetCards.kt; app widgets.rs |
+| Instant ticks by "twin" pixel swap, cached PNGs, TOGGLE broadcast, ToggleOn/Off haptic, writes the notes file | ArtefactWidgets.kt:447, 544 | ✅ the card and its every-item-flipped twin are kept; a tick swaps the pill's pixels (no render), click/tick haptic, `widget_ticks.txt` taken in by the app | rust-android ArtefactWidgets.kt, WidgetCards.kt; app widgets.rs |
 | "Next list" circle (34 dp, top right) and NEXT_LIST broadcast | ArtefactWidgets.kt:466 | ✅ | rust-android ArtefactWidgets.kt, WidgetCards.kt; app widgets.rs |
 | Notes widget (2x2 up to 250x250), starter "Thought of the day" card, "Next note" | ArtefactWidgets.kt:687 | ✅ (starter "Thought of the day" card when there are no notes) | rust-android ArtefactWidgets.kt, WidgetCards.kt; app widgets.rs |
-| Recent widget (fanned first pages, opens Files ▸ Recent) and Starred widget (empty card "Star a file and it shows here", opens Files ▸ Starred) | ArtefactWidgets.kt:290 | 🟡 cards list the names with a kind colour (no fanned first pages); taps open Files ▸ Recent / Starred or the document | rust-android ArtefactWidgets.kt, WidgetCards.kt; app widgets.rs |
+| Recent widget (fanned first pages, opens Files ▸ Recent) and Starred widget (empty card "Star a file and it shows here", opens Files ▸ Starred) | ArtefactWidgets.kt:290 | ✅ first pages of the 3 newest documents fanned (app writes `widget-pages/<id>.jpg`, shown on tall cards), names below; taps open Files ▸ Recent / Starred or the document | rust-android ArtefactWidgets.kt, WidgetCards.kt; app widgets.rs |
 | Configure activity `WidgetPickActivity` (pick which list/note) | WidgetPickActivity.kt | ✅ (a list dialog: the latest, or one list/note) | ArtefactWidgets.kt WidgetPickActivity |
 | Compose-to-bitmap snapshot (`ComposeSnapshot` virtual display) and hand-painted fallback cards | ComposeSnapshot.kt, WidgetCards.kt | 🟡 the hand-painted cards only (no Compose snapshot) | WidgetCards.kt |
 | Four receivers, provider XMLs, `widget_card` RemoteViews layout, ripples | AndroidManifest.xml:66-110 | ✅ | rust-android AndroidManifest.xml, res/xml/widget_*_info.xml, layout/widget_card.xml |
@@ -376,9 +376,9 @@ Big picture
 | SEND / SEND_MULTIPLE share target for PDFs, Word, Excel, PPT, images, OPML, excalidraw, md, csv, txt | AndroidManifest.xml:125-165, MainActivity.kt:284 | ✅ (first file opens, the others join the library) | rust-android AndroidManifest.xml, DocBridge.java |
 | VIEW filters for `.opml` and `.excalidraw` by file name | AndroidManifest.xml:187-217 | 🟡 filters added to the Quick Preview activity; opening as a mind map depends on the mind map import; needs a phone test | AndroidManifest.xml |
 | `WindowActivity` ("Open in new window", multi-window document task) | AndroidManifest.xml:150 | 🟡 document task in a process of its own; needs a phone test | WindowActivity.java, host.rs |
-| `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | ❌ | none |
+| `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | 🟡 Quick Settings tile `QuickTodoTile` (opens the app on To-Do; no floating panel); Settings row asks `quick_todo_tile` | QuickTodoTile.java, SettingsBridge.java |
 | `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | 🟡 daily JobService, scheduled at start; needs a phone test | TrashCleanup.java |
-| `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | 🟡 both services written; needs a phone test | ReadAloudService.java, LocalAudioService.java |
+| `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | ✅ both written and wired (LocalAudioService keeps voice-note playback going in the background); needs a phone test | ReadAloudService.java, LocalAudioService.java |
 | Widget receivers and `WidgetPickActivity` | AndroidManifest.xml:56-110 | ✅ | manifest |
 | `QrScannerActivity` (zxing, fullSensor) | AndroidManifest.xml:50 | 🟡 replaced by Camera2 + `rqrr` inside the single activity | HostBridge.java:420 |
 | FileProvider `.files` / `.share` for share, print, open-in | AndroidManifest.xml:302, file_paths.xml | ✅ (`.share`, files/share/) | rust-android share_paths.xml |
@@ -395,7 +395,7 @@ Big picture
 | Photo picker (single image) | MainActivity.kt:75 | 🟡 single, multi-select and camera still done; audio and any-file go through the file picker; needs a phone test | host.rs, HostBridge.java |
 | Notifications (media style, channel, PendingIntents, delete intent) | ReadAloudService.kt:93 | ✅ media style, channel, session, Back/Play-Pause/Forward/Stop, delete intent; the read aloud screen must still call `host::take_media` / `read_aloud_title` / `read_aloud_end` | ReadAloudService.java, VoiceBridge.java, host.rs |
 | MediaStore Downloads writer (every export/tool output) | AppViewModel.kt:2386 | ✅ `host::hand_doc(.., Hand::Downloads)` (Files ▸ Save a copy); tool outputs still to wire | DocBridge.java download, host.rs |
-| App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock) | AppLock.kt | 🟡 BiometricPrompt answers `host::authenticate`; QuickTodo unlock waits on the panel; needs a phone test | HostBridge.java |
+| App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock) | AppLock.kt | 🟡 BiometricPrompt (biometric or device credential) answers `host::authenticate` and `app_lock?on=` (cover + prompt when the app comes back after 30 s); needs a phone test | HostBridge.java |
 | Process-death restore of scan and notes state | AppViewModel.kt:66 | 🟡 scan session restored; needs a phone test | tool_screens/scan.rs, store.rs |
 
 ---
