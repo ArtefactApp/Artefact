@@ -12,8 +12,16 @@ use rust_glass::prelude::*;
 
 use super::bars;
 use super::canvas::{Overlay, PageMap};
-use crate::backend::{Backend, SearchHit, SearchOptions};
+use crate::backend::{Backend, Fetch, SearchHit, SearchOptions};
 use crate::mock::DocId;
+
+/// The toast action of the "words are pictures" notice; the app takes it and
+/// opens Recognize text.
+pub const RECOGNIZE: &str = "find recognize text";
+
+/// Whether the count of matches shows (Settings, Extra Features), put in the
+/// context by the app.
+pub const SHOW_COUNT: &str = "pref search count";
 
 /// The query waits this long after the last key before it runs.
 const DEBOUNCE: f64 = 0.25;
@@ -37,8 +45,8 @@ pub struct Search {
     alive: bool,
     /// Go to the current match on the next frame.
     reveal: bool,
-    /// Settings, Extra Features: show which match of how many (set each frame).
-    pub show_count: bool,
+    /// The count label as last shown, kept while it fades.
+    label: String,
 }
 
 /// What Find asks of the screen.
@@ -111,6 +119,31 @@ impl Search {
                 ctx.request_repaint_after(std::time::Duration::from_millis(40));
             }
         }
+        self.tell_pictures(ctx, backend, doc);
+    }
+
+    /// Nothing found because the pages are pictures of words: says so, with a
+    /// way to recognize them.
+    fn tell_pictures(&mut self, ctx: &mut Context, backend: &mut dyn Backend, doc: DocId) {
+        if self.asked.is_empty() || !self.done || !self.hits.is_empty() || self.told == self.asked {
+            return;
+        }
+        let Fetch::Ready(info) = backend.info(doc) else { return };
+        let mut pictures = !info.pages.is_empty();
+        for p in 0..info.pages.len().min(3) {
+            match backend.page_text(doc, p as u32) {
+                Fetch::Ready(t) => pictures &= t.glyphs.is_empty(),
+                Fetch::Pending => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(60));
+                    return;
+                }
+                Fetch::Failed(_) => pictures = false,
+            }
+        }
+        self.told = self.asked.clone();
+        if pictures {
+            ctx.toast_with_action(Some(Icon::Search), "These words are pictures.", "Recognize text", RECOGNIZE);
+        }
     }
 
     fn step(&mut self, dir: i32) {
@@ -163,6 +196,25 @@ impl Search {
                     self.step(1);
                 }
                 self.alive = r.open;
+                // Clear the words, staying in Find (the round button closes it).
+                let typed = self.open && !self.query.is_empty();
+                let t = ui.ctx.animate_bool(id.with("clear"), typed, Tuning::new(0.2, 1.0));
+                if t > 0.01 {
+                    let h = ui.ctx.theme.control_height;
+                    let c = vec2(bar.max.x - h - 8.0 - 20.0, bar.center().y);
+                    let cr = Rect::from_center_size(c, Vec2::splat(36.0));
+                    let res = ui.interact(id.with("clear button"), cr, Sense::Click);
+                    let ink = ui.surface.secondary_color();
+                    ui.painter().icon(c, 13.0, Icon::Close, ink.fade(t * if res.held { 0.6 } else { 1.0 }));
+                    if let Some(n) = ui.access(res.id, rust_glass::accessibility::Role::Button, cr) {
+                        n.label("Clear");
+                    }
+                    if res.clicked && typed {
+                        ui.ctx.haptic(Feel::Tap);
+                        self.query.clear();
+                        self.changed_at = ui.ctx.time;
+                    }
+                }
             });
             if self.open {
                 let group = Rect::from_min_size(
@@ -185,43 +237,19 @@ impl Search {
         if before && !self.open {
             closed = true;
         }
-        // The clear button at the end of the field, while there is a query.
-        let fill = ui.ctx.animate_bool(id.with("clear shown"), self.open && !self.query.is_empty(), Tuning::new(0.2, 1.0));
-        if fill > 0.01 {
-            let field_end = bar.min.x + bar.width() - bars::BUTTON - 8.0;
-            let c = vec2(field_end - 22.0, bar.center().y);
-            let hit = Rect::from_center_size(c, Vec2::splat(34.0));
-            let res = ui.interact(id.with("clear"), if self.open { hit } else { Rect::NOTHING }, Sense::Click);
-            if let Some(n) = ui.access(res.id, rust_glass::accessibility::Role::Button, hit) {
-                n.label("Clear");
-            }
-            let ink = ui.surface.secondary_color();
-            let k = fill * if res.held { 0.9 } else { 1.0 };
-            ui.painter().fill(Rect::from_center_size(c, Vec2::splat(18.0 * k)), Corner::Capsule, ink.alpha(0.22 * fill));
-            ui.painter().icon(c, 10.0 * k, Icon::Close, ink.fade(fill));
-            if res.clicked && self.open {
-                self.query.clear();
-                self.changed_at = ui.ctx.time;
-                self.hits = Arc::new(Vec::new());
-                self.current = None;
-                ui.ctx.haptic(Feel::Tap);
-            }
+        // How many, under the bar (the position only when Extra Features asks).
+        let show = ui.ctx.try_get::<bool>(Id::new(SHOW_COUNT)).unwrap_or(false);
+        let text = (self.open && !self.asked.is_empty())
+            .then(|| count_label(self.hits.len(), self.current, self.done, show))
+            .flatten();
+        let t = ui.ctx.animate_bool(id.with("count shown"), text.is_some(), Tuning::new(0.2, 1.0));
+        if let Some(text) = text {
+            self.label = text;
         }
-        // How many, under the bar: "n of m" only when Extra Features asks
-        // for it; "No matches" always.
-        if self.open && !self.asked.is_empty() {
-            let text = match (self.hits.len(), self.current) {
-                (0, _) if self.done => "No matches".to_string(),
-                (0, _) => String::new(),
-                (_, _) if !self.show_count => String::new(),
-                (n, Some(c)) => format!("{} of {}", c + 1, n),
-                (n, None) => format!("{n} matches"),
-            };
-            if text.is_empty() {
-                return closed;
-            }
-            let l = ui.layout_text(&text, &TextStyle::new(12.5).weight(Weight::Medium));
+        if t > 0.01 && !self.label.is_empty() {
+            let l = ui.layout_text(&self.label, &TextStyle::new(12.5).weight(Weight::Medium));
             let r = Rect::from_min_size(vec2(bar.min.x, row.max.y + 2.0), l.size + vec2(24.0, 12.0));
+            ui.opacity = t;
             let s = ui.glass(id.with("count"), r, Corner::Capsule, ui.ctx.theme.regular, true);
             ui.painter().text(r.min + vec2(12.0, 6.0), &l, s.text_color());
         }
@@ -231,6 +259,18 @@ impl Search {
     /// The matches on the pages, as an overlay.
     pub fn overlay(&mut self) -> Hits<'_> {
         Hits { search: self }
+    }
+}
+
+/// What the pill under the bar says: "No matches" always, the position only
+/// when the setting asks.
+fn count_label(n: usize, current: Option<usize>, done: bool, show: bool) -> Option<String> {
+    match (n, current) {
+        (0, _) if done => Some("No matches".into()),
+        _ if !show => None,
+        (0, _) => Some("Searching...".into()),
+        (n, Some(c)) => Some(format!("{} of {}{}", c + 1, n, if done { "" } else { "+" })),
+        (n, None) => Some(format!("{n} matches")),
     }
 }
 
@@ -258,5 +298,18 @@ impl Overlay for Hits<'_> {
                 p.fill(s.expand(1.0), 2.0, c);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_count_follows_the_setting() {
+        assert_eq!(count_label(0, None, true, false).as_deref(), Some("No matches"));
+        assert_eq!(count_label(12, Some(2), true, false), None);
+        assert_eq!(count_label(12, Some(2), true, true).as_deref(), Some("3 of 12"));
+        assert_eq!(count_label(12, Some(2), false, true).as_deref(), Some("3 of 12+"));
     }
 }

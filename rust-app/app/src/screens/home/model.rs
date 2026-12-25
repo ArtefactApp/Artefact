@@ -133,6 +133,8 @@ pub fn cards(data: &Data, filter: Category) -> Vec<Card> {
         Category::Notes => {
             out.extend(notes.iter().filter(|n| matches!(n.2, Card::Note(_) | Card::Map(_))).map(|n| n.2))
         }
+        // The Folders shelf: every folder, the newest first.
+        Category::Folders => out.extend(data.folders.iter().rev().map(|f| Card::Folder(f.id))),
         Category::Todo => out.extend(notes.iter().filter(|n| matches!(n.2, Card::Todo(_))).map(|n| n.2)),
         Category::Audio => out.extend(notes.iter().filter(|n| matches!(n.2, Card::Voice(_))).map(|n| n.2)),
         Category::Images => {

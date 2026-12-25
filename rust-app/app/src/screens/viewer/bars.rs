@@ -34,6 +34,8 @@ pub enum Action {
     Info,
     Find,
     Share,
+    /// Open another file (Settings puts it in Share's place).
+    Open,
     /// The tabs button: the sheet of open PDFs.
     Tabs,
     Undo,
@@ -68,6 +70,8 @@ pub enum MenuAction {
     Tabs,
     Comments,
     Signatures,
+    Attachments,
+    ExportHighlights,
     ExportAs,
     Compress,
     Combine,
@@ -75,9 +79,6 @@ pub enum MenuAction {
     SaveCopy,
     Undo,
     Redo,
-    Info,
-    Attachments,
-    ExportHighlights,
 }
 
 /// Runs `f` with the bars' button size.
@@ -229,8 +230,12 @@ pub struct Top<'a> {
     pub starred: bool,
     pub bookmarked: bool,
     pub night: bool,
-    /// The PDF has files attached: More lists Attachments.
+    /// Share's place holds Open; holding it shares.
+    pub open: bool,
+    /// The document has files attached; More offers them.
     pub attachments: bool,
+    /// Copying is allowed; More offers Export highlights.
+    pub highlights: bool,
     /// Fading the pill, Undo, Share and More while Find takes the bar.
     pub content: f32,
 }
@@ -314,11 +319,22 @@ fn top_row(ui: &mut Ui, row: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec<Act
                 }
             });
         }
-        ui.in_rect("share", share, |ui| {
-            if ui.add(Button::icon_only(Icon::Share)).clicked() {
+        if bar.open {
+            let id = ui.make_id("open another");
+            let r = glyph_button(ui, share, id, Glyph::Folder, "Open another file", None);
+            if ui.ctx.claim_after_long_press(&r) {
+                ui.ctx.haptic(Feel::Bloom);
                 out.push(Action::Share);
+            } else if r.clicked {
+                out.push(Action::Open);
             }
-        });
+        } else {
+            ui.in_rect("share", share, |ui| {
+                if ui.add(Button::icon_only(Icon::Share)).clicked() {
+                    out.push(Action::Share);
+                }
+            });
+        }
         ui.in_rect("more", more, |ui| more_menu(ui, bar, out));
     }
     ui.opacity = 1.0;
@@ -369,6 +385,9 @@ fn title_pill(ui: &mut Ui, rect: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec
     }
 }
 
+/// Where the More menu's id is kept, so a sheet's back arrow can open it again.
+pub const MORE_ID: &str = "viewer more id";
+
 /// The More menu, out of its button.
 fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
     let mut chosen = None;
@@ -409,15 +428,16 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
             row(ui, &label, Some(Icon::Copy), MenuAction::Tabs);
         }
         row(ui, "Pages", Some(Icon::Grid), MenuAction::Pages);
-        row(ui, "Document info", Some(Icon::Info), MenuAction::Info);
         row(ui, "Bookmarks & Table of Contents", Some(Icon::Layers), MenuAction::Bookmarks);
+        if bar.attachments {
+            row(ui, "Attachments", Some(Icon::Link), MenuAction::Attachments);
+        }
+        if bar.highlights {
+            row(ui, "Export highlights", Some(Icon::Download), MenuAction::ExportHighlights);
+        }
         if bar.pdf {
             row(ui, "Comment List", Some(Icon::Mail), MenuAction::Comments);
             row(ui, "Signatures", Some(Icon::Check), MenuAction::Signatures);
-            if bar.attachments {
-                row(ui, "Attachments", Some(Icon::Folder), MenuAction::Attachments);
-            }
-            row(ui, "Export highlights", Some(Icon::Share), MenuAction::ExportHighlights);
             row(ui, "Export as...", Some(Icon::Share), MenuAction::ExportAs);
             row(ui, "Compress PDF", Some(Icon::Drop), MenuAction::Compress);
             row(ui, "Combine files", Some(Icon::Copy), MenuAction::Combine);
@@ -433,8 +453,7 @@ fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
             row(ui, label.trim(), None, MenuAction::Redo);
         }
     });
-    // The sheets opened from here come back to it with their back arrow.
-    ui.ctx.set::<Option<Id>>(Id::new("viewer more id"), Some(m.id));
+    ui.ctx.set(Id::new(MORE_ID), m.id);
     if let Some(a) = chosen {
         ui.ctx.set_popup(m.id, false);
         out.push(Action::Menu(a));
@@ -493,9 +512,17 @@ pub fn scrubber(
     } else {
         ui.ctx.set::<Option<f32>>(key, None);
     }
-    if r.clicked && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0 {
+    // The claimed press never "clicks": a release where the finger went
+    // down is the tap.
+    if tapped(&ui, &r) {
         out.push(Action::GoTo);
     }
+}
+
+/// A release near where the press went down (a claimed press never reports
+/// `clicked`).
+fn tapped(ui: &Ui, r: &Response) -> bool {
+    (r.released && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0) || (r.clicked && !r.released)
 }
 
 /// The scrubber of single page mode: a pill on a hairline along the bottom,
@@ -553,7 +580,9 @@ pub fn page_scrubber(
     let shown = if r.held { at.round() as usize } else { page };
     let l = ui.layout_text(&format!("{}", shown + 1), &TextStyle::new(14.0).weight(Weight::Semibold));
     ui.painter().text(pill.center() - l.size * 0.5, &l, a.surface().text_color().fade(alpha));
-    if r.clicked && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0 {
+    // The claimed press never "clicks": a release where the finger went
+    // down is the tap.
+    if tapped(&ui, &r) {
         out.push(Action::GoTo);
     }
     if let Some(n) = ui.access(id, Role::Slider, pill) {

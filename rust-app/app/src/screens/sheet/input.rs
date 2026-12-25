@@ -61,6 +61,8 @@ pub(super) struct Motion {
     grab: Vec2,
     /// The column or row being resized: its index, its start on the screen and where it is dragged to.
     resize: (u32, f32, f32),
+    /// The guide last drawn: rows or columns, and where (kept while it fades).
+    guide: Option<(bool, f32)>,
 }
 
 impl Motion {
@@ -217,9 +219,13 @@ impl Core {
             self.motion.resize.2 = if rows { at.y } else { at.x };
             ui.ctx.request_repaint();
             if r.released || (!r.held && !r.pressed) {
-                let (i, start, to) = self.motion.resize;
+                let (i, start, _) = self.motion.resize;
+                let dragged = self.resize_to(rows);
                 self.motion.mode = Mode::Idle;
-                let pts = ((to - start) / geo.z).max(if rows { 8.0 } else { 14.0 });
+                // A press on an edge that did not move changes nothing.
+                let Some(to) = dragged else { return };
+                let pts = (to - start) / geo.z;
+                let pts = pts.max(if rows { 8.0 } else { 14.0 });
                 let (span, cmd) = if rows {
                     (Span { row0: i, col0: 0, row1: i, col1: 0 }, Command::RowHeight(pts / 0.75))
                 } else {
@@ -331,6 +337,41 @@ impl Core {
                 _ => {}
             }
         }
+    }
+
+    /// Where the resized edge is on the screen, once the finger has moved
+    /// along its axis, no nearer to the line's start than its smallest size.
+    fn resize_to(&self, rows: bool) -> Option<f32> {
+        let (_, start, to) = self.motion.resize;
+        let down = if rows { self.motion.origin.y } else { self.motion.origin.x };
+        ((to - down).abs() > TOUCH_SLOP * 0.5)
+            .then(|| to.max(start + if rows { 8.0 } else { 14.0 } * self.grid.zoom))
+    }
+
+    /// The line that shows where a dragged column or row edge will land.
+    pub(super) fn resize_guide(&mut self, ui: &mut Ui, geo: &Geo, color: Color) {
+        let live = match self.motion.mode {
+            Mode::Resize(rows) => self.resize_to(rows).map(|at| (rows, at)),
+            _ => None,
+        };
+        if let Some(l) = live {
+            self.motion.guide = Some(l);
+        }
+        // The line fades in and out.
+        let a = ui.ctx.animate_bool(Id::new("sheet resize guide"), live.is_some(), Tuning::SNAP);
+        let Some((rows, at)) = self.motion.guide else { return };
+        if a <= 0.004 {
+            return;
+        }
+        let v = geo.view;
+        let line = if rows {
+            Rect { min: vec2(v.min.x, at - 1.0), max: vec2(v.max.x, at + 1.0) }
+        } else {
+            Rect { min: vec2(at - 1.0, geo.origin.y), max: vec2(at + 1.0, v.max.y) }
+        };
+        let mut p = ui.painter();
+        p.clip = v;
+        p.fill(line, 1.0, color.fade(a));
     }
 
     /// A drag near an edge scrolls the grid, towards the right and the

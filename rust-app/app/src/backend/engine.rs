@@ -98,6 +98,14 @@ impl EngineSource {
             title: i.title,
             author: i.author,
             file_size: i.file_size,
+            subject: i.subject,
+            keywords: i.keywords,
+            creator: i.creator,
+            producer: i.producer,
+            pdf_version: i.pdf_version,
+            tagged: i.tagged,
+            signed: i.signed,
+            attachments: i.attachments,
         }
     }
 
@@ -788,6 +796,19 @@ impl Source for EngineSource {
         let id = self.id(doc)?;
         let format = format.to_ascii_lowercase();
         if self.kind(doc)? == DocumentKind::Pdf {
+            if format == "txt" {
+                // The words of every page, a blank line between pages.
+                let n = self.session.document(id).map_err(err)?.pages.len() as u32;
+                let mut pages = Vec::with_capacity(n as usize);
+                for p in 0..n {
+                    pages.push(self.session.page_plain_text(id, p).map_err(err)?.trim().to_string());
+                }
+                if pages.iter().all(String::is_empty) {
+                    return Err(BackendError::Failed("no text to export".into()));
+                }
+                std::fs::write(path, pages.join("\n\n")).map_err(|e| BackendError::Failed(e.to_string()))?;
+                return Ok(String::new());
+            }
             return if format == "pdf" {
                 self.run(doc, "doc_save", json!({ "path": path.to_string_lossy(), "full": true }))
             } else {
@@ -808,6 +829,78 @@ impl Source for EngineSource {
                 .map_err(|e| BackendError::Failed(format!("{name}: bad arguments: {e}")))?
         };
         match name {
+            // The viewer's own queries (not engine tools).
+            "artefact_attachments" => {
+                let list = self.session.attachments(self.id(doc)?).map_err(err)?;
+                Ok(Value::Array(
+                    list.into_iter()
+                        .enumerate()
+                        .map(|(i, a)| json!({ "index": i, "name": a.name, "size": a.size, "on_page": a.on_page }))
+                        .collect(),
+                )
+                .to_string())
+            }
+            "artefact_save_attachment" => {
+                let index = args.get("index").and_then(Value::as_u64).unwrap_or(0) as u32;
+                let path = args.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
+                self.session.save_attachment(self.id(doc)?, index, path).map_err(err)
+            }
+            // The recording of a voice comment as a WAV file at `path`.
+            "artefact_sound" => {
+                let n = |k: &str| args.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
+                let path = args.get("path").and_then(Value::as_str).unwrap_or_default().to_string();
+                self.session.save_sound(self.id(doc)?, n("page"), n("index"), path).map_err(err).map(|_| String::new())
+            }
+            // Trusted signers: certificates kept in `dir`, `field`'s added (or
+            // removed), then all given to the engine.
+            "artefact_trust" => {
+                let id = self.id(doc)?;
+                let dir = PathBuf::from(args.get("dir").and_then(Value::as_str).unwrap_or_default());
+                std::fs::create_dir_all(&dir).map_err(|e| BackendError::Failed(e.to_string()))?;
+                let file_of = |der: &[u8]| {
+                    use std::hash::{Hash as _, Hasher as _};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    der.hash(&mut h);
+                    dir.join(format!("{:016x}.cer", h.finish()))
+                };
+                if let Some(field) = args.get("field").and_then(Value::as_str)
+                    && let Some(der) = self.session.signer_certificate(id, field.to_string()).map_err(err)?
+                {
+                    if args.get("remove").and_then(Value::as_bool).unwrap_or(false) {
+                        let _ = std::fs::remove_file(file_of(&der));
+                    } else {
+                        std::fs::write(file_of(&der), &der).map_err(|e| BackendError::Failed(e.to_string()))?;
+                    }
+                }
+                let paths: Vec<String> = std::fs::read_dir(&dir)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| e.path().to_string_lossy().into_owned())
+                    .collect();
+                self.session
+                    .execute("sign_trust".into(), json!({ "clear": true, "paths": paths }).to_string())
+                    .map_err(err)?;
+                let fields: Vec<String> = self
+                    .signatures(doc)?
+                    .into_iter()
+                    .filter(|s| {
+                        s.signed
+                            && self
+                                .session
+                                .signer_certificate(id, s.field.clone())
+                                .ok()
+                                .flatten()
+                                .is_some_and(|der| file_of(&der).is_file())
+                    })
+                    .map(|s| s.field)
+                    .collect();
+                Ok(json!({ "fields": fields }).to_string())
+            }
+            "artefact_highlights" => {
+                let flag = |k: &str| args.get(k).and_then(Value::as_bool).unwrap_or(false);
+                self.session.export_highlights(self.id(doc)?, flag("markdown"), flag("notes")).map_err(err)
+            }
             // Document-less tools: do not require `doc` to be open or inject it.
             "doc_combine" | "doc_create" | "doc_create_multiple" | "ocr_status" => {
                 self.session.execute(name.into(), args.to_string()).map_err(err)
@@ -873,44 +966,28 @@ impl Source for EngineSource {
                     .get("path")
                     .and_then(Value::as_str)
                     .ok_or_else(|| BackendError::Failed("missing output path".into()))?;
-                let title = args.get("title").and_then(Value::as_str).unwrap_or("Text");
                 let tmp = std::env::temp_dir().join(format!(
-                    "artefact-text-{}.txt",
+                    "artefact-text-{}.md",
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map_or(0, |d| d.as_nanos())
                 ));
                 std::fs::write(&tmp, text)
                     .map_err(|e| BackendError::Failed(format!("could not write text: {e}")))?;
-                let res = (|| {
-                    let created = self
-                        .session
-                        .execute(
-                            "doc_create".into(),
-                            json!({ "from": "text", "path": tmp.to_string_lossy(), "name": title })
-                                .to_string(),
-                        )
-                        .map_err(err)?;
-                    let id = serde_json::from_str::<Value>(&created)
-                        .ok()
-                        .and_then(|v| v.get("doc").and_then(Value::as_u64))
-                        .ok_or_else(|| BackendError::Failed("could not create PDF".into()))?;
-                    let saved = self
-                        .session
-                        .execute(
-                            "doc_save".into(),
-                            json!({ "doc": id, "path": out_path, "full": true }).to_string(),
-                        )
-                        .map_err(err);
-                    let _ = self.session.execute(
-                        "doc_close".into(),
-                        json!({ "doc": id, "discard_changes": true }).to_string(),
-                    );
-                    saved?;
-                    Ok(json!({ "path": out_path }).to_string())
-                })();
+                // Laid out by the Word engine, so Markdown headings, lists and
+                // emphasis are set as such.
+                let res = self
+                    .session
+                    .open(tmp.to_string_lossy().into_owned(), None)
+                    .map_err(err)
+                    .and_then(|d| {
+                        let out = self.session.export_office(d.id, "pdf".into(), out_path.to_string()).map_err(err);
+                        let _ = self.session.close(d.id, true);
+                        out
+                    });
                 let _ = std::fs::remove_file(&tmp);
-                res
+                res?;
+                Ok(json!({ "path": out_path }).to_string())
             }
             // Build a PDF from scan image paths, apply crop/look, run OCR if available, and save.
             "artefact_scan_save" => {

@@ -204,3 +204,43 @@ fn editing_works_on_a_desktop_window_too() {
     s.click(vec2(640.0 - w * 0.5 + cell * 0.5, 800.0 - 14.0 - h * 0.5));
     assert!(st(&s).word.editing);
 }
+
+/// A finger or button held still on `at` for longer than a long press, then lifted.
+fn hold(s: &mut Soft, at: Vec2) {
+    s.press(at);
+    s.wait(40);
+    s.release();
+    s.wait(30);
+}
+
+#[test]
+fn a_long_press_on_a_page_opens_its_menu() {
+    for doc in [WORD, DECK] {
+        let mut s = open(doc);
+        s.wait(30);
+        hold(&mut s, vec2(206.0, 300.0));
+        assert!(st(&s).menu.is_open(&s.ctx), "{doc}");
+    }
+}
+
+#[test]
+fn a_tap_on_the_title_opens_the_document_info() {
+    let mut s = open(WORD);
+    s.wait(30);
+    s.click(vec2(206.0, 40.0));
+    s.wait(30);
+    assert!(st(&s).about);
+    s.key(rust_glass::input::Key::Escape);
+    s.wait(30);
+    assert!(!st(&s).about);
+}
+
+#[test]
+fn a_long_press_while_editing_opens_the_paragraph_with_the_word_selected() {
+    let mut s = open(WORD);
+    s.click(bar_button(&s, 0));
+    hold(&mut s, vec2(120.0, 150.0));
+    assert_eq!(st(&s).word.open, Some(0));
+    let (a, b) = crate::kit::field::selection(&mut s.ctx, Id::new(("office word field", 0usize)));
+    assert!(b > a, "a word is selected: {a}..{b}");
+}

@@ -12,21 +12,25 @@ pub mod bars;
 pub mod canvas;
 pub mod contents;
 pub mod customize;
-pub mod desk;
 pub mod edit;
 pub mod aloud;
 pub mod icons;
+pub mod keys;
+pub mod link;
 pub mod measure;
+pub mod pagemenu;
 pub mod present;
 pub mod quick;
 pub mod reading;
 mod remember;
 pub mod search;
+pub mod sheets;
 pub mod tabs;
 pub mod select;
-pub mod sheets;
 pub mod source;
 pub mod tiles;
+pub mod toolbar;
+pub mod zoom;
 
 #[cfg(test)]
 mod captures;
@@ -67,6 +71,10 @@ const INDICATOR: f64 = 2.0;
 const LOADER_AFTER: f64 = 0.35;
 /// A jump this recent offers "Back to page" in Go to page.
 const PREVIOUS_PAGE: f64 = 30.0 * 60.0;
+/// How long the document takes to rise over the desk.
+const REVEAL: f64 = 0.36;
+/// The Undo button of the "Saved" toast.
+const UNDO_TOAST: &str = "viewer undo";
 
 /// The viewer of one document at a time.
 #[derive(Default)]
@@ -79,6 +87,10 @@ pub struct State {
     reading: reading::State,
     present: present::State,
     night: bool,
+    /// The night mode setting last taken over.
+    seen_night: Option<bool>,
+    /// When the screen was last touched (Keep the screen on).
+    last_touch: f64,
     remember: remember::Mem,
     /// The bars are hidden by a tap or a scroll.
     hidden: bool,
@@ -99,13 +111,15 @@ pub struct State {
     password_open: bool,
     password_wrong: bool,
     unlocking: bool,
-    settings_open: bool,
+    sheets: sheets::Sheets,
+    zoom_buttons: zoom::Buttons,
+    measure: measure::Measure,
+    link: link::LinkTool,
     notes_open: bool,
     reading_blocked: bool,
     contents: contents::Contents,
     tabs: tabs::Tabs,
     customize: customize::Customize,
-    sheets: sheets::Sheets,
     /// The page to show once this tab's document is laid out.
     restore: Option<usize>,
     /// A tool of the page the annotation tools are asked to start.
@@ -114,13 +128,16 @@ pub struct State {
     annot: Option<annotate::State>,
     /// Edit PDF, over the pages.
     edit: edit::EditPdf,
-    /// Measure and Add link, over the pages.
-    tools: measure::Tools,
     find: search::Search,
     select: select::Select,
-    /// The page menu of a long press: page, page point, screen point.
-    page_menu: Option<(usize, Vec2, Vec2)>,
-    menu: crate::screens::pages::PageMenu,
+    /// The page menu of a long press.
+    page_menu: pagemenu::PageMenu,
+    /// Where an image picked from the page menu goes: page, page point.
+    add_image: Option<(usize, Vec2)>,
+    /// The Photos / Camera sheet of that image is up.
+    image_sheet: bool,
+    /// The "Saved" toast of a change made here is up.
+    saving: Option<crate::backend::Ticket>,
     /// Read aloud, while its bar shows.
     aloud: Option<aloud::Aloud>,
 }
@@ -131,6 +148,26 @@ impl State {
             *self =
                 State { doc: Some(doc), annot: Some(annotate::State::for_doc(doc)), ..Default::default() };
         }
+    }
+
+    /// A sheet, dialog or typing has the keys and the taps.
+    fn busy(&self) -> bool {
+        self.go_to
+            || self.password_open
+            || self.notes_open
+            || self.reading_blocked
+            || self.sheets.any_open()
+            || self.contents.open
+            || self.tabs.open
+            || self.customize.open
+            || self.find.is_shown()
+            || self.page_menu.is_open()
+            || self.page_tool()
+    }
+
+    /// Measure or Add link has the pages.
+    fn page_tool(&self) -> bool {
+        self.measure.on || self.link.on
     }
 
     /// The canvas, for captures and tests.
@@ -228,6 +265,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         return;
     }
     state.open(doc);
+    // A document wears the night mode chosen last, here or in Settings.
+    if state.seen_night != Some(data.prefs.night_mode) {
+        state.seen_night = Some(data.prefs.night_mode);
+        state.night = data.prefs.night_mode;
+    }
+    keep_awake(state, ctx, data);
     if state.opened_at.is_none() {
         state.restore = data.pdf_tabs.iter().find(|t| t.0 == doc).map(|t| t.1).filter(|p| *p > 0);
     }
@@ -259,19 +302,25 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     state.canvas.set_night(ctx, state.night);
     let kind = info.kind;
     let count = state.sizes.len();
-    // What Pages left behind: the page tapped, and Edit PDF from its bar.
-    if let Some(p) = crate::screens::pages::take_jump(doc) {
-        state.canvas.go_to_page(p.min(count.saturating_sub(1)));
-    }
-    if let Some(crate::screens::pages::FollowUp::EditPdf) = crate::screens::pages::take_follow_up(doc) {
-        tool(state, ctx, nav, doc, QuickTool::Edit);
-    }
     remember::sync(state, data, doc);
+    if data.viewer_prefs.brightness > 0.0 {
+        crate::host::set_brightness(data.viewer_prefs.brightness);
+    }
     if let Some(a) = &mut state.annot {
-        a.sync_prefs(data);
+        a.set_data_dir(data.data_dir.clone());
     }
     let title = title_of(data, doc, Some(&info));
     let below = screen.max.y - area.max.y;
+    // The document rises over the desk as it opens.
+    let reveal = if ctx.theme.reduce_motion {
+        1.0
+    } else {
+        smoothstep(0.0, 1.0, ((now - opened) / REVEAL) as f32)
+    };
+    if reveal < 1.0 {
+        ctx.request_repaint();
+    }
+    let pages_area = screen.translate(vec2(0.0, (1.0 - reveal) * 48.0));
 
     // ----- the pages
     let mut events = Vec::new();
@@ -284,36 +333,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 }
                 let visible = state.canvas.map().visible();
                 state.select.prefetch(data.backend.as_mut(), doc, visible.clone(), info.generation);
+                state.select.set_mouse_select(!state.edit.is_on());
+                state.select.set_reading(state.aloud.is_some());
                 state.edit.prefetch(data.backend.as_mut(), doc, visible, info.generation);
                 let from = state.canvas.current_page();
-                state.select.set_perms(select::Perms {
-                    copy: info.can_copy,
-                    annotate: info.can_annotate,
-                    edit: info.read_only.as_deref().is_none_or(|w| w.is_empty()),
-                    reading: state.aloud.is_some(),
-                });
-                state.find.show_count = data.prefs.search_count;
                 state.find.update(ctx, data.backend.as_mut(), doc, from);
-                if state.find.untold_empty() {
-                    let mut pictures = count > 0;
-                    for p in 0..count.min(3) {
-                        match data.backend.page_text(doc, p as u32) {
-                            Fetch::Ready(t) if t.glyphs.is_empty() => {}
-                            _ => pictures = false,
-                        }
-                    }
-                    if pictures {
-                        ctx.toast_with_action(
-                            Some(Icon::Search),
-                            "These words are pictures.",
-                            "Recognize text",
-                            "viewer recognize",
-                        );
-                    }
-                }
-                if ctx.toast_taken("viewer recognize") {
-                    nav.push(Route::ToolScreen(ToolKind::Ocr));
-                }
                 if let Some(search::Ask::Reveal(page, r)) = state.find.take_reveal() {
                     let map = state.canvas.map();
                     let on = map.rect_to_screen(page, r);
@@ -336,7 +360,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 match &mut state.annot {
                     Some(a) => state.canvas.show(
                         ctx,
-                        screen,
+                        pages_area,
                         pads,
                         &mut tiles,
                         &mut [
@@ -344,13 +368,18 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             &mut hits,
                             spoken,
                             &mut state.edit,
-                            &mut state.tools,
                             a,
+                            &mut state.measure,
+                            &mut state.link,
                         ],
                     ),
-                    None => {
-                        state.canvas.show(ctx, screen, pads, &mut tiles, &mut [&mut state.select, &mut hits, spoken, &mut state.edit, &mut state.tools])
-                    }
+                    None => state.canvas.show(
+                        ctx,
+                        pages_area,
+                        pads,
+                        &mut tiles,
+                        &mut [&mut state.select, &mut hits, spoken, &mut state.edit, &mut state.measure, &mut state.link],
+                    ),
                 }
                 events = state.canvas.take_events();
                 for ask in state.select.take_asks() {
@@ -443,20 +472,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         return;
     }
 
-    // ----- what the pages did to the bars
-    let locked = state.go_to || state.settings_open || state.sheets.is_open(ctx) || state.contents.open || state.find.is_shown();
-    if state.view == View::Pages
-        && !locked
-        && !state.edit.is_typing()
-        && !state.annot.as_ref().is_some_and(|a| a.owns_bars())
-        && desk::keys(ctx, &mut state.canvas) == desk::Shortcut::Print
-    {
-        crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print);
+    if reveal < 1.0 && state.view == View::Pages {
+        desk_veil(ctx, 1.0 - reveal);
     }
+
+    // ----- what the pages did to the bars
+    let locked = state.go_to || state.sheets.any_open() || state.contents.open || state.find.is_shown();
     for e in events {
         match e {
             Event::Tap(at) if !locked => {
-                let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.tools.is_on();
+                let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
                 if state.view == View::Pages && !tooled && !state.select.is_active() {
                     if let Some((pg, pt)) = state.canvas.map().hit(at) {
                         if follow_link(state, ctx, data, doc, pg, pt) {
@@ -503,8 +528,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             // A long press on the page, not on a word: the page menu.
             Event::LongPress(at) if state.view == View::Pages => {
                 if let Some((page, pt)) = state.canvas.map().hit(at) {
-                    state.page_menu = Some((page, pt, at));
-                    state.menu.open(ctx, at);
+                    let has_text = !matches!(data.backend.page_text(doc, page as u32), Fetch::Ready(t) if t.glyphs.is_empty());
+                    let edit = info.read_only.is_none() && kind == DocKind::Pdf;
+                    let allowed = pagemenu::Allowed {
+                        has_text,
+                        annotate: info.can_annotate,
+                        fill: info.can_fill_forms || info.can_annotate,
+                        edit,
+                    };
+                    state.page_menu.show_at(page, pt, at, allowed);
                     ctx.haptic(Feel::Bloom);
                 }
             }
@@ -524,7 +556,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let mut shown = if ctx.theme.reduce_motion { (!state.hidden) as u8 as f32 } else { state.bars.value };
     // A tool has the bars: its own top bar and sub-toolbar take their place.
     let tool_bars = state.view == View::Pages
-        && (state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.tools.is_on());
+        && (state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool());
     if tool_bars {
         state.hidden = false;
         shown = 0.0;
@@ -541,6 +573,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let starred = data.doc(doc).is_some_and(|d| d.starred);
     let undo = info.undo.clone();
     let redo = info.redo.clone();
+    let attachments = info.attachments;
+    let can_copy = info.can_copy;
     let top = bars::Top {
         title: &title,
         subtitle: &subtitle,
@@ -553,7 +587,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         starred,
         bookmarked: bookmarks_of(data, doc).iter().any(|b| b.0 == page),
         night: state.night,
-        attachments: state.sheets.has_attachments(),
+        open: data.prefs.open_button,
+        attachments: kind == DocKind::Pdf && attachments > 0,
+        highlights: kind == DocKind::Pdf && can_copy,
         content: 1.0
             - ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0)),
     };
@@ -595,6 +631,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     bars::top(ctx, area, shown, &top, &mut state.swap, &mut actions);
     if state.view == View::Pages && !tool_bars {
+        state.zoom_buttons.ui(ctx, area, &mut state.canvas, !state.hidden);
+    }
+    if state.view == View::Pages && !tool_bars {
         let row = Rect::from_min_size(area.min, vec2(area.width(), bars::TOP_H));
         let left = area.min.x + bars::SIDE + bars::BUTTON + 8.0;
         if state.find.bar(ctx, row, left) {
@@ -617,31 +656,32 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     state.actions = actions;
 
-    if state.view == View::Pages && !tool_bars && state.aloud.is_none() {
-        desk::zoom_buttons(ctx, area, shown, &mut state.canvas);
+    if state.view == View::Pages {
+        state.measure.chrome(ctx, area);
+        state.link.chrome(ctx, area, count);
+        if let Some(t) = state.measure.flush(ctx, data.backend.as_mut(), doc) {
+            state.saving = Some(t);
+        }
+        if let Some(t) = state.link.flush(data.backend.as_mut(), doc) {
+            state.saving = Some(t);
+        }
     }
-    page_menu(state, ctx, nav, doc, &info, data);
+
+    page_menu(state, ctx, nav, data, doc, &info);
+    add_image(state, ctx, data, doc, &info);
+    saved(state, ctx, data, doc);
+    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !state.busy() {
+        keys::handle(state, ctx, data, doc);
+    }
 
     // The annotation tools' bars, pickers and dialogs, then what they did.
     if state.view == View::Pages
         && let Some(a) = &mut state.annot
     {
         if let Some(t) = state.pending_tool.take() {
-            let extra = match t {
-                QuickTool::Measure => Some(measure::Tool::Measure),
-                QuickTool::AddLink => Some(measure::Tool::Link),
-                _ => None,
-            };
-            if let Some(x) = extra {
-                a.leave_tool();
-                state.select.clear();
-                state.edit.leave();
-                state.tools.start(x);
-            }
             match annot_tool(t) {
                 Some(tool) => {
                     state.edit.leave();
-                    state.tools.leave();
                     a.start(tool)
                 }
                 None if t == QuickTool::Edit => match &info.read_only {
@@ -651,7 +691,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     }
                     None => {
                         a.leave_tool();
-                        state.tools.leave();
                         state.select.clear();
                         state.edit.start();
                     }
@@ -667,7 +706,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
     if state.view == View::Pages {
-        state.tools.chrome(ctx, area, data.backend.as_mut(), doc, count);
         state.edit.chrome(ctx, area, undo.is_some(), redo.is_some());
         state.edit.flush(ctx, data.backend.as_mut(), doc);
         if let Some((page, at, from_top)) = state.edit.take_goto() {
@@ -675,7 +713,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         for o in state.edit.take_outs() {
             match o {
-                edit::Out::Organize => open_pages(state, nav, doc, crate::screens::pages::Mode::Organizing),
+                edit::Out::Organize => nav.push(Route::Pages(doc)),
             }
         }
     }
@@ -698,19 +736,23 @@ fn act(
         Action::Back => {
             if state.find.is_shown() {
                 state.find.close(data.backend.as_mut(), doc);
-            } else if state.tools.back() || state.edit.back() || state.annot.as_mut().is_some_and(|a| a.back()) {
+            } else if state.page_tool() {
+                state.measure.leave();
+                state.link.leave();
+            } else if state.edit.back() || state.annot.as_mut().is_some_and(|a| a.back()) {
                 // The tools took it.
             } else {
                 nav.back();
             }
         }
-        Action::Info => state.sheets.show(sheets::Which::Info, false),
+        Action::Info => state.sheets.info = true,
         Action::Find => {
             state.select.clear();
             state.find.start();
         }
         Action::Tabs => state.tabs.show(),
         Action::Share => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Share),
+        Action::Open => crate::host::pick_documents(ctx),
         Action::Undo => {
             data.backend.undo(doc);
         }
@@ -761,9 +803,15 @@ fn act(
             MenuAction::Present => enter_present(state, ctx),
             MenuAction::SlideNotes => state.notes_open = true,
             MenuAction::Print => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
-            MenuAction::ViewSettings => state.settings_open = true,
-            MenuAction::Night => state.night = !state.night,
-            MenuAction::Pages => open_pages(state, nav, doc, crate::screens::pages::Mode::Viewing),
+            MenuAction::ViewSettings => state.sheets.settings = true,
+            MenuAction::Attachments => state.sheets.show_attachments(),
+            MenuAction::ExportHighlights => state.sheets.highlights = true,
+            MenuAction::Night => {
+                state.night = !state.night;
+                data.prefs.night_mode = state.night;
+                state.seen_night = Some(state.night);
+            }
+            MenuAction::Pages => nav.push(Route::Pages(doc)),
             MenuAction::Bookmarks => state.contents.show(),
             MenuAction::Tabs => state.tabs.show(),
             MenuAction::Comments => match &mut state.annot {
@@ -779,9 +827,6 @@ fn act(
             MenuAction::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
             MenuAction::SetPassword => nav.push(Route::ToolScreen(ToolKind::Protect)),
             MenuAction::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
-            MenuAction::Info => state.sheets.show(sheets::Which::Info, true),
-            MenuAction::Attachments => state.sheets.show(sheets::Which::Attachments, true),
-            MenuAction::ExportHighlights => state.sheets.show(sheets::Which::Highlights, true),
             MenuAction::Undo => {
                 data.backend.undo(doc);
             }
@@ -805,6 +850,25 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
         return;
     }
     match t {
+        QuickTool::Measure | QuickTool::AddLink => {
+            if state.view == View::Reading {
+                state.reading_blocked = true;
+                return;
+            }
+            state.select.clear();
+            state.edit.leave();
+            if let Some(a) = &mut state.annot {
+                a.leave_tool();
+            }
+            if t == QuickTool::Measure {
+                state.link.leave();
+                state.measure.start();
+                ctx.toast(None, "Tap points on the page to measure. Set the scale first for real-world units.");
+            } else {
+                state.measure.leave();
+                state.link.start();
+            }
+        }
         QuickTool::Present => enter_present(state, ctx),
         QuickTool::ReadAloud => {
             state.aloud = Some(remember::aloud_new(state))
@@ -813,7 +877,7 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
         QuickTool::Combine => nav.push(Route::ToolScreen(ToolKind::Merge)),
         QuickTool::Compress => nav.push(Route::ToolScreen(ToolKind::Compress)),
         QuickTool::Protect => nav.push(Route::ToolScreen(ToolKind::Protect)),
-        QuickTool::Organize => open_pages(state, nav, doc, crate::screens::pages::Mode::Organizing),
+        QuickTool::Organize => nav.push(Route::Pages(doc)),
         QuickTool::Crop => nav.push(Route::ToolScreen(ToolKind::Crop)),
         QuickTool::Ocr => nav.push(Route::ToolScreen(ToolKind::Ocr)),
         QuickTool::Create => nav.push(Route::ToolScreen(ToolKind::Create)),
@@ -840,66 +904,116 @@ fn read_aloud(
     }
 }
 
-/// Opens Pages on the page being read, in `mode`.
-fn open_pages(state: &State, nav: &mut Nav, doc: DocId, mode: crate::screens::pages::Mode) {
-    crate::screens::pages::request(doc, state.canvas.current_page(), mode);
-    nav.push(Route::Pages(doc));
-}
-
-/// The menu of a long press on a page (the Pages screen's [`PageMenu`]): Add
-/// comment, Draw, Add text, Sign, then Recognize text, Crop pages, Edit PDF
-/// and Add image.
-fn page_menu(
-    state: &mut State,
-    ctx: &mut Context,
-    nav: &mut Nav,
-    doc: DocId,
-    info: &DocInfo,
-    data: &mut Data,
-) {
-    let Some((page, pt, _)) = state.page_menu else { return };
-    if !state.menu.is_open(ctx) {
-        state.page_menu = None;
-        return;
-    }
-    let has_text = match data.backend.page_text(doc, page as u32) {
-        Fetch::Ready(t) => !t.glyphs.is_empty(),
-        _ => true,
-    };
-    let spec = crate::screens::pages::PageMenuSpec {
-        pdf: info.kind == DocKind::Pdf,
-        word: false,
-        page_has_text: has_text,
-        can_annotate: info.can_annotate,
-        can_fill: info.can_fill_forms,
-    };
-    let Some(chosen) = state.menu.show(ctx, spec) else { return };
-    state.page_menu = None;
-    use crate::screens::pages::PageTool;
-    match chosen {
-        PageTool::AddComment => {
+/// What the long press menu of a page chose.
+fn page_menu(state: &mut State, ctx: &mut Context, nav: &mut Nav, data: &mut Data, doc: DocId, info: &DocInfo) {
+    let Some((pick, page, pt)) = state.page_menu.ui(ctx) else { return };
+    match pick {
+        pagemenu::Pick::Comment => {
             if let Some(a) = &mut state.annot {
                 a.note_at(page, pt);
             }
         }
-        PageTool::AddText => {
+        pagemenu::Pick::Text => {
             if let Some(a) = &mut state.annot {
                 a.text_at(page, pt);
             }
         }
-        PageTool::Draw => tool(state, ctx, nav, doc, QuickTool::Draw),
-        PageTool::Sign => tool(state, ctx, nav, doc, QuickTool::FillSign),
-        PageTool::RecognizeText => tool(state, ctx, nav, doc, QuickTool::Ocr),
-        PageTool::CropPages => tool(state, ctx, nav, doc, QuickTool::Crop),
-        PageTool::EditPdf => tool(state, ctx, nav, doc, QuickTool::Edit),
-        PageTool::AddImage => {
-            tool(state, ctx, nav, doc, QuickTool::Edit);
-            ctx.toast(Some(Icon::Info), "Choose Add image in the format bar.");
+        pagemenu::Pick::Draw => tool(state, ctx, nav, doc, QuickTool::Draw),
+        pagemenu::Pick::Sign => tool(state, ctx, nav, doc, QuickTool::FillSign),
+        pagemenu::Pick::Edit => tool(state, ctx, nav, doc, QuickTool::Edit),
+        pagemenu::Pick::Recognize => tool(state, ctx, nav, doc, QuickTool::Ocr),
+        pagemenu::Pick::Crop => tool(state, ctx, nav, doc, QuickTool::Crop),
+        pagemenu::Pick::Image => {
+            if info.read_only.is_none() {
+                state.add_image = Some((page, pt));
+                state.image_sheet = true;
+            }
         }
-        PageTool::EditDocument => {}
-        PageTool::ReadAloud => state.aloud = Some(remember::aloud_new(state)),
-        PageTool::ExportPdf => tool(state, ctx, nav, doc, QuickTool::ExportPdf),
     }
+    let _ = data;
+}
+
+/// The picture picked from the page menu goes on the page where the press was.
+fn add_image(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, info: &DocInfo) {
+    // Edit PDF draws the same sheet itself while it is on.
+    if state.edit.is_on() {
+        return;
+    }
+    let was = state.image_sheet;
+    match edit::pick::source_sheet(ctx, &mut state.image_sheet) {
+        Some(edit::pick::Source::Photos) => edit::pick::request(ctx),
+        Some(edit::pick::Source::Camera) => {
+            edit::pick::camera(ctx);
+            if cfg!(not(target_os = "android")) {
+                state.add_image = None;
+            }
+        }
+        None if was && !state.image_sheet => state.add_image = None,
+        None => {}
+    }
+    if state.add_image.is_none() || state.image_sheet {
+        return;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    let Some(got) = edit::pick::poll() else { return };
+    let Some((page, at)) = state.add_image.take() else { return };
+    let path = match got {
+        edit::pick::Pick::Path(p) => p,
+        edit::pick::Pick::Cancelled => return,
+        edit::pick::Pick::Failed => {
+            ctx.toast(Some(Icon::Warning), "The picture couldn\u{2019}t be read.");
+            return;
+        }
+    };
+    let size = info.page(page as u32).map_or(vec2(595.0, 842.0), |p| vec2(p.width, p.height));
+    let px = edit::pick::size_of(&path).unwrap_or((0, 0));
+    let rect = edit::logic::new_picture_rect(size, at, px);
+    let args = serde_json::json!({ "page": page + 1, "path": path.to_string_lossy(), "rect": rect });
+    state.saving = Some(data.backend.tool(doc, "page_add_image", &args.to_string()));
+}
+
+/// A change made here: "Saved" with Undo once the engine has it.
+fn saved(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId) {
+    if ctx.toast_taken(UNDO_TOAST) {
+        data.backend.undo(doc);
+    }
+    let Some(t) = state.saving else { return };
+    let Some(result) = data.backend.take_done(t) else {
+        ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        return;
+    };
+    state.saving = None;
+    match result {
+        Ok(_) => ctx.toast_with_action(Some(Icon::Check), "Saved", "Undo", UNDO_TOAST),
+        Err(e) => ctx.toast(Some(Icon::Warning), e.to_string()),
+    }
+}
+
+/// How long without a touch before "Keep the screen on" lets go.
+const AWAKE_FOR: f64 = 30.0 * 60.0;
+
+/// Settings ▸ Keep the screen on, while a document is read; and the status
+/// bar, hidden unless Settings shows it with the bars.
+fn keep_awake(state: &mut State, ctx: &mut Context, data: &Data) {
+    if ctx.input.down || ctx.input.released || !ctx.input.keys.is_empty() || state.opened_at.is_none() {
+        state.last_touch = ctx.time;
+    }
+    let left = AWAKE_FOR - (ctx.time - state.last_touch);
+    if data.prefs.keep_screen_on && left > 0.0 {
+        crate::host::keep_screen_on(true);
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left + 0.1));
+    }
+    crate::host::hide_status_bar(!(data.prefs.status_bar && !state.hidden));
+}
+
+/// The desk colour fading off the pages as the document opens.
+fn desk_veil(ctx: &mut Context, alpha: f32) {
+    let id = Id::new("viewer veil");
+    let layer = ctx.layer(id, Order::Content);
+    let screen = ctx.screen;
+    let dark = ctx.theme.dark;
+    let desk = if dark { Color::rgb(0.035, 0.04, 0.094) } else { Color::rgb(0.863, 0.89, 0.933) };
+    ctx.painter(layer, screen).fill(screen.expand(2.0), 0.0, desk.fade(alpha));
 }
 
 /// The annotation tool of a quick tool, if it is one (Edit PDF is not).
@@ -919,6 +1033,13 @@ fn enter_present(state: &mut State, ctx: &mut Context) {
     let page = state.page();
     state.present.enter(ctx, page);
     state.view = View::Present;
+}
+
+/// A sheet's back arrow: More opens out of its button again.
+fn back_to_more(ctx: &mut Context) {
+    if let Some(menu) = ctx.try_get::<Id>(Id::new(bars::MORE_ID)) {
+        ctx.set_popup(menu, true);
+    }
 }
 
 /// Switches to Reading Mode, or back to the pages in `mode`.
@@ -977,7 +1098,9 @@ fn not_open(
         starred: false,
         bookmarked: false,
         night: false,
+        open: false,
         attachments: false,
+        highlights: false,
         content: 0.0,
     };
     bars::top(ctx, area, 1.0, &top, &mut state.swap, &mut actions);
@@ -1220,48 +1343,45 @@ fn dialogs(
                 }
             }
         }
-        if let contents::Out::Page(p) = out {
-            state.canvas.go_to_page(p);
-            state.contents.open = false;
+        match out {
+            contents::Out::Page(p) => {
+                state.canvas.go_to_page(p);
+                state.contents.open = false;
+            }
+            contents::Out::Back => {
+                state.contents.open = false;
+                back_to_more(ctx);
+            }
+            contents::Out::None => {}
         }
     }
 
-    // ----- Info, Attachments and Export highlights
-    state.sheets.ui(ctx, data, doc, info, title);
-
-    // ----- View settings
-    if state.settings_open || ctx.popup_open(Id::new("viewer settings")) {
-        let mut open = state.settings_open;
-        let mut layout = match (state.view, state.canvas.mode()) {
-            (View::Reading, _) => 3,
-            (_, Mode::Continuous) => 0,
-            (_, Mode::Single) => 1,
-            (_, Mode::TwoPages) => 2,
-        };
-        let was = layout;
-        let mut night = state.night;
-        let w = (ctx.screen.width() - 16.0).min(480.0);
-        sheet(ctx, Id::new("viewer settings"), &mut open, w, 270.0, |ui| {
-            let ink = ui.surface.text_color();
-            ui.styled_text("View settings", TextStyle::new(17.0).weight(Weight::Semibold), ink);
-            ui.space(10.0);
-            sheets::layout_cards(ui, &mut layout);
-            ui.space(14.0);
-            ui.add(Toggle::new(&mut night).label("Night Mode"));
-        });
-        state.settings_open = open;
+    // ----- Info, attachments, highlights, View settings
+    let layout = match (state.view, state.canvas.mode()) {
+        (View::Reading, _) => 3,
+        (_, Mode::Continuous) => 0,
+        (_, Mode::Single) => 1,
+        (_, Mode::TwoPages) => 2,
+    };
+    let mut night = state.night;
+    let out = state.sheets.ui(ctx, data, doc, info, title, layout, &mut night);
+    if night != state.night {
         state.night = night;
-        if layout != was {
-            match layout {
-                0 => set_view(state, false, Some(Mode::Continuous)),
-                1 => set_view(state, false, Some(Mode::Single)),
-                2 => set_view(state, false, Some(Mode::TwoPages)),
-                _ => {
-                    set_view(state, true, None);
-                    ctx.toast(None, "Pinch or double-tap to make the text bigger.");
-                }
+        data.prefs.night_mode = night;
+        state.seen_night = Some(night);
+    }
+    match out {
+        sheets::Out::None => {}
+        sheets::Out::BackToMore => back_to_more(ctx),
+        sheets::Out::Layout(i) => match i {
+            0 => set_view(state, false, Some(Mode::Continuous)),
+            1 => set_view(state, false, Some(Mode::Single)),
+            2 => set_view(state, false, Some(Mode::TwoPages)),
+            _ => {
+                set_view(state, true, None);
+                ctx.toast(None, "Pinch or double-tap to make the text bigger.");
             }
-        }
+        },
     }
 
     // ----- Slide notes

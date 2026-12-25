@@ -119,7 +119,7 @@ fn pictures(rig: &mut Rig, save: &dyn Fn(&Rig, &str) -> Result<(), String>) -> R
     let e = rig.app.screens.viewer.edit_mut();
     e.start();
     let page = 0;
-    e.tools.push(("page_add_image", serde_json::json!({ "page": 1, "path": "x.png", "rect": [150.0, 330.0, 330.0, 420.0] })));
+    e.tools.push(("page_add_image", serde_json::json!({ "page": 1, "path": "x.png", "rect": [150.0, 520.0, 330.0, 610.0] })));
     pump(rig, 60);
     rig.settle(1.0);
     save(rig, "edit-pdf-picture-added")?;

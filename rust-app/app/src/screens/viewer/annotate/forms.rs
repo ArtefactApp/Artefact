@@ -8,7 +8,7 @@ use rust_glass::widgets::dialog::modal;
 
 use super::host::{EditHost, PageMap};
 use super::model::*;
-use super::spellbar;
+use super::suggest;
 use super::{Annotator, Chrome, Goto};
 use crate::kit::field::Field as TextField;
 
@@ -101,8 +101,8 @@ impl Annotator {
         if let Some(e) = self.field_edit.take()
             && e.text != e.started_with
         {
-            if !e.password && self.offer_suggestions {
-                spellbar::remember(&mut self.suggestions, &e.text);
+            if self.suggest_on && !e.password {
+                self.prefs.remember_suggestion(&e.text);
             }
             host.set_field(&e.name, FieldValue::Text(e.text));
         }
@@ -175,14 +175,12 @@ impl Annotator {
         );
         ui.max_rect.max.y = ui.max_rect.max.y.max(box_rect.max.y);
         let width = ui.available_width();
-        let fid = ui.make_id("field");
-        spellbar::keep(ui.ctx, fid, id.with("suggestions"));
         let style = TextStyle::new(size.max(6.0));
         if e.password {
             let r = ui.add(TextEdit::new(&mut e.text).password().frameless().width(width));
             let _ = r;
         } else {
-            let mut f = TextField::new(fid, &mut e.text)
+            let mut f = TextField::new(ui.make_id("field"), &mut e.text)
                 .style(style)
                 .ink(Color::BLACK)
                 .caret_color(Color::hex(0x1473E6))
@@ -204,18 +202,14 @@ impl Annotator {
         {
             e.text = e.text.chars().take(max).collect();
         }
-        // Words typed into fields before, above the keyboard.
-        if !e.password && self.offer_suggestions {
-            let list = spellbar::matching(&self.suggestions, &e.text);
-            if !list.is_empty() {
-                let usable = ctx.usable_area();
-                if let Some(i) =
-                    spellbar::chip_bar(ctx, id.with("suggestions"), usable.min.x + 12.0, usable.max.y - 52.0, &list)
-                {
-                    e.text = list[i].clone();
-                    ctx.haptic(Feel::Tap);
-                }
-            }
+        // Words used in forms before, above the keyboard.
+        let field_id = ui.make_id("field");
+        let items = if self.suggest_on && !e.password { self.prefs.suggestions_for(&e.text) } else { Vec::new() };
+        let bottom = ui.ctx.usable_area().max.y - 8.0;
+        if let Some(i) = suggest::bar(ui.ctx, id.with("suggestions"), bottom, &items, Some(field_id)) {
+            e.text = items[i].clone();
+            let at = e.text.len();
+            crate::kit::field::set_selection(ui.ctx, field_id, at, at);
         }
         e.focus = false;
         self.field_edit = Some(e);

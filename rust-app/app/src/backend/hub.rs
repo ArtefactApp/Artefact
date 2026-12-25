@@ -785,6 +785,12 @@ impl<S: Source> Backend for Hub<S> {
     }
 
     fn tool(&mut self, doc: DocId, name: &str, args_json: &str) -> Ticket {
+        // Trusting a signer changes the signatures' checks but not the document.
+        if name == "artefact_trust"
+            && let Some(d) = self.docs.get_mut(&doc)
+        {
+            d.cache.remove(&Key::Signatures);
+        }
         let (name, args) = (name.to_string(), args_json.to_string());
         self.edit(doc, move |s, d| s.tool(d, &name, &args))
     }

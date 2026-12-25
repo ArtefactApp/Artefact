@@ -11,10 +11,10 @@
 //! The tools' module is included by path, so this builds before the viewer
 //! lists it. Once `viewer/mod.rs` has `pub mod annotate;` this is only a rig.
 
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 use artefact_app::mock::{Data, DocId};
-use artefact_app::{backend, kit, mock};
+use artefact_app::{backend, host, kit, mock, voice};
 use rust_glass::headless::Headless;
 use rust_glass::input::{Event, Key, TouchPhase};
 use rust_glass::prelude::*;
@@ -22,7 +22,7 @@ use rust_glass::prelude::*;
 mod screens {
     pub use artefact_app::screens::audio;
     pub mod viewer {
-        pub use artefact_app::screens::viewer::{canvas, source};
+        pub use artefact_app::screens::viewer::{canvas, edit, source};
     }
 }
 

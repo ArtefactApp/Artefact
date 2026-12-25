@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use rust_glass::prelude::*;
-use rust_glass::widgets::press::flat_press;
+
+use super::sheets::pressed;
 
 use crate::backend::OutlineEntry;
 
@@ -32,6 +33,8 @@ pub struct Contents {
 pub enum Out {
     None,
     Page(usize),
+    /// The back arrow: to More.
+    Back,
 }
 
 /// A change to the bookmarks.
@@ -92,12 +95,10 @@ impl Contents {
         sheet(ctx, Id::new("viewer contents"), &mut open, w, h, |ui| {
             let ink = ui.surface.text_color();
             let sec = ui.surface.secondary_color();
-            ui.styled_text(
-                "Bookmarks & contents",
-                TextStyle::new(17.0).weight(Weight::Semibold),
-                ink,
-            );
-            ui.space(10.0);
+            if super::sheets::header(ui, "Bookmarks & contents") {
+                out = Out::Back;
+            }
+            ui.space(4.0);
             let mut tab = if self.tab == Tab::Contents { 0 } else { 1 };
             ui.add(Segmented::new(&mut tab, &["Contents", "Bookmarks"]).width(ui.available_width()));
             self.tab = if tab == 0 { Tab::Contents } else { Tab::Bookmarks };
@@ -198,7 +199,7 @@ fn line(
     let id = ui.next_id();
     let rect = ui.allocate(vec2(width, 48.0));
     let res = ui.interact(id, rect, Sense::Click);
-    let k = flat_press(ui.ctx, &res);
+    let k = pressed(ui.ctx, &res);
     let t = ui.layout_text(title, &TextStyle::new(15.0).weight(Weight::Medium).truncate(width - 90.0));
     let back = ui.layout_text("<", &TextStyle::new(15.0));
     let n = trail.map(|s| ui.layout_text(s, &TextStyle::new(13.0)));
@@ -227,7 +228,7 @@ fn bookmark_line(ui: &mut Ui, width: f32, label: &str, ink: Color, sec: Color) -
     let id = ui.next_id();
     let rect = ui.allocate(vec2(width, 48.0));
     let res = ui.interact(id, rect, Sense::Click);
-    let k = flat_press(ui.ctx, &res);
+    let k = pressed(ui.ctx, &res);
     let del = Rect::from_center_size(vec2(rect.max.x - 36.0, rect.center().y), vec2(64.0, 44.0));
     let ren = Rect::from_center_size(vec2(rect.max.x - 108.0, rect.center().y), vec2(72.0, 44.0));
     let dr = ui.interact(id.with("delete"), del, Sense::Click);

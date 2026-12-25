@@ -9,6 +9,7 @@ use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
 use super::data::{Book, Deliver, Fetch, Span, parse_ref};
+use crate::host::Hand;
 use super::{Act, Core, Pending};
 use crate::shell::Nav;
 
@@ -86,15 +87,13 @@ impl Core {
             match book.take_done(op) {
                 None => keep.push((op, pending)),
                 Some(Ok(name)) => match pending {
-                    Pending::File => ctx.toast(Some(Icon::Check), format!("Saved {name}")),
-                    Pending::Hand(how) => match book.directory() {
-                        Some(dir) => crate::host::hand_file(ctx, self.data_dir.as_deref(), &dir.join(&name), &name, how),
-                        // A stand-in workbook has no file to hand on.
-                        None => ctx.toast(
-                            Some(if how == crate::host::Hand::Print { Icon::Info } else { Icon::Share }),
-                            if how == crate::host::Hand::Print { "The print dialog opens here" } else { "The share sheet opens here" },
-                        ),
-                    },
+                    Pending::File => {
+                        ctx.toast(Some(Icon::Check), format!("Saved {name}"));
+                        if self.real {
+                            self.exported = Some(name);
+                        }
+                    }
+                    Pending::Hand(how) => self.hand = Some(how),
                     Pending::Edit | Pending::Save => {}
                 },
                 Some(Err(e)) => {
@@ -128,14 +127,8 @@ impl Core {
                     let op = book.export(&format);
                     self.ops.push((op, Pending::File));
                 }
-                Act::Print => {
-                    let op = book.deliver(Deliver::Print);
-                    self.ops.push((op, Pending::Hand(crate::host::Hand::Print)));
-                }
-                Act::Share => {
-                    let op = book.deliver(Deliver::Share);
-                    self.ops.push((op, Pending::Hand(crate::host::Hand::Share)));
-                }
+                Act::Print => self.hand_on(book, Hand::Print, Deliver::Print),
+                Act::Share => self.hand_on(book, Hand::Share, Deliver::Share),
                 Act::Link(link) => self.go_to(ctx, &link),
                 Act::Hit(i) => self.go_to_hit(ctx, i),
                 Act::Back => {
@@ -151,11 +144,49 @@ impl Core {
         }
     }
 
+    /// Share or Print. The backend's workbook is saved first when it has
+    /// changes, and its file goes to the platform; a stand-in only says what
+    /// it wrote.
+    fn hand_on(&mut self, book: &mut dyn Book, how: Hand, stand_in: Deliver) {
+        if !self.real {
+            let op = book.deliver(stand_in);
+            self.ops.push((op, Pending::File));
+        } else if book.state().dirty {
+            let op = book.save();
+            self.ops.push((op, Pending::Hand(how)));
+        } else {
+            self.hand = Some(how);
+        }
+    }
+
+    /// "Open web page?", before the browser is asked.
+    pub(super) fn link_prompt(&mut self, ctx: &mut Context) {
+        let message = self.link_ask.as_deref().map_or_else(String::new, |u| {
+            format!("Do you want to open the page at {}?", origin_of(u))
+        });
+        let picked = alert(
+            ctx,
+            Id::new("sheet link alert"),
+            &mut self.link_open,
+            "Open web page",
+            &message,
+            &["Cancel", "Open"],
+        );
+        if picked == Some(1)
+            && let Some(u) = self.link_ask.clone()
+        {
+            ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(u));
+        }
+    }
+
     /// Follows a link: a place of the workbook, or an address.
     fn go_to(&mut self, ctx: &mut Context, link: &str) {
         if let Some((sheet, row, col)) = parse_ref(link) {
             let index = match sheet {
-                Some(name) => self.grid.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(&name)),
+                Some(name) => {
+                    let name = name.to_lowercase();
+                    self.grid.sheets.iter().position(|s| s.name.to_lowercase() == name)
+                }
                 None => Some(self.grid.current),
             };
             if let Some(i) = index {
@@ -167,10 +198,18 @@ impl Core {
                 return;
             }
         }
-        if link.starts_with("http") || link.starts_with("mailto:") || link.starts_with("tel:") {
-            ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(link.to_string()));
-        } else {
-            ctx.toast(Some(Icon::Info), "That link goes to a file Artefact can't open from here");
+        match link_kind(link) {
+            LinkKind::Web => {
+                self.link_ask = Some(link.trim().to_string());
+                self.link_open = true;
+                ctx.haptic(Feel::Tap);
+            }
+            LinkKind::App => {
+                ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(link.trim().to_string()));
+            }
+            LinkKind::Refused => {
+                ctx.toast(Some(Icon::Info), "This link goes to a file Artefact can\u{2019}t open from here");
+            }
         }
     }
 
@@ -307,5 +346,50 @@ impl Core {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
         }
+    }
+}
+
+/// What an address is to the app: a web page (asked about first), a mail or
+/// phone address, or something it does not follow (a file, a script, or one
+/// of the app's own host commands).
+#[derive(Debug, PartialEq, Eq)]
+enum LinkKind {
+    Web,
+    App,
+    Refused,
+}
+
+fn link_kind(link: &str) -> LinkKind {
+    let l = link.trim().to_ascii_lowercase();
+    if crate::host::is_command(link.trim()) {
+        LinkKind::Refused
+    } else if l.starts_with("http://") || l.starts_with("https://") {
+        LinkKind::Web
+    } else if l.starts_with("mailto:") || l.starts_with("tel:") {
+        LinkKind::App
+    } else {
+        LinkKind::Refused
+    }
+}
+
+/// The scheme, host and port of a web address, as the question shows it.
+fn origin_of(url: &str) -> &str {
+    let start = url.find("://").map_or(0, |i| i + 3);
+    let end = url[start..].find(['/', '?', '#']).map_or(url.len(), |i| start + i);
+    &url[..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_are_followed_by_kind() {
+        assert_eq!(link_kind("https://example.com/a"), LinkKind::Web);
+        assert_eq!(link_kind("mailto:a@b.c"), LinkKind::App);
+        assert_eq!(link_kind("..\\other.xlsx"), LinkKind::Refused);
+        assert_eq!(link_kind("file:///tmp/x"), LinkKind::Refused);
+        assert_eq!(link_kind(&format!("{}share", crate::host::PREFIX)), LinkKind::Refused);
+        assert_eq!(origin_of("https://example.com:8/a?b"), "https://example.com:8");
     }
 }

@@ -60,7 +60,7 @@ impl Bar<'_> {
         // A problem gets its own line under the transport: the bar grows.
         let extra = if self.problem.is_some() { 22.0 } else { 0.0 };
         let r = rect(area).translate(vec2(0.0, -extra));
-        let panel = Rect { min: r.min, max: vec2(r.max.x, r.max.y + extra) };
+        let panel = Rect::from_min_size(r.min, vec2(r.width(), r.height() + extra));
         let mut out = Out::default();
         Panel::new("read aloud bar", panel).corner(30.0).material(ctx.theme.regular).padding(0.0).show(
             ctx,

@@ -2,11 +2,12 @@
 
 use rust_glass::prelude::*;
 
-use super::common;
+use super::deliver;
 use super::frame::{self, Action, Foot, Title};
 use super::job::{self, Job};
+use super::tabs;
 use crate::kit::rows;
-use crate::mock::Data;
+use crate::mock::{Data, Document};
 use crate::shell::Nav;
 
 /// The document formats: label and extension.
@@ -26,6 +27,13 @@ pub struct State {
     tab: usize,
     /// The chosen format on each tab.
     format: [usize; 2],
+    /// The picture format of last time is chosen.
+    remembered: bool,
+}
+
+/// Where the last picture format is kept.
+fn format_file(data: &Data) -> Option<std::path::PathBuf> {
+    data.data_dir.as_ref().map(|d| d.join("image-format"))
 }
 
 pub fn show(
@@ -35,11 +43,18 @@ pub fn show(
     area: Rect,
     nav: &mut Nav,
     data: &mut Data,
+    doc: &Document,
 ) {
-    let Some(doc) = common::picked(data).cloned() else { return };
+    if !state.remembered {
+        state.remembered = true;
+        let last = format_file(data).and_then(|f| std::fs::read_to_string(f).ok());
+        state.format[1] = usize::from(last.is_some_and(|l| l.trim() == "png"));
+    }
+    // A file whose owner forbids copying says so.
+    let barred = data.backend.info(doc.id).ready().is_some_and(|i| i.encrypted && !i.can_copy);
     let busy = job.is_some();
     let action = Action { label: "Export", enabled: !busy, foot: Foot::Right };
-    let State { tab, format } = &mut *state;
+    let State { tab, format, .. } = &mut *state;
     let out = frame::show(
         ctx,
         area,
@@ -49,9 +64,22 @@ pub fn show(
         |_| {},
         |ui, _| {
             ui.space(4.0);
-            let width = ui.available_width();
-            ui.add(Segmented::new(tab, &["Document", "Image"]).width(width));
+            let next = tabs::show(ui, "export tabs", &["Document", "Image"], *tab);
+            if next != *tab {
+                *tab = next;
+                ui.ctx.request_repaint();
+            }
             ui.space(6.0);
+            if barred && *tab == 0 {
+                let style = TextStyle::new(ui.ctx.theme.body_size).wrap(ui.available_width() - 20.0);
+                ui.padded(vec2(10.0, 4.0), |ui| {
+                    ui.styled_text(
+                        "This document\u{2019}s security settings don\u{2019}t allow exporting its text. Export images of its pages instead.",
+                        style,
+                        Color::RED,
+                    );
+                });
+            }
             let formats: &[(&str, &str)] = if *tab == 0 { &DOCUMENTS } else { &IMAGES };
             let chosen = &mut format[(*tab).min(1)];
             rows::panel(ui, |ui, list| {
@@ -72,34 +100,30 @@ pub fn show(
     if out.action {
         let picked = if state.tab == 0 { DOCUMENTS[state.format[0]] } else { IMAGES[state.format[1]] };
         if state.tab == 1 {
+            if let Some(f) = format_file(data) {
+                let _ = std::fs::write(f, picked.1);
+            }
             // Image export chooses pages from the Pages grid.
             nav.replace(crate::shell::Route::Pages(doc.id));
             ctx.toast(Some(Icon::Photo), format!("Choose pages to export as {}", picked.1.to_uppercase()));
             return;
         }
-        let dir = job::out_dir(data.backend.as_ref(), doc.id);
-        let path = job::free_path(&dir, &doc.title(), picked.1);
+        let path = deliver::out_path(data, &doc.title(), picked.1);
         let busy_text = format!("Exporting to {}\u{2026}", picked.1.to_uppercase());
-        let done = format!(
-            "Saved as {}.{} ({})",
-            doc.title(),
-            picked.1,
-            common::size_text((doc.size_kb * 3 / 4).max(1))
-        );
+        let done = format!("Saved as {}.{} in Downloads", doc.title(), picked.1);
         let ticket = data.backend.export(doc.id, picked.1, &path);
         *job = Some(Job::ticket(ctx, busy_text, ticket, Icon::Check, done).with_output(path));
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
-        if let Some(path) = done.output.as_deref()
-            && path.exists()
-        {
-            let _ = data.backend.add_path(path);
-            data.backend.rescan();
-        }
         if done.ok {
             nav.back();
         }
-        ctx.toast(Some(done.icon), done.message);
+        match done.output.as_deref().filter(|p| p.is_file()) {
+            Some(path) => {
+                deliver::file(ctx, data, path);
+            }
+            None => ctx.toast(Some(done.icon), done.message),
+        }
     }
 }
 

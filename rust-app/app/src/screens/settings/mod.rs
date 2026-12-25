@@ -446,6 +446,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         list.toggle(ui, row, &mut data.prefs.offer_suggestions);
         let row = Row::new("Clear suggestions").icon(Icon::Trash, Color::RED);
         if list.nav(ui, row).clicked {
+            crate::screens::viewer::annotate::clear_suggestions(data.data_dir.as_deref());
             ui.ctx.toast(Some(Icon::Check), "Suggestions cleared");
         }
     });

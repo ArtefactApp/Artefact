@@ -87,8 +87,22 @@ impl Screens {
             Route::QrScanner => qr::show_scanner(&mut self.qr, ctx, area, nav, data),
             Route::QuickPreview(_) => quick_preview::show(&mut self.quick_preview, ctx, area, nav, data),
             Route::Tools => tools::show(&mut self.tools, ctx, area, nav, data),
-            Route::ToolScreen(kind) => tool_screens::show(&mut self.tool_screens, kind, ctx, area, nav, data),
-            Route::Viewer(doc) => viewer::show(&mut self.viewer, ctx, area, nav, data, doc),
+            Route::ToolScreen(kind) => {
+                tool_screens::show(&mut self.tool_screens, kind, ctx, area, nav, data);
+                if kind == ToolKind::Scan {
+                    pages::after_scan(nav, data);
+                }
+            }
+            Route::Viewer(doc) => {
+                // What the Pages screen left for the viewer under it.
+                if let Some(page) = pages::take_jump(doc) {
+                    self.viewer.canvas_mut().go_to_page(page);
+                }
+                if pages::take_follow_up(doc) == Some(pages::FollowUp::EditPdf) {
+                    self.viewer.edit_mut().start();
+                }
+                viewer::show(&mut self.viewer, ctx, area, nav, data, doc);
+            }
         }
         // What the desk asked of the Files screen.
         if from_desk {

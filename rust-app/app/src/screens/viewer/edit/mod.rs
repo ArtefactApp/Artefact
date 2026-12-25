@@ -151,6 +151,8 @@ pub struct EditPdf {
     /// Add image: the picker is open for a picture to put here.
     add_at: Option<(usize, Vec2)>,
     want_pick: bool,
+    /// Add image: the Photos or Camera sheet is up.
+    choosing: bool,
     /// Other engine tools to run in the next flush (picture edits).
     tools: Vec<(&'static str, serde_json::Value)>,
     /// Whole-page thumbnails to sample the paper from, by (page, generation).
@@ -185,6 +187,9 @@ pub struct EditPdf {
     /// The editor's box or the picked frame in the last frame: the canvas's
     /// own (late) tap there must not close what the tap opened.
     own_rect: Rect,
+    /// The frame's fade, and where it was last (it fades out there).
+    frame_alpha: f32,
+    ghost: Rect,
 }
 
 impl Default for EditPdf {
@@ -204,6 +209,7 @@ impl Default for EditPdf {
             pic_wait: None,
             add_at: None,
             want_pick: false,
+            choosing: false,
             tools: Vec::new(),
             thumbs: HashMap::new(),
             thumb_asked: Vec::new(),
@@ -223,6 +229,8 @@ impl Default for EditPdf {
             tick: false,
             format_rects: Vec::new(),
             own_rect: Rect::NOTHING,
+            frame_alpha: 0.0,
+            ghost: Rect::NOTHING,
         }
     }
 }
@@ -270,6 +278,9 @@ impl EditPdf {
         self.drag = Vec2::ZERO;
         self.on = false;
         self.mode = Mode::Select;
+        if std::mem::take(&mut self.choosing) {
+            self.add_at = None;
+        }
     }
 
     /// Back: closes the editor, then the pick, then the tool. `true` when it
@@ -278,7 +289,9 @@ impl EditPdf {
         if !self.on {
             return false;
         }
-        if self.typing.is_some() {
+        if std::mem::take(&mut self.choosing) {
+            self.add_at = None;
+        } else if self.typing.is_some() {
             self.commit();
         } else if self.sel.is_some() || self.pic.is_some() {
             self.sel = None;
@@ -607,7 +620,15 @@ impl EditPdf {
             self.picked_picture(ctx, got);
         }
         if std::mem::take(&mut self.want_pick) {
-            pick::request(ctx);
+            self.choosing = true;
+        }
+        let was = self.choosing;
+        match pick::source_sheet(ctx, &mut self.choosing) {
+            Some(pick::Source::Photos) => pick::request(ctx),
+            Some(pick::Source::Camera) => pick::camera(ctx),
+            // Put away without a choice: the tap is forgotten.
+            None if was && !self.choosing => self.add_at = None,
+            None => {}
         }
         let tools = [
             Item::Tool { face: Face::Icon(Icon::Grid), label: "Organize pages", on: false },
@@ -800,10 +821,20 @@ impl EditPdf {
             if body.pressed || body.held {
                 ui.ctx.claim_touch(id.with("body"));
             }
-            if body.held && body.delta != Vec2::ZERO {
+            // A claimed touch reports no click, so a tap is a release where
+            // it went down.
+            let tapped = body.clicked
+                || body.released
+                    && ui.ctx.input.pointer.or(body.pointer).is_some_and(|p| (p - ui.ctx.input.press_origin).length() < 8.0);
+            if body.held && body.delta != Vec2::ZERO && !tapped {
                 self.settling = false;
                 self.drag += body.delta;
                 busy = true;
+            } else if tapped && !self.settling {
+                self.drag = Vec2::ZERO;
+                ui.ctx.haptic(Feel::Tap);
+                self.open_editor(false);
+                return;
             } else if body.released && self.drag != Vec2::ZERO && !self.settling {
                 match logic::moved(self.drag, scale) {
                     Some(e) => {
@@ -813,10 +844,6 @@ impl EditPdf {
                     }
                     None => self.drag = Vec2::ZERO,
                 }
-            } else if body.clicked && self.drag == Vec2::ZERO {
-                ui.ctx.haptic(Feel::Tap);
-                self.open_editor(false);
-                return;
             }
             if let Some(n) = ui.access(body.id, rust_glass::accessibility::Role::Button, frame) {
                 n.label("Selected paragraph");
@@ -825,13 +852,7 @@ impl EditPdf {
 
         let frame = self.frame(&s, map);
         self.own_rect = frame;
-        let mut p = ui.painter();
-        p.stroke(frame, 0.0, 2.0, accent);
-        for c in [frame.min, vec2(frame.max.x, frame.min.y), vec2(frame.min.x, frame.max.y), frame.max] {
-            let d = Rect::from_center_size(c, Vec2::splat(HANDLE * 2.0));
-            p.fill(d, Corner::Capsule, Color::WHITE);
-            p.stroke(d, Corner::Capsule, 2.0, accent);
-        }
+        draw_frame(ui, frame, accent, self.frame_alpha);
 
         // The menu, over the frame (under it when there is no room), hidden
         // while something is dragged.
@@ -965,13 +986,7 @@ impl EditPdf {
         }
         let frame = self.pic_frame(&p, map);
         self.own_rect = frame;
-        let mut pt = ui.painter();
-        pt.stroke(frame, 0.0, 2.0, accent);
-        for c in [frame.min, vec2(frame.max.x, frame.min.y), vec2(frame.min.x, frame.max.y), frame.max] {
-            let d = Rect::from_center_size(c, Vec2::splat(HANDLE * 2.0));
-            pt.fill(d, Corner::Capsule, Color::WHITE);
-            pt.stroke(d, Corner::Capsule, 2.0, accent);
-        }
+        draw_frame(ui, frame, accent, self.frame_alpha);
         // The menu: Turn left, Turn right, Delete.
         let alpha = ui.ctx.animate_bool(id.with("menu shown"), !busy && self.pic_wait.is_none(), Tuning::new(0.18, 1.0));
         if alpha < 0.01 {
@@ -1195,6 +1210,18 @@ impl EditPdf {
 
 /// Up to three words to put for a misspelt one, in a glass capsule 48 points
 /// over the box (under it when there is no room). The one tapped, if any.
+/// The selection frame and its four round handles, at `alpha`.
+fn draw_frame(ui: &mut Ui, frame: Rect, accent: Color, alpha: f32) {
+    let mut p = ui.painter();
+    p.opacity *= alpha;
+    p.stroke(frame, 0.0, 2.0, accent);
+    for c in [frame.min, vec2(frame.max.x, frame.min.y), vec2(frame.min.x, frame.max.y), frame.max] {
+        let d = Rect::from_center_size(c, Vec2::splat(HANDLE * 2.0));
+        p.fill(d, Corner::Capsule, Color::WHITE);
+        p.stroke(d, Corner::Capsule, 2.0, accent);
+    }
+}
+
 fn suggestion_bar(ui: &mut Ui, id: Id, boxr: Rect, area: Rect, list: &[String]) -> Option<String> {
     let st = TextStyle::new(15.0).weight(Weight::Semibold);
     let widths: Vec<f32> = list.iter().map(|w| ui.layout_text(w, &st).size.x + 28.0).collect();
@@ -1231,6 +1258,13 @@ impl Overlay for EditPdf {
             self.outlines(ui, map, shown);
         }
         self.own_rect = Rect::NOTHING;
+        let framed = self.on && self.typing.is_none() && (self.sel.is_some() || self.pic.is_some());
+        self.frame_alpha = ui.ctx.animate_bool(Id::new("edit pdf frame in"), framed, Tuning::new(0.16, 1.0));
+        if !framed && self.typing.is_none() && self.frame_alpha > 0.002 && self.ghost != Rect::NOTHING {
+            // Let go: the frame fades where it was.
+            let accent = ui.ctx.theme.accent;
+            draw_frame(ui, self.ghost, accent, self.frame_alpha);
+        }
         if !self.on {
             return;
         }
@@ -1243,6 +1277,9 @@ impl Overlay for EditPdf {
             self.picked_ui(ui, map);
         } else if self.pic.is_some() {
             self.pic_ui(ui, map);
+        }
+        if framed && self.own_rect != Rect::NOTHING {
+            self.ghost = self.own_rect;
         }
     }
 

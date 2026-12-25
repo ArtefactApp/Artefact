@@ -17,8 +17,50 @@ pub enum Pick {
     Failed,
 }
 
+/// Where the picture of Add image comes from (Kotlin's "Add image" sheet).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Photos,
+    Camera,
+}
+
+/// The "Add image" sheet: Photos or Camera. `open` closes on a choice.
+pub fn source_sheet(ctx: &mut Context, open: &mut bool) -> Option<Source> {
+    let mut chosen = None;
+    rust_glass::widgets::dialog::sheet(ctx, Id::new("edit pdf image source"), open, 380.0, 190.0, |ui| {
+        ui.heading("Add image");
+        ui.space(6.0);
+        for (i, (label, icon, source)) in
+            [("Photos", Icon::Photo, Source::Photos), ("Camera", Icon::Camera, Source::Camera)].into_iter().enumerate()
+        {
+            let rect = ui.allocate(vec2(ui.available_width(), 48.0));
+            let r = ui.interact(ui.make_id(("source", i)), rect, Sense::Click);
+            let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
+            let shown = rect.scale_from_center(sink, sink);
+            if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
+                n.label(label);
+            }
+            let ink = ui.surface.text_color();
+            ui.painter().icon(vec2(shown.min.x + 14.0, shown.center().y), 22.0, icon, ink);
+            let l = ui.layout_text(label, &TextStyle::new(16.0));
+            ui.painter().text(vec2(shown.min.x + 42.0, shown.center().y - l.size.y * 0.5), &l, ink);
+            if r.clicked {
+                ui.ctx.haptic(Feel::Tap);
+                chosen = Some(source);
+            }
+        }
+    });
+    if chosen.is_some() {
+        *open = false;
+    }
+    chosen
+}
+
 /// Opens the picker (once at a time).
 pub fn request(ctx: &mut Context) {
+    // On Android the app pauses under the picker, so a second request is a new
+    // one (and a camera that never answered does not block the next).
+    #[cfg(not(target_os = "android"))]
     {
         let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
         if *w {
@@ -27,7 +69,10 @@ pub fn request(ctx: &mut Context) {
         *w = true;
     }
     #[cfg(target_os = "android")]
-    crate::host::pick_image(ctx);
+    {
+        *WAITING.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        crate::host::pick_image(ctx);
+    }
     #[cfg(not(target_os = "android"))]
     {
         let waker = ctx.waker();
@@ -40,6 +85,15 @@ pub fn request(ctx: &mut Context) {
                 w.wake();
             }
         });
+    }
+}
+
+/// Takes a photo for the picture; the answer comes through [`poll`].
+pub fn camera(ctx: &mut Context) {
+    if crate::host::take_photo(ctx) {
+        *WAITING.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    } else {
+        ctx.toast(Some(Icon::Camera), "The camera opens on a phone. Pick a picture from Photos.");
     }
 }
 

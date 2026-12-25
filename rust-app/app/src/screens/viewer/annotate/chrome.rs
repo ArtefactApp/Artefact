@@ -12,13 +12,49 @@ use super::bar::{self, Face, Item, Top};
 use super::commit::{NotePrompt, TextPrompt};
 use super::glyph::Mark;
 use super::host::{EditHost, PageMap};
-use super::measure;
 use super::model::*;
 use super::pickers;
-use super::spellbar;
+use super::suggest;
 use super::tools::*;
-use super::{Annotator, Chrome, Goto};
+use super::{Annotator, Chrome};
 use crate::kit::field::Field;
+
+/// Whether typed form values are offered again, put in the context by the
+/// app (Settings).
+pub const SUGGESTIONS: &str = "pref suggestions";
+/// The toast button that opens the Signatures sheet.
+const DETAILS: &str = "signature details";
+
+/// What to say on opening a signed document (as Kotlin's
+/// `announceSignatures`), or `None` when nothing is signed.
+pub(super) fn signature_notice(sigs: &[SigInfo]) -> Option<String> {
+    let signed: Vec<&SigInfo> = sigs.iter().filter(|s| s.status != SigStatus::Unsigned).collect();
+    if signed.is_empty() {
+        return None;
+    }
+    let one = (signed.len() == 1).then(|| signed[0]);
+    let who = one.map(|s| s.signer.trim()).filter(|s| !s.is_empty());
+    Some(if signed.iter().any(|s| s.status == SigStatus::Invalid) {
+        match one {
+            Some(_) => "This document\u{2019}s signature is invalid.".into(),
+            None => "At least one signature in this document is invalid.".into(),
+        }
+    } else if signed.iter().all(|s| s.status == SigStatus::Valid) {
+        match (one, who) {
+            (Some(_), Some(n)) => format!("Signed by {n}. The signature is valid."),
+            (Some(_), None) => "Signed by an unknown signer. The signature is valid.".into(),
+            _ => format!("All {} signatures are valid.", signed.len()),
+        }
+    } else {
+        match (one, who) {
+            (Some(_), Some(n)) => {
+                format!("Signed by {n}. The document hasn\u{2019}t changed since, but the signer isn\u{2019}t verified.")
+            }
+            (Some(_), None) => "Signed by an unknown signer. The document hasn\u{2019}t changed since, but the signer isn\u{2019}t verified.".into(),
+            _ => "Signed. Some of the signers aren\u{2019}t verified.".into(),
+        }
+    })
+}
 
 const BLOCKED: &str = "This tool is not available due to the document's security settings.";
 
@@ -62,8 +98,6 @@ impl Annotator {
         self.tool = Some(tool);
         self.last_tool = Some(tool);
         self.selected = None;
-        self.measure.clear();
-        self.link.reset();
         self.close_pickers(ctx);
         self.show_hint(ctx, tool);
         if tool == Tool::Draw && self.prefs.snap && self.prefs.show_snap_hint() {
@@ -93,7 +127,7 @@ impl Annotator {
     }
 
     fn close_pickers(&mut self, ctx: &mut Context) {
-        for w in ["color", "width", "size"] {
+        for w in ["color", "width", "size", "eraser"] {
             ctx.set_popup(picker_id(w), false);
         }
     }
@@ -110,13 +144,6 @@ impl Annotator {
                 self.cert.placing = false;
                 self.cert.drag = None;
             }
-            Tool::Measure => {
-                if self.measure.can_finish() {
-                    self.finish_measure();
-                }
-                self.measure.clear();
-            }
-            Tool::AddLink => self.link.reset(),
             _ => {}
         }
         self.text_fill = false;
@@ -191,10 +218,8 @@ impl Annotator {
             self.text_focus = true;
         }
         self.flush_toasts(ctx);
-        self.take_answers(ctx);
-        if std::mem::take(&mut self.leave_after_link) && self.tool == Some(Tool::AddLink) {
-            self.leave(host);
-        }
+        self.suggest_on = ctx.try_get(Id::new(SUGGESTIONS)).unwrap_or(true);
+        self.announce_signatures(ctx, host);
 
         let on = self.tool.is_some();
         let appear = ctx.animate(Id::new("annotate bars"), on as u32 as f32, Tuning::new(0.42, 0.84));
@@ -210,7 +235,6 @@ impl Annotator {
         self.fill_menu(ctx, map, host, info);
         self.sign_panel(ctx, host);
         self.signature_pad(ctx, host);
-        self.announce_signatures(ctx, host);
         self.digital_ui(ctx, info, host);
         self.comment_panel(ctx, info.area, host, map);
         self.comment_list(ctx, info.area, host);
@@ -218,8 +242,6 @@ impl Annotator {
         self.text_entry(ctx, map, host);
         self.author_dialog(ctx);
         self.voice_ui(ctx, host);
-        self.measure_dialog(ctx);
-        self.link_dialog(ctx);
         self.hint.draw(ctx, info.area);
 
         // Back, or Escape that nothing above took.
@@ -246,13 +268,8 @@ impl Annotator {
 
     /// The top bar, the sub-toolbar and the pickers of `tool`.
     fn bars(&mut self, ctx: &mut Context, info: &Chrome, host: &mut dyn EditHost, tool: Tool, appear: f32) {
-        let measuring = tool == Tool::Measure;
-        let can_undo = if measuring {
-            !self.measure.points.is_empty()
-        } else {
-            (tool == Tool::Draw && self.draw.can_undo()) || host.undo_label().is_some()
-        };
-        let can_redo = !measuring && ((tool == Tool::Draw && self.draw.can_redo()) || host.redo_label().is_some());
+        let can_undo = (tool == Tool::Draw && self.draw.can_undo()) || host.undo_label().is_some();
+        let can_redo = (tool == Tool::Draw && self.draw.can_redo()) || host.redo_label().is_some();
         let top = Top {
             title: info.title,
             subtitle: info.subtitle,
@@ -264,21 +281,21 @@ impl Annotator {
         if out.done {
             self.leave(host);
         }
-        if out.undo && measuring {
-            if !self.measure.points.is_empty() {
-                self.measure_undo_point();
-            }
-        } else if out.undo {
+        if out.undo {
             if tool == Tool::Draw && self.draw.can_undo() {
-                self.draw.undo();
+                if self.draw.undo() {
+                    host.undo();
+                }
             } else if let Some(label) = host.undo_label() {
                 host.undo();
                 ctx.toast(Some(Icon::Check), format!("{label} undone"));
             }
         }
-        if out.redo && !measuring {
+        if out.redo {
             if tool == Tool::Draw && self.draw.can_redo() {
-                self.draw.redo();
+                if self.draw.redo() {
+                    host.redo();
+                }
             } else if let Some(label) = host.redo_label() {
                 host.redo();
                 ctx.toast(Some(Icon::Check), format!("{label} redone"));
@@ -320,7 +337,11 @@ impl Annotator {
                 Item::Tool { face: mark(Mark::PenLine), label: "Draw freeform", on: !self.draw.erasing },
                 Item::Tool { face: mark(Mark::Eraser), label: "Eraser", on: self.draw.erasing },
                 Item::Divider,
-                Item::Prop { face: mark(Mark::Weights), label: "Line thickness", popup: Some(width_id) },
+                if self.draw.erasing {
+                    Item::Prop { face: mark(Mark::Eraser), label: "Eraser size", popup: Some(picker_id("eraser")) }
+                } else {
+                    Item::Prop { face: mark(Mark::Weights), label: "Line thickness", popup: Some(width_id) }
+                },
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
                 Item::Divider,
                 Item::Tool { face: mark(Mark::Shapes), label: "Snap to shape", on: self.prefs.snap },
@@ -336,8 +357,6 @@ impl Annotator {
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
             ],
             Tool::FillSign => self.fill_items(host),
-            Tool::Measure => measure::items(&self.measure),
-            Tool::AddLink => vec![Item::Tool { face: mark(Mark::Link), label: "Add link", on: true }],
         };
         // The note bar takes the foot of the screen: the sub-toolbar steps
         // aside while it is there.
@@ -376,7 +395,13 @@ impl Annotator {
                 }
                 Item::Prop { popup: Some(id), .. } => {
                     let anchor = Rect::from_center_size(rect.center(), Vec2::splat(40.0));
-                    if tool == Tool::Draw {
+                    if tool == Tool::Draw && self.draw.erasing {
+                        let mut radius = self.prefs.eraser_radius;
+                        popup(ctx, *id, anchor, pickers::WIDTH, |ui| {
+                            pickers::eraser_picker(ui, &mut radius);
+                        });
+                        self.prefs.eraser_radius = radius;
+                    } else if tool == Tool::Draw {
                         let current = self.prefs.ink_width;
                         let mut chosen = None;
                         popup(ctx, *id, anchor, pickers::WIDTH, |ui| {
@@ -434,8 +459,28 @@ impl Annotator {
                 self.note = None;
             }
             (Tool::FillSign, _) => self.fill_bar_tap(ctx, host, items, i),
-            (Tool::Measure, Item::Tool { label, .. }) => self.measure_bar_tap(label),
             _ => {}
+        }
+    }
+
+    /// On opening a signed document: whether its signatures hold, with the
+    /// details a tap away.
+    fn announce_signatures(&mut self, ctx: &mut Context, host: &mut dyn EditHost) {
+        if ctx.toast_taken(DETAILS) {
+            self.open_signatures();
+        }
+        if self.announced || !host.signatures_settled() {
+            return;
+        }
+        let sigs = host.signatures();
+        if sigs.is_empty() {
+            return;
+        }
+        self.announced = true;
+        if let Some(text) = signature_notice(&sigs) {
+            let bad = sigs.iter().any(|s| s.status == SigStatus::Invalid);
+            let icon = if bad { Icon::Warning } else { Icon::Check };
+            ctx.toast_with_action(Some(icon), text, "Details", DETAILS);
         }
     }
 
@@ -481,20 +526,17 @@ impl Annotator {
         let hint = if prompt.reply_to.is_some() { "Write a reply" } else { "Write a note" };
         let mut text = std::mem::take(&mut self.note_text);
         let field_id = ui.make_id("field");
-        spellbar::keep(ui.ctx, field_id, field_id.with("spell chips"));
-        let squiggles = self.spell_note.ranges(&text);
         ui.space(6.0);
-        let out = Field::new(field_id, &mut text)
-            .squiggles(&squiggles)
+        let wrong = suggest::spelling(ui.ctx, field_id, &mut text, rect.min.y - 8.0, open);
+        let _ = Field::new(field_id, &mut text)
             .hint(hint)
             .style(TextStyle::new(17.0))
             .newline()
             .min_height(26.0)
             .focus(open && self.note_focus)
+            .squiggles(&wrong)
             .show(&mut ui);
-        let _ = out;
         self.note_focus = false;
-        spellbar::after_field(&mut self.spell_note, ui.ctx, field_id, &mut text, rect);
         ui.space(2.0);
         let blank = text.trim().is_empty();
         let mut post = false;
@@ -555,15 +597,6 @@ impl Annotator {
         let h: f32 = ctx.try_get(id.with("h")).unwrap_or(size * 1.4 + 8.0);
         let top = at.y.min(usable.max.y - h - 8.0).max(usable.min.y);
         let rect = Rect::from_min_size(vec2(at.x.min(usable.max.x - w - 8.0).max(8.0), top), vec2(w, h));
-        // The keyboard came up over the box: the page scrolls it clear.
-        let kb = ctx.keyboard_height;
-        if (kb - self.reveal_kb).abs() > 1.0 {
-            self.reveal_kb = kb;
-            let shift = super::reveal::reveal_scroll(at.y + h, ctx.screen.height(), kb, bar::bar_clearance(), 1.0e5);
-            if shift > 0.5 {
-                self.goto = Some(Goto { page: prompt.page, at: prompt.at, from_top: at.y - shift });
-            }
-        }
         // A tap anywhere else places the text.
         let catch = ctx.interact(id.with("catch"), Rect::EVERYTHING, Rect::EVERYTHING, layer, Sense::Click);
         ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
@@ -571,11 +604,11 @@ impl Annotator {
         ui.max_rect.max.y = 1.0e5;
         ui.painter().fill(rect, 4.0, Color::white(0.6));
         let mut text = std::mem::take(&mut self.text_text);
-        let fid = ui.make_id("field");
-        spellbar::keep(ui.ctx, fid, fid.with("spell chips"));
-        let squiggles = self.spell_text.ranges(&text);
-        let _ = Field::new(fid, &mut text)
-            .squiggles(&squiggles)
+        let field_id = ui.make_id("field");
+        let bottom = ui.ctx.usable_area().max.y - 8.0;
+        let wrong = suggest::spelling(ui.ctx, field_id, &mut text, bottom, true);
+        let _ = Field::new(field_id, &mut text)
+            .squiggles(&wrong)
             .hint("Add text")
             .hint_ink(color.fade(0.5))
             .ink(color)
@@ -585,7 +618,6 @@ impl Annotator {
             .focus(self.text_focus)
             .show(&mut ui);
         self.text_focus = false;
-        spellbar::after_field(&mut self.spell_text, ui.ctx, fid, &mut text, rect);
         let used = ui.used().height() + 8.0;
         self.text_text = text;
         if (used - h).abs() > 0.5 {
@@ -621,15 +653,6 @@ impl Annotator {
                 ctx.toast(Some(Icon::Info), "No microphone: the voice comment was not saved.");
             }
             Outcome::Deleted | Outcome::None => {}
-        }
-    }
-
-    /// Takes what the engine answered to the tools' jobs.
-    fn take_answers(&mut self, ctx: &mut Context) {
-        for a in std::mem::take(&mut self.answers) {
-            self.measure_answer(ctx, &a);
-            self.link_answer(ctx, &a);
-            self.sound_answer(ctx, &a);
         }
     }
 
@@ -678,5 +701,42 @@ impl Annotator {
             self.prefs.author_asked = true;
             self.author_open = false;
         }
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    fn sig(status: SigStatus, signer: &str) -> SigInfo {
+        SigInfo {
+            field: "s".into(),
+            status,
+            signer: signer.into(),
+            date: String::new(),
+            reason: String::new(),
+            location: String::new(),
+            page: None,
+            rect: None,
+            certified: false,
+            self_signed: true,
+            issuer: String::new(),
+            valid_until: String::new(),
+            trusted: false,
+            details: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn signatures_are_announced_as_they_check_out() {
+        assert_eq!(signature_notice(&[sig(SigStatus::Unsigned, "")]), None);
+        assert_eq!(
+            signature_notice(&[sig(SigStatus::Valid, "Ada")]).as_deref(),
+            Some("Signed by Ada. The signature is valid.")
+        );
+        let two = [sig(SigStatus::Valid, "Ada"), sig(SigStatus::Invalid, "Bo")];
+        assert!(signature_notice(&two).unwrap().contains("At least one"));
+        let two = [sig(SigStatus::Valid, "Ada"), sig(SigStatus::Valid, "Bo")];
+        assert_eq!(signature_notice(&two).as_deref(), Some("All 2 signatures are valid."));
     }
 }

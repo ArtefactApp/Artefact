@@ -114,12 +114,23 @@ fn reach(len: usize) -> usize {
 pub fn suggestions(word: &str) -> Vec<String> {
     let lower = word.to_lowercase().replace('\u{2019}', "'");
     let limit = reach(lower.chars().count());
-    let mut found: Vec<(usize, &str)> = dictionary()
+    // Closest first; at the same distance the same letters swapped round
+    // ("teh" is "the", not "tea"), then the same first letter and length.
+    let letters = |w: &str| {
+        let mut c: Vec<char> = w.chars().collect();
+        c.sort_unstable();
+        c
+    };
+    let (typed, first, len) = (letters(&lower), lower.chars().next(), lower.chars().count());
+    let mut found: Vec<((usize, bool, bool, usize), &str)> = dictionary()
         .iter()
         .filter(|d| d.len() >= 2)
         .filter_map(|d| {
             let k = distance(&lower, d, limit);
-            (k >= 1 && k <= limit).then_some((k, *d))
+            (k >= 1 && k <= limit).then(|| {
+                let rank = (k, letters(d) != typed, d.chars().next() != first, d.chars().count().abs_diff(len));
+                (rank, *d)
+            })
         })
         .collect();
     // Among equals, the same letters in another order (a typo) come first.

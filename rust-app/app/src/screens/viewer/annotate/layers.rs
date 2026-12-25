@@ -62,44 +62,160 @@ fn seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     (p - (a + ab * t)).length()
 }
 
+/// One step of Draw's own undo: a stroke drawn, or an erase (which may also
+/// have rubbed out ink that is already in the document).
+#[derive(Clone, Debug)]
+pub(super) enum InkEdit {
+    Added(Stroke),
+    Erased { before: Vec<Stroke>, after: Vec<Stroke>, document: bool },
+}
+
+/// The eraser's gesture under way, or waiting for the document's answer.
+#[derive(Clone, Debug)]
+pub(super) struct Erasing {
+    page: usize,
+    before: Vec<Stroke>,
+    /// The path of the finger, in page points.
+    path: Vec<Vec2>,
+}
+
 /// The state of Draw.
 #[derive(Default)]
 pub(super) struct DrawState {
     pub strokes: Vec<Stroke>,
-    pub redo: Vec<Stroke>,
+    done: Vec<InkEdit>,
+    undone: Vec<InkEdit>,
     current: Option<usize>,
     hold: Hold,
-    /// The eraser is on: a drag removes the strokes it crosses.
+    /// The eraser is on: a drag removes what it crosses.
     pub erasing: bool,
+    eraser: Option<Erasing>,
+    /// Erases sent to the document, waiting to hear whether they took ink.
+    waiting: std::collections::VecDeque<(Vec<Stroke>, Vec<Stroke>)>,
+    /// Where the eraser is on screen, while a finger is down.
+    cursor: Option<Vec2>,
 }
 
 impl DrawState {
     pub fn can_undo(&self) -> bool {
-        !self.strokes.is_empty()
+        !self.done.is_empty()
     }
 
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
+        !self.undone.is_empty()
     }
 
-    pub fn undo(&mut self) {
-        if let Some(s) = self.strokes.pop() {
-            self.redo.push(s);
-        }
+    fn record(&mut self, e: InkEdit) {
+        self.done.push(e);
+        self.undone.clear();
+    }
+
+    /// Undoes one step. `true` when the document's undo has to follow.
+    #[must_use]
+    pub fn undo(&mut self) -> bool {
         self.current = None;
+        let Some(e) = self.done.pop() else { return false };
+        let mut document = false;
+        match &e {
+            InkEdit::Added(_) => {
+                self.strokes.pop();
+            }
+            InkEdit::Erased { before, document: d, .. } => {
+                self.strokes = before.clone();
+                document = *d;
+            }
+        }
+        self.undone.push(e);
+        document
     }
 
-    pub fn redo(&mut self) {
-        if let Some(s) = self.redo.pop() {
-            self.strokes.push(s);
+    /// Redoes one step. `true` when the document's redo has to follow.
+    #[must_use]
+    pub fn redo(&mut self) -> bool {
+        let Some(e) = self.undone.pop() else { return false };
+        let mut document = false;
+        match &e {
+            InkEdit::Added(s) => self.strokes.push(s.clone()),
+            InkEdit::Erased { after, document: d, .. } => {
+                self.strokes = after.clone();
+                document = *d;
+            }
+        }
+        self.done.push(e);
+        document
+    }
+
+    /// The document answered an erase: `took` when it rubbed out saved ink.
+    pub fn erased(&mut self, took: bool) {
+        if let Some((before, after)) = self.waiting.pop_front()
+            && (took || !same_strokes(&before, &after))
+        {
+            self.record(InkEdit::Erased { before, after, document: took });
         }
     }
 
     pub fn clear(&mut self) {
         self.strokes.clear();
-        self.redo.clear();
+        self.done.clear();
+        self.undone.clear();
+        self.eraser = None;
+        self.waiting.clear();
+        self.cursor = None;
         self.current = None;
     }
+}
+
+fn same_strokes(a: &[Stroke], b: &[Stroke]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.page == y.page && x.live.points == y.live.points)
+}
+
+/// Whether `p` is within `radius` of the eraser's path.
+fn near_path(p: Vec2, path: &[Vec2], radius: f32) -> bool {
+    match path {
+        [] => false,
+        [a] => (p - *a).length() <= radius,
+        _ => path.windows(2).any(|w| seg_dist(p, w[0], w[1]) <= radius),
+    }
+}
+
+/// `strokes` with the parts under the eraser's `path` on `page` taken out: a
+/// stroke crossed in the middle becomes two (as Kotlin's `eraseDraftInk`).
+pub(super) fn erase_strokes(strokes: &[Stroke], page: usize, path: &[Vec2], radius: f32) -> Vec<Stroke> {
+    let mut out = Vec::new();
+    for s in strokes {
+        if s.page != page || path.is_empty() {
+            out.push(s.clone());
+            continue;
+        }
+        let source = &s.live.points;
+        let mut sampled = Vec::new();
+        for w in source.windows(2) {
+            let steps = (((w[1] - w[0]).length() / (radius / 2.0)) as usize).clamp(1, 2000);
+            for k in 0..steps {
+                sampled.push(w[0] + (w[1] - w[0]) * (k as f32 / steps as f32));
+            }
+        }
+        sampled.extend(source.last().copied());
+        if !sampled.iter().any(|p| near_path(*p, path, radius)) {
+            out.push(s.clone());
+            continue;
+        }
+        let mut run: Vec<Vec2> = Vec::new();
+        for p in sampled.iter().copied().chain([Vec2::splat(f32::NAN)]) {
+            if p.x.is_nan() || near_path(p, path, radius) {
+                if run.len() >= 2 {
+                    let mut live = Live::default();
+                    live.set(std::mem::take(&mut run));
+                    live.finish();
+                    out.push(Stroke { page, live, preview: None });
+                }
+                run.clear();
+            } else {
+                run.push(p);
+            }
+        }
+    }
+    out
 }
 
 /// The state of Markup.
@@ -159,7 +275,7 @@ impl Annotator {
         let now = ui.ctx.time;
         for ev in events {
             match tool {
-                Tool::Draw => self.draw_event(ev, ui, map),
+                Tool::Draw => self.draw_event(ev, ui, map, host),
                 Tool::Markup(kind) => self.markup_event(ev, ui, map, host, kind),
                 Tool::Comment(mode) => {
                     self.tap_event(ev, map, |a, page, at| a.comment_tap(mode, page, at, now))
@@ -177,32 +293,17 @@ impl Annotator {
 
     // ----- Draw
 
-    fn draw_event(&mut self, ev: Ev, ui: &mut Ui, map: &dyn PageMap) {
+    fn draw_event(&mut self, ev: Ev, ui: &mut Ui, map: &dyn PageMap, host: &mut dyn EditHost) {
         let now = ui.ctx.time;
         if self.draw.erasing {
-            if let Ev::Down(at) | Ev::Move(at) | Ev::Up(at, _) = ev
-                && let Some(page) = map.page_at(at)
-            {
-                let pt = map.to_page(page, at);
-                let reach = 12.0 / map.scale(page).max(1e-3);
-                let before = self.draw.strokes.len();
-                self.draw.strokes.retain(|s| {
-                    s.page != page
-                        || !s.live.points.windows(2).any(|w| seg_dist(pt, w[0], w[1]) <= reach)
-                            && !s.live.points.first().is_some_and(|p| (*p - pt).length() <= reach)
-                });
-                if self.draw.strokes.len() != before {
-                    ui.ctx.haptic(Feel::Tick);
-                    ui.ctx.request_repaint();
-                }
-            }
+            self.erase_event(ev, ui, map, host);
             return;
         }
         match ev {
             Ev::Down(at) => {
                 let Some(page) = map.page_at(at) else { return };
                 let pt = map.to_page(page, at);
-                self.draw.redo.clear();
+                self.draw.undone.clear();
                 self.draw.strokes.push(Stroke { page, live: Live::new(pt), preview: None });
                 self.draw.current = Some(self.draw.strokes.len() - 1);
                 self.draw.hold = Hold { anchor: at, since: now };
@@ -239,6 +340,8 @@ impl Annotator {
                     let pts = std::mem::take(&mut s.live.points);
                     s.live.set(ink::thin(&pts, 0.25));
                     s.live.finish();
+                    let drawn = s.clone();
+                    self.draw.record(InkEdit::Added(drawn));
                 }
             }
             Ev::Cancel => {
@@ -247,6 +350,54 @@ impl Annotator {
                 }
             }
         }
+    }
+
+    /// The eraser: rubs out what it passes over, the strokes not yet in the
+    /// document as it goes, the saved ink when the finger lifts.
+    fn erase_event(&mut self, ev: Ev, ui: &mut Ui, map: &dyn PageMap, host: &mut dyn EditHost) {
+        let radius = self.prefs.eraser_radius;
+        match ev {
+            Ev::Down(at) => {
+                let Some(page) = map.page_at(at) else { return };
+                let pt = map.to_page(page, at);
+                self.draw.cursor = Some(at);
+                self.draw.eraser = Some(Erasing { page, before: self.draw.strokes.clone(), path: vec![pt] });
+                self.draw.strokes = erase_strokes(&self.draw.strokes, page, &[pt], radius);
+            }
+            Ev::Move(at) | Ev::Up(at, _) => {
+                let Some(mut e) = self.draw.eraser.take() else { return };
+                self.draw.cursor = Some(at);
+                let pt = map.clamp_to_page(e.page, at);
+                let last = *e.path.last().unwrap_or(&pt);
+                if (pt - last).length() >= 0.75 && e.path.len() < 4096 {
+                    e.path.push(pt);
+                    let before = self.draw.strokes.len();
+                    self.draw.strokes = erase_strokes(&self.draw.strokes, e.page, &[last, pt], radius);
+                    if self.draw.strokes.len() != before {
+                        ui.ctx.haptic(Feel::Tick);
+                    }
+                }
+                if matches!(ev, Ev::Up(..)) {
+                    self.draw.cursor = None;
+                    let after = erase_strokes(&e.before, e.page, &e.path, radius);
+                    self.draw.strokes = after.clone();
+                    if host.erase_ink(e.page, &e.path, radius) {
+                        self.draw.waiting.push_back((e.before, after));
+                    } else if !same_strokes(&e.before, &after) {
+                        self.draw.record(InkEdit::Erased { before: e.before, after, document: false });
+                    }
+                } else {
+                    self.draw.eraser = Some(e);
+                }
+            }
+            Ev::Cancel => {
+                self.draw.cursor = None;
+                if let Some(e) = self.draw.eraser.take() {
+                    self.draw.strokes = e.before;
+                }
+            }
+        }
+        ui.ctx.request_repaint();
     }
 
     /// The finger rests: after half a second the stroke shows the shape it
@@ -270,7 +421,17 @@ impl Annotator {
     }
 
     /// The strokes not yet in the document, in the tool's colour.
-    pub(super) fn draw_live(&mut self, ui: &mut Ui, map: &dyn PageMap) {
+    pub(super) fn draw_live(&mut self, ui: &mut Ui, map: &dyn PageMap, host: &mut dyn EditHost) {
+        for took in host.take_erased() {
+            self.draw.erased(took);
+        }
+        if let (Some(at), Some(e)) = (self.draw.cursor, &self.draw.eraser) {
+            let r = self.prefs.eraser_radius * map.scale(e.page);
+            let ring = Rect::from_center_size(at, Vec2::splat(r * 2.0));
+            let mut p = ui.painter();
+            p.fill(ring, Corner::Capsule, Color::white(0.13));
+            p.stroke(ring, Corner::Capsule, 1.5, Color::hex(0xE52237));
+        }
         if self.draw.strokes.is_empty() {
             return;
         }
@@ -376,5 +537,43 @@ impl Annotator {
         {
             tap(self, page, map.to_page(page, at));
         }
+    }
+}
+
+#[cfg(test)]
+mod eraser_tests {
+    use super::*;
+
+    fn line(page: usize, y: f32) -> Stroke {
+        let mut live = Live::default();
+        live.set((0..=20).map(|i| vec2(i as f32 * 5.0, y)).collect());
+        Stroke { page, live, preview: None }
+    }
+
+    #[test]
+    fn a_crossing_eraser_cuts_a_stroke_in_two() {
+        let s = vec![line(0, 10.0), line(1, 10.0), line(0, 90.0)];
+        let out = erase_strokes(&s, 0, &[vec2(50.0, 0.0), vec2(50.0, 20.0)], 4.0);
+        assert_eq!(out.len(), 4);
+        assert!(out[0].live.points.iter().all(|p| p.x < 50.0));
+        assert!(out[1].live.points.iter().all(|p| p.x > 50.0));
+        assert!(same_strokes(&out[2..], &s[1..]));
+    }
+
+    #[test]
+    fn draw_undo_brings_erased_ink_back() {
+        let mut d = DrawState::default();
+        d.strokes.push(line(0, 10.0));
+        d.record(InkEdit::Added(d.strokes[0].clone()));
+        d.waiting.push_back((d.strokes.clone(), Vec::new()));
+        d.strokes.clear();
+        d.erased(true);
+        assert!(d.undo());
+        assert_eq!(d.strokes.len(), 1);
+        assert!(!d.undo());
+        assert!(d.strokes.is_empty());
+        assert!(!d.redo());
+        assert!(d.redo());
+        assert!(d.strokes.is_empty());
     }
 }

@@ -750,6 +750,11 @@ impl Annotator {
         self.cert.sheet = open;
         if let Some((field, on)) = trust {
             host.set_trusted(&field, on);
+            if on {
+                let who = sigs.iter().find(|s| s.field == field).map_or("", |s| s.signer.trim());
+                let who = if who.is_empty() { "This signer" } else { who };
+                ctx.toast(Some(Icon::Check), format!("{who} is trusted on this device"));
+            }
         }
         if let Some((page, at)) = goto {
             self.cert.sheet = false;

@@ -184,6 +184,7 @@ impl ArtefactApp {
             let kind = app.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
             let first =
                 if app.data.quick_preview { Route::QuickPreview(id) } else { launch::full_route(kind, id) };
+            screens::quick_preview::hand(id, h.path.clone());
             app.data.preview_external = true;
             app.shell = Shell::new(first);
             app.nav = Nav::new(first);
@@ -351,6 +352,12 @@ impl App for ArtefactApp {
         }
         self.take_in_all(ctx);
         host::poll_docs(ctx, &mut self.data);
+        // Choices the viewer's find bar reads, and its "Recognize text" button.
+        ctx.set(rust_glass::context::Id::new(screens::viewer::search::SHOW_COUNT), self.data.prefs.search_count);
+        ctx.set(rust_glass::context::Id::new(screens::viewer::annotate::SUGGESTIONS), self.data.prefs.offer_suggestions);
+        if ctx.toast_taken(screens::viewer::search::RECOGNIZE) {
+            self.nav.push(Route::ToolScreen(shell::ToolKind::Ocr));
+        }
         for text in host::take_go() {
             if let Some(tap) = widgets::Tap::parse(&text) {
                 self.widget_tap(tap, self.frames <= 2);

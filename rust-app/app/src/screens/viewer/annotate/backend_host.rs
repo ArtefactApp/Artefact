@@ -35,6 +35,9 @@ enum Cmd {
     Sign(backend::SignRequest),
     Undo,
     Redo,
+    Erase(String),
+    Sound(AnnotId, PathBuf),
+    Trust(String),
 }
 
 /// See the module.
@@ -54,6 +57,13 @@ pub struct BackendHost {
     tickets: Vec<Ticket>,
     sign_ticket: Option<Ticket>,
     sign_result: Option<Result<(), String>>,
+    erase_tickets: Vec<Ticket>,
+    sounds: HashMap<(usize, usize), Option<Result<PathBuf, String>>>,
+    sound_tickets: Vec<(Ticket, (usize, usize), PathBuf)>,
+    trust_tickets: Vec<Ticket>,
+    /// The kept certificates have been given to the engine for this document.
+    trust_sent: bool,
+    erased: Vec<bool>,
     messages: Vec<String>,
     author: String,
     // What lives on the device.
@@ -97,6 +107,12 @@ impl BackendHost {
             tickets: Vec::new(),
             sign_ticket: None,
             sign_result: None,
+            erase_tickets: Vec::new(),
+            sounds: HashMap::new(),
+            sound_tickets: Vec::new(),
+            trust_tickets: Vec::new(),
+            trust_sent: false,
+            erased: Vec::new(),
             messages: Vec::new(),
             author: String::new(),
             ids: Arc::new(Vec::new()),
@@ -145,6 +161,46 @@ impl BackendHost {
         Some(path)
     }
 
+    /// Where the certificates of trusted signers are kept.
+    fn trust_dir(&self) -> Option<PathBuf> {
+        self.data_dir.as_ref().map(|d| d.join("trusted"))
+    }
+
+    fn scribble_file(&self) -> Option<PathBuf> {
+        self.data_dir.as_ref().map(|d| d.join("annotate").join("signatures.json"))
+    }
+
+    /// The saved signature and initials, from the app's files.
+    fn load_scribbles(&mut self) {
+        let Some(text) = self.scribble_file().and_then(|p| std::fs::read_to_string(p).ok()) else { return };
+        let Ok(list) = serde_json::from_str::<[Option<(f32, Vec<Vec<[f32; 2]>>)>; 2]>(&text) else { return };
+        self.scribbles = list.map(|s| {
+            s.map(|(aspect, strokes)| Scribble {
+                aspect,
+                strokes: strokes.iter().map(|st| st.iter().map(|p| vec2(p[0], p[1])).collect()).collect(),
+            })
+        });
+    }
+
+    fn save_scribbles(&self) {
+        let Some(path) = self.scribble_file() else { return };
+        let list: Vec<Option<(f32, Vec<Vec<[f32; 2]>>)>> = self
+            .scribbles
+            .iter()
+            .map(|s| {
+                s.as_ref().map(|s| {
+                    (s.aspect, s.strokes.iter().map(|st| st.iter().map(|p| [p.x, p.y]).collect()).collect())
+                })
+            })
+            .collect();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_string(&list) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+
     fn bump(&mut self) {
         self.rev += 1;
     }
@@ -158,6 +214,50 @@ impl BackendHost {
                 false
             }
         });
+        while let Some(t) = self.erase_tickets.first().copied() {
+            let Some(r) = be.take_done(t) else { break };
+            self.erase_tickets.remove(0);
+            match r {
+                Ok(out) => self.erased.push(took_ink(&out)),
+                Err(e) => {
+                    self.messages.push(e.to_string());
+                    self.erased.push(false);
+                }
+            }
+        }
+        let mut i = 0;
+        while i < self.sound_tickets.len() {
+            let (t, at, _) = self.sound_tickets[i];
+            match be.take_done(t) {
+                None => i += 1,
+                Some(r) => {
+                    let (_, _, path) = self.sound_tickets.remove(i);
+                    let ok = r.is_ok() && path.is_file();
+                    self.sounds.insert(
+                        at,
+                        Some(if ok { Ok(path) } else { Err("This recording can\u{2019}t be played.".into()) }),
+                    );
+                }
+            }
+        }
+        let mut i = 0;
+        while i < self.trust_tickets.len() {
+            match be.take_done(self.trust_tickets[i]) {
+                None => i += 1,
+                Some(r) => {
+                    self.trust_tickets.remove(i);
+                    match r {
+                        Ok(out) => {
+                            if let Some(fields) = trusted_fields(&out) {
+                                self.trusted = fields;
+                                self.sigs = Arc::new(Vec::new());
+                            }
+                        }
+                        Err(e) => self.messages.push(e.to_string()),
+                    }
+                }
+            }
+        }
         if let Some(t) = self.sign_ticket
             && let Some(r) = be.take_done(t)
         {
@@ -175,6 +275,21 @@ impl BackendHost {
             });
         }
     }
+}
+
+/// The signature fields `artefact_trust` says are signed by a trusted signer.
+fn trusted_fields(answer: &str) -> Option<HashSet<String>> {
+    let v: serde_json::Value = serde_json::from_str(answer).ok()?;
+    let list = v.get("fields")?.as_array()?;
+    Some(list.iter().filter_map(|f| f.as_str().map(str::to_string)).collect())
+}
+
+/// Whether `comment_erase` said it rubbed something out (it answers
+/// `{"erased":0}` when the path missed).
+fn took_ink(answer: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(answer)
+        .ok()
+        .is_none_or(|v| v.get("erased").and_then(serde_json::Value::as_u64) != Some(0))
 }
 
 fn pt(r: PtRect) -> Rect {
@@ -434,6 +549,15 @@ impl EditHost for BackendHost {
         for cmd in std::mem::take(&mut self.outbox) {
             match cmd {
                 Cmd::Sign(r) => self.sign_ticket = Some(be.sign(doc, r)),
+                Cmd::Erase(args) => self.erase_tickets.push(be.tool(doc, "comment_erase", &args)),
+                Cmd::Sound(at, path) => {
+                    let args = serde_json::json!({
+                        "page": at.page, "index": at.index, "path": path.to_string_lossy(),
+                    });
+                    let t = be.tool(doc, "artefact_sound", &args.to_string());
+                    self.sound_tickets.push((t, (at.page, at.index), path));
+                }
+                Cmd::Trust(args) => self.trust_tickets.push(be.tool(doc, "artefact_trust", &args)),
                 other => {
                     let t = match other {
                         Cmd::Add(n) => be.add_annotation(doc, n),
@@ -444,7 +568,7 @@ impl EditHost for BackendHost {
                         Cmd::Fields(v) => be.set_fields(doc, v),
                         Cmd::Undo => be.undo(doc),
                         Cmd::Redo => be.redo(doc),
-                        Cmd::Sign(_) => continue,
+                        Cmd::Sign(_) | Cmd::Erase(_) | Cmd::Sound(..) | Cmd::Trust(_) => continue,
                     };
                     self.tickets.push(t);
                 }
@@ -651,6 +775,32 @@ impl EditHost for BackendHost {
         self.glyphs.get(&page).cloned()
     }
 
+    fn erase_ink(&mut self, page: usize, path: &[Vec2], radius: f32) -> bool {
+        // Only when there is ink near the path at all.
+        let mut bounds = Rect { min: Vec2::splat(f32::INFINITY), max: Vec2::splat(f32::NEG_INFINITY) };
+        for p in path {
+            bounds.min = bounds.min.min(*p);
+            bounds.max = bounds.max.max(*p);
+        }
+        let bounds = bounds.expand(radius);
+        let any = self.annots.iter().any(|a| {
+            a.kind == Kind::Ink && !a.locked && a.id.page == page && a.rect.intersect(bounds).is_positive()
+        });
+        if !any {
+            return false;
+        }
+        let args = serde_json::json!({
+            "page": page + 1,
+            "path": path.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
+            "radius": radius,
+        });
+        self.outbox.push(Cmd::Erase(args.to_string()));
+        self.bump();
+        true
+    }
+    fn take_erased(&mut self) -> Vec<bool> {
+        std::mem::take(&mut self.erased)
+    }
     fn fields(&mut self) -> Shared<Field> {
         self.fields.clone()
     }
@@ -680,6 +830,39 @@ impl EditHost for BackendHost {
             .collect();
         self.outbox.push(Cmd::Fields(all));
         self.bump();
+    }
+
+    fn sound_file(&mut self, id: AnnotId) -> Option<Result<PathBuf, String>> {
+        match self.sounds.get(&(id.page, id.index)) {
+            Some(r) => r.clone(),
+            None => {
+                let path = std::env::temp_dir()
+                    .join(format!("artefact-sound-{}-{}-{}.wav", std::process::id(), id.page, id.index));
+                let _ = std::fs::remove_file(&path);
+                self.sounds.insert((id.page, id.index), None);
+                self.outbox.push(Cmd::Sound(id, path));
+                None
+            }
+        }
+    }
+
+    fn signatures_settled(&mut self) -> bool {
+        if self.raw_sigs.is_none() {
+            return false;
+        }
+        // The signers trusted before are taken in first, so a signed document
+        // is not announced as unverified.
+        if !self.trust_sent && self.sigs.iter().any(|s| s.status != SigStatus::Unsigned) {
+            self.trust_sent = true;
+            if let Some(dir) = self.trust_dir()
+                && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some())
+            {
+                self.outbox
+                    .push(Cmd::Trust(serde_json::json!({ "dir": dir.to_string_lossy() }).to_string()));
+                return false;
+            }
+        }
+        self.trust_tickets.is_empty() && !self.outbox.iter().any(|c| matches!(c, Cmd::Trust(_)))
     }
 
     fn signatures(&mut self) -> Shared<SigInfo> {
@@ -762,6 +945,7 @@ impl EditHost for BackendHost {
             return;
         }
         self.data_dir = dir;
+        self.load_scribbles();
         // The IDs kept from before: named by their file (the password opens them when signing).
         let Some(d) = self.data_dir.clone() else { return };
         let mut ids = (*self.ids).clone();
@@ -796,6 +980,11 @@ impl EditHost for BackendHost {
     }
 
     fn set_trusted(&mut self, field: &str, trusted: bool) {
+        if let Some(dir) = self.trust_dir() {
+            self.outbox.push(Cmd::Trust(
+                serde_json::json!({ "dir": dir.to_string_lossy(), "field": field, "remove": !trusted }).to_string(),
+            ));
+        }
         if trusted {
             self.trusted.insert(field.to_string());
         } else {
@@ -810,6 +999,7 @@ impl EditHost for BackendHost {
 
     fn set_scribble(&mut self, initials: bool, scribble: Option<Scribble>) {
         self.scribbles[initials as usize] = scribble;
+        self.save_scribbles();
     }
 }
 

@@ -17,7 +17,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Screen transition: slide on the screen curve, both pages cached layers | ClearApp.kt route host, doc 00 §4.2 | ✅ (rust-glass curve and duration from theme) | shell.rs |
 | Wallpaper mood per route (Welcome, Settings, Note, Today, Thoughts, Files, Tools, Desk), fades between | ClearApp.kt:193-200, doc 00 §2.4 | ✅ | wallpaper.rs |
 | Wallpaper kinds: Aurora, Liquid, Gallery picture | SettingsScreen.kt WallpaperPicker | 🟡 Aurora and Liquid done; Gallery picks only toast "Pick a picture from your gallery" (no picker, no "Couldn't use that picture") | screens/settings/mod.rs:259, wallpaper.rs |
-| Toasts (GlassToast with action button, e.g. "Voice note saved" + Name it) | ClearApp.kt:314 | 🟡 toasts exist, no action button on them | lib.rs ctx.toast |
+| Toasts (GlassToast with action button, e.g. "Voice note saved" + Name it) | ClearApp.kt:314 | ✅ rust-glass toast_with_action (6 s; Kotlin 8 s needs a library change) | lib.rs ctx.toast |
 | Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | 🟡 plain slide into viewer, no card-to-page reveal | shell.rs |
 | Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ❌ not needed unless reveal is added | n/a |
 | PDF tabs (several open documents, tab sheet, PdfTab picker) | viewer/PdfTabSheet.kt, MainActivity.kt:102-179, ToolScreens FilePickKind.PdfTab | ❌ | n/a |
@@ -27,8 +27,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | ❌ (handoff item 4) | n/a |
 | Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | 🟡 Quick Preview ported, untested on phone; open-with handoff pending | screens/quick_preview, launch.rs |
 | App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ❌ | n/a |
-| Keyboard shortcuts in the viewer (setting) | doc 00 §4.6 | 🟡 setting row exists, viewer keys not audited here | screens/settings/mod.rs |
-| Keep screen on (setting, 30 min idle) | doc 00 §4.7 | 🟡 setting row exists, behaviour not audited here | screens/settings/mod.rs |
+| Keyboard shortcuts in the viewer (setting) | doc 00 §4.6 | ✅ keys run only while the setting is on | screens/viewer/keys.rs, mod.rs |
+| Keep screen on (setting, 30 min idle) | doc 00 §4.7 | ✅ documents keep the screen on until 30 min without a touch | screens/viewer/mod.rs keep_awake |
 | Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
 | RTL, TalkBack labels, large font | doc 00 §7 | 🟡 some `ui.access` labels, no RTL | kit/ |
 
@@ -75,7 +75,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Menu item Recently Deleted (with count) | :457, desk/RecentlyDeletedDialog.kt | ✅ | screens/home/mod.rs, files/actions.rs |
 | Light/Dark theme toggle in the menu | n/a in Kotlin | ✅ Rust extra | mod.rs:252 |
 | Big title per shelf, per-shelf font face (Kotlin `deskFace`), simplified-Chinese face | HomeScreen.kt:462-520 | ✅ (title slides up and fades, new rises in; one size for all) | mod.rs:291-374 |
-| Chips: All, Notes, To-do, PDFs, Images, Audio, Folders | HomeScreen.kt:100 DeskFilter | 🟡 All, Notes, Todo, Pdfs, Images, Audio + Word/Sheets/Slides shelves; no Folders chip | screens/home/model.rs, mod.rs:383 |
+| Chips: All, Notes, To-do, PDFs, Images, Audio, Folders | HomeScreen.kt:100 DeskFilter | ✅ All, Notes, Todo, Pdfs, Images, Audio + Word/Sheets/Slides shelves; Folders chip after Notes while there is a folder (`Data::desk_categories`), its shelf lists the folders | mock.rs, screens/home/model.rs, mod.rs |
 | Chip row edge fade, chips fuse like dock drops while moving, Tick haptic on pick | :549 chipRowFade | ✅ | mod.rs:383-440, kit/chips.rs |
 | Chips from Settings > Home categories, order, hide; filter falls back to All when hidden | HomeScreen.kt:218-223 | ✅ | mod.rs:420 |
 | Long-press a chip: Hide this category / Arrange categories | n/a in Kotlin | ✅ Rust extra | mod.rs:395 |
@@ -203,24 +203,24 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Two-column bento with uneven heights (196/144/168/144...), phase per column | :41, 132 | ✅ | tools/mod.rs, tile.rs |
 | Tinted glass tile, glyph turned and cropped by the corner, big name, "about" line on tall tiles | ToolTile | ✅ (glyph tilt uses rust-glass limits) | tile.rs |
 | One word size for every tile (fits the longest word) | :119-129 | ✅ | tools/mod.rs |
-| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ❌ no Clean appearance in Rust | n/a |
+| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ❌ no Clean appearance in Rust (ARCHITECTURE: rust-glass looks only) | n/a |
 | Tool: Edit PDF | Common.kt:88 | ✅ | catalog.rs |
 | Tool: Fill & Sign | :89 | ✅ | catalog.rs |
-| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | 🟡 scanner, My QR and maker exist; no Tools tile; batch / organizer / frames / logo extras missing | screens/qr/ |
+| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | 🟡 tile "QR Toolkit" opens the maker; batch / organizer / frames / logo extras are screens/qr | tools/catalog.rs, screens/qr/ |
 | Tool: New scan | :87 | ✅ | catalog.rs |
 | Tool: Combine files | :93 | ✅ | catalog.rs |
-| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ❌ no tile (ToolKind::Split exists in shell) | shell.rs |
+| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ✅ | tools/catalog.rs, tool_screens/split.rs |
 | Tool: Add comment | :90 | ✅ | catalog.rs |
 | Tool: Read aloud | :91 | ✅ | catalog.rs |
 | Tool: Organize pages | :94 | ✅ | catalog.rs |
-| Tool: Compress PDF | :98 | ✅ (mock engine, handoff item 1) | catalog.rs |
-| Tool: Export PDF | :99 | ✅ (mock) | catalog.rs |
-| Tool: Crop pages | :95 | ✅ (mock) | catalog.rs |
-| Tool: Encryption (set / remove password) | :101 | ✅ (mock) | catalog.rs |
+| Tool: Compress PDF | :98 | ✅ real engine | catalog.rs |
+| Tool: Export PDF | :99 | ✅ real engine | catalog.rs |
+| Tool: Crop pages | :95 | ✅ real engine | catalog.rs |
+| Tool: Encryption (set / remove password) | :101 | ✅ real engine | catalog.rs |
 | Tool: Create PDF (incl. text to PDF) | :92, :106 | ✅ | catalog.rs |
 | Tool: Edit photo (picks a photo) | :102 | ✅ (mock picture) | catalog.rs |
 | Tool: PDF to text, Find fields, Photos to PDF tile | :103-108 | 🟡 not tiles in Kotlin All list either; Photos to PDF is a dock item only | n/a |
-| Tools needing a PDF open a picker then the tool | `toolForFile` | 🟡 mock takes the newest PDF, no real picker | tools/mod.rs |
+| Tools needing a PDF open a picker then the tool | `toolForFile` | ✅ system file picker, then the tool on that file | tools/mod.rs |
 
 ## 8. Settings (doc 20)
 
@@ -245,16 +245,16 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Home: Documents only (hide notes etc.) | n/a in Kotlin | ✅ Rust extra | mod.rs:272 |
 | Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ✅ page: English, imported models, Remove, Import (file picker, kept in ocr/); engine use of the model not wired | pages.rs |
 | Reading: Read aloud language | settings_read_aloud_language | 🟡 page kept; voice list still the mock list; Voice settings sends host command voice_settings | pages.rs |
-| Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ | mod.rs |
+| Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ documents open in the chosen mode; turning it in the viewer keeps the choice | mod.rs, viewer/mod.rs |
 | Reading: Quick Preview toggle | settings_quick_preview | ✅ | mod.rs |
 | Reading: Preferred apps for Quick Preview | preview_preferred_apps | 🟡 row (shown when Quick Preview is on) sends host command preferred_apps; Java picker to do | mod.rs |
 | Reading: Keep copies of opened files | settings_keep_copies | ✅ (row only) | mod.rs |
-| Reading: Open button in documents | settings_open_button | 🟡 switch kept (prefs.open_button); the viewer's Share button does not read it yet | mod.rs |
+| Reading: Open button in documents | settings_open_button | ✅ Open takes Share's place; holding it shares | viewer/bars.rs |
 | Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch kept, host command pdf_recents_cards?on=; Java side to do | mod.rs |
-| Reading: Keep the screen on | home_keep_screen_on | ✅ (row) | mod.rs |
-| Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ (row) | mod.rs |
+| Reading: Keep the screen on | home_keep_screen_on | ✅ read by the viewer (30 min idle) | mod.rs |
+| Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ the viewer hides the status bar unless on and the bars show (host command status_bar?hidden=; Java side to answer) | viewer/mod.rs, host.rs |
 | Reading: Show the number of search results | home_search_count | ✅ (row) | mod.rs |
-| Reading: Keyboard shortcuts | home_keyboard_shortcuts | ✅ (row) | mod.rs |
+| Reading: Keyboard shortcuts | home_keyboard_shortcuts | ✅ read by the viewer | mod.rs |
 | Forms: Your name on comments (dialog, hint) | home_author_title | ✅ | dialogs.rs |
 | Forms: Offer words you used before (toggle) | home_offer_suggestions | ✅ | mod.rs |
 | Forms: Clear suggestions (toast "Suggestions cleared") | home_clear_suggestions | ✅ | mod.rs |
@@ -266,7 +266,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | About: Built with open source (licences page grouped: Interface, Platform, Document engines, Icons and art, Typefaces, Data; tap opens source) | licences_* | ✅ | pages.rs, data.rs:185 |
 | Footer: Artefact, "Version x (engine y)" tap copies ("Version copied"), credits, legal notice | AppFooter | ✅ | mod.rs:272-298 |
 | Settings back: sub-page > root > close | SettingsScreen.kt:100 | ✅ | mod.rs |
-| Persistence of settings (theme, quick preview, glass look) | AppViewModel prefs | 🟡 theme, Quick Preview and glass look kept in prefs.txt; the other toggles are in-memory mock | launch.rs:12 |
+| Persistence of settings (theme, quick preview, glass look) | AppViewModel prefs | ✅ theme, Quick Preview and glass look in prefs.txt; every other setting in the library file (store.rs) | launch.rs, store.rs |
 
 ## 9. Liquid glass & motion (doc 21)
 

@@ -15,7 +15,7 @@
 //! Other screens drive it with [`request`] (right before pushing
 //! `Route::Pages`: the mode to open in and the page being read) and read what
 //! it leaves with [`take_jump`], [`take_follow_up`] and
-//! [`take_insert_scan_at`]. The viewer's page menu is [`PageMenu`].
+//! [`take_insert_scan_at`]. The page menu of Word, slides and text is [`PageMenu`].
 
 mod bar;
 mod export;
@@ -54,6 +54,9 @@ pub use menu::{PageMenu, PageMenuSpec, PageTool};
 /// The id of the scroll area of the grid.
 const GRID: &str = "pages grid";
 
+/// The tag of the file picker's answer for "From another file".
+const INSERT_PICK: &str = "pages-insert";
+
 /// What another screen asks of Pages before pushing `Route::Pages`, and what
 /// Pages leaves for it after it closes. They are kept per thread (the UI's),
 /// so a screen that has no access to this one's state can still use them.
@@ -68,6 +71,9 @@ struct Outbox {
 
 thread_local! {
     static INBOX: std::cell::Cell<Option<Request>> = const { std::cell::Cell::new(None) };
+    /// A file to put into a document when Pages is drawn again: (document,
+    /// file, index).
+    static QUEUED: std::cell::RefCell<Option<(DocId, PathBuf, usize)>> = const { std::cell::RefCell::new(None) };
     static OUTBOX: std::cell::Cell<Outbox> = const { std::cell::Cell::new(Outbox { jump: None, follow: None, scan_at: None }) };
 }
 
@@ -99,6 +105,24 @@ pub fn take_insert_scan_at(doc: DocId) -> Option<usize> {
     let at = o.scan_at.take().filter(|s| s.0 == doc).map(|s| s.1);
     OUTBOX.set(o);
     at
+}
+
+/// Call after the Scan screen is drawn. When a scan was asked for from the
+/// Insert sheet and has been saved, its pages go into that document and Pages
+/// comes back; leaving the scanner any other way forgets the request.
+pub fn after_scan(nav: &mut Nav, data: &mut Data) {
+    let Some((doc, at)) = OUTBOX.get().scan_at else { return };
+    match nav.current() {
+        Route::ToolScreen(ToolKind::Scan) => return,
+        Route::Viewer(new) if new != doc => {
+            if let Some(path) = data.backend.path(new) {
+                QUEUED.set(Some((doc, path, at)));
+                nav.back();
+            }
+        }
+        _ => {}
+    }
+    leave(|o| o.scan_at = None);
 }
 
 fn leave(f: impl FnOnce(&mut Outbox)) {
@@ -211,14 +235,10 @@ pub struct State {
     scroll_to: Option<usize>,
     closed_at: Option<f64>,
     failure: Option<String>,
-    /// The app's files folder (where files handed to the platform are staged).
+    /// Where the file being picked is to go.
+    file_at: Option<usize>,
+    /// The app's files (`data.data_dir`).
     data_dir: Option<PathBuf>,
-    /// The last extracted file and its name, for the toast's Open.
-    extracted: Option<(PathBuf, String)>,
-    /// Where the file picked for Insert goes, while the picker is out.
-    insert_at: Option<usize>,
-    /// The last words of the busy dialog, kept while it fades out.
-    busy_last: String,
     #[cfg(test)]
     seen: Vec<(usize, Rect)>,
 }
@@ -305,7 +325,7 @@ impl State {
         self.scroll_to = None;
         self.closed_at = None;
         self.failure = None;
-        self.insert_at = None;
+        self.file_at = None;
     }
 
     fn enter(&mut self, ctx: &mut Context, doc: DocId) {
@@ -383,6 +403,7 @@ impl State {
 
     /// Takes in what the backend finished: edits, the info, pictures.
     fn pump(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId) {
+        self.data_dir.clone_from(&data.data_dir);
         {
             let backend: &mut dyn Backend = &mut *data.backend;
             let mut i = 0;
@@ -449,17 +470,19 @@ impl State {
                     let name = out.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
                     if self.out_dir.is_some() {
                         ctx.toast(Some(Icon::Check), format!("Saved {name} to the output folder"));
-                    } else if crate::host::ANDROID {
-                        crate::host::hand_file(ctx, self.data_dir.as_deref(), &out, &name, crate::host::Hand::Downloads);
                     } else {
-                        ctx.toast_with_action(
-                            Some(Icon::Check),
-                            format!("Saved as {name} in Downloads"),
-                            "Open",
-                            "pages open extracted",
+                        // Into Downloads, which says so itself.
+                        crate::host::hand_file(
+                            ctx,
+                            self.data_dir.as_deref(),
+                            &out,
+                            &name,
+                            crate::host::Hand::Downloads,
                         );
                     }
-                    self.extracted = Some((out, name));
+                }
+                What::Edit(PageOp::InsertBlank { .. } | PageOp::InsertFile { .. }) => {
+                    ctx.toast(Some(Icon::Check), "Page added");
                 }
                 _ => {}
             },
@@ -592,12 +615,7 @@ impl State {
         if pages.is_empty() {
             return;
         }
-        // On a phone the file is staged for the platform, which puts it in
-        // Downloads when the extract is done.
-        let dir = self.out_dir.clone().unwrap_or_else(|| match (&self.data_dir, crate::host::ANDROID) {
-            (Some(d), true) => d.join("share"),
-            _ => downloads_dir(),
-        });
+        let dir = self.out_dir.clone().unwrap_or_else(|| share_dir(self.data_dir.as_deref()));
         let _ = std::fs::create_dir_all(&dir);
         let out = dir.join(format!("Pages from {}.pdf", self.doc_title()));
         self.run(ctx, backend, PageOp::Extract { pages, out });
@@ -619,13 +637,14 @@ impl State {
             return;
         }
         let pages: Vec<u32> = self.ticks.iter().map(|p| *p as u32).collect();
-        // Pictures for the platform are staged in `share/` of the app's files.
-        let staged = match (&self.data_dir, crate::host::ANDROID) {
-            (Some(d), true) => Some(d.join("share")),
-            _ => None,
-        };
-        let dir = self.out_dir.clone().or(staged).unwrap_or_else(|| {
-            if share { std::env::temp_dir().join("Artefact").join("Share") } else { export::pictures_dir() }
+        // Pictures that go on to the phone's gallery or share sheet are made
+        // in `share/` of the app's files.
+        let dir = self.out_dir.clone().unwrap_or_else(|| {
+            if share || crate::host::ANDROID {
+                share_dir(self.data_dir.as_deref())
+            } else {
+                export::pictures_dir()
+            }
         });
         let wake = ctx.waker().map(|w| Arc::new(move || w.wake()) as Arc<dyn Fn() + Send + Sync>);
         self.export.start(doc, info.generation, pages, format, share, &self.doc_title(), dir, wake);
@@ -788,16 +807,10 @@ impl State {
         if let Some(i) = bar::show(ui, "pages bar", area, key, &items) {
             acts.push(Act::Bar(i));
         }
-        // What is taking its time: an extract holds the screen in a dialog
-        // (Kotlin's busy dialog); a picture export is a capsule above the bar.
-        let text = self.busy_text();
-        let modal = self.pending.iter().any(|p| matches!(p.what, What::Edit(PageOp::Extract { .. })));
-        match (&text, modal) {
-            (Some(t), false) => busy(ui.ctx, area, plan.room, t),
-            (Some(t), true) => self.busy_last = t.clone(),
-            _ => {}
+        // What is taking its time, above the bar.
+        if let Some(text) = self.busy_text() {
+            busy(ui.ctx, area, plan.room, &text);
         }
-        busy_dialog(ui.ctx, &self.busy_last, modal && text.is_some());
     }
 
     /// Back or Done, the title, and what is at the far end.
@@ -1025,8 +1038,8 @@ impl State {
             match source {
                 Source::Blank => self.run(ctx, backend, PageOp::InsertBlank { at: at as u32 }),
                 Source::File => {
-                    self.insert_at = Some(at);
-                    crate::host::pick_files(ctx, "pages insert", &["application/pdf"], false);
+                    self.file_at = Some(at);
+                    crate::host::pick_files(ctx, INSERT_PICK, &["application/pdf"], false);
                 }
                 Source::Scan => {
                     if let Some(doc) = self.doc {
@@ -1037,45 +1050,20 @@ impl State {
             }
         }
 
-        // The file picked to insert, once the picker answers.
-        if self.insert_at.is_some()
-            && let Some(files) = crate::host::take_files("pages insert")
-        {
-            let at = self.insert_at.take().unwrap_or(0);
-            match files.into_iter().next() {
-                Some(path) => self.run(ctx, backend, PageOp::InsertFile { path, at: at as u32 }),
-                None => {}
-            }
-        }
-        if ctx.toast_taken("pages open extracted")
-            && let Some((path, name)) = self.extracted.clone()
-        {
-            crate::host::hand_file(ctx, self.data_dir.as_deref(), &path, &name, crate::host::Hand::OpenWith);
-        }
-
         if let Some(out) = self.export_out.take() {
             match out {
                 export::Outcome::Done { files, share } => {
-                    let mime = match self.mode {
-                        Mode::PickImages(Format::Png) => "image/png",
-                        _ => "image/jpeg",
-                    };
+                    let n = files.len();
+                    let what = if n == 1 { "picture".to_string() } else { format!("{n} pictures") };
                     if share {
-                        match files.as_slice() {
-                            [one] => {
-                                crate::host::share(ctx, one, mime, "");
-                            }
-                            _ => crate::host::share_files(ctx, &files, mime),
-                        }
-                    } else if self.out_dir.is_some() {
-                        let n = files.len();
-                        let what = if n == 1 { "picture".to_string() } else { format!("{n} pictures") };
-                        ctx.toast(Some(Icon::Photo), format!("Saved {what} to the output folder"));
-                    } else if crate::host::ANDROID {
-                        crate::host::save_images(ctx, &files);
+                        share_pictures(ctx, self.data_dir.as_deref(), &files);
                     } else {
-                        let n = files.len();
-                        let what = if n == 1 { "picture".to_string() } else { format!("{n} pictures") };
+                        if crate::host::ANDROID && self.out_dir.is_none() {
+                            for f in &files {
+                                let name = f.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+                                crate::host::save_image(ctx, f, &name);
+                            }
+                        }
                         ctx.toast(Some(Icon::Photo), format!("Saved {what} to Pictures"));
                     }
                     self.close(ctx, nav);
@@ -1114,41 +1102,22 @@ fn strip_extension(name: &str) -> String {
     stem.replace('_', " ")
 }
 
-/// Where extracted files go.
-fn downloads_dir() -> PathBuf {
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
-    match home {
-        Some(h) if !cfg!(target_os = "android") => h.join("Downloads"),
-        _ => std::env::temp_dir().join("Artefact").join("Downloads"),
-    }
+/// `share/` of the app's files: what the platform may hand on.
+fn share_dir(data_dir: Option<&std::path::Path>) -> PathBuf {
+    data_dir.map_or_else(|| std::env::temp_dir().join("Artefact").join("Share"), |d| d.join("share"))
 }
 
-/// A dialog that holds the screen while it works: a spinner and what is being
-/// done, on glass over a scrim, fading in and out.
-fn busy_dialog(ctx: &mut Context, text: &str, on: bool) {
-    let id = Id::new("pages busy dialog");
-    let a = ctx.animate_bool(id, on, Tuning::SMOOTH);
-    if a < 0.01 {
-        return;
+fn share_pictures(ctx: &mut Context, data_dir: Option<&std::path::Path>, files: &[PathBuf]) {
+    match files {
+        [one] => {
+            let name = one.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+            crate::host::hand_file(ctx, data_dir, one, &name, crate::host::Hand::Share);
+        }
+        many => {
+            let mime = many.first().map_or("image/*", |f| crate::host::mime_of(&f.to_string_lossy()));
+            crate::host::share_files(ctx, many, mime);
+        }
     }
-    let style = Face::Outfit(600).at(16.0);
-    let l = ctx.text.layout(text, &style);
-    let screen = ctx.screen;
-    let r = Rect::from_center_size(screen.center(), vec2(l.size.x + 48.0 + 16.0 + 48.0, 96.0));
-    let layer = ctx.layer(id.with("layer"), Order::Modal);
-    ctx.interact(id.with("block"), screen, Rect::EVERYTHING, layer, Sense::Drag);
-    let mut g = Glass::new(r, Corner::Radius(28.0), ctx.theme.thick).presence(a);
-    let look = ctx.prepare_glass(id.with("glass"), &mut g, true);
-    ctx.painter(layer, Rect::EVERYTHING).fill(screen, 0.0, Color::black(0.30 * a));
-    ctx.painter(layer, Rect::EVERYTHING).glass(&g);
-    let mut ui = Ui::new(ctx, layer, id.with("content"), r.shrink2(vec2(24.0, 0.0)));
-    ui.surface = look.surface();
-    ui.opacity = a;
-    ui.horizontal_centered(|ui| {
-        ui.spinner();
-        ui.label(text);
-    });
-    ctx.request_repaint();
 }
 
 /// A small glass capsule above the bar that says what is taking time.
@@ -1220,7 +1189,19 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let Route::Pages(doc) = nav.current() else { return };
     state.enter(ctx, doc);
     state.pump(ctx, data, doc);
-    state.data_dir = data.data_dir.clone();
+    // What the picker or the scanner brought back.
+    if let Some(files) = crate::host::take_files(INSERT_PICK)
+        && let Some(at) = state.file_at.take()
+        && let Some(path) = files.into_iter().next()
+    {
+        state.run(ctx, &mut *data.backend, PageOp::InsertFile { path, at: at as u32 });
+    }
+    if state.synced && state.pending.is_empty() {
+        let queued = QUEUED.with_borrow_mut(|q| q.take_if(|q| q.0 == doc));
+        if let Some((_, path, at)) = queued {
+            state.run(ctx, &mut *data.backend, PageOp::InsertFile { path, at: at as u32 });
+        }
+    }
     let mut acts: Vec<Act> = Vec::new();
     {
         let backend: &mut dyn Backend = &mut *data.backend;

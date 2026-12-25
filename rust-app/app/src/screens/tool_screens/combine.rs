@@ -6,11 +6,12 @@ use std::collections::HashMap;
 use rust_glass::prelude::*;
 
 use super::common::{self, card_fill};
+use super::deliver;
 use super::frame::{self, Action, Foot, Title};
 use super::job::{self, Job};
 use crate::kit::text;
 use crate::kit::tool_icons::{self, ToolGlyph};
-use crate::mock::{Data, Stamp};
+use crate::mock::{Data, DocId, Stamp};
 use crate::shell::Nav;
 
 /// The id of the screen, for its scroll area.
@@ -32,9 +33,19 @@ const SCROLL: f32 = 9.0;
 struct Entry {
     id: u32,
     name: String,
-    badge: &'static str,
+    badge: String,
     size_kb: u32,
 }
+
+/// What the picker offers to join.
+const TYPES: &[&str] = &[
+    "application/pdf",
+    "image/*",
+    "text/plain",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+];
 
 /// The row being carried: where it was taken hold of, and where it is.
 struct Drag {
@@ -56,6 +67,8 @@ pub struct State {
     /// Where each row is, from the top of the list, on its spring.
     ys: HashMap<u32, Spring>,
     drag: Option<Drag>,
+    /// The file picker is open.
+    picking: bool,
 }
 
 impl State {
@@ -81,12 +94,27 @@ impl State {
             self.files.push(Entry {
                 id: doc.id.0,
                 name: doc.title(),
-                badge: doc.kind.badge(),
+                badge: doc.kind.badge().to_string(),
                 size_kb: doc.size_kb,
             });
             return true;
         }
         false
+    }
+
+    /// Adds the file at `path` once. False when it was already listed or
+    /// can't be read.
+    fn add_path(&mut self, data: &mut Data, path: &std::path::Path) -> bool {
+        let Ok(id) = data.backend.add_path(path) else { return false };
+        if self.files.iter().any(|f| f.id == id.0) {
+            return false;
+        }
+        let name = path.file_stem().map_or_else(|| "Document".into(), |s| s.to_string_lossy().into_owned());
+        let badge = path.extension().map_or_else(String::new, |e| e.to_string_lossy().to_uppercase());
+        let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
+        let size_kb = (bytes / 1024).max(1).min(u32::MAX as u64) as u32;
+        self.files.push(Entry { id: id.0, name, badge, size_kb });
+        true
     }
 }
 
@@ -97,11 +125,31 @@ pub fn show(
     area: Rect,
     nav: &mut Nav,
     data: &mut Data,
+    start: Option<DocId>,
 ) {
+    let mock = data.backend.name() == "mock";
     if !state.seeded {
         state.seeded = true;
-        for _ in 0..2 {
-            state.add(data);
+        if mock {
+            for _ in 0..2 {
+                state.add(data);
+            }
+        } else if let Some(path) = start.and_then(|id| data.backend.path(id)) {
+            // Asked for on one document (the viewer's More): it starts the list.
+            state.add_path(data, &path);
+        }
+    }
+    // The picker answered.
+    if state.picking {
+        match crate::host::take_files("combine") {
+            Some(files) => {
+                state.picking = false;
+                for path in &files {
+                    state.add_path(data, path);
+                }
+                data.backend.rescan();
+            }
+            None => ctx.request_repaint(),
         }
     }
     let busy = job.is_some();
@@ -141,8 +189,15 @@ pub fn show(
     if out.back && !busy {
         nav.back();
     }
-    if add && !state.add(data) {
-        ctx.toast(Some(Icon::Folder), "No more files to add");
+    if add {
+        if mock {
+            if !state.add(data) {
+                ctx.toast(Some(Icon::Folder), "No more files to add");
+            }
+        } else {
+            state.picking = true;
+            crate::host::pick_files(ctx, "combine", TYPES, true);
+        }
     }
     if let Some(id) = removed {
         state.files.retain(|f| f.id != id);
@@ -162,36 +217,36 @@ pub fn show(
         let paths: Vec<String> = state
             .files
             .iter()
-            .filter_map(|f| data.backend.path(crate::mock::DocId(f.id)))
+            .filter_map(|f| data.backend.path(DocId(f.id)))
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
-        let first_doc = state.files.first().map_or(crate::mock::DocId(1), |f| crate::mock::DocId(f.id));
-        let dir = job::out_dir(data.backend.as_ref(), first_doc);
-        let out_path = job::free_path(&dir, &name, "pdf");
+        let first_doc = state.files.first().map_or(DocId(1), |f| DocId(f.id));
+        let out_path = deliver::out_path(data, &name, "pdf");
         let args = serde_json::json!({
             "paths": paths,
             "out": out_path.to_string_lossy(),
+            "mode": "combine",
         });
-        let ticket = data.backend.tool(first_doc, "doc_combine", &args.to_string());
-        let total: u32 = state.files.iter().map(|f| f.size_kb).sum();
-        let done = format!("Saved as {name}.pdf ({})", common::size_text((total * 4 / 5).max(1)));
+        // Only PDFs are joined as they are; other files are converted on the way.
+        let tool = if state.files.iter().all(|f| f.badge.eq_ignore_ascii_case("pdf")) {
+            "doc_combine"
+        } else {
+            "doc_create_multiple"
+        };
+        let ticket = data.backend.tool(first_doc, tool, &args.to_string());
+        let done = format!("Saved as {name}.pdf in Downloads");
         *job = Some(Job::ticket(ctx, "Combining\u{2026}", ticket, Icon::Check, done).with_output(out_path));
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
-        if let Some(path) = done.output.as_deref()
-            && path.exists()
-            && let Ok(id) = data.backend.add_path(path)
-        {
-            data.backend.rescan();
-            data.touch_recent(id);
-            nav.replace(crate::shell::Route::Viewer(id));
-            ctx.toast(Some(done.icon), done.message);
-            return;
-        }
         if done.ok {
             nav.back();
         }
-        ctx.toast(Some(done.icon), done.message);
+        match done.output.as_deref().filter(|p| p.is_file()) {
+            Some(path) => {
+                deliver::file(ctx, data, path);
+            }
+            None => ctx.toast(Some(done.icon), done.message),
+        }
     }
 }
 
