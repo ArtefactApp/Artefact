@@ -2,15 +2,15 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-25 10:39 IST.
+**Last updated:** 2026-12-25 10:54 IST.
 
-## Current status (2026-12-25 10:39 IST)
+## Current status (2026-12-25 10:54 IST)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
-| PARITY-1 | 207 | 21 | 10 |
+| PARITY-1 | 216 | 18 | 4 |
 | PARITY-2 | 239 | 3 | 1 |
-| PARITY-3 | 224 | 38 | 7 |
-| **Total** | **670** | **62** | **18** |
+| PARITY-3 | 233 | 32 | 4 |
+| **Total** | **688** | **53** | **9** |
 
 **Lanes running:**
 - Claude (Sonnet) lane 1: PARITY-1 remaining rows incl. languages on every screen - screens/home, files, tools, settings, onboarding, glass_motion, shell.rs, wallpaper.rs, i18n
@@ -19,10 +19,15 @@ This page is the entry point for any agent or person picking up the work. Read i
 - Rules: compile only when needed, final build+test at the end, no APK until the owner says, docs with every piece. Codex is out of usage.
 
 **Landed in the last 15 minutes:**
-- 3d80eb06 Complete the local/cloud merge: the merged files from the working tree (the merge commit recorded too little)
-- a5ac9d6b Docs: status after the local merge
-- 66335638 Merge origin/rust-ui into the local swarm work: cloud side kept where both built the same feature
-- d1c112e9 Rust app: local swarm work in progress from the night of Dec 24 (stopped at the usage limit)
+- f143d71c Android: Quick to-do floating activity for the shortcut and the tile, quick_todo_close
+- c6e95381 Widgets: show the app's rendered glass cards, tick by pixel swap
+- d29ea883 Widgets: desk cards rendered offscreen to PNG; fix test placement
+- ea81d9f6 Quick to-do panel in Rust; stale parity rows closed
+- 1e886716 Saved links screen (desk menu), PARITY-1 rows brought up to date
+- a2cacc72 Docs: Android lane status, PARITY K and L rows
+- 8b3d7816 Android: Recent widget fanned first pages, To-Do twin pixel-swap ticks, host test with portable paths, platform rows
+- 0a3f6cd5 Mind map: read-only preview over a text note
+- fb992e47 START-HERE: current status
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
