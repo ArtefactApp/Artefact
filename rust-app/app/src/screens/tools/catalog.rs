@@ -5,6 +5,7 @@
 use rust_glass::prelude::*;
 
 use crate::kit::tool_icons::ToolGlyph;
+use crate::screens::viewer::quick::QuickTool;
 use crate::shell::ToolKind;
 
 /// The chips under the title.
@@ -37,8 +38,8 @@ impl Filter {
 pub enum Go {
     /// A tool screen of its own.
     Screen(ToolKind),
-    /// The viewer, on the file a picker would have returned.
-    Viewer,
+    /// The viewer, on the file a picker would have returned, with a tool started.
+    ViewerWith(QuickTool),
     /// The pages of that file.
     Pages,
     /// Read aloud, on the newest PDF.
@@ -59,7 +60,7 @@ pub struct Tool {
 }
 
 /// In the order of the bento.
-pub const TOOLS: [Tool; 14] = [
+pub const TOOLS: [Tool; 15] = [
     Tool {
         key: "edit",
         label: "Edit PDF",
@@ -67,7 +68,7 @@ pub const TOOLS: [Tool; 14] = [
         glyph: ToolGlyph::EditNote,
         tone: Color::PINK,
         filters: &[Filter::Edit],
-        go: Go::Viewer,
+        go: Go::ViewerWith(QuickTool::Edit),
     },
     Tool {
         key: "sign",
@@ -76,7 +77,16 @@ pub const TOOLS: [Tool; 14] = [
         glyph: ToolGlyph::Signature,
         tone: Color::INDIGO,
         filters: &[],
-        go: Go::Viewer,
+        go: Go::ViewerWith(QuickTool::FillSign),
+    },
+    Tool {
+        key: "codes",
+        label: "QR codes",
+        about: "Scan, make and keep QR codes",
+        glyph: ToolGlyph::QrCode,
+        tone: Color::BLUE,
+        filters: &[Filter::Create, Filter::Read],
+        go: Go::Screen(ToolKind::Qr),
     },
     Tool {
         key: "scan",
@@ -97,13 +107,22 @@ pub const TOOLS: [Tool; 14] = [
         go: Go::Screen(ToolKind::Merge),
     },
     Tool {
+        key: "split",
+        label: "Split PDF",
+        about: "Cut a PDF into several files",
+        glyph: ToolGlyph::Combine,
+        tone: Color::PINK,
+        filters: &[Filter::Edit],
+        go: Go::Screen(ToolKind::Split),
+    },
+    Tool {
         key: "comment",
         label: "Add comment",
         about: "Comment, highlight and draw",
         glyph: ToolGlyph::Comment,
         tone: Color::YELLOW,
         filters: &[],
-        go: Go::Viewer,
+        go: Go::ViewerWith(QuickTool::Comment),
     },
     Tool {
         key: "read",
@@ -122,15 +141,6 @@ pub const TOOLS: [Tool; 14] = [
         tone: Color::INDIGO,
         filters: &[Filter::Edit],
         go: Go::Pages,
-    },
-    Tool {
-        key: "split",
-        label: "Split PDF",
-        about: "Cut a PDF into several files",
-        glyph: ToolGlyph::Combine,
-        tone: Color::PINK,
-        filters: &[Filter::Edit],
-        go: Go::Screen(ToolKind::Split),
     },
     Tool {
         key: "compress",

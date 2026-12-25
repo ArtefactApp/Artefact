@@ -63,6 +63,8 @@ final class HostBridge {
     static final String PREFIX = "https://artefact.app/host/";
     private static final String TAG = "HostBridge";
     private static final int CAMERA_REQUEST = 4711;
+    /** The camera permission asked for before a still photo (Scan, Add image). */
+    private static final int PHOTO_REQUEST = 4712;
     /** A frame about every 100 ms: ten a second. */
     private static final long FRAME_GAP_MS = 100;
     private static final int PICK_MAX = 2048;
@@ -84,6 +86,17 @@ final class HostBridge {
     private Runnable onFirstFrame;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ActivityResultLauncher<PickVisualMediaRequest> picker;
+    /** The photo picker for a purpose: one picture, or several (answered as files, see DocBridge). */
+    private final ActivityResultLauncher<PickVisualMediaRequest> photoOne;
+    private final ActivityResultLauncher<PickVisualMediaRequest> photoMany;
+    private String photoPurpose = "photos";
+    /** The camera app taking one still photo into {@code files/camera/}. */
+    private final ActivityResultLauncher<Uri> camera;
+    /** The photo being taken: its file and what it is for (empty: Add image, answered as pixels). */
+    private File shot;
+    private String shotPurpose = "";
+    /** Android's lock prompt is up. */
+    private boolean authing;
     private boolean permissionAsked;
     private final VoiceBridge voice;
     /** Documents in and out: open with, the file picker, share, Downloads, print. */
@@ -121,6 +134,11 @@ final class HostBridge {
         docs = new DocBridge(activity);
         settings = new SettingsBridge(activity);
         picker = activity.registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), this::picked);
+        photoOne = activity.registerForActivityResult(new ActivityResultContracts.PickVisualMedia(),
+                uri -> docs.deliver(photoPurpose, uri == null ? null : Collections.singletonList(uri)));
+        photoMany = activity.registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(),
+                uris -> docs.deliver(photoPurpose, uris));
+        camera = activity.registerForActivityResult(new ActivityResultContracts.TakePicture(), this::photoTaken);
     }
 
     void setFirstFrameListener(Runnable listener) {
@@ -151,6 +169,15 @@ final class HostBridge {
                 switch (what) {
                     case "share":
                         share(uri.getQueryParameter("path"), uri.getQueryParameter("mime"), uri.getQueryParameter("text"));
+                        break;
+                    case "share_text":
+                        shareText(uri.getQueryParameter("text"));
+                        break;
+                    case "share_many":
+                        shareMany(uri.getQueryParameter("paths"), uri.getQueryParameter("mime"));
+                        break;
+                    case "translate":
+                        translate(uri.getQueryParameter("text"));
                         break;
                     case "save":
                         save(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
@@ -224,10 +251,53 @@ final class HostBridge {
                         shortcuts(uri);
                         break;
                     case "pick":
-                        picker.launch(new PickVisualMediaRequest.Builder()
-                                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
-                                .build());
+                        try {
+                            picker.launch(new PickVisualMediaRequest.Builder()
+                                    .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                                    .build());
+                        } catch (android.content.ActivityNotFoundException e) {
+                            toast("No app on this phone can do that.");
+                            nativePicked(0, null, 0, 0);
+                        }
                         break;
+                    case "pick_photos":
+                        pickPhotos(uri.getQueryParameter("purpose"), "1".equals(uri.getQueryParameter("many")));
+                        break;
+                    case "take_photo":
+                        takePhoto(uri.getQueryParameter("purpose"));
+                        break;
+                    case "auth":
+                        authenticate(uri.getQueryParameter("title"));
+                        break;
+                    case "window":
+                        window(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
+                        break;
+                    case "status_bar": {
+                        android.view.Window w = activity.getWindow();
+                        androidx.core.view.WindowInsetsControllerCompat bars =
+                                androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView());
+                        if ("1".equals(uri.getQueryParameter("hidden"))) {
+                            bars.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                            bars.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                        } else {
+                            bars.show(androidx.core.view.WindowInsetsCompat.Type.statusBars());
+                        }
+                        break;
+                    }
+                    case "brightness": {
+                        float level;
+                        try {
+                            level = Float.parseFloat(uri.getQueryParameter("level"));
+                        } catch (Exception ignored) {
+                            level = -1f;
+                        }
+                        android.view.WindowManager.LayoutParams lp = activity.getWindow().getAttributes();
+                        lp.screenBrightness = level < 0f
+                                ? android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                                : Math.max(0.01f, Math.min(1f, level));
+                        activity.getWindow().setAttributes(lp);
+                        break;
+                    }
                     default:
                         if (what.startsWith("tts-") || what.startsWith("rec-") || what.startsWith("play-")) {
                             voice.command(what, uri);
@@ -302,6 +372,69 @@ final class HostBridge {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Several of the app's shared files (one path per line) to the share sheet. */
+    private void shareMany(String paths, String mime) {
+        if (paths == null || paths.isEmpty()) {
+            return;
+        }
+        ArrayList<Uri> uris = new ArrayList<>();
+        ClipData clip = null;
+        for (String path : paths.split("\n")) {
+            File file = shared(path);
+            if (file == null) {
+                Log.w(TAG, "share: not a shared file: " + path);
+                continue;
+            }
+            Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".share", file);
+            uris.add(uri);
+            if (clip == null) {
+                clip = ClipData.newRawUri(file.getName(), uri);
+            } else {
+                clip.addItem(new ClipData.Item(uri));
+            }
+        }
+        if (uris.isEmpty()) {
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE)
+                .setType(mime == null || mime.isEmpty() ? "*/*" : mime)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        send.setClipData(clip);
+        Intent chooser = Intent.createChooser(send, null);
+        if (Build.VERSION.SDK_INT >= 24) {
+            String pkg = activity.getPackageName();
+            chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] {
+                new ComponentName(pkg, pkg + ".ArtefactActivity"),
+                new ComponentName(pkg, "com.chethan616.clearpdf.preview.QuickPreviewActivity"),
+            });
+        }
+        activity.startActivity(chooser);
+    }
+
+    /** Plain text to the share sheet (the selected words of a page). */
+    private void shareText(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        activity.startActivity(Intent.createChooser(send, null));
+    }
+
+    /** Apps that translate a piece of text: those answering a plain translate request first. */
+    private void translate(String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        Intent process = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                .putExtra(Intent.EXTRA_PROCESS_TEXT, text)
+                .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
+        Intent translate = new Intent("android.intent.action.TRANSLATE").putExtra(Intent.EXTRA_TEXT, text);
+        Intent chooser = Intent.createChooser(process, "Translate");
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] {translate});
+        activity.startActivity(chooser);
     }
 
     private void share(String path, String mime, String text) {
@@ -392,6 +525,11 @@ final class HostBridge {
             nativePicked(0, null, 0, 0);
             return;
         }
+        decodeToRust(uri, null);
+    }
+
+    /** The picture at {@code uri}, at most PICK_MAX on its longest side, as RGBA to Rust; {@code drop} deleted after. */
+    private void decodeToRust(Uri uri, File drop) {
         new Thread(() -> {
             try {
                 Bitmap bitmap = ImageDecoder.decodeBitmap(
@@ -415,8 +553,217 @@ final class HostBridge {
             } catch (Throwable e) {
                 Log.w(TAG, "picked", e);
                 nativePicked(-1, null, 0, 0);
+            } finally {
+                if (drop != null) {
+                    //noinspection ResultOfMethodCallIgnored
+                    drop.delete();
+                }
             }
         }, "pick-image").start();
+    }
+
+    // ----- the photo picker for a purpose, and the camera's still photo -----
+
+    /** The system photo picker; the pictures go to Rust as files tagged {@code purpose}. */
+    private void pickPhotos(String purpose, boolean many) {
+        photoPurpose = purpose == null || purpose.isEmpty() ? "photos" : purpose;
+        PickVisualMediaRequest request = new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build();
+        try {
+            (many ? photoMany : photoOne).launch(request);
+        } catch (android.content.ActivityNotFoundException e) {
+            toast("No app on this phone can do that.");
+            docs.send(photoPurpose, "");
+        }
+    }
+
+    /** Where a photo being taken is remembered, should Android close the app while the camera is in front. */
+    private File pendingFile() {
+        return new File(new File(activity.getFilesDir(), "camera"), "pending.txt");
+    }
+
+    /**
+     * The camera app takes one photo into {@code files/camera/} (a content address of the app's
+     * FileProvider). {@code purpose} names the answer: the file goes to Rust as files do; with no
+     * purpose (Add image) the picture goes as pixels, as the photo picker's does.
+     */
+    private void takePhoto(String purpose) {
+        File dir = new File(activity.getFilesDir(), "camera");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        shot = new File(dir, "photo-" + System.currentTimeMillis() + ".jpg");
+        shotPurpose = purpose == null ? "" : purpose;
+        try (java.io.FileWriter w = new java.io.FileWriter(pendingFile())) {
+            w.write(shotPurpose + "\t" + shot.getAbsolutePath() + "\n");
+        } catch (Exception e) {
+            Log.w(TAG, "pending photo", e);
+        }
+        if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(new String[] {Manifest.permission.CAMERA}, PHOTO_REQUEST);
+            return;
+        }
+        launchCamera();
+    }
+
+    private void launchCamera() {
+        if (shot == null) {
+            return;
+        }
+        try {
+            Uri out = FileProvider.getUriForFile(activity, activity.getPackageName() + ".share", shot);
+            camera.launch(out);
+        } catch (android.content.ActivityNotFoundException e) {
+            toast("No app on this phone can do that.");
+            photoTaken(false);
+        } catch (SecurityException e) {
+            toast("Android didn\u2019t allow that.");
+            photoTaken(false);
+        } catch (Exception e) {
+            Log.w(TAG, "camera app", e);
+            photoTaken(false);
+        }
+    }
+
+    /** The camera app came back (after Android closed the app meanwhile, the file says what it was for). */
+    private void photoTaken(Boolean ok) {
+        File file = shot;
+        String purpose = shotPurpose;
+        if (file == null) {
+            try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.FileReader(pendingFile()))) {
+                String line = in.readLine();
+                int tab = line == null ? -1 : line.indexOf('\t');
+                if (tab >= 0) {
+                    purpose = line.substring(0, tab);
+                    file = new File(line.substring(tab + 1).trim());
+                }
+            } catch (Exception ignored) {
+                // Nothing was being taken.
+            }
+        }
+        shot = null;
+        shotPurpose = "";
+        //noinspection ResultOfMethodCallIgnored
+        pendingFile().delete();
+        boolean good = ok != null && ok && file != null && file.isFile() && file.length() > 0;
+        if (purpose != null && !purpose.isEmpty()) {
+            docs.send(purpose, good ? file.getAbsolutePath() + "\t" + file.getName() + "\n" : "");
+            if (!good && file != null) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+            return;
+        }
+        if (!good) {
+            if (file != null) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+            nativePicked(0, null, 0, 0);
+            return;
+        }
+        File taken = file;
+        // Pixels for Add image, turned upright as the camera meant them (ImageDecoder reads the EXIF turn).
+        decodeToRust(Uri.fromFile(taken), taken);
+    }
+
+    // ----- proving it is the owner -----
+
+    /**
+     * Android's own prompt: a fingerprint or face, or the phone's PIN, pattern or password (the
+     * Kotlin app's AppLock.ask). The answer goes to Rust tagged {@code auth}: one line {@code /ok}
+     * when the person passed, none when they backed out. With no screen lock there is nothing to ask.
+     */
+    private void authenticate(String title) {
+        android.app.KeyguardManager keys = activity.getSystemService(android.app.KeyguardManager.class);
+        if (keys == null || !keys.isDeviceSecure()) {
+            docs.send("auth", "/ok\n");
+            return;
+        }
+        if (authing) {
+            return;
+        }
+        authing = true;
+        try {
+            android.hardware.biometrics.BiometricPrompt.Builder b = new android.hardware.biometrics.BiometricPrompt.Builder(activity)
+                    .setTitle(title == null || title.isEmpty() ? "Unlock Artefact" : title);
+            if (Build.VERSION.SDK_INT >= 30) {
+                b.setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+                        | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else {
+                setCredentialAllowed(b);
+            }
+            b.build().authenticate(new android.os.CancellationSignal(), activity.getMainExecutor(),
+                    new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                            authing = false;
+                            docs.send("auth", "/ok\n");
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int code, CharSequence message) {
+                            authing = false;
+                            docs.send("auth", "");
+                        }
+                    });
+        } catch (Exception e) {
+            // A phone that refuses the prompt outright: backed out, the app stays as it is.
+            Log.w(TAG, "auth", e);
+            authing = false;
+            docs.send("auth", "");
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void setCredentialAllowed(android.hardware.biometrics.BiometricPrompt.Builder b) {
+        b.setDeviceCredentialAllowed(true);
+    }
+
+    // ----- a window of its own -----
+
+    /**
+     * Open in new window: the document in a task of its own beside this one (split screen, a
+     * tablet's desktop), opened by {@link WindowActivity}. Only the app's own files.
+     */
+    private void window(String path, String name) {
+        File file;
+        try {
+            file = path == null ? null : new File(path).getCanonicalFile();
+        } catch (Exception e) {
+            file = null;
+        }
+        if (file == null || !file.isFile() || !ours(file)) {
+            Log.w(TAG, "window: not one of the app's files: " + path);
+            toast("The file couldn\u2019t be read.");
+            return;
+        }
+        Intent open = new Intent(activity, WindowActivity.class)
+                .putExtra("RUST_GLASS_ARTEFACT_OPEN", file.getAbsolutePath())
+                .putExtra("RUST_GLASS_ARTEFACT_OPEN_NAME", name == null || name.isEmpty() ? file.getName() : name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                        | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            activity.startActivity(open);
+        } catch (Exception e) {
+            Log.w(TAG, "window", e);
+            toast("No app on this phone can do that.");
+        }
+    }
+
+    /** In the app's own files, or its folder on shared storage. */
+    private boolean ours(File file) {
+        try {
+            String p = file.getCanonicalPath();
+            File in = activity.getFilesDir().getCanonicalFile();
+            if (p.startsWith(in.getPath() + File.separator)) {
+                return true;
+            }
+            File out = activity.getExternalFilesDir(null);
+            return out != null && p.startsWith(out.getCanonicalPath() + File.separator);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ----- the camera -----
@@ -433,6 +780,15 @@ final class HostBridge {
 
     void onPermissionResult(int request, int[] results) {
         voice.onPermissionResult(request, results);
+        if (request == PHOTO_REQUEST) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                launchCamera();
+            } else {
+                toast("Android didn\u2019t allow that.");
+                photoTaken(false);
+            }
+            return;
+        }
         if (request != CAMERA_REQUEST) {
             return;
         }

@@ -333,8 +333,7 @@ const THOUGHTS: [(&str, &str); 30] = [
 /// The thought for `day` (local epoch day), rotating through all thirty.
 pub fn thought_for_day(day: i64) -> Thought {
     let i = day.rem_euclid(THOUGHTS.len() as i64) as usize;
-    // In the system language when the Kotlin app has the thoughts in it.
-    let (quote, reflection) = crate::thoughts::localized(i).unwrap_or(THOUGHTS[i]);
+    let (quote, reflection) = crate::screens::audio::thoughts::localized(crate::i18n::language(), i).unwrap_or(THOUGHTS[i]);
     Thought { quote: quote.into(), reflection: reflection.into() }
 }
 
@@ -444,6 +443,20 @@ pub struct ViewerPrefs {
     /// The PDF tools on the dock, by label, in order (empty: the default bar).
     #[serde(default)]
     pub bar: Vec<String>,
+    /// The annotation tools' settings (colours, widths, hint counts) as JSON,
+    /// written by `viewer::annotate`.
+    #[serde(default)]
+    pub tools: String,
+    /// Words typed into form fields before, newest first.
+    #[serde(default)]
+    pub suggestions: Vec<String>,
+    /// The window brightness locked while reading, 0.05 to 1 (0: the system's).
+    #[serde(default)]
+    pub brightness: f32,
+    /// Read aloud's speed, an index of `audio::player::SPEEDS` (Kotlin
+    /// `readAloud/speed`); `None` for 1.0x.
+    #[serde(default)]
+    pub aloud_speed: Option<usize>,
 }
 
 // ---------------------------------------------------------------- notes
@@ -473,7 +486,7 @@ impl Note {
         for line in self.body.lines() {
             let line = line.trim().trim_start_matches("# ").trim();
             if !line.is_empty() {
-                return line.to_string();
+                return strip_inline_marks(line);
             }
         }
         "Untitled note".into()
@@ -489,6 +502,39 @@ impl Note {
             .join(" ")
             .replace("**", "")
     }
+}
+
+/// `line` without the Markdown delimiters around `code`, **bold**, ~~struck~~
+/// and *italic* words (the Kotlin card's `noteCardTitle`).
+pub fn strip_inline_marks(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    let bytes = line.as_bytes();
+    while i < line.len() {
+        let rest = &line[i..];
+        let mark = ["`", "**", "~~", "*"].into_iter().find(|m| rest.starts_with(m));
+        if let Some(m) = mark {
+            // A lone `*` inside a word or between spaces is just a star.
+            let opens = m != "*"
+                || !(i > 0 && (bytes[i - 1] == b'*' || bytes[i - 1].is_ascii_alphanumeric()));
+            let from = i + m.len();
+            let close = line[from..]
+                .char_indices()
+                .skip(1)
+                .map(|(k, _)| from + k)
+                .chain([line.len()])
+                .find(|&k| line[k..].starts_with(m));
+            if opens && let Some(end) = close.filter(|&e| e < line.len()) {
+                out.push_str(&strip_inline_marks(&line[from..end]));
+                i = end + m.len();
+                continue;
+            }
+        }
+        let c = rest.chars().next().expect("i is inside the line");
+        out.push(c);
+        i += c.len_utf8();
+    }
+    out
 }
 
 /// A picture attached to a note. The mock draws it from the seed.
@@ -522,6 +568,9 @@ pub struct PhotoEdit {
 pub struct TodoItem {
     pub text: String,
     pub done: bool,
+    /// When it was ticked; unknown for items ticked before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<Stamp>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -533,16 +582,9 @@ pub struct TodoList {
     pub pinned: bool,
     /// Photos attached to the list, in order.
     pub pictures: Vec<PhotoId>,
-    /// Ticked items cleared from the list, newest last.
+    /// Ticked items cleared away ("Clear ticked items"), newest clear first.
     #[serde(default)]
-    pub archive: Vec<ArchivedItem>,
-}
-
-/// A ticked item that "Clear ticked items" moved out of the list.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub struct ArchivedItem {
-    pub text: String,
-    pub at: Stamp,
+    pub archived: Vec<TodoItem>,
 }
 
 /// A node of a mind map. `parent` is an index into the map's nodes.
@@ -564,6 +606,70 @@ pub struct MindMap {
     pub nodes: Vec<MapNode>,
     pub updated: Stamp,
     pub pinned: bool,
+    /// How it is set out and how its ideas look (the mind map screen's).
+    #[serde(default)]
+    pub look: MapLook,
+}
+
+/// How a mind map is set out and what its ideas keep beyond their words: the
+/// Kotlin `MindDoc`'s layout and direction, each `MindNode`'s fold, drag
+/// offset and text style. `ideas` is one entry a node, in the nodes' order,
+/// when it is kept at all (the mind map screen fills it).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct MapLook {
+    /// Kotlin's key: "both" (or empty), "right", "org", "tree", "timeline", "radial".
+    #[serde(default)]
+    pub layout: String,
+    /// "auto" (or empty), "ltr", "rtl".
+    #[serde(default)]
+    pub dir: String,
+    #[serde(default)]
+    pub ideas: Vec<IdeaLook>,
+}
+
+/// What one idea of a map keeps beyond its words.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct IdeaLook {
+    /// Its branch is folded.
+    pub collapsed: bool,
+    /// How far it was dragged from where the layout puts it.
+    pub dx: f32,
+    pub dy: f32,
+    /// Its colour was picked, so it does not follow its parent's.
+    pub picked: bool,
+    /// Bold or not; `None`: the depth's own weight.
+    pub bold: Option<bool>,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    /// A step on the depth's size (1: as the map sets it).
+    pub size: f32,
+    /// The words' colour, 0xRRGGBB; `None`: the map's own.
+    pub ink: Option<u32>,
+    /// A highlight behind the words, 0xRRGGBB.
+    pub mark: Option<u32>,
+    /// -1 start, 0 centre (the map's own), 1 end.
+    pub align: i8,
+}
+
+impl Default for IdeaLook {
+    fn default() -> Self {
+        Self {
+            collapsed: false,
+            dx: 0.0,
+            dy: 0.0,
+            picked: false,
+            bold: None,
+            italic: false,
+            underline: false,
+            strike: false,
+            size: 1.0,
+            ink: None,
+            mark: None,
+            align: 0,
+        }
+    }
 }
 
 /// A folder of the desk, made from the dock's New folder.
@@ -660,12 +766,12 @@ pub enum Category {
     Slides,
     Images,
     Audio,
-    /// The Folders chip of the desk (not one of Settings' categories).
+    /// Folders: a chip only while there are folders (Kotlin `DeskFolders.kt`).
     Folders,
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::All,
         Category::Notes,
         Category::Todo,
@@ -675,6 +781,7 @@ impl Category {
         Category::Slides,
         Category::Images,
         Category::Audio,
+        Category::Folders,
     ];
 
     /// The label of its chip.
@@ -748,6 +855,8 @@ pub struct Data {
     pub data_dir: Option<std::path::PathBuf>,
     /// The system is in dark mode (what `ThemeChoice::System` follows).
     pub system_dark: bool,
+    /// Shortcut keys waiting for the viewer (`take_viewer_keys`), filled while Keyboard shortcuts is on.
+    pub viewer_keys: Vec<ViewerKey>,
     /// The remembered glass settings, put on the theme in the first frame.
     pub pending_look: Option<crate::launch::Look>,
     /// Liquid glass is in Legacy mode: the Kotlin app's Crystal, without what it never had.
@@ -765,10 +874,14 @@ pub struct Data {
     pub aloud_screen: Vec<(String, [u32; 3])>,
     /// The file the Tools picker chose for the tool screen being opened.
     pub tool_doc: Option<DocId>,
+    /// Files Combine starts with (the ticked files of Files, or the picker's).
+    pub combine_files: Vec<DocId>,
+    /// A viewer tool to start once the viewer opens (Tools: Edit PDF, Fill & Sign, Add comment).
+    pub start_tool: Option<crate::screens::viewer::quick::QuickTool>,
     /// The button beside +: 0 voice note, 1 scan a QR code, 2 new note, 3 none.
     pub home_shortcut: usize,
-    /// The links Home's menu opens (Saved links), with their folders.
-    pub saved_links: LinkLibrary,
+    /// The Saved links page: links and their folders.
+    pub saved_links: crate::screens::home::links::LinkLibrary,
     /// Recently opened documents, newest first.
     pub recents: Vec<DocId>,
     pub thought: Thought,
@@ -1003,7 +1116,7 @@ impl Data {
             updated: Stamp::now(),
             pinned: false,
             pictures: Vec::new(),
-            archive: Vec::new(),
+            archived: Vec::new(),
         });
         id
     }
@@ -1017,6 +1130,7 @@ impl Data {
             nodes: vec![MapNode { text: "Main idea".into(), parent: None, side: 0, color: 0x1C2433 }],
             updated: Stamp::now(),
             pinned: false,
+            look: Default::default(),
         });
         id
     }
@@ -1027,13 +1141,15 @@ impl Data {
         self.category_order.iter().copied().filter(|c| !self.hidden_categories.contains(c)).collect()
     }
 
-    /// The chips of the desk: the shown categories, then Folders when there are folders.
+    /// The desk's chips after "All": the shown categories, with Folders after
+    /// Notes while there is at least one folder (Kotlin shows the chip then).
     pub fn desk_categories(&self) -> Vec<Category> {
-        let mut v = self.shown_categories();
-        if !self.folders.is_empty() {
-            v.push(Category::Folders);
+        let mut shown: Vec<Category> = self.shown_categories().into_iter().filter(|c| *c != Category::Folders).collect();
+        if !self.folders.is_empty() && !self.hidden_categories.contains(&Category::Folders) {
+            let at = shown.iter().position(|c| *c == Category::Notes).map_or(0, |i| i + 1);
+            shown.insert(at, Category::Folders);
         }
-        v
+        shown
     }
 
     /// The fake data set.
@@ -1118,7 +1234,7 @@ impl Data {
             Photo { id: PhotoId(2), note: NoteId(3), list: None, seed: 23 },
             Photo { id: PhotoId(3), note: NoteId(4), list: None, seed: 37 },
         ];
-        let item = |t: &str, done: bool| TodoItem { text: t.into(), done };
+        let item = |t: &str, done: bool| TodoItem { text: t.into(), done, completed_at: None };
         let todos = vec![
             TodoList {
                 id: ListId(1),
@@ -1131,9 +1247,9 @@ impl Data {
                     item("Olive oil", false),
                 ],
                 updated: Stamp::minutes(90),
-                archive: Vec::new(),
                 pinned: false,
                 pictures: Vec::new(),
+                archived: Vec::new(),
             },
             // Created last, so the newest: it leads the desk.
             TodoList {
@@ -1145,9 +1261,9 @@ impl Data {
                     item("Try Quick Look", false),
                 ],
                 updated: Stamp::minutes(5),
-                archive: Vec::new(),
                 pinned: false,
                 pictures: Vec::new(),
+                archived: Vec::new(),
             },
         ];
         let node = |t: &str, parent: Option<usize>, side: i8, color: u32| MapNode {
@@ -1168,6 +1284,7 @@ impl Data {
             ],
             updated: Stamp::hours(2),
             pinned: false,
+            look: Default::default(),
         }];
         let voices = vec![
             Voice {
@@ -1202,6 +1319,7 @@ impl Data {
             Category::Slides,
             Category::Images,
             Category::Audio,
+            Category::Folders,
         ];
         Self {
             backend: Box::new(crate::backend::MockBackend::with_documents(documents.clone())),
@@ -1226,8 +1344,10 @@ impl Data {
             read_aloud_doc: None,
             aloud_screen: Vec::new(),
             tool_doc: None,
+            combine_files: Vec::new(),
+            start_tool: None,
             home_shortcut: 0,
-            saved_links: LinkLibrary::default(),
+            saved_links: Default::default(),
             recents,
             thought: thought_for_day(Stamp::now().epoch_day()),
             owner_name: String::new(),
@@ -1237,6 +1357,7 @@ impl Data {
             qr_history: Vec::new(),
             qr_keep_history: false,
             viewer_prefs: ViewerPrefs::default(),
+            viewer_keys: Vec::new(),
             qr_library: vec![
                 SavedQr {
                     id: 1,
@@ -1322,6 +1443,57 @@ pub struct SettingsPrefs {
     pub preferred_apps: Vec<String>,
     /// The picture chosen for the Gallery wallpaper, in the app's files.
     pub wallpaper_picture: Option<String>,
+    /// Which sky sits behind the app.
+    pub wallpaper: crate::screens::settings::Wallpaper,
+    /// The face of the interface text.
+    pub font: crate::screens::settings::AppFont,
+}
+
+/// A key of the viewer's keyboard shortcuts (Settings > Keyboard shortcuts),
+/// as Kotlin `viewerKey` takes them. `lib.rs` queues them in `Data::viewer_keys`;
+/// the viewer drains the queue (`Data::take_viewer_keys`) and acts on them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewerKey {
+    NextPage,
+    PreviousPage,
+    /// The arrow keys: a tenth of the view.
+    ScrollDown,
+    ScrollUp,
+    ScrollRight,
+    ScrollLeft,
+    Print,
+    ZoomIn,
+    ZoomOut,
+}
+
+impl SettingsPrefs {
+    /// Name each tool under its glyph in the bars (Toolbar labels).
+    pub fn toolbar_labels(&self) -> bool {
+        self.toolbar_labels
+    }
+    /// In a document the Share button becomes Open, for another file (hold it to share).
+    pub fn open_button_in_viewer(&self) -> bool {
+        self.open_button
+    }
+    /// Find shows "3 of 12".
+    pub fn search_count(&self) -> bool {
+        self.search_count
+    }
+    /// The status bar shows with the toolbars in documents.
+    pub fn status_bar_in_documents(&self) -> bool {
+        self.status_bar
+    }
+    /// The viewer takes keys from a keyboard.
+    pub fn keyboard_shortcuts(&self) -> bool {
+        self.shortcuts
+    }
+}
+
+impl Data {
+    /// The shortcut keys pressed since the viewer last asked, oldest first.
+    pub fn take_viewer_keys(&mut self) -> Vec<ViewerKey> {
+        std::mem::take(&mut self.viewer_keys)
+    }
 }
 
 impl Default for SettingsPrefs {
@@ -1335,7 +1507,7 @@ impl Default for SettingsPrefs {
             shortcuts: false,
             offer_suggestions: true,
             dock_search: false,
-            toolbar_labels: false,
+            toolbar_labels: true,
             open_button: false,
             pdf_recents_cards: false,
             app_lock: false,
@@ -1347,6 +1519,8 @@ impl Default for SettingsPrefs {
             ocr_models: Vec::new(),
             preferred_apps: Vec::new(),
             wallpaper_picture: None,
+            wallpaper: Default::default(),
+            font: Default::default(),
         }
     }
 }

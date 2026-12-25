@@ -3,14 +3,23 @@
 //! paragraph at a time. The paragraph being read is marked pale yellow, its
 //! current word stronger; the pages scroll to follow and turn when a page is
 //! done. Without a voice a timer paces the words, so the bar still works.
+//! The marks are multiplied into the page, as Kotlin's `BlendMode.Multiply`
+//! (#FFFFBB for the paragraph, #F8D904 for the word); a tap on a word moves
+//! the reading there. The speed and the language come from the prefs; a
+//! remembered place is offered with Start over; password-protected documents
+//! are refused, as Kotlin's `startReadAloud`.
 
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rust_glass::prelude::*;
 
 use super::canvas::{Canvas, Overlay, PageMap};
-use crate::backend::{Backend, Fetch, PageText, PtRect};
-use crate::mock::DocId;
+use crate::backend::{Fetch, PageText, PtRect};
+use super::quick::QuickTool;
+use crate::mock::{Data, DocId};
 use crate::screens::audio::player::{Bar, SPEEDS};
 use crate::voice::{Speech, SpeechEvent};
 
@@ -120,6 +129,31 @@ pub struct Aloud {
     followed: Option<(usize, usize)>,
     problem: Option<&'static str>,
     titled: bool,
+    /// The first frame's checks are done (protected document, prefs).
+    checked: bool,
+    /// Started from a remembered place: say so, with Start over.
+    resumed: bool,
+    lang: &'static str,
+    /// The text of the pages on screen, for a tap on a word.
+    texts: HashMap<usize, Arc<PageText>>,
+    /// A word tapped on the pages: page, glyph (written by [`Highlight`]).
+    tapped: Rc<Cell<Option<(usize, usize)>>>,
+    /// The marks fading in after the paragraph changes, 0 to 1.
+    fade: f32,
+    faded_for: Option<(usize, usize)>,
+}
+
+const START_OVER: &str = "read aloud start over";
+/// How far from a word a tap still finds it, screen points (Kotlin's 12 dp).
+const TAP_SLOP: f32 = 12.0;
+
+/// Starts Read aloud when the viewer was opened for it (a Tools tile, a file's
+/// menu): the tool waiting in `pending_tool`.
+pub(super) fn take_start(state: &mut super::State) {
+    if state.pending_tool == Some(QuickTool::ReadAloud) && state.view == super::View::Pages {
+        state.pending_tool = None;
+        state.aloud = Some(super::remember::aloud_new(state));
+    }
 }
 
 impl Drop for Aloud {
@@ -151,6 +185,13 @@ impl Aloud {
             followed: None,
             problem: None,
             titled: false,
+            checked: false,
+            resumed: false,
+            lang: "",
+            texts: HashMap::new(),
+            tapped: Rc::new(Cell::new(None)),
+            fade: 0.0,
+            faded_for: None,
         }
     }
 
@@ -158,6 +199,7 @@ impl Aloud {
     pub fn resume(place: [u32; 3]) -> Self {
         let mut a = Self::new(place[0] as usize, None);
         a.start_at = Some((place[1] as usize, place[2] as usize));
+        a.resumed = true;
         a
     }
 
@@ -165,6 +207,11 @@ impl Aloud {
     pub fn position(&self) -> Option<[u32; 3]> {
         if self.finished {
             return None;
+        }
+        // Not loaded yet: the place it will start at, so the remembered one
+        // is not overwritten with the top of the page meanwhile.
+        if let Some((b, w)) = self.start_at {
+            return Some([self.page as u32, b as u32, w as u32]);
         }
         Some([self.page as u32, self.block as u32, self.word as u32])
     }
@@ -187,7 +234,7 @@ impl Aloud {
         let at = b.words.get(self.word).map_or(0, |w| w.b.0);
         self.base = at;
         let text = b.text[at..].to_string();
-        self.speech.speak(&text, SPEEDS[self.speed.min(6)], "")
+        self.speech.speak(&text, SPEEDS[self.speed.min(6)], self.lang)
     }
 
     fn halt(&mut self) {
@@ -268,12 +315,62 @@ impl Aloud {
         &mut self,
         ctx: &mut Context,
         area: Rect,
-        backend: &mut dyn Backend,
+        data: &mut Data,
         doc: DocId,
         title: &str,
         count: usize,
         canvas: &mut Canvas,
     ) -> bool {
+        if !self.checked {
+            match data.backend.info(doc) {
+                Fetch::Pending => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(40));
+                    return false;
+                }
+                Fetch::Ready(i) if i.encrypted => {
+                    ctx.haptic(Feel::Reject);
+                    ctx.toast(Some(Icon::Warning), "Read aloud isn't available for password-protected documents.");
+                    return true;
+                }
+                _ => {}
+            }
+            self.checked = true;
+            self.speed = crate::screens::audio::saved_speed(data);
+            self.lang = crate::screens::audio::speech_lang(data);
+            if self.resumed {
+                ctx.toast_with_action(None, "Reading on from where you stopped", "Start over", START_OVER);
+            }
+        }
+        if ctx.toast_taken(START_OVER) {
+            self.halt();
+            self.page = 0;
+            self.loaded = None;
+            self.start_at = None;
+            self.start_glyph = None;
+            self.block = 0;
+            self.word = 0;
+            self.word_t = 0.0;
+            self.finished = false;
+            self.playing = true;
+            self.resync = true;
+        }
+        if let Some((page, glyph)) = self.tapped.take() {
+            ctx.haptic(Feel::Tick);
+            self.restart_at(page, glyph);
+        }
+        let backend = data.backend.as_mut();
+        // The text of the pages on screen, for a tap on a word.
+        for p in canvas.map().visible() {
+            if !self.texts.contains_key(&p)
+                && let Fetch::Ready(t) = backend.page_text(doc, p as u32)
+            {
+                self.texts.insert(p, t);
+            }
+        }
+        if self.texts.len() > 12 {
+            let keep = canvas.map().visible();
+            self.texts.retain(|p, _| keep.contains(p));
+        }
         if !self.titled {
             self.titled = true;
             crate::host::read_aloud_title(title);
@@ -324,6 +421,15 @@ impl Aloud {
             crate::host::keep_screen_on(true);
         }
         self.follow(canvas, ctx.screen);
+        let at = self.loaded.as_ref().map(|l| (l.page, self.block));
+        if at != self.faded_for {
+            self.faded_for = at;
+            self.fade = 0.0;
+        }
+        if self.fade < 1.0 {
+            self.fade = if ctx.theme.reduce_motion { 1.0 } else { (self.fade + ctx.dt / 0.18).min(1.0) };
+            ctx.request_repaint();
+        }
         if self.playing {
             ctx.request_repaint();
         }
@@ -354,7 +460,18 @@ impl Aloud {
             phase: (ctx.time as f32 * 2.0) % std::f32::consts::TAU,
             problem,
         };
-        let out = bar.show(ctx, area);
+        let mut out = bar.show(ctx, area);
+        // The notification's buttons (ReadAloudService) do what the bar's do.
+        for m in crate::host::take_media() {
+            use crate::host::Media;
+            match m {
+                Media::Play => out.toggle |= !self.playing,
+                Media::Pause => out.toggle |= self.playing,
+                Media::Back => out.back = true,
+                Media::Forward => out.forward = true,
+                Media::Stop => out.stop = true,
+            }
+        }
         if out.toggle {
             if self.playing {
                 self.playing = false;
@@ -380,6 +497,7 @@ impl Aloud {
         }
         if let Some(sp) = out.speed {
             self.speed = sp;
+            data.viewer_prefs.aloud_speed = Some(sp);
             self.speech.set_rate(SPEEDS[sp.min(6)]);
             if self.playing {
                 self.halt();
@@ -470,26 +588,43 @@ impl Aloud {
         }
     }
 
-    /// What to paint on the pages: the paragraph and the word.
+    /// What to paint on the pages: the paragraph and the word. It also
+    /// takes a tap on a word of the pages on screen.
     pub fn highlight(&self) -> Option<Highlight> {
         let l = self.loaded.as_ref()?;
-        let b = l.blocks.get(self.block)?;
-        let word = b.words.get(self.word).and_then(|w| union(&l.text, w.g));
-        Some(Highlight { page: l.page, block: b.lines.clone(), word })
+        let texts = self.texts.iter().map(|(p, t)| (*p, t.clone())).collect();
+        let b = l.blocks.get(self.block);
+        let word = b.and_then(|b| b.words.get(self.word)).and_then(|w| union(&l.text, w.g));
+        Some(Highlight {
+            page: l.page,
+            block: b.map(|b| b.lines.clone()).unwrap_or_default(),
+            word,
+            fade: self.fade,
+            texts,
+            tapped: Some(self.tapped.clone()),
+        })
     }
 }
+
+/// The paragraph being read, pale yellow.
+pub const PARAGRAPH: u32 = 0xFFFFBB;
+/// Its current word, stronger.
+pub const WORD: u32 = 0xF8D904;
 
 /// The marks on the page being read.
 pub struct Highlight {
     page: usize,
     block: Vec<PtRect>,
     word: Option<PtRect>,
+    fade: f32,
+    texts: Vec<(usize, Arc<PageText>)>,
+    tapped: Option<Rc<Cell<Option<(usize, usize)>>>>,
 }
 
 impl Highlight {
     /// Marks nothing.
     pub fn none() -> Self {
-        Self { page: usize::MAX, block: Vec::new(), word: None }
+        Self { page: usize::MAX, block: Vec::new(), word: None, fade: 1.0, texts: Vec::new(), tapped: None }
     }
 }
 
@@ -501,12 +636,24 @@ impl Overlay for Highlight {
         let r = |r: &PtRect| {
             map.rect_to_screen(self.page, Rect { min: vec2(r.x0, r.y0), max: vec2(r.x1, r.y1) })
         };
+        let a = self.fade.clamp(0.0, 1.0);
         let mut p = ui.painter();
         for l in &self.block {
-            p.fill(r(l).expand(1.0), 2.0, Color::hex(0xFFF27A).alpha(0.42));
+            map.multiply(&mut p, self.page, r(l).expand(1.0), Color::hex(PARAGRAPH).alpha(a));
         }
         if let Some(w) = &self.word {
-            p.fill(r(w).expand(1.5), 2.0, Color::hex(0xF8D904).alpha(0.7));
+            map.multiply(&mut p, self.page, r(w).expand(1.5), Color::hex(WORD).alpha(a));
         }
+    }
+
+    /// A tap on a word moves the reading there (Kotlin `readAloudAt`).
+    fn tap(&mut self, map: &PageMap, at: Vec2) -> bool {
+        let Some(cell) = &self.tapped else { return false };
+        let Some((page, pt)) = map.hit(at) else { return false };
+        let Some((_, text)) = self.texts.iter().find(|(p, _)| *p == page) else { return false };
+        let slop = TAP_SLOP / map.scale(page).max(1e-3);
+        let Some(word) = text.word_at(pt.x, pt.y, slop) else { return false };
+        cell.set(Some((page, word.start)));
+        true
     }
 }

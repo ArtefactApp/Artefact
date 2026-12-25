@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only files/share/ can be handed to other apps. -->
+<!-- Only files/share/ can be handed to other apps; files/camera/ is where the camera app writes
+     the photo it takes for Scan or Add image (HostBridge take_photo). -->
 <paths>
     <files-path name="share" path="share/" />
+    <files-path name="camera" path="camera/" />
 </paths>

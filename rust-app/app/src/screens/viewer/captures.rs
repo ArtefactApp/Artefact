@@ -231,10 +231,10 @@ fn viewer_captures() -> Result<(), String> {
 
     // View settings and Reading Mode.
     let mut rig = start(1, false)?;
-    rig.app.screens.viewer.settings_open = true;
+    rig.app.screens.viewer.sheets.settings = true;
     rig.wait(50);
     save(&rig, "18-view-settings")?;
-    rig.app.screens.viewer.settings_open = false;
+    rig.app.screens.viewer.sheets.settings = false;
     super::set_view(&mut rig.app.screens.viewer, true, None);
     pump(&mut rig, 1.5);
     assert_eq!(rig.app.screens.viewer.view(), View::Reading);
@@ -274,5 +274,55 @@ fn viewer_captures() -> Result<(), String> {
     rig.key(Key::Enter);
     pump(&mut rig, 2.0);
     save(&rig, "25-unlocked")?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "writes PNGs"]
+fn viewer_shell_captures() -> Result<(), String> {
+    let mut rig = start(1, false)?;
+    rig.app.screens.viewer.sheets.info = true;
+    rig.wait(50);
+    save(&rig, "30-info")?;
+    rig.app.screens.viewer.sheets.info = false;
+    rig.wait(50);
+    rig.app.screens.viewer.sheets.settings = true;
+    rig.wait(50);
+    save(&rig, "31-view-settings")?;
+    rig.app.screens.viewer.sheets.settings = false;
+    rig.wait(50);
+    rig.app.screens.viewer.sheets.show_attachments();
+    pump(&mut rig, 1.0);
+    save(&rig, "32-attachments")?;
+    rig.app.screens.viewer.sheets.attachments = false;
+    rig.wait(50);
+    rig.app.screens.viewer.customize.open = true;
+    rig.wait(50);
+    save(&rig, "33-customize")?;
+    rig.app.screens.viewer.customize.open = false;
+    rig.wait(50);
+    rig.app.screens.viewer.page_menu.show_at(
+        0,
+        vec2(100.0, 100.0),
+        vec2(195.0, 300.0),
+        super::pagemenu::Allowed { has_text: false, annotate: true, fill: true, edit: true },
+    );
+    rig.wait(40);
+    save(&rig, "34-page-menu")?;
+    rig.app.screens.viewer.page_menu.close();
+    rig.wait(40);
+    rig.app.screens.viewer.measure.start();
+    rig.wait(30);
+    tap(&mut rig, vec2(100.0, 300.0));
+    pump(&mut rig, 0.5);
+    tap(&mut rig, vec2(250.0, 420.0));
+    pump(&mut rig, 0.5);
+    save(&rig, "35-measure")?;
+    rig.app.screens.viewer.measure.leave();
+    rig.app.screens.viewer.link.start();
+    rig.wait(30);
+    swipe(&mut rig, vec2(80.0, 250.0), vec2(280.0, 320.0), 10);
+    rig.wait(50);
+    save(&rig, "36-add-link")?;
     Ok(())
 }

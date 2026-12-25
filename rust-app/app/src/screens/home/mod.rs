@@ -7,6 +7,7 @@
 mod art;
 pub(crate) mod cards;
 mod dock;
+pub(crate) mod links;
 pub(crate) mod model;
 mod pages;
 
@@ -338,11 +339,17 @@ fn imported_audio(ctx: &mut Context, data: &mut Data) {
         ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t use that audio file");
         return;
     }
+    // Its length from the file (a WAV's header, or the phone's player).
+    let Some(duration_ms) = crate::screens::audio::audio_duration(&to) else {
+        let _ = std::fs::remove_file(&to);
+        ctx.toast(Some(Icon::Warning), "This audio can\u{2019}t be played here. On a computer, choose a WAV file.");
+        return;
+    };
     let title = path.file_stem().map_or("Imported audio".to_string(), |s| s.to_string_lossy().into_owned());
     data.voices.push(crate::mock::Voice {
         id,
         title,
-        duration_ms: 0,
+        duration_ms,
         updated: crate::mock::Stamp::now(),
         pinned: false,
     });
@@ -924,7 +931,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                     let path = crate::voice::note_path(v.0);
                     if ui.add(MenuItem::new("Export voice note").icon(Icon::Share)).clicked() {
                         if path.exists() {
-                            let name = format!("{}.m4a", data.voice(v).map_or("Voice note", |x| x.title.as_str()));
+                            let name = crate::screens::audio::voice_file_name(data.voice(v).map_or("Voice note", |x| x.title.as_str()), &path, false);
                             crate::host::hand_file(ui.ctx, data.data_dir.as_deref(), &path, &name, crate::host::Hand::Share);
                         } else {
                             ui.ctx.toast(Some(Icon::Warning), "No recording to export");
@@ -1130,7 +1137,7 @@ fn empty(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                     let id = data.new_todo();
                     nav.push(Route::Todo(id));
                 }
-                Category::Audio => ui.ctx.toast(Some(Icon::Music), "Recording starts with the microphone"),
+                Category::Audio => state.dock.start_recording(ui.ctx),
                 Category::Folders => crate::screens::folders::ask_new(ui.ctx),
                 _ => crate::host::pick_documents(ui.ctx),
             }
@@ -1262,36 +1269,80 @@ mod routing {
     }
 }
 
-/// The dialog that names a voice note.
+/// The sheet that names a voice note (Kotlin `NameSheet`): the date and length
+/// under the title, one field with the name selected and the keyboard up,
+/// Cancel and Save. An empty name clears it.
 fn voice_rename(ctx: &mut Context, data: &mut Data) {
     if ctx.toast_taken("name voice") {
         let saved: Option<crate::mock::VoiceId> = ctx.get(Id::new("voice just saved"));
         if let Some(v) = saved {
             let title = data.voice(v).map(|x| x.title.clone()).unwrap_or_default();
             ctx.set(Id::new("voice rename"), (Some(v), title));
+            ctx.set(Id::new("voice rename frames"), 0u32);
         }
     }
     let (target, mut text): (Option<crate::mock::VoiceId>, String) = ctx.get(Id::new("voice rename"));
     let Some(id) = target else { return };
+    let frames: u32 = ctx.get(Id::new("voice rename frames"));
+    let field_id = Id::new("voice rename field");
+    let sub = data.voice(id).map(|v| {
+        let secs = v.duration_ms / 1000;
+        if v.duration_ms > 0 {
+            format!("{}  \u{b7}  {}:{:02}", v.updated.short_date(), secs / 60, secs % 60)
+        } else {
+            v.updated.short_date()
+        }
+    });
     let mut open = true;
     let mut answer = None;
-    rust_glass::widgets::dialog::modal(ctx, Id::new("voice rename dialog"), &mut open, 320.0, |ui| {
-        ui.spacing = 12.0;
-        ui.align = Align::Center;
-        let style = TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center);
+    rust_glass::widgets::dialog::sheet(ctx, Id::new("voice rename sheet"), &mut open, 380.0, 230.0, |ui| {
+        ui.spacing = 10.0;
         let ink = ui.surface.text_color();
-        ui.styled_text("Name this voice note", style, ink);
-        ui.align = Align::Start;
+        let sec = ui.surface.secondary_color();
+        ui.styled_text("Name this voice note", TextStyle::new(18.0).weight(Weight::Semibold), ink);
+        if let Some(sub) = &sub {
+            ui.styled_text(sub, TextStyle::new(13.0), sec);
+        }
         let width = ui.available_width();
-        ui.add(TextEdit::new(&mut text).hint("Enter name").width(width));
+        let field = ui.allocate(vec2(width, 54.0));
+        ui.painter().fill(field, 18.0, ink.fade(0.07));
+        crate::kit::glyphs::draw(
+            ui,
+            vec2(field.min.x + 14.0 + 10.0, field.center().y),
+            19.0,
+            crate::kit::glyphs::Glyph::Mic,
+            Color::PURPLE,
+        );
+        let inner = Rect { min: vec2(field.min.x + 44.0, field.min.y), max: vec2(field.max.x - 12.0, field.max.y) };
+        let mut first = false;
+        ui.in_rect("voice rename field box", inner, |ui| {
+            // wait a moment for the sheet to rise before the keyboard comes up
+            first = frames == 8;
+            let out = crate::kit::field::Field::new(field_id, &mut text)
+                .style(TextStyle::new(17.0))
+                .hint("Enter name")
+                .focus(frames >= 8 && frames < 14)
+                .caret_at_end(true)
+                .width(inner.width())
+                .show(ui);
+            if out.enter {
+                answer = Some(true);
+            }
+        });
+        if first {
+            crate::kit::field::set_selection(ui.ctx, field_id, 0, text.len());
+        }
+        if text.chars().count() > 120 {
+            text = text.chars().take(120).collect();
+        }
+        ui.space(6.0);
         let each = (width - 10.0) / 2.0;
         ui.spacing = 10.0;
-        let valid = !text.trim().is_empty();
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked() {
+            if ui.add(Button::new("Cancel").width(each)).clicked {
                 answer = Some(false);
             }
-            if ui.add_enabled(valid, |ui| ui.add(Button::new("Done").prominent().width(each))).clicked() {
+            if ui.add(Button::new("Save").prominent().width(each)).clicked {
                 answer = Some(true);
             }
         });
@@ -1306,5 +1357,7 @@ fn voice_rename(ctx: &mut Context, data: &mut Data) {
         ctx.set(Id::new("voice rename"), (None::<crate::mock::VoiceId>, String::new()));
     } else {
         ctx.set(Id::new("voice rename"), (Some(id), text));
+        ctx.set(Id::new("voice rename frames"), frames + 1);
+        ctx.request_repaint();
     }
 }

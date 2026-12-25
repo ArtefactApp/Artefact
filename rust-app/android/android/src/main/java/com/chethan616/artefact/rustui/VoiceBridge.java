@@ -1,11 +1,13 @@
 package com.chethan616.artefact.rustui;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaPlayer;
 import android.media.MediaRecorder;
+import android.media.audiofx.NoiseSuppressor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -91,6 +93,7 @@ final class VoiceBridge {
 
     // ----- the microphone -----
     private AudioRecord record;
+    private NoiseSuppressor suppressor;
     private Thread recThread;
     private volatile boolean recRun;
     private boolean wantRec;
@@ -98,6 +101,8 @@ final class VoiceBridge {
     // ----- the player -----
     private MediaPlayer player;
     private boolean completed;
+    /** What the player plays, for its notification. */
+    private String playTitle = "Voice note";
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -158,6 +163,51 @@ final class VoiceBridge {
         }
     }
 
+    /** A button of the voice note's notification (any thread): play, pause or stop. */
+    static void notePlayer(String action) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            VoiceBridge v = current;
+            if (v != null) {
+                v.onNotePlayer(action);
+            }
+        });
+    }
+
+    private void onNotePlayer(String action) {
+        MediaPlayer p = player;
+        if (p == null) {
+            LocalAudioService.hide(activity);
+            return;
+        }
+        try {
+            switch (action) {
+                case "play":
+                    if (completed) {
+                        p.seekTo(0);
+                        completed = false;
+                    }
+                    p.start();
+                    LocalAudioService.show(activity, playTitle, true);
+                    break;
+                case "pause":
+                    if (p.isPlaying()) {
+                        p.pause();
+                    }
+                    LocalAudioService.show(activity, playTitle, false);
+                    break;
+                default:
+                    if (p.isPlaying()) {
+                        p.pause();
+                    }
+                    LocalAudioService.hide(activity);
+                    break;
+            }
+        } catch (IllegalStateException ignored) {
+            // Released meanwhile.
+        }
+        reportPlayer();
+    }
+
     void command(String what, Uri uri) {
         switch (what) {
             case "tts-init":
@@ -193,13 +243,21 @@ final class VoiceBridge {
                 wantRec = true;
                 startRecording();
                 break;
+            case "rec-settings":
+                // The microphone was refused before: the app's page in the phone's settings.
+                activity.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", activity.getPackageName(), null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                break;
             case "rec-stop":
                 wantRec = false;
                 stopRecording();
                 break;
-            case "play-open":
+            case "play-open": {
+                String t = uri.getQueryParameter("title");
+                playTitle = t == null || t.trim().isEmpty() ? "Voice note" : t;
                 playOpen(uri.getQueryParameter("path"));
                 break;
+            }
             case "play-play":
                 if (player != null) {
                     if (completed) {
@@ -208,12 +266,17 @@ final class VoiceBridge {
                     }
                     player.start();
                     reportPlayer();
+                    // Goes on with the app in the background, with its notification.
+                    LocalAudioService.show(activity, playTitle, true);
                 }
                 break;
             case "play-pause":
                 if (player != null && player.isPlaying()) {
                     player.pause();
                     reportPlayer();
+                }
+                if (LocalAudioService.running) {
+                    LocalAudioService.show(activity, playTitle, false);
                 }
                 break;
             case "play-seek":
@@ -226,6 +289,7 @@ final class VoiceBridge {
                 break;
             case "play-close":
                 releasePlayer();
+                LocalAudioService.hide(activity);
                 break;
             default:
                 Log.w(TAG, "unknown command " + what);
@@ -419,7 +483,19 @@ final class VoiceBridge {
         if (record != null) {
             return;
         }
+        // Status -4: under 60 MB free where the recording goes (Kotlin startVoice).
+        if (activity.getCacheDir().getUsableSpace() < 60L * 1024 * 1024) {
+            wantRec = false;
+            nativeRec(-4);
+            return;
+        }
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+                // Refused before: the app explains (status -3), as Kotlin's MicRationaleDialog.
+                wantRec = false;
+                nativeRec(-3);
+                return;
+            }
             activity.requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, RECORD_REQUEST);
             return;
         }
@@ -434,6 +510,17 @@ final class VoiceBridge {
                 return;
             }
             record = r;
+            // The phone's noise suppressor, when it has one (Kotlin VoiceRecorder).
+            if (NoiseSuppressor.isAvailable()) {
+                try {
+                    suppressor = NoiseSuppressor.create(r.getAudioSessionId());
+                    if (suppressor != null) {
+                        suppressor.setEnabled(true);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Recording goes on without it.
+                }
+            }
             recRun = true;
             r.startRecording();
             recThread = new Thread(() -> {
@@ -462,6 +549,10 @@ final class VoiceBridge {
         recThread = null;
         AudioRecord r = record;
         record = null;
+        if (suppressor != null) {
+            suppressor.release();
+            suppressor = null;
+        }
         if (t != null) {
             try {
                 t.join(400);
@@ -496,6 +587,9 @@ final class VoiceBridge {
             p.setOnCompletionListener(m -> {
                 completed = true;
                 nativePlayState(m.getDuration(), false);
+                if (LocalAudioService.running) {
+                    LocalAudioService.show(activity, playTitle, false);
+                }
             });
             player = p;
             completed = false;
@@ -542,8 +636,9 @@ final class VoiceBridge {
         if (wantRec && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             startRecording();
         } else if (wantRec) {
+            // Status -2: the person said no to the microphone.
             wantRec = false;
-            nativeRec(-1);
+            nativeRec(-2);
         }
     }
 
@@ -562,7 +657,7 @@ final class VoiceBridge {
             nativeSpeech(speaking, 2, 0, 0);
             speaking = 0;
         }
-        if (player != null) {
+        if (player != null && !LocalAudioService.running) {
             try {
                 if (player.isPlaying()) {
                     player.pause();
@@ -577,6 +672,7 @@ final class VoiceBridge {
     void onDestroy() {
         stopRecording();
         releasePlayer();
+        LocalAudioService.hide(activity);
         if (current == this) {
             current = null;
         }

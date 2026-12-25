@@ -127,8 +127,10 @@ pub fn byte_of(text: &str, utf16: usize) -> usize {
 // ----- the microphone -----
 
 static SAMPLES: Mutex<Vec<i16>> = Mutex::new(Vec::new());
-/// 0 nothing, 1 recording, -1 the microphone or its permission is not there.
-static REC: AtomicU64 = AtomicU64::new(0);
+/// 0 nothing, 1 recording, below 0 it cannot: -1 the microphone failed,
+/// -2 its permission was refused, -3 refused before (the app explains), -4
+/// under 60 MB free.
+static REC: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
 pub fn rec_reset() {
     lock(&SAMPLES).clear();
@@ -145,14 +147,19 @@ pub fn take_samples() -> Vec<i16> {
     std::mem::take(&mut *lock(&SAMPLES))
 }
 
-/// From Java: 1 recording, -1 it cannot.
+/// From Java: 1 recording, below 0 it cannot (see `REC`).
 pub fn on_rec(status: i32) {
-    REC.store(if status > 0 { 1 } else { u64::MAX }, Ordering::Relaxed);
+    REC.store(status.clamp(-4, 1), Ordering::Relaxed);
     wake();
 }
 
 pub fn rec_failed() -> bool {
-    REC.load(Ordering::Relaxed) == u64::MAX
+    REC.load(Ordering::Relaxed) < 0
+}
+
+/// Why the microphone could not record: the last status from Java.
+pub fn rec_status() -> i32 {
+    REC.load(Ordering::Relaxed)
 }
 
 // ----- playback -----

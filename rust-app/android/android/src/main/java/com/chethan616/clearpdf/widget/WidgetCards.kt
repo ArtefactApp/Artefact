@@ -294,7 +294,7 @@ internal class WidgetCards(private val ctx: Context, private val w: Int, private
     // ---- Recent and Starred: the documents, newest first ------------------------------------------------
 
     /** A document of the Recent or Starred card: its name and kind (pdf, word, sheets, slides, text). */
-    class Doc(val name: String, val kind: String)
+    class Doc(val name: String, val kind: String, val page: String? = null)
 
     /** Where each document's row landed, for the widget's tap targets. */
     class Row(val index: Int, val top: Int, val height: Int)
@@ -326,6 +326,13 @@ internal class WidgetCards(private val ctx: Context, private val w: Int, private
             c.save(); c.translate(pad, y); l.draw(c); c.restore()
             return DrawnDocs(bmp, rows)
         }
+        // the newest documents' first pages, fanned (when the app has made them)
+        val pages = docs.take(3).mapNotNull { d -> d.page?.let { decode(File(it), 400, 520) } }
+        if (pages.isNotEmpty() && h > dp(230f)) {
+            val fanH = minOf(h * 0.34f, dp(130f))
+            fan(c, pages, w / 2f, y + fanH / 2f + dp(2f), fanH, if (dark) 0.5f else 0.25f)
+            y += fanH + dp(12f)
+        }
         val rowH = dp(40f)
         val gap = dp(6f)
         for ((i, d) in docs.withIndex()) {
@@ -348,6 +355,32 @@ internal class WidgetCards(private val ctx: Context, private val w: Int, private
             y += rowH + gap
         }
         return DrawnDocs(bmp, rows)
+    }
+
+    /** The pages fanned about [cx], [cy]: each [fanH] tall, the first on top, tilted a few degrees apart. */
+    private fun fan(c: Canvas, pages: List<Bitmap>, cx: Float, cy: Float, fanH: Float, shade: Float) {
+        val tilt = floatArrayOf(0f, -9f, 9f)
+        val shift = floatArrayOf(0f, -dp(34f), dp(34f))
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.White.toArgb() }
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.Black.copy(alpha = shade).toArgb(); maskFilter = android.graphics.BlurMaskFilter(dp(5f), android.graphics.BlurMaskFilter.Blur.NORMAL) }
+        val bit = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        // the last (back) page first, the newest on top
+        for (i in pages.indices.reversed()) {
+            val p = pages[i]
+            val ph = fanH
+            val pw = (p.width * ph / p.height).coerceAtMost(w * 0.42f)
+            val rect = RectF(-pw / 2f, -ph / 2f, pw / 2f, ph / 2f)
+            c.save()
+            c.translate(cx + shift[i], cy + if (i == 0) 0f else dp(5f))
+            c.rotate(tilt[i])
+            c.drawRoundRect(RectF(rect).apply { offset(0f, dp(2f)) }, dp(5f), dp(5f), shadow)
+            c.drawRoundRect(rect, dp(5f), dp(5f), edge)
+            val inset = RectF(rect).apply { inset(dp(1.5f), dp(1.5f)) }
+            val clip = Path().apply { addRoundRect(inset, dp(4f), dp(4f), Path.Direction.CW) }
+            c.clipPath(clip)
+            c.drawBitmap(p, null, inset, bit)
+            c.restore()
+        }
     }
 
     private fun decode(file: File, maxW: Int, maxH: Int): Bitmap? = runCatching {

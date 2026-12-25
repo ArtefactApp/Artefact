@@ -1,6 +1,7 @@
 //! The pages that slide in over Settings: App language, Read aloud language,
 //! Categories and the open source licences.
 
+use crate::i18n::{tr, trf};
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
@@ -15,25 +16,28 @@ fn choice_icon(selected: bool, other: Icon) -> Icon {
     if selected { Icon::Check } else { other }
 }
 
-/// App language: the phone's, or one of the nine the interface is translated to.
+/// App language: the phone's, or one of the twelve the interface is translated to.
 pub fn language(ui: &mut Ui, data: &mut Data) {
-    text::intro(ui, "Choose the language used throughout Artefact.");
-    text::section_heading(ui, "App language", false);
+    text::intro(ui, tr("settings_language_body"));
+    text::section_heading(ui, tr("settings_language"), false);
     rows::panel(ui, |ui, list| {
-        let system = format!("System default ({SYSTEM_LANGUAGE})");
+        let system = trf("settings_language_system", &[&crate::i18n::system_name()]);
         let on = data.prefs.language.is_none();
-        let row = Row::new(&system).note_if(on.then_some("Selected"));
+        let row = Row::new(&system).note_if(on.then_some(tr("read_aloud_language_selected")));
         let row = if on { row.icon(Icon::Check, Color::BLUE) } else { row.globe(Color::BLUE) };
         if list.nav(ui, row).clicked {
             data.prefs.language = None;
+            ui.ctx.request_relayout();
         }
         for (i, language) in LANGUAGES.iter().enumerate() {
             let on = data.prefs.language == Some(i);
             let tile = if on { Color::BLUE } else { Color::INDIGO };
-            let row = Row::new(language.name).note_if(on.then_some("Selected"));
+            let row = Row::new(language.name).note_if(on.then_some(tr("read_aloud_language_selected")));
             let row = if on { row.icon(Icon::Check, tile) } else { row.globe(tile) };
             if list.nav(ui, row).clicked {
                 data.prefs.language = Some(i);
+                // Every text is laid out again in the new language, with no restart.
+                ui.ctx.request_relayout();
             }
         }
     });
@@ -41,14 +45,14 @@ pub fn language(ui: &mut Ui, data: &mut Data) {
 
 /// Read aloud language: the phone's, or one of the voices it has.
 pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
-    text::intro(ui, "Choose the language used when reading documents aloud.");
-    text::section_heading(ui, "Read aloud", false);
+    text::intro(ui, tr("settings_read_aloud_language_body"));
+    text::section_heading(ui, tr("common_tool_read_aloud"), false);
     rows::panel(ui, |ui, list| {
-        let system = format!("System default ({SYSTEM_LANGUAGE})");
+        let system = trf("settings_language_system", &[&SYSTEM_LANGUAGE]);
         let on = data.prefs.voice.is_none();
         let row = Row::new(&system)
             .icon(choice_icon(on, Icon::Volume), Color::BLUE)
-            .note_if(on.then_some("Selected"));
+            .note_if(on.then_some(tr("read_aloud_language_selected")));
         if list.nav(ui, row).clicked {
             data.prefs.voice = None;
         }
@@ -60,12 +64,12 @@ pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
             let on = data.prefs.voice == Some(i);
             let tile = if on { Color::BLUE } else { Color::INDIGO };
             let row =
-                Row::new(name).icon(choice_icon(on, Icon::Volume), tile).note_if(on.then_some("Selected"));
+                Row::new(name).icon(choice_icon(on, Icon::Volume), tile).note_if(on.then_some(tr("read_aloud_language_selected")));
             if list.nav(ui, row).clicked {
                 data.prefs.voice = Some(i);
             }
         }
-        let row = Row::new("Voice settings").icon(Icon::Gear, Color::TEAL);
+        let row = Row::new(tr("read_aloud_voice_settings")).icon(Icon::Gear, Color::TEAL);
         if list.nav(ui, row).clicked {
             super::host_rows::ask(ui.ctx, "voice_settings", "Voice settings open on the phone");
         }
@@ -90,7 +94,7 @@ fn category_icon(category: Category) -> Icon {
 
 /// Categories: which chips the desk shows, and in what order.
 pub fn categories(ui: &mut Ui, data: &mut Data) {
-    text::intro(ui, "Choose which categories Home shows, and in what order.");
+    text::intro(ui, tr("settings_home_categories_body"));
     let accents = [
         Color::BLUE,
         Color::TEAL,
@@ -124,7 +128,7 @@ pub fn categories(ui: &mut Ui, data: &mut Data) {
             let group_h = ui.ctx.theme.control_height + 4.0;
             let at = vec2(r.rect.max.x - rows::PAD - switch_w - gap - group_w, c.y - group_h * 0.5);
             let group = Rect::from_min_size(at, vec2(group_w, group_h));
-            let moves = [(Icon::ChevronUp, "Move up"), (Icon::ChevronDown, "Move down")];
+            let moves = [(Icon::ChevronUp, tr("home_category_move_up")), (Icon::ChevronDown, tr("home_category_move_down"))];
             if let Some(k) = ui.in_rect(("move", i), group, |ui| ButtonGroup::new(&moves).show(ui)) {
                 if k == 0 && i > 0 {
                     swap = Some((i, i - 1));
@@ -166,7 +170,7 @@ pub fn shown_names(data: &Data) -> String {
 pub fn licences(state: &mut State, ui: &mut Ui) {
     text::intro(
         ui,
-        "Artefact stands on these open-source works. Tap one for its licence; the arrow opens its source.",
+        tr("licences_intro"),
     );
     for group in &GROUPS {
         text::section_heading(ui, group.title, false);
@@ -182,7 +186,7 @@ pub fn licences(state: &mut State, ui: &mut Ui) {
                 let terms = ui.layout_text(credit.terms, &TextStyle::new(caption - 0.5).wrap(w - 36.0));
                 let licence = open.then(|| {
                     ui.layout_text(
-                        "The full licence text is with its source.",
+                        tr("licences_text_at_source"),
                         &TextStyle::new(caption - 1.0).wrap(w - 36.0),
                     )
                 });
@@ -234,30 +238,30 @@ pub fn licences(state: &mut State, ui: &mut Ui) {
 pub fn ocr(state: &mut State, ui: &mut Ui, data: &mut Data) {
     text::intro(
         ui,
-        "Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.",
+        tr("ocr_import_hint"),
     );
     let mut remove = None;
     let mut choose = None;
     rows::panel(ui, |ui, list| {
         let on = data.prefs.ocr_model.is_none();
-        let row = Row::new("English").icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some("Selected"));
+        let row = Row::new("English").icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some(tr("read_aloud_language_selected")));
         if list.nav(ui, row).clicked {
             choose = Some(None);
         }
         for name in &data.prefs.ocr_models {
             let on = data.prefs.ocr_model.as_deref() == Some(name.as_str());
             let label = super::host_rows::model_label(name);
-            let row = Row::new(&label).icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some("Selected"));
+            let row = Row::new(&label).icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some(tr("read_aloud_language_selected")));
             if list.nav(ui, row).clicked {
                 choose = Some(Some(name.clone()));
             }
-            let remove_label = format!("Remove {label}");
+            let remove_label = trf("ocr_remove_model", &[&label]);
             let row = Row::new(&remove_label).icon(Icon::Trash, Color::RED);
             if list.nav(ui, row).clicked {
                 remove = Some(name.clone());
             }
         }
-        let row = Row::new("Import language file").icon(Icon::Folder, Color::BLUE);
+        let row = Row::new(tr("ocr_import_model")).icon(Icon::Folder, Color::BLUE);
         if list.nav(ui, row).clicked {
             state.ocr_pending = true;
             crate::host::pick_files(ui.ctx, "ocr", &[], false);

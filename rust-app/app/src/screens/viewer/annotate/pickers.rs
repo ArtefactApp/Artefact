@@ -202,6 +202,23 @@ pub fn width_picker(ui: &mut Ui, current: f32) -> Option<f32> {
     r
 }
 
+/// The eraser's radius, 2 to 24 points, with a ring that size.
+pub fn eraser_picker(ui: &mut Ui, radius: &mut f32) {
+    title(ui, "Eraser size");
+    let t = ui.layout_text(&format!("{} pt radius", radius.round() as i32), &TextStyle::new(14.0));
+    let r = ui.allocate(vec2(ui.available_width(), t.size.y + 4.0));
+    let sec = ui.surface.secondary_color();
+    ui.painter().text(r.min + vec2(8.0, 0.0), &t, sec);
+    let w = ui.available_width() - 16.0;
+    ui.add(Slider::new(radius, 2.0..=24.0).step(1.0).width(w));
+    let r = ui.allocate(vec2(ui.available_width(), 56.0));
+    let d = (*radius * 2.0).clamp(8.0, 48.0);
+    let ring = Rect::from_center_size(r.center(), Vec2::splat(d));
+    let mut p = ui.painter();
+    p.fill(ring, Corner::Capsule, Color::white(0.13));
+    p.stroke(ring, Corner::Capsule, 1.5, Color::hex(0xE52237));
+}
+
 /// The text size picker's contents.
 pub fn size_picker(ui: &mut Ui, value: &mut f32) -> bool {
     title(ui, "Text size");

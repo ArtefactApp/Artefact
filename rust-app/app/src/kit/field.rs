@@ -32,7 +32,11 @@ use super::text::shaded_text;
 pub enum Kind {
     Body,
     Bold,
-    /// A `**` mark.
+    /// `*italic*`, `~~struck~~` and `` `code` `` words.
+    Italic,
+    Struck,
+    Code,
+    /// A `**`, `*`, `~~` or backtick mark.
     Marker,
     /// Text of a `# ` line.
     Head,
@@ -55,16 +59,25 @@ pub fn pieces(line: &str, off: usize) -> Vec<(usize, usize, Kind)> {
     let mut i = if heading { 2 } else { 0 };
     let mut plain = i;
     while i < line.len() {
-        if line[i..].starts_with("**")
-            && let Some(j) = close_of(line, i + 2)
+        let mark = ["`", "**", "~~", "*"].into_iter().find(|m| line[i..].starts_with(m));
+        if let Some(m) = mark
+            && (m != "*" || !line[..i].ends_with(|c: char| c == '*' || c.is_alphanumeric()))
+            && let Some(j) = close_of(line, i + m.len(), m)
         {
             if plain < i {
                 out.push((off + plain, off + i, body));
             }
-            out.push((off + i, off + i + 2, marker));
-            out.push((off + i + 2, off + j, bold));
-            out.push((off + j, off + j + 2, marker));
-            i = j + 2;
+            let kind = match m {
+                "**" => bold,
+                _ if heading => bold,
+                "`" => Kind::Code,
+                "~~" => Kind::Struck,
+                _ => Kind::Italic,
+            };
+            out.push((off + i, off + i + m.len(), marker));
+            out.push((off + i + m.len(), off + j, kind));
+            out.push((off + j, off + j + m.len(), marker));
+            i = j + m.len();
             plain = i;
             continue;
         }
@@ -97,12 +110,12 @@ fn mark_pieces(line: &str, off: usize, marks: &[(usize, usize, u8)]) -> Vec<(usi
     out
 }
 
-/// Where the `**` closing a bold run that opened just before `from` starts:
+/// Where the `mark` closing a run that opened just before `from` starts:
 /// at least one character after `from`.
-fn close_of(line: &str, from: usize) -> Option<usize> {
+fn close_of(line: &str, from: usize, mark: &str) -> Option<usize> {
     let first = line.get(from..)?.chars().next()?;
     let start = from + first.len_utf8();
-    line[start..].find("**").map(|p| start + p)
+    line[start..].find(mark).map(|p| start + p)
 }
 
 // ------------------------------------------------------------ the flow
@@ -167,6 +180,9 @@ impl Styles {
         match kind {
             Kind::Body | Kind::Marker => self.body,
             Kind::Bold => self.bold,
+            Kind::Italic => self.body.italic(),
+            Kind::Struck => self.body,
+            Kind::Code => self.body.mono(),
             Kind::Head | Kind::HeadMarker => self.head,
             Kind::Mark(bits) => {
                 let mut st = self.body;
@@ -607,6 +623,9 @@ pub struct Out {
     pub backspace_empty: bool,
     /// Where the caret is, while the field has focus, in points.
     pub caret: Option<Rect>,
+    /// A link ([`Field::links`]) that was tapped while the field was not
+    /// being written in.
+    pub link: Option<usize>,
 }
 
 /// A text field. See the module.
@@ -629,6 +648,7 @@ pub struct Field<'a> {
     marks: Option<&'a [(usize, usize, u8)]>,
     squiggles: &'a [(usize, usize)],
     line: f32,
+    links: &'a [(usize, usize)],
 }
 
 impl<'a> Field<'a> {
@@ -654,6 +674,7 @@ impl<'a> Field<'a> {
             marks: None,
             squiggles: &[],
             line: 0.0,
+            links: &[],
         }
     }
     /// Draws runs in their own style: byte ranges of the text covering all
@@ -662,6 +683,13 @@ impl<'a> Field<'a> {
     pub fn marks(mut self, marks: &'a [(usize, usize, u8)], line: f32) -> Self {
         self.marks = Some(marks);
         self.line = line;
+        self
+    }
+    /// Byte ranges that are web links: drawn in blue with a line under
+    /// while the field is not focused, and a tap on one is reported in
+    /// [`Out::link`] instead of starting to write.
+    pub fn links(mut self, ranges: &'a [(usize, usize)]) -> Self {
+        self.links = ranges;
         self
     }
     /// Red wavy lines under these byte ranges (misspelt words).
@@ -778,6 +806,27 @@ impl<'a> Field<'a> {
         let touch = ui.ctx.input.touch;
         let mut r = ui.interact(id, rect, if touch { Sense::Click } else { Sense::Drag });
         ui.ctx.focusable(id);
+        // A tap on a link of a field at rest follows it: the field stays as it is.
+        let mut link = None;
+        let resting = !self.focus && !was_focused(ui.ctx, id);
+        if resting
+            && !self.links.is_empty()
+            && (if touch { r.clicked } else { r.pressed })
+            && let Some(p) = r.pointer.or(ui.ctx.input.pointer)
+        {
+            let q = p - rect.min;
+            let at = shaped.hit(q);
+            link = self.links.iter().position(|&(a, b)| {
+                shaped.spans(a, b).iter().any(|&(x0, x1, top, h)| q.x >= x0 && q.x <= x1 && q.y >= top && q.y <= top + h)
+                    && at >= a
+                    && at <= b
+            });
+        }
+        if link.is_some() {
+            r.clicked = false;
+            r.pressed = false;
+            r.held = false;
+        }
         if self.focus {
             ui.ctx.set_focus(Some(id));
             r.focused = true;
@@ -1090,9 +1139,13 @@ impl<'a> Field<'a> {
                 let shade = self.shade && fl.words <= SHADED_WORDS;
                 for line in &fl.lines {
                     for fr in &line.frags {
+                        let linked = !r.focused
+                            && self.links.iter().any(|&(a, b)| fr.start >= a && fr.end - fr.trail <= b);
                         let color = match fr.kind {
+                            _ if linked => Color::hex(0x2E9BFF),
                             Kind::Body => ink.fade(0.86),
-                            Kind::Bold | Kind::Head | Kind::Mark(_) => ink,
+                            Kind::Bold | Kind::Head | Kind::Italic | Kind::Code | Kind::Mark(_) => ink,
+                            Kind::Struck => ink.fade(0.6),
                             Kind::Marker | Kind::HeadMarker => ink.fade(0.30),
                         };
                         let at = origin + vec2(fr.x, line.top + (line.h - fr.layout.size.y) * 0.5);
@@ -1100,6 +1153,11 @@ impl<'a> Field<'a> {
                             shaded_text(ui, at, &fr.layout, color, dark);
                         } else {
                             ui.painter().text(at, &fr.layout, color);
+                        }
+                        if fr.kind == Kind::Struck {
+                            let w = fr.layout.caret(fr.end - fr.start - fr.trail).0;
+                            let y = at.y + fr.layout.size.y * 0.55;
+                            ui.painter().line(vec2(at.x, y), vec2(at.x + w, y), 1.4, color);
                         }
                         if let Kind::Mark(bits) = fr.kind
                             && bits & 4 != 0
@@ -1110,6 +1168,15 @@ impl<'a> Field<'a> {
                             ui.painter().line(vec2(at.x, y), vec2(at.x + w, y), 1.2, color);
                         }
                     }
+                }
+            }
+        }
+        if !r.focused && !self.links.is_empty() {
+            let mut p = ui.painter();
+            for &(a, b) in self.links {
+                for (s0, s1, top, height) in shaped.spans(a.min(shown.len()), b.min(shown.len())) {
+                    let y = top + height - 4.0;
+                    p.line(origin + vec2(s0, y), origin + vec2(s1, y), 1.0, Color::hex(0x2E9BFF));
                 }
             }
         }
@@ -1215,7 +1282,7 @@ impl<'a> Field<'a> {
             let c = origin + vec2(cx, cy);
             Rect { min: c, max: c + vec2(1.0, ch) }
         });
-        Out { response: r, changed, enter: out_enter, backspace_empty: out_backspace_empty, caret }
+        Out { response: r, changed, enter: out_enter, backspace_empty: out_backspace_empty, caret, link }
     }
 }
 

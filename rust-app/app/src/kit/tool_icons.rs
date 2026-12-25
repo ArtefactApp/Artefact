@@ -37,6 +37,7 @@ pub enum ToolGlyph {
     Pencil,
     Folder,
     Retake,
+    QrCode,
 }
 
 struct Shape {
@@ -47,6 +48,17 @@ struct Shape {
 impl ToolGlyph {
     fn shape(self) -> Shape {
         let (strokes, fills): (&'static [&'static str], &'static [&'static str]) = match self {
+            ToolGlyph::QrCode => (
+                &[
+                    "M3 3 H8 V8 H3 Z",
+                    "M16 3 H21 V8 H16 Z",
+                    "M3 16 H8 V21 H3 Z",
+                    "M21 16 H18 C16.9 16 16 16.9 16 18 V21",
+                    "M12 7 V10 C12 11.1 11.1 12 10 12 H7",
+                    "M3 12 H3.1 M12 3 H12.1 M12 16 V16.1 M16 12 H17 M21 12 V12.1 M12 21 V20 M21 21 V21.1",
+                ],
+                &[],
+            ),
             ToolGlyph::Lock => (
                 &["M7.5 10.5 L7.5 7.5 A4.5 4.5 0 0 1 16.5 7.5 L16.5 10.5"],
                 &[

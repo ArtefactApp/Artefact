@@ -2,19 +2,19 @@
 
 use rust_glass::prelude::*;
 
-use super::common::{self, file_card, note_card};
+use super::common::{self, Card, file_card, note_card};
+use super::deliver;
 use super::frame::{self, Action, Foot, Title};
 use super::job::{self, Job};
 use crate::kit::text;
-use crate::mock::Data;
+use crate::mock::{Data, Document};
 use crate::shell::Nav;
 
-/// The levels: name, what it does, and how small the copy gets (the mock's
-/// guess).
-const LEVELS: [(&str, &str, f32); 3] = [
-    ("High compression", "Smallest file, images softer", 0.30),
-    ("Medium compression", "Balanced file size and quality", 0.55),
-    ("Low compression", "Bigger file, images sharpest", 0.80),
+/// The levels: name and what it does.
+const LEVELS: [(&str, &str); 3] = [
+    ("High compression", "Smallest file, images softer"),
+    ("Medium compression", "Balanced file size and quality"),
+    ("Low compression", "Bigger file, images sharpest"),
 ];
 
 pub struct State {
@@ -34,8 +34,9 @@ pub fn show(
     area: Rect,
     nav: &mut Nav,
     data: &mut Data,
+    doc: &Document,
+    card: &Card,
 ) {
-    let Some(doc) = common::picked(data).cloned() else { return };
     let busy = job.is_some();
     let action = Action { label: "Compress", enabled: !busy, foot: Foot::Right };
     let out = frame::show(
@@ -47,12 +48,12 @@ pub fn show(
         |_| {},
         |ui, _| {
             ui.space(6.0);
-            file_card(ui, &doc);
+            file_card(ui, card);
             text::section_heading(ui, "Compression level", false);
             let width = ui.available_width();
             ui.add(Segmented::new(&mut state.level, &["High", "Medium", "Low"]).width(width));
             ui.space(4.0);
-            let (name, about, _) = LEVELS[state.level.min(2)];
+            let (name, about) = LEVELS[state.level.min(2)];
             note_card(ui, "compress level", name, about);
         },
     );
@@ -65,14 +66,8 @@ pub fn show(
             2 => (300, 450, 80),
             _ => (150, 225, 60),
         };
-        let dir = job::out_dir(data.backend.as_ref(), doc.id);
-        let path = job::free_path(&dir, &format!("{}_compressed", doc.title()), "pdf");
-        let orig_bytes = data
-            .backend
-            .path(doc.id)
-            .and_then(|p| std::fs::metadata(p).ok())
-            .map(|m| m.len())
-            .unwrap_or(doc.size_kb as u64 * 1024);
+        let path = deliver::out_path(data, &format!("{}_compressed", doc.title()), "pdf");
+        let orig_bytes = common::bytes_of(data, doc);
         let args = serde_json::json!({
             "path": path.to_string_lossy(),
             "color": { "downsample": true, "ppi": ppi, "above_ppi": above, "compression": "jpeg", "quality": quality },
@@ -81,9 +76,7 @@ pub fn show(
             "remove_unreferenced_dests": true,
         });
         let ticket = data.backend.tool(doc.id, "doc_optimize", &args.to_string());
-        let kb = (doc.size_kb as f32 * LEVELS[state.level.min(2)].2) as u32;
-        let done =
-            format!("Saved as {}_compressed.pdf ({})", doc.title(), common::size_text(kb));
+        let done = format!("Saved as {}_compressed.pdf in Downloads", doc.title());
         *job = Some(
             Job::ticket(ctx, "Compressing\u{2026}", ticket, Icon::Check, done)
                 .with_output(path)
@@ -91,15 +84,14 @@ pub fn show(
         );
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
-        if let Some(path) = done.output.as_deref()
-            && path.exists()
-        {
-            let _ = data.backend.add_path(path);
-            data.backend.rescan();
-        }
         if done.ok {
             nav.back();
         }
-        ctx.toast(Some(done.icon), done.message);
+        match done.output.as_deref().filter(|p| p.is_file()) {
+            Some(path) => {
+                deliver::file(ctx, data, path);
+            }
+            None => ctx.toast(Some(done.icon), done.message),
+        }
     }
 }

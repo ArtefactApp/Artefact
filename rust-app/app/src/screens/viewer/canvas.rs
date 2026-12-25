@@ -91,6 +91,11 @@ pub trait Overlay {
     fn tap(&mut self, _map: &PageMap, _at: Vec2) -> bool {
         false
     }
+    /// A drag with the mouse's main button from `from`, now at `to`, while no
+    /// tool is on: `true` takes it (selecting text), so the pages stay put.
+    fn drag_select(&mut self, _map: &PageMap, _from: Vec2, _to: Vec2) -> bool {
+        false
+    }
     /// A long press on the pages: `true` takes it.
     fn long_press(&mut self, _map: &PageMap, _at: Vec2) -> bool {
         false
@@ -109,9 +114,31 @@ pub struct PageMap<'a> {
     sizes: &'a [Vec2],
     visible: (usize, usize),
     current: usize,
+    /// The page images drawn this frame: page, where on screen, the image.
+    drawn: &'a [(usize, Rect, ImageId)],
 }
 
 impl<'a> PageMap<'a> {
+    /// Multiplies `color` into the page's pixels inside `r` (screen points),
+    /// as Compose's `BlendMode.Multiply`: the page images under `r` are drawn
+    /// again there, tinted. White paper takes the colour, black ink stays
+    /// black. Read aloud marks its paragraph and word this way.
+    pub fn multiply(&self, p: &mut rust_glass::Painter, page: usize, r: Rect, color: Color) {
+        for (pg, at, img) in self.drawn {
+            if *pg != page {
+                continue;
+            }
+            let part = at.intersect(r);
+            if !part.is_positive() {
+                continue;
+            }
+            let size = at.size();
+            let f = |v: Vec2| vec2((v.x - at.min.x) / size.x.max(1e-6), (v.y - at.min.y) / size.y.max(1e-6));
+            let uv = Rect { min: f(part.min), max: f(part.max) };
+            p.image(part, 0.0, *img, uv, color);
+        }
+    }
+
     /// The canvas on screen.
     pub fn area(&self) -> Rect {
         self.area
@@ -263,6 +290,8 @@ pub struct Canvas {
     laid_out: Option<(Vec2, Mode, (f32, f32), usize, u32)>,
     zoom: f32,
     scroll: Vec2,
+    /// Where a mouse selection drag began, while it lasts.
+    selecting: Option<Vec2>,
     press: Option<Press>,
     glide: [Glide; 2],
     zoom_to: Option<ZoomTo>,
@@ -279,6 +308,8 @@ pub struct Canvas {
     area: Rect,
     night: bool,
     waker_set: bool,
+    /// The page images drawn this frame ([`PageMap::multiply`]).
+    drawn: Vec<(usize, Rect, ImageId)>,
 }
 
 impl Default for Canvas {
@@ -301,6 +332,7 @@ impl Canvas {
             laid_out: None,
             zoom: 1.0,
             scroll: Vec2::ZERO,
+            selecting: None,
             press: None,
             glide: [Glide::Rest; 2],
             zoom_to: None,
@@ -316,6 +348,7 @@ impl Canvas {
             area: Rect::NOTHING,
             night: false,
             waker_set: false,
+            drawn: Vec::new(),
         }
     }
 
@@ -462,6 +495,7 @@ impl Canvas {
             sizes: &self.sizes,
             visible: (visible.start, visible.end),
             current: self.current_page(),
+            drawn: &self.drawn,
         }
     }
 
@@ -529,6 +563,18 @@ impl Canvas {
     pub fn zoom_step(&mut self, ctx: &Context, dir: i32) {
         let z1 = (self.zoom + ZOOM_STEP * dir as f32).clamp(self.min_zoom(), MAX_ZOOM);
         self.animate_zoom(ctx, z1, self.view * 0.5);
+    }
+
+    /// Whether a zoom step in (`dir` > 0) or out would change anything.
+    pub fn can_zoom(&self, dir: i32) -> bool {
+        if dir > 0 { self.zoom < MAX_ZOOM - 0.01 } else { self.zoom > self.min_zoom() + 0.01 }
+    }
+
+    /// Moves the view by a share of its size (the arrow keys).
+    pub fn scroll_by(&mut self, share: Vec2) {
+        self.stop();
+        let by = mul(share, self.view);
+        self.scroll = self.clamp_scroll(self.scroll + by, self.zoom);
     }
 
     /// Stops every motion where it is.
@@ -801,6 +847,36 @@ impl Canvas {
 
     // ------------------------------------------------------------ fingers
 
+    /// A mouse drag that an overlay takes as a selection (a finger pans).
+    /// `true` while it has the pointer.
+    fn follow_mouse_select(&mut self, ctx: &mut Context, r: &Response, overlays: &mut [&mut dyn Overlay]) -> bool {
+        if ctx.input.touch {
+            self.selecting = None;
+            return false;
+        }
+        let at = r.pointer.or(ctx.input.pointer);
+        let from = match (self.selecting, &self.press) {
+            (Some(from), _) if !r.pressed => Some(from),
+            (_, Some(p)) if !r.pressed && !p.dragging && !p.long && !p.double && r.held => {
+                at.filter(|a| (*a - p.origin).length() > TOUCH_SLOP).map(|_| p.origin)
+            }
+            _ => None,
+        };
+        let (Some(from), Some(to)) = (from, at) else {
+            self.selecting = None;
+            return false;
+        };
+        let map = self.map();
+        if !overlays.iter_mut().any(|o| o.drag_select(&map, from, to)) {
+            self.selecting = None;
+            return false;
+        }
+        self.press = None;
+        self.pending_tap = None;
+        self.selecting = (r.held && !r.released).then_some(from);
+        true
+    }
+
     fn follow_press(&mut self, ctx: &mut Context, r: &Response) -> Option<Event> {
         let now = ctx.time;
         let mut out = None;
@@ -1031,7 +1107,9 @@ impl Canvas {
         } else if ui.ctx.pinching() {
             self.press = None;
         } else if let Some(r) = r {
-            event = self.follow_press(ui.ctx, &r);
+            if !self.follow_mouse_select(ui.ctx, &r, overlays) {
+                event = self.follow_press(ui.ctx, &r);
+            }
         }
         if !ui.ctx.input.touch && !tool {
             let wheel = ui.scroll_wheel(id.with("wheel"), area, true, true);
@@ -1108,6 +1186,7 @@ impl Canvas {
         let visible = self.visible();
         self.tiles.begin();
         self.detail.clear();
+        self.drawn.clear();
         let full = rust_glass::rect(0.0, 0.0, 1.0, 1.0);
         let snap = |v: f32| (v * ppp).round() / ppp;
         for i in visible.clone() {
@@ -1153,6 +1232,7 @@ impl Canvas {
             }
             if let Some(img) = base_img {
                 ui.painter().image(r, 0.0, img, full, Color::WHITE);
+                self.drawn.push((i, r, img));
             }
             // The part of the page on screen, in its points.
             let vis = r.intersect(area);
@@ -1184,6 +1264,7 @@ impl Canvas {
                 let scale = s.get();
                 let tiles = &mut self.tiles;
                 let detail_list = &mut self.detail;
+                let drawn = &mut self.drawn;
                 let mut p = ui.painter();
                 tiles::cover(size, s, vis_pt, |px| {
                     let key = TileKey { page, scale: s, rect: Some(px), generation: generation_now };
@@ -1194,6 +1275,7 @@ impl Canvas {
                         let at = r.min + vec2(px.x as f32, px.y as f32) / scale * k;
                         let sz = vec2(px.width as f32, px.height as f32) / scale * k;
                         p.image(Rect::from_min_size(at, sz), 0.0, img, full, Color::WHITE);
+                        drawn.push((i, Rect::from_min_size(at, sz), img));
                     }
                 });
             }

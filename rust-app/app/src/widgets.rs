@@ -29,6 +29,39 @@ fn millis(s: Stamp) -> u64 {
 
 /// The widgets' content, as JSON. `dark`: the app's theme, which the cards wear.
 pub fn export(data: &Data, dark: bool) -> String {
+    export_in(data, dark, None)
+}
+
+/// A document's first page, kept small for the Recent widget's fan.
+fn page_file(dir: &Path, id: u32) -> std::path::PathBuf {
+    dir.join("widget-pages").join(format!("{id}.jpg"))
+}
+
+/// Asks the backend for the first pages of the newest documents and keeps each as a small JPEG
+/// (what the Recent widget fans). True when a page was written.
+fn keep_pages(dir: &Path, data: &mut Data) -> bool {
+    let mut wrote = false;
+    let ids: Vec<_> = data.recent_docs().into_iter().take(FAN).map(|d| d.id).collect();
+    for id in ids {
+        let file = page_file(dir, id.0);
+        if file.is_file() {
+            continue;
+        }
+        if let crate::backend::Fetch::Ready(img) = data.backend.file_thumbnail(id, 320)
+            && let Some(rgba) = image::RgbaImage::from_raw(img.width, img.height, img.rgba.clone())
+        {
+            let _ = std::fs::create_dir_all(dir.join("widget-pages"));
+            let rgb = image::DynamicImage::ImageRgba8(rgba).to_rgb8();
+            wrote |= rgb.save_with_format(&file, image::ImageFormat::Jpeg).is_ok();
+        }
+    }
+    wrote
+}
+
+/// How many first pages the Recent card fans.
+const FAN: usize = 3;
+
+fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
     let mut lists: Vec<_> = data.todos.iter().collect();
     lists.sort_by_key(|l| !l.pinned);
     let lists: Vec<_> = lists
@@ -63,7 +96,10 @@ pub fn export(data: &Data, dark: bool) -> String {
             })
         })
         .collect();
-    let doc = |d: &crate::mock::Document| serde_json::json!({ "id": d.id.0, "name": d.name, "kind": kind(d.kind) });
+    let doc = |d: &crate::mock::Document| {
+        let page = dir.map(|dir| page_file(dir, d.id.0)).filter(|p| p.is_file());
+        serde_json::json!({ "id": d.id.0, "name": d.name, "kind": kind(d.kind), "page": page.map(|p| p.to_string_lossy().into_owned()) })
+    };
     let recent: Vec<_> = data.recent_docs().into_iter().take(6).map(doc).collect();
     let starred: Vec<_> = data.documents.iter().filter(|d| d.starred).take(6).map(doc).collect();
     serde_json::json!({ "dark": dark, "lists": lists, "notes": notes, "recent": recent, "starred": starred })
@@ -92,6 +128,7 @@ pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
             let done = done == "1";
             if i.done != done {
                 i.done = done;
+                i.completed_at = done.then(crate::mock::Stamp::now);
                 l.updated = Stamp::now();
                 changed = true;
             }
@@ -116,7 +153,8 @@ impl Export {
         }
         self.checked = now;
         take_ticks(dir, data);
-        let text = export(data, dark);
+        keep_pages(dir, data);
+        let text = export_in(data, dark, Some(dir));
         if text == self.last {
             return false;
         }

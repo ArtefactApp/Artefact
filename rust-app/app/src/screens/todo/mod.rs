@@ -1,18 +1,18 @@
 //! The to-do list editor: a title, the date it was last edited, a row for each
 //! thing to do with a tick, and "Add an item". Enter in a row makes a new row
 //! below it, Backspace in an empty row removes it, "Clear ticked items" in
-//! the toolbar drops what is done. Back and a More menu (Pin, Share, Delete)
+//! the toolbar moves what is done into a collapsible archive (with Undo). Back and a More menu (Pin, Share, Delete)
 //! sit above, the toolbar floats over the keyboard.
 //!
 //! Every edit goes straight into `mock::Data`, so the desk card follows. A
 //! list that is left empty is thrown away when the page closes.
 
+mod archive;
 #[cfg(test)]
 mod captures;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use rust_glass::context::HostCommand;
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::flat_press;
@@ -47,8 +47,10 @@ pub struct State {
     shadow: Option<TodoList>,
     /// The height of the keyboard in the last frame.
     keyboard: f32,
-    /// Whether the archive of cleared items is unfolded.
-    archive_open: bool,
+    /// The lists whose archive is open.
+    expanded: HashSet<ListId>,
+    /// The last clear, while its Undo can be taken.
+    cleared: Option<(ListId, archive::Cleared)>,
 }
 
 impl State {
@@ -77,7 +79,7 @@ enum Rows {
 }
 
 fn empty_item() -> TodoItem {
-    TodoItem { text: String::new(), done: false }
+    TodoItem { text: String::new(), done: false, completed_at: None }
 }
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
@@ -97,6 +99,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.focus = empty.then_some((Target::Title, false));
     }
     let title_id = Id::new(("list title", id));
+
+    // The toast's Undo: what was cleared comes back.
+    if ctx.toast_taken(UNDO)
+        && let Some((list, cleared)) = state.cleared.take()
+        && let Some(l) = data.todo_mut(list)
+    {
+        archive::undo(l, cleared);
+        l.updated = Stamp::now();
+        state.keys.remove(&list);
+    }
 
     let pics: Vec<(PhotoId, crate::screens::photo_editor::thumb::Thumb)> = data
         .todo(id)
@@ -199,7 +211,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     ui.spacing = 10.0;
                     let mut done = list.items[i].done;
                     if ui.checkbox(&mut done, "").changed {
-                        list.items[i].done = done;
+                        archive::set_done(&mut list.items[i], done);
                         list.updated = Stamp::now();
                     }
                     let t = ui.ctx.animate_bool(rid.with("done"), done, Tuning::SMOOTH);
@@ -229,11 +241,20 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     }
                 });
             });
+            completion_line(ui, rid, &list.items[i]);
             ui.space(6.0);
         }
         add_row = add_item_row(ui);
-        if !list.archive.is_empty() {
-            archive_section(ui, &list.archive, &mut state.archive_open, size);
+        if !list.archived.is_empty() {
+            let open = state.expanded.contains(&id);
+            if archive_header(ui, list.archived.len(), open) {
+                if open {
+                    state.expanded.remove(&id);
+                } else {
+                    state.expanded.insert(id);
+                }
+            }
+            archived_rows(ui, id, &list.archived, state.expanded.contains(&id));
         }
 
         match editor::pictures(ui, &seeds) {
@@ -280,32 +301,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             }
         }
         Some(1) => {
-            let mut removed = 0;
-            let mut i = 0;
-            while i < list.items.len() {
-                if list.items[i].done {
-                    let gone = list.items.remove(i);
-                    if !gone.text.trim().is_empty() {
-                        list.archive.push(crate::mock::ArchivedItem { text: gone.text, at: Stamp::now() });
-                    }
-                    keys.remove(i);
-                    removed += 1;
-                } else {
-                    i += 1;
-                }
-            }
-            if removed == 0 {
-                ctx.toast(Some(Icon::Check), "Nothing is ticked yet");
-            } else {
+            if let Some(cleared) = archive::clear_ticked(list) {
                 list.updated = Stamp::now();
-                ctx.toast(
-                    Some(Icon::Check),
-                    if removed == 1 { "1 item cleared".into() } else { format!("{removed} items cleared") },
-                );
-            }
-            if list.items.is_empty() {
-                list.items.push(empty_item());
-                keys.push(state.fresh());
+                if list.items.is_empty() {
+                    list.items.push(empty_item());
+                }
+                state.cleared = Some((id, cleared));
+                // Rows moved: each takes a fresh key.
+                keys = (0..list.items.len()).map(|_| state.fresh()).collect();
+                ctx.toast_with_action(Some(Icon::Check), "Completed tasks archived", "Undo", UNDO);
+            } else {
+                ctx.toast(Some(Icon::Check), "Nothing is ticked yet");
             }
         }
         Some(_) => acts.push(Act::AddPhoto),
@@ -362,21 +368,97 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             Act::Delete => {
                 if live_nav {
                     ctx.set_focus(None);
-                    data.todos.retain(|l| l.id != id);
+                    delete_list(data, id);
                     nav.back();
                     ctx.toast(Some(Icon::Trash), "List deleted");
                 }
             }
-            Act::Share(text) => {
-                ctx.host_commands.push(HostCommand::Copy(text));
-                ctx.toast(Some(Icon::Share), "Copied, ready to share");
-            }
+            Act::Share(text) => crate::host::share_text(ctx, &text),
             Act::OpenPhoto(p) => {
                 if live_nav {
                     nav.push(Route::PhotoEditor(p));
                 }
             }
         }
+    }
+}
+
+/// The id of the toast that takes a clear back.
+const UNDO: &str = "todo undo clear";
+
+/// Deletes a list and its pictures, records and files.
+fn delete_list(data: &mut Data, id: ListId) {
+    let photos = data.todo(id).map(|l| l.pictures.clone()).unwrap_or_default();
+    data.todos.retain(|l| l.id != id);
+    crate::screens::note::forget_photos(data, &photos);
+}
+
+/// "Completed Dec 23, 2026, 14:05", faded in under a ticked row.
+fn completion_line(ui: &mut Ui, rid: Id, item: &TodoItem) {
+    let t = ui.ctx.animate_bool(rid.with("when"), item.done, Tuning::SMOOTH);
+    if t < 0.01 {
+        return;
+    }
+    let words = when(item);
+    let ink = editor::ink(ui.ctx).fade(0.55 * t);
+    let style = TextStyle::new(ui.ctx.theme.caption_size);
+    let label = ui.layout_text(&words, &style);
+    let rect = ui.allocate(vec2(ui.available_width(), label.size.y * t));
+    ui.painter().text(vec2(rect.min.x + 40.0, rect.min.y), &label, ink);
+}
+
+fn when(item: &TodoItem) -> String {
+    item.completed_at
+        .map_or_else(|| "Completion time unknown".into(), |s| format!("Completed {}", s.date_time()))
+}
+
+/// "Archive (N)" with a chevron. Returns `true` when it is tapped.
+fn archive_header(ui: &mut Ui, count: usize, open: bool) -> bool {
+    let rect = ui.allocate(vec2(ui.available_width(), 48.0));
+    let r = ui.interact(ui.make_id("archive header"), rect, Sense::Click);
+    ui.ctx.focusable(r.id);
+    let sink = flat_press(ui.ctx, &r);
+    let shown = rect.scale_from_center(sink, sink);
+    let ink = editor::ink(ui.ctx);
+    let dark = ui.ctx.theme.dark;
+    let title = format!("Archive ({count})");
+    let size = ui.ctx.theme.body_size + 1.0;
+    let label = ui.layout_text(&title, &TextStyle::new(size));
+    shaded_text(ui, vec2(shown.min.x, shown.center().y - label.size.y * 0.5), &label, ink, dark);
+    let turn = ui.ctx.animate_bool(r.id.with("open"), open, Tuning::SNAP);
+    let at = vec2(shown.max.x - 14.0, shown.center().y);
+    ui.painter().icon(at, 18.0, Icon::ChevronDown, ink.fade(1.0 - turn));
+    ui.painter().icon(at, 18.0, Icon::ChevronUp, ink.fade(turn));
+    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
+        n.label(&title).expanded(open);
+    }
+    if r.clicked {
+        ui.ctx.haptic(Feel::Tap);
+    }
+    r.clicked
+}
+
+/// The archived items, newest done first, growing and fading in.
+fn archived_rows(ui: &mut Ui, list: ListId, archived: &[TodoItem], open: bool) {
+    let t = ui.ctx.animate_bool(Id::new(("archive rows", list)), open, Tuning::SMOOTH);
+    if t < 0.01 {
+        return;
+    }
+    let ink = editor::ink(ui.ctx);
+    let dark = ui.ctx.theme.dark;
+    let body = TextStyle::new(ui.ctx.theme.body_size + 1.0);
+    let small = TextStyle::new(ui.ctx.theme.caption_size);
+    let width = ui.available_width();
+    for item in archive::by_time(archived) {
+        let text = ui.layout_text(&item.text, &body.wrap(width));
+        let time = ui.layout_text(&when(item), &small);
+        let h = text.size.y + time.size.y + 12.0;
+        let rect = ui.allocate(vec2(width, h * t));
+        let old = ui.clip;
+        ui.clip = ui.clip.intersect(rect);
+        shaded_text(ui, rect.min + vec2(0.0, 6.0), &text, ink.fade(t), dark);
+        ui.painter().text(rect.min + vec2(0.0, 6.0 + text.size.y), &time, ink.fade(0.55 * t));
+        ui.clip = old;
     }
 }
 
@@ -408,39 +490,6 @@ fn add_item_row(ui: &mut Ui) -> bool {
     r.clicked
 }
 
-/// The folded "Archive" of cleared items, newest first, each with its time.
-fn archive_section(ui: &mut Ui, archive: &[crate::mock::ArchivedItem], open: &mut bool, size: f32) {
-    ui.space(10.0);
-    let rect = ui.allocate(vec2(ui.available_width(), 44.0));
-    let r = ui.interact(ui.make_id("archive head"), rect, Sense::Click);
-    ui.ctx.focusable(r.id);
-    let sink = flat_press(ui.ctx, &r);
-    let shown = rect.scale_from_center(sink, sink);
-    let dark = ui.ctx.theme.dark;
-    let ink = editor::ink(ui.ctx).fade(0.6);
-    let label = ui.layout_text(&format!("Archive ({})", archive.len()), &TextStyle::new(size - 2.0));
-    let t = ui.ctx.animate_bool(ui.make_id("archive open"), *open, Tuning::SMOOTH);
-    let icon = if *open { Icon::ChevronDown } else { Icon::ChevronRight };
-    ui.painter().icon(vec2(shown.min.x + 11.0, shown.center().y), 18.0, icon, ink);
-    shaded_text(ui, vec2(shown.min.x + 41.0, shown.center().y - label.size.y * 0.5), &label, ink, dark);
-    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
-        n.label("Archive");
-    }
-    if r.clicked {
-        ui.ctx.haptic(Feel::Tap);
-        *open = !*open;
-    }
-    if t > 0.01 {
-        for item in archive.iter().rev() {
-            let line = format!("{}   {}", item.text, item.at.when_label());
-            let text = ui.layout_text(&line, &TextStyle::new(size - 1.0));
-            let row = ui.allocate(vec2(ui.available_width(), 34.0));
-            let c = ink.fade(0.7 * t);
-            shaded_text(ui, vec2(row.min.x + 41.0, row.center().y - text.size.y * 0.5), &text, c, dark);
-        }
-    }
-}
-
 /// The list as plain text, for sharing: the title, then a line per row.
 fn share_text(list: &TodoList) -> String {
     let mut out = String::new();
@@ -459,7 +508,10 @@ fn share_text(list: &TodoList) -> String {
 /// A list left empty is thrown away when its page closes.
 fn close(data: &mut Data, id: ListId) {
     let empty = data.todo(id).is_some_and(|l| {
-        l.title.trim().is_empty() && l.items.iter().all(|i| i.text.trim().is_empty()) && l.pictures.is_empty()
+        l.title.trim().is_empty()
+            && l.items.iter().all(|i| i.text.trim().is_empty())
+            && l.pictures.is_empty()
+            && l.archived.is_empty()
     });
     if empty {
         data.todos.retain(|l| l.id != id);
@@ -490,11 +542,14 @@ mod tests {
         TodoList {
             id: ListId(1),
             title: "Groceries".into(),
-            items: items.iter().map(|(t, d)| TodoItem { text: (*t).into(), done: *d }).collect(),
+            items: items
+                .iter()
+                .map(|(t, d)| TodoItem { text: (*t).into(), done: *d, completed_at: None })
+                .collect(),
             updated: Stamp::now(),
             pinned: false,
             pictures: Vec::new(),
-            archive: Vec::new(),
+            archived: Vec::new(),
         }
     }
 

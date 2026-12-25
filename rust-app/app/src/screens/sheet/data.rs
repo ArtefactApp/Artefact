@@ -363,6 +363,11 @@ pub trait Book {
     /// Exports to a file in `format`. The result is the file's name.
     fn export(&mut self, format: &str) -> Op;
     fn deliver(&mut self, how: Deliver) -> Op;
+    /// The folder the workbook's files are written to (exports, saves), when
+    /// it is a real file.
+    fn directory(&mut self) -> Option<std::path::PathBuf> {
+        None
+    }
     /// Writes the working copy back (a save on close).
     fn save(&mut self) -> Op;
     /// The result of an edit, once. `None` while it runs.
@@ -416,9 +421,9 @@ pub fn parse_ref(target: &str) -> Option<(Option<String>, u32, u32)> {
     let cell = cell.split(':').next()?.replace('$', "");
     let split = cell.find(|c: char| c.is_ascii_digit())?;
     let (letters, digits) = cell.split_at(split);
-    let col = col_index(letters)?;
+    let col = col_index(&letters.to_ascii_uppercase())?;
     let row: u32 = digits.parse().ok()?;
-    (row >= 1).then_some((sheet, row - 1, col))
+    (row >= 1).then(|| (sheet, row - 1, col))
 }
 
 #[cfg(test)]
@@ -441,5 +446,9 @@ mod tests {
         assert_eq!(parse_ref("Sheet2!B4"), Some((Some("Sheet2".into()), 3, 1)));
         assert_eq!(parse_ref("#'My sheet'!A1:B2"), Some((Some("My sheet".into()), 0, 0)));
         assert_eq!(parse_ref("nothing"), None);
+        // Letters in any case; a sheet's name is matched without case by the screen.
+        assert_eq!(parse_ref("sheet2!b4"), Some((Some("sheet2".into()), 3, 1)));
+        assert_eq!(parse_ref("$aa$10"), Some((None, 9, 26)));
+        assert_eq!(parse_ref("B0"), None);
     }
 }

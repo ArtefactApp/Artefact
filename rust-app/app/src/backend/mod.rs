@@ -228,6 +228,16 @@ pub struct DocInfo {
     pub title: Option<String>,
     pub author: Option<String>,
     pub file_size: u64,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub creator: Option<String>,
+    pub producer: Option<String>,
+    /// "1.7", empty when not a PDF.
+    pub pdf_version: String,
+    pub tagged: bool,
+    pub signed: bool,
+    /// Files attached to the document itself.
+    pub attachments: u32,
     /// Formats [`Backend::export`] can write ("pdf", "docx"...). Empty for PDFs.
     pub export_formats: Vec<String>,
 }

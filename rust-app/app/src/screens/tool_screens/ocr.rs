@@ -3,10 +3,10 @@
 
 use rust_glass::prelude::*;
 
-use super::common::{self, file_card, note_card};
+use super::common::{Card, file_card, note_card};
 use super::frame::{self, Action, Foot, Title};
 use super::job::{self, Job};
-use crate::mock::Data;
+use crate::mock::{Data, Document};
 use crate::shell::Nav;
 
 #[derive(Default)]
@@ -21,8 +21,9 @@ pub fn show(
     area: Rect,
     nav: &mut Nav,
     data: &mut Data,
+    doc: &Document,
+    card: &Card,
 ) {
-    let Some(doc) = common::picked(data).cloned() else { return };
     let busy = job.is_some();
     let action = Action { label: "Recognize text", enabled: !busy, foot: Foot::Wide };
     let skip = &mut state.skip_text_pages;
@@ -35,7 +36,7 @@ pub fn show(
         |_| {},
         |ui, _| {
             ui.space(6.0);
-            file_card(ui, &doc);
+            file_card(ui, card);
             ui.space(6.0);
             note_card(
                 ui,
@@ -53,12 +54,37 @@ pub fn show(
     if out.action {
         let args = serde_json::json!({ "skip_text_pages": state.skip_text_pages });
         let ticket = data.backend.tool(doc.id, "ocr_recognize", &args.to_string());
-        *job = Some(Job::ticket(ctx, "Recognizing text\u{2026}", ticket, Icon::Check, "Text recognized"));
+        *job = Some(Job::ticket(ctx, "Recognizing text\u{2026}", ticket, Icon::Check, "Text recognized. It can now be selected, copied and searched."));
     }
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
+        let mut message = done.message;
         if done.ok {
-            nav.back();
+            if recognized(&done.raw) == Some(0) {
+                message = "No pages needed recognizing".into();
+                nav.back();
+            } else {
+                super::to_viewer(nav, doc.id);
+            }
         }
-        ctx.toast(Some(done.icon), done.message);
+        ctx.toast(Some(done.icon), message);
+    }
+}
+
+/// How many pages the engine read (`None` when it didn't list them).
+fn recognized(raw: &str) -> Option<usize> {
+    let v: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let pages = v.get("pages")?.as_array()?;
+    (!pages.is_empty()).then(|| pages.iter().filter(|p| p.get("skipped").is_none()).count())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_the_pages_read() {
+        assert_eq!(recognized(r#"{"pages":[{"page":1},{"page":2,"skipped":"has text"}]}"#), Some(1));
+        assert_eq!(recognized(r#"{"pages":[{"skipped":"x"}]}"#), Some(0));
+        assert_eq!(recognized(r#"{"pages":[]}"#), None);
     }
 }

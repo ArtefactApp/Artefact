@@ -16,8 +16,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Back stack, Back goes Files/Tools to Home, desk page back, Esc closes selection/search first | ClearApp.kt:168-174, doc 00 §4.5 | ✅ | shell.rs, screens/files/mod.rs:115 |
 | Screen transition: slide on the screen curve, both pages cached layers | ClearApp.kt route host, doc 00 §4.2 | ✅ (rust-glass curve and duration from theme) | shell.rs |
 | Wallpaper mood per route (Welcome, Settings, Note, Today, Thoughts, Files, Tools, Desk), fades between | ClearApp.kt:193-200, doc 00 §2.4 | ✅ | wallpaper.rs |
-| Wallpaper kinds: Aurora, Liquid, Gallery picture | SettingsScreen.kt WallpaperPicker | 🟡 Aurora and Liquid done; Gallery picks only toast "Pick a picture from your gallery" (no picker, no "Couldn't use that picture") | screens/settings/mod.rs:259, wallpaper.rs |
-| Toasts (GlassToast with action button, e.g. "Voice note saved" + Name it) | ClearApp.kt:314 | 🟡 toasts exist, no action button on them | lib.rs ctx.toast |
+| Wallpaper kinds: Aurora, Liquid, Gallery picture | SettingsScreen.kt WallpaperPicker | ✅ `wallpaper.rs` draws Aurora (mood per route), Liquid (the Kotlin jpgs, cropped) and the Gallery picture (kept as `wallpaper-<n>.jpg`, shade under the dark theme like `customShade`); Clean = one flat colour (Kotlin canvas); choice and picture kept in `prefs`; failure toast "Couldn't use that picture"; the tiles show the real pictures | wallpaper.rs, screens/settings/ |
+| Toasts (GlassToast with action button, e.g. "Voice note saved" + Name it) | ClearApp.kt:314 | ✅ rust-glass toast_with_action (6 s; Kotlin 8 s needs a library change) | lib.rs ctx.toast |
 | Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | 🟡 plain slide into viewer, no card-to-page reveal | shell.rs |
 | Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ❌ not needed unless reveal is added | n/a |
 | PDF tabs (several open documents, tab sheet, PdfTab picker) | viewer/PdfTabSheet.kt, MainActivity.kt:102-179, ToolScreens FilePickKind.PdfTab | ❌ | n/a |
@@ -27,8 +27,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | ❌ (handoff item 4) | n/a |
 | Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | 🟡 Quick Preview ported, untested on phone; open-with handoff pending | screens/quick_preview, launch.rs |
 | App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ❌ | n/a |
-| Keyboard shortcuts in the viewer (setting) | doc 00 §4.6 | 🟡 setting row exists, viewer keys not audited here | screens/settings/mod.rs |
-| Keep screen on (setting, 30 min idle) | doc 00 §4.7 | 🟡 setting row exists, behaviour not audited here | screens/settings/mod.rs |
+| Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | ✅ keys run only while the setting is on (screens/viewer/keys.rs); `lib.rs` also queues them as `ViewerKey` in `Data::viewer_keys` (`take_viewer_keys`), which the viewer does not drain yet (capped at 16) | screens/viewer/keys.rs, mod.rs, lib.rs, mock.rs |
+| Keep screen on (setting, 30 min idle) | doc 00 §4.7, MainActivity | ✅ documents keep the screen on until 30 min without a touch: the viewer (`keep_awake`) and `lib.rs` for a viewer, sheet, Word or pages screen (`host::keep_screen_on`; the two overlap) | screens/viewer/mod.rs keep_awake, lib.rs |
 | Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
 | RTL, TalkBack labels, large font | doc 00 §7 | 🟡 some `ui.access` labels, no RTL | kit/ |
 
@@ -42,7 +42,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Page dots capsule, Skip (fades on last page), Continue tinted by page, Get started on last | Onboarding.kt Dots, welcome_skip/next/start | ✅ | screens/onboarding/mod.rs:111-149 |
 | Finish: onboarded flag, distortion wave from the button, desk opens as it passes | Onboarding.kt | ✅ (rust-glass DistortionWave) | screens/onboarding/mod.rs:35 |
 | Choose a theme card / Customize your toolbar card (toolbar cards on the pages) | Onboarding.kt | ✅ as drawn cards | screens/onboarding/cards.rs |
-| Seed content on first run (seed note and list titles) | Onboarding.kt seed_note_title, seed_list_* | 🟡 mock seed data, not the Kotlin seed strings | mock.rs |
+| Seed content on first run (seed note and list titles) | Onboarding.kt seed_note_title, seed_list_* | ✅ a first start shows the Welcome on an empty desk; finishing it seeds the Kotlin note and list (`store::seed_notes`, Kotlin strings in the app's language); `onboarded` is kept | store.rs, lib.rs `keep_in` |
 | Page-change haptics (Tick/Tap/Confirm/Fall) | Onboarding.kt Feel.* | ✅ Tick on page change, Tap on Continue, Confirm on Get started, Fall on Skip; mascot tap plays Rise | screens/onboarding/mod.rs |
 | Back on the welcome leaves the app | doc 00 §4.5 | ✅ | shell.rs |
 | Show the welcome again (Settings) | Settings settings_show_welcome | ✅ | screens/settings/mod.rs:246 |
@@ -53,9 +53,9 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
 | 18 bot bodies with glossy light (key light, belly shade, rim) | mascot/MascotShapes.kt | ✅ (CPU-rasterised once) | kit/mascot.rs, kit/mascot_bodies.rs |
-| Moods: Idle, Thinking, Working, NeedsYou, Happy, Sad, Sleeping | Mascot.kt:63 | 🟡 only Idle and Happy | kit/mascot.rs:23 |
+| Moods: Idle, Thinking, Working, NeedsYou, Happy, Sad, Sleeping | Mascot.kt:63 | ✅ all seven moods (face drawn per mood, Kotlin gaze per mood) | kit/mascot.rs |
 | Breathing, hop now and then (Happy), jump + squash + thud on tap, tap haptic | Mascot.kt, LocalMascotHop | ✅ (Feel::Rise on tap) | kit/mascot.rs:305-340 |
-| Face: blink, eye look-around, blush, sparkles | MascotFace.kt | 🟡 round eyes, smile, blush, sparkles; no blink/look-around/other mouths | kit/mascot.rs:172-230 |
+| Face: blink, eye look-around, blush, sparkles | MascotFace.kt | ✅ lively moods are drawn as three cached layers (body, cheeks and mouth, eyes): the eyes shut by squashing (blink every 2 to 5 s, odd double blink), the face glances round on a spring (Kotlin timings, Thinking drifts up and aside); Happy and Sleeping keep their baked arcs | kit/mascot.rs |
 | Mascots on desk empty states (flower, clover, ghost, cloud, pill, star) | HomeScreen.kt:565 DeskEmpty | ✅ bot per shelf, Idle/Happy mood (other moods missing, see above) | screens/home/mod.rs:893 |
 | Mascots on Files empty states | FilesScreen EmptyHero (Kotlin draws three tilted papers, no mascot) | ✅ glass disc (no rotated layers in rust-glass) | screens/files/empty.rs |
 | Mascot on What's new / Welcome pages | WhatsNew.kt, Onboarding.kt PagedMascot | 🟡 Welcome has two bots (flower, star), What's new missing | screens/onboarding/cards.rs:79 |
@@ -75,7 +75,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Menu item Recently Deleted (with count) | :457, desk/RecentlyDeletedDialog.kt | ✅ | screens/home/mod.rs, files/actions.rs |
 | Light/Dark theme toggle in the menu | n/a in Kotlin | ✅ Rust extra | mod.rs:252 |
 | Big title per shelf, per-shelf font face (Kotlin `deskFace`), simplified-Chinese face | HomeScreen.kt:462-520 | ✅ (title slides up and fades, new rises in; one size for all) | mod.rs:291-374 |
-| Chips: All, Notes, To-do, PDFs, Images, Audio, Folders | HomeScreen.kt:100 DeskFilter | 🟡 All, Notes, Todo, Pdfs, Images, Audio + Word/Sheets/Slides shelves; no Folders chip | screens/home/model.rs, mod.rs:383 |
+| Chips: All, Notes, To-do, PDFs, Images, Audio, Folders | HomeScreen.kt:100 DeskFilter | ✅ All, Notes, Todo, Pdfs, Images, Audio + Word/Sheets/Slides shelves; Folders chip after Notes while there is a folder (`Data::desk_categories`), its shelf lists the folders | mock.rs, screens/home/model.rs, mod.rs |
 | Chip row edge fade, chips fuse like dock drops while moving, Tick haptic on pick | :549 chipRowFade | ✅ | mod.rs:383-440, kit/chips.rs |
 | Chips from Settings > Home categories, order, hide; filter falls back to All when hidden | HomeScreen.kt:218-223 | ✅ | mod.rs:420 |
 | Long-press a chip: Hide this category / Arrange categories | n/a in Kotlin | ✅ Rust extra | mod.rs:395 |
@@ -100,7 +100,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | ...Pin / Unpin | :640 | ✅ (Rust label "Pin to the top") | mod.rs:826 |
 | ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ✅ Rename dialog (voice cards) | mod.rs voice_rename |
 | ...Export voice note | :638 | ❌ | n/a |
-| ...Move to folder (picker unfolds where the menu was) | :641 | 🟡 "Add to folder" / "Move to folder" opens a picker sheet (folders with tick, New folder…, Take out of folder), not a menu-anchored picker | home/mod.rs card_menu, folders/mod.rs |
+| ...Move to folder (picker unfolds where the menu was) | :641 | ✅ opens a picker sheet (rust-glass sheet in place of a menu-anchored unfold): folders with tick, New folder…, Take out of folder | home/mod.rs card_menu, folders/mod.rs |
 | ...Copy text | :642 | ✅ | mod.rs |
 | ...Lock / Unlock note | :646 | ❌ | n/a |
 | ...Edit photo (note with picture) | :647 | ❌ | n/a |
@@ -108,14 +108,14 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Long-press a document card: file menu (shared with Files) | HomeScreen.kt, FileMenu.kt | ✅ | mod.rs:803, files/menu.rs |
 | Long-press the Recent card: Open Recent | n/a | ✅ Rust extra | mod.rs:814 |
 | Folder card long press menu (rename, change icon, delete) | DeskFolders.kt | ✅ Open, Rename, Change icon, Delete folder | folders/mod.rs `folder_menu` |
-| Folder page: back, folder title, its notes then documents, own order, Take out of folder, empty state, deleted-in-other-window guard | HomeScreen.kt:211, folderItems, DeskFolders.kt | 🟡 `Route::Folder`: Back, ⋯ (New note/list/map, Rename, Change icon, Delete), fitted Outfit title, cards fade in, long press Open / Move / Take out, mascot empty state with New note, leaves when deleted; no drag-to-reorder | folders/mod.rs |
-| Folder dialogs: New folder (name), Change icon (picture or glyph), Delete this folder? | folder_new, folder_icon_*, folder_delete_* | 🟡 New / Rename dialog, icon sheet (16 glyphs; no own picture), Delete alert | folders/mod.rs, home/dock.rs |
-| Empty shelf: hero text, button per shelf (Note, List, Open file, Photo note, Record, New folder) | HomeScreen.kt:593 | 🟡 text + button per shelf, glass disc instead of mascot; buttons for Open file are toasts | mod.rs:893 |
+| Folder page: back, folder title, its notes then documents, own order, Take out of folder, empty state, deleted-in-other-window guard | HomeScreen.kt:211, folderItems, DeskFolders.kt | ✅ `Route::Folder`: Back, ⋯ menu, fitted Outfit title, cards fade in, long press Open / Move / Take out, drag a card to reorder (long press then move; notes then documents keep the order; no edge auto-scroll), mascot empty state, leaves when deleted | folders/mod.rs |
+| Folder dialogs: New folder (name), Change icon (picture or glyph), Delete this folder? | folder_new, folder_icon_*, folder_delete_* | ✅ New / Rename dialog, icon sheet (16 glyphs or Choose a picture: photo picker, square crop kept in folder-icons, drawn on the desk card), Delete alert | folders/mod.rs, home/cards.rs |
+| Empty shelf: hero text, button per shelf (Note, List, Open file, Photo note, Record, New folder) | HomeScreen.kt:593 | ✅ shelf bot (Kotlin moods) + text + button per shelf (Note, List, Open file via the picker, Photo note, Record starts the recorder, New folder) | mod.rs empty |
 | Today page: greeting (Morning/Afternoon/Evening/Night), owner name above, Thought card, picture card, Daily Overview card (nothing left to do), menu | DeskPages.kt Today | ✅ | pages.rs |
 | Today's picture card opens the Images shelf (`deskShelf`) | HomeScreen.kt:219 | ✅ | pages.rs:picture_card |
 | Thought of the day page: deck of notes to swipe, Text/Images/Audios entries, Create new, empty "Nothing here yet" | DeskPages.kt Thoughts | ✅ | pages.rs:deck |
 | Edge fade under bars, no scrollbars | ARCHITECTURE rules | ✅ | kit/ |
-| Scan-a-QR web link result dialog (Leaving Artefact, Open link, Copy) | ScannedWebLink.kt, CreateDock.kt:271-297 | 🟡 scanner page exists; result dialog not audited here | screens/qr/ |
+| Scan-a-QR web link result dialog (Leaving Artefact, Open link, Copy) | ScannedWebLink.kt, CreateDock.kt:271-297 | ✅ checked: the Kotlin dialog has the text, Copy text, Done, Save code and Open link (opens the browser at once; "Leaving Artefact" is only Settings' alert). Rust has all of them (Save code names the code into the library) | screens/qr/scanner.rs |
 
 ## 5. Create dock (doc 11)
 
@@ -126,7 +126,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Fan item: New note | :464 | ✅ | dock.rs:135 |
 | Fan item: To-do list | :465 | ✅ | dock.rs |
 | Fan item: Mind map | :466 | ✅ | dock.rs:149 |
-| Fan item: New folder (dialog, then it opens) | :468 | 🟡 dialog and toast, folder does not open (no folder page) | dock.rs:156,596 |
+| Fan item: New folder (dialog, then it opens) | :468 | ✅ the folder dialog (screens::folders) opens, Create makes the folder and opens its page | dock.rs, folders/mod.rs |
 | Fan item: QR scanner | :469 | ✅ | dock.rs:163, mod.rs |
 | Fan item: My QR (sheet above keyboard) | :470 | ✅ | dock.rs:168,354 |
 | Fan item: New scan | :471 | ✅ | dock.rs:169 |
@@ -139,9 +139,9 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Second drop = voice recorder: capsule widens into time + live waveform + stop; + becomes cancel | CreateDock.kt:140-200, 547 | ✅ | dock.rs:298-345,667 |
 | Recorder haptics: Rise start, Confirm save, Reject too short (<0.6 s) | CreateDock.kt:152,177,181 | ✅ | dock.rs:295-341 |
 | No-mic error: Reject + "Couldn't record" toast | :158-159 | ✅ | dock.rs:311 |
-| After save: toast "Voice note saved" with action Name it, naming sheet | :188, NameSheet | 🟡 toast only, no Name it action or naming sheet | dock.rs:338 |
-| Home shortcut beside +: Voice, Scan QR, New note, None (setting) | HomeShortcut, Settings "Home shortcut" | 🟡 only mic vs search toggle ("Search button beside +"); no QR / New note / None | dock.rs:452, screens/settings/mod.rs:143 |
-| Customize dock (Settings) | Settings.kt:192 | ❌ | n/a |
+| After save: toast "Voice note saved" with action Name it, naming sheet | :188, NameSheet | ✅ toast with Name it; the naming sheet (date and length, mic field with the name selected, Cancel / Save) | home/mod.rs voice_rename |
+| Home shortcut beside +: Voice, Scan QR, New note, None (setting) | HomeShortcut, Settings "Home shortcut" | ✅ Voice, Scan QR, New note, None (Settings row cycles; kept across starts in the saved data) | dock.rs:290, screens/settings/mod.rs, store.rs |
+| Customize dock (Settings) | Settings.kt:192 | ✅ Settings row opens the viewer toolbar arrangement sheet (Kotlin CustomizeDock arranges that same PDF dock; kept in ViewerPrefs::bar) | screens/settings/dock_page.rs, viewer/customize.rs |
 | On Files tab the second drop becomes Search (focuses the search bar) | n/a (Rust design) | ✅ | dock.rs:452, files/mod.rs:78 |
 | Back closes fan / cancels recording | doc 00 §4.5 | ✅ | dock.rs |
 
@@ -152,7 +152,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Header: Back, title "Files" with count ("n files"), ⋯ button | FilesScreen.kt:158-171 | ✅ | screens/files/mod.rs |
 | Search: capsule that stretches out of a button, clear button, IME Search, hint "Search your files" | SearchCapsule :342 | ✅ (rust-glass stretch; Kotlin shows a plain capsule) | mod.rs:246-290 |
 | Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 results grouped with count; starts-with first done (model.rs:125) | files/model.rs |
-| Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ❌ (saved but not shown in Kotlin either; low) | n/a |
+| Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ✅ n/a: the Kotlin app stores them (`recentSearches`) but no screen lists them, so nothing is seen | n/a |
 | Kind chips under the search | none in Kotlin: kinds are only in the ⋯ menu (FilesScreen.kt:225) | ✅ n/a | files/model.rs Kind |
 | Tabs Recent / Starred / On device (glass tabs, accent colours), clears selection on change | :192-203 | ✅ | mod.rs:246 |
 | Tabs hidden while searching | :192 | ✅ | mod.rs:258 |
@@ -163,11 +163,11 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Glass list panels of at most N rows, hairline from the name on | :310-330 | ✅ | mod.rs, rows.rs |
 | Row: paper thumbnail, name, when, star toggle (Rise/Fall haptic), ⋯ file menu | FileListItem (Common.kt) | ✅ | rows.rs:100 |
 | Row tap opens the document by kind; long press ticks / starts selection (Bloom) | FileListItem | ✅ | rows.rs:179 |
-| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | 🟡 close, count, delete, and an action group (Combine, Remove from recent); Share in selection is a toast | mod.rs:178-232 |
+| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | 🟡 close, count, delete, Share (`host::share_docs`; several at once use the `share_many` host command, Java side to answer), Combine (opens on the ticked files), Remove from recent | mod.rs:178-232 |
 | ⋯ menu: Sort by date / name (tick), Reverse order (switch) | :270-275 | ✅ | menu.rs:more_rows |
 | ⋯ menu: Show kind (8 kinds with tick) | :277-281 | ✅ | menu.rs:183 |
 | ⋯ menu: Clear recent (Recent tab, with files) | :284 | ✅ | menu.rs, actions.rs |
-| ⋯ menu: Add a folder, Refresh, Stop listing {folder} (On device) | :285-289 | ✅ (folder picker is a toast) | menu.rs, mod.rs:155-170 |
+| ⋯ menu: Add a folder, Refresh, Stop listing {folder} (On device) | :285-289 | ✅ (the folder picker offers the phone's sample folders) | menu.rs, mod.rs:155-170 |
 | Dialog: Clear recent files? | :293-298 | ✅ | actions.rs |
 | Dialog: Delete n files? (plural) | :299-306 | ✅ | actions.rs |
 | Empty: Recent ("No recent files", Open file button) | :215 | ✅ | empty.rs |
@@ -179,9 +179,9 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | File menu quick actions: Share, Print, Open with | :133-137 | ✅ (actions are toasts: share sheet, print dialog, app chooser) | menu.rs, actions.rs |
 | File menu rows: Rename (dialog "Enter name", exists check) | :143 | ✅ | actions.rs |
 | ...Copy filename | :144 | ✅ | menu.rs, actions.rs |
-| ...Open in new window | :149 | 🟡 toast | menu.rs:108 |
+| ...Open in new window | :149 | 🟡 `host::open_window` (`window` host command with the staged file, shown from 600 px wide); Java side (new task, launch adjacent) still to answer; desktop says it opens on a phone or tablet | menu.rs, host.rs |
 | ...Edit PDF, Read aloud, Export as, Compress PDF, Set password | :150-154 | ✅ | menu.rs |
-| ...Add to folder (picker unfolds from the menu) | :156 | ❌ | n/a |
+| ...Add to folder (picker unfolds from the menu) | :156 | ✅ sheet of the folders (tick, New folder…, Take out) on `put_file_in_folder`; a sheet, not unfolded from the menu | files/to_folder.rs |
 | ...Duplicate (toast "Duplicated as ... in Downloads") | :159 | ✅ | actions.rs |
 | ...Save a copy | :160 | ✅ | actions.rs |
 | ...Remove from recent (Recent only) | :161 | ✅ | menu.rs |
@@ -190,7 +190,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Rename dialog checks "A file named {name} is already there" | vm.fileRenaming | ✅ | actions.rs |
 | File menu opens from Home cards too | HomeScreen.kt | ✅ | files/mod.rs:34 |
 | Menu open/close haptics (Rise/Fall), morph from the button | FileMenu.kt | ✅ (rust-glass morph) | menu.rs |
-| Recent keeps copies of files lent by other apps; "Keep copies" setting | Settings keep_copies | 🟡 setting row only | settings/mod.rs |
+| Recent keeps copies of files lent by other apps; "Keep copies" setting | Settings keep_copies | ✅ with Keep copies off, copies in `picked/` that are not in Recent, Starred, a folder or the tool in hand are deleted once a run (phone test needed) | files/mod.rs prune_copies |
 | Documents on the Files list: Word, Sheets, Slides, mind maps, pictures (every file Artefact opens) | FilesScreen.kt:244 | ✅ via Kind and DocKind | model.rs |
 | Search also over Starred / On device sources | vm.searchFiles | ✅ | model.rs |
 
@@ -203,24 +203,24 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Two-column bento with uneven heights (196/144/168/144...), phase per column | :41, 132 | ✅ | tools/mod.rs, tile.rs |
 | Tinted glass tile, glyph turned and cropped by the corner, big name, "about" line on tall tiles | ToolTile | ✅ (glyph tilt uses rust-glass limits) | tile.rs |
 | One word size for every tile (fits the longest word) | :119-129 | ✅ | tools/mod.rs |
-| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ❌ no Clean appearance in Rust | n/a |
+| Clean appearance: plain solid list rows with icon, name, about | :99-114 | ✅ reads `data.prefs.clean`: rows in a 640 px column, Outfit title; Files hairlines start at the panel edge (search capsule stays glass) | n/a |
 | Tool: Edit PDF | Common.kt:88 | ✅ | catalog.rs |
 | Tool: Fill & Sign | :89 | ✅ | catalog.rs |
-| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | 🟡 scanner, My QR and maker exist; no Tools tile; batch / organizer / frames / logo extras missing | screens/qr/ |
+| Tool: QR codes (Codes screen: scan, maker, batch, organizer, frames, logo) | :112 Codes | ✅ tile (third, as Kotlin) opens the Codes screen; batch, designs, frames, logo are in screens/qr | tools/catalog.rs |
 | Tool: New scan | :87 | ✅ | catalog.rs |
 | Tool: Combine files | :93 | ✅ | catalog.rs |
-| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ❌ no tile (ToolKind::Split exists in shell) | shell.rs |
+| Tool: Split PDF (single pages, every n pages, at bookmarks) | :97 | ✅ tile and screen | tools/catalog.rs, tool_screens/split.rs |
 | Tool: Add comment | :90 | ✅ | catalog.rs |
 | Tool: Read aloud | :91 | ✅ | catalog.rs |
 | Tool: Organize pages | :94 | ✅ | catalog.rs |
-| Tool: Compress PDF | :98 | ✅ (mock engine, handoff item 1) | catalog.rs |
-| Tool: Export PDF | :99 | ✅ (mock) | catalog.rs |
-| Tool: Crop pages | :95 | ✅ (mock) | catalog.rs |
-| Tool: Encryption (set / remove password) | :101 | ✅ (mock) | catalog.rs |
+| Tool: Compress PDF | :98 | ✅ real engine | catalog.rs |
+| Tool: Export PDF | :99 | ✅ real engine | catalog.rs |
+| Tool: Crop pages | :95 | ✅ real engine | catalog.rs |
+| Tool: Encryption (set / remove password) | :101 | ✅ real engine | catalog.rs |
 | Tool: Create PDF (incl. text to PDF) | :92, :106 | ✅ | catalog.rs |
 | Tool: Edit photo (picks a photo) | :102 | ✅ (mock picture) | catalog.rs |
 | Tool: PDF to text, Find fields, Photos to PDF tile | :103-108 | 🟡 not tiles in Kotlin All list either; Photos to PDF is a dock item only | n/a |
-| Tools needing a PDF open a picker then the tool | `toolForFile` | 🟡 mock takes the newest PDF, no real picker | tools/mod.rs |
+| Tools needing a PDF open a picker then the tool | `toolForFile` | ✅ system file picker (`pick_files` tag `tool`), then the tool on that file; Combine picks several and opens on them; Edit PDF, Fill & Sign and Add comment start their viewer tool (`Data.start_tool`); the file menu's Edit PDF, Read aloud, Export, Compress, Set password open on that file; tests skip the picker | tools/mod.rs, files/actions.rs |
 
 ## 8. Settings (doc 20)
 
@@ -229,32 +229,32 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Header "Settings", root page with pages sliding over it (language, read aloud, categories, licences) | SettingsScreen.kt:100,169 | ✅ | screens/settings/mod.rs:150-200 |
 | Look & feel: Theme (Auto / Light / Dark tiles with pictures) | ThemePicker | ✅ | mod.rs, pickers.rs |
 | Look & feel: App appearance (Liquid Glass vs Clean) | AppearancePicker, vm.cleanAppearance | ✅ two rows; Clean = solid surfaces (Reduce transparency on) and hides the wallpaper picker | mod.rs |
-| Look & feel: System font toggle | settings_system_font | ✅ the System tile of App font | mod.rs:75, pickers.rs |
+| Look & feel: System font toggle | settings_system_font | ✅ the System tile of App font; Outfit, Plus Jakarta Sans and the phone's face are applied to every text (`kit::fonts::apply`) and kept | mod.rs, pickers.rs, kit/fonts.rs |
 | Look & feel: Toolbar labels | settings_toolbar_labels | ✅ switch, kept (prefs.toolbar_labels); the bars read it | mod.rs, mock.rs SettingsPrefs |
-| Look & feel: Customize dock | settings_customize_dock | ❌ | n/a |
-| Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | 🟡 Rust has only "Search button beside +" toggle | mod.rs:143 |
+| Look & feel: Customize dock | settings_customize_dock | ✅ see Create dock | dock_page.rs |
+| Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | ✅ row cycles, persisted | mod.rs |
 | Look & feel: Home categories (show, order, move up/down) | settings_home_categories | ✅ (page "Categories", Move up/down) | pages.rs |
 | Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | 🟡 row on Android sends host command quick_todo_tile; Java side to answer | host_rows.rs |
 | Look & feel: Reduce transparency | settings_reduce_transparency | ✅ in Glass and motion (Accessibility) | glass_motion/lab.rs |
-| Look & feel: App language (page, system default, note value) | settings_language | ✅ page + value; nothing translated | pages.rs, data.rs |
+| Look & feel: App language (page, system default, note value) | settings_language | ✅ page with the 12 languages, system default names the phone's language, value on the row, switch without restart (`i18n::choose`, kept in prefs); only Settings, What's new and the seed cards are translated so far | pages.rs, data.rs, i18n.rs |
 | Look & feel: Liquid glass & motion row with "preset · preset" value | settings_glass_motion | ✅ | mod.rs:236-240 |
 | Look & feel: Haptic feedback toggle | settings_haptics | ✅ | mod.rs:245 |
 | Personalization: Your name (dialog, shown above Today's greeting) | settings_your_name | ✅ | dialogs.rs |
 | Personalization: App lock | lock_app | 🟡 switch kept, host command app_lock?on=; Java side to ask for fingerprint at start | mod.rs, host_rows.rs |
-| Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | 🟡 Gallery picks a picture (kept as wallpaper.png); wallpaper.rs does not draw it yet | mod.rs, host_rows.rs |
+| Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | ✅ the Gallery tile asks for a picture every time (phone: photo picker, desktop: file dialog) and sets Gallery on success; drawn by wallpaper.rs | mod.rs, host_rows.rs, wallpaper.rs |
 | Home: Documents only (hide notes etc.) | n/a in Kotlin | ✅ Rust extra | mod.rs:272 |
 | Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ✅ page: English, imported models, Remove, Import (file picker, kept in ocr/); engine use of the model not wired | pages.rs |
 | Reading: Read aloud language | settings_read_aloud_language | 🟡 page kept; voice list still the mock list; Voice settings sends host command voice_settings | pages.rs |
-| Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ | mod.rs |
+| Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ documents open in the chosen mode; turning it in the viewer keeps the choice | mod.rs, viewer/mod.rs |
 | Reading: Quick Preview toggle | settings_quick_preview | ✅ | mod.rs |
 | Reading: Preferred apps for Quick Preview | preview_preferred_apps | 🟡 row (shown when Quick Preview is on) sends host command preferred_apps; Java picker to do | mod.rs |
 | Reading: Keep copies of opened files | settings_keep_copies | ✅ (row only) | mod.rs |
-| Reading: Open button in documents | settings_open_button | 🟡 switch kept (prefs.open_button); the viewer's Share button does not read it yet | mod.rs |
+| Reading: Open button in documents | settings_open_button | ✅ Open takes Share's place; holding it shares | viewer/bars.rs |
 | Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch kept, host command pdf_recents_cards?on=; Java side to do | mod.rs |
-| Reading: Keep the screen on | home_keep_screen_on | ✅ (row) | mod.rs |
-| Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ (row) | mod.rs |
+| Reading: Keep the screen on | home_keep_screen_on | ✅ row and behaviour (30 min idle; section 1) | mod.rs, lib.rs, viewer/mod.rs |
+| Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ the viewer hides the status bar unless on and the bars show (host command status_bar?hidden=; Java side to answer) | viewer/mod.rs, host.rs |
 | Reading: Show the number of search results | home_search_count | ✅ (row) | mod.rs |
-| Reading: Keyboard shortcuts | home_keyboard_shortcuts | ✅ (row) | mod.rs |
+| Reading: Keyboard shortcuts | home_keyboard_shortcuts | ✅ read by the viewer | mod.rs |
 | Forms: Your name on comments (dialog, hint) | home_author_title | ✅ | dialogs.rs |
 | Forms: Offer words you used before (toggle) | home_offer_suggestions | ✅ | mod.rs |
 | Forms: Clear suggestions (toast "Suggestions cleared") | home_clear_suggestions | ✅ | mod.rs |
@@ -266,7 +266,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | About: Built with open source (licences page grouped: Interface, Platform, Document engines, Icons and art, Typefaces, Data; tap opens source) | licences_* | ✅ | pages.rs, data.rs:185 |
 | Footer: Artefact, "Version x (engine y)" tap copies ("Version copied"), credits, legal notice | AppFooter | ✅ | mod.rs:272-298 |
 | Settings back: sub-page > root > close | SettingsScreen.kt:100 | ✅ | mod.rs |
-| Persistence of settings (theme, quick preview, glass look) | AppViewModel prefs | 🟡 theme, Quick Preview and glass look kept in prefs.txt; the other toggles are in-memory mock | launch.rs:12 |
+| Persistence of settings (theme, quick preview, glass look) | AppViewModel prefs | ✅ theme, Quick Preview and glass look in prefs.txt (the Quick Preview card reads it); every other choice (switches, language, App font, wallpaper and picture, Home shortcut, your name, name on comments, OCR models, welcome seen) in `artefact-data.json` (`store.rs`, test `settings_survive_a_restart...`) | launch.rs, store.rs |
 
 ## 9. Liquid glass & motion (doc 21)
 
@@ -289,11 +289,11 @@ the real library on desktop. Folders, notes and the desk order persist through `
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | 🟡 page and list, choice does not change any text | pages.rs:language |
-| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | ❌ every string is hard-coded English (handoff item 7) | n/a |
+| App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | ✅ 12 languages, tick, switches live (cached layers laid out again) | pages.rs |
+| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | 🟡 `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages (only the keys the code asks for, `tr("key")`, English fallback, test that every key exists). In use: Settings (all pages, What's new, language page), the seed note and list. Home, Files, Tools, viewer and the rest still use English literals in other lanes' files (they swap `"Text"` for `tr("kotlin_key")` and run the script). Arabic is shaped but not mirrored (rust-glass has no RTL layout) | i18n.rs, screens/settings/ |
 | Read aloud language page | :477 | 🟡 see Settings | pages.rs |
-| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 English plurals only | files/mod.rs:192 |
-| Per-app language via Android LocaleManager | AppLocale.kt:35-49 | ❌ | n/a |
+| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules for the 12 languages (one/two/few/many/other), tested; screens of other lanes still format "n files" themselves; dates and RTL mirroring not done | i18n.rs |
+| Per-app language via Android LocaleManager | AppLocale.kt:35-49 | 🟡 the choice is kept by the app and applied in Rust; the phone's language comes from `ARTEFACT_LOCALE` (Java must export `Locale.getDefault().toLanguageTag()`) and the Android Settings per-app language entry needs `LocaleManager` + `locales_config.xml` in android/** (Android lane) | i18n.rs |
 
 ---
 

@@ -35,9 +35,61 @@ pub enum QuickTool {
     ExportPdf,
     SaveAs,
     Print,
+    Measure,
+    AddLink,
+}
+
+/// The fixed groups of More tools, in the order they show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    EditAndMarkUp,
+    Pages,
+    Convert,
+    Security,
+    /// Tools without a group (Read aloud, Print...).
+    Other,
+}
+
+impl Group {
+    pub fn label(self) -> &'static str {
+        match self {
+            Group::EditAndMarkUp => "Edit and mark up",
+            Group::Pages => "Pages",
+            Group::Convert => "Convert",
+            Group::Security => "Security",
+            Group::Other => "",
+        }
+    }
 }
 
 impl QuickTool {
+    pub fn group(self) -> Group {
+        use QuickTool::*;
+        match self {
+            Edit | Comment | Highlight | Draw | FillSign | Text | Measure | AddLink => Group::EditAndMarkUp,
+            Combine | Organize | Crop | Create | Scan => Group::Pages,
+            Export | Compress | Ocr => Group::Convert,
+            Protect => Group::Security,
+            _ => Group::Other,
+        }
+    }
+
+    /// The tool's own colour (Kotlin `ToolHues`).
+    pub fn hue(self) -> Color {
+        use QuickTool::*;
+        Color::hex(match self {
+            Combine | Protect => 0x8F8CF5,
+            Compress | Scan => 0x3CC8C2,
+            Organize => 0x9FD848,
+            Crop | ReadAloud | Present | Measure => 0x6E9BF2,
+            Ocr => 0x5BCB6B,
+            Create | Export | ExportPdf | SaveAs | Print => 0xF2615C,
+            Text | Comment | Highlight => 0xF2A93B,
+            Edit | AddLink => 0xEC5BA6,
+            Draw | FillSign => 0x9B7CF2,
+        })
+    }
+
     pub fn glyph(self) -> Glyph {
         match self {
             QuickTool::Edit => Glyph::FilePen,
@@ -60,6 +112,8 @@ impl QuickTool {
             QuickTool::ExportPdf => Glyph::FileOutput,
             QuickTool::SaveAs => Glyph::SaveAs,
             QuickTool::Print => Glyph::Printer,
+            QuickTool::Measure => Glyph::Ruler,
+            QuickTool::AddLink => Glyph::Link,
         }
     }
 
@@ -86,6 +140,8 @@ impl QuickTool {
             QuickTool::ExportPdf => "Export as PDF",
             QuickTool::SaveAs => "Save as",
             QuickTool::Print => "Print",
+            QuickTool::Measure => "Measure",
+            QuickTool::AddLink => "Add link",
         }
     }
 
@@ -124,6 +180,8 @@ impl QuickTool {
             QuickTool::Present => Icon::Play,
             QuickTool::SaveAs => Icon::Folder,
             QuickTool::Print => Icon::Download,
+            QuickTool::Measure => Icon::Sliders,
+            QuickTool::AddLink => Icon::Link,
         }
     }
 
@@ -145,7 +203,7 @@ impl QuickTool {
 pub const PDF_BAR: [QuickTool; 5] =
     [QuickTool::Edit, QuickTool::Comment, QuickTool::Highlight, QuickTool::Draw, QuickTool::FillSign];
 /// The rest of the PDF tools, in More tools.
-pub const PDF_MORE: [QuickTool; 12] = [
+pub const PDF_MORE: [QuickTool; 14] = [
     QuickTool::Export,
     QuickTool::Combine,
     QuickTool::Compress,
@@ -158,6 +216,8 @@ pub const PDF_MORE: [QuickTool; 12] = [
     QuickTool::Scan,
     QuickTool::ReadAloud,
     QuickTool::Print,
+    QuickTool::Measure,
+    QuickTool::AddLink,
 ];
 pub const WORD_BAR: [QuickTool; 5] =
     [QuickTool::Edit, QuickTool::ReadAloud, QuickTool::ExportPdf, QuickTool::SaveAs, QuickTool::Print];
@@ -299,17 +359,9 @@ fn dock_row(
                 Color::BLUE.fade(lit),
             );
         }
-        let color = ink.lerp(Color::WHITE, lit);
-        if state.labels {
-            let name = ui.layout_text(
-                tool.label(),
-                &TextStyle::new(10.0).weight(Weight::Medium).truncate((cell - 4.0).max(16.0)),
-            );
-            icons::draw(ui, c - vec2(0.0, 7.0), 21.0 * gels[i].scale, tool.glyph(), color, 0.0);
-            ui.painter().text(vec2(c.x - name.size.x * 0.5, c.y + 10.0), &name, color.fade(0.85));
-        } else {
-            icons::draw(ui, c, 23.0 * gels[i].scale, tool.glyph(), color, 0.0);
-        }
+        // A held tool's glyph sinks to 0.86, back to full when let go.
+        let held = ui.ctx.animate_bool(id.with(("held", i)), gels[i].amount > 0.001, Tuning::new(0.18, 1.0));
+        icons::draw(ui, c, 23.0 * gels[i].scale * (1.0 - 0.14 * held), tool.glyph(), ink.lerp(Color::WHITE, lit), 0.0);
     }
     if let Some((_, at)) = state.lit {
         if now - at < LIT {
@@ -331,9 +383,19 @@ fn dock_row(
                 260.0,
                 std::f32::consts::FRAC_PI_4,
                 |ui| {
-                    for t in overflow.iter().chain(more.iter()) {
+                    // In the groups' fixed order, whatever order they are kept in.
+                    let mut rows: Vec<QuickTool> = overflow.iter().chain(more.iter()).copied().collect();
+                    rows.sort_by_key(|t| t.group());
+                    let mut last = None;
+                    for t in rows {
+                        if last != Some(t.group()) && !t.group().label().is_empty() {
+                            let sec = ui.surface.secondary_color();
+                            ui.space(4.0);
+                            ui.styled_text(t.group().label(), TextStyle::new(12.0).weight(Weight::Semibold), sec);
+                        }
+                        last = Some(t.group());
                         if ui.add(MenuItem::new(t.title()).icon(t.icon())).clicked() {
-                            chosen = Some(Action::Tool(*t));
+                            chosen = Some(Action::Tool(t));
                         }
                     }
                     if customize && ui.add(MenuItem::new("Customize toolbar").icon(Icon::Sliders)).clicked() {

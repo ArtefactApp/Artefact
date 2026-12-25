@@ -51,6 +51,7 @@ mod screen;
 mod select;
 mod sigpad;
 pub mod snap;
+mod suggest;
 pub mod textbox;
 pub mod tools;
 
@@ -60,6 +61,7 @@ use crate::backend::Backend;
 use crate::screens::viewer::canvas::{self, Overlay};
 
 pub use backend_host::BackendHost;
+pub use chrome::SUGGESTIONS;
 pub use commit::{NotePrompt, TextPrompt};
 pub use host::{EditHost, PageMap};
 pub use memory::MemoryHost;
@@ -147,6 +149,10 @@ pub struct Annotator {
     toasts: Vec<(Option<Icon>, String)>,
     author_open: bool,
     author_text: String,
+    /// The signatures were announced for this document.
+    announced: bool,
+    /// Whether typed form values are offered again (Settings).
+    suggest_on: bool,
 }
 
 impl Default for Annotator {
@@ -195,6 +201,8 @@ impl Default for Annotator {
             toasts: Vec::new(),
             author_open: false,
             author_text: String::new(),
+            announced: false,
+            suggest_on: true,
         }
     }
 }
@@ -276,7 +284,7 @@ impl Annotator {
         if let Some(tool) = self.tool {
             self.tool_layer(ui, map, host, tool);
             match tool {
-                Tool::Draw => self.draw_live(ui, map),
+                Tool::Draw => self.draw_live(ui, map, host),
                 Tool::Markup(kind) => self.markup_live(ui, map, kind),
                 Tool::FillSign => self.cert_overlay(ui, map),
                 _ => {}
@@ -333,12 +341,32 @@ impl Annotator {
 pub struct State {
     pub tools: Annotator,
     host: Box<dyn EditHost>,
+    /// Where the tools' settings are kept, and what was last written there.
+    prefs_file: Option<std::path::PathBuf>,
+    saved: ToolPrefs,
+    /// The last "Clear suggestions" taken in.
+    cleared: u32,
+}
+
+/// Counts "Clear suggestions", so tools already open forget theirs too.
+static CLEARED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Settings' "Clear suggestions": empties the saved form values.
+pub fn clear_suggestions(data_dir: Option<&std::path::Path>) {
+    CLEARED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let Some(path) = data_dir.map(|d| d.join("annotate").join("prefs.json")) else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let mut prefs = ToolPrefs::default();
+    prefs.read_json(&text);
+    prefs.suggestions.clear();
+    let _ = std::fs::write(path, prefs.to_json());
 }
 
 impl State {
     /// Tools over `host`.
     pub fn new(host: Box<dyn EditHost>) -> Self {
-        Self { tools: Annotator::new(), host }
+        let cleared = CLEARED.load(std::sync::atomic::Ordering::Relaxed);
+        Self { tools: Annotator::new(), host, prefs_file: None, saved: ToolPrefs::default(), cleared }
     }
 
     /// Tools over the backend's document `doc`.
@@ -359,8 +387,26 @@ impl State {
     /// Sends what the user did to the backend. Once a frame, after the
     /// chrome.
     pub fn flush(&mut self, backend: &mut dyn Backend) {
+        let cleared = CLEARED.load(std::sync::atomic::Ordering::Relaxed);
+        if self.cleared != cleared {
+            self.cleared = cleared;
+            self.tools.prefs.suggestions.clear();
+            self.saved.suggestions.clear();
+        }
         self.host.set_author(self.tools.prefs.author_name().unwrap_or_default());
         self.host.flush(backend);
+        self.save_prefs();
+    }
+
+    fn save_prefs(&mut self) {
+        let Some(path) = &self.prefs_file else { return };
+        if self.tools.prefs != self.saved {
+            self.saved = self.tools.prefs.clone();
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(path, self.saved.to_json());
+        }
     }
 
     /// Starts a tool, as from the quick toolbar. Tapping the active tool
@@ -431,6 +477,16 @@ impl State {
 
     /// Tells the host where the app keeps its files (digital IDs).
     pub fn set_data_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        if self.prefs_file.is_none()
+            && let Some(d) = &dir
+        {
+            let path = d.join("annotate").join("prefs.json");
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                self.tools.prefs.read_json(&text);
+            }
+            self.saved = self.tools.prefs.clone();
+            self.prefs_file = Some(path);
+        }
         self.host.set_data_dir(dir);
     }
 

@@ -1023,6 +1023,14 @@ impl Source for MockSource {
                 title: Some(d.meta.title()),
                 author: Some("Artefact".into()),
                 file_size: d.meta.size_kb as u64 * 1024,
+                subject: None,
+                keywords: None,
+                creator: Some("Artefact".into()),
+                producer: Some("Artefact".into()),
+                pdf_version: if kind == DocKind::Pdf { "1.7".into() } else { String::new() },
+                tagged: false,
+                signed: d.meta.name.to_ascii_lowercase().contains("agreement"),
+                attachments: u32::from(kind == DocKind::Pdf && d.meta.name.to_ascii_lowercase().contains("report")),
                 export_formats: match kind {
                     DocKind::Pdf => vec![],
                     DocKind::Word | DocKind::Text => {
@@ -1490,6 +1498,19 @@ impl Source for MockSource {
     fn tool(&self, doc: DocId, name: &str, args_json: &str) -> Result<String> {
         let v: serde_json::Value = serde_json::from_str(args_json).unwrap_or_default();
         match name {
+            "artefact_attachments" => Ok(r#"[{"index":0,"name":"Budget.xlsx","size":18432,"on_page":false}]"#.into()),
+            "artefact_save_attachment" => {
+                let path = v.get("path").and_then(|x| x.as_str()).unwrap_or_default();
+                std::fs::write(path, b"mock attachment").map_err(|e| BackendError::Failed(e.to_string()))?;
+                Ok("Budget.xlsx".into())
+            }
+            "artefact_highlights" => Ok("Page 1\n- A highlighted line\n".into()),
+            "measure_info" => Ok(r#"{"reading":{"label":"12.5 m"}}"#.into()),
+            "measure_distance" | "measure_perimeter" | "measure_area" => {
+                self.edit(doc, "Add measurement", |_, _| Ok("{}".into()))
+            }
+            "measure_scale" => self.edit(doc, "Set scale", |_, _| Ok("{}".into())),
+            "link_add" => self.edit(doc, "Add link", |_, _| Ok("{}".into())),
             "doc_combine" | "doc_create" | "doc_create_multiple" | "artefact_text_to_pdf"
             | "artefact_scan_save" => {
                 let path = v.get("path").or_else(|| v.get("out")).and_then(|x| x.as_str()).unwrap_or("");

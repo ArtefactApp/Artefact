@@ -2,6 +2,7 @@
 //! commands the activity answers), or on a desktop say what the phone would do.
 //! Also the answers that come back: a language file, a gallery picture.
 
+use crate::i18n::tr;
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
@@ -66,21 +67,39 @@ pub fn poll(state: &mut State, ctx: &mut Context, data: &mut Data) {
         }
     }
     if state.gallery_pending {
-        if let Some(p) = host::take_picked() {
+        // The phone's photo picker answers with pixels, a desktop's file dialog with a file.
+        let answer = if host::ANDROID {
+            host::take_picked()
+        } else {
+            host::take_files("wallpaper").map(|files| match files.first() {
+                None => host::Picked::Cancelled,
+                Some(f) => match image::open(f) {
+                    Ok(img) => {
+                        let rgba = img.to_rgba8();
+                        host::Picked::Image { w: rgba.width() as usize, h: rgba.height() as usize, rgba: rgba.into_raw() }
+                    }
+                    Err(_) => host::Picked::Failed,
+                },
+            })
+        };
+        if let Some(p) = answer {
             state.gallery_pending = false;
             match p {
                 host::Picked::Image { w, h, rgba } => {
-                    let saved = data.data_dir.as_ref().is_some_and(|dir| {
-                        image::RgbaImage::from_raw(w as u32, h as u32, rgba)
-                            .is_some_and(|img| img.save(dir.join("wallpaper.png")).is_ok())
-                    });
-                    if saved {
-                        data.prefs.wallpaper_picture = Some("wallpaper.png".into());
-                        ctx.toast(Some(Icon::Photo), "Wallpaper picture set");
+                    let saved = data
+                        .data_dir
+                        .as_ref()
+                        .and_then(|dir| crate::wallpaper::save_gallery(dir, w as u32, h as u32, rgba));
+                    match saved {
+                        Some(name) => {
+                            data.prefs.wallpaper_picture = Some(name);
+                            data.prefs.wallpaper = super::Wallpaper::Gallery;
+                        }
+                        None => ctx.toast(Some(Icon::Warning), tr("settings_wallpaper_failed")),
                     }
                 }
                 host::Picked::Cancelled => {}
-                host::Picked::Failed => ctx.toast(Some(Icon::Warning), "Couldn’t read this picture."),
+                host::Picked::Failed => ctx.toast(Some(Icon::Warning), tr("settings_wallpaper_failed")),
             }
         }
     }

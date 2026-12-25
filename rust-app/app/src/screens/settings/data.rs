@@ -9,17 +9,15 @@ pub struct Language {
     pub name: &'static str,
 }
 
-pub const LANGUAGES: [Language; 9] = [
-    Language { tag: "en", name: "English" },
-    Language { tag: "ar", name: "العربية" },
-    Language { tag: "de", name: "Deutsch" },
-    Language { tag: "es", name: "Español" },
-    Language { tag: "fr", name: "Français" },
-    Language { tag: "it", name: "Italiano" },
-    Language { tag: "pt", name: "Português" },
-    Language { tag: "pt-BR", name: "Português (Brasil)" },
-    Language { tag: "ru", name: "Русский" },
-];
+pub const LANGUAGES: [Language; 12] = {
+    let mut out = [const { Language { tag: "", name: "" } }; 12];
+    let mut i = 0;
+    while i < 12 {
+        out[i] = Language { tag: crate::i18n::TAGS[i], name: crate::i18n::NAMES[i] };
+        i += 1;
+    }
+    out
+};
 
 /// The voices the phone's speech engine offers, by name in the current
 /// language, sorted.

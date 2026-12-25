@@ -45,65 +45,41 @@ const ICONS: [Icon; 16] = [
     Icon::Heart,
 ];
 
-/// The pictures folders wear as icons, uploaded once.
-#[derive(Clone, Default)]
-struct Pics(std::collections::HashMap<String, Option<ImageId>>);
+/// A folder icon that is the owner's own picture: `pic:` and the file's name in the
+/// app's `folder-icons` folder.
+pub const PIC: &str = "pic:";
 
-/// Draws a folder's icon centred at `at`, `size` points: its line icon, or the owner's own picture
-/// (`img:` and a file in the data folder) as a rounded square.
-pub fn draw_icon(ui: &mut Ui, data_dir: Option<&std::path::Path>, at: Vec2, size: f32, emoji: &str, tint: Color) {
-    if let Some(file) = emoji.strip_prefix("img:") {
-        let key = Id::new("artefact folder pictures");
-        let mut pics: Pics = ui.ctx.get(key);
-        if !pics.0.contains_key(file) {
-            let loaded = data_dir.and_then(|d| image::open(d.join(file)).ok()).map(|img| {
-                let rgba = img.to_rgba8();
-                ui.ctx.add_dynamic_image(rgba.width(), rgba.height(), rgba.into_raw())
-            });
-            pics.0.insert(file.to_string(), loaded);
-        }
-        let shown = pics.0.get(file).copied().flatten();
-        ui.ctx.set(key, pics);
-        let r = Rect::from_center_size(at, Vec2::splat(size));
-        match shown {
-            Some(i) => ui.painter().image(r, size * 0.22, i, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE),
-            None => ui.painter().icon(at, size, Icon::Folder, tint),
-        }
-    } else {
-        let icon = match emoji {
-            "plus" => Icon::Plus,
-            "minus" => Icon::Minus,
-            e => icon_of(e),
-        };
-        ui.painter().icon(at, size, icon, tint);
-    }
+/// The picture of an own-picture icon, read once and kept in the context.
+pub fn picture(ctx: &mut Context, data: &Data, icon: &str) -> Option<ImageId> {
+    let name = icon.strip_prefix(PIC)?;
+    let key = Id::new("folder icon pictures");
+    let mut cache: std::collections::HashMap<String, Option<ImageId>> = ctx.get(key);
+    let found = *cache.entry(name.to_string()).or_insert_with(|| {
+        let path = data.data_dir.as_ref()?.join("folder-icons").join(name);
+        let img = image::open(path).ok()?.to_rgba8();
+        let side = img.width().min(img.height());
+        let square = image::imageops::crop_imm(&img, (img.width() - side) / 2, (img.height() - side) / 2, side, side)
+            .to_image();
+        let small = image::imageops::resize(&square, 192, 192, image::imageops::FilterType::Triangle);
+        Some(ctx.add_image(192, 192, small.into_raw()))
+    });
+    ctx.set(key, cache);
+    found
 }
 
-/// Keeps the picture the owner picked as folder `id`'s icon: a square of 192 pixels in the data folder.
-fn keep_picture(data: &mut Data, id: FolderId, w: usize, h: usize, rgba: Vec<u8>) -> bool {
-    let Some(dir) = data.data_dir.clone() else { return false };
-    let Some(img) = image::RgbaImage::from_raw(w as u32, h as u32, rgba) else { return false };
-    let side = w.min(h) as u32;
-    let sq = image::imageops::crop_imm(&img, (w as u32 - side) / 2, (h as u32 - side) / 2, side, side).to_image();
-    let sq = image::imageops::resize(&sq, 192, 192, image::imageops::FilterType::Triangle);
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    let name = format!("folder-icons/{}-{stamp}.png", id.0);
-    let path = dir.join(&name);
-    if let Some(p) = path.parent() {
-        let _ = std::fs::create_dir_all(p);
-    }
-    if sq.save(&path).is_err() {
-        return false;
-    }
-    if let Some(f) = data.folder_mut(id) {
-        if let Some(old) = f.icon.strip_prefix("img:") {
-            let _ = std::fs::remove_file(dir.join(old));
-        }
-        f.icon = format!("img:{name}");
-    }
-    true
+/// Keeps the picture chosen for a folder's icon and returns the icon text for it.
+fn keep_picture(data: &Data, w: u32, h: u32, rgba: Vec<u8>) -> Option<String> {
+    let dir = data.data_dir.as_ref()?.join("folder-icons");
+    std::fs::create_dir_all(&dir).ok()?;
+    let img = image::RgbaImage::from_raw(w, h, rgba)?;
+    let side = img.width().min(img.height());
+    let square = image::imageops::crop_imm(&img, (img.width() - side) / 2, (img.height() - side) / 2, side, side)
+        .to_image();
+    let small = image::imageops::resize(&square, 192, 192, image::imageops::FilterType::Triangle);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let name = format!("icon-{stamp}.png");
+    small.save(dir.join(&name)).ok()?;
+    Some(format!("{PIC}{name}"))
 }
 
 /// The icon a folder wears for its `emoji` (the plain folder for any other).
@@ -115,23 +91,19 @@ pub fn icon_of(emoji: &str) -> Icon {
 pub struct State {
     /// When the page was opened, for the cards' fade in.
     shown_at: Option<(FolderId, f64)>,
-    /// A card carried by its grip.
-    drag: Option<Drag>,
+    /// A press on a card that may turn into a drag (key, when, where).
+    press: Option<(String, f64, Vec2, bool)>,
+    /// The card being carried: key, where it was grabbed, the keys in the live order,
+    /// the card it last swapped with.
+    drag: Option<Carry>,
 }
 
-/// A card being carried to a new place in its folder.
-struct Drag {
+/// A card being carried to a new place in the folder.
+struct Carry {
     key: String,
-    /// The pointer's place on the card when it was picked up.
     grab: Vec2,
-    /// The live order of the cards' keys.
     order: Vec<String>,
     last_over: Option<String>,
-}
-
-/// The grip of a card: the corner it is picked up by.
-fn grip_of(card: Rect) -> Rect {
-    Rect::from_center_size(vec2(card.max.x - 22.0, card.min.y + 22.0), Vec2::splat(36.0))
 }
 
 // ------------------------------------------------------------ the dialogs
@@ -153,8 +125,8 @@ struct Ask {
     name: String,
     focus: u32,
     icon_for: Option<FolderId>,
-    /// The folder waiting for the picture the photo picker is to give.
-    picture_for: Option<FolderId>,
+    /// A picture was asked for from the phone, for the icon of `icon_for`.
+    pic_pending: bool,
     deleting: Option<FolderId>,
     /// The picker, open for the note with this desk key.
     picking: Option<String>,
@@ -251,20 +223,6 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
         make_in(data, nav, id, what);
     }
     let mut a = with(ctx, |a| a.clone());
-    if let (Some(f), Some(p)) = (a.picture_for, a.picture_for.and(crate::host::take_picked())) {
-        a.picture_for = None;
-        match p {
-            crate::host::Picked::Image { w, h, rgba } => {
-                if keep_picture(data, f, w, h, rgba) {
-                    ctx.haptic(Feel::Confirm);
-                } else {
-                    ctx.toast(Some(Icon::Warning), "Couldn’t keep this picture.");
-                }
-            }
-            crate::host::Picked::Cancelled => {}
-            crate::host::Picked::Failed => ctx.toast(Some(Icon::Warning), "Couldn’t read this picture."),
-        }
-    }
     naming(ctx, nav, data, &mut a);
     icon_sheet(ctx, data, &mut a);
     delete_alert(ctx, nav, data, &mut a);
@@ -379,12 +337,17 @@ fn icon_sheet(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
     let (name, current) =
         target.and_then(|f| data.folder(f)).map_or((String::new(), String::new()), |f| (f.name.clone(), f.icon.clone()));
     let mut chosen: Option<&'static str> = None;
-    let mut want_picture = false;
+    let mut ask_picture = false;
     sheet(ctx, id, &mut open, 380.0, 470.0, |ui| {
         ui.heading("Folder icon");
         ui.secondary(&name);
         ui.space(10.0);
         let w = ui.available_width();
+        let label = if current.starts_with(PIC) { "Choose another picture" } else { "Choose a picture" };
+        if ui.add(Button::new(label).width(w)).clicked {
+            ask_picture = true;
+        }
+        ui.space(10.0);
         let gap = 8.0;
         let cell = vec2((w - gap * 3.0) / 4.0, 58.0);
         let grid = ui.allocate(vec2(w, cell.y * 4.0 + gap * 3.0));
@@ -408,15 +371,56 @@ fn icon_sheet(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
                 chosen = Some(*emoji);
             }
         }
-        ui.space(10.0);
-        if ui.add(Button::new("Choose a picture").large()).clicked() {
-            want_picture = true;
-        }
     });
-    if want_picture && let Some(f) = target {
-        crate::host::pick_image(ctx);
-        a.picture_for = Some(f);
-        open = false;
+    if ask_picture {
+        a.pic_pending = true;
+        if crate::host::ANDROID {
+            crate::host::pick_image(ctx);
+        } else {
+            crate::host::pick_files(ctx, "folder-icon", &["image/*"], false);
+        }
+    }
+    if a.pic_pending {
+        // The phone's photo picker answers with pixels, a desktop's file dialog with a file.
+        let answer = if crate::host::ANDROID {
+            crate::host::take_picked()
+        } else {
+            crate::host::take_files("folder-icon").map(|files| match files.first() {
+                None => crate::host::Picked::Cancelled,
+                Some(f) => match image::open(f) {
+                    Ok(img) => {
+                        let rgba = img.to_rgba8();
+                        crate::host::Picked::Image {
+                            w: rgba.width() as usize,
+                            h: rgba.height() as usize,
+                            rgba: rgba.into_raw(),
+                        }
+                    }
+                    Err(_) => crate::host::Picked::Failed,
+                },
+            })
+        };
+        match answer {
+            Some(crate::host::Picked::Image { w, h, rgba }) => {
+                a.pic_pending = false;
+                match (keep_picture(data, w as u32, h as u32, rgba), target) {
+                    (Some(icon), Some(f)) => {
+                        if let Some(folder) = data.folder_mut(f) {
+                            folder.icon = icon;
+                        }
+                        ctx.haptic(Feel::Confirm);
+                        open = false;
+                    }
+                    _ => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t use that picture"),
+                }
+            }
+            Some(crate::host::Picked::Cancelled) => a.pic_pending = false,
+            Some(crate::host::Picked::Failed) => {
+                a.pic_pending = false;
+                ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t use that picture");
+            }
+            None => {}
+        }
     }
     if let (Some(e), Some(f)) = (chosen, target) {
         if let Some(folder) = data.folder_mut(f) {
@@ -450,22 +454,6 @@ fn delete_alert(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) 
     }
 }
 
-/// Puts the note with desk key `key`, or the document `file` ("file:" keys), in a folder.
-fn put_in(data: &mut Data, key: &str, file: &Option<String>, to: Option<FolderId>) {
-    match file {
-        None => data.put_in_folder(key, to),
-        Some(name) => {
-            let doc = data.documents.iter().find(|d| d.name == *name).map(|d| (d.id, u64::from(d.size_kb) * 1024));
-            let path = doc
-                .and_then(|(id, _)| data.backend.path(id))
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let size = doc.map_or(0, |d| d.1);
-            data.put_file_in_folder(crate::mock::FolderFile { name: name.clone(), path, size }, to);
-        }
-    }
-}
-
 /// Which folder: the folders (icon and name, a tick by the one it is in), a
 /// new one, and Take out of folder when it is in one.
 fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
@@ -475,11 +463,7 @@ fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
         return;
     }
     let key = a.picking.clone().unwrap_or_default();
-    let file = key.strip_prefix("file:").map(String::from);
-    let current = match &file {
-        Some(name) => data.folder_holding_file(name),
-        None => data.folder_holding(&key),
-    };
+    let current = data.folder_holding(&key);
     let rows_n = data.folders.len() + 1 + usize::from(current.is_some());
     let height = (110.0 + rows_n as f32 * 52.0).min(ctx.screen.height() * 0.7);
     enum Pick {
@@ -488,20 +472,19 @@ fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
         Out,
     }
     let mut pick = None;
-    let folders: Vec<(FolderId, String, String)> =
-        data.folders.iter().rev().map(|f| (f.id, f.name.clone(), f.icon.clone())).collect();
+    let folders: Vec<(FolderId, String, Icon)> =
+        data.folders.iter().rev().map(|f| (f.id, f.name.clone(), icon_of(&f.icon))).collect();
     sheet(ctx, id, &mut open, 380.0, height, |ui| {
         ui.heading(if current.is_some() { "Move to folder" } else { "Add to folder" });
         ui.space(6.0);
         ScrollArea::new().id("folder picker rows").hide_bars().fade(8.0, 16.0).show(ui, |ui| {
             let ink = ui.surface.text_color();
-            let dir = data.data_dir.clone();
-            let row = |ui: &mut Ui, n: usize, icon: &str, label: &str, ticked: bool| -> bool {
+            let row = |ui: &mut Ui, n: usize, icon: Icon, label: &str, ticked: bool| -> bool {
                 let rect = ui.allocate(vec2(ui.available_width(), 48.0));
                 let r = ui.interact(ui.make_id(("pick row", n)), rect, Sense::Click);
                 let sink = flat_press(ui.ctx, &r);
                 let shown = rect.scale_from_center(sink, sink);
-                draw_icon(ui, dir.as_deref(), vec2(shown.min.x + 22.0, shown.center().y), 20.0, icon, ink.fade(0.85));
+                ui.painter().icon(vec2(shown.min.x + 22.0, shown.center().y), 20.0, icon, ink.fade(0.85));
                 let l = ui.layout_text(label, &TextStyle::new(16.0).truncate(shown.width() - 90.0));
                 ui.painter().text(vec2(shown.min.x + 48.0, shown.center().y - l.size.y * 0.5), &l, ink);
                 if ticked {
@@ -510,14 +493,14 @@ fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
                 r.clicked
             };
             for (i, (fid, name, icon)) in folders.iter().enumerate() {
-                if row(ui, i, icon, name, current == Some(*fid)) {
+                if row(ui, i, *icon, name, current == Some(*fid)) {
                     pick = Some(Pick::Into(*fid));
                 }
             }
-            if row(ui, 1000, "plus", "New folder…", false) {
+            if row(ui, 1000, Icon::Plus, "New folder…", false) {
                 pick = Some(Pick::New);
             }
-            if current.is_some() && row(ui, 1001, "minus", "Take out of folder", false) {
+            if current.is_some() && row(ui, 1001, Icon::Minus, "Take out of folder", false) {
                 pick = Some(Pick::Out);
             }
         });
@@ -525,7 +508,7 @@ fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
     match pick {
         Some(Pick::Into(f)) => {
             let moved = current.is_some();
-            put_in(data, &key, &file, Some(f));
+            data.put_in_folder(&key, Some(f));
             let n = data.folder(f).map_or_else(String::new, |f| f.name.clone());
             ctx.haptic(Feel::Confirm);
             ctx.toast(Some(Icon::Folder), if moved { format!("Moved to {n}") } else { format!("Added to {n}") });
@@ -538,7 +521,7 @@ fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
             open = false;
         }
         Some(Pick::Out) => {
-            put_in(data, &key, &file, None);
+            data.put_in_folder(&key, None);
             ctx.haptic(Feel::Tap);
             if let Route::Folder(_) = nav.current() {
                 ctx.toast(Some(Icon::Folder), "Back on the desk");
@@ -587,7 +570,7 @@ pub fn show(state: &mut State, id: FolderId, ctx: &mut Context, area: Rect, nav:
                     if cards.is_empty() {
                         empty(ui, nav, data, id, since);
                     } else {
-                        grid(ui, state, id, nav, data, &cards, since);
+                        grid(state, ui, nav, data, id, &cards, since);
                     }
                 });
             });
@@ -651,13 +634,19 @@ fn fade_in(ui: &mut Ui, since: f32, delay: f32) -> f32 {
     p
 }
 
-/// The folder's cards, two columns as on the desk.
-fn grid(ui: &mut Ui, state: &mut State, folder: FolderId, nav: &mut Nav, data: &mut Data, list: &[Card], since: f32) {
+/// The folder's cards, two columns as on the desk. A card held still and then
+/// moved is lifted and carried; where it is let go it stays (the notes, then
+/// the documents, each in the order shown).
+fn grid(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data, fid: FolderId, list: &[Card], since: f32) {
+    use rust_glass::widgets::press::LONG_PRESS;
     let mut list: Vec<Card> = list.to_vec();
     if let Some(d) = &state.drag {
         let mut ordered: Vec<Card> = d.order.iter().filter_map(|k| list.iter().find(|c| &c.key() == k).copied()).collect();
-        let rest: Vec<Card> = list.iter().filter(|c| !ordered.contains(c)).copied().collect();
-        ordered.extend(rest);
+        for c in &list {
+            if !ordered.contains(c) {
+                ordered.push(*c);
+            }
+        }
         list = ordered;
     }
     let list = &list[..];
@@ -668,74 +657,89 @@ fn grid(ui: &mut Ui, state: &mut State, folder: FolderId, nav: &mut Nav, data: &
     let area = ui.allocate(vec2(width, total + GAP));
     let pointer = ui.ctx.input.pointer;
     let down = ui.ctx.input.down;
-    let pressed = ui.ctx.input.pressed;
+    let now = ui.ctx.time;
+    let mouse = !ui.ctx.input.touch;
     let tuning = rust_glass::motion::spring(0.82, 420.0);
     let mut carried: Option<(Card, usize, Rect)> = None;
-    let mut start: Option<(String, Vec2)> = None;
+    let mut start_drag: Option<(String, Vec2)> = None;
+    let mut swap: Option<(usize, usize)> = None;
     for (i, card) in list.iter().enumerate() {
         let key = card.key();
         let is_carried = state.drag.as_ref().is_some_and(|d| d.key == key);
-        let slot = slots[i].translate(area.min);
-        let sp = ui.ctx.animate_vec2(ui.make_id(("folder card pos", key.as_str())), slots[i].min, tuning);
-        let rest = Rect::from_min_size(sp.value() + area.min, slot.size());
+        let hid = ui.make_id(("folder card", key.as_str()));
+        // Cards slide to their places when the order changes.
+        let sp = ui.ctx.animate_vec2(hid.with("pos"), slots[i].min, tuning);
+        let rest = Rect::from_min_size(sp.value() + area.min, slots[i].size());
         if is_carried {
             carried = Some((*card, i, rest));
             continue;
         }
         let p = fade_in(ui, since, 0.02 * i.min(6) as f32);
         let rise = vec2(0.0, (1.0 - p) * 14.0);
-        let hit = ui.interact(ui.make_id(("folder card", key.as_str())), rest.translate(rise), Sense::Click);
-        let sink = if state.drag.is_some() { 1.0 } else { flat_press(ui.ctx, &hit) };
+        let hit = ui.interact(hid, rest.translate(rise), Sense::Click);
+        let sink = flat_press(ui.ctx, &hit);
         let shown = rest.translate(rise).scale_from_center(sink, sink);
+        // Held still: lifted by the next move.
+        let claimed = ui.ctx.claim_after_long_press(&hit);
+        if hit.pressed {
+            state.press = Some((key.clone(), now, hit.pointer.unwrap_or(hit.rect.center()), false));
+        }
+        if let Some(pr) = &mut state.press
+            && pr.0 == key
+            && !pr.3
+        {
+            let moved = hit.pointer.map(|pt| (pt - pr.2).length());
+            if claimed
+                || (hit.held && moved.is_some_and(|m| m <= 8.0) && now - pr.1 >= LONG_PRESS)
+                || (mouse && hit.held && moved.is_some_and(|m| m > 6.0))
+            {
+                pr.3 = true;
+            }
+        }
+        let held_long = state.press.as_ref().is_some_and(|pr| pr.0 == key && pr.3);
+        if mouse && held_long && hit.held {
+            ui.ctx.claim_touch(hid);
+        }
         let old = ui.opacity;
         ui.opacity = old * p;
         let on_screen = shown.expand(64.0).intersects(&ui.clip);
-        let action = if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), false) } else { None };
-        // The grip, a few quiet lines in the corner: a press on it picks the card up.
-        if on_screen && list.len() > 1 {
-            let g = grip_of(shown);
-            let ink = Color::gray(0.35).fade(0.7);
-            for k in 0..3 {
-                let y = g.center().y + (k as f32 - 1.0) * 4.0;
-                ui.painter().line(vec2(g.center().x - 6.0, y), vec2(g.center().x + 6.0, y), 1.6, ink);
-            }
-            if pressed && state.drag.is_none() && pointer.is_some_and(|p| g.contains(p)) {
-                start = Some((key.clone(), pointer.unwrap_or_default() - shown.min));
-            }
-        }
+        let action = if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
         ui.opacity = old;
         // A long press: open it, or take it out of the folder.
-        if state.drag.is_none() {
-            context_menu(ui.ctx, &hit, 230.0, |ui| {
-                let menu = hit.id.with("ctx");
-                let mut close = false;
-                if ui.add(MenuItem::new("Open").icon(Icon::Window)).clicked() {
-                    crate::screens::home::open(*card, crate::mock::Category::All, nav, data, &mut None, &mut None);
+        context_menu(ui.ctx, &hit, 230.0, |ui| {
+            let menu = hit.id.with("ctx");
+            let mut close = false;
+            if ui.add(MenuItem::new("Open").icon(Icon::Window)).clicked() {
+                crate::screens::home::open(*card, crate::mock::Category::All, nav, data, &mut None, &mut None);
+                close = true;
+            }
+            if let Card::Doc(d) = card {
+                if ui.add(MenuItem::new("Take out of folder").icon(Icon::Minus)).clicked() {
+                    let name = data.doc(*d).map_or_else(String::new, |d| d.name.clone());
+                    data.put_file_in_folder(crate::mock::FolderFile { name, ..Default::default() }, None);
                     close = true;
                 }
-                if let Card::Doc(d) = card {
-                    if ui.add(MenuItem::new("Take out of folder").icon(Icon::Minus)).clicked() {
-                        let name = data.doc(*d).map_or_else(String::new, |d| d.name.clone());
-                        data.put_file_in_folder(crate::mock::FolderFile { name, ..Default::default() }, None);
-                        close = true;
-                    }
-                } else if ui.add(MenuItem::new("Move to folder").icon(Icon::Folder)).clicked() {
-                    pick_for(ui.ctx, key.clone());
-                    close = true;
-                }
-                if close {
-                    ui.ctx.set_popup(menu, false);
-                }
-            });
-        }
-        let on_grip = pointer.is_some_and(|p| grip_of(shown).contains(p));
-        if action.is_none() && hit.clicked && state.drag.is_none() && !on_grip {
+            } else if ui.add(MenuItem::new("Move to folder").icon(Icon::Folder)).clicked() {
+                pick_for(ui.ctx, key.clone());
+                close = true;
+            }
+            if close {
+                ui.ctx.set_popup(menu, false);
+            }
+        });
+        if action.is_none() && hit.clicked && !held_long {
             crate::screens::home::open(*card, crate::mock::Category::All, nav, data, &mut None, &mut None);
         }
+        if let (Some(pr), Some(pt)) = (&state.press, pointer)
+            && pr.0 == key
+            && pr.3
+            && down
+            && state.drag.is_none()
+            && (pt - pr.2).length() > 8.0
+        {
+            start_drag = Some((key.clone(), pr.2 - shown.min));
+        }
     }
-    // The carried card follows the pointer; over the middle of another of its kind, they swap.
-    let mut swap: Option<(usize, usize)> = None;
-    let mut dropped = false;
     if let Some((card, i, rest)) = carried
         && let Some(d) = &state.drag
     {
@@ -743,27 +747,51 @@ fn grid(ui: &mut Ui, state: &mut State, folder: FolderId, nav: &mut Nav, data: &
         let lifted = Rect::from_min_size(at, rest.size());
         let scaled = lifted.scale_from_center(1.05, 1.05);
         ui.painter().shadow(scaled.translate(vec2(0.0, 10.0)), cards::RADIUS, 24.0, Color::black(0.22));
+        let hid = ui.make_id(("folder card", d.key.as_str()));
+        let _ = ui.interact(hid, lifted, Sense::Click);
         cards::draw(ui, data, card, scaled, i, None, true);
         if let Some(pt) = pointer {
             for (j, other) in list.iter().enumerate() {
-                if j == i || matches!(other, Card::Doc(_)) != matches!(card, Card::Doc(_)) {
+                if j == i {
                     continue;
                 }
                 let target = slots[j].translate(area.min);
                 let mid = target.shrink2(vec2(target.width() * 0.18, target.height() * 0.18));
-                if mid.contains(pt) && d.last_over.as_deref() != Some(other.key().as_str()) {
+                let k = other.key();
+                if mid.contains(pt) && d.last_over.as_deref() != Some(k.as_str()) {
                     swap = Some((i, j));
                     break;
                 }
             }
         }
         ui.ctx.request_repaint();
-        dropped = !down;
+        if !down {
+            // Let go: the order is kept, notes then documents.
+            let d = state.drag.take().unwrap();
+            if let Some(f) = data.folder_mut(fid) {
+                let pos = |k: &str| d.order.iter().position(|o| o == k).unwrap_or(usize::MAX);
+                f.notes.sort_by_key(|k| pos(k));
+                let docs: Vec<(String, usize)> = list
+                    .iter()
+                    .filter_map(|c| if let Card::Doc(id) = c { Some(*id) } else { None })
+                    .filter_map(|id| data.documents.iter().find(|x| x.id == id).map(|x| x.name.clone()))
+                    .enumerate()
+                    .map(|(n, name)| (name, n))
+                    .collect();
+                if let Some(f) = data.folder_mut(fid) {
+                    f.files.sort_by_key(|file| docs.iter().find(|(n, _)| *n == file.name).map_or(usize::MAX, |d| d.1));
+                }
+            }
+            ui.ctx.haptic(Feel::Confirm);
+        }
     }
-    if let Some((key, grab)) = start {
-        let order = list.iter().map(|c| c.key()).collect();
-        state.drag = Some(Drag { key, grab, order, last_over: None });
+    if let Some((key, grab)) = start_drag {
+        let order: Vec<String> = list.iter().map(|c| c.key()).collect();
+        state.drag = Some(Carry { key, grab, order, last_over: None });
         ui.ctx.haptic(Feel::Press);
+        for c in list {
+            ui.ctx.set_popup(ui.make_id(("folder card", c.key().as_str())).with("ctx"), false);
+        }
     }
     if let Some((from, to)) = swap
         && let Some(d) = &mut state.drag
@@ -773,36 +801,9 @@ fn grid(ui: &mut Ui, state: &mut State, folder: FolderId, nav: &mut Nav, data: &
         d.last_over = list.get(to).map(|c| c.key());
         ui.ctx.haptic(Feel::Tick);
     }
-    if dropped && let Some(d) = state.drag.take() {
-        keep_order(data, folder, &d.order, list);
-        ui.ctx.haptic(Feel::Confirm);
-    }
-}
-
-/// Writes the dragged order into the folder: its notes and its documents each in the new order.
-fn keep_order(data: &mut Data, folder: FolderId, order: &[String], list: &[Card]) {
-    let names: Vec<(String, String)> = list
-        .iter()
-        .filter_map(|c| match c {
-            Card::Doc(d) => data.doc(*d).map(|d| (c.key(), d.name.clone())),
-            _ => None,
-        })
-        .collect();
-    let Some(f) = data.folder_mut(folder) else { return };
-    let notes: Vec<String> = order.iter().filter(|k| f.notes.contains(k)).cloned().collect();
-    if notes.len() == f.notes.len() {
-        f.notes = notes;
-    }
-    let mut files = Vec::new();
-    for k in order {
-        if let Some((_, name)) = names.iter().find(|(key, _)| key == k)
-            && let Some(file) = f.files.iter().find(|x| &x.name == name)
-        {
-            files.push(file.clone());
-        }
-    }
-    if files.len() == f.files.len() {
-        f.files = files;
+    if !down {
+        state.press = None;
+        state.drag = None;
     }
 }
 

@@ -75,6 +75,8 @@ pub struct Pager {
     epochs: Vec<u32>,
     /// Whether each page is far (a page and a half or more) now.
     far: Vec<bool>,
+    /// Where a finger was held still on the pages, until taken.
+    held: Option<Vec2>,
 }
 
 impl Pager {
@@ -88,7 +90,13 @@ impl Pager {
             nearest: 0,
             epochs: vec![0; count.max(1)],
             far: vec![false; count.max(1)],
+            held: None,
         }
+    }
+
+    /// Where the pages were long pressed (once).
+    pub fn take_held(&mut self) -> Option<Vec2> {
+        self.held.take()
     }
 
     /// The continuous position: page plus how far to the next.
@@ -158,6 +166,10 @@ impl Pager {
             self.samples.clear();
         }
         if let Mode::Drag { start_page } = self.mode {
+            if r.held && ctx.claim_after_long_press(&r) {
+                self.held = r.pointer;
+                ctx.haptic(Feel::Bloom);
+            }
             if r.held {
                 let mut next = self.pos.value - r.delta.x / width;
                 // Past the first or last page it gives, a third as far.

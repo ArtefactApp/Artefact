@@ -81,6 +81,20 @@ impl Default for Recorder {
     }
 }
 
+/// Why the microphone did not record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    None,
+    /// It could not start (another app has it, no device).
+    Failed,
+    /// The person said no to the permission.
+    Denied,
+    /// They said no before: the app explains first ("Use the microphone?").
+    AskedBefore,
+    /// Under 60 MB free where the recording goes.
+    NoStorage,
+}
+
 impl Recorder {
     pub fn new() -> Self {
         Self {
@@ -192,6 +206,21 @@ impl Recorder {
             return true;
         }
         self.shared.lock().unwrap().failed
+    }
+
+    /// Why the recording could not start or stopped, once [`Self::failed`].
+    pub fn refusal(&self) -> Refusal {
+        #[cfg(target_os = "android")]
+        if self.live {
+            return match super::bridge::rec_status() {
+                -2 => Refusal::Denied,
+                -3 => Refusal::AskedBefore,
+                -4 => Refusal::NoStorage,
+                s if s < 0 => Refusal::Failed,
+                _ => Refusal::None,
+            };
+        }
+        if self.shared.lock().unwrap().failed { Refusal::Failed } else { Refusal::None }
     }
 
     pub fn elapsed_ms(&self) -> u32 {

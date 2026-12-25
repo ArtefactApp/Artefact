@@ -24,7 +24,7 @@ pub mod speech;
 pub mod wav;
 
 pub use player::Player;
-pub use recorder::{Recorded, Recorder};
+pub use recorder::{Recorded, Recorder, Refusal};
 pub use speech::{Speech, SpeechEvent, VoiceInfo};
 
 static DISABLED: AtomicBool = AtomicBool::new(false);

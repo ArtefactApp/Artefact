@@ -13,20 +13,29 @@ mod bars;
 #[cfg(test)]
 mod captures;
 mod draw;
+mod export;
+mod import;
+mod layout;
 mod model;
+mod outline;
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use rust_glass::input::{ImeState, Key};
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 
+use crate::host;
 use crate::kit::canvas::{Canvas, Gesture};
 use crate::mock::{Data, MapId, MindMap};
 use crate::shell::{Nav, Route};
 use bars::Action;
 use draw::Scene;
-use model::{Layout, PALETTE, Remap, Work};
+use layout::Layout;
+use model::{PALETTE, Remap, Work};
 
 /// What a press on the canvas landed on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,6 +69,8 @@ pub struct State {
     canvas: Canvas,
     fitted: bool,
     refit: bool,
+    /// A found idea to bring into view.
+    bring: Option<usize>,
     /// The idea to bring into view, once placed.
     show_idea: bool,
     open_new: bool,
@@ -86,6 +97,20 @@ pub struct State {
     foot_shown: Option<bars::Kind>,
     foot_from: Option<bars::Kind>,
     foot_t: Spring,
+    /// The More menu: which of its lists is out.
+    menu: bars::MenuState,
+    /// The words looked for, while the search is out.
+    search: Option<String>,
+    search_focus: bool,
+    found: Vec<usize>,
+    found_at: usize,
+    last_query: String,
+    /// The outline, while it is shown instead of the map.
+    outline: Option<outline::Outline>,
+    /// A save waiting for this frame's layout: "png", "pdf" or "opml".
+    export: Option<&'static str>,
+    /// The file last saved, for the toast's Open.
+    saved: Option<(std::path::PathBuf, String)>,
     /// The ideas on screen, in points, by index: for captures.
     pub rects: Vec<Rect>,
 }
@@ -99,19 +124,29 @@ struct Doc<'a> {
 /// The words the desk gives the centre of a map made on the spot.
 const PLACEHOLDER: &str = "Main idea";
 
+/// The root is not one of the 400 ideas Kotlin keeps when opening a map.
+const MAX_IDEAS: usize = 400;
+
+/// The id of the saved toast's Open.
+const OPEN_SAVED: &str = "mind map open";
+
 /// How much one tap of the zoom buttons zooms.
 const ZOOM_STEP: f32 = 1.25;
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let Route::MindMap(id) = nav.current() else { return };
     let at = data.maps.iter().position(|m| m.id == id);
+    let entering = state.current != Some(id) || ctx.time - state.seen > 1.0;
+    if entering && let Some(i) = at {
+        cap_loaded_map(&mut data.maps[i]);
+    }
     // A map dropped because it was left empty is drawn from its last look
     // until the page has slid away.
     let mut ghost = state.ghost.take().filter(|g| g.id == id);
     let present = at.map(|i| &data.maps[i]).or(ghost.as_ref());
     let Some(present) = present else { return };
     // A new visit, or another map: start from a fitted view.
-    if state.current != Some(id) || ctx.time - state.seen > 1.0 {
+    if entering {
         state.open(id, present);
     }
     state.seen = ctx.time;
@@ -120,7 +155,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         Some(i) => &mut data.maps[i],
         None => ghost.as_mut().expect("the map is here or in the ghost"),
     };
-    let leave = state.frame(&mut Doc { map, work: &mut work }, ctx, area);
+    let leave = state.frame(&mut Doc { map: &mut *map, work: &mut work }, ctx, area, data.data_dir.as_deref());
+    work.store(map);
     let empty = {
         let m = at.map(|i| &data.maps[i]).or(ghost.as_ref());
         m.is_some_and(|m| m.nodes.len() <= 1 && m.nodes.first().is_none_or(|n| n.text.trim().is_empty()))
@@ -141,6 +177,34 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
 }
 
+fn cap_loaded_map(map: &mut MindMap) {
+    map.nodes.truncate(MAX_IDEAS + 1);
+}
+
+#[cfg(test)]
+mod load_cap_tests {
+    use super::*;
+
+    #[test]
+    fn opening_a_map_keeps_400_ideas_after_its_root() {
+        let mut data = Data::new();
+        let id = data.new_map();
+        let map = data.map_mut(id).unwrap();
+        map.nodes.extend((0..450).map(|i| crate::mock::MapNode {
+            text: format!("Idea {i}"),
+            parent: Some(0),
+            side: 1,
+            color: 0x0A84FF,
+        }));
+
+        cap_loaded_map(map);
+
+        assert_eq!(map.nodes.len(), MAX_IDEAS + 1);
+        assert_eq!(map.nodes[0].parent, None);
+        assert_eq!(map.nodes[MAX_IDEAS].text, "Idea 399");
+    }
+}
+
 impl State {
     fn open(&mut self, id: MapId, map: &MindMap) {
         let keep = std::mem::take(&mut self.works);
@@ -154,7 +218,7 @@ impl State {
     }
 
     /// One frame. Returns `true` when the screen is to close.
-    fn frame(&mut self, doc: &mut Doc, ctx: &mut Context, area: Rect) -> bool {
+    fn frame(&mut self, doc: &mut Doc, ctx: &mut Context, area: Rect, data_dir: Option<&Path>) -> bool {
         doc.work.sync(doc.map);
         self.dirty = false;
         if self.selected.is_some_and(|i| i >= doc.map.nodes.len()) {
@@ -194,7 +258,9 @@ impl State {
             ui.clip = view;
             gesture = self.canvas.gesture(ui, canvas_id, view);
         });
-        self.pointer(doc, ctx, &layout, gesture);
+        if self.outline.is_none() {
+            self.pointer(doc, ctx, &layout, gesture);
+        }
         if self.dirty {
             layout = Layout::new(ctx, doc.map, doc.work);
             self.dirty = false;
@@ -208,8 +274,17 @@ impl State {
             leave |= self.act(doc, ctx, a, view, fit_view);
         }
         self.keyboard(doc, ctx);
+        self.look_for(doc);
         if self.dirty {
             layout = Layout::new(ctx, doc.map, doc.work);
+        }
+        if let Some(kind) = self.export.take() {
+            self.save(doc, ctx, &layout, kind, data_dir);
+        }
+        if ctx.toast_taken(OPEN_SAVED)
+            && let Some((path, name)) = &self.saved
+        {
+            host::hand_file(ctx, data_dir, path, name, host::Hand::OpenWith);
         }
 
         // Bring the idea being typed into view, or fit the map.
@@ -221,6 +296,11 @@ impl State {
                 let (s, p) = Canvas::bring(layout.nodes[i].rect.center(), want, scale);
                 self.canvas.glide_to(s, p);
             }
+        }
+        if let Some(i) = self.bring.take().filter(|&i| i < layout.nodes.len()) {
+            let want = vec2(screen.center().x, screen.min.y + screen.height() * 0.40);
+            let (s, p) = Canvas::bring(layout.nodes[i].rect.center(), want, self.canvas.target().0.max(0.85));
+            self.canvas.glide_to(s, p);
         }
         if self.refit {
             self.refit = false;
@@ -248,9 +328,14 @@ impl State {
             target: self.target,
             lifted: self.lift_node,
             lift,
+            found: &self.found,
         };
         let fade = Rect { min: vec2(view.min.x, area.min.y + 10.0), max: vec2(view.max.x, area.max.y - 6.0) };
+        let shown = self.outline.is_none();
         region(ctx, "mind map canvas", view, |ui| {
+            if !shown {
+                return;
+            }
             ui.clip = view;
             let feather = Feather { top: 44.0, bottom: 64.0, ..Default::default() };
             ui.mask = ui.painter().add_mask(fade, 0.0, false, feather);
@@ -261,10 +346,15 @@ impl State {
         });
         self.rects = layout.nodes.iter().map(|p| self.canvas.rect_to_screen(p.rect)).collect();
 
+        self.show_outline(doc, ctx, area, layout.rtl);
         self.delete_alert(doc, ctx);
         // Back: finish typing, then drop the selection, then leave.
         if !self.ask_open && ctx.input.take_key(Key::Escape) {
-            if self.typing.is_some() {
+            if self.outline.is_some() {
+                self.close_outline(doc, ctx);
+            } else if self.search.is_some() {
+                self.end_search(ctx);
+            } else if self.typing.is_some() {
                 self.finish_typing(doc, ctx);
             } else if self.selected.is_some() {
                 self.select(ctx, None);
@@ -382,9 +472,17 @@ impl State {
             title: doc.map.nodes.first().map_or("", |n| n.text.as_str()),
             can_undo: doc.work.can_undo(),
             can_redo: doc.work.can_redo(),
-            one_sided: doc.work.one_sided,
+            layout: doc.work.layout,
+            direction: doc.work.direction,
         };
-        bars::top(ctx, area, top, out);
+        bars::top(ctx, area, top, &mut self.menu, out);
+        if self.outline.is_some() {
+            return;
+        }
+        if let Some(query) = &mut self.search {
+            let found = (self.found_at, self.found.len());
+            bars::search(ctx, area, query, &mut self.search_focus, found, out);
+        }
 
         // What the bar at the foot is now; when it is another bar, it turns
         // into it over a moment.
@@ -403,6 +501,9 @@ impl State {
                 folded: doc.work.extras.get(i).is_some_and(|e| e.collapsed),
                 colour: Color::hex(node.color),
                 palette_slot,
+                set: doc.work.extras.get(i).map_or([false; 5], |e| {
+                    [e.bold == Some(true), e.italic, e.underline, e.strike, e.mark.is_some()]
+                }),
             }
         });
         let kind = match (&self.typing, &tools) {
@@ -475,22 +576,61 @@ impl State {
                 }
             }
             Action::Fit => self.refit = true,
-            Action::ToggleSides => {
+            Action::Search => {
                 self.finish_typing(doc, ctx);
-                doc.work.keep(doc.map);
-                let one = !doc.work.one_sided;
-                model::set_one_sided(doc.map, doc.work, one);
-                self.dirty = true;
-                self.refit = true;
+                self.select(ctx, None);
+                self.search.get_or_insert_with(String::new);
+                self.search_focus = true;
+            }
+            Action::SearchStep(by) => {
+                let n = self.found.len() as isize;
+                if n > 0 {
+                    self.found_at = (self.found_at as isize + by as isize).rem_euclid(n) as usize;
+                    self.reveal(doc, self.found[self.found_at]);
+                }
+            }
+            Action::SearchClose => self.end_search(ctx),
+            Action::Outline => {
+                self.finish_typing(doc, ctx);
+                self.end_search(ctx);
+                if self.outline.is_some() {
+                    self.close_outline(doc, ctx);
+                } else {
+                    let at = self.selected.unwrap_or(0);
+                    self.select(ctx, None);
+                    doc.work.keep(doc.map);
+                    self.outline = Some(outline::Outline { at, focus: None });
+                }
+            }
+            Action::Style(op) => {
+                if let Some(i) = self.selected {
+                    self.style(doc, ctx, i, op);
+                }
+            }
+            Action::Layout(l) => {
+                self.finish_typing(doc, ctx);
+                if doc.work.layout != l {
+                    doc.work.keep(doc.map);
+                    model::set_layout(doc.map, doc.work, l);
+                    ctx.haptic(Feel::Tick);
+                    self.dirty = true;
+                    self.refit = true;
+                }
+            }
+            Action::Direction(d) => {
+                self.finish_typing(doc, ctx);
+                if doc.work.direction != d {
+                    doc.work.keep(doc.map);
+                    model::set_direction(doc.map, doc.work, d);
+                    ctx.haptic(Feel::Tick);
+                    self.dirty = true;
+                    self.refit = true;
+                }
             }
             Action::Export(kind) => {
-                let name = model::file_stem(doc.map);
-                let ext = match kind {
-                    "png" => "png",
-                    "pdf" => "pdf",
-                    _ => "opml",
-                };
-                ctx.toast(Some(Icon::Check), format!("Saved as {name}.{ext} in Downloads"));
+                self.finish_typing(doc, ctx);
+                self.export = Some(kind);
+                self.dirty = true;
             }
             Action::ZoomIn => self.canvas.glide_zoom(ZOOM_STEP, view.center()),
             Action::ZoomOut => self.canvas.glide_zoom(1.0 / ZOOM_STEP, view.center()),
@@ -564,6 +704,121 @@ impl State {
         }
     }
 
+    // ------------------------------------------------------------ search, outline, style, save
+
+    /// Finds the ideas again as the words or the map change.
+    fn look_for(&mut self, doc: &mut Doc) {
+        let Some(query) = self.search.clone() else {
+            self.found.clear();
+            return;
+        };
+        self.found = model::matches(&doc.map.nodes, &query);
+        if query != self.last_query {
+            self.last_query = query;
+            self.found_at = 0;
+            if let Some(&first) = self.found.first() {
+                self.reveal(doc, first);
+            }
+        }
+        self.found_at = self.found_at.min(self.found.len().saturating_sub(1));
+    }
+
+    /// Opens the branches over `i` and brings it into view.
+    fn reveal(&mut self, doc: &mut Doc, i: usize) {
+        model::unfold_to(doc.map, doc.work, i);
+        self.dirty = true;
+        self.bring = Some(i);
+    }
+
+    fn end_search(&mut self, ctx: &mut Context) {
+        if self.search.take().is_some() {
+            ctx.set_focus(None);
+            self.found.clear();
+            self.last_query.clear();
+        }
+    }
+
+    fn close_outline(&mut self, doc: &mut Doc, ctx: &mut Context) {
+        self.outline = None;
+        ctx.set_focus(None);
+        doc.work.drop_if_unchanged(doc.map);
+        self.refit = true;
+        self.dirty = true;
+    }
+
+    fn show_outline(&mut self, doc: &mut Doc, ctx: &mut Context, area: Rect, rtl: bool) {
+        let Some(mut list) = self.outline.take() else { return };
+        let mut asks = Vec::new();
+        list.show(ctx, bars::column(area), doc.map, rtl, &mut asks);
+        self.outline = Some(list);
+        for ask in asks {
+            let Some(list) = &mut self.outline else { break };
+            doc.work.keep(doc.map);
+            let moved = match ask {
+                outline::Ask::Close => {
+                    self.close_outline(doc, ctx);
+                    continue;
+                }
+                outline::Ask::In(n) => model::indent(doc.map, doc.work, n).map(|r| (r.get(n).copied().flatten(), r)),
+                outline::Ask::Out(n) => model::outdent(doc.map, doc.work, n).map(|r| (r.get(n).copied().flatten(), r)),
+                outline::Ask::New(n) => model::outline_new(doc.map, doc.work, n).map(|(i, r)| (Some(i), r)),
+            };
+            match moved {
+                Some((at, _)) => {
+                    if let Some(at) = at {
+                        list.at = at;
+                        list.focus = Some(at);
+                    }
+                    ctx.haptic(Feel::Tick);
+                }
+                None => {
+                    doc.work.drop_if_unchanged(doc.map);
+                    ctx.haptic(Feel::Reject);
+                }
+            }
+            ctx.request_repaint();
+        }
+    }
+
+    fn style(&mut self, doc: &mut Doc, ctx: &mut Context, i: usize, op: bars::StyleOp) {
+        use bars::StyleOp;
+        doc.work.keep(doc.map);
+        model::set_style(doc.map, doc.work, i, |e| match op {
+            StyleOp::Bold => e.bold = if e.bold == Some(true) { Some(false) } else { Some(true) },
+            StyleOp::Italic => e.italic = !e.italic,
+            StyleOp::Underline => e.underline = !e.underline,
+            StyleOp::Strike => e.strike = !e.strike,
+            StyleOp::Mark => e.mark = if e.mark.is_some() { None } else { Some(0xFFE66D) },
+            StyleOp::Ink(c) => e.ink = c,
+            StyleOp::Size(up) => e.size = model::size_step(e.size, up).unwrap_or(e.size),
+            StyleOp::Align(a) => e.align = a,
+        });
+        doc.work.drop_if_unchanged(doc.map);
+        ctx.haptic(Feel::Tick);
+        self.dirty = true;
+    }
+
+    /// Writes the map as `kind` and puts it in Downloads, with Open.
+    fn save(&mut self, doc: &mut Doc, ctx: &mut Context, layout: &Layout, kind: &str, data_dir: Option<&Path>) {
+        let bytes = match kind {
+            "opml" => Some(model::opml(doc.map).into_bytes()),
+            "pdf" => export::pdf(&export::picture(doc.map, layout, 2.0, false)),
+            _ => export::png(&export::picture(doc.map, layout, 3.0, ctx.theme.dark)),
+        };
+        let name = format!("{}.{kind}", model::file_stem(doc.map));
+        let dir = data_dir.map_or_else(std::env::temp_dir, |d| d.join("mindmap"));
+        let path = dir.join(&name);
+        let written = bytes.is_some_and(|b| std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, b).is_ok());
+        let shown = if written { host::save_download(ctx, data_dir, &path, &name) } else { None };
+        match shown {
+            Some(shown) => {
+                self.saved = Some((path, name));
+                ctx.toast_with_action(Some(Icon::Check), format!("Saved as {shown} in Downloads"), "Open", OPEN_SAVED);
+            }
+            None => ctx.toast(Some(Icon::Warning), "The map couldn\u{2019}t be saved."),
+        }
+    }
+
     // ------------------------------------------------------------ edits
 
     /// An idea that is not the centre is being typed and has no words yet:
@@ -575,6 +830,7 @@ impl State {
     fn select(&mut self, ctx: &mut Context, i: Option<usize>) {
         if self.selected != i {
             ctx.set_popup(bars::colour_tool(), false);
+            ctx.set_popup(bars::style_tool(), false);
         }
         self.selected = i;
     }

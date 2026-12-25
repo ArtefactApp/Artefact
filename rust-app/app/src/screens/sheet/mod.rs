@@ -40,6 +40,7 @@ use rust_glass::prelude::*;
 
 use crate::mock::{Data, DocId};
 use crate::shell::{Nav, Route};
+use crate::host::Hand;
 use data::{Book, Command, Op, Span, Stats};
 use model::Grid;
 
@@ -76,6 +77,8 @@ enum Pending {
     /// A file written: its name comes with the result.
     File,
     Save,
+    /// The workbook is saved first, then handed to the share sheet or printed.
+    Hand(Hand),
 }
 
 /// The state of the screen. The workbook lives in the backend; a screen's own
@@ -96,6 +99,15 @@ struct Core {
     motion: input::Motion,
     actions: Vec<Act>,
     ops: Vec<(Op, Pending)>,
+    /// The backend's own workbook (not a stand-in): the file can be handed on.
+    real: bool,
+    /// Share or Print, for the host once the frame is over.
+    hand: Option<Hand>,
+    /// A copy just written, by name, to go to Downloads (Android).
+    exported: Option<String>,
+    /// A web address waiting for "Open web page?".
+    link_ask: Option<String>,
+    link_open: bool,
     /// The formats the workbook exports to.
     formats: Vec<String>,
 
@@ -242,6 +254,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         *bridge = bridge::Bridge::default();
     }
     core.seen = ctx.time;
+    core.real = local.is_none();
     match local {
         Some(book) => core.frame(ctx, area, nav, book.as_mut(), &title),
         None => {
@@ -249,6 +262,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             let mut book = bridge::BackendBook { backend: data.backend.as_mut(), doc: id, st: bridge };
             core.frame(ctx, area, nav, &mut book, &title);
         }
+    }
+    if let Some(how) = core.hand.take() {
+        crate::host::hand_doc(ctx, data, id, how);
+    }
+    // Beside the workbook is out of reach on a phone: the copy goes to Downloads.
+    if let Some(name) = core.exported.take()
+        && crate::host::ANDROID
+    {
+        let dir = data.backend.path(id).and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        let src = dir.unwrap_or_else(std::env::temp_dir).join(&name);
+        crate::host::hand_file(ctx, data.data_dir.as_deref(), &src, &name, Hand::Downloads);
     }
 }
 
@@ -333,6 +357,7 @@ impl Core {
                     Tuning::SNAP,
                 );
                 view::draw(&mut ui.painter(), &self.grid, &geo, &look, &heads, hit, lift);
+                self.resize_guide(ui, &geo, look.accent);
             }
         });
         if self.grid.loading() || (self.grid.layout.is_none() && self.grid.failed.is_none()) {
@@ -347,6 +372,7 @@ impl Core {
         self.draw_bars(ctx, area, nav, book, title, &bars, &st);
         self.run(ctx, nav, book);
         self.keyboard(ctx);
+        self.link_prompt(ctx);
 
         let gliding = self.motion.gliding() || self.grid.loading() || book.busy() || self.find_pending;
         if gliding {

@@ -20,8 +20,10 @@ use super::glyph::Mark;
 use super::host::{EditHost, PageMap};
 use super::model::*;
 use super::pickers;
+use super::suggest;
 use super::{Annotator, Goto};
 use crate::kit::field::Field;
+use crate::voice::player::Player;
 
 /// The state of the comment panel.
 #[derive(Default)]
@@ -32,6 +34,70 @@ pub(super) struct PanelState {
     pub editing: Option<AnnotId>,
     pub edit_text: String,
     pub palette: bool,
+    /// The player of the voice comment in the panel.
+    pub voice: Option<Voice>,
+}
+
+/// The player of one voice comment.
+pub(super) struct Voice {
+    of: AnnotId,
+    player: Player,
+    /// `None` while the file is being written; then whether it opened.
+    ready: Option<bool>,
+}
+
+/// "0:07".
+fn clock(ms: u32) -> String {
+    let s = ms / 1000;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+/// The player row of a voice comment: play or pause, the progress (tap to
+/// seek), how far and how long.
+fn voice_row(ui: &mut Ui, v: &mut Voice) {
+    let (ink, sec) = (ui.surface.text_color(), ui.surface.secondary_color());
+    let row = ui.allocate(vec2(ui.available_width(), 52.0));
+    if v.ready == Some(false) {
+        let l = ui.layout_text("This recording can\u{2019}t be played.", &TextStyle::new(14.0));
+        ui.painter().text(vec2(row.min.x + 56.0, row.center().y - l.size.y * 0.5), &l, sec);
+        return;
+    }
+    let accent = ui.ctx.theme.accent;
+    let c = vec2(row.min.x + 56.0 + 20.0, row.center().y);
+    let button = Rect::from_center_size(c, Vec2::splat(40.0));
+    let res = ui.interact(ui.make_id("voice play"), button, Sense::Click);
+    let k = flat_press(ui.ctx, &res);
+    let playing = v.player.is_playing();
+    if res.clicked && v.ready == Some(true) {
+        ui.ctx.haptic(Feel::Tap);
+        if playing { v.player.pause() } else { v.player.play() }
+    }
+    if let Some(n) = ui.access(res.id, rust_glass::accessibility::Role::Button, button) {
+        n.label(if playing { "Pause" } else { "Play audio" });
+    }
+    let (dur, pos) = (v.player.duration_ms(), v.player.position_ms());
+    let time = ui.layout_text(&format!("{} / {}", clock(pos), clock(dur)), &TextStyle::new(13.0));
+    let track_end = row.max.x - 16.0 - time.size.x - 12.0;
+    let track = Rect { min: vec2(button.max.x + 12.0, row.center().y - 12.0), max: vec2(track_end, row.center().y + 12.0) };
+    let tres = ui.interact(ui.make_id("voice track"), track, Sense::Click);
+    if tres.clicked
+        && v.ready == Some(true)
+        && let Some(at) = tres.pointer
+    {
+        v.player.seek_ms((dur as f32 * ((at.x - track.min.x) / track.width()).clamp(0.0, 1.0)) as u32);
+    }
+    let done = if dur > 0 { (pos as f32 / dur as f32).clamp(0.0, 1.0) } else { 0.0 };
+    let mut p = ui.painter();
+    let ready = v.ready == Some(true);
+    p.fill(button.scale_from_center(k, k), Corner::Capsule, accent.fade(if ready { 1.0 } else { 0.45 }));
+    p.icon(c, 18.0, if playing { Icon::Pause } else { Icon::Play }, Color::WHITE);
+    let bar = Rect::from_min_size(vec2(track.min.x, row.center().y - 2.0), vec2(track.width(), 4.0));
+    p.fill(bar, Corner::Capsule, ink.fade(0.15));
+    p.fill(Rect::from_min_size(bar.min, vec2(bar.width() * done, 4.0)), Corner::Capsule, accent);
+    p.text(vec2(row.max.x - 16.0 - time.size.x, row.center().y - time.size.y * 0.5), &time, sec);
+    if playing {
+        ui.ctx.request_repaint();
+    }
 }
 
 /// The state of the Comment List.
@@ -534,6 +600,7 @@ impl Annotator {
             }
             self.panel.reply.clear();
             self.panel.palette = false;
+            self.panel.voice = None;
             self.panel.for_comment = Some(root_sel.id);
         }
         let root = root_of(&annots, &root_sel);
@@ -548,6 +615,22 @@ impl Annotator {
         let screen_h = ctx.screen.height();
         let height = (screen_h * frac).max(260.0) + if self.panel.palette { 120.0 } else { 0.0 };
         let d = Drawer { id, open, height, gap: 0.0, max_width: 620.0 };
+        // The recording of a voice comment, for its player.
+        if root.kind == Kind::Sound {
+            if self.panel.voice.as_ref().is_none_or(|v| v.of != root.id) {
+                self.panel.voice = Some(Voice { of: root.id, player: Player::new(), ready: None });
+            }
+            if let Some(v) = self.panel.voice.as_mut().filter(|v| v.ready.is_none()) {
+                match host.sound_file(root.id) {
+                    Some(Ok(path)) => v.ready = Some(v.player.open(&path).is_ok()),
+                    Some(Err(_)) => v.ready = Some(false),
+                    None => ctx.request_repaint_after(std::time::Duration::from_millis(60)),
+                }
+            }
+        }
+        if !open {
+            self.panel.voice = None;
+        }
         let glyphs = host.page_glyphs(root.id.page);
         let list: Vec<&Annot> = annots.iter().filter(|a| is_listed(a)).collect();
         let pos = list.iter().position(|a| a.id == root.id);
@@ -641,7 +724,10 @@ impl Annotator {
                         ui.padded(vec2(16.0, 6.0), |ui| {
                             let mut text = std::mem::take(&mut panel.edit_text);
                             let fid = ui.make_id("edit field");
+                            let bottom = ui.ctx.usable_area().max.y - 8.0;
+                            let wrong = suggest::spelling(ui.ctx, fid, &mut text, bottom, true);
                             Field::new(fid, &mut text)
+                                .squiggles(&wrong)
                                 .style(TextStyle::new(16.0))
                                 .newline()
                                 .min_height(70.0)
@@ -672,6 +758,11 @@ impl Annotator {
                     if let Some(m) = out.menu {
                         open_menu = Some((row.clone(), m));
                     }
+                    if row.kind == Kind::Sound
+                        && let Some(v) = panel.voice.as_mut().filter(|v| v.of == row.id)
+                    {
+                        voice_row(ui, v);
+                    }
                 }
                 ui.space(4.0);
             });
@@ -691,7 +782,11 @@ impl Annotator {
                     };
                     let mut text = std::mem::take(&mut panel.reply);
                     ui.in_rect(ui.make_id("reply box"), inner, |ui| {
-                        Field::new(ui.make_id("reply field"), &mut text)
+                        let fid = ui.make_id("reply field");
+                        let bottom = rect.min.y - 8.0;
+                        let wrong = suggest::spelling(ui.ctx, fid, &mut text, bottom, true);
+                        Field::new(fid, &mut text)
+                            .squiggles(&wrong)
                             .hint("Reply")
                             .style(TextStyle::new(16.0))
                             .newline()

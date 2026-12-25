@@ -46,36 +46,35 @@ pub struct Geometry {
     pub bottom: f32,
 }
 
-/// A card is this much taller than it is wide: Kotlin's 136 by 162.
-const CARD_RATIO: f32 = 162.0 / 136.0;
+/// Kotlin's card: 136 by 162, narrower when the room is.
+const CARD: Vec2 = Vec2 { x: 136.0, y: 162.0 };
 /// How far the page sits in from the card's sides and its top and bottom, as
 /// fractions of the card (Kotlin's 100 by 116 in 136 by 162).
 const PAGE_INSET: Vec2 = Vec2 { x: 0.132, y: 0.142 };
 
 impl Geometry {
-    /// Two columns upright and four sideways on a phone; more where the
-    /// room is, with the cards no wider than they are.
+    /// Two columns upright and four sideways on a phone, 24 apart (22
+    /// sideways, 54 from the edges), each card centred in its column; on a
+    /// larger screen as many as fit at about 200 a column.
     pub fn new(width: f32, landscape: bool) -> Self {
-        let side = if landscape { 48.0 } else { 20.0 };
-        let gap = if landscape { 22.0 } else { 16.0 };
-        let least = if landscape { 4 } else { 2 };
-        let fit = ((width - 2.0 * side + gap) / (150.0 + gap)).floor().max(1.0) as usize;
-        let cols = fit.clamp(least, 8);
-        let card_w = ((width - 2.0 * side - gap * (cols as f32 - 1.0)) / cols as f32).clamp(60.0, 188.0);
-        let used = card_w * cols as f32 + gap * (cols as f32 - 1.0);
+        let side = if landscape { 54.0 } else { 24.0 };
+        let gap = if landscape { 22.0 } else { 24.0 };
+        let base = if landscape { 4 } else { 2 };
+        let cols = if width >= 600.0 { ((width / 200.0) as usize).max(base) } else { base };
+        let cell = ((width - 2.0 * side - gap * (cols as f32 - 1.0)) / cols as f32).max(60.0);
+        let card_w = cell.min(CARD.x);
         Self {
             width,
             cols,
-            left: ((width - used) * 0.5).max(0.0),
-            gap,
-            row_gap: 10.0,
-            card: vec2(card_w, card_w * CARD_RATIO),
-            label: 30.0,
-            top: 8.0,
-            bottom: 12.0,
+            left: (side + (cell - card_w) * 0.5).max(0.0),
+            gap: cell + gap - card_w,
+            row_gap: 12.0,
+            card: vec2(card_w, CARD.y),
+            label: 36.0,
+            top: 12.0,
+            bottom: 16.0,
         }
     }
-
     /// A row: the card, its number, and the space before the next row.
     pub fn row_height(&self) -> f32 {
         self.card.y + self.label + self.row_gap

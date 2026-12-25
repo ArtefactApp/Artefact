@@ -161,7 +161,9 @@ pub fn file_row(
     recent: bool,
 ) {
     let (selecting, selected) = (select.on, select.chosen);
-    let r = list.custom(ui, ROW_H, ("file row", doc.id.0), TEXT_AT);
+    // Clean appearance: the hairline runs from the panel's edge, not from the name.
+    let hairline = if data.prefs.clean { 14.0 } else { TEXT_AT };
+    let r = list.custom(ui, ROW_H, ("file row", doc.id.0), hairline);
     let rect = r.rect;
 
     // A finger that rests on the row selects it.

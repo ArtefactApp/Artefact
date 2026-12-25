@@ -11,7 +11,7 @@ use rust_glass::text::TextLayout;
 use crate::kit::tiles::{Height, picker};
 
 /// Which wallpaper sits behind the app.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Wallpaper {
     #[default]
     Aurora,
@@ -31,7 +31,7 @@ impl Wallpaper {
 }
 
 /// The face of the interface text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum AppFont {
     #[default]
     Outfit,
@@ -92,7 +92,17 @@ fn theme_picture(p: &mut Painter, r: Rect, i: usize) {
 
 /// The wallpaper tiles: Aurora's soft colours, Liquid's waves, and a frame
 /// for a picture of the owner's.
-fn wallpaper_picture(p: &mut Painter, r: Rect, i: usize, dark: bool) {
+fn wallpaper_picture(p: &mut Painter, r: Rect, i: usize, dark: bool, pictures: [Option<(ImageId, Vec2)>; 2]) {
+    // A real picture covers the tile, cropped as the wallpaper is.
+    if i > 0
+        && let Some((id, size)) = pictures[i - 1]
+    {
+        let k = (r.width() / size.x).max(r.height() / size.y);
+        let (sw, sh) = (r.width() / (size.x * k), r.height() / (size.y * k));
+        let uv = rust_glass::rect((1.0 - sw) * 0.5, (1.0 - sh) * 0.5, sw, sh);
+        p.image(r, 0.0, id, uv, Color::WHITE);
+        return;
+    }
     let (w, h) = (r.width(), r.height());
     let blob = |p: &mut Painter, x: f32, y: f32, size: f32, color: Color| {
         let c = r.min + vec2(x * w, y * h);
@@ -150,9 +160,9 @@ pub fn font_tiles(ui: &mut Ui, selected: usize) -> Option<usize> {
 }
 
 /// The three wallpaper tiles.
-pub fn wallpaper_tiles(ui: &mut Ui, selected: usize) -> Option<usize> {
+pub fn wallpaper_tiles(ui: &mut Ui, selected: usize, pictures: [Option<(ImageId, Vec2)>; 2]) -> Option<usize> {
     let dark = ui.ctx.theme.dark;
-    let picture = move |p: &mut Painter, r: Rect, i: usize| wallpaper_picture(p, r, i, dark);
+    let picture = move |p: &mut Painter, r: Rect, i: usize| wallpaper_picture(p, r, i, dark, pictures);
     let names = Wallpaper::ALL.map(Wallpaper::name);
     picker(ui, "wallpaper", &names, selected, Height::Aspect(1.45), &picture)
 }

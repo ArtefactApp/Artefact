@@ -53,11 +53,17 @@ struct Saved {
     aloud_screen: Vec<(String, [u32; 3])>,
     #[serde(default)]
     prefs: Option<crate::mock::SettingsPrefs>,
-    /// The button beside + (0 voice, 1 QR, 2 note, 3 none).
+    /// Home shortcut beside + (0 Voice, 1 Scan QR, 2 New note, 3 None).
     #[serde(default)]
     home_shortcut: usize,
     #[serde(default)]
-    saved_links: crate::mock::LinkLibrary,
+    saved_links: crate::screens::home::links::LinkLibrary,
+    /// The name shown above Today's greeting.
+    #[serde(default)]
+    owner_name: String,
+    /// The welcome was finished. Files from before this field were.
+    #[serde(default)]
+    onboarded: Option<bool>,
 }
 
 impl Saved {
@@ -94,6 +100,8 @@ impl Saved {
             prefs: Some(d.prefs.clone()),
             home_shortcut: d.home_shortcut,
             saved_links: d.saved_links.clone(),
+            owner_name: d.owner_name.clone(),
+            onboarded: Some(d.onboarded),
         }
     }
 
@@ -124,6 +132,12 @@ impl Saved {
         d.hidden_categories = self.hidden_categories;
         if !self.category_order.is_empty() {
             d.category_order = self.category_order;
+            // Shelves added since the file was written join at their usual place.
+            for c in Category::ALL {
+                if !d.category_order.contains(&c) {
+                    d.category_order.push(c);
+                }
+            }
         }
         d.desk_order = self.desk_order.into_iter().collect::<HashMap<_, _>>();
         if let Some(q) = self.qr {
@@ -141,7 +155,59 @@ impl Saved {
         if let Some(p) = self.prefs {
             d.prefs = p;
         }
+        d.owner_name = self.owner_name;
+        d.onboarded = self.onboarded.unwrap_or(true);
     }
+}
+
+/// A first start: the demo content goes, the desk is empty until the welcome
+/// is finished (then [`seed_notes`] puts the Kotlin app's two starter cards on it).
+pub fn start_fresh(d: &mut Data) {
+    d.notes.clear();
+    d.todos.clear();
+    d.maps.clear();
+    d.voices.clear();
+    d.photos.clear();
+    d.photo_files.clear();
+    d.photo_edits.clear();
+    d.folders.clear();
+    d.desk_order.clear();
+    d.onboarded = false;
+}
+
+/// A fresh desk gets a welcome note and a small list, so it shows what it is
+/// for (Kotlin `AppViewModel.seedNotes`: only on an empty desk, the list last
+/// so it is the newest and leads the desk).
+pub fn seed_notes(d: &mut Data) {
+    if !(d.notes.is_empty() && d.todos.is_empty() && d.maps.is_empty() && d.voices.is_empty()) {
+        return;
+    }
+    let id = NoteId(d.new_id());
+    d.notes.push(Note {
+        id,
+        title: crate::i18n::tr("seed_note_title").to_string(),
+        body: crate::i18n::tr("seed_note_body").to_string(),
+        updated: Stamp::now(),
+        pinned: false,
+        thought: true,
+        pictures: Vec::new(),
+        locked: false,
+    });
+    let id = ListId(d.new_id());
+    let item = |text: &str| TodoItem { text: text.to_string(), done: false, completed_at: None };
+    d.todos.push(TodoList {
+        id,
+        title: crate::i18n::tr("seed_list_title").to_string(),
+        items: vec![
+            item(crate::i18n::tr("seed_list_1")),
+            item(crate::i18n::tr("seed_list_2")),
+            item(crate::i18n::tr("seed_list_3")),
+        ],
+        updated: Stamp::now(),
+        pinned: false,
+        pictures: Vec::new(),
+        archived: Vec::new(),
+    });
 }
 
 /// How a start found the saved content.
@@ -365,6 +431,19 @@ pub fn request_photo(ctx: &mut Context, data: &Data, target: Target) -> bool {
     true
 }
 
+/// As [`request_photo`], from the camera; desktops have none and offer the
+/// file dialog.
+pub fn request_camera(ctx: &mut Context, data: &Data, target: Target) -> bool {
+    if data.data_dir.is_none() || PENDING.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        return data.data_dir.is_some();
+    }
+    if crate::host::take_photo(ctx) {
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(target);
+        return true;
+    }
+    request_photo(ctx, data, target)
+}
+
 /// Takes in the picture the user chose, once it comes (every frame).
 pub fn poll_photo(ctx: &mut Context, data: &mut Data) {
     let Some(target) = *PENDING.lock().unwrap_or_else(|e| e.into_inner()) else { return };
@@ -465,21 +544,24 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
         let mk = |id: PhotoId, note, list| Photo { id, note, list, seed: id.0.wrapping_mul(37) % 97 + 3 };
         match s(r, "kind") {
             "List" => {
-                let items = r
-                    .get("items")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .map(|i| TodoItem {
-                        text: s(i, "text").to_string(),
-                        done: i.get("done").and_then(Value::as_bool).unwrap_or(false),
-                    })
-                    .collect();
+                let rows = |key: &str| -> Vec<TodoItem> {
+                    r.get(key)
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .map(|i| TodoItem {
+                            text: s(i, "text").to_string(),
+                            done: i.get("done").and_then(Value::as_bool).unwrap_or(false),
+                            completed_at: i.get("completedAt").and_then(Value::as_i64).filter(|t| *t > 0).map(ago),
+                        })
+                        .collect()
+                };
+                let (items, archived) = (rows("items"), rows("archived"));
                 for p in &pictures {
                     photos.push(mk(*p, NoteId(0), Some(owner.1)));
                 }
                 in_folder.push((folder, format!("l-{}", owner.1.0)));
-                todos.push(TodoList { id: owner.1, title, items, updated, pinned, pictures, archive: Vec::new() });
+                todos.push(TodoList { id: owner.1, title, items, updated, pinned, pictures, archived });
             }
             "Voice" => {
                 let id = VoiceId(data.new_id());
@@ -504,9 +586,13 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                 }
                 let id = MapId(data.new_id());
                 in_folder.push((folder, format!("m-{}", id.0)));
-                maps.push(MindMap { id, title, nodes, updated, pinned });
+                maps.push(MindMap { id, title, nodes, updated, pinned, look: Default::default() });
             }
             _ => {
+                let thought = r.get("thought").and_then(Value::as_i64).unwrap_or(0) != 0;
+                if thought && pictures.is_empty() && r.get("updated") == r.get("created") {
+                    continue;
+                }
                 for p in &pictures {
                     photos.push(mk(*p, owner.0, None));
                 }
@@ -517,7 +603,7 @@ fn import_kotlin(file: &Path, dir: &Path, data: &mut Data) -> bool {
                     body: s(r, "body").to_string(),
                     updated,
                     pinned,
-                    thought: r.get("thought").and_then(Value::as_i64).unwrap_or(0) != 0,
+                    thought,
                     pictures,
                     locked: false,
                 });
@@ -642,6 +728,39 @@ mod tests {
         assert_eq!(b.desk_order[&Category::All], vec!["note:1".to_string()]);
         assert_eq!(b.photo_edits[&PhotoId(1)].saved, 2);
         assert!(b.new_id() > n.0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn settings_survive_a_restart_and_a_first_start_is_the_welcome_then_the_seed() {
+        use crate::screens::settings::{AppFont, Wallpaper};
+        let d = dir("settings");
+        let mut a = Data::new();
+        let mut s = Store::new(&d);
+        assert_eq!(s.load(&mut a), Loaded::Seed);
+        start_fresh(&mut a);
+        assert!(!a.onboarded && a.notes.is_empty() && a.todos.is_empty());
+        seed_notes(&mut a);
+        assert_eq!((a.notes.len(), a.todos.len()), (1, 1));
+        assert_eq!(a.todos[0].items.len(), 3);
+        // A second call on a desk with cards adds nothing.
+        seed_notes(&mut a);
+        assert_eq!((a.notes.len(), a.todos.len()), (1, 1));
+        a.onboarded = true;
+        a.owner_name = "Ada".into();
+        a.home_shortcut = 2;
+        a.prefs.wallpaper = Wallpaper::Liquid;
+        a.prefs.font = AppFont::Jakarta;
+        a.prefs.keep_screen_on = true;
+        a.prefs.language = Some(2);
+        s.flush(&a);
+        let mut b = Data::new();
+        assert_eq!(Store::new(&d).load(&mut b), Loaded::Saved);
+        assert!(b.onboarded);
+        assert_eq!((b.owner_name.as_str(), b.home_shortcut), ("Ada", 2));
+        assert_eq!((b.prefs.wallpaper, b.prefs.font), (Wallpaper::Liquid, AppFont::Jakarta));
+        assert!(b.prefs.keep_screen_on && b.prefs.toolbar_labels);
+        assert_eq!(b.prefs.language, Some(2));
         let _ = std::fs::remove_dir_all(&d);
     }
 

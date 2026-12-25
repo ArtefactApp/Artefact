@@ -65,6 +65,65 @@ pub fn share(ctx: &mut Context, path: &Path, mime: &str, text: &str) {
     }
 }
 
+/// The system share sheet for several files of type `mime` at once (all in
+/// `share/` of the app's files). Java answers `share_many?paths=` (one path
+/// per line) `&mime=`. On a desktop their paths are copied.
+pub fn share_files(ctx: &mut Context, paths: &[PathBuf], mime: &str) {
+    let lines: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    if ANDROID {
+        ask(ctx, "share_many", &[("paths", &lines.join("\n")), ("mime", mime)]);
+    } else {
+        ctx.copy_text(lines.join("\n"));
+        ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The files\u{2019} paths are copied.");
+    }
+}
+
+/// Hands a piece of text to the system share sheet. On a desktop it is
+/// copied and a toast says so.
+pub fn share_text(ctx: &mut Context, text: &str) {
+    if ANDROID {
+        ask(ctx, "share_text", &[("text", text)]);
+    } else {
+        ctx.copy_text(text.to_string());
+        ctx.toast(Some(Icon::Share), "Text copied to share.");
+    }
+}
+
+/// Offers the text to the apps that process or translate text
+/// (ACTION_PROCESS_TEXT / ACTION_TRANSLATE chooser). On a desktop it is
+/// copied and a toast says so.
+pub fn translate(ctx: &mut Context, text: &str) {
+    if ANDROID {
+        ask(ctx, "translate", &[("text", text)]);
+    } else {
+        ctx.copy_text(text.to_string());
+        ctx.toast(Some(Icon::Copy), "Copied. Paste it into a translator.")
+    }
+}
+
+/// Puts several pictures (in `share/` of the app's files on Android) in the
+/// gallery and says so once. On a desktop they go to the Pictures folder.
+pub fn save_images(ctx: &mut Context, paths: &[PathBuf]) {
+    let mut saved = 0;
+    for path in paths {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if ANDROID {
+            ask(ctx, "save", &[("path", &path.to_string_lossy()), ("name", &name)]);
+            saved += 1;
+        } else if pictures_dir().and_then(|dir| save_to(&dir, path, &name)).is_some() {
+            saved += 1;
+        }
+    }
+    let place = if ANDROID { "Photos" } else { "Pictures" };
+    if saved == 0 {
+        ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t save the pictures.");
+    } else if saved == 1 {
+        ctx.toast(Some(Icon::Check), format!("Saved the picture to {place}"));
+    } else {
+        ctx.toast(Some(Icon::Check), format!("Saved {saved} pictures to {place}"));
+    }
+}
+
 /// Puts the picture at `path` (in `share/` of the app's files, as for [`share`]) in the gallery as `name` (Pictures/Artefact on
 /// Android, no storage permission needed) and says so. On a desktop it goes
 /// to the user's Pictures folder.
@@ -165,6 +224,28 @@ pub fn publish_recents(ctx: &mut Context, docs: &[RecentShortcut]) {
     ask(ctx, "shortcuts", &args);
 }
 
+// ----- proving it is the owner (locked notes) -----
+
+/// Asks for the fingerprint, face or phone PIN (the Kotlin app's `AppLock.ask`).
+/// Java answers `auth?title=` through the files channel with the tag `auth`:
+/// one line `/ok` when the person passed, no lines when they backed out; with
+/// no screen lock on the phone it answers `/ok` at once. The answer is read
+/// with [`take_auth`]. Desktops have nothing to ask: `false`, and the caller
+/// goes ahead.
+pub fn authenticate(ctx: &mut Context, title: &str) -> bool {
+    if !ANDROID {
+        return false;
+    }
+    remember_waker(ctx);
+    ask(ctx, "auth", &[("title", title)]);
+    true
+}
+
+/// The answer to [`authenticate`], once: passed or not.
+pub fn take_auth() -> Option<bool> {
+    take("auth").into_iter().next_back().map(|f| !f.is_empty())
+}
+
 // ----- the camera and the picker -----
 
 /// A camera frame: greyscale, upright, `w` by `h`, row by row.
@@ -250,6 +331,45 @@ pub fn pick_image(ctx: &mut Context) {
     ask(ctx, "pick", &[]);
 }
 
+/// Opens the system camera to take one photo (Add image in Edit PDF); the
+/// answer arrives through [`take_picked`], as the picker's does. Desktops have
+/// no camera: `false`, and nothing is asked.
+pub fn take_photo(ctx: &mut Context) -> bool {
+    if !ANDROID {
+        return false;
+    }
+    remember_waker(ctx);
+    ask(ctx, "take_photo", &[]);
+    true
+}
+
+/// The camera app takes one photo for `tag` (Scan's pages): Java writes it to
+/// `files/camera/` through the app's FileProvider and answers like the file
+/// picker, through [`take_files`] with `tag` (no file: cancelled or refused,
+/// with "No app on this phone can do that." when no camera app answers). The
+/// tag is kept on disk while the camera is in front, so a photo that comes back
+/// after Android closed the app still arrives. Desktops have no camera: `false`.
+pub fn take_photo_file(ctx: &mut Context, tag: &str) -> bool {
+    if !ANDROID {
+        return false;
+    }
+    remember_waker(ctx);
+    ask(ctx, "take_photo", &[("purpose", tag)]);
+    true
+}
+
+/// The system photo picker for `tag`, one picture or several (`many`): the
+/// pictures come back as files through [`take_files`] (copies in
+/// `files/picked/`). On a desktop, a file dialog for pictures.
+pub fn pick_photos(ctx: &mut Context, tag: &str, many: bool) {
+    remember_waker(ctx);
+    if ANDROID {
+        ask(ctx, "pick_photos", &[("purpose", tag), ("many", if many { "1" } else { "0" })]);
+    } else {
+        desktop_pick(ctx, tag, extensions(&["image/*"]), many);
+    }
+}
+
 /// A frame from the camera (called by the activity through JNI). Returns
 /// whether the camera is still wanted.
 pub fn push_frame(w: usize, h: usize, luma: Vec<u8>) -> bool {
@@ -312,6 +432,11 @@ pub fn mime_of(name: &str) -> &'static str {
         "md" | "markdown" => "text/markdown",
         "txt" => "text/plain",
         "p12" | "pfx" => "application/x-pkcs12",
+        "m4a" | "aac" => "audio/mp4",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "ogg" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
         _ => "application/octet-stream",
     }
 }
@@ -334,6 +459,40 @@ fn stage(data_dir: &Path, src: &Path, name: &str) -> Option<PathBuf> {
 fn downloads_dir() -> Option<PathBuf> {
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
     Some(PathBuf::from(home).join("Downloads"))
+}
+
+/// [`hand_file`]'s Downloads without its toast, for a caller that says it
+/// its own way: the name the file was saved under, `None` when it wasn't.
+pub fn save_download(ctx: &mut Context, data_dir: Option<&Path>, src: &Path, name: &str) -> Option<String> {
+    if ANDROID {
+        let staged = stage(data_dir?, src, name)?;
+        let path = staged.to_string_lossy().into_owned();
+        ask(ctx, "download", &[("path", &path), ("name", name), ("mime", mime_of(name))]);
+        return Some(name.to_string());
+    }
+    let to = downloads_dir().and_then(|dir| save_to(&dir, src, name))?;
+    Some(to.file_name().map_or(name.to_string(), |n| n.to_string_lossy().into_owned()))
+}
+
+/// Several files to the share sheet at once, each copied into `share/` first.
+pub fn share_copies(ctx: &mut Context, data_dir: Option<&Path>, files: &[PathBuf], mime: &str) {
+    if ANDROID {
+        let staged: Vec<PathBuf> = data_dir
+            .map(|d| {
+                files
+                    .iter()
+                    .filter_map(|f| stage(d, f, &f.file_name()?.to_string_lossy()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if staged.is_empty() {
+            ctx.toast(Some(Icon::Warning), "The files couldn\u{2019}t be read.");
+        } else {
+            share_files(ctx, &staged, mime);
+        }
+    } else {
+        share_files(ctx, files, mime);
+    }
 }
 
 /// Hands the file at `src`, named `name`, on. `data_dir` is the app's files
@@ -408,6 +567,58 @@ pub fn hand_doc(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock
         return;
     }
     hand_file(ctx, data.data_dir.as_deref(), &src, &d.name, how);
+}
+
+/// Shares several documents at once. Android answers the `share_many`
+/// command (`paths` one per line, files staged in `share/`, and one `mime`);
+/// one document goes through [`hand_doc`].
+pub fn share_docs(ctx: &mut Context, data: &mut crate::mock::Data, ids: &[crate::mock::DocId]) {
+    if let [one] = ids {
+        hand_doc(ctx, data, *one, Hand::Share);
+        return;
+    }
+    let mut paths = Vec::new();
+    let mut mimes = Vec::new();
+    for id in ids {
+        let (Some(d), Some(src)) = (data.doc(*id).cloned(), data.backend.path(*id)) else { continue };
+        if ANDROID {
+            if let Some(staged) = data.data_dir.as_deref().and_then(|dir| stage(dir, &src, &d.name)) {
+                paths.push(staged.to_string_lossy().into_owned());
+                mimes.push(mime_of(&d.name).to_string());
+            }
+        } else {
+            paths.push(src.to_string_lossy().into_owned());
+        }
+    }
+    if paths.is_empty() {
+        ctx.toast(Some(Icon::Info), "The share sheet opens here");
+    } else if ANDROID {
+        // Java's `share_many` takes one type for them all: theirs when they agree.
+        let mime = if mimes.iter().all(|m| *m == mimes[0]) { mimes[0].as_str() } else { "*/*" };
+        ask(ctx, "share_many", &[("paths", &paths.join("\n")), ("mime", mime)]);
+    } else {
+        ctx.copy_text(paths.join("\n"));
+        ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The files\u{2019} paths are copied.");
+    }
+}
+
+/// Opens document `id` in a window of its own beside this one (split screen,
+/// a tablet's desktop). Android answers the `window` command: `WindowActivity`,
+/// the app in a process of its own, in a new document task launched adjacent,
+/// opens the file itself (one of the app's own files; others are refused). A
+/// desktop has no such window and says so.
+pub fn open_window(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock::DocId) {
+    let Some(d) = data.doc(id).cloned() else { return };
+    let Some(src) = data.backend.path(id) else {
+        ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
+        return;
+    };
+    if ANDROID {
+        // The file itself (not a copy): what is changed in the window is saved to it.
+        ask(ctx, "window", &[("path", &src.to_string_lossy()), ("name", &d.name)]);
+    } else {
+        ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
+    }
 }
 
 // ----- documents coming in: open with, shared to the app, the file picker -----
@@ -491,7 +702,7 @@ const DOC_TYPES: &[&str] = &[
 ];
 
 /// The system file picker. `tag` names the answer ([`take_files`]); `types`
-/// are MIME types (`text/csv`, `application/pdf`, ...; empty: any file);
+/// are MIME types (`text/csv`, `application/pdf`, `audio/*`, ...; empty: any file);
 /// `many` lets several be picked. On Android the files are copies in
 /// `files/picked/` (the tags `open` and `id` are the documents' and the
 /// digital IDs' own).
@@ -575,6 +786,7 @@ pub fn zoom(ctx: &mut Context, x: f32) {
 /// Every frame: prints whose PDF is written. (Documents that came in are
 /// opened by the app, which keeps the library: `ArtefactApp::take_in`.)
 pub fn poll_docs(ctx: &mut Context, data: &mut crate::mock::Data) {
+    crate::screens::tool_screens::poll_delivered(ctx, data);
     let waiting: Vec<(u64, PathBuf, String)> = std::mem::take(&mut *PRINTS.lock().unwrap_or_else(|e| e.into_inner()));
     let mut left = Vec::new();
     for (ticket, out, name) in waiting {
@@ -617,12 +829,37 @@ pub fn keep_screen_on(on: bool) {
     }
 }
 
+static STATUS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+static WANT_NO_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Hides only the status bar, as documents do (`status_bar?hidden=0|1`). Call
+/// it every frame it is wanted, like [`set_immersive`].
+pub fn hide_status_bar(on: bool) {
+    if on {
+        WANT_NO_STATUS.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The brightness wanted this frame, in thousandths (0: the system's), and the
+/// last one asked for.
+static WANT_BRIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static BRIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Holds the window's brightness at `level` (0.05 to 1) while the viewer
+/// shows. Call it every frame it is wanted, like [`set_immersive`]; the
+/// system's brightness comes back the first frame nobody asks.
+pub fn set_brightness(level: f32) {
+    WANT_BRIGHT.store((level.clamp(0.05, 1.0) * 1000.0) as u32, Ordering::Relaxed);
+}
+
 /// Puts this frame's wishes on the window (the app calls it once a frame,
 /// after the screens). The platform is asked only when something changes.
 pub fn apply_window(ctx: &mut Context) {
     let flag = |b: bool| if b { 2 } else { 1 };
     let im = WANT_IMMERSIVE.swap(false, Ordering::Relaxed);
     let aw = WANT_AWAKE.swap(false, Ordering::Relaxed);
+    let br = WANT_BRIGHT.swap(0, Ordering::Relaxed);
+    let st = WANT_NO_STATUS.swap(false, Ordering::Relaxed);
     if !ANDROID {
         return;
     }
@@ -631,6 +868,14 @@ pub fn apply_window(ctx: &mut Context) {
     }
     if AWAKE.swap(flag(aw), Ordering::Relaxed) != flag(aw) {
         ask(ctx, "awake", &[("on", if aw { "1" } else { "0" })]);
+    }
+    if STATUS.swap(flag(st), Ordering::Relaxed) != flag(st) {
+        ask(ctx, "status_bar", &[("hidden", if st { "1" } else { "0" })]);
+    }
+    if BRIGHT.swap(br, Ordering::Relaxed) != br {
+        // -1 gives the window back to the system's brightness.
+        let level = if br == 0 { "-1".to_string() } else { format!("{:.3}", br as f32 / 1000.0) };
+        ask(ctx, "brightness", &[("level", &level)]);
     }
 }
 
@@ -868,12 +1113,19 @@ mod tests {
 
     #[test]
     fn files_that_came_in_are_read_by_purpose() {
-        push_files("id", "/data/ids/me.p12\tme.p12\n");
-        push_files("open", "/data/Documents/a.pdf\ta.pdf\nrelative.pdf\n/data/Documents/b.docx\n");
+        // Absolute on every OS: a drive letter on Windows, a slash elsewhere.
+        let root = std::env::temp_dir().join("artefact-incoming");
+        let at = |rel: &str| root.join(rel).to_string_lossy().into_owned();
+        push_files("id", &format!("{}	me.p12
+", at("ids/me.p12")));
+        push_files("open", &format!("{}	a.pdf
+relative.pdf
+{}
+", at("Documents/a.pdf"), at("Documents/b.docx")));
         let opened = take_opened();
         assert_eq!(opened.len(), 2);
         assert_eq!(opened[1].1, "b.docx");
-        assert_eq!(take_digital_id(), Some(Some(PathBuf::from("/data/ids/me.p12"))));
+        assert_eq!(take_digital_id(), Some(Some(root.join("ids/me.p12"))));
         push_files("id", "");
         assert_eq!(take_digital_id(), Some(None));
         assert_eq!(take_digital_id(), None);

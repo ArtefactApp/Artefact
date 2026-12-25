@@ -12,10 +12,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- App lock (Settings): fingerprint or face, else the screen lock. -->
+    <!-- App lock and locked notes: Android's fingerprint / face / PIN prompt (HostBridge auth). -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
-    <!-- Read aloud goes on with Artefact in the background (a media notification). -->
+    <!-- Read aloud and voice notes go on with Artefact in the background (a media notification). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
@@ -105,6 +105,26 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Open in new window: a document in a task of its own beside the main one (split screen,
+             Recents), the app in a process of its own (the library has one window per process).
+             Not exported: only the app opens it. Gone from Recents once its file is closed. -->
+        <activity
+            android:name=".WindowActivity"
+            android:process=":window"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:launchMode="standard"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Artefact.Starting"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="artefact_android" />
+        </activity>
+
         <!-- Quick Preview (the Kotlin app's, ported): files other apps open with Artefact show first in
              a floating card, translucent over the app that opened them. Its own task and process, not
              in Recents; Open hands the file to ArtefactActivity. -->
@@ -121,12 +141,34 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Artefact.Preview"
             android:windowSoftInputMode="adjustResize">
+            <!-- An .opml or .excalidraw that a file manager hands over as a generic file (Android doesn't
+                 know the type): matched by its name, opened as a mind map. -->
+            <intent-filter android:label="Artefact">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/json" />
+                <data android:pathPattern=".*\.opml" />
+                <data android:pathPattern=".*\..*\.opml" />
+                <data android:pathPattern=".*\..*\..*\.opml" />
+                <data android:pathPattern=".*\.excalidraw" />
+                <data android:pathPattern=".*\..*\.excalidraw" />
+                <data android:pathPattern=".*\..*\..*\.excalidraw" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
+                <data android:mimeType="text/x-opml" />
+                <data android:mimeType="application/x-opml" />
+                <data android:mimeType="application/vnd.excalidraw+json" />
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="image/jpeg" />
                 <data android:mimeType="image/png" />
@@ -218,5 +260,15 @@
             android:name=".ReadAloudService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- A voice note playing on in the background, with its media notification. -->
+        <service
+            android:name=".LocalAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Recently Deleted emptied of what is past its 30 days, once a day. -->
+        <service
+            android:name=".TrashCleanup"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>
