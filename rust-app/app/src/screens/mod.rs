@@ -61,6 +61,9 @@ impl Screens {
     /// Draws `route` into `area`.
     pub fn show(&mut self, route: Route, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
         let from_desk = matches!(route, Route::Home | Route::Today | Route::Thoughts | Route::Folder(_));
+        if !matches!(route, Route::Viewer(_)) {
+            self.note.md.leave();
+        }
         match route {
             Route::Files => files::show(&mut self.files, ctx, area, nav, data),
             Route::Home => home::show(&mut self.home, ctx, area, nav, data),
@@ -92,6 +95,9 @@ impl Screens {
                 if kind == ToolKind::Scan {
                     pages::after_scan(nav, data);
                 }
+            }
+            Route::Viewer(doc) if self.note.md.wants(data, doc) => {
+                note::md_screen::show(&mut self.note.md, ctx, area, nav, data, doc)
             }
             Route::Viewer(doc) => {
                 // What the Pages screen left for the viewer under it.

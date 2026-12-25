@@ -50,6 +50,9 @@ pub enum Glyph {
     UserRound,
     /// A folder with a plus: a new folder (Lucide's folder-plus).
     FolderPlus,
+    Check,
+    Italic,
+    Code,
 }
 
 struct Shape {
@@ -139,6 +142,15 @@ impl Glyph {
                 stroke: 1.9,
                 fills: &[],
             },
+            Glyph::Check => {
+                Shape { path: "M5 12.5 L10 17.5 L19 7", view: (24.0, 24.0), stroke: 2.4, fills: &[] }
+            }
+            Glyph::Italic => {
+                Shape { path: "M10 4.5 L18 4.5 M6 19.5 L14 19.5 M14.5 4.5 L9.5 19.5", view: (24.0, 24.0), stroke: 2.2, fills: &[] }
+            }
+            Glyph::Code => {
+                Shape { path: "M8.5 7 L3.5 12 L8.5 17 M15.5 7 L20.5 12 L15.5 17", view: (24.0, 24.0), stroke: 2.0, fills: &[] }
+            }
             Glyph::Plus => {
                 Shape { path: "M12 5 L12 19 M5 12 L19 12", view: (24.0, 24.0), stroke: 2.2, fills: &[] }
             }

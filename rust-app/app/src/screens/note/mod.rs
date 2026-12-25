@@ -10,6 +10,8 @@
 mod captures;
 mod links;
 mod markdown;
+pub mod md_file;
+pub mod md_screen;
 
 use std::collections::{HashMap, HashSet};
 
@@ -52,6 +54,8 @@ pub struct State {
     asking: Option<NoteId>,
     /// When the screen was last drawn.
     seen: f64,
+    /// A Markdown file open as a note.
+    pub md: md_screen::State,
     /// A thought's title and body as it was opened: unchanged, it is being read.
     seed: Option<(String, String)>,
     /// The link whose sheet is up, and whether it is open.

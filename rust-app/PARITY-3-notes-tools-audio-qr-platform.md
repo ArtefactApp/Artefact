@@ -241,9 +241,9 @@ Big picture
 | Mind map overlay for a text note (Make map from the outline) | NoteEditor.kt:121 | ✅ | note/mod.rs:289 |
 | Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard | AppLock.kt, Notes.kt:90 | 🟡 locked face, Unlock gate, re-locks after a minute; `host::authenticate` needs the Java answer (`auth?title=`); desktop opens straight away | note/mod.rs, host.rs |
 | Note folders (`folder` field, Folders store) | Folders.kt | 🟡 folders exist in the data store (Files area); note-in-folder not verified | store.rs:37 |
-| Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | ❌ ("Markdown" appears only as a create format in Office) | screens/office/mod.rs:70 |
-| Markdown toolbar: Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, "Open as pages" | MarkdownNote.kt:333 | ❌ | none |
-| Quick Preview of a Markdown file (blocks as list items) | MarkdownNote.kt:376 | ❌ | none |
+| Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | 🟡 `.md` from the lists opens as blocks, tap to write in place, ticks, 700 ms autosave into the file the app opened; on Android the source the file was imported from is not written back (needs a phone test) | note/md_file.rs, note/md_screen.rs |
+| Markdown toolbar: Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, "Open as pages" | MarkdownNote.kt:333 | ✅ Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, Open as pages | note/md_screen.rs |
+| Quick Preview of a Markdown file (blocks as list items) | MarkdownNote.kt:376 | ❌ Quick Preview does not draw the blocks yet | none |
 | Persistence format `notes.json` (id, kind, title, body, items with completedAt, images, audio, wave, pinned, map, folder, archived) | Notes.kt | 🟡 own JSON; imports Kotlin `notes.json` once, no `archived`/`folder`/`completedAt` | store.rs |
 
 ---
