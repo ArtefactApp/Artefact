@@ -40,6 +40,7 @@ home_leaving_title	Выход из Artefact
 home_legal_notice	Artefact построен на Rust-движке PdfCraft от storytold и на PdfCraft для Android от команды ArtCraft. MIT OR Apache-2.0. Artefact не связан с Adobe; Acrobat является товарным знаком Adobe Inc.
 home_licences	Лицензии открытого ПО
 home_offer_suggestions	Предлагать слова, которые вы уже вводили в формах
+home_open_with	Открыть с помощью
 home_report_problem	Сообщить о проблеме или предложить функцию
 home_scan_qr	Сканировать QR-код
 home_search_count	Показывать число результатов поиска

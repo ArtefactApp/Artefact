@@ -38,6 +38,7 @@ home_leaving_title	在浏览器里继续？
 home_legal_notice	Artefact 基于 storytold 的 PdfCraft Rust 引擎及 ArtCraft Team 的 Android 版 PdfCraft。采用 MIT 或 Apache-2.0 许可证。Artefact 与 Adobe 无关联。Acrobat 是 Adobe Inc. 的商标。
 home_licences	开源许可证
 home_offer_suggestions	填写表单时提示用过的内容
+home_open_with	用其他应用打开
 home_report_problem	问题反馈与功能建议
 home_scan_qr	扫描二维码
 home_search_count	显示搜索结果计数

@@ -40,6 +40,7 @@ home_leaving_title	Leaving Artefact
 home_legal_notice	Artefact is built on the Rust engine of PdfCraft by storytold, and on PdfCraft for Android by the ArtCraft Team. MIT OR Apache-2.0. Artefact is not affiliated with Adobe; Acrobat is a trademark of Adobe Inc.
 home_licences	Open-source licences
 home_offer_suggestions	Offer words you used before when filling in forms
+home_open_with	Open with
 home_report_problem	Report a problem or request a feature
 home_scan_qr	Scan QR code
 home_search_count	Show the number of search results
@@ -138,6 +139,8 @@ viewer_copy_text	Copy text
 voice_import	Import audio
 voice_note	Voice note
 web_copy	Copy link
+web_open	Open in browser
+web_preview	Preview link
 whatsnew_better_eyebrow	Enhancements
 whatsnew_done_body	Thanks to Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 and FeiLiuEM for their pull requests, and to everyone who reported issues and tested.
 whatsnew_e_files	Quicker Files

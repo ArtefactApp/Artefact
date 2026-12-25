@@ -38,6 +38,7 @@ home_leaving_title	Saindo do Artefact
 home_legal_notice	O Artefact é construído sobre o motor Rust do PdfCraft, da storytold, e sobre o PdfCraft para Android, da equipe ArtCraft. MIT OR Apache-2.0. O Artefact não é afiliado à Adobe; Acrobat é uma marca da Adobe Inc.
 home_licences	Licenças de código aberto
 home_offer_suggestions	Sugerir palavras já usadas ao preencher formulários
+home_open_with	Abrir com
 home_report_problem	Relatar um problema ou pedir um recurso
 home_scan_qr	Ler código QR
 home_search_count	Mostrar o número de resultados da pesquisa

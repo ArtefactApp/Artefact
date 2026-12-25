@@ -74,6 +74,8 @@ enum Dlg {
     Move(String),
     DeleteLink(String),
     DeleteFolder(String),
+    /// The in-app link preview: the address, Open in browser, Copy link.
+    Preview(String),
 }
 
 #[derive(Clone, Default)]
@@ -238,9 +240,17 @@ fn body(ui: &mut Ui, a: &mut Ask, data: &mut Data) {
             }
             more(ui, r.rect, ("link more", l.id.as_str()), |ui| {
                 let mut close = false;
+                if ui.add(MenuItem::new(tr("web_preview")).icon(Icon::Search)).clicked() {
+                    a.dlg = Dlg::Preview(l.url.clone());
+                    close = true;
+                }
                 if ui.add(MenuItem::new(tr("web_copy")).icon(Icon::Copy)).clicked() {
                     ui.ctx.copy_text(l.url.clone());
                     ui.ctx.toast(Some(Icon::Copy), tr("msg_copied"));
+                    close = true;
+                }
+                if ui.add(MenuItem::new(tr("home_open_with")).icon(Icon::Share)).clicked() {
+                    open_with(ui.ctx, &l.url);
                     close = true;
                 }
                 if ui.add(MenuItem::new(tr("preview_edit")).icon(Icon::Pencil)).clicked() {
@@ -264,6 +274,25 @@ fn body(ui: &mut Ui, a: &mut Ask, data: &mut Data) {
     });
 }
 
+/// Opens the address in an app the person picks (Kotlin `openWebLink(chooseApp = true)`):
+/// the host's chooser on Android, the default browser elsewhere.
+fn open_with(ctx: &mut Context, url: &str) {
+    let go = if crate::host::ANDROID {
+        let mut q = String::new();
+        for b in url.bytes() {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                q.push(b as char);
+            } else {
+                q.push_str(&format!("%{b:02X}"));
+            }
+        }
+        format!("{}openurl?choose=1&url={q}", crate::host::PREFIX)
+    } else {
+        url.to_string()
+    };
+    ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(go));
+}
+
 /// The ⋯ menu at the end of a row.
 fn more(ui: &mut Ui, row: Rect, id: impl std::hash::Hash, rows_fn: impl FnOnce(&mut Ui) -> bool) {
     let at = Rect::from_center_size(vec2(row.max.x - 26.0, row.center().y), Vec2::splat(36.0));
@@ -282,6 +311,28 @@ fn more(ui: &mut Ui, row: Rect, id: impl std::hash::Hash, rows_fn: impl FnOnce(&
 fn dialogs(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
     match a.dlg.clone() {
         Dlg::None => {}
+        Dlg::Preview(url) => {
+            let mut open = true;
+            let p = alert(
+                ctx,
+                Id::new("link preview alert"),
+                &mut open,
+                host_of(&url),
+                &url,
+                &[tr("web_copy"), tr("web_open")],
+            );
+            match p {
+                Some(0) => {
+                    ctx.copy_text(url.clone());
+                    ctx.toast(Some(Icon::Copy), tr("msg_copied"));
+                }
+                Some(_) => ctx.host_commands.push(rust_glass::context::HostCommand::OpenUrl(url.clone())),
+                None => {}
+            }
+            if !open || p.is_some() {
+                a.dlg = Dlg::None;
+            }
+        }
         Dlg::Edit(id) => edit_dialog(ctx, data, a, id),
         Dlg::Folder(id) => folder_dialog(ctx, data, a, id),
         Dlg::Move(id) => move_sheet(ctx, data, a, id),

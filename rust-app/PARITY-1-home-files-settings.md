@@ -18,8 +18,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Wallpaper mood per route (Welcome, Settings, Note, Today, Thoughts, Files, Tools, Desk), fades between | ClearApp.kt:193-200, doc 00 §2.4 | ✅ | wallpaper.rs |
 | Wallpaper kinds: Aurora, Liquid, Gallery picture | SettingsScreen.kt WallpaperPicker | ✅ `wallpaper.rs` draws Aurora (mood per route), Liquid (the Kotlin jpgs, cropped) and the Gallery picture (kept as `wallpaper-<n>.jpg`, shade under the dark theme like `customShade`); Clean = one flat colour (Kotlin canvas); choice and picture kept in `prefs`; failure toast "Couldn't use that picture"; the tiles show the real pictures | wallpaper.rs, screens/settings/ |
 | Toasts (GlassToast with action button, e.g. "Voice note saved" + Name it) | ClearApp.kt:314 | ✅ rust-glass toast_with_action (6 s; Kotlin 8 s needs a library change) | lib.rs ctx.toast |
-| Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | 🟡 plain slide into viewer, no card-to-page reveal | shell.rs |
-| Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ❌ not needed unless reveal is added | n/a |
+| Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | ✅ document rises out of the touch (scale 0.3 to 1, corners 44 to 0, fade), desk stays; falls back on Back (rust-glass `cached_layer_scaled`) | shell.rs |
+| Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ✅ the desk is not redrawn while the document covers it | n/a |
 | PDF tabs (several open documents, tab sheet, PdfTab picker) | viewer/PdfTabSheet.kt, MainActivity.kt:102-179, ToolScreens FilePickKind.PdfTab | ❌ | n/a |
 | Open in new window (split screen / tablet) | FileMenu.kt:149 | 🟡 menu row shows when width >= 600, action is a toast | screens/files/menu.rs:108 |
 | Launcher shortcuts (Quick to-do, Open files) | res/xml/shortcuts.xml | ✅ | launch.rs:231, host.rs:122 |
@@ -179,7 +179,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | File menu quick actions: Share, Print, Open with | :133-137 | ✅ (actions are toasts: share sheet, print dialog, app chooser) | menu.rs, actions.rs |
 | File menu rows: Rename (dialog "Enter name", exists check) | :143 | ✅ | actions.rs |
 | ...Copy filename | :144 | ✅ | menu.rs, actions.rs |
-| ...Open in new window | :149 | 🟡 `host::open_window` (`window` host command with the staged file, shown from 600 px wide); Java side (new task, launch adjacent) still to answer; desktop says it opens on a phone or tablet | menu.rs, host.rs |
+| ...Open in new window | :149 | ✅ `host::open_window` > `window` command > `WindowActivity` (new document task, launch adjacent); needs a phone test | menu.rs, host.rs |
 | ...Edit PDF, Read aloud, Export as, Compress PDF, Set password | :150-154 | ✅ | menu.rs |
 | ...Add to folder (picker unfolds from the menu) | :156 | ✅ sheet of the folders (tick, New folder…, Take out) on `put_file_in_folder`; a sheet, not unfolded from the menu | files/to_folder.rs |
 | ...Duplicate (toast "Duplicated as ... in Downloads") | :159 | ✅ | actions.rs |
@@ -293,7 +293,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | 🟡 `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages (only the keys the code asks for, `tr("key")`, English fallback, test that every key exists). In use: Settings (all pages, What's new, language page), the seed note and list. Home, Files, Tools, viewer and the rest still use English literals in other lanes' files (they swap `"Text"` for `tr("kotlin_key")` and run the script). Arabic is shaped but not mirrored (rust-glass has no RTL layout) | i18n.rs, screens/settings/ |
 | Read aloud language page | :477 | 🟡 see Settings | pages.rs |
 | Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules for the 12 languages (one/two/few/many/other), tested; screens of other lanes still format "n files" themselves; dates and RTL mirroring not done | i18n.rs |
-| Per-app language via Android LocaleManager | AppLocale.kt:35-49 | 🟡 the choice is kept by the app and applied in Rust; the phone's language comes from `ARTEFACT_LOCALE` (Java must export `Locale.getDefault().toLanguageTag()`) and the Android Settings per-app language entry needs `LocaleManager` + `locales_config.xml` in android/** (Android lane) | i18n.rs |
+| Per-app language via Android LocaleManager | AppLocale.kt:35-49 | ✅ Settings choice told to Android (`app_language`: LocaleManager 13+, base-context locale before); the phone's language reaches Rust as `ARTEFACT_LOCALE` from the activity; needs a phone test | i18n.rs |
 
 ---
 

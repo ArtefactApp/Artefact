@@ -40,6 +40,7 @@ home_leaving_title	Artefact'tan çıkılıyor
 home_legal_notice	Artefact, storytold'un geliştirdiği PdfCraft'ın Rust motoru ve ArtCraft Ekibi'nin geliştirdiği PdfCraft for Android üzerine kurulmuştur. MIT VEYA Apache-2.0. Artefact'ın Adobe ile bir bağlantısı yoktur; Acrobat, Adobe Inc.'in ticari markasıdır.
 home_licences	Açık kaynak lisansları
 home_offer_suggestions	Form doldururken daha önce kullandığınız kelimeleri öner
+home_open_with	Birlikte aç
 home_report_problem	Sorun bildirin veya özellik isteyin
 home_scan_qr	QR kod tara
 home_search_count	Arama sonuçlarının sayısını göster
@@ -127,6 +128,8 @@ viewer_copy_text	Metni kopyala
 voice_import	Ses içe aktar
 voice_note	Sesli not
 web_copy	Bağlantıyı kopyala
+web_open	Tarayıcıda aç
+web_preview	Bağlantıyı önizle
 whatsnew_better_eyebrow	İyileştirmeler
 whatsnew_done_body	Pull request'leri için Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 ve FeiLiuEM'e, sorun bildiren ve test eden herkese teşekkürler.
 whatsnew_e_files	Daha hızlı Dosyalar
