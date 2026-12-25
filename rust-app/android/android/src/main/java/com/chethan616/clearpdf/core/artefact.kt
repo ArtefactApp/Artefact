@@ -697,6 +697,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_artefact_checksum_func_allow_font_dirs(
+    ): Int
     external fun uniffi_artefact_checksum_func_digital_id_info(
     ): Int
     external fun uniffi_artefact_checksum_func_engine_version(
@@ -958,6 +960,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_artefact_fn_init_callback_vtable_pagerecognizer(`vtable`: UniffiVTableCallbackInterfacePageRecognizer,
     ): Unit
+    external fun uniffi_artefact_fn_func_allow_font_dirs(`dirs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_artefact_fn_func_digital_id_info(`path`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_artefact_fn_func_engine_version(uniffi_out_err: UniffiRustCallStatus, 
@@ -1097,6 +1101,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_artefact_checksum_func_allow_font_dirs() and 0xFFFF) != 27334) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_artefact_checksum_func_digital_id_info() and 0xFFFF) != 55967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -7069,6 +7076,21 @@ public object FfiConverterSequenceTypeMdAlign: FfiConverterRustBuffer<List<MdAli
         }
     }
 }
+        /**
+         * The folders whose font files added text may be drawn from: the phone's own font folders and the
+         * app's folder of fonts the user added (GitHub issue 142: other scripts came out as `?`). A font
+         * anywhere else is never read, even when a document's text names it. Call at start-up.
+         */ fun `allowFontDirs`(`dirs`: List<kotlin.String>)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_artefact_fn_func_allow_font_dirs(
+    
+        
+        FfiConverterSequenceString.lower(`dirs`),_status)
+}
+    
+    
+
         /**
          * What the digital ID file (.p12 / .pfx) at absolute path `path` holds, unlocked with
          * `password`: a wrong password is [`MobileError::WrongPassword`].

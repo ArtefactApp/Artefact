@@ -145,6 +145,7 @@ dependencies = [
  "log",
  "pdfcraft-automation",
  "pdfcraft-engine",
+ "pdfcraft-fonts",
  "pdfcraft-render",
  "png",
  "pulldown-cmark",
