@@ -36,9 +36,6 @@ ids! {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Stamp(pub u32);
 
-const MONTHS: [&str; 12] =
-    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y } as i64;
@@ -67,7 +64,7 @@ fn civil_from_days(z: i64) -> (i32, u32, u32) {
 /// seconds since 1970 (UTC).
 pub fn date_of_secs(secs: u64) -> String {
     let (y, m, d) = civil_from_days((secs / 86_400) as i64);
-    format!("{} {d}, {y}", MONTHS[(m - 1) as usize])
+    crate::i18n::medium_date(y, m, d)
 }
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -150,7 +147,7 @@ impl Stamp {
     /// "Dec 23, 2026".
     pub fn short_date(self) -> String {
         let (y, m, d) = self.civil();
-        format!("{} {d}, {y}", MONTHS[m as usize - 1])
+        crate::i18n::medium_date(y, m, d)
     }
 
     /// "14:05".
@@ -163,13 +160,13 @@ impl Stamp {
     pub fn when_label(self) -> String {
         let age = self.age();
         if age < 1 {
-            "Just now".into()
+            crate::i18n::tr("home_just_now").into()
         } else if age < 60 {
             format!("{age} min ago")
         } else {
             match self.parts().0 {
                 0 => self.time(),
-                -1 => "Yesterday".into(),
+                -1 => crate::i18n::tr("common_yesterday").into(),
                 _ => self.short_date(),
             }
         }
@@ -184,13 +181,13 @@ impl Stamp {
     pub fn weekday(self) -> &'static str {
         let today = (self.0 as i64 + offset()).div_euclid(1440);
         // 1970-01-01 was a Thursday.
-        WEEKDAYS[(today + 3).rem_euclid(7) as usize]
+        crate::i18n::weekday_name((today + 3).rem_euclid(7) as usize)
     }
 
     /// "Dec 23".
     pub fn month_day(self) -> String {
         let (_, m, d) = self.civil();
-        format!("{} {d}", MONTHS[m as usize - 1])
+        crate::i18n::month_day(m, d)
     }
 
     /// "2026-12-23".

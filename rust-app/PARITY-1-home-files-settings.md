@@ -30,7 +30,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | ✅ keys run only while the setting is on (screens/viewer/keys.rs); `lib.rs` also queues them as `ViewerKey` in `Data::viewer_keys` (`take_viewer_keys`), which the viewer does not drain yet (capped at 16) | screens/viewer/keys.rs, mod.rs, lib.rs, mock.rs |
 | Keep screen on (setting, 30 min idle) | doc 00 §4.7, MainActivity | ✅ documents keep the screen on until 30 min without a touch: the viewer (`keep_awake`) and `lib.rs` for a viewer, sheet, Word or pages screen (`host::keep_screen_on`; the two overlap) | screens/viewer/mod.rs keep_awake, lib.rs |
 | Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
-| RTL, TalkBack labels, large font | doc 00 §7 | 🟡 some `ui.access` labels, no RTL | kit/ |
+| RTL, TalkBack labels, large font | doc 00 §7 | 🟡 some `ui.access` labels; no RTL (rust-glass has no layout direction, see the translations row) | kit/ |
 
 ## 2. Onboarding (doc 01) and What's new
 
@@ -38,7 +38,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 |---|---|---|---|
 | Four pages on the sky: Hello (WELCOME TO Artefact + date card + Thought of the day), One desk, Real PDF tools, Our promise | onboarding/Onboarding.kt Hello, OneDesk, PdfTools, Promise | ✅ | screens/onboarding/pages.rs |
 | Cards fly in with spring + fade once the page is mostly on screen; lean while swiping | Onboarding.kt | ✅ | screens/onboarding/fly.rs |
-| Tilted cards | Onboarding.kt tilt | 🟡 upright (no rotated layers in rust-glass); `tilt` kept for later | screens/onboarding/fly.rs |
+| Tilted cards | Onboarding.kt tilt | 🟡 upright: rust-glass glass is axis-aligned; a rotated card would need one full-screen cached layer per card (rotation in the layer shader), too heavy for the fly-in; `tilt` kept | screens/onboarding/fly.rs |
 | Page dots capsule, Skip (fades on last page), Continue tinted by page, Get started on last | Onboarding.kt Dots, welcome_skip/next/start | ✅ | screens/onboarding/mod.rs:111-149 |
 | Finish: onboarded flag, distortion wave from the button, desk opens as it passes | Onboarding.kt | ✅ (rust-glass DistortionWave) | screens/onboarding/mod.rs:35 |
 | Choose a theme card / Customize your toolbar card (toolbar cards on the pages) | Onboarding.kt | ✅ as drawn cards | screens/onboarding/cards.rs |
@@ -292,7 +292,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | ✅ 12 languages, tick, switches live (cached layers laid out again) | pages.rs |
 | 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | 🟡 `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages (only the keys the code asks for, `tr("key")`, English fallback, test that every key exists). In use: Settings (all pages, What's new, language page), the seed note and list. Home, Files, Tools, viewer and the rest still use English literals in other lanes' files (they swap `"Text"` for `tr("kotlin_key")` and run the script). Arabic is shaped but not mirrored (rust-glass has no RTL layout) | i18n.rs, screens/settings/ |
 | Read aloud language page | :477 | 🟡 see Settings | pages.rs |
-| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules for the 12 languages (one/two/few/many/other), tested; screens of other lanes still format "n files" themselves; dates and RTL mirroring not done | i18n.rs |
+| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules for the 12 languages, tested; dates follow the chosen language (`i18n::medium_date`, `month_day`, `weekday_name`, used by mock.rs Stamp); RTL mirroring not done: rust-glass has no layout direction (every Ui row, scroll and painter is left to right), so it is a library-wide change, not contained | i18n.rs |
 | Per-app language via Android LocaleManager | AppLocale.kt:35-49 | ✅ Settings choice told to Android (`app_language`: LocaleManager 13+, base-context locale before); the phone's language reaches Rust as `ARTEFACT_LOCALE` from the activity; needs a phone test | i18n.rs |
 
 ---

@@ -274,6 +274,78 @@ pub fn plural(key: &str, n: i64) -> String {
     fill(text, &[&n])
 }
 
+// ----- dates, in the chosen language (CLDR's short months, medium dates) -----
+
+const fn pack<const N: usize>(s: [&'static str; N]) -> [&'static str; N] {
+    s
+}
+
+/// Short month names per language, in [`TAGS`] order.
+const MONTHS: [[&str; 12]; 12] = [
+    pack(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]),
+    pack(["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]),
+    pack(["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."]),
+    pack(["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"]),
+    pack(["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]),
+    pack(["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]),
+    pack(["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."]),
+    pack(["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."]),
+    pack(["янв.", "февр.", "мар.", "апр.", "мая", "июн.", "июл.", "авг.", "сент.", "окт.", "нояб.", "дек."]),
+    pack(["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]),
+    pack(["thg 1", "thg 2", "thg 3", "thg 4", "thg 5", "thg 6", "thg 7", "thg 8", "thg 9", "thg 10", "thg 11", "thg 12"]),
+    pack(["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]),
+];
+
+/// Weekday names per language, Monday first.
+const WEEKDAYS: [[&str; 7]; 12] = [
+    ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"],
+    ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"],
+    ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"],
+    ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"],
+    ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"],
+    ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"],
+    ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"],
+    ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"],
+    ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"],
+    ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"],
+    ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"],
+];
+
+/// The weekday (0 = Monday) in the chosen language.
+pub fn weekday_name(i: usize) -> &'static str {
+    WEEKDAYS[language()][i % 7]
+}
+
+/// A day as the chosen language's medium date: "Dec 23, 2026", "23.12.2026",
+/// "23 déc. 2026", "2026年12月23日".
+pub fn medium_date(y: i32, m: u32, d: u32) -> String {
+    let l = language();
+    let mon = MONTHS[l][(m as usize + 11) % 12];
+    match TAGS[l] {
+        "en" => format!("{mon} {d}, {y}"),
+        "de" => format!("{d}.{m:02}.{y}"),
+        "pt" | "pt-BR" => format!("{d} de {mon} de {y}"),
+        "ru" => format!("{d} {mon} {y} г."),
+        "vi" => format!("{d} {mon}, {y}"),
+        "zh-CN" => format!("{y}年{m}月{d}日"),
+        _ => format!("{d} {mon} {y}"),
+    }
+}
+
+/// The day and month without the year: "Dec 23", "23.12.", "23 déc.".
+pub fn month_day(m: u32, d: u32) -> String {
+    let l = language();
+    let mon = MONTHS[l][(m as usize + 11) % 12];
+    match TAGS[l] {
+        "en" => format!("{mon} {d}"),
+        "de" => format!("{d}.{m:02}."),
+        "pt" | "pt-BR" => format!("{d} de {mon}"),
+        "zh-CN" => format!("{m}月{d}日"),
+        _ => format!("{d} {mon}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
