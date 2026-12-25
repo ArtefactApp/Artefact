@@ -2,11 +2,24 @@ app_style_clean_detail	Непрозрачные панели
 app_style_glass	Жидкое стекло
 app_style_glass_detail	По умолчанию · Полупрозрачные панели
 common_cancel	Отмена
+common_create	Создать
 common_delete	Удалить
+common_done	Готово
+common_file_unreadable	Не удалось прочитать файл.
+common_open	Открыть
 common_rename	Переименовать
 common_save	Сохранить
+common_today	Сегодня
 common_tool_read_aloud	Читать вслух
+common_your_name	Ваше имя
 create_note	Новая заметка
+create_voice	Записать голосовую заметку
+files_count#few	%1$d файла
+files_count#many	%1$d файлов
+files_count#one	%1$d файл
+files_count#other	%1$d файла
+files_menu_reverse	Обратный порядок
+folder_add	Добавить в папку
 folder_delete	Удалить папку
 folder_delete_title	Удалить эту папку?
 folder_move	Переместить в папку
@@ -17,6 +30,7 @@ home_category_move_down	Ниже
 home_category_move_up	Выше
 home_clear_suggestions	Очистить подсказки
 home_continue	Продолжить
+home_enter_name	Введите имя
 home_keep_screen_on	Не выключать экран
 home_keep_screen_on_body	Экран не гаснет, пока вы читаете, до 30 минут без касаний.
 home_keyboard_shortcuts	Сочетания клавиш
@@ -30,10 +44,13 @@ home_report_problem	Сообщить о проблеме или предложи
 home_scan_qr	Сканировать QR-код
 home_search_count	Показывать число результатов поиска
 home_search_count_body	Поиск в документе показывает, на каком вы результате и сколько их всего, например 3 из 12.
+home_search_your_files	Поиск по файлам
 home_settings	Настройки
 home_source_code	Исходный код
 home_status_bar_in_documents	Показывать строку состояния в документах
 home_status_bar_in_documents_body	Строка состояния показывается вместе с панелями. Когда вы их скрываете касанием, страница занимает весь экран, в том числе вокруг камеры.
+home_tab_files	Файлы
+home_tab_tools	Инструменты
 home_version	Версия %1$s (движок %2$s)
 home_version_copied	Версия скопирована
 licences_intro	Artefact стоит на этих открытых проектах. Нажмите на любой, чтобы увидеть лицензию; стрелка открывает исходный код.
@@ -41,8 +58,15 @@ licences_row	Сделано на открытом коде
 licences_text_at_source	Полный текст лицензии лежит рядом с исходным кодом.
 lock_app	Блокировка приложения
 lock_app_body	Запрашивать отпечаток, лицо или PIN телефона при открытии Artefact
+lock_locked	Artefact заблокирован
+lock_note_lock	Заблокировать заметку
+lock_note_unlock	Разблокировать заметку
+lock_unlock	Разблокировать
+lock_unlock_title	Разблокировать Artefact
 msg_copied	Скопировано
 msg_suggestions_cleared	Подсказки очищены
+notes_pin	Закрепить сверху
+notes_unpin	Открепить
 ocr_import_hint	Выберите srp.traineddata или srp_latn.traineddata из официальной коллекции tessdata_fast проекта Tesseract.
 ocr_import_model	Импортировать языковой файл
 ocr_language	Язык распознавания текста
@@ -51,6 +75,7 @@ preview_edit	Изменить
 quick_todo_add_tile	Плитка «Задачи» в быстрых настройках
 read_aloud_language_selected	Выбрано
 read_aloud_voice_settings	Настройки голоса
+root_skip	Пропустить
 saved_links	Сохранённые ссылки
 saved_links_delete	Удалить эту ссылку?
 saved_links_delete_folder_body	Ссылки из этой папки вернутся в раздел «Сохранённые ссылки».
@@ -67,6 +92,7 @@ seed_note_title	Мысль дня
 settings_about	О приложении
 settings_app_appearance	Оформление приложения
 settings_credits_body	Artefact работает на Rust-движке PdfCraft от storytold и на PdfCraft для Android от команды ArtCraft. Его стекло — библиотека backdrop от Kyant0.
+settings_customize_dock	Настроить панель
 settings_export_library	Экспорт библиотеки
 settings_export_library_failed	Не удалось экспортировать библиотеку.
 settings_export_library_scope	Сохраните заметки, папки и их медиафайлы в ZIP. Заблокированные заметки, связанные документы и настройки исключаются.
@@ -101,6 +127,14 @@ settings_wallpaper	Обои
 settings_wallpaper_failed	Не удалось использовать это изображение
 settings_your_name	Ваше имя
 settings_your_name_hint	Показывается над приветствием «Сегодня»
+thought_title	Мысль дня
+thoughts_create_new	Создать
+tool_edit_photo	Изменить фото
+tools_add_files	Добавить файлы
+trash_erase	Удалить навсегда
+trash_restore	Восстановить
+viewer_copy_text	Копировать текст
+voice_import	Импортировать аудио
 voice_note	Голосовая заметка
 whatsnew_better_eyebrow	Улучшения
 whatsnew_done_body	Спасибо Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 и FeiLiuEM за их pull request, а также всем, кто сообщал о проблемах и тестировал.

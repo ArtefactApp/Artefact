@@ -2,13 +2,24 @@ app_style_clean_detail	Düz yüzeyler
 app_style_glass	Sıvı Cam
 app_style_glass_detail	Varsayılan · Yarı saydam yüzeyler
 common_cancel	İptal
+common_create	Oluştur
 common_delete	Sil
+common_done	Bitti
+common_file_unreadable	Dosya okunamadı.
+common_open	Aç
 common_rename	Yeniden adlandır
 common_save	Kaydet
+common_today	Bugün
 common_tool_read_aloud	Sesli oku
+common_your_name	Adınız
 create_note	Yeni not
+create_voice	Sesli not kaydet
 edit_add_link	Bağlantı ekle
 edit_link_address	Web adresi (https://…)
+files_count#one	%1$d dosya
+files_count#other	%1$d dosya
+files_menu_reverse	Ters sıra
+folder_add	Klasöre ekle
 folder_delete	Klasörü sil
 folder_delete_title	Bu klasör silinsin mi?
 folder_move	Klasöre taşı
@@ -19,6 +30,7 @@ home_category_move_down	Aşağı taşı
 home_category_move_up	Yukarı taşı
 home_clear_suggestions	Önerileri temizle
 home_continue	Devam
+home_enter_name	Ad girin
 home_keep_screen_on	Ekranı açık tut
 home_keep_screen_on_body	Okurken, dokunulmadan 30 dakikaya kadar ekranı açık tutar.
 home_keyboard_shortcuts	Klavye kısayolları
@@ -32,10 +44,13 @@ home_report_problem	Sorun bildirin veya özellik isteyin
 home_scan_qr	QR kod tara
 home_search_count	Arama sonuçlarının sayısını göster
 home_search_count_body	Belgede bul, kaçıncı sonuçta olduğunuzu ve toplam kaç sonuç olduğunu gösterir; örneğin 3/12.
+home_search_your_files	Dosyalarınızda arayın
 home_settings	Ayarlar
 home_source_code	Kaynak kodu
 home_status_bar_in_documents	Belgelerde durum çubuğunu göster
 home_status_bar_in_documents_body	Durum çubuğu araç çubuklarıyla birlikte görünür. Onları gizlemek için dokunduğunuzda sayfa, kameranın çevresi de dahil olmak üzere tüm ekranı kullanır.
+home_tab_files	Dosyalar
+home_tab_tools	Araçlar
 home_version	Sürüm %1$s (motor %2$s)
 home_version_copied	Sürüm kopyalandı
 licences_intro	Artefact bu açık kaynak çalışmalar üzerine kuruludur. Lisansını görmek için birine dokunun; ok, kaynağını açar.
@@ -43,13 +58,21 @@ licences_row	Açık kaynakla yapıldı
 licences_text_at_source	Lisansın tam metni kaynak koduyla birlikte bulunur.
 lock_app	Uygulama kilidi
 lock_app_body	Artefact açılırken parmak izinizi, yüzünüzü veya telefon PIN'inizi iste
+lock_locked	Artefact kilitli
+lock_note_lock	Notu kilitle
+lock_note_unlock	Notun kilidini aç
+lock_unlock	Kilidi aç
+lock_unlock_title	Artefact'ın kilidini aç
 msg_copied	Kopyalandı
 msg_suggestions_cleared	Öneriler temizlendi
+notes_pin	En üste sabitle
+notes_unpin	Sabitlemeyi kaldır
 preview_edit	Düzenle
 preview_preferred_apps	Hızlı Önizleme için tercih edilen uygulamalar
 quick_todo_add_tile	Hızlı Ayarlar'da Yapılacaklar kutucuğu
 read_aloud_language_selected	Seçili
 read_aloud_voice_settings	Ses ayarları
+root_skip	Atla
 seed_list_1	Bir tema seçin
 seed_list_2	Araç çubuğunuzu özelleştirin
 seed_list_3	Hızlı Önizleme'yi deneyin
@@ -59,6 +82,7 @@ seed_note_title	Günün düşüncesi
 settings_about	Hakkında
 settings_app_appearance	Uygulama görünümü
 settings_credits_body	Artefact açık kaynak üzerine kuruludur: storytold'un PdfCraft, WordCraft, DeckCraft, GridCraft ve LightCraft motorları, ArtCraft Ekibi'nin PdfCraft for Android uygulaması ve Kyant0'ın sıvı camı.
+settings_customize_dock	Dock'u özelleştir
 settings_export_library	Kitaplığı dışa aktar
 settings_export_library_failed	Kitaplık dışa aktarılamadı.
 settings_export_library_scope	Notları, klasörleri ve medyalarını ZIP olarak kaydedin. Kilitli notlar, bağlantılı belgeler ve ayarlar dahil edilmez.
@@ -93,6 +117,14 @@ settings_wallpaper	Duvar kâğıdı
 settings_wallpaper_failed	Bu resim kullanılamadı
 settings_your_name	Adınız
 settings_your_name_hint	Bugün ekranındaki selamlamanın üstünde görünür
+thought_title	Günün düşüncesi
+thoughts_create_new	Yeni oluştur
+tool_edit_photo	Fotoğrafı düzenle
+tools_add_files	Dosya ekle
+trash_erase	Kalıcı olarak sil
+trash_restore	Geri yükle
+viewer_copy_text	Metni kopyala
+voice_import	Ses içe aktar
 voice_note	Sesli not
 web_copy	Bağlantıyı kopyala
 whatsnew_better_eyebrow	İyileştirmeler

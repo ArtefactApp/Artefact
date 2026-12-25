@@ -2,11 +2,22 @@ app_style_clean_detail	Superfícies opacas
 app_style_glass	Vidro líquido
 app_style_glass_detail	Predefinido · Superfícies translúcidas
 common_cancel	Cancelar
+common_create	Criar
 common_delete	Eliminar
+common_done	Concluído
+common_file_unreadable	Não foi possível ler o ficheiro.
+common_open	Abrir
 common_rename	Mudar o nome
 common_save	Guardar
+common_today	Hoje
 common_tool_read_aloud	Ler em voz alta
+common_your_name	O seu nome
 create_note	Nova nota
+create_voice	Gravar uma nota de voz
+files_count#one	%1$d ficheiro
+files_count#other	%1$d ficheiros
+files_menu_reverse	Ordem inversa
+folder_add	Adicionar a uma pasta
 folder_delete	Eliminar pasta
 folder_delete_title	Eliminar esta pasta?
 folder_move	Mover para uma pasta
@@ -17,6 +28,7 @@ home_category_move_down	Mover para baixo
 home_category_move_up	Mover para cima
 home_clear_suggestions	Limpar sugestões
 home_continue	Continuar
+home_enter_name	Introduza o nome
 home_keep_screen_on	Manter o ecrã ligado
 home_keep_screen_on_body	Mantém o ecrã ligado enquanto lê, até 30 minutos sem tocar.
 home_keyboard_shortcuts	Atalhos de teclado
@@ -30,10 +42,13 @@ home_report_problem	Comunicar um problema ou pedir uma funcionalidade
 home_scan_qr	Ler código QR
 home_search_count	Mostrar o número de resultados da pesquisa
 home_search_count_body	Procurar no documento mostra em que resultado está e quantos há, por exemplo 3 de 12.
+home_search_your_files	Pesquisar nos seus ficheiros
 home_settings	Definições
 home_source_code	Código-fonte
 home_status_bar_in_documents	Mostrar a barra de estado nos documentos
 home_status_bar_in_documents_body	A barra de estado aparece com as barras de ferramentas. Quando toca para as esconder, a página ocupa o ecrã todo, também à volta da câmara.
+home_tab_files	Ficheiros
+home_tab_tools	Ferramentas
 home_version	Versão %1$s (motor %2$s)
 home_version_copied	Versão copiada
 licences_intro	O Artefact assenta nestas obras de código aberto. Toque numa para ver a licença; a seta abre o código-fonte.
@@ -41,8 +56,15 @@ licences_row	Feito com código aberto
 licences_text_at_source	O texto completo da licença está junto do código-fonte.
 lock_app	Bloqueio da app
 lock_app_body	Pedir a impressão digital, o rosto ou o PIN do telemóvel ao abrir o Artefact
+lock_locked	O Artefact está bloqueado
+lock_note_lock	Bloquear nota
+lock_note_unlock	Desbloquear nota
+lock_unlock	Desbloquear
+lock_unlock_title	Desbloquear o Artefact
 msg_copied	Copiado
 msg_suggestions_cleared	Sugestões limpas
+notes_pin	Fixar no topo
+notes_unpin	Desafixar
 ocr_import_hint	Selecione srp.traineddata ou srp_latn.traineddata na coleção oficial tessdata_fast do Tesseract.
 ocr_import_model	Importar ficheiro de idioma
 ocr_language	Idioma do reconhecimento de texto
@@ -51,6 +73,7 @@ preview_edit	Editar
 quick_todo_add_tile	Mosaico Tarefas nas Definições rápidas
 read_aloud_language_selected	Selecionado
 read_aloud_voice_settings	Definições de voz
+root_skip	Ignorar
 saved_links	Ligações guardadas
 saved_links_delete	Eliminar esta ligação?
 saved_links_delete_folder_body	As ligações desta pasta voltam para Ligações guardadas.
@@ -67,6 +90,7 @@ seed_note_title	Pensamento do dia
 settings_about	Acerca de
 settings_app_appearance	Aspeto da aplicação
 settings_credits_body	O Artefact funciona com o motor Rust do PdfCraft, da storytold, e com o PdfCraft para Android, da equipa ArtCraft. O vidro vem da biblioteca backdrop do Kyant0.
+settings_customize_dock	Personalizar dock
 settings_export_library	Exportar biblioteca
 settings_export_library_failed	Não foi possível exportar a biblioteca.
 settings_export_library_scope	Guarde as notas, as pastas e os respetivos ficheiros multimédia num ZIP. As notas bloqueadas, os documentos associados e as definições são excluídos.
@@ -101,6 +125,14 @@ settings_wallpaper	Imagem de fundo
 settings_wallpaper_failed	Não foi possível usar essa imagem
 settings_your_name	O seu nome
 settings_your_name_hint	Mostrado acima da saudação de Hoje
+thought_title	Pensamento do dia
+thoughts_create_new	Criar novo
+tool_edit_photo	Editar fotografia
+tools_add_files	Adicionar ficheiros
+trash_erase	Apagar definitivamente
+trash_restore	Restaurar
+viewer_copy_text	Copiar texto
+voice_import	Importar áudio
 voice_note	Nota de voz
 whatsnew_better_eyebrow	Melhorias
 whatsnew_done_body	Obrigado a Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 e FeiLiuEM pelas contribuições, e a todos os que reportaram problemas e testaram.

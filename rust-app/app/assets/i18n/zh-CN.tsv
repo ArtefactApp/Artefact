@@ -2,11 +2,22 @@ app_style_clean_detail	实色表面
 app_style_glass	液态玻璃
 app_style_glass_detail	默认 · 半透明表面
 common_cancel	取消
+common_create	新建
 common_delete	删除
+common_done	完成
+common_file_unreadable	无法读取文件。
+common_open	打开
 common_rename	重命名
 common_save	保存
+common_today	今天
 common_tool_read_aloud	朗读
+common_your_name	姓名
 create_note	新建笔记
+create_voice	录制语音笔记
+files_count#one	%1$d 个文件
+files_count#other	%1$d 个文件
+files_menu_reverse	倒序
+folder_add	添加到文件夹
 folder_delete	删除文件夹
 folder_delete_title	删除此文件夹？
 folder_move	移到文件夹
@@ -17,6 +28,7 @@ home_category_move_down	下移
 home_category_move_up	上移
 home_clear_suggestions	清空表单填写建议
 home_continue	继续
+home_enter_name	输入名称
 home_keep_screen_on	保持屏幕常亮
 home_keep_screen_on_body	阅读时保持屏幕常亮。30 分钟没有触碰屏幕时，恢复系统熄屏设置。
 home_keyboard_shortcuts	键盘快捷键
@@ -30,10 +42,13 @@ home_report_problem	问题反馈与功能建议
 home_scan_qr	扫描二维码
 home_search_count	显示搜索结果计数
 home_search_count_body	在文档里搜索时，会标出当前是第几条，一共有几条。例如“第 3 条，共 12 条”。
+home_search_your_files	搜索文件
 home_settings	设置
 home_source_code	源代码
 home_status_bar_in_documents	在文档中显示状态栏
 home_status_bar_in_documents_body	状态栏随工具栏一起显示。轻点页面将它们收起，就能全屏阅读。
+home_tab_files	文件
+home_tab_tools	工具
 home_version	版本 %1$s（引擎 %2$s）
 home_version_copied	已复制版本号
 licences_intro	轻点项目查看许可证，点右侧箭头打开源代码。
@@ -41,8 +56,15 @@ licences_row	使用的开源项目
 licences_text_at_source	完整许可证内容见项目源代码。
 lock_app	应用锁
 lock_app_body	打开 Artefact 时验证指纹、面容或手机 PIN 码
+lock_locked	Artefact 已锁定
+lock_note_lock	锁定笔记
+lock_note_unlock	解锁笔记
+lock_unlock	解锁
+lock_unlock_title	解锁 Artefact
 msg_copied	已复制
 msg_suggestions_cleared	已清除表单建议
+notes_pin	置顶
+notes_unpin	取消置顶
 ocr_import_hint	请选择 Tesseract 官方 tessdata_fast 模型库中的 srp.traineddata 或 srp_latn.traineddata。
 ocr_import_model	导入语言文件
 ocr_language	文字识别语言
@@ -51,6 +73,7 @@ preview_edit	编辑
 quick_todo_add_tile	快捷设置中的待办图块
 read_aloud_language_selected	使用中
 read_aloud_voice_settings	语音设置
+root_skip	跳过
 saved_links	已保存的链接
 saved_links_delete	删除此链接？
 saved_links_delete_folder_body	此文件夹中的链接将移回“已保存的链接”。
@@ -67,6 +90,7 @@ seed_note_title	每日一思
 settings_about	关于
 settings_app_appearance	应用外观
 settings_credits_body	感谢 storytold 的 PdfCraft、WordCraft、DeckCraft、GridCraft 和 LightCraft 引擎、ArtCraft Team 的 Android 版 PdfCraft，以及 Kyant0 的液态玻璃效果。
+settings_customize_dock	自定义程序坞
 settings_export_library	导出资料库
 settings_export_library_failed	无法导出资料库。
 settings_export_library_scope	将笔记、文件夹及其媒体保存为 ZIP 文件。不包含已锁定的笔记、链接的文档和设置。
@@ -101,6 +125,14 @@ settings_wallpaper	壁纸
 settings_wallpaper_failed	这张图片无法设为壁纸
 settings_your_name	称呼
 settings_your_name_hint	显示在“今日”页的问候语上方
+thought_title	每日一思
+thoughts_create_new	新建
+tool_edit_photo	编辑照片
+tools_add_files	添加文件
+trash_erase	永久删除
+trash_restore	恢复
+viewer_copy_text	复制文本
+voice_import	导入音频
 voice_note	语音笔记
 whatsnew_better_eyebrow	改进
 whatsnew_done_body	感谢 Kzyube、Suryakarthik-1、the-abhishekroy、Behdad-kanaani、HiccupHaddock30 和 FeiLiuEM 提交的代码，也感谢所有报告问题和参与测试的人。

@@ -2,11 +2,22 @@ app_style_clean_detail	Surfaces opaques
 app_style_glass	Verre liquide
 app_style_glass_detail	Par défaut · Surfaces translucides
 common_cancel	Annuler
+common_create	Créer
 common_delete	Supprimer
+common_done	Terminé
+common_file_unreadable	Impossible de lire le fichier.
+common_open	Ouvrir
 common_rename	Renommer
 common_save	Enregistrer
+common_today	Aujourd'hui
 common_tool_read_aloud	Lecture à voix haute
+common_your_name	Votre nom
 create_note	Nouvelle note
+create_voice	Enregistrer une note vocale
+files_count#one	%1$d fichier
+files_count#other	%1$d fichiers
+files_menu_reverse	Ordre inversé
+folder_add	Ajouter à un dossier
 folder_delete	Supprimer le dossier
 folder_delete_title	Supprimer ce dossier ?
 folder_move	Déplacer vers un dossier
@@ -17,6 +28,7 @@ home_category_move_down	Descendre
 home_category_move_up	Monter
 home_clear_suggestions	Effacer les suggestions
 home_continue	Continuer
+home_enter_name	Saisir un nom
 home_keep_screen_on	Garder l'écran allumé
 home_keep_screen_on_body	Garde l'écran allumé pendant la lecture, jusqu'à 30 minutes sans toucher l'écran.
 home_keyboard_shortcuts	Raccourcis clavier
@@ -30,10 +42,13 @@ home_report_problem	Signaler un problème ou demander une fonctionnalité
 home_scan_qr	Scanner un QR code
 home_search_count	Afficher le nombre de résultats de recherche
 home_search_count_body	La recherche dans un document indique à quel résultat vous êtes et combien il y en a, par exemple 3 sur 12.
+home_search_your_files	Rechercher dans vos fichiers
 home_settings	Réglages
 home_source_code	Code source
 home_status_bar_in_documents	Afficher la barre d'état dans les documents
 home_status_bar_in_documents_body	La barre d'état s'affiche avec les barres d'outils. Quand vous touchez l'écran pour les masquer, la page occupe tout l'écran, y compris autour de la caméra.
+home_tab_files	Fichiers
+home_tab_tools	Outils
 home_version	Version %1$s (moteur %2$s)
 home_version_copied	Version copiée
 licences_intro	Artefact repose sur ces œuvres open source. Touchez-en une pour sa licence ; la flèche ouvre son code source.
@@ -41,8 +56,15 @@ licences_row	Conçu avec l'open source
 licences_text_at_source	Le texte complet de la licence se trouve avec son code source.
 lock_app	Verrouillage de l'app
 lock_app_body	Demander ton empreinte, ton visage ou le code du téléphone à l'ouverture d'Artefact
+lock_locked	Artefact est verrouillée
+lock_note_lock	Verrouiller la note
+lock_note_unlock	Déverrouiller la note
+lock_unlock	Déverrouiller
+lock_unlock_title	Déverrouiller Artefact
 msg_copied	Copié
 msg_suggestions_cleared	Suggestions effacées
+notes_pin	Épingler en haut
+notes_unpin	Désépingler
 ocr_import_hint	Choisissez srp.traineddata ou srp_latn.traineddata dans la collection officielle tessdata_fast de Tesseract.
 ocr_import_model	Importer un fichier de langue
 ocr_language	Langue de reconnaissance du texte
@@ -51,6 +73,7 @@ preview_edit	Modifier
 quick_todo_add_tile	Vignette À faire dans les Réglages rapides
 read_aloud_language_selected	Sélectionnée
 read_aloud_voice_settings	Réglages de la voix
+root_skip	Passer
 saved_links	Liens enregistrés
 saved_links_delete	Supprimer ce lien ?
 saved_links_delete_folder_body	Les liens de ce dossier retourneront dans les liens enregistrés.
@@ -67,6 +90,7 @@ seed_note_title	Pensée du jour
 settings_about	À propos
 settings_app_appearance	Apparence de l’application
 settings_credits_body	Artefact fonctionne grâce au moteur Rust de PdfCraft par storytold et à PdfCraft pour Android par l'équipe ArtCraft. Son verre vient de la bibliothèque backdrop de Kyant0.
+settings_customize_dock	Personnaliser le dock
 settings_export_library	Exporter la bibliothèque
 settings_export_library_failed	Impossible d’exporter la bibliothèque.
 settings_export_library_scope	Enregistrez les notes, les dossiers et leurs médias dans un ZIP. Les notes verrouillées, les documents liés et les paramètres sont exclus.
@@ -101,6 +125,14 @@ settings_wallpaper	Fond d'écran
 settings_wallpaper_failed	Impossible d'utiliser cette image
 settings_your_name	Votre nom
 settings_your_name_hint	Affiché au-dessus du message d’Aujourd’hui
+thought_title	Pensée du jour
+thoughts_create_new	Créer
+tool_edit_photo	Modifier la photo
+tools_add_files	Ajouter des fichiers
+trash_erase	Supprimer définitivement
+trash_restore	Restaurer
+viewer_copy_text	Copier le texte
+voice_import	Importer un audio
 voice_note	Note vocale
 whatsnew_better_eyebrow	Améliorations
 whatsnew_done_body	Merci à Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 et FeiLiuEM pour leurs contributions, et à tous ceux qui ont signalé des problèmes et testé.

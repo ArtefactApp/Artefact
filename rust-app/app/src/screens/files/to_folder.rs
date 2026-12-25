@@ -144,7 +144,7 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
                 let fid = ui.make_id("files folder name");
                 let out = Field::new(fid, &mut name)
                     .style(TextStyle::new(16.0))
-                    .hint("Folder name")
+                    .hint(crate::i18n::tr("folder_name_hint"))
                     .focus(first)
                     .caret_at_end(true)
                     .width(width - 28.0)
@@ -161,10 +161,10 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
             ui.spacing = gap;
             let valid = !name.trim().is_empty();
             ui.horizontal(|ui| {
-                if ui.add(Button::new("Cancel").width(each)).clicked() {
+                if ui.add(Button::new(crate::i18n::tr("common_cancel")).width(each)).clicked() {
                     answer = Some(false);
                 }
-                if ui.add_enabled(valid, |ui| ui.add(Button::new("Create").prominent().width(each))).clicked() {
+                if ui.add_enabled(valid, |ui| ui.add(Button::new(crate::i18n::tr("common_create")).prominent().width(each))).clicked() {
                     answer = Some(true);
                 }
             });

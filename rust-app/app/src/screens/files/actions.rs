@@ -244,7 +244,7 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
         ui.styled_text("Rename", style, ink);
         ui.align = Align::Start;
         let width = ui.available_width();
-        ui.add(TextEdit::new(&mut text).hint("Enter name").width(width));
+        ui.add(TextEdit::new(&mut text).hint(crate::i18n::tr("home_enter_name")).width(width));
         ui.space(2.0);
         let gap = 10.0;
         let each = (width - gap) / 2.0;
@@ -252,10 +252,10 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
         let trimmed = text.trim();
         let valid = !trimmed.is_empty() && !trimmed.starts_with('.');
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked() {
+            if ui.add(Button::new(crate::i18n::tr("common_cancel")).width(each)).clicked() {
                 answer = Some(false);
             }
-            let done = ui.add_enabled(valid, |ui| ui.add(Button::new("Done").prominent().width(each)));
+            let done = ui.add_enabled(valid, |ui| ui.add(Button::new(crate::i18n::tr("common_done")).prominent().width(each)));
             if done.clicked() {
                 answer = Some(true);
             }
@@ -401,7 +401,7 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
                             let y = r.max.y - 8.0 - btn_h;
                             let res_r = Rect::from_min_size(vec2(r.min.x + 6.0, y), vec2(92.0, btn_h));
                             ui.in_rect(("trash restore", entry.id.as_str()), res_r, |ui| {
-                                if ui.add(Button::new("Restore").small().width(92.0)).clicked() {
+                                if ui.add(Button::new(crate::i18n::tr("trash_restore")).small().width(92.0)).clicked() {
                                     restore_item = Some(entry.clone());
                                 }
                             });
@@ -409,7 +409,7 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
                                 Rect::from_min_size(vec2(res_r.max.x + 8.0, y), vec2(164.0, btn_h));
                             ui.in_rect(("trash erase", entry.id.as_str()), erase_r, |ui| {
                                 if ui
-                                    .add(Button::new("Delete permanently").small().width(164.0).tinted(Color::RED))
+                                    .add(Button::new(crate::i18n::tr("trash_erase")).small().width(164.0).tinted(Color::RED))
                                     .clicked()
                                 {
                                     ask_purge = Some((entry.id.clone(), entry.name.clone()));
@@ -419,7 +419,7 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
                     });
                 });
             }
-            if ui.add(Button::new("Done").width(ui.available_width())).clicked() {
+            if ui.add(Button::new(crate::i18n::tr("common_done")).width(ui.available_width())).clicked() {
                 close_trash = true;
             }
         });

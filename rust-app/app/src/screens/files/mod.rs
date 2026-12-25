@@ -85,8 +85,30 @@ impl State {
     }
 }
 
+/// What "Add files" offers: the documents the app opens.
+const ADD_TYPES: &[&str] = &[
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+    "text/plain",
+    "text/markdown",
+    "image/png",
+    "image/jpeg",
+];
+
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     prune_copies(data);
+    // Documents picked with "Add files": all join the library, none opens.
+    if let Some(files) = crate::host::take_files("add-files") {
+        let added = files.iter().filter(|p| data.backend.add_path(p).is_ok()).count();
+        if added > 0 {
+            data.backend.rescan();
+            ctx.haptic(Feel::Confirm);
+            ctx.toast(Some(Icon::Plus), crate::i18n::plural("files_count", added as i64));
+        }
+    }
     let groups = model::groups(state, data);
     let ticked = actions::with(ctx, |s| s.selection.clone());
     let selection = ticked.len();
@@ -169,6 +191,7 @@ fn header_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             ui.ctx.toast(Some(Icon::Search), "Looking for PDFs\u{2026}");
         }
         Some(Pick::AddFolder) => add_folder(state, ui.ctx),
+        Some(Pick::AddFiles) => crate::host::pick_files(ui.ctx, "add-files", ADD_TYPES, true),
         Some(Pick::StopListing(f)) => {
             state.folders.retain(|g| *g != f);
             ui.ctx.toast(Some(Icon::Folder), format!("Stopped listing {f}"));
@@ -288,7 +311,7 @@ fn controls(state: &mut State, ui: &mut Ui) {
     let bar = Rect::from_min_size(vec2(row.min.x, row.center().y - h * 0.5), vec2(w, h));
     ui.row_in_rect("files search", bar, |ui| {
         SearchButton::new(&mut state.query)
-            .hint("Search your files")
+            .hint(crate::i18n::tr("home_search_your_files"))
             .width(w)
             .open(&mut state.search_open)
             .show(ui);

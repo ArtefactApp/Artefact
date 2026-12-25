@@ -129,7 +129,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 Rect::from_min_size(vec2(area.max.x - 14.0 - width, area.min.y + 4.0), vec2(width, control));
             ui.in_rect("welcome skip", r, |ui| {
                 ui.opacity = alpha;
-                if ui.add(Button::new("Skip").width(width)).clicked() && alpha > 0.5 {
+                if ui.add(Button::new(crate::i18n::tr("root_skip")).width(width)).clicked() && alpha > 0.5 {
                     skip = true;
                 }
             });

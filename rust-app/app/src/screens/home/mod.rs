@@ -271,15 +271,15 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let mut close = false;
         let dark_theme = data.theme == ThemeChoice::Dark;
         let menu = crate::kit::header::dots_menu(ui, 236.0, |ui| {
-            if ui.add(MenuItem::new("Today").icon(Icon::Sun)).clicked() {
+            if ui.add(MenuItem::new(crate::i18n::tr("common_today")).icon(Icon::Sun)).clicked() {
                 nav.push(Route::Today);
                 close = true;
             }
-            if ui.add(MenuItem::new("Thought of the day").icon(Icon::Star)).clicked() {
+            if ui.add(MenuItem::new(crate::i18n::tr("thought_title")).icon(Icon::Star)).clicked() {
                 nav.push(Route::Thoughts);
                 close = true;
             }
-            if ui.add(MenuItem::new("Files").icon(Icon::Folder)).clicked() {
+            if ui.add(MenuItem::new(crate::i18n::tr("home_tab_files")).icon(Icon::Folder)).clicked() {
                 nav.push(Route::Files);
                 close = true;
             }
@@ -288,12 +288,12 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 nav.push(Route::SavedLinks);
                 close = true;
             }
-            if ui.add(MenuItem::new("Tools").icon(Icon::Sliders)).clicked() {
+            if ui.add(MenuItem::new(crate::i18n::tr("home_tab_tools")).icon(Icon::Sliders)).clicked() {
                 nav.push(Route::Tools);
                 close = true;
             }
             if !data.hidden_categories.contains(&Category::Audio)
-                && ui.add(MenuItem::new("Import audio").icon(Icon::Music)).clicked()
+                && ui.add(MenuItem::new(crate::i18n::tr("voice_import")).icon(Icon::Music)).clicked()
             {
                 import_audio(ui.ctx, data);
                 close = true;
@@ -315,7 +315,7 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 data.theme = if dark_theme { ThemeChoice::Light } else { ThemeChoice::Dark };
                 close = true;
             }
-            if ui.add(MenuItem::new("Settings").icon(Icon::Gear)).clicked() {
+            if ui.add(MenuItem::new(crate::i18n::tr("home_settings")).icon(Icon::Gear)).clicked() {
                 nav.push(Route::Settings);
                 close = true;
             }
@@ -895,20 +895,20 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
             }
             Card::Folder(id) => close = crate::screens::folders::folder_menu(ui, id, nav, false),
             _ => {
-                if ui.add(MenuItem::new("Open").icon(Icon::Window)).clicked() {
+                if ui.add(MenuItem::new(crate::i18n::tr("common_open")).icon(Icon::Window)).clicked() {
                     open(card, Category::All, nav, data, &mut None, &mut None);
                     close = true;
                 }
                 let pinned = is_pinned(data, card);
                 if ui
-                    .add(MenuItem::new(if pinned { "Unpin" } else { "Pin to the top" }).icon(Icon::Heart))
+                    .add(MenuItem::new(if pinned { crate::i18n::tr("notes_unpin") } else { crate::i18n::tr("notes_pin") }).icon(Icon::Heart))
                     .clicked()
                 {
                     set_pinned(data, card, !pinned);
                     close = true;
                 }
                 if let Card::Voice(v) = card
-                    && ui.add(MenuItem::new("Rename").icon(Icon::Pencil)).clicked()
+                    && ui.add(MenuItem::new(crate::i18n::tr("common_rename")).icon(Icon::Pencil)).clicked()
                 {
                     let title = data.voice(v).map(|x| x.title.clone()).unwrap_or_default();
                     ui.ctx.set(Id::new("voice rename"), (Some(v), title));
@@ -917,7 +917,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                 if let Card::Note(n) | Card::Picture(n) = card {
                     let locked = data.note(n).is_some_and(|x| x.locked);
                     if ui
-                        .add(MenuItem::new(if locked { "Unlock note" } else { "Lock note" }).icon(Icon::Eye))
+                        .add(MenuItem::new(if locked { crate::i18n::tr("lock_note_unlock") } else { crate::i18n::tr("lock_note_lock") }).icon(Icon::Eye))
                         .clicked()
                     {
                         if let Some(x) = data.note_mut(n) {
@@ -926,7 +926,7 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                         close = true;
                     }
                     if let Some(p) = data.note(n).and_then(|x| x.pictures.first().copied())
-                        && ui.add(MenuItem::new("Edit photo").icon(Icon::Photo)).clicked()
+                        && ui.add(MenuItem::new(crate::i18n::tr("tool_edit_photo")).icon(Icon::Photo)).clicked()
                     {
                         nav.push(Route::PhotoEditor(p));
                         close = true;
@@ -947,21 +947,21 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
                 let in_folder = data.folder_holding(&card.key()).is_some();
                 if !matches!(card, Card::Picture(_))
                     && ui
-                        .add(MenuItem::new(if in_folder { "Move to folder" } else { "Add to folder" }).icon(Icon::Folder))
+                        .add(MenuItem::new(if in_folder { crate::i18n::tr("folder_move") } else { crate::i18n::tr("folder_add") }).icon(Icon::Folder))
                         .clicked()
                 {
                     crate::screens::folders::pick_for(ui.ctx, card.key());
                     close = true;
                 }
                 if let Some(text) = copy_text_of(data, card)
-                    && ui.add(MenuItem::new("Copy text").icon(Icon::Copy)).clicked()
+                    && ui.add(MenuItem::new(crate::i18n::tr("viewer_copy_text")).icon(Icon::Copy)).clicked()
                 {
                     ui.ctx.copy_text(text);
                     ui.ctx.toast(Some(Icon::Copy), "Copied");
                     close = true;
                 }
                 ui.separator();
-                if ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked() {
+                if ui.add(MenuItem::new(crate::i18n::tr("common_delete")).icon(Icon::Trash).destructive()).clicked() {
                     ui.ctx.haptic(Feel::Reject);
                     delete(data, card);
                     close = true;
@@ -1325,7 +1325,7 @@ fn voice_rename(ctx: &mut Context, data: &mut Data) {
             first = frames == 8;
             let out = crate::kit::field::Field::new(field_id, &mut text)
                 .style(TextStyle::new(17.0))
-                .hint("Enter name")
+                .hint(crate::i18n::tr("home_enter_name"))
                 .focus(frames >= 8 && frames < 14)
                 .caret_at_end(true)
                 .width(inner.width())
@@ -1344,10 +1344,10 @@ fn voice_rename(ctx: &mut Context, data: &mut Data) {
         let each = (width - 10.0) / 2.0;
         ui.spacing = 10.0;
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked {
+            if ui.add(Button::new(crate::i18n::tr("common_cancel")).width(each)).clicked {
                 answer = Some(false);
             }
-            if ui.add(Button::new("Save").prominent().width(each)).clicked {
+            if ui.add(Button::new(crate::i18n::tr("common_save")).prominent().width(each)).clicked {
                 answer = Some(true);
             }
         });

@@ -7,6 +7,7 @@
 //! name, categories). The theme, haptics and the glass and motion settings
 //! that other screens feel are the live ones of `ctx.theme`.
 
+mod app_lock;
 #[cfg(test)]
 mod captures;
 mod data;
@@ -32,6 +33,7 @@ use crate::mock::{Category, Data, ThemeChoice};
 use crate::shell::{Nav, Route};
 
 use dialogs::Answer;
+pub use app_lock::cover as app_lock_cover;
 pub use pickers::{AppFont, Wallpaper};
 
 /// The page of Settings on show.

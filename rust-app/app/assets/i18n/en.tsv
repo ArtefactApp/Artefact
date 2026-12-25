@@ -2,13 +2,24 @@ app_style_clean_detail	Solid surfaces
 app_style_glass	Liquid Glass
 app_style_glass_detail	Default · Translucent surfaces
 common_cancel	Cancel
+common_create	Create
 common_delete	Delete
+common_done	Done
+common_file_unreadable	The file couldn't be read.
+common_open	Open
 common_rename	Rename
 common_save	Save
+common_today	Today
 common_tool_read_aloud	Read aloud
+common_your_name	Your name
 create_note	New note
+create_voice	Record a voice note
 edit_add_link	Add link
 edit_link_address	Web address (https://…)
+files_count#one	%1$d file
+files_count#other	%1$d files
+files_menu_reverse	Reverse order
+folder_add	Add to folder
 folder_delete	Delete folder
 folder_delete_title	Delete this folder?
 folder_move	Move to folder
@@ -19,6 +30,7 @@ home_category_move_down	Move down
 home_category_move_up	Move up
 home_clear_suggestions	Clear suggestions
 home_continue	Continue
+home_enter_name	Enter name
 home_keep_screen_on	Keep the screen on
 home_keep_screen_on_body	Keeps the screen on while you read, for up to 30 minutes without a touch.
 home_keyboard_shortcuts	Keyboard shortcuts
@@ -32,10 +44,13 @@ home_report_problem	Report a problem or request a feature
 home_scan_qr	Scan QR code
 home_search_count	Show the number of search results
 home_search_count_body	Find in a document shows which result you're on and how many there are, such as 3 of 12.
+home_search_your_files	Search your files
 home_settings	Settings
 home_source_code	Source code
 home_status_bar_in_documents	Show the status bar in documents
 home_status_bar_in_documents_body	The status bar shows with the toolbars. When you tap to hide them, the page uses the whole screen, around the camera too.
+home_tab_files	Files
+home_tab_tools	Tools
 home_version	Version %1$s (engine %2$s)
 home_version_copied	Version copied
 licences_intro	Artefact stands on these open-source works. Tap one for its licence; the arrow opens its source.
@@ -43,8 +58,15 @@ licences_row	Built with open source
 licences_text_at_source	The full licence text is with its source.
 lock_app	App lock
 lock_app_body	Ask for your fingerprint, face or phone PIN when Artefact opens
+lock_locked	Artefact is locked
+lock_note_lock	Lock note
+lock_note_unlock	Unlock note
+lock_unlock	Unlock
+lock_unlock_title	Unlock Artefact
 msg_copied	Copied
 msg_suggestions_cleared	Suggestions cleared
+notes_pin	Pin to the top
+notes_unpin	Unpin
 ocr_import_hint	Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.
 ocr_import_model	Import language file
 ocr_language	Text recognition language
@@ -54,6 +76,7 @@ preview_preferred_apps	Preferred apps for Quick Preview
 quick_todo_add_tile	To-do tile in Quick Settings
 read_aloud_language_selected	Selected
 read_aloud_voice_settings	Voice settings
+root_skip	Skip
 saved_links	Saved links
 saved_links_delete	Delete this link?
 saved_links_delete_folder_body	The links in this folder will move back to Saved links.
@@ -70,6 +93,7 @@ seed_note_title	Thought of the day
 settings_about	About
 settings_app_appearance	App appearance
 settings_credits_body	Artefact is built on open source: storytold's PdfCraft, WordCraft, DeckCraft, GridCraft and LightCraft engines, PdfCraft for Android by the ArtCraft Team, and Kyant0's liquid glass.
+settings_customize_dock	Customize dock
 settings_export_library	Export library
 settings_export_library_failed	Could not export the library.
 settings_export_library_scope	Save notes, folders and their media as a ZIP. Locked notes, linked documents and settings are excluded.
@@ -104,6 +128,14 @@ settings_wallpaper	Wallpaper
 settings_wallpaper_failed	Couldn't use that picture
 settings_your_name	Your name
 settings_your_name_hint	Shown above Today's greeting
+thought_title	Thought of the day
+thoughts_create_new	Create new
+tool_edit_photo	Edit photo
+tools_add_files	Add files
+trash_erase	Delete permanently
+trash_restore	Restore
+viewer_copy_text	Copy text
+voice_import	Import audio
 voice_note	Voice note
 web_copy	Copy link
 whatsnew_better_eyebrow	Enhancements

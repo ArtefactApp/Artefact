@@ -26,7 +26,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Quick Settings To-do tile | todo/QuickTodoTile, SettingsScreen.kt:204 | ❌ | n/a |
 | Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | ❌ (handoff item 4) | n/a |
 | Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | 🟡 Quick Preview ported, untested on phone; open-with handoff pending | screens/quick_preview, launch.rs |
-| App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ❌ | n/a |
+| App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ✅ Rust side: with the switch on, a full-screen cover and `host::authenticate("Unlock Artefact")` at start; Unlock asks again; Java answers `auth` (untested on a phone) | screens/settings/app_lock.rs, lib.rs |
 | Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | ✅ keys run only while the setting is on (screens/viewer/keys.rs); `lib.rs` also queues them as `ViewerKey` in `Data::viewer_keys` (`take_viewer_keys`), which the viewer does not drain yet (capped at 16) | screens/viewer/keys.rs, mod.rs, lib.rs, mock.rs |
 | Keep screen on (setting, 30 min idle) | doc 00 §4.7, MainActivity | ✅ documents keep the screen on until 30 min without a touch: the viewer (`keep_awake`) and `lib.rs` for a viewer, sheet, Word or pages screen (`host::keep_screen_on`; the two overlap) | screens/viewer/mod.rs keep_awake, lib.rs |
 | Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
@@ -58,7 +58,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Face: blink, eye look-around, blush, sparkles | MascotFace.kt | ✅ lively moods are drawn as three cached layers (body, cheeks and mouth, eyes): the eyes shut by squashing (blink every 2 to 5 s, odd double blink), the face glances round on a spring (Kotlin timings, Thinking drifts up and aside); Happy and Sleeping keep their baked arcs | kit/mascot.rs |
 | Mascots on desk empty states (flower, clover, ghost, cloud, pill, star) | HomeScreen.kt:565 DeskEmpty | ✅ bot per shelf, Idle/Happy mood (other moods missing, see above) | screens/home/mod.rs:893 |
 | Mascots on Files empty states | FilesScreen EmptyHero (Kotlin draws three tilted papers, no mascot) | ✅ glass disc (no rotated layers in rust-glass) | screens/files/empty.rs |
-| Mascot on What's new / Welcome pages | WhatsNew.kt, Onboarding.kt PagedMascot | 🟡 Welcome has two bots (flower, star), What's new missing | screens/onboarding/cards.rs:79 |
+| Mascot on What's new / Welcome pages | WhatsNew.kt, Onboarding.kt PagedMascot | ✅ What's new opens with the star bot; Welcome has two bots (flower, star) | screens/onboarding/cards.rs:79 |
 
 ## 4. Home desk (doc 10)
 
@@ -218,7 +218,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Tool: Crop pages | :95 | ✅ real engine | catalog.rs |
 | Tool: Encryption (set / remove password) | :101 | ✅ real engine | catalog.rs |
 | Tool: Create PDF (incl. text to PDF) | :92, :106 | ✅ | catalog.rs |
-| Tool: Edit photo (picks a photo) | :102 | ✅ (mock picture) | catalog.rs |
+| Tool: Edit photo (picks a photo) | :102 | ✅ the picker (images) opens the picture in the editor as a copy of its own (`photo_editor::open_file`); the edited one also goes to Downloads | tools/mod.rs |
 | Tool: PDF to text, Find fields, Photos to PDF tile | :103-108 | ✅ same as Kotlin: dock items only | n/a |
 | Tools needing a PDF open a picker then the tool | `toolForFile` | ✅ system file picker (`pick_files` tag `tool`), then the tool on that file; Combine picks several and opens on them; Edit PDF, Fill & Sign and Add comment start their viewer tool (`Data.start_tool`); the file menu's Edit PDF, Read aloud, Export, Compress, Set password open on that file; tests skip the picker | tools/mod.rs, files/actions.rs |
 

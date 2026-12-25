@@ -17,7 +17,7 @@ thread_local! {
 
 /// The "Customize dock" row; draws the sheet while it is open.
 pub fn row(ui: &mut Ui, list: &mut List, data: &mut Data) {
-    let row = Row::new("Customize dock")
+    let row = Row::new(crate::i18n::tr("settings_customize_dock"))
         .icon(Icon::Sliders, Color::BLUE)
         .note("Which tools sit on the PDF toolbar")
         .chevron();

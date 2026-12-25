@@ -2,11 +2,22 @@ app_style_clean_detail	Deckende Flächen
 app_style_glass	Flüssiges Glas
 app_style_glass_detail	Standard · Durchscheinende Flächen
 common_cancel	Abbrechen
+common_create	Erstellen
 common_delete	Löschen
+common_done	Fertig
+common_file_unreadable	Die Datei konnte nicht gelesen werden.
+common_open	Öffnen
 common_rename	Umbenennen
 common_save	Speichern
+common_today	Heute
 common_tool_read_aloud	Vorlesen
+common_your_name	Dein Name
 create_note	Neue Notiz
+create_voice	Sprachnotiz aufnehmen
+files_count#one	%1$d Datei
+files_count#other	%1$d Dateien
+files_menu_reverse	Umgekehrte Reihenfolge
+folder_add	Zu Ordner hinzufügen
 folder_delete	Ordner löschen
 folder_delete_title	Diesen Ordner löschen?
 folder_move	In Ordner verschieben
@@ -17,6 +28,7 @@ home_category_move_down	Nach unten
 home_category_move_up	Nach oben
 home_clear_suggestions	Vorschläge löschen
 home_continue	Weiter
+home_enter_name	Namen eingeben
 home_keep_screen_on	Bildschirm eingeschaltet lassen
 home_keep_screen_on_body	Der Bildschirm bleibt beim Lesen bis zu 30 Minuten ohne Berührung eingeschaltet.
 home_keyboard_shortcuts	Tastenkombinationen
@@ -30,10 +42,13 @@ home_report_problem	Problem melden oder Funktion vorschlagen
 home_scan_qr	QR-Code scannen
 home_search_count	Anzahl der Suchergebnisse anzeigen
 home_search_count_body	Bei der Dokumentsuche wird angezeigt, welches Ergebnis du gerade ansiehst und wie viele es insgesamt gibt, z. B. 3 von 12.
+home_search_your_files	Dateien durchsuchen
 home_settings	Einstellungen
 home_source_code	Quellcode
 home_status_bar_in_documents	Statusleiste in Dokumenten anzeigen
 home_status_bar_in_documents_body	Die Statusleiste wird zusammen mit den Symbolleisten angezeigt. Wenn du sie durch Tippen ausblendest, nutzt die Seite den gesamten Bildschirm, auch den Bereich um die Kamera.
+home_tab_files	Dateien
+home_tab_tools	Tools
 home_version	Version %1$s (Engine %2$s)
 home_version_copied	Versionsnummer kopiert
 licences_intro	Artefact steht auf diesen Open-Source-Werken. Tippe auf eines für seine Lizenz; der Pfeil öffnet seinen Quellcode.
@@ -41,8 +56,15 @@ licences_row	Mit Open Source gebaut
 licences_text_at_source	Der vollständige Lizenztext liegt beim Quellcode.
 lock_app	App-Sperre
 lock_app_body	Beim Öffnen von Artefact nach Fingerabdruck, Gesicht oder Telefon-PIN fragen
+lock_locked	Artefact ist gesperrt
+lock_note_lock	Notiz sperren
+lock_note_unlock	Notiz entsperren
+lock_unlock	Entsperren
+lock_unlock_title	Artefact entsperren
 msg_copied	Kopiert
 msg_suggestions_cleared	Vorschläge gelöscht
+notes_pin	Oben anheften
+notes_unpin	Lösen
 ocr_import_hint	Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.
 ocr_import_model	Sprachdatei importieren
 ocr_language	Sprache der Texterkennung
@@ -51,6 +73,7 @@ preview_edit	Bearbeiten
 quick_todo_add_tile	To-do-Kachel in den Schnelleinstellungen
 read_aloud_language_selected	Ausgewählt
 read_aloud_voice_settings	Spracheinstellungen
+root_skip	Überspringen
 saved_links	Gespeicherte Links
 saved_links_delete	Diesen Link löschen?
 saved_links_delete_folder_body	Die Links in diesem Ordner werden zurück zu „Gespeicherte Links“ verschoben.
@@ -67,6 +90,7 @@ seed_note_title	Gedanke des Tages
 settings_about	Über
 settings_app_appearance	App-Darstellung
 settings_credits_body	Artefact läuft auf der Rust-Engine von PdfCraft von storytold und auf PdfCraft für Android vom ArtCraft-Team. Das Glas stammt aus Kyant0s Backdrop-Bibliothek.
+settings_customize_dock	Dock anpassen
 settings_export_library	Bibliothek exportieren
 settings_export_library_failed	Die Bibliothek konnte nicht exportiert werden.
 settings_export_library_scope	Notizen, Ordner und ihre Medien als ZIP speichern. Gesperrte Notizen, verknüpfte Dokumente und Einstellungen sind ausgenommen.
@@ -101,6 +125,14 @@ settings_wallpaper	Hintergrund
 settings_wallpaper_failed	Dieses Bild konnte nicht verwendet werden
 settings_your_name	Dein Name
 settings_your_name_hint	Steht über dem Gruß in Heute
+thought_title	Gedanke des Tages
+thoughts_create_new	Neu erstellen
+tool_edit_photo	Foto bearbeiten
+tools_add_files	Dateien hinzufügen
+trash_erase	Endgültig löschen
+trash_restore	Wiederherstellen
+viewer_copy_text	Text kopieren
+voice_import	Audio importieren
 voice_note	Sprachnotiz
 whatsnew_better_eyebrow	Verbesserungen
 whatsnew_done_body	Danke an Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 und FeiLiuEM für ihre Beiträge und an alle, die Fehler gemeldet und getestet haben.

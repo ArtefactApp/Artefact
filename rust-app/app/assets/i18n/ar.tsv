@@ -2,11 +2,26 @@ app_style_clean_detail	أسطح معتمة
 app_style_glass	الزجاج السائل
 app_style_glass_detail	الافتراضي · أسطح شبه شفافة
 common_cancel	إلغاء
+common_create	إنشاء
 common_delete	حذف
+common_done	تم
+common_file_unreadable	تعذّرت قراءة الملف.
+common_open	فتح
 common_rename	إعادة تسمية
 common_save	حفظ
+common_today	اليوم
 common_tool_read_aloud	القراءة بصوت عالٍ
+common_your_name	اسمك
 create_note	ملاحظة جديدة
+create_voice	سجّل ملاحظة صوتية
+files_count#few	%1$d ملفات
+files_count#many	%1$d ملفًا
+files_count#one	ملف واحد
+files_count#other	%1$d ملف
+files_count#two	ملفان
+files_count#zero	لا ملفات
+files_menu_reverse	عكس الترتيب
+folder_add	إضافة إلى مجلد
 folder_delete	حذف المجلد
 folder_delete_title	حذف هذا المجلد؟
 folder_move	نقل إلى مجلد
@@ -17,6 +32,7 @@ home_category_move_down	نقل لأسفل
 home_category_move_up	نقل لأعلى
 home_clear_suggestions	مسح الاقتراحات
 home_continue	متابعة
+home_enter_name	أدخل الاسم
 home_keep_screen_on	إبقاء الشاشة مضاءة
 home_keep_screen_on_body	تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.
 home_keyboard_shortcuts	اختصارات لوحة المفاتيح
@@ -30,10 +46,13 @@ home_report_problem	الإبلاغ عن مشكلة أو طلب ميزة
 home_scan_qr	مسح رمز QR
 home_search_count	إظهار عدد نتائج البحث
 home_search_count_body	يعرض البحث في المستند رقم النتيجة الحالية وعدد النتائج كلها، مثل 3 من 12.
+home_search_your_files	ابحث في ملفاتك
 home_settings	الإعدادات
 home_source_code	الشيفرة المصدرية
 home_status_bar_in_documents	إظهار شريط الحالة داخل المستندات
 home_status_bar_in_documents_body	يظهر شريط الحالة مع أشرطة الأدوات. عند الضغط لإخفائها، يستخدم المستند الشاشة كاملة، بما فيها المساحة حول الكاميرا.
+home_tab_files	الملفات
+home_tab_tools	الأدوات
 home_version	الإصدار %1$s (المحرك %2$s)
 home_version_copied	تم نسخ الإصدار
 licences_intro	يقوم Artefact على هذه الأعمال مفتوحة المصدر. انقر على أحدها لترى ترخيصه؛ يفتح السهم شيفرته المصدرية.
@@ -41,8 +60,15 @@ licences_row	مبني بالمصادر المفتوحة
 licences_text_at_source	النص الكامل للترخيص موجود مع شيفرته المصدرية.
 lock_app	قفل التطبيق
 lock_app_body	اطلب بصمتك أو وجهك أو رمز PIN للهاتف عند فتح Artefact
+lock_locked	Artefact مقفل
+lock_note_lock	قفل الملاحظة
+lock_note_unlock	إلغاء قفل الملاحظة
+lock_unlock	فتح القفل
+lock_unlock_title	فتح قفل Artefact
 msg_copied	تم النسخ
 msg_suggestions_cleared	تم مسح الاقتراحات
+notes_pin	تثبيت في الأعلى
+notes_unpin	إلغاء التثبيت
 ocr_import_hint	اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.
 ocr_import_model	استيراد ملف لغة
 ocr_language	لغة التعرّف على النص
@@ -51,6 +77,7 @@ preview_edit	تعديل
 quick_todo_add_tile	مربع المهام في الإعدادات السريعة
 read_aloud_language_selected	محددة
 read_aloud_voice_settings	إعدادات الصوت
+root_skip	تخطي
 saved_links	الروابط المحفوظة
 saved_links_delete	هل تريد حذف هذا الرابط؟
 saved_links_delete_folder_body	ستعود روابط هذا المجلد إلى الروابط المحفوظة.
@@ -67,6 +94,7 @@ seed_note_title	فكرة اليوم
 settings_about	حول
 settings_app_appearance	مظهر التطبيق
 settings_credits_body	يعمل Artefact على محرك Rust الخاص بـ PdfCraft من storytold وعلى PdfCraft لأندرويد من فريق ArtCraft. زجاجه من مكتبة backdrop لـ Kyant0.
+settings_customize_dock	تخصيص الشريط
 settings_export_library	تصدير المكتبة
 settings_export_library_failed	تعذر تصدير المكتبة.
 settings_export_library_scope	احفظ الملاحظات والمجلدات ووسائطها في ملف ZIP. لا يشمل التصدير الملاحظات المقفلة والمستندات المرتبطة والإعدادات.
@@ -101,6 +129,14 @@ settings_wallpaper	الخلفية
 settings_wallpaper_failed	تعذّر استخدام تلك الصورة
 settings_your_name	اسمك
 settings_your_name_hint	يظهر فوق تحية اليوم
+thought_title	فكرة اليوم
+thoughts_create_new	إنشاء جديد
+tool_edit_photo	تعديل الصورة
+tools_add_files	إضافة ملفات
+trash_erase	حذف نهائي
+trash_restore	استعادة
+viewer_copy_text	نسخ النص
+voice_import	استيراد صوت
 voice_note	ملاحظة صوتية
 whatsnew_better_eyebrow	تحسينات
 whatsnew_done_body	شكرًا لـ Kzyube وSuryakarthik-1 وthe-abhishekroy وBehdad-kanaani وHiccupHaddock30 وFeiLiuEM على مساهماتهم، ولكل من أبلغ عن مشكلات واختبر التطبيق.

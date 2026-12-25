@@ -166,6 +166,8 @@ pub enum Pick {
     ClearRecent,
     Refresh,
     AddFolder,
+    /// Pick several documents to add to the library.
+    AddFiles,
     StopListing(String),
 }
 
@@ -184,7 +186,7 @@ pub fn more_rows(
     if row(ui, label, Glyph::Sort, false) {
         pick = Some(Pick::SortFlip);
     }
-    let rev = ui.add(MenuItem::new("Reverse order"));
+    let rev = ui.add(MenuItem::new(crate::i18n::tr("files_menu_reverse")));
     if reverse {
         glyphs::draw(
             ui,
@@ -216,6 +218,10 @@ pub fn more_rows(
         if r.clicked {
             pick = Some(Pick::Kind(k));
         }
+    }
+    ui.separator();
+    if row(ui, crate::i18n::tr("tools_add_files"), Icon::Plus, false) {
+        pick = Some(Pick::AddFiles);
     }
     if tab == Tab::Recent && can_clear {
         ui.separator();

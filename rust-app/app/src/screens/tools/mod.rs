@@ -61,7 +61,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         && let Some(files) = crate::host::take_files("tool")
     {
         state.pending = None;
-        if key == "combine" {
+        if key == "photo" {
+            // Edit photo: the picture opens in the editor as a copy of its own, and the
+            // edited one also goes to Downloads (Kotlin `pickPhotoToEdit`).
+            if let Some(path) = files.first() {
+                let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                match crate::screens::photo_editor::open_file(data, path, &name) {
+                    Some(id) => nav.push(Route::PhotoEditor(id)),
+                    None => ctx.toast(Some(Icon::Warning), crate::i18n::tr("common_file_unreadable")),
+                }
+            }
+        } else if key == "combine" {
             let ids: Vec<DocId> = files.iter().filter_map(|p| data.backend.add_path(p).ok()).collect();
             if !ids.is_empty() {
                 data.backend.rescan();
@@ -234,6 +244,9 @@ fn tapped(state: &mut State, ui: &mut Ui, tool: &'static Tool, nav: &mut Nav, da
     if tool.key == "combine" && !cfg!(test) {
         state.pending = Some(tool.key);
         crate::host::pick_files(ui.ctx, "tool", super::tool_screens::combine::COMBINE_TYPES, true);
+    } else if tool.key == "photo" && !cfg!(test) {
+        state.pending = Some(tool.key);
+        crate::host::pick_files(ui.ctx, "tool", &["image/*"], false);
     } else if needs_file(tool) && !cfg!(test) {
         state.pending = Some(tool.key);
         crate::host::pick_files(ui.ctx, "tool", &["application/pdf"], false);

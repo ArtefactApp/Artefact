@@ -2,11 +2,22 @@ app_style_clean_detail	Superfici opache
 app_style_glass	Vetro liquido
 app_style_glass_detail	Predefinito · Superfici traslucide
 common_cancel	Annulla
+common_create	Crea
 common_delete	Elimina
+common_done	Fine
+common_file_unreadable	Impossibile leggere il file.
+common_open	Apri
 common_rename	Rinomina
 common_save	Salva
+common_today	Oggi
 common_tool_read_aloud	Leggi ad alta voce
+common_your_name	Il tuo nome
 create_note	Nuova nota
+create_voice	Registra una nota vocale
+files_count#one	%1$d file
+files_count#other	%1$d file
+files_menu_reverse	Ordine inverso
+folder_add	Aggiungi a una cartella
 folder_delete	Elimina cartella
 folder_delete_title	Eliminare questa cartella?
 folder_move	Sposta in una cartella
@@ -17,6 +28,7 @@ home_category_move_down	Sposta giù
 home_category_move_up	Sposta su
 home_clear_suggestions	Cancella suggerimenti
 home_continue	Continua
+home_enter_name	Inserisci nome
 home_keep_screen_on	Mantieni lo schermo acceso
 home_keep_screen_on_body	Mantiene lo schermo acceso durante la lettura, fino a 30 minuti senza interazioni.
 home_keyboard_shortcuts	Scorciatoie da tastiera
@@ -30,10 +42,13 @@ home_report_problem	Segnala un problema o suggerisci una funzionalità
 home_scan_qr	Scansiona codice QR
 home_search_count	Mostra il numero dei risultati di ricerca
 home_search_count_body	La ricerca in un documento mostra a quale risultato sei e quanti ce ne sono, ad esempio 3 di 12.
+home_search_your_files	Cerca nei tuoi file
 home_settings	Impostazioni
 home_source_code	Codice sorgente
 home_status_bar_in_documents	Mostra la barra di stato nei documenti
 home_status_bar_in_documents_body	La barra di stato appare insieme alle barre degli strumenti. Quando tocchi per nasconderle, la pagina usa tutto lo schermo, anche intorno alla fotocamera.
+home_tab_files	File
+home_tab_tools	Strumenti
 home_version	Versione %1$s (motore %2$s)
 home_version_copied	Versione copiata
 licences_intro	Artefact si regge su queste opere open source. Toccane una per la licenza; la freccia apre il codice sorgente.
@@ -41,8 +56,15 @@ licences_row	Fatto con l'open source
 licences_text_at_source	Il testo completo della licenza è insieme al codice sorgente.
 lock_app	Blocco app
 lock_app_body	Chiedi impronta, volto o PIN del telefono all'apertura di Artefact
+lock_locked	Artefact è bloccata
+lock_note_lock	Blocca nota
+lock_note_unlock	Sblocca nota
+lock_unlock	Sblocca
+lock_unlock_title	Sblocca Artefact
 msg_copied	Copiato
 msg_suggestions_cleared	Suggerimenti cancellati
+notes_pin	Fissa in alto
+notes_unpin	Sblocca
 ocr_import_hint	Seleziona srp.traineddata o srp_latn.traineddata dalla raccolta ufficiale tessdata_fast di Tesseract.
 ocr_import_model	Importa file di lingua
 ocr_language	Lingua del riconoscimento del testo
@@ -51,6 +73,7 @@ preview_edit	Modifica
 quick_todo_add_tile	Riquadro Da fare nelle Impostazioni rapide
 read_aloud_language_selected	Selezionata
 read_aloud_voice_settings	Impostazioni vocali
+root_skip	Salta
 saved_links	Link salvati
 saved_links_delete	Eliminare questo link?
 saved_links_delete_folder_body	I link di questa cartella torneranno in Link salvati.
@@ -67,6 +90,7 @@ seed_note_title	Pensiero del giorno
 settings_about	Informazioni
 settings_app_appearance	Aspetto dell’app
 settings_credits_body	Artefact funziona con il motore Rust di PdfCraft di storytold e con PdfCraft per Android del team ArtCraft. Il suo vetro è la libreria backdrop di Kyant0.
+settings_customize_dock	Personalizza dock
 settings_export_library	Esporta libreria
 settings_export_library_failed	Impossibile esportare la libreria.
 settings_export_library_scope	Salva note, cartelle e relativi contenuti multimediali in uno ZIP. Le note bloccate, i documenti collegati e le impostazioni sono esclusi.
@@ -101,6 +125,14 @@ settings_wallpaper	Sfondo
 settings_wallpaper_failed	Impossibile usare quell'immagine
 settings_your_name	Il tuo nome
 settings_your_name_hint	Mostrato sopra il saluto di Oggi
+thought_title	Pensiero del giorno
+thoughts_create_new	Crea nuovo
+tool_edit_photo	Modifica foto
+tools_add_files	Aggiungi file
+trash_erase	Elimina definitivamente
+trash_restore	Ripristina
+viewer_copy_text	Copia testo
+voice_import	Importa audio
 voice_note	Nota vocale
 whatsnew_better_eyebrow	Miglioramenti
 whatsnew_done_body	Grazie a Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 e FeiLiuEM per i loro contributi, e a tutti quelli che hanno segnalato problemi e testato.

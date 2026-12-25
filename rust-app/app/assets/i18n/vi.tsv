@@ -2,11 +2,22 @@ app_style_clean_detail	Bề mặt đặc
 app_style_glass	Kính lỏng
 app_style_glass_detail	Mặc định · Bề mặt trong suốt
 common_cancel	Hủy
+common_create	Tạo
 common_delete	Xóa
+common_done	Xong
+common_file_unreadable	Không thể đọc tệp.
+common_open	Mở
 common_rename	Đổi tên
 common_save	Lưu
+common_today	Hôm nay
 common_tool_read_aloud	Đọc thành tiếng
+common_your_name	Tên của bạn
 create_note	Ghi chú mới
+create_voice	Ghi âm ghi chú giọng nói
+files_count#one	%1$d tệp
+files_count#other	%1$d tệp
+files_menu_reverse	Đảo thứ tự
+folder_add	Thêm vào thư mục
 folder_delete	Xóa thư mục
 folder_delete_title	Xóa thư mục này?
 folder_move	Chuyển vào thư mục
@@ -17,6 +28,7 @@ home_category_move_down	Di chuyển xuống
 home_category_move_up	Di chuyển lên
 home_clear_suggestions	Xóa đề xuất
 home_continue	Tiếp tục
+home_enter_name	Nhập tên
 home_keep_screen_on	Giữ màn hình luôn bật
 home_keep_screen_on_body	Giữ màn hình bật khi bạn đọc, tối đa 30 phút nếu không chạm.
 home_keyboard_shortcuts	Phím tắt
@@ -30,10 +42,13 @@ home_report_problem	Báo cáo sự cố hoặc đề xuất tính năng
 home_scan_qr	Quét mã QR
 home_search_count	Hiển thị số lượng kết quả tìm kiếm
 home_search_count_body	Tìm trong tài liệu cho biết bạn đang ở kết quả nào và có bao nhiêu kết quả, như 3 trên 12.
+home_search_your_files	Tìm kiếm tệp
 home_settings	Cài đặt
 home_source_code	Mã nguồn
 home_status_bar_in_documents	Hiển thị thanh trạng thái trong tài liệu
 home_status_bar_in_documents_body	Thanh trạng thái hiện cùng thanh công cụ. Khi bạn chạm để ẩn chúng, trang dùng toàn bộ màn hình, kể cả quanh máy ảnh.
+home_tab_files	Tệp
+home_tab_tools	Công cụ
 home_version	Phiên bản %1$s (bộ máy %2$s)
 home_version_copied	Đã sao chép phiên bản
 licences_intro	Artefact dựa trên các dự án mã nguồn mở này. Chạm vào một dự án để xem giấy phép; mũi tên sẽ mở mã nguồn.
@@ -41,8 +56,15 @@ licences_row	Xây dựng bằng mã nguồn mở
 licences_text_at_source	Toàn văn giấy phép nằm cùng mã nguồn.
 lock_app	Khóa ứng dụng
 lock_app_body	Yêu cầu vân tay, khuôn mặt hoặc mã PIN điện thoại khi mở Artefact
+lock_locked	Artefact đã bị khóa
+lock_note_lock	Khóa ghi chú
+lock_note_unlock	Mở khóa ghi chú
+lock_unlock	Mở khóa
+lock_unlock_title	Mở khóa Artefact
 msg_copied	Đã sao chép
 msg_suggestions_cleared	Đã xóa các gợi ý
+notes_pin	Ghim lên đầu
+notes_unpin	Bỏ ghim
 ocr_import_hint	Chọn srp.traineddata hoặc srp_latn.traineddata từ bộ tessdata_fast chính thức của Tesseract.
 ocr_import_model	Nhập tệp ngôn ngữ
 ocr_language	Ngôn ngữ nhận dạng văn bản
@@ -51,6 +73,7 @@ preview_edit	Sửa
 quick_todo_add_tile	Ô Việc cần làm trong Cài đặt nhanh
 read_aloud_language_selected	Đã chọn
 read_aloud_voice_settings	Cài đặt giọng đọc
+root_skip	Bỏ qua
 saved_links	Liên kết đã lưu
 saved_links_delete	Xóa liên kết này?
 saved_links_delete_folder_body	Các liên kết trong thư mục này sẽ trở về mục Liên kết đã lưu.
@@ -67,6 +90,7 @@ seed_note_title	Suy nghĩ trong ngày
 settings_about	Giới thiệu
 settings_app_appearance	Giao diện ứng dụng
 settings_credits_body	Artefact được xây dựng trên mã nguồn mở: các engine PdfCraft, WordCraft, DeckCraft, GridCraft và LightCraft của storytold, PdfCraft cho Android của ArtCraft Team, và kính lỏng của Kyant0.
+settings_customize_dock	Tùy chỉnh thanh dock
 settings_export_library	Xuất thư viện
 settings_export_library_failed	Không thể xuất thư viện.
 settings_export_library_scope	Lưu ghi chú, thư mục và tệp đa phương tiện vào tệp ZIP. Ghi chú đã khóa, tài liệu được liên kết và cài đặt sẽ được loại trừ.
@@ -101,6 +125,14 @@ settings_wallpaper	Hình nền
 settings_wallpaper_failed	Không dùng được ảnh đó
 settings_your_name	Tên của bạn
 settings_your_name_hint	Hiện phía trên lời chào ở Hôm nay
+thought_title	Suy nghĩ trong ngày
+thoughts_create_new	Tạo mới
+tool_edit_photo	Chỉnh sửa ảnh
+tools_add_files	Thêm tệp
+trash_erase	Xóa vĩnh viễn
+trash_restore	Khôi phục
+viewer_copy_text	Sao chép văn bản
+voice_import	Nhập âm thanh
 voice_note	Ghi chú giọng nói
 whatsnew_better_eyebrow	Cải tiến
 whatsnew_done_body	Cảm ơn Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 và FeiLiuEM vì các pull request, và mọi người đã báo lỗi và thử nghiệm.

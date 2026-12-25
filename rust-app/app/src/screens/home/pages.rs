@@ -135,21 +135,21 @@ pub fn today(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, da
             ui.padded(vec2(MARGIN, 0.0), |ui| {
                 if top_row(ui, false, |ui| {
                     let mut close = false;
-                    if ui.add(MenuItem::new("Thought of the day").icon(Icon::Star)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("thought_title")).icon(Icon::Star)).clicked() {
                         go = Some(Route::Thoughts);
                         close = true;
                     }
-                    if ui.add(MenuItem::new("Files").icon(Icon::Folder)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("home_tab_files")).icon(Icon::Folder)).clicked() {
                         go = Some(Route::Files);
                         leave = true;
                         close = true;
                     }
-                    if ui.add(MenuItem::new("Tools").icon(Icon::Sliders)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("home_tab_tools")).icon(Icon::Sliders)).clicked() {
                         go = Some(Route::Tools);
                         leave = true;
                         close = true;
                     }
-                    if ui.add(MenuItem::new("Settings").icon(Icon::Gear)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("home_settings")).icon(Icon::Gear)).clicked() {
                         go = Some(Route::Settings);
                         close = true;
                     }
@@ -182,7 +182,7 @@ fn name_dialog(pages: &mut Pages, ctx: &mut Context, data: &mut Data) {
     let mut cancel = false;
     let mut draft = std::mem::take(&mut pages.name_draft);
     modal(ctx, Id::new("today name"), &mut open, 300.0, |ui| {
-        ui.heading("Your name");
+        ui.heading(crate::i18n::tr("common_your_name"));
         ui.secondary("Shown above Today's greeting");
         ui.space(8.0);
         ui.text_edit(&mut draft, "Your name");
@@ -437,20 +437,20 @@ pub fn thoughts(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav,
             ui.padded(vec2(MARGIN, 0.0), |ui| {
                 back = top_row(ui, true, |ui| {
                     let mut close = false;
-                    if ui.add(MenuItem::new("New note").icon(Icon::Pencil)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("create_note")).icon(Icon::Pencil)).clicked() {
                         let id = data.new_note();
                         go = Some(Route::Note(id));
                         close = true;
                     }
-                    if ui.add(MenuItem::new("Record a voice note").icon(Icon::Music)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("create_voice")).icon(Icon::Music)).clicked() {
                         record = true;
                         close = true;
                     }
-                    if ui.add(MenuItem::new("Today").icon(Icon::Sun)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("common_today")).icon(Icon::Sun)).clicked() {
                         go = Some(Route::Today);
                         close = true;
                     }
-                    if ui.add(MenuItem::new("Settings").icon(Icon::Gear)).clicked() {
+                    if ui.add(MenuItem::new(crate::i18n::tr("home_settings")).icon(Icon::Gear)).clicked() {
                         go = Some(Route::Settings);
                         close = true;
                     }
@@ -505,7 +505,7 @@ the day",
 
 fn create_new(pages: &mut Pages, ui: &mut Ui, nav: &mut Nav, data: &mut Data, record: &mut bool) {
     ui.horizontal_centered(|ui| {
-        if ui.add(Button::new("Create new").icon(Icon::Plus).large()).clicked() {
+        if ui.add(Button::new(crate::i18n::tr("thoughts_create_new")).icon(Icon::Plus).large()).clicked() {
             match pages.shelf {
                 0 | 1 => {
                     let id = data.new_note();
