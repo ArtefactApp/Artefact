@@ -22,6 +22,32 @@ pub fn text_measure(text: &str) -> fn(&str, f64) -> f64 {
     if needs_inter(text) { inter_width } else { helvetica_width }
 }
 
+/// The faces a text box's text may also be drawn from: the font files in its `/PCFonts`
+/// (`[[(path) index] …]`), for characters neither the standard fonts nor Inter have (other
+/// scripts: GitHub issue 142), loaded. Empty without them.
+pub fn text_faces(d: &Dict) -> Vec<u16> {
+    let Some(Object::Array(files)) = d.get(b"PCFonts") else { return Vec::new() };
+    let files: Vec<pdfcraft_fonts::FontFile> = files
+        .iter()
+        .filter_map(|f| {
+            let f = f.as_array()?;
+            let path = f.first()?.as_string()?.to_text();
+            let index = f.get(1).and_then(Object::as_int).and_then(|i| u32::try_from(i).ok()).unwrap_or(0);
+            Some(pdfcraft_fonts::FontFile::new(path, index))
+        })
+        .collect();
+    pdfcraft_fonts::runtime::load_faces(&files)
+}
+
+/// [`text_measure`] for a text box that may draw characters from `faces` ([`text_faces`]).
+pub fn text_measure_with<'a>(text: &str, faces: &'a [u16]) -> Box<dyn Fn(&str, f64) -> f64 + 'a> {
+    if pdfcraft_fonts::runtime::needs_faces(text, faces) {
+        Box::new(move |s: &str, size: f64| pdfcraft_fonts::runtime::outline_width(s, size, faces))
+    } else {
+        Box::new(text_measure(text))
+    }
+}
+
 use crate::{NOTE_SIZE, Rgb, n};
 
 /// Length of an arrowhead for a line of width `w`.
@@ -316,7 +342,12 @@ fn text_turn(d: &Dict) -> i64 {
 pub fn undrawable_text(d: &Dict) -> Option<(&'static str, char)> {
     let text = |key: &[u8]| d.get(key).and_then(Object::as_string).map(PdfString::to_text);
     let (what, text) = match d.name(b"Subtype")? {
-        b"FreeText" => return text(b"Contents").and_then(|t| first_undrawable_inter(&t)).map(|c| ("the comment's text", c)),
+        b"FreeText" => {
+            let faces = text_faces(d);
+            return text(b"Contents")
+                .and_then(|t| if faces.is_empty() { first_undrawable_inter(&t) } else { pdfcraft_fonts::runtime::first_undrawable_with(&t, &faces) })
+                .map(|c| ("the comment's text", c));
+        }
         b"Line" if !d.contains(b"PCMeasureValue") => ("the line's caption", line_caption(d)?),
         b"Line" | b"PolyLine" | b"Polygon" => ("the measurement label", text(b"PCMeasureValue")?),
         b"Stamp" if matches!(d.get(b"PCStamp"), Some(Object::Bool(true))) => ("the stamp's \"By\" line", text(b"PCByLine")?),
@@ -859,9 +890,12 @@ pub fn build(d: &Dict) -> Option<Stream> {
             let pad = 2.0 + bw;
             let width = (rect[2] - rect[0] - 2.0 * pad).max(1.0);
             let q = d.int(b"Q").unwrap_or(0);
-            // Text the standard fonts can't hold is drawn as Inter's outlines, in the text colour.
-            let inter = needs_inter(&text);
-            let measure = text_measure(&text);
+            // Text the standard fonts can't hold is drawn as Inter's outlines, in the text colour; and
+            // with the box's font files (`/PCFonts`) for what Inter lacks too.
+            let faces = text_faces(d);
+            let with_faces = pdfcraft_fonts::runtime::needs_faces(&text, &faces);
+            let inter = with_faces || needs_inter(&text);
+            let measure = text_measure_with(&text, &faces);
             c.push_str(&format!("{} {} {} {} re W n\n", n(rect[0]), n(rect[1]), n(rect[2] - rect[0]), n(rect[3] - rect[1])));
             if inter {
                 c.push_str(&rg(text_color));
@@ -870,7 +904,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
             }
             let mut out = c.into_bytes();
             let mut y = rect[3] - pad - size * 0.9;
-            for line in wrap_with(&text, size, width, measure) {
+            for line in wrap_with(&text, size, width, |s: &str, z: f64| measure(s, z)) {
                 if y < rect[1] - size {
                     break;
                 }
@@ -882,7 +916,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
                 };
                 if inter {
                     // A line of spaces has no outline, and `f` needs a path.
-                    let path = inter_path(&line, size, x, y);
+                    let path = if with_faces { pdfcraft_fonts::runtime::outline_path(&line, size, x, y, &faces) } else { inter_path(&line, size, x, y) };
                     if !path.is_empty() {
                         out.extend(path.bytes());
                         out.extend_from_slice(b"f\n");

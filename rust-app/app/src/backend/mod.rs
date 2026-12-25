@@ -41,6 +41,15 @@ mod engine;
 /// The text recognition language Settings chose (the model file's code, empty for English).
 pub static OCR_LANGUAGE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// Tells the engine which folders it may read font files from (the phone's
+/// font folders and the app's own). No-op when built without the `engine` feature.
+pub fn allow_font_dirs(dirs: Vec<String>) {
+    #[cfg(feature = "engine")]
+    artefact::allow_font_dirs(dirs);
+    #[cfg(not(feature = "engine"))]
+    let _ = dirs;
+}
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

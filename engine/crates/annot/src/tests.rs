@@ -86,7 +86,7 @@ fn every_tool_creates_a_drawable_comment() {
         Shape::Oval { rect: [300.0, 300.0, 400.0, 350.0] },
         Shape::Line { from: [50.0, 50.0], to: [150.0, 100.0], start: LineEnding::None, end: LineEnding::OpenArrow },
         Shape::Ink { strokes: vec![vec![[10.0, 10.0], [20.0, 30.0], [30.0, 10.0]], vec![[40.0, 40.0]]] },
-        Shape::TextBox { rect: [300.0, 600.0, 500.0, 650.0], font_size: 14.0 },
+        Shape::TextBox { rect: [300.0, 600.0, 500.0, 650.0], font_size: 14.0, fonts: Vec::new() },
     ];
     let mut doc = fixture();
     for (i, s) in shapes.iter().enumerate() {
@@ -372,7 +372,7 @@ fn shapes_can_be_filled_and_unfilled() {
 #[test]
 fn text_box_text_and_colour_changes_are_drawn() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [0.0, 0.0, 300.0, 100.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [0.0, 0.0, 300.0, 100.0], font_size: 12.0, fonts: Vec::new() }), &meta("t")).unwrap();
     set_contents(&mut doc, 0, t, "Caf\u{e9} (draft) \u{2014} 100%", &meta("")).unwrap();
     set_style(&mut doc, 0, t, Some([1.0, 0.0, 0.0]), None, None, None, &meta("")).unwrap();
     let doc = reopen(&doc);
@@ -403,7 +403,7 @@ fn expected_box(top: f64, w: f64, text: &str, size: f64, border: f64) -> [f64; 4
 #[test]
 fn editing_a_text_box_refits_its_rectangle() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0, fonts: Vec::new() }), &meta("t")).unwrap();
     // The style's border is 2 pt wide, so the text is padded by 2 + 2.
     let long = "the quick brown fox jumps over the lazy dog and keeps going";
     set_contents(&mut doc, 0, t, long, &meta("")).unwrap();
@@ -490,7 +490,7 @@ fn carriage_returns_in_comment_text_become_line_breaks() {
 #[test]
 fn a_locked_text_box_still_refits_its_text() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0, fonts: Vec::new() }), &meta("t")).unwrap();
     set_locked(&mut doc, 0, t, true).unwrap();
     // Resizing is refused, but the text (and its re-fit) stays editable, as in Acrobat.
     assert!(matches!(set_rect(&mut doc, 0, t, [0.0, 0.0, 50.0, 50.0], &meta("")), Err(AnnotError::Invalid(_))));
@@ -1343,7 +1343,7 @@ fn drawings_resize_by_scaling_their_strokes() {
 fn comment_text_the_standard_fonts_cannot_draw_is_kept_and_marked() {
     let mut doc = fixture();
     let mark = |doc: &Document, i: usize| pdfcraft_fonts::undrawn_mark(&list(doc, 0)[i]);
-    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0 });
+    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0, fonts: Vec::new() });
     boxed.contents = "签名 Ada".into();
     let t = add_annotation(&mut doc, &boxed, &meta("t")).unwrap();
     assert_eq!(text(&list(&doc, 0)[t], b"Contents"), "签名 Ada");
@@ -1444,7 +1444,7 @@ fn comment_text_beyond_western_european_is_drawn_in_inter() {
     assert!(ap.contains(" c\n") && ap.contains("f\n"), "drawn as filled outlines: {ap}");
     assert_eq!((text(&list(&doc, 0)[f], b"Contents").as_str(), mark(&doc, f)), ("Mustafa çokyaşar", None));
     // A text box with Greek and Cyrillic, the same way; Western European text goes back to Helvetica.
-    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0 });
+    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0, fonts: Vec::new() });
     boxed.contents = "Ελληνικά\nПривет".into();
     let t = add_annotation(&mut doc, &boxed, &meta("t")).unwrap();
     assert_eq!(mark(&doc, t), None);
@@ -1526,7 +1526,7 @@ fn a_comment_listed_many_times_is_drawn_once_for_display() {
 #[test]
 fn text_box_font_size_changes_the_da_and_grows_the_box() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 220.0, 692.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 220.0, 692.0], font_size: 12.0, fonts: Vec::new() }), &meta("t")).unwrap();
     set_style(&mut doc, 0, t, Some([1.0, 0.0, 0.0]), None, None, None, &meta("")).unwrap();
     set_contents(&mut doc, 0, t, "one two three four five six seven eight nine ten eleven twelve", &meta("")).unwrap();
     let height = |doc: &Document| {
@@ -1560,7 +1560,7 @@ fn text_box_font_size_changes_the_da_and_grows_the_box() {
 fn text_boxes_and_callouts_can_change_fill_and_border() {
     let mut doc = fixture();
     let shapes = [
-        Shape::TextBox { rect: [300.0, 600.0, 500.0, 660.0], font_size: 12.0 },
+        Shape::TextBox { rect: [300.0, 600.0, 500.0, 660.0], font_size: 12.0, fonts: Vec::new() },
         Shape::Callout {
             rect: [300.0, 600.0, 500.0, 660.0],
             knee: [260.0, 560.0],
@@ -1588,7 +1588,7 @@ fn text_boxes_and_callouts_can_change_fill_and_border() {
 #[test]
 fn free_text_properties_show_legacy_or_absent_border_width() {
     let mut doc = fixture();
-    let index = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 100.0, 200.0, 140.0], font_size: 12.0 }), &meta("test")).unwrap();
+    let index = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 100.0, 200.0, 140.0], font_size: 12.0, fonts: Vec::new() }), &meta("test")).unwrap();
     let (_, reference) = annot_ref(&mut doc, 0, index).unwrap();
     doc.update_dict(reference, |d| {
         d.remove(b"BS");

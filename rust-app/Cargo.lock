@@ -385,6 +385,7 @@ dependencies = [
  "log",
  "pdfcraft-automation",
  "pdfcraft-engine",
+ "pdfcraft-fonts",
  "pdfcraft-render",
  "pulldown-cmark",
  "serde_json",

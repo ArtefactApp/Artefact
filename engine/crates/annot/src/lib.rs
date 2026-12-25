@@ -408,6 +408,9 @@ pub enum Shape {
     TextBox {
         rect: [f64; 4],
         font_size: f64,
+        /// Font files for characters neither the standard fonts nor Inter have (a phone's own
+        /// fonts for other scripts: GitHub issue 142), kept in `/PCFonts` and tried in order.
+        fonts: Vec<pdfcraft_fonts::FontFile>,
     },
     /// Fill & Sign text typed onto the page (FreeText, typewriter intent, no border).
     Typewriter {
@@ -1358,6 +1361,12 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
             if matches!(new.shape, Shape::Typewriter { .. }) {
                 d.set(b"IT".to_vec(), Object::name("FreeTextTypeWriter"));
             }
+            if let Shape::TextBox { fonts, .. } = &new.shape
+                && !fonts.is_empty()
+            {
+                let files = fonts.iter().map(|f| Object::Array(vec![Object::String(PdfString::text(&f.path)), Object::Int(i64::from(f.index))])).collect();
+                d.set(b"PCFonts".to_vec(), Object::Array(files));
+            }
             let size = if font_size.is_finite() && *font_size > 0.0 { font_size.clamp(1.0, 400.0) } else { 12.0 };
             let [r, g, b] = style.color.map(|x| x.clamp(0.0, 1.0));
             d.set(b"DA".to_vec(), PdfString::literal(format!("{} {} {} rg /Helv {} Tf", n(r), n(g), n(b), n(size)).into_bytes()));
@@ -1793,8 +1802,10 @@ fn fitted_box(doc: &Document, r: ObjRef, text: &str) -> Option<[f64; 4]> {
     };
     let (x0, top) = (tb[0].min(tb[2]), tb[1].max(tb[3]));
     let w = tb[2] - tb[0];
-    // Measured the way the appearance lays it out (in Inter for text the standard fonts can't hold).
-    let measure = appearance::text_measure(text);
+    // Measured the way the appearance lays it out (in Inter for text the standard fonts can't hold,
+    // with the box's font files for what Inter lacks).
+    let faces = appearance::text_faces(&d);
+    let measure = appearance::text_measure_with(text, &faces);
     let w = if w.is_finite() && w >= 1.0 {
         w
     } else {
@@ -1802,7 +1813,7 @@ fn fitted_box(doc: &Document, r: ObjRef, text: &str) -> Option<[f64; 4]> {
         let longest = text.lines().map(|l| measure(l, size)).fold(0.0, f64::max);
         (longest + 2.0 * pad + 4.0).clamp(40.0, 300.0)
     };
-    let lines = pdfcraft_fonts::wrap_with(text, size, (w - 2.0 * pad).max(1.0), measure).len().max(1) as f64;
+    let lines = pdfcraft_fonts::wrap_with(text, size, (w - 2.0 * pad).max(1.0), |s: &str, z: f64| measure(s, z)).len().max(1) as f64;
     Some([x0, top - lines * size * 1.2 - 2.0 * pad - 2.0, x0 + w, top])
 }
 

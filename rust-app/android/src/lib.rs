@@ -41,6 +41,17 @@ fn android_main(app: rust_glass::android_activity::AndroidApp) {
     if let Some(internal) = app.internal_data_path() {
         let external = app.external_data_path();
         artefact_app::voice::set_dir(internal.join("voice"));
+        let app_fonts = internal.join("fonts");
+        let _ = std::fs::create_dir_all(&app_fonts);
+        artefact_app::backend::allow_font_dirs(vec![
+            "/system/fonts".into(),
+            "/product/fonts".into(),
+            "/system_ext/fonts".into(),
+            "/vendor/fonts".into(),
+            "/data/fonts".into(),
+            app_fonts.to_string_lossy().into_owned(),
+        ]);
+        artefact_app::host::set_phone_fonts(bridge::phone_fonts_for);
         let dirs = artefact_app::backend::AppDirs::android(&internal, external.as_deref());
         artefact.use_backend_early(artefact_app::backend::start_early(&dirs, false));
     }
@@ -65,8 +76,67 @@ mod bridge {
     use artefact_app::host;
     use jni::EnvUnowned;
     use jni::errors::ThrowRuntimeExAndDefault;
-    use jni::objects::{JByteArray, JClass};
+    use jni::objects::{Global, JByteArray, JClass, JObjectArray};
     use jni::sys::{jboolean, jint};
+    use std::sync::OnceLock;
+
+    struct PhoneFontsRef {
+        vm: jni::JavaVM,
+        class: Global<JClass<'static>>,
+    }
+
+    static PHONE_FONTS: OnceLock<PhoneFontsRef> = OnceLock::new();
+
+    /// Saves a global reference to `PhoneFonts` so engine worker threads can resolve
+    /// the phone's own fonts for scripts beyond the bundled faces.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_HostBridge_nativePhoneFonts<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        phone_fonts: JClass<'l>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            if PHONE_FONTS.get().is_none() {
+                let vm = env.get_java_vm()?;
+                let class = env.new_global_ref(phone_fonts)?;
+                let _ = PHONE_FONTS.set(PhoneFontsRef { vm, class });
+            }
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// Calls `PhoneFonts.forText(text)` on Android; returns `(path, ttc_index)` pairs.
+    pub fn phone_fonts_for(text: &str) -> Vec<(String, u32)> {
+        let Some(r) = PHONE_FONTS.get() else {
+            return Vec::new();
+        };
+        r.vm.attach_current_thread(|env| -> jni::errors::Result<Vec<(String, u32)>> {
+            let input = env.new_string(text)?;
+            let arr = env
+                .call_static_method(
+                    &r.class,
+                    jni::jni_str!("forText"),
+                    jni::jni_sig!("(Ljava/lang/String;)[Ljava/lang/String;"),
+                    &[jni::objects::JValue::Object(&input)],
+                )?
+                .l()?;
+            let arr = JObjectArray::<JString>::cast_local(env, arr)?;
+            let len = arr.len(env)?;
+            let mut out = Vec::with_capacity(len);
+            for i in 0..len {
+                let item = arr.get_element(env, i)?;
+                let s = item.try_to_string(env).unwrap_or_default();
+                if let Some((path, idx)) = s.rsplit_once('\t')
+                    && !path.is_empty()
+                {
+                    out.push((path.to_string(), idx.parse::<u32>().unwrap_or(0)));
+                }
+            }
+            Ok(out)
+        })
+        .unwrap_or_default()
+    }
 
     /// A launcher shortcut tapped while the app runs: `todo`, `files` or `doc:<id>`.
     #[unsafe(no_mangle)]

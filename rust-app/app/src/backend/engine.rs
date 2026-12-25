@@ -58,6 +58,21 @@ impl EngineSource {
         let id = self.id(doc)?;
         if let Some(o) = args.as_object_mut() {
             o.insert("doc".into(), json!(id));
+            // Supply the phone's own fonts for scripts beyond the engine's bundled faces.
+            if matches!(name, "page_add_text" | "content_update" | "comment_add") && !o.contains_key("fonts") {
+                let text_key = if name == "comment_add" {
+                    (o.get("type").and_then(Value::as_str) == Some("textbox")).then_some("contents")
+                } else {
+                    Some("text")
+                };
+                if let Some(text) = text_key.and_then(|k| o.get(k)).and_then(Value::as_str) {
+                    let fonts = crate::host::phone_fonts_for(text);
+                    if !fonts.is_empty() {
+                        let list: Vec<Value> = fonts.into_iter().map(|(path, index)| json!({ "path": path, "index": index })).collect();
+                        o.insert("fonts".into(), Value::Array(list));
+                    }
+                }
+            }
         }
         self.session.execute(name.into(), args.to_string()).map_err(err)
     }

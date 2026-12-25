@@ -250,6 +250,15 @@ pub fn digital_id_info(path: String, password: String) -> Result<DigitalIdInfo, 
     })
 }
 
+/// The folders whose font files added text may be drawn from: the phone's own font folders and the
+/// app's folder of fonts the user added (GitHub issue 142: other scripts came out as `?`). A font
+/// anywhere else is never read, even when a document's text names it. Call at start-up.
+#[uniffi::export]
+pub fn allow_font_dirs(dirs: Vec<String>) {
+    let dirs: Vec<std::path::PathBuf> = dirs.into_iter().map(std::path::PathBuf::from).collect();
+    pdfcraft_fonts::runtime::allow_font_dirs(&dirs);
+}
+
 /// The engine version (`0.6.0`).
 #[uniffi::export]
 pub fn engine_version() -> String {

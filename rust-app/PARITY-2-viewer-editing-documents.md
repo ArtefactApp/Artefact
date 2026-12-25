@@ -41,7 +41,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Page menu on long press of bare spot (Add comment, Draw, Add text, Sign, Recognize text, Crop pages, Edit PDF, Add image) | PageMenu.kt:91-111 | ✅ the eight entries (comment, draw, text, sign; Recognize text only on a page without words, Crop, Edit PDF, Add image at the pressed point), unfolds from the finger; image picker on Android not checked on a phone | viewer/pagemenu.rs, mod.rs |
 | Reveal: scroll the field above the keyboard | Reveal.kt | ✅ when the keyboard rises the page scrolls the least that clears the Text box, keyboard and suggestion row (Kotlin's `revealScroll`, once per box) | viewer/annotate/reveal.rs, chrome.rs |
 | PDF tabs: tabs button in the top bar, tab sheet (open documents, Open tab) | PdfTabSheet.kt, ViewerBars.kt:143-211 | ✅ count button in the top bar (from two tabs) and More row open the sheet; switch keeps each tab's page; Open tab lists library PDFs (tabs are not saved between sessions) | viewer/tabs.rs, bars.rs, `Data::pdf_tabs` |
-| Reader window brightness override and restore | ReaderBrightness.kt | 🟡 "Lock brightness" switch and slider in View settings, kept between sessions, given back on leaving the viewer (`host::set_brightness`); the Android activity must still answer `brightness?level=` (0.05..1, -1 = system) | viewer/sheets.rs, host.rs |
+| Reader window brightness override and restore | ReaderBrightness.kt | ✅ "Lock brightness" switch and slider in View settings, kept between sessions, given back on leaving the viewer (`host::set_brightness`); `HostBridge.java` handles `brightness?level=` (0.01..1, -1 = system). Needs a phone test | viewer/sheets.rs, host.rs, HostBridge.java |
 | Reader audio controls (volume / ducking while reading) | ReaderAudioControls.kt | n/a: `ReaderAudioControls.kt` is the player bar of Android's audio-file service (`LocalAudioService`); Java side, out of scope | none |
 | Keep screen on while reading | not in docs | ✅ `host::keep_screen_on` every frame in Reading Mode, while read aloud plays and in Present (Android window flag; untested on a device) | viewer/reading.rs, aloud.rs |
 | Back order: selection, Find, tool, close | ViewerScreen.kt:218-223 | ✅ | viewer/mod.rs (`Action::Back`) |
@@ -203,7 +203,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Two-finger cancels a stroke and pans/zooms | Tools.kt:113-157 | ✅ | viewer/annotate/layers.rs |
 | Author name dialog on first comment | ToolPrefs.kt:121 | ✅ | viewer/annotate/chrome.rs:586 |
 | Haptics (tool press, commit) | 40 §4.8 | ✅ | viewer/annotate/*.rs |
-| Phone fonts for other scripts | engine/PhoneFonts.kt | 🟡 engine side, not UI | n/a |
+| Phone fonts for other scripts | engine/PhoneFonts.kt | ✅ runtime font loader (`pdfcraft_fonts::runtime`, `allow_font_dirs`), `ShapedScript::Face`, `/PCFonts` for text boxes, `font_file`/`fonts` tool args for added text, `PhoneFonts.java` (API 31+ `TextRunShaper` + API 29-30 `SystemFonts` fallback), wired through `host::phone_fonts_for` and `EngineSource::run`. Needs an Android build & phone test | engine/crates/fonts/src/runtime.rs, PhoneFonts.java, HostBridge.java, backend/engine.rs |
 | Stamp / Square / Circle / other annotation kinds displayed | model | ✅ display in `Kind` enum; no tool to create squares/circles beyond snap | viewer/annotate/model.rs |
 
 ## 9. PDF text editing and Word editing (doc 41, 71 §3)

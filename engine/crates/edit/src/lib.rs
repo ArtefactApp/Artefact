@@ -1044,6 +1044,7 @@ pub use added::{
     Added, AddedImage, AddedText, Align, Content, Family, MarkerScan, add_content, delete_content, first_undrawable, list_added, scan_markers,
     update_content,
 };
+pub use pdfcraft_fonts::FontFile;
 
 #[cfg(test)]
 mod marked_isolation_tests;

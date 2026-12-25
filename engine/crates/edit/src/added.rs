@@ -12,8 +12,8 @@ use std::collections::{HashMap, HashSet};
 
 use pdfcraft_cos::{Dict, Document, ObjRef, Object, PdfString, Stream};
 use pdfcraft_fonts::{
-    GlyphError, GlyphOutline, ShapedCluster, ShapedScript, Std14, literal, shape_arabic, shape_hebrew, shape_inter, shape_thai, shaped_glyph,
-    win_ansi,
+    FontFile, GlyphError, GlyphOutline, ShapedCluster, ShapedScript, Std14, literal, shape_arabic, shape_face, shape_hebrew, shape_inter, shape_thai,
+    shaped_glyph, win_ansi,
 };
 use unicode_bidi::{Level, ParagraphBidiInfo};
 
@@ -122,6 +122,12 @@ pub struct AddedText {
     pub align: Align,
     /// Extra space after every character, in points: the PDF's character spacing (`Tc`).
     pub char_spacing: f64,
+    /// A font file the text is set in instead of [`AddedText::family`] (one the user chose):
+    /// every character it has is drawn from it. `None`: the standard family.
+    pub font: Option<FontFile>,
+    /// Font files for characters nothing else here draws (a phone's own fonts for Devanagari,
+    /// Chinese, Tamil, …: GitHub issue 142), tried in order. Their outlines go into the PDF.
+    pub fonts: Vec<FontFile>,
 }
 
 impl Default for AddedText {
@@ -136,6 +142,8 @@ impl Default for AddedText {
             color: [0.0; 3],
             align: Align::Left,
             char_spacing: 0.0,
+            font: None,
+            fonts: Vec::new(),
         }
     }
 }
@@ -263,12 +271,15 @@ fn wrapped(t: &AddedText) -> Vec<(String, bool)> {
     WRAP_CALLS.with(|c| c.set(c.get().saturating_add(1)));
     let width = (t.rect[2] - t.rect[0]).max(t.size);
     let inter = uses_inter(t);
+    let from_files = faces(t).any(t);
     let mut out = Vec::new();
     for para in t.text.split('\n') {
         // Arabic or Hebrew: laid out with the bidirectional algorithm and shaped.
         let rtl_script = para.chars().any(|c| is_arabic(c) || is_hebrew(c));
         let thai = para.chars().any(is_thai);
-        if thai
+        // Thai, and Chinese, Japanese and the like drawn from a font file, have no spaces between
+        // words: they wrap between clusters.
+        if (thai || (from_files && para.chars().any(breaks_anywhere)))
             && !rtl_script
             && let Ok(lines) = thai_lines(t, para, width)
         {
@@ -277,7 +288,7 @@ fn wrapped(t: &AddedText) -> Vec<(String, bool)> {
         }
         let rtl = rtl_script && unicode_bidi::get_base_direction(para) == unicode_bidi::Direction::Rtl;
         // Inter text is measured as shaped, like Arabic, Hebrew and Thai.
-        let shaped = rtl_script || thai || inter;
+        let shaped = rtl_script || thai || inter || from_files;
         // Arabic words are shaped one by one (joining stops at spaces), so a line's width is the
         // sum of its words' and shaping stays linear in the paragraph's length. The space is the
         // paragraph's; a space between Latin words is drawn in the item's font, a few hundredths
@@ -335,12 +346,72 @@ fn is_thai(c: char) -> bool {
     matches!(u32::from(c), 0x0E00..=0x0E7F)
 }
 
+/// Scripts written without spaces between words (Chinese, Japanese, Lao, Khmer, Myanmar): a line
+/// may break between any two of their clusters.
+fn breaks_anywhere(c: char) -> bool {
+    matches!(u32::from(c),
+        0x0E80..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17FF | 0x3000..=0x30FF | 0x31F0..=0x31FF | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
+}
+
+/// Whether the standard fonts or a bundled face draw `c` as it is.
+fn bundled_draws(c: char) -> bool {
+    if is_thai(c) {
+        return pdfcraft_fonts::thai_has(c);
+    }
+    if is_arabic(c) {
+        return pdfcraft_fonts::arabic_has(c);
+    }
+    if is_hebrew(c) {
+        return pdfcraft_fonts::hebrew_has(c);
+    }
+    pdfcraft_fonts::win_ansi_encodable(c) || pdfcraft_fonts::inter_has(c)
+}
+
+/// An item's faces loaded from font files ([`pdfcraft_fonts::runtime`]): its own font, and the
+/// fallbacks for what nothing bundled draws.
+struct Faces {
+    own: Option<u16>,
+    fallback: Vec<u16>,
+}
+
+fn faces(t: &AddedText) -> Faces {
+    Faces { own: t.font.as_ref().and_then(pdfcraft_fonts::runtime::load_face), fallback: pdfcraft_fonts::runtime::load_faces(&t.fonts) }
+}
+
+impl Faces {
+    /// The face from a font file that draws `c`: the item's own font when it has it, else, for a
+    /// character neither the standard fonts nor a bundled face draws, the first fallback with it.
+    fn of(&self, c: char) -> Option<u16> {
+        if matches!(c, '\n' | '\r') || is_bidi_control(c) {
+            return None;
+        }
+        if let Some(own) = self.own.filter(|id| pdfcraft_fonts::runtime::face_has(*id, c)) {
+            return Some(own);
+        }
+        if self.fallback.is_empty() || bundled_draws(c) {
+            return None;
+        }
+        pdfcraft_fonts::runtime::face_for(&self.fallback, c)
+    }
+
+    /// Whether any of `t`'s text is drawn from a font file.
+    fn any(&self, t: &AddedText) -> bool {
+        (self.own.is_some() || !self.fallback.is_empty()) && t.text.chars().any(|c| self.of(c).is_some())
+    }
+}
+
 /// Whether the item's text other than Arabic, Hebrew and Thai is drawn in Inter: some of it is beyond
 /// WinAnsiEncoding (Turkish ş, Polish ł, Greek, Cyrillic, …) and Inter has all of that. All of it,
 /// not just those letters, so a word never mixes two fonts.
 fn uses_inter(t: &AddedText) -> bool {
+    let faces = faces(t);
     let mut any = false;
-    for c in t.text.chars().filter(|c| !matches!(c, '\n' | '\r') && !is_arabic(*c) && !is_hebrew(*c) && !is_thai(*c) && !is_bidi_control(*c)) {
+    for c in t
+        .text
+        .chars()
+        .filter(|c| !matches!(c, '\n' | '\r') && !is_arabic(*c) && !is_hebrew(*c) && !is_thai(*c) && !is_bidi_control(*c) && faces.of(*c).is_none())
+    {
         if pdfcraft_fonts::win_ansi_encodable(c) {
             continue;
         }
@@ -374,20 +445,22 @@ fn is_hebrew(c: char) -> bool {
 /// Arabic or Hebrew that the face can't draw (or that has no face to draw it). Page-content tools
 /// refuse such text; the Add-text editor keeps it open.
 pub fn first_undrawable(t: &AddedText) -> Option<char> {
+    let faces = faces(t);
+    let from_file = |c: char| faces.of(c).is_some();
     if t.text.chars().any(is_thai) {
-        if let Some(c) = t.text.chars().find(|c| is_thai(*c) && !pdfcraft_fonts::thai_has(*c)) {
+        if let Some(c) = t.text.chars().find(|c| is_thai(*c) && !pdfcraft_fonts::thai_has(*c) && !from_file(*c)) {
             return Some(c);
         }
         let rest = AddedText { text: t.text.chars().filter(|c| !is_thai(*c)).collect(), ..t.clone() };
         return first_undrawable(&rest);
     }
     // Arabic or Hebrew that nothing can draw: there's no face, or the face lacks it.
-    if let Some(c) =
-        t.text.chars().find(|c| (shaped_arabic(*c) && !pdfcraft_fonts::arabic_has(*c)) || (is_hebrew(*c) && !pdfcraft_fonts::hebrew_has(*c)))
-    {
+    if let Some(c) = t.text.chars().find(|c| {
+        !from_file(*c) && ((shaped_arabic(*c) && !pdfcraft_fonts::arabic_has(*c)) || (is_hebrew(*c) && !pdfcraft_fonts::hebrew_has(*c)))
+    }) {
         return Some(c);
     }
-    if !shaped_by_a_face(t) {
+    if !shaped_by_a_face(t) && !faces.any(t) {
         // Drawn line by line in the item's standard font (`\n` splits lines), or all in Inter.
         // Without the face that is also how `draw` redraws an existing item, so it's checked that way.
         return t.text.split('\n').find_map(first_undrawable_inter);
@@ -453,6 +526,7 @@ fn shaped_layout(t: &AddedText, line: &str, rtl: bool) -> Result<(Vec<Piece>, f6
     let info = ParagraphBidiInfo::new(line, Some(base));
     let (levels, runs) = info.visual_runs(0..line.len());
     let inter = uses_inter(t);
+    let faces = faces(t);
     let mut pieces = Vec::new();
     for run in runs {
         let run_rtl = levels.get(run.start).is_some_and(Level::is_rtl);
@@ -465,7 +539,16 @@ fn shaped_layout(t: &AddedText, line: &str, rtl: bool) -> Result<(Vec<Piece>, f6
         let mut segments: Vec<(Option<ShapedScript>, String)> = Vec::new();
         for c in text.chars().filter(|c| !is_bidi_control(*c)) {
             let after_hebrew = segments.last().is_some_and(|(kind, _)| *kind == Some(ShapedScript::Hebrew));
-            let script = if is_thai(c) {
+            let after_face = match segments.last() {
+                Some((Some(ShapedScript::Face(id)), _)) => Some(*id),
+                _ => None,
+            };
+            let script = if let Some(id) = faces.of(c) {
+                Some(ShapedScript::Face(id))
+            } else if let Some(id) = after_face.filter(|id| !c.is_alphanumeric() && pdfcraft_fonts::runtime::face_has(*id, c)) {
+                // A space or punctuation between words drawn from a font file stays with them.
+                Some(ShapedScript::Face(id))
+            } else if is_thai(c) {
                 Some(ShapedScript::Thai)
             } else if is_hebrew(c) || (run_rtl && after_hebrew && !c.is_alphanumeric() && pdfcraft_fonts::hebrew_has(c)) {
                 Some(ShapedScript::Hebrew)
@@ -491,6 +574,7 @@ fn shaped_layout(t: &AddedText, line: &str, rtl: bool) -> Result<(Vec<Piece>, f6
                     ShapedScript::Hebrew => shape_hebrew(&s, run_rtl).map_err(|e| hebrew_error(e, &s))?,
                     ShapedScript::Thai => shape_thai(&s).map_err(|e| thai_error(e, &s))?,
                     ShapedScript::Inter => shape_inter(&s, run_rtl).map_err(|e| inter_error(e, &s))?,
+                    ShapedScript::Face(id) => shape_face(&s, run_rtl, id).map_err(|e| face_error(e, &s))?,
                 };
                 Piece::Shaped(shaped)
             } else if run_rtl {
@@ -531,6 +615,13 @@ fn inter_error(e: GlyphError, text: &str) -> EditError {
     EditError::Invalid(match e {
         GlyphError::NoFont | GlyphError::Missing => format!("the Inter font can't show \"{text}\""),
         GlyphError::TooComplex => format!("the Inter glyphs for \"{text}\" are too complex"),
+    })
+}
+
+fn face_error(e: GlyphError, text: &str) -> EditError {
+    EditError::Invalid(match e {
+        GlyphError::NoFont | GlyphError::Missing => format!("the chosen font can't show \"{text}\""),
+        GlyphError::TooComplex => format!("the font's glyphs for \"{text}\" are too complex"),
     })
 }
 
@@ -681,6 +772,7 @@ fn draw_laid_shaped(
                     ShapedScript::Hebrew => hebrew_error(e, &c.text),
                     ShapedScript::Thai => thai_error(e, &c.text),
                     ShapedScript::Inter => inter_error(e, &c.text),
+                    ShapedScript::Face(_) => face_error(e, &c.text),
                 })?);
             }
         }
@@ -819,15 +911,13 @@ fn type3_shaped(doc: &mut Document, clusters: &[&ShapedCluster], outlines: &Hash
     // The face's family when every glyph comes from one script; without the face, the script's
     // name (as Arabic items were always named).
     let family = match clusters.first().map(|c| c.script).filter(|s| clusters.iter().all(|c| c.script == *s)) {
-        Some(script) => script.font().map_or(
-            match script {
-                ShapedScript::Arabic => "Arabic",
-                ShapedScript::Hebrew => "Hebrew",
-                ShapedScript::Thai => "Thai",
-                ShapedScript::Inter => "Inter",
-            },
-            |f| f.family,
-        ),
+        Some(script) => script.family().unwrap_or(match script {
+            ShapedScript::Arabic => "Arabic",
+            ShapedScript::Hebrew => "Hebrew",
+            ShapedScript::Thai => "Thai",
+            ShapedScript::Inter => "Inter",
+            ShapedScript::Face(_) => "Font",
+        }),
         None => "PdfCraft Shaped Text",
     };
     let mut descriptor = Dict::new();
@@ -893,6 +983,7 @@ fn draw(doc: &mut Document, c: &Content, view: [f64; 6], taken: &Dict, existing:
                 || face_or_new(is_arabic, pdfcraft_fonts::document_arabic_font().is_some())
                 || face_or_new(is_hebrew, pdfcraft_fonts::document_hebrew_font(false).is_some())
                 || (uses_inter(t) && !arabic_kept)
+                || faces(t).any(t)
             {
                 draw_shaped(doc, t, taken, &mut fonts, &mut out)?;
                 res.set(b"Font".to_vec(), Object::Dict(fonts));
@@ -982,6 +1073,12 @@ fn params(c: &Content) -> Dict {
             if t.char_spacing != 0.0 {
                 d.set(b"CharSpacing".to_vec(), Object::Real(t.char_spacing));
             }
+            if let Some(f) = &t.font {
+                d.set(b"FontFile".to_vec(), font_file_object(f));
+            }
+            if !t.fonts.is_empty() {
+                d.set(b"Fonts".to_vec(), Object::Array(t.fonts.iter().map(font_file_object).collect()));
+            }
         }
         Content::Image(i) => {
             d.set(b"Kind".to_vec(), Object::name("Image"));
@@ -1002,6 +1099,19 @@ fn params(c: &Content) -> Dict {
         }
     }
     d
+}
+
+/// A font file as an item's parameters keep it: `[(path) index]`.
+fn font_file_object(f: &FontFile) -> Object {
+    Object::Array(vec![Object::String(PdfString::text(&f.path)), Object::Int(i64::from(f.index))])
+}
+
+fn font_file_of(doc: &Document, o: &Object) -> Option<FontFile> {
+    let a = doc.resolve(o);
+    let a = a.as_array()?;
+    let path = a.first().map(|p| doc.resolve(p)).and_then(|p| p.as_string().map(|s| s.to_text()))?;
+    let index = a.get(1).and_then(Object::as_int).and_then(|i| u32::try_from(i).ok()).unwrap_or(0);
+    (!path.is_empty()).then(|| FontFile::new(path, index))
 }
 
 fn parse(doc: &Document, d: &Dict) -> Option<Content> {
@@ -1027,6 +1137,12 @@ fn parse(doc: &Document, d: &Dict) -> Option<Content> {
                 },
                 // Items written before character spacing have none.
                 char_spacing: d.get(b"CharSpacing").and_then(Object::as_f64).filter(|v| v.is_finite()).unwrap_or(0.0),
+                font: d.get(b"FontFile").and_then(|o| font_file_of(doc, o)),
+                fonts: d
+                    .get(b"Fonts")
+                    .map(|o| doc.resolve(o))
+                    .and_then(|a| a.as_array().map(|a| a.iter().filter_map(|o| font_file_of(doc, o)).collect()))
+                    .unwrap_or_default(),
             }))
         }
         b"Image" => {

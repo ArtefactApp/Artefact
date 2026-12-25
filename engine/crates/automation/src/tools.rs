@@ -594,7 +594,7 @@ pub fn tools() -> Vec<ToolDef> {
         t(
             "page_add_text",
             "Add text to a page",
-            "Add text as page content (not a comment). Place it with at [x, y] (top-left, points from the top-left of the displayed page) and width (wrap width, default 200), or rect. Newlines start new lines; long lines wrap. Style: font helvetica/times/courier, size, bold, italic, color (#RRGGBB or a name), align left/center/right, char_spacing (points after each character). Text must be Western European (WinAnsi) characters, or Arabic, Hebrew or Thai when the build has their craft-fonts faces (drawn right to left where the text is); others are refused. It stays editable with content_update. Undoable.",
+            "Add text as page content (not a comment). Place it with at [x, y] (top-left, points from the top-left of the displayed page) and width (wrap width, default 200), or rect. Newlines start new lines; long lines wrap. Style: font helvetica/times/courier, size, bold, italic, color (#RRGGBB or a name), align left/center/right, char_spacing (points after each character). Text must be Western European (WinAnsi), Latin, Greek or Cyrillic characters, Arabic, Hebrew or Thai when the build has their craft-fonts faces (drawn right to left where the text is), or characters the font_file or fonts draw; others are refused. It stays editable with content_update. Undoable.",
         )
         .cmd("edit.text")
         .with(schema(
@@ -607,6 +607,8 @@ pub fn tools() -> Vec<ToolDef> {
                 "bold": { "type": "boolean" }, "italic": { "type": "boolean" }, "color": { "type": "string" },
                 "align": { "type": "string", "enum": ["left", "center", "right", "justify"] },
                 "char_spacing": { "type": "number", "minimum": -500, "maximum": 500, "description": "Points after each character." },
+                "font_file": { "type": ["object", "null"], "properties": { "path": { "type": "string" }, "index": { "type": "integer", "minimum": 0 } }, "required": ["path"], "description": "A font file (TrueType or OpenType; index: a collection's face) to set the text in instead of font; null for none." },
+                "fonts": { "type": "array", "items": { "type": "object", "properties": { "path": { "type": "string" }, "index": { "type": "integer", "minimum": 0 } }, "required": ["path"] }, "description": "Font files for characters the standard fonts can't draw (other scripts: Devanagari, Chinese, …), tried in order; their outlines are drawn into the page." },
             }),
             &["doc", "page", "text"],
         )),
@@ -629,6 +631,8 @@ pub fn tools() -> Vec<ToolDef> {
                     "bold": { "type": "boolean" }, "italic": { "type": "boolean" }, "color": { "type": "string" },
                     "align": { "type": "string", "enum": ["left", "center", "right", "justify"] },
                     "char_spacing": { "type": "number", "minimum": -500, "maximum": 500, "description": "Points after each character." },
+                    "font_file": { "type": ["object", "null"], "properties": { "path": { "type": "string" }, "index": { "type": "integer", "minimum": 0 } }, "required": ["path"], "description": "A font file (TrueType or OpenType; index: a collection's face) to set the text in instead of font; null for none." },
+                    "fonts": { "type": "array", "items": { "type": "object", "properties": { "path": { "type": "string" }, "index": { "type": "integer", "minimum": 0 } }, "required": ["path"] }, "description": "Font files for characters the standard fonts can't draw (other scripts: Devanagari, Chinese, …), tried in order; their outlines are drawn into the page." },
                     "rotate": { "type": "integer" }, "flip_h": { "type": "boolean" }, "flip_v": { "type": "boolean" },
                     "crop": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 0.49 }, "minItems": 4, "maxItems": 4 },
                     "image": { "type": "string", "description": "Replace the picture with this file." },
@@ -743,6 +747,7 @@ pub fn tools() -> Vec<ToolDef> {
                 "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
                 "width": { "type": "number", "minimum": 0, "description": "Line width in points." },
                 "endings": { "type": "array", "items": { "type": "string", "enum": ["None", "Square", "Circle", "Diamond", "OpenArrow", "ClosedArrow", "Butt", "ROpenArrow", "RClosedArrow", "Slash"] }, "minItems": 1, "maxItems": 2, "description": "Line endings. Two names (start, end) for a line, arrow or polyline; one name for a callout." },
+                "fonts": { "type": "array", "items": { "type": "object", "properties": { "path": { "type": "string" }, "index": { "type": "integer", "minimum": 0 } }, "required": ["path"] }, "description": "textbox: font files for characters the standard fonts and Inter can't draw (other scripts: Devanagari, Chinese, …), tried in order; drawn as their outlines." },
                 "font_size": { "type": "number", "exclusiveMinimum": 0 },
             }),
             &["doc", "page", "type"],

@@ -78,6 +78,9 @@ final class HostBridge {
     /** Where a launcher shortcut goes, while the app runs: {@code todo}, {@code files} or {@code doc:<id>}. */
     private static native void nativeGo(String go);
 
+    /** Hands {@link PhoneFonts} to Rust so background workers can resolve phone font files. */
+    private static native void nativePhoneFonts(Class<?> phoneFonts);
+
     /** The intent extra the launcher's shortcuts carry (read by the library as an environment variable at start). */
     static final String EXTRA_GO = "RUST_GLASS_ARTEFACT_GO";
 
@@ -282,6 +285,7 @@ final class HostBridge {
                         stopCamera();
                         break;
                     case "ready":
+                        nativePhoneFonts(PhoneFonts.class);
                         if (onFirstFrame != null) {
                             onFirstFrame.run();
                         }

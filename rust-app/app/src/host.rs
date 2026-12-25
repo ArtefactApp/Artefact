@@ -1144,6 +1144,38 @@ pub mod ids {
     }
 }
 
+// ----- phone fonts for other scripts -----
+
+/// Whether `text` has characters past what the engine's standard fonts and
+/// bundled Inter draw (Latin, Greek and Cyrillic, with their punctuation).
+pub fn needs_phone_fonts(text: &str) -> bool {
+    text.chars().any(|c| {
+        let cp = c as u32;
+        cp >= 0x0590
+            && !(0x1E00..=0x1FFF).contains(&cp)
+            && !(0x2000..=0x206F).contains(&cp)
+            && !(0x20A0..=0x20CF).contains(&cp)
+            && !(0xFE00..=0xFE0F).contains(&cp)
+            && cp != 0xFEFF
+    })
+}
+
+static PHONE_FONTS_FN: std::sync::OnceLock<fn(&str) -> Vec<(String, u32)>> = std::sync::OnceLock::new();
+
+/// Registers the platform's font-lookup function (called once from Android startup).
+pub fn set_phone_fonts(f: fn(&str) -> Vec<(String, u32)>) {
+    let _ = PHONE_FONTS_FN.set(f);
+}
+
+/// The platform's font files (`(path, ttc_index)`) for characters in `text`
+/// beyond the engine's own fonts. Empty when none are needed or unavailable.
+pub fn phone_fonts_for(text: &str) -> Vec<(String, u32)> {
+    if !needs_phone_fonts(text) {
+        return Vec::new();
+    }
+    PHONE_FONTS_FN.get().map_or_else(Vec::new, |f| f(text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
