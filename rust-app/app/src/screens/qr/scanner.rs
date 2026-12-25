@@ -288,6 +288,7 @@ impl State {
                 self.status = Status::Ready;
                 self.result = Some(text);
                 self.open = true;
+                crate::host::beep(ctx);
                 ctx.haptic(Feel::Confirm);
             }
             Ok(Found::Nothing) => {

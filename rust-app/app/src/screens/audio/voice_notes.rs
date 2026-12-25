@@ -68,6 +68,8 @@ pub struct State {
     real: bool,
     player: Player,
     real_play: bool,
+    /// Play the note again when it ends (also the notification's Loop).
+    looping: bool,
     /// The note just recorded, until it is named.
     pending: Option<Recorded>,
     /// The voice comment sheet, opened from the menu.
@@ -100,6 +102,7 @@ impl Default for State {
             real: false,
             player: Player::new(),
             real_play: false,
+            looping: false,
             pending: None,
             comment: VoiceSheet::default(),
             comments: 0,
@@ -255,15 +258,23 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         if st.real_play {
             st.position = st.player.position_ms() as f32;
             if !st.player.is_playing() {
-                st.playing = None;
-                st.position = 0.0;
-                st.player.close();
+                if st.looping {
+                    st.position = 0.0;
+                    st.player.seek_ms(0);
+                    st.player.play();
+                } else {
+                    st.playing = None;
+                    st.position = 0.0;
+                    st.player.close();
+                }
             }
         } else {
             st.position += dt * 1000.0;
             if st.position >= ms {
-                st.playing = None;
                 st.position = 0.0;
+                if !st.looping {
+                    st.playing = None;
+                }
             }
         }
         ctx.request_repaint();
@@ -280,7 +291,8 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     let mut order: Vec<Voice> = data.voices.clone();
     order.sort_by_key(|v| (!v.pinned, v.updated));
     let waves: Vec<Vec<f32>> = order.iter().map(|v| st.wave(v)).collect();
-    let (playing, position) = (st.playing, st.position);
+    let (playing, position, looping) = (st.playing, st.position, st.looping);
+    let mut loop_now: Option<bool> = None;
     region(ctx, "voice notes page", pad_rect, |ui| {
         ScrollArea::new()
             .id("voice notes scroll")
@@ -291,6 +303,12 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             .show(ui, |ui| {
                 ui.spacing = 6.0;
                 back = header::screen_header_in(ui, "Voice notes", Face::BricolageAudio);
+                if !order.is_empty() {
+                    let mut on = looping;
+                    if ui.checkbox(&mut on, "Play again when it ends").changed {
+                        loop_now = Some(on);
+                    }
+                }
                 if order.is_empty() {
                     ui.space(40.0);
                     ui.secondary("No voice notes yet. Tap the microphone to record one.");
@@ -411,6 +429,26 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         Outcome::Deleted | Outcome::None => {}
     }
 
+    if let Some(on) = loop_now {
+        st.looping = on;
+        crate::host::audio_loop(on);
+        ctx.haptic(Feel::Tap);
+    }
+    // Previous / Next on the notification: the note before or after the playing one.
+    for step in crate::host::take_audio_nav() {
+        let Some(at) = st.playing.and_then(|p| order.iter().position(|v| v.id == p)) else { continue };
+        let to = match step {
+            crate::host::AudioNav::Next => (at + 1).min(order.len() - 1),
+            crate::host::AudioNav::Previous => at.saturating_sub(1),
+        };
+        let id = order[to].id;
+        st.playing = Some(id);
+        st.position = 0.0;
+        st.real_play = st.player.open(&note_path(id.0)).is_ok();
+        if st.real_play {
+            st.player.play();
+        }
+    }
     // What was tapped.
     if let Some(id) = tap_card {
         if st.playing == Some(id) {

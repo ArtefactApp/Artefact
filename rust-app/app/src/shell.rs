@@ -97,6 +97,8 @@ pub enum Route {
     Todo(ListId),
     MindMap(MapId),
     PhotoEditor(PhotoId),
+    /// A picture full screen, pinch to zoom (Kotlin's PhotoPreview).
+    PhotoPreview(PhotoId),
     Sheet(DocId),
     /// A Word, text or slides document.
     Office(DocId),
@@ -140,6 +142,7 @@ impl Route {
             Route::Todo(l) => format!("To-do list {}", l.0),
             Route::MindMap(m) => format!("Mind map {}", m.0),
             Route::PhotoEditor(p) => format!("Photo editor {}", p.0),
+            Route::PhotoPreview(p) => format!("Photo {}", p.0),
             Route::Sheet(d) => format!("Sheet {}", d.0),
             Route::Office(d) => format!("Document {}", d.0),
             Route::QuickPreview(d) => format!("Quick preview {}", d.0),
@@ -261,6 +264,33 @@ struct Transition {
     started: f64,
 }
 
+/// A document screen (the page that rises over the desk).
+fn is_document(r: Route) -> bool {
+    matches!(r, Route::Viewer(_) | Route::Office(_) | Route::Sheet(_))
+}
+
+/// Scale, corner radius (points) and opacity of the document `v` of the way up.
+fn reveal_of(v: f32) -> (f32, f32, f32) {
+    let v = v.clamp(0.0, 1.0);
+    (0.3 + 0.7 * v, (1.0 - v) * 44.0, (v * 2.5).min(1.0))
+}
+
+static TOUCH: std::sync::Mutex<Option<(f32, f32)>> = std::sync::Mutex::new(None);
+
+/// Where the finger last was: the spot a document grows out of (the middle
+/// when nothing touched the screen).
+fn last_touch(ctx: &Context) -> Vec2 {
+    if let Some(p) = ctx.input.pointer {
+        if let Ok(mut t) = TOUCH.lock() {
+            *t = Some((p.x, p.y));
+        }
+    }
+    match TOUCH.lock().ok().and_then(|t| *t) {
+        Some((x, y)) => vec2(x, y),
+        None => ctx.screen.center(),
+    }
+}
+
 /// A page slides in or out this frame. Pages with live content (the scanner's
 /// camera) hold still meanwhile, so the slide's cached layers stay valid.
 static PAGE_MOVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -318,6 +348,7 @@ impl Shell {
         mut backdrop: impl FnMut(&mut Context, Route) -> (ImageId, Rect),
         mut draw: impl FnMut(&mut Context, Route, Rect, &mut Nav),
     ) {
+        let _ = last_touch(ctx);
         if let Some((mv, from)) = nav.take_change() {
             // A change while another page still moves: the old move is dropped.
             self.transition = Some(Transition { mv, from, started: ctx.time });
@@ -349,7 +380,29 @@ impl Shell {
                 let mv = t.mv;
                 let mut scratch = Nav::new(from);
                 let (under_from, under_to) = (backdrop(ctx, from), backdrop(ctx, to));
+                let from_doc = is_document(from);
+                let to_doc = is_document(to);
+                let spot = last_touch(ctx);
                 match mv {
+                    // A document rises out of the touch over the desk, which stays
+                    // (Kotlin's Reveal: scale 0.3 to 1, corners 44 to 0, fading in).
+                    Move::Push if to_doc && !from_doc => {
+                        ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0, under_from, |ctx| {
+                            draw(ctx, from, area, &mut scratch)
+                        });
+                        let r = reveal_of(p);
+                        ctx.cached_layer_scaled(("page", to), r.0, spot, r.1, r.2, |ctx| draw(ctx, to, area, nav));
+                    }
+                    // and falls back into the same spot.
+                    Move::Back if from_doc && !to_doc => {
+                        ctx.cached_layer_over(("page", to), Vec2::ZERO, 1.0, under_to, |ctx| {
+                            draw(ctx, to, area, nav)
+                        });
+                        let r = reveal_of(1.0 - p);
+                        ctx.cached_layer_scaled(("page", from), r.0, spot, r.1, r.2, |ctx| {
+                            draw(ctx, from, area, &mut scratch)
+                        });
+                    }
                     // The new page comes in from the right over the old one.
                     Move::Push => {
                         let off = vec2(-0.10 * width * p, 0.0);

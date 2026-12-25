@@ -16,7 +16,7 @@ use super::model::*;
 use super::pickers;
 use super::suggest;
 use super::tools::*;
-use super::{Annotator, Chrome};
+use super::{Annotator, Chrome, Goto};
 use crate::kit::field::Field;
 
 /// Whether typed form values are offered again, put in the context by the
@@ -620,6 +620,27 @@ impl Annotator {
         self.text_focus = false;
         let used = ui.used().height() + 8.0;
         self.text_text = text;
+        // The keyboard came up: the page rises so the box stays where it is
+        // on the page, clear of the keyboard and the suggestion row (Reveal).
+        let revealed_key = id.with("revealed");
+        let up = ctx.keyboard_height > 1.0;
+        let revealed: bool = ctx.try_get(revealed_key).unwrap_or(false);
+        if up && !revealed {
+            let view = map.view();
+            let shift = super::reveal::reveal_scroll(
+                at.y + h - view.min.y,
+                view.height(),
+                (view.max.y - usable.max.y).max(0.0),
+                56.0,
+                f32::MAX,
+            );
+            if shift > 0.5 {
+                self.goto = Some(Goto { page: prompt.page, at: prompt.at, from_top: at.y - view.min.y - shift });
+            }
+            ctx.set(revealed_key, true);
+        } else if !up && revealed {
+            ctx.set(revealed_key, false);
+        }
         if (used - h).abs() > 0.5 {
             ctx.set(id.with("h"), used);
             ctx.request_relayout();

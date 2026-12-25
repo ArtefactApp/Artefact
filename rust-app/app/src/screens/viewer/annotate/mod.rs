@@ -62,6 +62,7 @@ use crate::screens::viewer::canvas::{self, Overlay};
 
 pub use backend_host::BackendHost;
 pub use chrome::SUGGESTIONS;
+mod reveal;
 pub use commit::{NotePrompt, TextPrompt};
 pub use host::{EditHost, PageMap};
 pub use memory::MemoryHost;

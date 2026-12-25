@@ -24,6 +24,7 @@ pub mod office;
 pub mod onboarding;
 pub mod pages;
 pub mod photo_editor;
+pub mod photo_preview;
 pub mod qr;
 pub mod quick_preview;
 pub mod settings;
@@ -44,6 +45,7 @@ pub struct Screens {
     pub onboarding: onboarding::State,
     pub pages: pages::State,
     pub photo_editor: photo_editor::State,
+    pub photo_preview: photo_preview::State,
     pub settings: settings::State,
     pub sheet: sheet::State,
     pub glass_motion: glass_motion::State,
@@ -80,6 +82,7 @@ impl Screens {
             Route::Sheet(_) => sheet::show(&mut self.sheet, ctx, area, nav, data),
             Route::Pages(_) => pages::show(&mut self.pages, ctx, area, nav, data),
             Route::PhotoEditor(_) => photo_editor::show(&mut self.photo_editor, ctx, area, nav, data),
+            Route::PhotoPreview(_) => photo_preview::show(&mut self.photo_preview, ctx, area, nav, data),
             Route::Office(_) => office::show(&mut self.office, ctx, area, nav, data),
             Route::ToolScreen(ToolKind::ReadAloud) => {
                 audio::show_read_aloud(&mut self.audio, ctx, area, nav, data)

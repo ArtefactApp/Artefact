@@ -243,7 +243,7 @@ Big picture
 | Note folders (`folder` field, Folders store) | Folders.kt | ✅ Kotlin folders.json and each item's `folder` are imported; folders list their notes | store.rs |
 | Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | 🟡 `.md` from the lists opens as blocks, tap to write in place, ticks, 700 ms autosave into the file the app opened; on Android the source the file was imported from is not written back (needs a phone test) | note/md_file.rs, note/md_screen.rs |
 | Markdown toolbar: Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, "Open as pages" | MarkdownNote.kt:333 | ✅ Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, Open as pages | note/md_screen.rs |
-| Quick Preview of a Markdown file (blocks as list items) | MarkdownNote.kt:376 | ❌ Quick Preview does not draw the blocks yet | none |
+| Quick Preview of a Markdown file (blocks as list items) | MarkdownNote.kt:376 | ✅ the card shows the blocks read-only (headings, lists, ticks, quotes, code, tables, rules, picture words), scrolling under the header, links drawn not followed | quick_preview/markdown.rs |
 | Persistence format `notes.json` (id, kind, title, body, items with completedAt, images, audio, wave, pinned, map, folder, archived) | Notes.kt | ✅ own JSON; imports Kotlin `notes.json` once with `folder`, `completedAt` and `archived` items | store.rs |
 
 ---
@@ -320,9 +320,9 @@ Big picture
 | Blur mode: brush width 2..16 slider with size dot, Blur / Pixelate / Erase chips, Undo, brush ring under the finger | PhotoEditor.kt:916 | ✅ | photo_editor/marks.rs |
 | Draw: pen width 4..40, 10 colours, Undo | PhotoEditor.kt:938 | ✅ | marks.rs |
 | Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | 🟡 4 fonts, 3 styles, 10 inks, pinch to size, snap guide; no two-finger turn (rust-glass draws no turned text) | marks.rs, mod.rs |
-| Custom font add / choose / "can't be used" (new) | PhotoEditor.kt (`photo_font_*`) | ❌ | none |
+| Custom font add / choose / "can't be used" (new) | PhotoEditor.kt (`photo_font_*`) | ❌ Kotlin has it (add a font file, choose it, can't be used); needs the photo editor's text tool, another lane's | none |
 | Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ | mod.rs:392 |
-| Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | 🟡 pinch zoom of the picture exists in every mode but Crop; no separate preview screen | mod.rs |
+| Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | ✅ `Route::PhotoPreview`: black, fitted in the safe area, pinch 1-5, drag, double tap, glass Back circle (Kotlin has only that: no share, edit or delete); the full file is read on a thread. Note and desk cards still open the editor (their files are other lanes') | photo_preview/mod.rs |
 | Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | 🟡 real note photos use `artefact::PhotoEditor` (LightCraft `render` at 720 px, cached by edit key); mock fallback when no file on disk | photo_editor/mod.rs |
 | Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ✅ LightCraft export, then blur / pixelate, pen and words painted into the JPEG (needs a phone test for the system monospace face) | photo_editor/bake.rs, mod.rs |
 | Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | 🟡 a picture opened from another app (or the picker's Open) goes to the editor, Done saves "<name> edited.jpg" to Downloads; images are not listed in Files / Recent (needs a phone test) | lib.rs, photo_editor/mod.rs |

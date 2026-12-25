@@ -12,12 +12,13 @@
 //! in a translucent activity over the other app (see CLOUD-NOTES.md).
 
 mod map;
+mod markdown;
 mod opml;
 mod pages;
 mod picture;
 #[cfg(test)]
 mod tests;
-mod zoom;
+pub(crate) mod zoom;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,6 +70,8 @@ enum Body {
     Pages(Option<Arc<DocInfo>>),
     Picture(picture::Picture),
     Map(Box<map::Map>),
+    /// A Markdown file's blocks.
+    Markdown(Box<crate::screens::note::md_file::Doc>),
     Locked {
         wrong: bool,
     },
@@ -82,6 +85,7 @@ impl Body {
             Body::Pages(_) => 1,
             Body::Picture(_) => 2,
             Body::Map(_) => 3,
+            Body::Markdown(_) => 7,
             Body::Locked { wrong: false } => 4,
             Body::Locked { wrong: true } => 5,
             Body::Failed(_) => 6,
@@ -90,7 +94,7 @@ impl Body {
 
     /// There is something to open: the buttons beside Close and at the foot.
     fn ready(&self) -> bool {
-        matches!(self, Body::Pages(_) | Body::Picture(_) | Body::Map(_))
+        matches!(self, Body::Pages(_) | Body::Picture(_) | Body::Map(_) | Body::Markdown(_))
     }
 }
 
@@ -143,7 +147,7 @@ impl State {
         if self.source.is_none() {
             let handed = HANDED.with_borrow(|h| h.as_ref().filter(|h| h.0 == id).map(|h| h.1.clone()));
             let known = data.backend.path(id);
-            let is_doc = !picture::is_picture(name) && !is_map(name);
+            let is_doc = !picture::is_picture(name) && !is_map(name) && !markdown::is_markdown(name);
             let added = match &handed {
                 Some(p) if known.is_none() && is_doc => data.backend.add_path(p).ok(),
                 _ => None,
@@ -179,6 +183,19 @@ impl State {
                     }
                 }
                 _ => {}
+            }
+            return;
+        }
+        if markdown::is_markdown(name) {
+            if matches!(self.body, Body::Loading) {
+                let read = self.path.as_ref().and_then(|p| {
+                    let small = std::fs::metadata(p).is_ok_and(|m| m.len() <= markdown::MAX_BYTES);
+                    small.then(|| std::fs::read_to_string(p).ok()).flatten()
+                });
+                match read {
+                    Some(text) => self.set(ctx, Body::Markdown(Box::new(markdown::parse(text)))),
+                    None => self.set(ctx, Body::Failed("This file can\u{2019}t be read as text.".into())),
+                }
             }
             return;
         }
@@ -329,6 +346,14 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         Body::Picture(p) if p.size.0 == 0 => spinner(&mut ui, card),
         Body::Picture(p) => p.show(&mut ui, body),
         Body::Map(m) => m.show(&mut ui, body, ink),
+        Body::Markdown(d) => {
+            let area = Rect { min: card.min + vec2(24.0, 0.0), max: card.max - vec2(24.0, 0.0) };
+            ui.in_rect("qp markdown", area, |ui| {
+                ScrollArea::new().id("qp md scroll").hide_bars().insets(HEADER, FOOT).show(ui, |ui| {
+                    markdown::show(ui, d, ink);
+                });
+            });
+        }
         &mut Body::Locked { wrong } => {
             if let Some(password) = locked(&mut ui, st, card, ink, wrong) {
                 ui.ctx.haptic(Feel::Tap);
@@ -503,6 +528,7 @@ fn header(
             let ext = doc.name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_uppercase());
             (doc.title(), format!("{ext}  \u{b7}  {} \u{d7} {}  \u{b7}  {}", p.size.0, p.size.1, doc.size_label()))
         }
+        Body::Markdown(_) => (doc.title(), format!("Markdown  \u{b7}  {}", doc.size_label())),
         Body::Map(m) => {
             let ideas = if m.ideas == 1 { "1 idea".to_string() } else { format!("{} ideas", m.ideas) };
             (doc.title(), format!("Mind map  \u{b7}  {ideas}  \u{b7}  {}", doc.size_label()))
