@@ -195,6 +195,22 @@ final class VoiceBridge {
                     }
                     LocalAudioService.show(activity, playTitle, false);
                     break;
+                case "previous":
+                    // Past the first seconds: the start of this note; else the note before it (the app decides).
+                    if (p.getCurrentPosition() > 3000) {
+                        p.seekTo(0);
+                        completed = false;
+                    } else {
+                        nativeMedia("audio-previous");
+                    }
+                    break;
+                case "next":
+                    nativeMedia("audio-next");
+                    break;
+                case "loop":
+                    setLoop(!LocalAudioService.looping);
+                    LocalAudioService.show(activity, playTitle, p.isPlaying());
+                    break;
                 default:
                     if (p.isPlaying()) {
                         p.pause();
@@ -208,8 +224,24 @@ final class VoiceBridge {
         reportPlayer();
     }
 
+    /** Loop the playing note when it ends (also the notification's Loop button). */
+    private void setLoop(boolean on) {
+        LocalAudioService.looping = on;
+        MediaPlayer p = player;
+        if (p != null) {
+            try {
+                p.setLooping(on);
+            } catch (IllegalStateException ignored) {
+                // Released meanwhile.
+            }
+        }
+    }
+
     void command(String what, Uri uri) {
         switch (what) {
+            case "play-loop":
+                setLoop("1".equals(uri.getQueryParameter("on")));
+                break;
             case "tts-init":
                 ttsInit();
                 break;
@@ -591,6 +623,7 @@ final class VoiceBridge {
                     LocalAudioService.show(activity, playTitle, false);
                 }
             });
+            p.setLooping(LocalAudioService.looping);
             player = p;
             completed = false;
             nativePlayOpen(p.getDuration());

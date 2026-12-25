@@ -157,6 +157,21 @@ final class HostBridge {
         }
     }
 
+    /** The short tone of a QR code read (follows the ringer: silent on silent). */
+    private void beep() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) activity.getSystemService(android.content.Context.AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL) {
+                return;
+            }
+            final android.media.ToneGenerator tone = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 60);
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120);
+            main.postDelayed(tone::release, 400);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "beep", e);
+        }
+    }
+
     /** One command: {@code <PREFIX><what>?<arguments>}. */
     void command(String url) {
         Uri uri = Uri.parse(url);
@@ -217,6 +232,9 @@ final class HostBridge {
                     case "preferred_apps":
                     case "voice_settings":
                         settings.command(what, uri.getQueryParameter("on"));
+                        break;
+                    case "beep":
+                        beep();
                         break;
                     case "quick_todo_close":
                         activity.finish();

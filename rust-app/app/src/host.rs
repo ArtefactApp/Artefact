@@ -925,6 +925,12 @@ static MEDIA: Mutex<Vec<Media>> = Mutex::new(Vec::new());
 /// A notification button (called by the activity through JNI).
 pub fn push_media(action: &str) {
     let m = match action {
+        "audio-previous" | "audio-next" => {
+            let nav = if action == "audio-next" { AudioNav::Next } else { AudioNav::Previous };
+            NAV.lock().unwrap_or_else(|e| e.into_inner()).push(nav);
+            wake();
+            return;
+        }
         "play" => Media::Play,
         "pause" => Media::Pause,
         "back" => Media::Back,
@@ -934,6 +940,36 @@ pub fn push_media(action: &str) {
     };
     MEDIA.lock().unwrap_or_else(|e| e.into_inner()).push(m);
     wake();
+}
+
+/// The voice note notification's Previous and Next buttons (Previous pressed within the first
+/// 3 seconds of a note; later it restarts the note by itself).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioNav {
+    Previous,
+    Next,
+}
+
+static NAV: Mutex<Vec<AudioNav>> = Mutex::new(Vec::new());
+
+/// Previous / Next pressed on the voice note notification since the last call (for the voice notes
+/// screen: it plays the note before or after the one playing).
+pub fn take_audio_nav() -> Vec<AudioNav> {
+    std::mem::take(&mut *NAV.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// The voice note player plays the note again when it ends (also the notification's Loop button).
+pub fn audio_loop(on: bool) {
+    if ANDROID {
+        crate::voice::bridge::ask("play-loop", &[("on", if on { "1" } else { "0" })]);
+    }
+}
+
+/// A short beep: the QR scanner read a code.
+pub fn beep(ctx: &mut Context) {
+    if ANDROID {
+        ask(ctx, "beep", &[]);
+    }
 }
 
 /// The notification's buttons pressed since the last call, oldest first (for

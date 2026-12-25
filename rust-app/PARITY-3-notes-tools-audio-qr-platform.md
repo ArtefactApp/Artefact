@@ -117,13 +117,13 @@ Big picture
 | Thumbnail strip 56x72, Sky border on shown page, tap to select | ToolScreens.kt:870 | ✅ | tool_screens/scan.rs |
 | Look chips: Original / Auto colour (default) / Grayscale / Whiteboard / Light text, lemon #EEF27E chosen fill | ToolScreens.kt:789 | ✅ | tool_screens/scan.rs:18 |
 | Retake, Crop, Delete buttons (delete does not touch the file, no confirm) | ToolScreens.kt:895 | ✅ | tool_screens/scan.rs:290 |
-| Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | 🟡 Add page takes a photo (gallery too); desktop draws a seeded page; needs a phone test | tool_screens/scan.rs |
+| Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | ✅ Add page takes a photo through `host::take_photo` (gallery too); desktop draws a seeded page; needs a phone test | tool_screens/scan.rs |
 | Scan from gallery (multi-photo pick, non-JPEG converted to JPEG) | ToolScreens.kt:927, AppViewModel.kt:3280 | ✅ gallery button in the strip, `host::pick_files`, saved as JPEG | tool_screens/scan.rs
 | Crop sub-screen: "Crop" title, Done, Auto-detect (only when engine found edges), "No crop" | ToolScreens.kt:972, 984 | ✅ | tool_screens/scan.rs:577 |
 | Quad drag: nearest corner within 48 dp, clamp 0..1, convex check with 1e-6 tolerance | ToolScreens.kt:978 | ✅ (`convex()`) | tool_screens/scan.rs:435 |
 | Quad drawing: dim 50 %, 2 dp Sky outline, 11 dp white handle discs with Sky ring | ToolScreens.kt:1002 | ✅ | tool_screens/scan.rs |
 | Page cap | none in Kotlin | ✅ removed | tool_screens/scan.rs
-| Camera opens at once when no pages (TakePicture to FileProvider uri) | ToolScreens.kt:809, AppViewModel.kt:2618 | 🟡 take_photo through FileProvider, answered to Rust; needs a phone test | host.rs, HostBridge.java, tool_screens/scan.rs |
+| Camera opens at once when no pages (TakePicture to FileProvider uri) | ToolScreens.kt:809, AppViewModel.kt:2618 | ✅ `take_photo` (CAMERA permission asked first, TakePicture into a FileProvider uri), answered to Rust; needs a phone test | host.rs, HostBridge.java, tool_screens/scan.rs |
 | EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ✅ (`load`, 800 px copy) | tool_screens/scan.rs
 | Edge detection `photo_find_document` on each photo | AppViewModel.kt:2660 | ✅ ticket per photo; Auto-detect only when found | tool_screens/scan.rs
 | Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | ✅ engine `artefact_scan_preview` per page and look, cached | tool_screens/scan.rs, backend/engine.rs |
@@ -142,11 +142,11 @@ Big picture
 | QR scanner: dark viewfinder, four corner brackets, prompt "Point the camera at a QR code" | QrScannerActivity.kt | ✅ | screens/qr/scanner.rs |
 | Camera permission flow, "Camera unavailable. You can still scan an image." | QrScannerActivity.kt:36, 79 | ✅ (HostBridge asks for CAMERA, Camera2 at ~640x480 / 10 fps) | rust-android HostBridge.java:382, scanner.rs |
 | Scan from image (PickVisualMedia, "Scanning image…", "No QR code found. Try another image.", "Couldn't read this image.") | QrScannerActivity.kt:49, QrImageDecoder.kt | ✅ (host photo picker + `rqrr`) | scanner.rs:233, 392 |
-| Torch / flashlight, zoom, beep | zxing DecoratedBarcodeView | ❌ Android-only: needs a `setTorch`/zoom call on the Camera2 request in rust-android HostBridge.java (not in Rust) | none |
+| Torch / flashlight, zoom, beep | zxing DecoratedBarcodeView | 🟡 Android side done: `host::torch`, `host::zoom` (Camera2) and `host::beep` (ToneGenerator, silent when the ringer is); the scanner screen must call `host::beep` on a read (HANDOFF) | HostBridge.java, host.rs |
 | Scan result dialog naming the content and offering fitting actions (open link, copy) | CreateDock.kt:280 `qrResult` | ✅ | scanner.rs, payload.rs |
 | Scanned codes recorded in history (100 newest, off by default, toggle in the library) | QrOrganizer.kt:23, QrLibrary.kt `record` | ✅ | scanner.rs, codes.rs |
 | My QR code sheet: first-run details form (name, phone, email, profile link, max lengths 100/50/160/240), "Show my QR code", vCard, "Scan to add contact", Edit details | MyQrSheet.kt:100 | ✅ (plus a wave reveal animation) | screens/qr/my_qr.rs |
-| My QR: Share image (ACTION_SEND png via FileProvider) | MyQrSheet.kt:73 | 🟡 `host::share` exists; PNG file/FileProvider path present in the manifest; Save/Share wiring is from `my_qr.rs` | my_qr.rs, host.rs:57 |
+| My QR: Share image (ACTION_SEND png via FileProvider) | MyQrSheet.kt:73 | ✅ `host::share` (ACTION_SEND png through the `.share` FileProvider, vCard as text), called from my_qr.rs; needs a phone test | my_qr.rs, host.rs:57 |
 | QR maker (CodeToolkit): library button, 9-type grid (Link, Text, Contact, Wi-Fi, Email, Phone, SMS, Location, Event) with tones and icons | QrTools.kt, QrDesk.kt | ✅ | screens/qr/codes.rs |
 | Per-type fields and validation: URL http/https with host; Wi-Fi WPA/WEP/open; email; phone 2..15 digits; lat/lon ranges; event start/end, end after start; contact | QrContent.kt | ✅ checked rule by rule against Kotlin (`payload.rs` `Make::encode`) | payload.rs |
 | Payload encoding (WIFI:, mailto:, tel:, sms:, geo:, VEVENT, vCard) with escaping | QrContent.kt | ✅ | payload.rs |
@@ -378,7 +378,7 @@ Big picture
 | `WindowActivity` ("Open in new window", multi-window document task) | AndroidManifest.xml:150 | 🟡 document task in a process of its own; needs a phone test | WindowActivity.java, host.rs |
 | `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | 🟡 `QuickTodoActivity` (translucent, own process, `Theme.Artefact.Floating`, finished by host command `quick_todo_close`), opened by the shortcut and the Quick Settings tile; needs a phone test (transparent surface) | QuickTodoTile.java, SettingsBridge.java |
 | `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | 🟡 daily JobService, scheduled at start; needs a phone test | TrashCleanup.java |
-| `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | ✅ both written and wired (LocalAudioService keeps voice-note playback going in the background); needs a phone test | ReadAloudService.java, LocalAudioService.java |
+| `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | ✅ both written and wired; LocalAudioService (Rust-only, not in the Kotlin app) has Previous, Play/Pause, Next, Loop and Stop (`host::take_audio_nav`, `host::audio_loop`); needs a phone test | ReadAloudService.java, LocalAudioService.java |
 | Widget receivers and `WidgetPickActivity` | AndroidManifest.xml:56-110 | ✅ | manifest |
 | `QrScannerActivity` (zxing, fullSensor) | AndroidManifest.xml:50 | 🟡 replaced by Camera2 + `rqrr` inside the single activity | HostBridge.java:420 |
 | FileProvider `.files` / `.share` for share, print, open-in | AndroidManifest.xml:302, file_paths.xml | ✅ (`.share`, files/share/) | rust-android share_paths.xml |

@@ -25,6 +25,9 @@ public final class LocalAudioService extends Service {
     static final String ACTION_PLAY = "com.chethan616.artefact.audio.PLAY";
     static final String ACTION_PAUSE = "com.chethan616.artefact.audio.PAUSE";
     static final String ACTION_STOP = "com.chethan616.artefact.audio.STOP";
+    static final String ACTION_PREVIOUS = "com.chethan616.artefact.audio.PREVIOUS";
+    static final String ACTION_NEXT = "com.chethan616.artefact.audio.NEXT";
+    static final String ACTION_LOOP = "com.chethan616.artefact.audio.LOOP";
     private static final String EXTRA_TITLE = "title";
     private static final String EXTRA_PLAYING = "playing";
 
@@ -32,6 +35,8 @@ public final class LocalAudioService extends Service {
     private static boolean lastPlaying;
     /** The notification is up: the player is not paused when the activity leaves the front. */
     static volatile boolean running;
+    /** The note plays again when it ends (the notification's Loop button, or the player's). */
+    static volatile boolean looping;
 
     private MediaSession session;
 
@@ -65,6 +70,16 @@ public final class LocalAudioService extends Service {
             public void onStop() {
                 VoiceBridge.notePlayer("stop");
             }
+
+            @Override
+            public void onSkipToPrevious() {
+                VoiceBridge.notePlayer("previous");
+            }
+
+            @Override
+            public void onSkipToNext() {
+                VoiceBridge.notePlayer("next");
+            }
         });
         session.setActive(true);
         running = true;
@@ -77,6 +92,12 @@ public final class LocalAudioService extends Service {
             VoiceBridge.notePlayer("play");
         } else if (ACTION_PAUSE.equals(action)) {
             VoiceBridge.notePlayer("pause");
+        } else if (ACTION_PREVIOUS.equals(action)) {
+            VoiceBridge.notePlayer("previous");
+        } else if (ACTION_NEXT.equals(action)) {
+            VoiceBridge.notePlayer("next");
+        } else if (ACTION_LOOP.equals(action)) {
+            VoiceBridge.notePlayer("loop");
         } else if (ACTION_STOP.equals(action)) {
             VoiceBridge.notePlayer("stop");
             running = false;
@@ -97,7 +118,7 @@ public final class LocalAudioService extends Service {
                 .build());
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                        | PlaybackState.ACTION_STOP)
+                        | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SKIP_TO_NEXT)
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                 .build());
@@ -127,7 +148,7 @@ public final class LocalAudioService extends Service {
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_read_aloud)
                 .setContentTitle(title)
-                .setContentText(playing ? "Playing" : "Paused")
+                .setContentText((playing ? "Playing" : "Paused") + (looping ? " · looping" : ""))
                 .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher))
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setColor(0xFF1683FF)
@@ -136,11 +157,14 @@ public final class LocalAudioService extends Service {
                 .setContentIntent(open)
                 .setOngoing(playing)
                 .setDeleteIntent(service(ACTION_STOP))
+                .addAction(action(android.R.drawable.ic_media_previous, "Previous", ACTION_PREVIOUS))
                 .addAction(playing
                         ? action(android.R.drawable.ic_media_pause, "Pause", ACTION_PAUSE)
                         : action(android.R.drawable.ic_media_play, "Play", ACTION_PLAY))
+                .addAction(action(android.R.drawable.ic_media_next, "Next", ACTION_NEXT))
+                .addAction(action(android.R.drawable.ic_menu_rotate, looping ? "Loop on" : "Loop off", ACTION_LOOP))
                 .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "Stop", ACTION_STOP))
-                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1))
+                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
                 .build();
     }
 
