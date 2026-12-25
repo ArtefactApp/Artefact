@@ -517,6 +517,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                             onTool = { vm.runQuickTool(doc, it) },
                             labels = vm.toolbarLabels,
                             more = layout.more,
+                            kind = docKind(doc),
                         )
                     } else {
                         ToolSubToolbar(vm, doc)
