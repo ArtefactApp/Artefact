@@ -8,6 +8,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -113,6 +118,51 @@ object ArtefactWidgets {
         return all.firstOrNull { it.optLong("id") == want } ?: all.firstOrNull()
     }
 
+    /**
+     * The card as last drawn for a to-do widget, with its "twin": the same card with every item flipped.
+     * A tick then swaps the pill's pixels between the two (the Kotlin app's instant tick), no render.
+     */
+    private class Twin(val sig: String, val shown: Bitmap, val twin: Bitmap?, val spots: List<WidgetCards.Spot>)
+
+    private val twins = HashMap<Int, Twin>()
+
+    private fun signature(w: Int, h: Int, dark: Boolean, note: Note): String =
+        "$w|$h|$dark|${note.id}|${note.title}|" + note.items.joinToString(",") { "${it.id}:${it.text.hashCode()}:${it.done}" }
+
+    private fun todoCard(cards: WidgetCards, id: Int, w: Int, h: Int, dark: Boolean, note: Note, none: Boolean): WidgetCards.Drawn {
+        val sig = signature(w, h, dark, note)
+        twins[id]?.takeIf { it.sig == sig }?.let { return WidgetCards.Drawn(it.shown, it.spots) }
+        val empty = if (none) "Make a list in Artefact" else "Nothing to do"
+        val drawn = cards.list(note, "To-do", empty, { n -> "+$n more" })
+        // the flipped card is drawn once, for the taps after this one
+        val flipped = note.copy(items = note.items.map { it.copy(done = !it.done) })
+        val twin = if (drawn.spots.isEmpty()) null else runCatching { cards.list(flipped, "To-do", empty, { n -> "+$n more" }).bitmap }.getOrNull()
+        twins[id] = Twin(sig, drawn.bitmap, twin?.takeIf { it.width == drawn.bitmap.width && it.height == drawn.bitmap.height }, drawn.spots)
+        return drawn
+    }
+
+    /** Item [at] ticked: its pill taken from the twin picture. True when it could be done without a render. */
+    private fun flipNow(ctx: Context, id: Int, w: Int, h: Int, dark: Boolean, before: Note, at: Int): Boolean {
+        val t = twins[id] ?: return false
+        val twin = t.twin ?: return false
+        if (t.sig != signature(w, h, dark, before)) return false
+        val spot = t.spots.firstOrNull { it.item.id == at.toString() } ?: return false
+        val pad = (12 * ctx.resources.displayMetrics.density).toInt()
+        // a pixel or two round the pill: its rim and the shade it casts on the card
+        val r = android.graphics.Rect(pad - 2, spot.top - 2, w - pad + 3, spot.top + spot.height + 3)
+            .apply { intersect(0, 0, t.shown.width, t.shown.height) }
+        val newShown = t.shown.copy(Bitmap.Config.ARGB_8888, true)
+        val newTwin = twin.copy(Bitmap.Config.ARGB_8888, true)
+        val plain = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
+        Canvas(newShown).drawBitmap(twin, r, r, plain)
+        Canvas(newTwin).drawBitmap(t.shown, r, r, plain)
+        val items = before.items.map { if (it.id == at.toString()) it.copy(done = !it.done) else it }
+        val after = before.copy(items = items)
+        twins[id] = Twin(signature(w, h, dark, after), newShown, newTwin,
+            t.spots.map { if (it.item.id == at.toString()) WidgetCards.Spot(it.item.copy(done = !it.item.done), it.top, it.height) else it })
+        return true
+    }
+
     fun draw(ctx: Context, manager: AppWidgetManager, id: Int, shelf: Shelf) {
         val json = content(ctx)
         val dark = json.optBoolean("dark", false)
@@ -130,7 +180,7 @@ object ArtefactWidgets {
                     CheckItem(i.toString(), o.optString("text"), o.optBoolean("done"))
                 }
                 val note = Note(id = list?.optLong("id")?.toString() ?: "", kind = NoteKind.List, title = list?.optString("title") ?: "", items = items)
-                val drawn = cards.list(note, "To-do", if (list == null) "Make a list in Artefact" else "Nothing to do", { n -> "+$n more" })
+                val drawn = todoCard(cards, id, w, h, dark, note, list == null)
                 views.setImageViewBitmap(R.id.card_image, drawn.bitmap)
                 views.setContentDescription(R.id.card_image, note.title.ifBlank { "To-do" })
                 views.setOnClickPendingIntent(R.id.card_open, open(ctx, if (list != null) "todo:${list.optLong("id")}" else "todo"))
@@ -211,6 +261,15 @@ object ArtefactWidgets {
                 val text = intent.getStringExtra(EXTRA_TEXT) ?: ""
                 val json = content(ctx)
                 lists(json).firstOrNull { it.optLong("id") == list }?.optJSONArray("items")?.optJSONObject(item)?.put("done", done)
+                // the tick shows at once: the pill's pixels swapped with the twin's (else the card is drawn again)
+                runCatching {
+                    val (w, h) = size(ctx, manager, id)
+                    val dark = json.optBoolean("dark", false)
+                    val l = lists(json).first { it.optLong("id") == list }
+                    val after = l.optJSONArray("items").objects().mapIndexed { i, o -> CheckItem(i.toString(), o.optString("text"), o.optBoolean("done")) }
+                    val before = after.map { if (it.id == item.toString()) it.copy(done = !done) else it }
+                    flipNow(ctx, id, w, h, dark, Note(id = list.toString(), kind = NoteKind.List, title = l.optString("title"), items = before), item)
+                }
                 save(ctx, json)
                 runCatching {
                     File(ctx.filesDir, "widget_ticks.txt").appendText("$list\t$item\t${if (done) 1 else 0}\t${text.replace('\t', ' ').replace('\n', ' ')}\n")
