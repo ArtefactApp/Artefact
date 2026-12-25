@@ -586,11 +586,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     editor::page(ctx, area, "markdown page", |ui| {
         let mut close_menu = false;
         let (b, menu) = editor::header(ui, |ui| {
-            if ui.add(MenuItem::new("Share").icon(Icon::Share)).clicked() {
+            if ui.add(MenuItem::new(crate::i18n::tr("common_share")).icon(Icon::Share)).clicked() {
                 share = true;
                 close_menu = true;
             }
-            if ui.add(MenuItem::new("Open as pages").icon(Icon::Grid)).clicked() {
+            if ui.add(MenuItem::new(crate::i18n::tr("md_open_as_pages")).icon(Icon::Grid)).clicked() {
                 pages = true;
                 close_menu = true;
             }
@@ -639,7 +639,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         if page.doc.blocks.is_empty() && page.writing.is_none() {
             let size = ui.ctx.theme.body_size + 2.0;
-            let hint = ui.layout_text("Tap here to continue\u{2026}", &TextStyle::new(size));
+            let hint = ui.layout_text(crate::i18n::tr("notes_body_hint"), &TextStyle::new(size));
             ui.painter().text(rest.min, &hint, ink.fade(0.55));
         }
     });

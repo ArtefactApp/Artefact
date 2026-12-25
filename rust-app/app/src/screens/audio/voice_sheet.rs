@@ -55,12 +55,12 @@ pub struct VoiceSheet {
 pub fn tell_refusal(ctx: &mut Context, why: Refusal) -> bool {
     match why {
         Refusal::None => {}
-        Refusal::Denied => ctx.toast(Some(Icon::Warning), "Voice comments need access to the microphone."),
+        Refusal::Denied => ctx.toast(Some(Icon::Warning), crate::i18n::tr("msg_voice_no_mic")),
         Refusal::NoStorage => {
-            ctx.toast(Some(Icon::Warning), "Not enough free storage to record. Free up some space and try again.")
+            ctx.toast(Some(Icon::Warning), crate::i18n::tr("msg_voice_no_storage"))
         }
         Refusal::Failed => {
-            ctx.toast(Some(Icon::Warning), "The microphone couldn't be started. Another app may be using it.")
+            ctx.toast(Some(Icon::Warning), crate::i18n::tr("voice_mic_failed"))
         }
         Refusal::AskedBefore => return true,
     }
@@ -112,7 +112,7 @@ impl VoiceSheet {
     pub fn begin(&mut self, ctx: &mut Context) {
         // Under 60 MB free there is no room to record.
         if !crate::voice::export::enough_storage(&crate::voice::dir()) {
-            ctx.toast(Some(Icon::Warning), "Not enough free storage to record. Free up some space and try again.");
+            ctx.toast(Some(Icon::Warning), crate::i18n::tr("msg_voice_no_storage"));
             ctx.haptic(Feel::Reject);
             return;
         }
@@ -147,7 +147,7 @@ impl VoiceSheet {
         if self.elapsed < 300.0 {
             self.phase = Phase::Closed;
             self.open = false;
-            ctx.toast(Some(Icon::Warning), "Nothing was recorded.");
+            ctx.toast(Some(Icon::Warning), crate::i18n::tr("voice_nothing_recorded"));
             ctx.haptic(Feel::Reject);
         } else {
             self.phase = Phase::Recorded;
@@ -235,7 +235,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         }
         if st.elapsed >= WARN_MS && !st.warned {
             st.warned = true;
-            ctx.toast(Some(Icon::Info), "Recording stops at 30 minutes.");
+            ctx.toast(Some(Icon::Info), crate::i18n::tr("voice_limit_warning"));
         }
         ctx.request_repaint();
     } else if st.phase == Phase::Recording {
@@ -248,7 +248,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         }
         if !st.warned && st.elapsed >= WARN_MS {
             st.warned = true;
-            ctx.toast(Some(Icon::Info), "Recording stops at 30 minutes.");
+            ctx.toast(Some(Icon::Info), crate::i18n::tr("voice_limit_warning"));
         }
         if st.elapsed >= MAX_MS {
             st.stop(ctx);
@@ -289,7 +289,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         let ink = ui.surface.text_color();
         // The header: the title centred, Post at the end.
         let head = ui.allocate(vec2(w, 44.0));
-        let title = ui.layout_text("Record voice comment", &TextStyle::new(17.0).weight(Weight::Semibold));
+        let title = ui.layout_text(crate::i18n::tr("voice_record_comment"), &TextStyle::new(17.0).weight(Weight::Semibold));
         let sub = ui.layout_text(subtitle(phase, playing), &TextStyle::new(12.0));
         let total = title.size.y + if sub.size.x > 0.0 { sub.size.y } else { 0.0 };
         let ty = head.center().y - total * 0.5;
@@ -307,7 +307,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
         let shown = pill.scale_from_center(sink, sink);
         ui.painter().fill(shown, Corner::Capsule, if ready { SKY } else { ink.fade(0.1) });
-        let l = ui.layout_text("Post", &TextStyle::new(15.0).weight(Weight::Semibold));
+        let l = ui.layout_text(crate::i18n::tr("common_post"), &TextStyle::new(15.0).weight(Weight::Semibold));
         ui.painter().text_centered(shown, &l, if ready { Color::WHITE } else { ink.fade(0.35) }, 1.0);
         post = r.clicked && ready;
         ui.space(12.0);
@@ -341,7 +341,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
             let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(56.0));
             stop = ui.in_rect("stop recording", b, |ui| {
                 ui.add(
-                    LineButton::new(Line::Stop, "Stop recording")
+                    LineButton::new(Line::Stop, crate::i18n::tr("voice_stop_recording"))
                         .diameter(56.0)
                         .icon_size(24.0)
                         .tinted(TOMATO),

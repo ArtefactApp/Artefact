@@ -355,7 +355,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
     let (mut png, mut share, mut code, mut design) = (false, false, false, false);
     ui.horizontal(|ui| {
         png = ui.add_enabled(ready, |ui| ui.add(Button::new("Save image").icon(Icon::Download).width(each))).clicked;
-        share = ui.add_enabled(ready, |ui| ui.add(Button::new("Share").icon(Icon::Share).width(each))).clicked;
+        share = ui.add_enabled(ready, |ui| ui.add(Button::new(crate::i18n::tr("common_share")).icon(Icon::Share).width(each))).clicked;
     });
     ui.horizontal(|ui| {
         code = ui.add_enabled(ready, |ui| ui.add(Button::new("Save to library").prominent().width(each))).clicked;
@@ -386,7 +386,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
     ui.add(TextEdit::new(&mut ed.mm).hint("Size on paper (mm, 10 to 180)").width(w));
     ed.mm.retain(|c| c.is_ascii_digit() || c == '.');
     ed.mm.truncate(5);
-    if ui.add_enabled(ready && mm.is_some(), |ui| ui.add(Button::new("Save as PDF").icon(Icon::Download).width(w))).clicked
+    if ui.add_enabled(ready && mm.is_some(), |ui| ui.add(Button::new(crate::i18n::tr("mindmap_save_pdf")).icon(Icon::Download).width(w))).clicked
         && let (Some(mm), Some(a)) = (mm, ed.export_art(ui.ctx, content))
     {
         let slot = export::print_slot(&a, export::points(mm));

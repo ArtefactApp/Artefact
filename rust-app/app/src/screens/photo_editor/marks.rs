@@ -281,6 +281,9 @@ pub fn light(c: Color) -> bool {
 
 /// The style of a label's text at `size` points.
 pub fn label_style(font: u8, size: f32) -> TextStyle {
+    if let Some((family, _)) = super::fonts::custom(font) {
+        return TextStyle::new(size).family(family).weight(Weight::Bold);
+    }
     match font % 4 {
         0 => Face::Outfit(700).at(size),
         1 => Face::Serif.at(size),

@@ -11,6 +11,7 @@
 //! it away. Pinch zooms the picture in every mode but Crop.
 
 mod develop;
+pub mod fonts;
 mod geometry;
 mod marks;
 mod bake;
@@ -136,6 +137,8 @@ pub struct State {
     last_ink: usize,
     last_style: u8,
     last_font: u8,
+    /// The word the font picker was opened for.
+    font_for: Option<usize>,
     canvas: Canvas,
     view_center: Vec2,
     touch: Touch,
@@ -191,6 +194,7 @@ impl Default for State {
             last_ink: 0,
             last_style: 0,
             last_font: 0,
+            font_for: None,
             canvas: Canvas::new(),
             view_center: Vec2::ZERO,
             touch: Touch::default(),
@@ -453,6 +457,22 @@ fn fit(area: Rect, ratio: f32) -> Rect {
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let crate::shell::Route::PhotoEditor(id) = nav.current() else { return };
+    fonts::init(ctx, data.data_dir.as_deref());
+    // A font file the picker brought, for the word that asked.
+    if let Some(files) = crate::host::take_files("photo-font")
+        && let Some(file) = files.first()
+    {
+        match fonts::add(ctx, data.data_dir.as_deref(), file) {
+            Some(i) => {
+                if let Some(l) = state.font_for.take().and_then(|k| state.marks.labels.get_mut(k)) {
+                    l.font = i;
+                    state.last_font = i;
+                }
+            }
+            None => ctx.toast(Some(Icon::Warning), crate::i18n::tr("photo_font_unusable")),
+        }
+        state.font_for = None;
+    }
     // Opened again after it closed: a real stack has a screen below; the
     // page that is leaving is drawn with one that has not, and keeps its edit.
     let reopened = state.closing && nav.can_back();
@@ -1687,6 +1707,7 @@ fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, pictu
     }
 
     let mut act = None;
+    let mut font_at = None;
     bar(ctx, "photo text tools", bar2, |ui| {
         let y = bar2.center().y;
         // Add text: a Sky pill.
@@ -1715,9 +1736,12 @@ fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, pictu
         if let Some(i) = chosen {
             let lab = &state.marks.labels[i];
             let mut x = pill.max.x + 8.0;
-            // Font: "Aa" in that font, cycles four.
+            // Font: "Aa" in that font, opens the list of fonts.
             let b = Rect::from_min_size(vec2(x, y - 21.0), Vec2::splat(42.0));
-            if sample_button(ui, b, "Aa", marks::label_style(lab.font, 17.0)).clicked {
+            font_at = Some(b);
+            let r = sample_button(ui, b, crate::i18n::tr("photo_font_sample"), marks::label_style(lab.font, 17.0));
+            ui.ctx.access_label(r.id, crate::i18n::tr("photo_font_choose"));
+            if r.clicked {
                 act = Some(1);
             }
             x += 46.0;
@@ -1757,10 +1781,8 @@ fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, pictu
             start_typing(state, i);
             ctx.haptic(Feel::Tick);
         }
-        (Some(1), Some(i)) => {
-            let l = &mut state.marks.labels[i];
-            l.font = (l.font + 1) % 4;
-            state.last_font = l.font;
+        (Some(1), Some(_)) => {
+            ctx.set_popup(Id::new("photo font menu"), true);
             ctx.haptic(Feel::Tick);
         }
         (Some(2), Some(i)) => {
@@ -1776,6 +1798,35 @@ fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, pictu
             ctx.haptic(Feel::Fall);
         }
         _ => {}
+    }
+    // The list of fonts, each by name, the word's own ticked, and "Add a font".
+    if let (Some(at), Some(i)) = (font_at, chosen) {
+        let mut pick: Option<u8> = None;
+        let mut add = false;
+        let cur = state.marks.labels[i].font;
+        rust_glass::widgets::popup::popup(ctx, Id::new("photo font menu"), at, 240.0, |ui| {
+            for k in 0..fonts::count() {
+                let name = fonts::name(k);
+                if ui.add(MenuItem::new(&name).checked(k == cur)).clicked() {
+                    pick = Some(k);
+                }
+            }
+            if ui.add(MenuItem::new(crate::i18n::tr("photo_font_add")).icon(Icon::Plus)).clicked() {
+                add = true;
+            }
+        });
+        if pick.is_some() || add {
+            ctx.set_popup(Id::new("photo font menu"), false);
+        }
+        if let Some(k) = pick {
+            state.marks.labels[i].font = k;
+            state.last_font = k;
+            ctx.haptic(Feel::Tick);
+        }
+        if add {
+            state.font_for = Some(i);
+            crate::host::pick_files(ctx, "photo-font", &["font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream"], false);
+        }
     }
 }
 

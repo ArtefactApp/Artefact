@@ -316,7 +316,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             Act::Share(text) => crate::host::share_text(ctx, &text),
             Act::OpenPhoto(p) => {
                 if live_nav {
-                    nav.push(Route::PhotoEditor(p));
+                    nav.push(Route::PhotoPreview(p));
                 }
             }
         }

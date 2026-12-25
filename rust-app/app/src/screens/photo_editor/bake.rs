@@ -161,6 +161,11 @@ fn fonts() -> FontSystem {
     } else {
         db.load_system_fonts();
     }
+    for f in super::fonts::files() {
+        if let Ok(bytes) = std::fs::read(f) {
+            db.load_font_data(bytes);
+        }
+    }
     FontSystem::new_with_locale_and_db("en-US".into(), db)
 }
 
@@ -170,7 +175,9 @@ fn label(img: &mut RgbImage, fonts: &mut FontSystem, cache: &mut SwashCache, l: 
     if size < 1.0 || l.text.is_empty() {
         return;
     }
+    let own = super::fonts::custom(l.font);
     let attrs = match l.font % 4 {
+        _ if own.is_some() => Attrs::new().family(Family::Name(own.as_ref().map_or("", |c| c.0))).weight(Weight(700)),
         0 => Attrs::new().family(Family::Name("Outfit")).weight(Weight(700)),
         1 => Attrs::new().family(Family::Name("DM Serif Display")),
         2 => Attrs::new().family(Family::Monospace).weight(Weight(700)),

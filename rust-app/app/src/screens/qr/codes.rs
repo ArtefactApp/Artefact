@@ -465,7 +465,7 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
             let id = ui.make_id("qr name");
             let out = Field::new(id, &mut name)
                 .style(TextStyle::new(16.0))
-                .hint("Name")
+                .hint(crate::i18n::tr("voice_name_hint"))
                 .focus(first)
                 .caret_at_end(true)
                 .width(width - 28.0)
@@ -478,10 +478,10 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         let each = (width - gap) / 2.0;
         ui.spacing = gap;
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked {
+            if ui.add(Button::new(crate::i18n::tr("common_cancel")).width(each)).clicked {
                 answer = Some(false);
             }
-            if ui.add_enabled(valid, |ui| ui.add(Button::new("Save").prominent().width(each))).clicked {
+            if ui.add_enabled(valid, |ui| ui.add(Button::new(crate::i18n::tr("common_save")).prominent().width(each))).clicked {
                 answer = Some(true);
             }
         });
@@ -537,7 +537,7 @@ fn pick_dialog(ctx: &mut Context, id: &'static str, title: &str, rows: &[String]
                 out = Some(Some(i));
             }
         }
-        if ui.add(Button::new("Cancel").width(w)).clicked {
+        if ui.add(Button::new(crate::i18n::tr("common_cancel")).width(w)).clicked {
             out = Some(None);
         }
     });

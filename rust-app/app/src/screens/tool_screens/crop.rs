@@ -305,7 +305,7 @@ fn body(state: &mut State, ui: &mut Ui, room: f32, pages: i32, ratio: f32, key: 
         let c = r.rect.center();
         let ink = ui.surface.text_color();
         let label = ui
-            .layout_text("All pages", &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold));
+            .layout_text(crate::i18n::tr("tools_all_pages"), &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold));
         ui.painter().text(vec2(r.rect.min.x + rows::PAD + 2.0, c.y - label.size.y * 0.5), &label, ink);
         let reset_w = 84.0;
         let switch = vec2(60.0, 31.0);
@@ -322,7 +322,7 @@ fn body(state: &mut State, ui: &mut Ui, room: f32, pages: i32, ratio: f32, key: 
             vec2(reset_w, ui.ctx.theme.control_height),
         );
         let changed = state.changed();
-        let b = Button::new("Reset").width(reset_w);
+        let b = Button::new(crate::i18n::tr("tools_reset")).width(reset_w);
         if ui.in_rect("crop reset", at, |ui| ui.add_enabled(changed, |ui| ui.add(b))).clicked() {
             state.rect = WHOLE;
         }

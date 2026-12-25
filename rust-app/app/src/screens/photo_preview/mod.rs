@@ -116,10 +116,28 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         let back = Rect::from_min_size(inner.min + vec2(14.0, 14.0 + 8.0), Vec2::splat(44.0));
         ui.in_rect("photo preview back", back, |ui| {
             let r = ui.add(Button::icon_only(Icon::ChevronLeft).back_beat());
-            ui.ctx.access_label(r.id, "Back");
+            ui.ctx.access_label(r.id, crate::i18n::tr("common_back"));
             if r.clicked && nav.can_back() {
                 nav.back();
             }
         });
+        // The menu: the editor opens from here, not from the picture.
+        let more = Rect::from_min_size(vec2(inner.max.x - 14.0 - 44.0, back.min.y), Vec2::splat(44.0));
+        let mut edit = false;
+        ui.in_rect("photo preview menu", more, |ui| {
+            let mut close = false;
+            let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(220.0).show(ui, |ui| {
+                if ui.add(MenuItem::new(crate::i18n::tr("photo_edit")).icon(Icon::Pencil)).clicked() {
+                    edit = true;
+                    close = true;
+                }
+            });
+            if close {
+                ui.ctx.set_popup(m.id, false);
+            }
+        });
+        if edit {
+            nav.replace(Route::PhotoEditor(id));
+        }
     });
 }

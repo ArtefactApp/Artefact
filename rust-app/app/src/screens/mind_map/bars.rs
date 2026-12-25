@@ -341,7 +341,7 @@ fn typing_content(
     });
     if !centre {
         ui.in_rect("typing sibling", parts.sibling, |ui| {
-            if ui.add(GlyphButton::new(Glyph::RowsAdd, "Sibling")).clicked() {
+            if ui.add(GlyphButton::new(Glyph::RowsAdd, crate::i18n::tr("mindmap_sibling"))).clicked() {
                 out.push(Action::Sibling);
             }
         });
@@ -791,10 +791,10 @@ fn hint_content(ctx: &mut Context, area: Rect, opacity: f32, drop: f32, out: &mu
         ui.opacity = opacity;
         ui.horizontal_centered(|ui| {
             ui.spacing = 10.0;
-            if ui.add(Button::new("Add idea").icon(Icon::Plus).prominent().large()).clicked() {
+            if ui.add(Button::new(crate::i18n::tr("mindmap_add_idea")).icon(Icon::Plus).prominent().large()).clicked() {
                 out.push(Action::AddIdea);
             }
-            if ui.add(GlyphButton::new(Glyph::Fit, "Fit to screen").large()).clicked() {
+            if ui.add(GlyphButton::new(Glyph::Fit, crate::i18n::tr("mindmap_fit")).large()).clicked() {
                 out.push(Action::Fit);
             }
         });

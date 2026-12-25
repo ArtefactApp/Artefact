@@ -169,7 +169,7 @@ impl State {
             if let Some(r) = self.pending.take() {
                 let _ = std::fs::remove_file(r.path);
             }
-            ctx.toast(Some(Icon::Warning), "Too short to keep. Hold on a little longer.");
+            ctx.toast(Some(Icon::Warning), crate::i18n::tr("voice_too_short"));
             ctx.haptic(Feel::Reject);
             return;
         }
@@ -374,11 +374,11 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                     ui.in_rect(("voice menu", v.id.0), menu_rect, |ui| {
                         let mut close = false;
                         let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(220.0).show(ui, |ui| {
-                            if ui.add(MenuItem::new("Rename").icon(Icon::Pencil)).clicked() {
+                            if ui.add(MenuItem::new(crate::i18n::tr("common_rename")).icon(Icon::Pencil)).clicked() {
                                 act = Some((v.id, 0));
                                 close = true;
                             }
-                            if ui.add(MenuItem::new("Save to Downloads").icon(Icon::Download)).clicked() {
+                            if ui.add(MenuItem::new(crate::i18n::tr("voice_export")).icon(Icon::Download)).clicked() {
                                 act = Some((v.id, 1));
                                 close = true;
                             }
@@ -387,7 +387,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                                 act = Some((v.id, 2));
                                 close = true;
                             }
-                            if ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked() {
+                            if ui.add(MenuItem::new(crate::i18n::tr("common_delete")).icon(Icon::Trash).destructive()).clicked() {
                                 act = Some((v.id, 3));
                                 close = true;
                             }
@@ -554,7 +554,7 @@ fn recorder(st: &mut State, ctx: &mut Context, area: Rect) -> Option<RecAct> {
             if idle_alpha > 0.01 {
                 let r = ui.interact(ui.make_id("mic"), rect, Sense::Click);
                 if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
-                    n.label("Record a voice note");
+                    n.label(crate::i18n::tr("create_voice"));
                 }
                 let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
                 let ink = ui.surface.text_color();
@@ -570,7 +570,7 @@ fn recorder(st: &mut State, ctx: &mut Context, area: Rect) -> Option<RecAct> {
                 let cancel = Rect::from_center_size(vec2(rect.min.x + 8.0 + 25.0, y), Vec2::splat(50.0));
                 let r = ui.interact(ui.make_id("cancel recording"), cancel, Sense::Click);
                 if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, cancel) {
-                    n.label("Cancel");
+                    n.label(crate::i18n::tr("common_cancel"));
                 }
                 ui.painter().fill(cancel, Corner::Capsule, Color::white(0.82 * a));
                 line_icons::draw(ui, cancel.center(), 20.0, Line::Close, Color::rgb(0.11, 0.14, 0.2).fade(a));
@@ -591,7 +591,7 @@ fn recorder(st: &mut State, ctx: &mut Context, area: Rect) -> Option<RecAct> {
                 let stop = Rect::from_center_size(vec2(rect.max.x - 8.0 - 27.0, y), Vec2::splat(54.0));
                 let r = ui.interact(ui.make_id("stop voice"), stop, Sense::Click);
                 if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, stop) {
-                    n.label("Stop recording");
+                    n.label(crate::i18n::tr("voice_stop_recording"));
                 }
                 let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
                 let shown = stop.scale_from_center(sink, sink);
@@ -656,7 +656,7 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
             let id = ui.make_id("voice name");
             let out = Field::new(id, &mut name)
                 .style(TextStyle::new(16.0))
-                .hint("Name")
+                .hint(crate::i18n::tr("voice_name_hint"))
                 .focus(first)
                 .caret_at_end(true)
                 .width(w - 28.0)
@@ -671,7 +671,7 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
         let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
         let shown = btn.scale_from_center(sink, sink);
         ui.painter().fill(shown, Corner::Capsule, SKY);
-        let l = ui.layout_text("Save", &TextStyle::new(16.0).weight(Weight::Semibold));
+        let l = ui.layout_text(crate::i18n::tr("common_save"), &TextStyle::new(16.0).weight(Weight::Semibold));
         ui.painter().text_centered(shown, &l, Color::WHITE, 1.0);
         if r.clicked {
             save = true;

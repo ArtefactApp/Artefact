@@ -347,7 +347,7 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
     let soft = ui.surface.secondary_color();
     let now = ui.ctx.time;
     let mut act = Act::None;
-    let title = ui.layout_text("My QR code", &TextStyle::new(17.0).weight(Weight::Semibold));
+    let title = ui.layout_text(crate::i18n::tr("my_qr"), &TextStyle::new(17.0).weight(Weight::Semibold));
     let t = ui.allocate(vec2(w, TITLE));
     ui.painter().text(
         vec2(t.center().x - title.size.x * 0.5, t.center().y - title.size.y * 0.5),
@@ -378,7 +378,7 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
         &name,
         ink.fade(a),
     );
-    let caption = ui.layout_text("Scan to add contact", &TextStyle::new(14.0));
+    let caption = ui.layout_text(crate::i18n::tr("my_qr_scan"), &TextStyle::new(14.0));
     let r = ui.allocate(vec2(w, 20.0));
     let a = st.reveal(n + 1, r.center(), now);
     ui.painter().text(
@@ -475,7 +475,7 @@ fn form(st: &mut MyQr, ui: &mut Ui, w: f32, act: &mut Act) {
     }
     ui.space(10.0);
     let valid = !st.draft.name.trim().is_empty();
-    let r = ui.add_enabled(valid, |ui| ui.add(Button::new("Show my QR code").prominent().width(w)));
+    let r = ui.add_enabled(valid, |ui| ui.add(Button::new(crate::i18n::tr("my_qr_show")).prominent().width(w)));
     if r.clicked {
         *act = Act::Show { source: r.rect, focus: r.pointer };
     }

@@ -110,7 +110,7 @@ impl<'a> Dial<'a> {
         // Up or down, a finger scrolls the page instead.
         ui.ctx.drags_sideways(id);
         if let Some(n) = ui.access(id, Role::Slider, rect) {
-            n.label("Straighten");
+            n.label(crate::i18n::tr("photo_straighten"));
         }
         let mut changed = false;
         let before = *self.angle;

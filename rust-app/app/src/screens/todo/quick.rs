@@ -105,7 +105,7 @@ pub fn show(q: &mut Quick, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &
                     pick = Some(l.id);
                 }
             }
-            if ui.add(Button::new("New list").icon(Icon::Plus)).clicked() {
+            if ui.add(Button::new(crate::i18n::tr("quick_todo_new_list")).icon(Icon::Plus)).clicked() {
                 q.naming = !q.naming;
             }
         });

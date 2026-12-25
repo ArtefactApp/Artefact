@@ -338,7 +338,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         let w = area.width();
         // The title in the middle of the top bar; Back at the left.
         let bar = Rect::from_min_size(area.min + vec2(0.0, 8.0), vec2(w, 48.0));
-        let title = ui.layout_text("QR Scanner", &TextStyle::new(17.0).weight(Weight::Semibold));
+        let title = ui.layout_text(crate::i18n::tr("qr_scanner"), &TextStyle::new(17.0).weight(Weight::Semibold));
         ui.painter().text(
             vec2(bar.center().x - title.size.x * 0.5, bar.center().y - title.size.y * 0.5),
             &title,
@@ -381,7 +381,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
 
         // The prompt and the status.
         let prompt = ui.layout_text(
-            "Point the camera at a QR code",
+            crate::i18n::tr("qr_scan_prompt"),
             &TextStyle::new(16.0).weight(Weight::Medium).align(TextAlign::Center).wrap(w - 64.0),
         );
         let y = view.max.y + 28.0;
@@ -432,7 +432,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         let slot = Rect::from_center_size(vec2(area.center().x, area.max.y - 24.0 - 26.0), vec2(bw, 52.0));
         ui.in_rect("qr from image", slot, |ui| {
             let r = ui
-                .add_enabled(!busy, |ui| ui.add(Button::new("Scan from image").icon(Icon::Photo).width(bw)));
+                .add_enabled(!busy, |ui| ui.add(Button::new(crate::i18n::tr("qr_from_image")).icon(Icon::Photo).width(bw)));
             pick = r.clicked;
         });
     });
@@ -577,7 +577,7 @@ fn result_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         ui.space(2.0);
         let gap = 10.0;
         let each = (w - gap) / 2.0;
-        if link.is_some() && ui.add(Button::new("Open link").icon(Icon::Link).prominent().width(w)).clicked {
+        if link.is_some() && ui.add(Button::new(crate::i18n::tr("sheet_open_link")).icon(Icon::Link).prominent().width(w)).clicked {
             act = Some(Act::Open);
         }
         ui.spacing = gap;
@@ -585,10 +585,10 @@ fn result_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
             act = Some(Act::Save);
         }
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Done").width(each)).clicked {
+            if ui.add(Button::new(crate::i18n::tr("common_done")).width(each)).clicked {
                 act = Some(Act::Done);
             }
-            let mut copy = Button::new("Copy text").icon(Icon::Copy).width(each);
+            let mut copy = Button::new(crate::i18n::tr("viewer_copy_text")).icon(Icon::Copy).width(each);
             if link.is_none() {
                 copy = copy.prominent();
             }
@@ -606,7 +606,7 @@ fn result_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         }
         Some(Act::Copy) => {
             ctx.copy_text(text);
-            ctx.toast(Some(Icon::Check), "Copied");
+            ctx.toast(Some(Icon::Check), crate::i18n::tr("msg_copied"));
             ctx.haptic(Feel::Tap);
             open = false;
         }
@@ -643,15 +643,15 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         let ink = ui.surface.text_color();
         ui.styled_text("Save code", TextStyle::new(17.0).weight(Weight::Semibold), ink);
         let w = ui.available_width();
-        ui.add(TextEdit::new(&mut name).hint("Name").width(w));
+        ui.add(TextEdit::new(&mut name).hint(crate::i18n::tr("voice_name_hint")).width(w));
         let gap = 10.0;
         let each = (w - gap) / 2.0;
         ui.spacing = gap;
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked {
+            if ui.add(Button::new(crate::i18n::tr("common_cancel")).width(each)).clicked {
                 answer = Some(false);
             }
-            if ui.add(Button::new("Save").prominent().width(each)).clicked {
+            if ui.add(Button::new(crate::i18n::tr("common_save")).prominent().width(each)).clicked {
                 answer = Some(true);
             }
         });

@@ -134,7 +134,7 @@ impl Bar<'_> {
                     Vec2::splat(34.0),
                 );
                 out.stop = ui.in_rect("read aloud stop", stop, |ui| {
-                    ui.add(LineButton::new(Line::Stop, "Stop reading").diameter(34.0).icon_size(13.0))
+                    ui.add(LineButton::new(Line::Stop, crate::i18n::tr("read_aloud_stop_reading")).diameter(34.0).icon_size(13.0))
                         .clicked()
                 });
                 if let Some(p) = self.problem {

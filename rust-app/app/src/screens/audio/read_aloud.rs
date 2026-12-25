@@ -357,7 +357,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             && i.encrypted
         {
             ctx.haptic(Feel::Reject);
-            ctx.toast(Some(Icon::Warning), "Read aloud isn't available for password-protected documents.");
+            ctx.toast(Some(Icon::Warning), crate::i18n::tr("msg_read_aloud_encrypted"));
             data.read_aloud_doc = None;
             nav.back();
             return;

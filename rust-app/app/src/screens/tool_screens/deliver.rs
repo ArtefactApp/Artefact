@@ -59,7 +59,7 @@ pub fn file(ctx: &mut Context, data: &mut Data, path: &Path) -> Option<DocId> {
     let name = name_of(path);
     let id = keep(data, path);
     let Some(shown) = host::save_download(ctx, data.data_dir.as_deref(), path, &name) else {
-        ctx.toast(Some(Icon::Warning), "The file couldn\u{2019}t be saved to Downloads.");
+        ctx.toast(Some(Icon::Warning), crate::i18n::tr("files_error_save_downloads"));
         return id;
     };
     let pdf = host::mime_of(&name) == "application/pdf";

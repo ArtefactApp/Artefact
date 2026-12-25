@@ -80,16 +80,16 @@ impl Outline {
         region(ctx, "mind map outline keys", keys, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing = 8.0;
-                if ui.add(Button::new("Outdent")).clicked() {
+                if ui.add(Button::new(crate::i18n::tr("mindmap_outdent"))).clicked() {
                     asks.push(Ask::Out(at));
                 }
-                if ui.add(Button::new("Indent")).clicked() {
+                if ui.add(Button::new(crate::i18n::tr("mindmap_indent"))).clicked() {
                     asks.push(Ask::In(at));
                 }
                 if ui.add(Button::icon_only(Icon::Plus)).clicked() {
                     asks.push(Ask::New(at));
                 }
-                if ui.add(Button::new("Map view").prominent()).clicked() {
+                if ui.add(Button::new(crate::i18n::tr("mindmap_map_view")).prominent()).clicked() {
                     asks.push(Ask::Close);
                 }
             });

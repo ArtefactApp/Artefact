@@ -191,18 +191,18 @@ fn ask_text(ctx: &mut Context, open: &mut bool, name: &mut String, body: &mut St
         let title = TextStyle::new(20.0).weight(Weight::Bold);
         ui.styled_text("Type or paste text", title, ink);
         let width = ui.available_width();
-        ui.add(TextEdit::new(name).hint("Name (optional)").width(width));
-        ui.add(TextEdit::new(body).hint("Write or paste the text here").rows(6).width(width));
+        ui.add(TextEdit::new(name).hint(crate::i18n::tr("tools_text_name")).width(width));
+        ui.add(TextEdit::new(body).hint(crate::i18n::tr("tools_text_hint")).rows(6).width(width));
         ui.space(2.0);
         let gap = 10.0;
         let each = (width - gap) / 2.0;
         ui.spacing = gap;
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Cancel").width(each)).clicked() {
+            if ui.add(Button::new(crate::i18n::tr("common_cancel")).width(each)).clicked() {
                 cancel = true;
             }
             let ready = !body.trim().is_empty();
-            if ui.add_enabled(ready, |ui| ui.add(Button::new("Create PDF").prominent().width(each))).clicked()
+            if ui.add_enabled(ready, |ui| ui.add(Button::new(crate::i18n::tr("common_tool_create_pdf")).prominent().width(each))).clicked()
             {
                 *create = true;
             }

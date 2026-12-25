@@ -138,12 +138,12 @@ pub fn show(p: &mut Preview, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
             }
         });
         ui.in_rect("pdf", cells[1], |ui| {
-            if ui.add(Button::new("PDF")).clicked() {
+            if ui.add(Button::new(crate::i18n::tr("format_pdf"))).clicked() {
                 export_kind = Some("pdf");
             }
         });
         ui.in_rect("make", cells[2], |ui| {
-            if ui.add(Button::new("Make it a mind map").prominent()).clicked() {
+            if ui.add(Button::new(crate::i18n::tr("mindmap_make")).prominent()).clicked() {
                 make = true;
             }
         });
