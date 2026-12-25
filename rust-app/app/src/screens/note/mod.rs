@@ -570,30 +570,26 @@ fn inserted_newline(before: &str, after: &str) -> Option<usize> {
     (after.as_bytes().get(at) == Some(&b'\n') && before.get(at..) == after.get(at + 1..)).then_some(at)
 }
 
-/// The note drawn as a mind map: its title in the middle and a branch for
-/// each line.
-fn open_map(state: &mut State, ctx: &mut Context, data: &mut Data, nav: &mut Nav, note: NoteId) {
-    let existing = state.maps.get(&note).copied().filter(|m| data.map(*m).is_some());
-    let map = match existing {
-        Some(m) => m,
-        None => {
-            let Some(n) = data.note(note) else { return };
-            let title = n.display_title();
-            let body = n.body.clone();
-            let m = data.new_map();
-            if let Some(map) = data.map_mut(m) {
-                let root_color = map.nodes[0].color;
-                map.title = title.clone();
-                map.nodes = parse_outline(&title, &body, root_color);
-            }
-            state.maps.insert(note, m);
-            m
-        }
-    };
-    if nav.can_back() {
-        ctx.set_focus(None);
-        nav.push(Route::MindMap(map));
+/// The note drawn as a mind map to look at (read-only, like Kotlin's
+/// `MindMapScreen`): its title in the middle and a branch for each line. The
+/// preview offers to make it a mind map to work on.
+fn open_map(_state: &mut State, ctx: &mut Context, data: &mut Data, nav: &mut Nav, note: NoteId) {
+    if !nav.can_back() {
+        return;
     }
+    crate::screens::mind_map::drop_preview(data);
+    let Some(n) = data.note(note) else { return };
+    let title = n.display_title();
+    let body = n.body.clone();
+    let m = data.new_map();
+    if let Some(map) = data.map_mut(m) {
+        let root_color = map.nodes[0].color;
+        map.title = title.clone();
+        map.nodes = parse_outline(&title, &body, root_color);
+    }
+    data.map_preview = Some(m);
+    ctx.set_focus(None);
+    nav.push(Route::MindMap(m));
 }
 
 /// Turns the note body into the same heading, bullet, and indentation tree as

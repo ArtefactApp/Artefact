@@ -18,6 +18,8 @@ mod import;
 mod layout;
 mod model;
 mod outline;
+mod preview;
+pub use preview::drop_preview;
 #[cfg(test)]
 mod tests;
 
@@ -62,6 +64,7 @@ struct Ask {
 
 #[derive(Default)]
 pub struct State {
+    preview: preview::Preview,
     current: Option<MapId>,
     /// When the screen was last drawn, to tell a new visit from a frame.
     seen: f64,
@@ -135,6 +138,10 @@ const ZOOM_STEP: f32 = 1.25;
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let Route::MindMap(id) = nav.current() else { return };
+    if data.map_preview == Some(id) {
+        preview::show(&mut state.preview, ctx, area, nav, data, id);
+        return;
+    }
     let at = data.maps.iter().position(|m| m.id == id);
     let entering = state.current != Some(id) || ctx.time - state.seen > 1.0;
     if entering && let Some(i) = at {

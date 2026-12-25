@@ -63,7 +63,7 @@ pub enum StyleOp {
 }
 
 /// Space between a bar and the edge of the screen.
-const MARGIN: f32 = 12.0;
+pub(super) const MARGIN: f32 = 12.0;
 
 /// The widest the glass over the canvas gets. On a tablet or a desktop window
 /// the bars sit in a column in the middle, as on a phone, not stretched from
@@ -190,7 +190,7 @@ pub fn top(ctx: &mut Context, area: Rect, bar: Top, menu: &mut MenuState, out: &
 }
 
 /// The map's name on a capsule of glass, with the mind map mark before it.
-fn name_capsule(ui: &mut Ui, rect: Rect, title: &str) {
+pub(super) fn name_capsule(ui: &mut Ui, rect: Rect, title: &str) {
     let id = ui.make_id("name capsule");
     // It takes the press, so a tap on it is not a tap on the paper below.
     ui.interact(id, rect, Sense::Hover);

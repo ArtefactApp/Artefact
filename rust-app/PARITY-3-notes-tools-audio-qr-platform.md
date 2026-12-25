@@ -293,11 +293,11 @@ Big picture
 | Search ideas with match count and highlight | MindMap.kt:1522 | ✅ count, previous / next, ring on finds, opens folded branches | mind_map/bars.rs, mod.rs |
 | Outline view (list of ideas with indent / outdent), "Map view" toggle | MindMap.kt:2027, 2047 | ✅ lines typed in place, Enter for a new one, Indent / Outdent, Map view (the keys sit at the foot of the screen, not tracked to the keyboard; needs a phone test) | mind_map/outline.rs |
 | Per-idea text style: bold, italic, underline, strike, highlight mark, text colour, larger / smaller, alignment | MindMap.kt:158-190, 1694 | ✅ Style tool: bold, italic, underline, strike, highlight (one colour), text colour, larger / smaller, alignment | mind_map/bars.rs, layout.rs |
-| Text note outline parser (`parseOutline`: headings, bullets, indent, 400 cap) | MindMap.kt:415 | 🟡 a simpler lines-to-branches rule | note/mod.rs:296 |
+| Text note outline parser (`parseOutline`: headings, bullets, indent, 400 cap) | MindMap.kt:415 | ✅ headings, bullets, numbers, indentation, bold marks stripped, 400 ideas (tested) | note/mod.rs `parse_outline` |
 | 400-idea load cap | MindMap.kt:296 | ✅ | mind_map/mod.rs |
 | OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml` | MindMap.kt:374, 1863 | 🟡 reader written and tested; no file handler or preview screen opens a file into a map (outside the mind map folder) | mind_map/import.rs |
 | Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler | MindMap.kt:2122, manifest | 🟡 reader written and tested; no `.excalidraw` file handler yet | mind_map/import.rs |
-| Read-only preview over a text note (`MindMapScreen`) | MindMap.kt:1851 | ❌ the note toolbar creates an editable map instead | note/mod.rs:289 |
+| Read-only preview over a text note (`MindMapScreen`) | MindMap.kt:1851 | ✅ the note toolbar opens a read-only preview (drag, pinch, PNG, PDF, "Make it a mind map" turns it editable in place); a preview left with Back is dropped | mind_map/preview.rs, note/mod.rs |
 | Desk MapCard (92 dp map well, lavender) | Cards.kt:276 | ✅ | home/cards.rs |
 | Empty map pruned on close, new map starts typing the centre | AppViewModel.kt:2983 | ✅ | mind_map/mod.rs:628 |
 
