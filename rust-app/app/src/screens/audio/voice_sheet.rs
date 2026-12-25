@@ -312,13 +312,6 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
     const HEIGHT: f32 = 432.0;
     let width = WIDTH.min(ctx.screen.width() - 28.0);
     dialog::sheet(ctx, Id::new("voice comment sheet"), &mut open, width, HEIGHT, |ui| {
-        // Subtle frosted wash so the document behind never bleeds through.
-        let sheet = {
-            let a = ui.available();
-            Rect { min: a.min - vec2(24.0, 34.0), max: a.max + vec2(24.0, 20.0) }
-        };
-        let wash = if ui.ctx.theme.dark { Color::gray(0.11).fade(0.76) } else { Color::gray(0.97).fade(0.80) };
-        ui.painter().fill(sheet, 34.0, wash);
 
         let w = ui.available_width();
         let ink = ui.surface.text_color();

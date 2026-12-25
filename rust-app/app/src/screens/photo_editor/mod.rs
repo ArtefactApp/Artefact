@@ -588,8 +588,10 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     let mut done = false;
     region(ctx, "photo top", top, |ui| {
         let b = 44.0;
-        let cancel = Rect::from_min_size(vec2(top.min.x, top.min.y + 2.0), Vec2::splat(b));
-        let ok = Rect::from_min_size(vec2(top.max.x - b, top.min.y + 2.0), Vec2::splat(b));
+        // The round buttons are one control high: centre them on the 48 pt mode bar.
+        let drop = (48.0 - ui.ctx.theme.control_height) * 0.5;
+        let cancel = Rect::from_min_size(vec2(top.min.x, top.min.y + drop), Vec2::splat(b));
+        let ok = Rect::from_min_size(vec2(top.max.x - b, top.min.y + drop), Vec2::splat(b));
         ui.in_rect("photo cancel", cancel, |ui| {
             close = ui.add(Button::icon_only(Icon::Close).back_beat()).clicked();
         });
