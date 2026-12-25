@@ -45,7 +45,6 @@ desk_photos_to_pdf	Photos en PDF
 desk_snapshots	Instantanés
 desk_text	Texte
 desk_word_pdf	Pdf
-edit_bold	Gras
 edit_font	Police
 empty_audio_body	Touchez le micro et parlez. Vos notes vocales restent sur ce téléphone.
 empty_audio_title	Dites quelque chose
@@ -197,10 +196,6 @@ lock_note_locked	Verrouillée
 lock_note_unlock	Déverrouiller la note
 lock_unlock	Déverrouiller
 lock_unlock_title	Déverrouiller Artefact
-md_add_paragraph	Ajouter un paragraphe
-md_add_task	Ajouter une tâche
-md_code	Code
-md_italic	Italique
 md_open_as_pages	Ouvrir en pages
 mindmap_add_idea	Ajouter une idée
 mindmap_fit	Ajuster à l'écran
@@ -242,22 +237,28 @@ ocr_import_model	Importer un fichier de langue
 ocr_language	Langue de reconnaissance du texte
 ocr_remove_model	Supprimer %1$s
 pages_rotate_left	Gauche
+photo_adjust	Régler
 photo_blacks	Noirs
 photo_blur	Flou
 photo_clarity	Clarté
 photo_contrast	Contraste
+photo_crop	Recadrer
+photo_draw	Dessiner
 photo_edit	Modifier l'image
 photo_exposure	Exposition
 photo_font_add	Ajouter une police…
 photo_font_choose	Police
 photo_font_sample	Aa
 photo_font_unusable	Ce fichier n'est pas une police qu'Artefact peut utiliser
+photo_free	Libre
 photo_highlights	Hautes lumières
+photo_original	Original
 photo_rotate	Pivoter
 photo_saturation	Saturation
 photo_shadows	Ombres
 photo_sharpen	Netteté
 photo_straighten	Redresser
+photo_text	Texte
 photo_texture	Adoucir / Texture
 photo_vibrance	Vibrance
 photo_vignette	Vignettage
@@ -384,12 +385,23 @@ tools_add_files	Ajouter des fichiers
 tools_all_pages	Toutes les pages
 tools_browse_files	Parcourir les fichiers
 tools_compress_action	Compresser
+tools_compress_high	Compression élevée
+tools_compress_high_desc	Fichier le plus petit, images plus floues
+tools_compress_low	Compression faible
+tools_compress_low_desc	Fichier plus gros, images les plus nettes
+tools_compress_medium	Compression moyenne
+tools_compress_medium_desc	Équilibre entre taille et qualité
 tools_compression_level	Niveau de compression :
 tools_create_from_text	Saisir ou coller du texte
 tools_create_title	Choisissez des fichiers pour créer un PDF
 tools_current_page	Page actuelle
 tools_export_action	Exporter
 tools_export_document	Document
+tools_filter_auto_colour	Couleur auto
+tools_filter_grayscale	Niveaux de gris
+tools_filter_light_text	Texte clair
+tools_filter_original	Original
+tools_filter_whiteboard	Tableau blanc
 tools_or_make_new	Ou en créer un nouveau
 tools_page_number	Page %1$d
 tools_page_of	Page %1$d sur %2$d
@@ -504,4 +516,3 @@ whatsnew_x_retyped	Le texte retapé dans un PDF ne devient plus invisible.
 whatsnew_x_rotate	Le texte des PDF reste net quand vous passez en paysage.
 whatsnew_x_tabs	Les noms de feuilles longs restent dans leurs onglets.
 whatsnew_x_wallpaper	Le texte se lit bien sur les fonds d'écran personnalisés.
-word_heading	Titre

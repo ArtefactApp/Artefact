@@ -45,7 +45,6 @@ desk_photos_to_pdf	Fotos zu PDF
 desk_snapshots	Schnappschüsse
 desk_text	Text
 desk_word_pdf	Pdf
-edit_bold	Fett
 edit_font	Schriftart
 empty_audio_body	Tippe auf das Mikrofon und sprich. Deine Sprachnotizen bleiben auf diesem Telefon.
 empty_audio_title	Sag etwas
@@ -197,10 +196,6 @@ lock_note_locked	Gesperrt
 lock_note_unlock	Notiz entsperren
 lock_unlock	Entsperren
 lock_unlock_title	Artefact entsperren
-md_add_paragraph	Absatz hinzufügen
-md_add_task	Aufgabe hinzufügen
-md_code	Code
-md_italic	Kursiv
 md_open_as_pages	Als Seiten öffnen
 mindmap_add_idea	Idee hinzufügen
 mindmap_fit	An Bildschirm anpassen
@@ -242,22 +237,28 @@ ocr_import_model	Sprachdatei importieren
 ocr_language	Sprache der Texterkennung
 ocr_remove_model	%1$s entfernen
 pages_rotate_left	Links
+photo_adjust	Anpassen
 photo_blacks	Schwarz
 photo_blur	Weichzeichnen
 photo_clarity	Klarheit
 photo_contrast	Kontrast
+photo_crop	Zuschneiden
+photo_draw	Zeichnen
 photo_edit	Bild bearbeiten
 photo_exposure	Belichtung
 photo_font_add	Schrift hinzufügen…
 photo_font_choose	Schrift
 photo_font_sample	Aa
 photo_font_unusable	Diese Datei ist keine Schrift, die Artefact verwenden kann
+photo_free	Frei
 photo_highlights	Lichter
+photo_original	Original
 photo_rotate	Drehen
 photo_saturation	Sättigung
 photo_shadows	Tiefen
 photo_sharpen	Schärfen
 photo_straighten	Gerade ausrichten
+photo_text	Text
 photo_texture	Weichzeichnen / Struktur
 photo_vibrance	Dynamik
 photo_vignette	Vignette
@@ -384,12 +385,23 @@ tools_add_files	Dateien hinzufügen
 tools_all_pages	Alle Seiten
 tools_browse_files	Dateien durchsuchen
 tools_compress_action	Komprimieren
+tools_compress_high	Starke Komprimierung
+tools_compress_high_desc	Kleinste Datei, Bilder weniger scharf
+tools_compress_low	Geringe Komprimierung
+tools_compress_low_desc	Größere Datei, schärfere Bilder
+tools_compress_medium	Mittlere Komprimierung
+tools_compress_medium_desc	Ausgewogenes Verhältnis von Dateigröße und Qualität
 tools_compression_level	Komprimierungsstufe:
 tools_create_from_text	Text eingeben oder einfügen
 tools_create_title	Dateien zum Erstellen eines PDFs auswählen
 tools_current_page	Aktuelle Seite
 tools_export_action	Exportieren
 tools_export_document	Dokument
+tools_filter_auto_colour	Automatische Farbe
+tools_filter_grayscale	Graustufen
+tools_filter_light_text	Heller Text
+tools_filter_original	Original
+tools_filter_whiteboard	Whiteboard
 tools_or_make_new	Oder neu erstellen
 tools_page_number	Seite %1$d
 tools_page_of	Seite %1$d von %2$d
@@ -504,4 +516,3 @@ whatsnew_x_retyped	Neu geschriebener PDF-Text wird nicht mehr unsichtbar.
 whatsnew_x_rotate	PDF-Text bleibt scharf, wenn du ins Querformat drehst.
 whatsnew_x_tabs	Lange Tabellennamen bleiben in ihren Tabs.
 whatsnew_x_wallpaper	Text ist über eigenen Hintergrundbildern gut lesbar.
-word_heading	Überschrift

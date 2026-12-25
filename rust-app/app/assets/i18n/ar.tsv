@@ -45,7 +45,6 @@ desk_photos_to_pdf	صور إلى PDF
 desk_snapshots	لقطات
 desk_text	نص
 desk_word_pdf	Pdf
-edit_bold	عريض
 edit_font	الخط
 empty_audio_body	انقر على الميكروفون وتحدث. تبقى ملاحظاتك الصوتية على هذا الهاتف.
 empty_audio_title	قل شيئًا
@@ -201,10 +200,6 @@ lock_note_locked	مقفلة
 lock_note_unlock	إلغاء قفل الملاحظة
 lock_unlock	فتح القفل
 lock_unlock_title	فتح قفل Artefact
-md_add_paragraph	إضافة فقرة
-md_add_task	إضافة مهمة
-md_code	رمز
-md_italic	مائل
 md_open_as_pages	فتح كصفحات
 mindmap_add_idea	إضافة فكرة
 mindmap_fit	ملاءمة الشاشة
@@ -250,22 +245,28 @@ ocr_import_model	استيراد ملف لغة
 ocr_language	لغة التعرّف على النص
 ocr_remove_model	إزالة %1$s
 pages_rotate_left	يسار
+photo_adjust	ضبط
 photo_blacks	الأسود
 photo_blur	تمويه
 photo_clarity	الوضوح
 photo_contrast	التباين
+photo_crop	اقتصاص
+photo_draw	رسم
 photo_edit	تعديل الصورة
 photo_exposure	التعريض
 photo_font_add	إضافة خط…
 photo_font_choose	الخط
 photo_font_sample	Aa
 photo_font_unusable	هذا الملف ليس خطًا يمكن لـ Artefact استخدامه
+photo_free	حر
 photo_highlights	الإضاءات
+photo_original	الأصل
 photo_rotate	تدوير
 photo_saturation	التشبع
 photo_shadows	الظلال
 photo_sharpen	الحدّة
 photo_straighten	تقويم
+photo_text	نص
 photo_texture	تنعيم / ملمس
 photo_vibrance	الحيوية
 photo_vignette	تظليل الحواف
@@ -392,12 +393,23 @@ tools_add_files	إضافة ملفات
 tools_all_pages	كل الصفحات
 tools_browse_files	استعراض الملفات
 tools_compress_action	ضغط
+tools_compress_high	ضغط عالٍ
+tools_compress_high_desc	أصغر حجم، وصور أقل وضوحًا
+tools_compress_low	ضغط منخفض
+tools_compress_low_desc	حجم أكبر، وصور بأعلى وضوح
+tools_compress_medium	ضغط متوسط
+tools_compress_medium_desc	توازن بين الحجم والجودة
 tools_compression_level	مستوى الضغط:
 tools_create_from_text	اكتب نصًا أو الصقه
 tools_create_title	اختر ملفات لإنشاء PDF
 tools_current_page	الصفحة الحالية
 tools_export_action	تصدير
 tools_export_document	مستند
+tools_filter_auto_colour	ألوان تلقائية
+tools_filter_grayscale	تدرّج رمادي
+tools_filter_light_text	نص فاتح
+tools_filter_original	الأصل
+tools_filter_whiteboard	سبورة بيضاء
 tools_or_make_new	أو أنشئ ملفًا جديدًا
 tools_page_number	الصفحة %1$d
 tools_page_of	الصفحة %1$d من %2$d
@@ -512,4 +524,3 @@ whatsnew_x_retyped	لم يعد نص PDF المُعاد كتابته يختفي.
 whatsnew_x_rotate	يبقى نص PDF واضحًا بعد التدوير إلى الوضع الأفقي.
 whatsnew_x_tabs	تبقى أسماء الأوراق الطويلة داخل علاماتها.
 whatsnew_x_wallpaper	يُقرأ النص بوضوح فوق الخلفيات المخصصة.
-word_heading	عنوان

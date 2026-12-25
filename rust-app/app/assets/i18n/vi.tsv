@@ -45,7 +45,6 @@ desk_photos_to_pdf	Ảnh sang PDF
 desk_snapshots	Ảnh chụp
 desk_text	Văn bản
 desk_word_pdf	Pdf
-edit_bold	Đậm
 edit_font	Phông chữ
 empty_audio_body	Chạm vào micrô và nói. Ghi chú giọng nói của bạn chỉ nằm trên điện thoại này.
 empty_audio_title	Nói gì đó đi
@@ -197,10 +196,6 @@ lock_note_locked	Đã khóa
 lock_note_unlock	Mở khóa ghi chú
 lock_unlock	Mở khóa
 lock_unlock_title	Mở khóa Artefact
-md_add_paragraph	Thêm đoạn văn
-md_add_task	Thêm công việc
-md_code	Mã
-md_italic	Nghiêng
 md_open_as_pages	Mở dưới dạng trang
 mindmap_add_idea	Thêm ý tưởng
 mindmap_fit	Vừa màn hình
@@ -242,22 +237,28 @@ ocr_import_model	Nhập tệp ngôn ngữ
 ocr_language	Ngôn ngữ nhận dạng văn bản
 ocr_remove_model	Xóa %1$s
 pages_rotate_left	Trái
+photo_adjust	Điều chỉnh
 photo_blacks	Màu đen
 photo_blur	Làm mờ
 photo_clarity	Độ rõ
 photo_contrast	Tương phản
+photo_crop	Cắt
+photo_draw	Vẽ
 photo_edit	Sửa ảnh
 photo_exposure	Phơi sáng
 photo_font_add	Thêm phông chữ…
 photo_font_choose	Phông chữ
 photo_font_sample	Aa
 photo_font_unusable	Tệp đó không phải phông chữ Artefact dùng được
+photo_free	Tự do
 photo_highlights	Vùng sáng
+photo_original	Gốc
 photo_rotate	Xoay
 photo_saturation	Độ bão hòa
 photo_shadows	Vùng tối
 photo_sharpen	Làm nét
 photo_straighten	Làm thẳng
+photo_text	Chữ
 photo_texture	Làm mềm / Tạo vân
 photo_vibrance	Độ rực màu
 photo_vignette	Làm tối viền
@@ -384,12 +385,23 @@ tools_add_files	Thêm tệp
 tools_all_pages	Tất cả trang
 tools_browse_files	Duyệt tệp
 tools_compress_action	Nén
+tools_compress_high	Nén cao
+tools_compress_high_desc	Tệp nhỏ nhất, hình ảnh kém sắc nét hơn
+tools_compress_low	Nén thấp
+tools_compress_low_desc	Tệp lớn hơn, hình ảnh sắc nét nhất
+tools_compress_medium	Nén vừa
+tools_compress_medium_desc	Cân bằng dung lượng và chất lượng
 tools_compression_level	Mức nén:
 tools_create_from_text	Nhập hoặc dán văn bản
 tools_create_title	Chọn tệp để tạo PDF
 tools_current_page	Trang hiện tại
 tools_export_action	Xuất
 tools_export_document	Tài liệu
+tools_filter_auto_colour	Màu tự động
+tools_filter_grayscale	Thang độ xám
+tools_filter_light_text	Văn bản sáng
+tools_filter_original	Gốc
+tools_filter_whiteboard	Bảng trắng
 tools_or_make_new	Hoặc tạo mới
 tools_page_number	Trang %1$d
 tools_page_of	Trang %1$d / %2$d
@@ -504,4 +516,3 @@ whatsnew_x_retyped	Chữ PDF được gõ lại không còn bị ẩn.
 whatsnew_x_rotate	Chữ trong PDF vẫn sắc nét khi xoay ngang.
 whatsnew_x_tabs	Tên trang tính dài nằm gọn trong thẻ.
 whatsnew_x_wallpaper	Chữ dễ đọc trên hình nền tùy chỉnh.
-word_heading	Tiêu đề

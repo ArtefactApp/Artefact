@@ -46,7 +46,6 @@ desk_snapshots	Anlık görüntüler
 desk_text	Metin
 desk_word_pdf	Pdf
 edit_add_link	Bağlantı ekle
-edit_bold	Kalın
 edit_font	Yazı tipi
 edit_link_address	Web adresi (https://…)
 empty_audio_body	Mikrofona dokunun ve konuşun. Sesli notlarınız bu telefonda kalır.
@@ -198,10 +197,6 @@ lock_note_locked	Kilitli
 lock_note_unlock	Notun kilidini aç
 lock_unlock	Kilidi aç
 lock_unlock_title	Artefact'ın kilidini aç
-md_add_paragraph	Paragraf ekle
-md_add_task	Görev ekle
-md_code	Kod
-md_italic	İtalik
 md_open_as_pages	Sayfalar olarak aç
 mindmap_add_idea	Fikir ekle
 mindmap_fit	Ekrana sığdır
@@ -242,22 +237,28 @@ notes_list_title_hint	Liste adı
 notes_pin	En üste sabitle
 notes_unpin	Sabitlemeyi kaldır
 pages_rotate_left	Sol
+photo_adjust	Ayarla
 photo_blacks	Siyahlar
 photo_blur	Bulanıklaştır
 photo_clarity	Netlik
 photo_contrast	Kontrast
+photo_crop	Kırp
+photo_draw	Çiz
 photo_edit	Resmi düzenle
 photo_exposure	Pozlama
 photo_font_add	Yazı tipi ekle…
 photo_font_choose	Yazı tipi
 photo_font_sample	Aa
 photo_font_unusable	Bu dosya, Artefact'ın kullanabileceği bir yazı tipi değil
+photo_free	Serbest
 photo_highlights	Açık tonlar
+photo_original	Orijinal
 photo_rotate	Döndür
 photo_saturation	Doygunluk
 photo_shadows	Gölgeler
 photo_sharpen	Keskinleştir
 photo_straighten	Düzelt
+photo_text	Metin
 photo_texture	Yumuşatma / Doku
 photo_vibrance	Canlılık
 photo_vignette	Vinyet
@@ -379,12 +380,23 @@ tools_add_files	Dosya ekle
 tools_all_pages	Tüm sayfalar
 tools_browse_files	Dosyalara göz at
 tools_compress_action	Sıkıştır
+tools_compress_high	Yüksek sıkıştırma
+tools_compress_high_desc	En küçük dosya, daha düşük görüntü netliği
+tools_compress_low	Düşük sıkıştırma
+tools_compress_low_desc	Daha büyük dosya, görüntüler en net
+tools_compress_medium	Orta sıkıştırma
+tools_compress_medium_desc	Dengeli dosya boyutu ve kalite
 tools_compression_level	Sıkıştırma düzeyi:
 tools_create_from_text	Metin yazın veya yapıştırın
 tools_create_title	PDF oluşturmak için dosya seçin
 tools_current_page	Geçerli sayfa
 tools_export_action	Dışa aktar
 tools_export_document	Belge
+tools_filter_auto_colour	Otomatik renk
+tools_filter_grayscale	Gri tonlamalı
+tools_filter_light_text	Açık renkli metin
+tools_filter_original	Orijinal
+tools_filter_whiteboard	Beyaz tahta
 tools_or_make_new	Ya da yeni bir tane oluşturun
 tools_page_number	Sayfa %1$d
 tools_page_of	Sayfa %1$d/%2$d
@@ -502,4 +514,3 @@ whatsnew_x_retyped	Yeniden yazılan PDF metni artık görünmez olmuyor.
 whatsnew_x_rotate	PDF metni yatay moda geçince net kalıyor.
 whatsnew_x_tabs	Uzun sayfa adları sekmelerinin içinde kalıyor.
 whatsnew_x_wallpaper	Metin özel duvar kâğıtlarının üzerinde rahatça okunuyor.
-word_heading	Başlık

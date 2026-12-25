@@ -45,7 +45,6 @@ desk_photos_to_pdf	Fotos a PDF
 desk_snapshots	Instantáneas
 desk_text	Texto
 desk_word_pdf	Pdf
-edit_bold	Negrita
 edit_font	Fuente
 empty_audio_body	Toca el micrófono y habla. Tus notas de voz se quedan en este teléfono.
 empty_audio_title	Di algo
@@ -197,10 +196,6 @@ lock_note_locked	Bloqueada
 lock_note_unlock	Desbloquear nota
 lock_unlock	Desbloquear
 lock_unlock_title	Desbloquear Artefact
-md_add_paragraph	Añadir un párrafo
-md_add_task	Añadir una tarea
-md_code	Código
-md_italic	Cursiva
 md_open_as_pages	Abrir como páginas
 mindmap_add_idea	Añadir idea
 mindmap_fit	Ajustar a la pantalla
@@ -242,22 +237,28 @@ ocr_import_model	Importar archivo de idioma
 ocr_language	Idioma del reconocimiento de texto
 ocr_remove_model	Eliminar %1$s
 pages_rotate_left	Izquierda
+photo_adjust	Ajustar
 photo_blacks	Negros
 photo_blur	Desenfocar
 photo_clarity	Claridad
 photo_contrast	Contraste
+photo_crop	Recortar
+photo_draw	Dibujar
 photo_edit	Editar imagen
 photo_exposure	Exposición
 photo_font_add	Añadir una fuente…
 photo_font_choose	Fuente
 photo_font_sample	Aa
 photo_font_unusable	Ese archivo no es una fuente que Artefact pueda usar
+photo_free	Libre
 photo_highlights	Luces
+photo_original	Original
 photo_rotate	Girar
 photo_saturation	Saturación
 photo_shadows	Sombras
 photo_sharpen	Nitidez
 photo_straighten	Enderezar
+photo_text	Texto
 photo_texture	Suavizar / Textura
 photo_vibrance	Intensidad
 photo_vignette	Viñeta
@@ -384,12 +385,23 @@ tools_add_files	Añadir archivos
 tools_all_pages	Todas las páginas
 tools_browse_files	Explorar archivos
 tools_compress_action	Comprimir
+tools_compress_high	Compresión alta
+tools_compress_high_desc	Archivo más pequeño, imágenes más suaves
+tools_compress_low	Compresión baja
+tools_compress_low_desc	Archivo más grande, imágenes más nítidas
+tools_compress_medium	Compresión media
+tools_compress_medium_desc	Tamaño y calidad equilibrados
 tools_compression_level	Nivel de compresión:
 tools_create_from_text	Escribir o pegar texto
 tools_create_title	Elige archivos para crear un PDF
 tools_current_page	Página actual
 tools_export_action	Exportar
 tools_export_document	Documento
+tools_filter_auto_colour	Color automático
+tools_filter_grayscale	Escala de grises
+tools_filter_light_text	Texto claro
+tools_filter_original	Original
+tools_filter_whiteboard	Pizarra
 tools_or_make_new	O crear uno nuevo
 tools_page_number	Página %1$d
 tools_page_of	Página %1$d de %2$d
@@ -504,4 +516,3 @@ whatsnew_x_retyped	El texto reescrito en un PDF ya no se vuelve invisible.
 whatsnew_x_rotate	El texto del PDF se ve nítido al girar a horizontal.
 whatsnew_x_tabs	Los nombres largos de hojas quedan dentro de sus pestañas.
 whatsnew_x_wallpaper	El texto se lee bien sobre fondos de pantalla personalizados.
-word_heading	Título

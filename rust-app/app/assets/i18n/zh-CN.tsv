@@ -45,7 +45,6 @@ desk_photos_to_pdf	照片转 PDF
 desk_snapshots	扫描件
 desk_text	文本
 desk_word_pdf	PDF
-edit_bold	加粗
 edit_font	字体
 empty_audio_body	轻点麦克风就能开录。录好的语音笔记只保存在手机里。
 empty_audio_title	录下想说的话
@@ -197,10 +196,6 @@ lock_note_locked	已锁定
 lock_note_unlock	解锁笔记
 lock_unlock	解锁
 lock_unlock_title	解锁 Artefact
-md_add_paragraph	添加段落
-md_add_task	添加任务
-md_code	代码
-md_italic	斜体
 md_open_as_pages	以页面打开
 mindmap_add_idea	添加想法
 mindmap_fit	适应屏幕
@@ -242,22 +237,28 @@ ocr_import_model	导入语言文件
 ocr_language	文字识别语言
 ocr_remove_model	移除%1$s
 pages_rotate_left	左转
+photo_adjust	调整
 photo_blacks	黑色色阶
 photo_blur	模糊
 photo_clarity	清晰度
 photo_contrast	对比度
+photo_crop	裁剪
+photo_draw	绘制
 photo_edit	编辑图片
 photo_exposure	曝光
 photo_font_add	添加字体…
 photo_font_choose	字体
 photo_font_sample	Aa
 photo_font_unusable	该文件不是 Artefact 可用的字体
+photo_free	自由裁剪
 photo_highlights	高光
+photo_original	原图
 photo_rotate	旋转
 photo_saturation	饱和度
 photo_shadows	阴影
 photo_sharpen	锐化
 photo_straighten	拉直
+photo_text	文本
 photo_texture	柔化与纹理
 photo_vibrance	自然饱和度
 photo_vignette	晕影
@@ -384,12 +385,23 @@ tools_add_files	添加文件
 tools_all_pages	所有页面
 tools_browse_files	浏览文件
 tools_compress_action	压缩
+tools_compress_high	强力压缩
+tools_compress_high_desc	体积最小，图片清晰度较低
+tools_compress_low	轻度压缩
+tools_compress_low_desc	体积稍大，图片最清晰
+tools_compress_medium	均衡压缩
+tools_compress_medium_desc	文件大小和图片清晰度兼顾
 tools_compression_level	压缩级别
 tools_create_from_text	输入或粘贴文本
 tools_create_title	选择要转成 PDF 的文件
 tools_current_page	当前页
 tools_export_action	导出
 tools_export_document	文档
+tools_filter_auto_colour	自动调色
+tools_filter_grayscale	灰度
+tools_filter_light_text	增强浅色文字
+tools_filter_original	原图
+tools_filter_whiteboard	白板
 tools_or_make_new	也可以从头创建
 tools_page_number	第 %1$d 页
 tools_page_of	第 %1$d 页，共 %2$d 页
@@ -504,4 +516,3 @@ whatsnew_x_retyped	重新输入的 PDF 文字不再消失。
 whatsnew_x_rotate	横屏后 PDF 文字依然清晰。
 whatsnew_x_tabs	较长的工作表名称不再超出标签页。
 whatsnew_x_wallpaper	自定义壁纸上的文字清晰可读。
-word_heading	标题

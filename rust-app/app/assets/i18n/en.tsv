@@ -46,7 +46,6 @@ desk_snapshots	Snapshots
 desk_text	Text
 desk_word_pdf	Pdf
 edit_add_link	Add link
-edit_bold	Bold
 edit_font	Font
 edit_link_address	Web address (https://…)
 empty_audio_body	Tap the microphone and talk. Your voice notes stay on this phone.
@@ -199,10 +198,6 @@ lock_note_locked	Locked
 lock_note_unlock	Unlock note
 lock_unlock	Unlock
 lock_unlock_title	Unlock Artefact
-md_add_paragraph	Add a paragraph
-md_add_task	Add a task
-md_code	Code
-md_italic	Italic
 md_open_as_pages	Open as pages
 mindmap_add_idea	Add idea
 mindmap_fit	Fit to screen
@@ -247,22 +242,28 @@ ocr_import_model	Import language file
 ocr_language	Text recognition language
 ocr_remove_model	Remove %1$s
 pages_rotate_left	Left
+photo_adjust	Adjust
 photo_blacks	Blacks
 photo_blur	Blur
 photo_clarity	Clarity
 photo_contrast	Contrast
+photo_crop	Crop
+photo_draw	Draw
 photo_edit	Edit picture
 photo_exposure	Exposure
 photo_font_add	Add a font…
 photo_font_choose	Font
 photo_font_sample	Aa
 photo_font_unusable	That file isn't a font Artefact can use
+photo_free	Free
 photo_highlights	Highlights
+photo_original	Original
 photo_rotate	Rotate
 photo_saturation	Saturation
 photo_shadows	Shadows
 photo_sharpen	Sharpen
 photo_straighten	Straighten
+photo_text	Text
 photo_texture	Soften / Texture
 photo_vibrance	Vibrance
 photo_vignette	Vignette
@@ -391,12 +392,23 @@ tools_add_files	Add files
 tools_all_pages	All pages
 tools_browse_files	Browse files
 tools_compress_action	Compress
+tools_compress_high	High compression
+tools_compress_high_desc	Smallest file, images softer
+tools_compress_low	Low compression
+tools_compress_low_desc	Bigger file, images sharpest
+tools_compress_medium	Medium compression
+tools_compress_medium_desc	Balanced file size and quality
 tools_compression_level	Compression level:
 tools_create_from_text	Type or paste text
 tools_create_title	Choose files to make a PDF
 tools_current_page	Current page
 tools_export_action	Export
 tools_export_document	Document
+tools_filter_auto_colour	Auto colour
+tools_filter_grayscale	Grayscale
+tools_filter_light_text	Light text
+tools_filter_original	Original
+tools_filter_whiteboard	Whiteboard
 tools_or_make_new	Or make a new one
 tools_page_number	Page %1$d
 tools_page_of	Page %1$d of %2$d
@@ -514,4 +526,3 @@ whatsnew_x_retyped	Retyped PDF text no longer goes invisible.
 whatsnew_x_rotate	PDF text stays sharp after you turn to landscape.
 whatsnew_x_tabs	Long sheet names stay inside their tabs.
 whatsnew_x_wallpaper	Text reads clearly over custom wallpapers.
-word_heading	Heading

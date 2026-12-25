@@ -45,7 +45,6 @@ desk_photos_to_pdf	Фото в PDF
 desk_snapshots	Снимки
 desk_text	Текст
 desk_word_pdf	Pdf
-edit_bold	Жирный
 edit_font	Шрифт
 empty_audio_body	Нажмите на микрофон и говорите. Голосовые заметки остаются на этом телефоне.
 empty_audio_title	Скажите что-нибудь
@@ -199,10 +198,6 @@ lock_note_locked	Заблокировано
 lock_note_unlock	Разблокировать заметку
 lock_unlock	Разблокировать
 lock_unlock_title	Разблокировать Artefact
-md_add_paragraph	Добавить абзац
-md_add_task	Добавить задачу
-md_code	Код
-md_italic	Курсив
 md_open_as_pages	Открыть как страницы
 mindmap_add_idea	Добавить мысль
 mindmap_fit	По размеру экрана
@@ -246,22 +241,28 @@ ocr_import_model	Импортировать языковой файл
 ocr_language	Язык распознавания текста
 ocr_remove_model	Удалить %1$s
 pages_rotate_left	Влево
+photo_adjust	Настройка
 photo_blacks	Чёрные
 photo_blur	Размытие
 photo_clarity	Чёткость
 photo_contrast	Контраст
+photo_crop	Обрезать
+photo_draw	Рисовать
 photo_edit	Изменить изображение
 photo_exposure	Экспозиция
 photo_font_add	Добавить шрифт…
 photo_font_choose	Шрифт
 photo_font_sample	Aa
 photo_font_unusable	Этот файл не является шрифтом, который может использовать Artefact
+photo_free	Свободно
 photo_highlights	Светлые участки
+photo_original	Оригинал
 photo_rotate	Повернуть
 photo_saturation	Насыщенность
 photo_shadows	Тени
 photo_sharpen	Резкость
 photo_straighten	Выровнять
+photo_text	Текст
 photo_texture	Смягчение / Текстура
 photo_vibrance	Красочность
 photo_vignette	Виньетка
@@ -388,12 +389,23 @@ tools_add_files	Добавить файлы
 tools_all_pages	Все страницы
 tools_browse_files	Выбрать файлы
 tools_compress_action	Сжать
+tools_compress_high	Сильное сжатие
+tools_compress_high_desc	Самый маленький файл, изображения мягче
+tools_compress_low	Слабое сжатие
+tools_compress_low_desc	Файл больше, изображения чётче
+tools_compress_medium	Среднее сжатие
+tools_compress_medium_desc	Баланс размера и качества
 tools_compression_level	Степень сжатия:
 tools_create_from_text	Ввести или вставить текст
 tools_create_title	Выберите файлы для PDF
 tools_current_page	Текущая страница
 tools_export_action	Экспорт
 tools_export_document	Документ
+tools_filter_auto_colour	Авто-цвет
+tools_filter_grayscale	Оттенки серого
+tools_filter_light_text	Светлый текст
+tools_filter_original	Оригинал
+tools_filter_whiteboard	Доска
 tools_or_make_new	Или создайте новый
 tools_page_number	Страница %1$d
 tools_page_of	Страница %1$d из %2$d
@@ -508,4 +520,3 @@ whatsnew_x_retyped	Переписанный текст PDF больше не с�
 whatsnew_x_rotate	Текст PDF остаётся чётким после поворота в альбомный режим.
 whatsnew_x_tabs	Длинные названия листов остаются внутри вкладок.
 whatsnew_x_wallpaper	Текст хорошо читается поверх своих обоев.
-word_heading	Заголовок
