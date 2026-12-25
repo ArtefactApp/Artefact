@@ -2,40 +2,27 @@
 
 This page is the entry point for any agent or person picking up the work. Read it first, then follow the links.
 
-**Last updated:** 2026-12-25 00:10 IST.
+**Last updated:** 2026-12-25 (local agent: night-of-Dec-24 local work merged with the cloud work; build green).
 
-## Current status (2026-12-25 00:10 IST)
+## Current status (2026-12-25, after the local merge, counted by table row)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
-| PARITY-1 | 171 | 39 | 28 |
-| PARITY-2 | 165 | 60 | 19 |
-| PARITY-3 | 152 | 53 | 64 |
-| **Total** | **488** | **152** | **111** |
+| PARITY-1 | 207 | 21 | 10 |
+| PARITY-2 | 239 | 3 | 1 |
+| PARITY-3 | 225 | 37 | 7 |
+| **Total** | **671** | **61** | **18** |
 
-**Lanes running:**
-- Claude (Sonnet): PDF text editing, all remaining (images, lists, underline, partial styles, spell check, paper colour) - screens/viewer/edit/**
-- Claude (Sonnet): viewer gaps, PDF tabs, bookmarks, digital IDs in signing - screens/viewer (not edit/aloud/reading/present), pages, sheet
-- Claude (Sonnet): read aloud + reading mode checks, line height, remembered state - viewer/aloud.rs, reading.rs, present.rs, select.rs
-- Claude (Sonnet): Word tables/images, office share/print, Folders chip, Add to folder, own-picture icons, reorder - screens/office, folders
-- Claude (Sonnet): home, Files, Tools leftovers (Split PDF, pickers, Customize dock, locked notes, toast actions, mascot, RTL) - screens/home, files, tools, onboarding
-- Claude (Sonnet): QR torch/zoom buttons, QR checks - screens/qr
-- Claude (Sonnet): Scan, read-aloud player + notification, voice notes, thought of the day - scan.rs, screens/audio, voice
-- Claude (Opus): Android - paused until the owner's APK is installed, then emulator check, background voice notes, widget polish - rust-app/android/**, host.rs
-- Claude (Sonnet): Codex's lane (Codex hit its usage limit): merge codex-minor, then note editor, to-do, mind map
-- Claude (Sonnet): Settings, all remaining rows - screens/settings
+No cloud or local lanes are running. One local agent takes over from here; `rust-ui` holds everything.
 
-**Landed in the last 15 minutes:**
-- a3855d6b START-HERE: current status
-- 688d714e Office: Read aloud reads the document's own text on the engine; Share, Save to Downloads and Print hand the file on
-- bf1d55f6 PARITY-2 section 9: Edit PDF pictures, lists, underline, spell check, Bold from selection
-- f5bf8916 Engine: word_marks (table lines, cell fills, pictures of a Word page)
-- 89e64291 Handoff and PARITY-3: scan gallery, read aloud notification
-- 7847267b Viewer: add a digital ID file and create one through the host, kept IDs listed, Print and Save as through hand_doc
-- c71c7533 Docs: status at the 23:58 push
-- ed9dff90 Rust app: work in progress at 23:58 (some code may be incomplete)
-- 73848f4d Viewer selection menu: Edit text opens the editor at that paragraph, Bold toggles the words bold in the page
-- 0acf678b Home, Files, Tools: adaptive columns, shelf swipe, document picker, Split PDF, locked notes, Edit photo and Export voice rows, Name it toast action, Home shortcut, audio import
-- 16066158 QR scanner: torch button and zoom slider while the camera is on
+## Next steps for the local agent (in this order)
+1. `git pull` on `rust-ui`. Build: `cargo build -j 3 -p artefact-app`; test: `cargo test -j 3 -p artefact-app --lib`
+   (328 pass, 62 ignored in the cloud). Examples/`cargo test` without `--lib` did not compile at the last check (annotate_dev).
+2. Build the Android APK (`rust-app/android/build.sh`). **None of the new Java has ever been compiled**
+   (DocBridge, HostBridge, VoiceBridge, AudioExport, LocalAudioService, TrashCleanup, WindowActivity, manifest); fix errors first.
+3. Phone/emulator test the list at the end of HANDOFF.md, and take captures of the new screens (none were checked).
+4. Restore what the merge dropped: Text tool scrolls clear of the keyboard, sheet references in any letter case,
+   spelling-suggestion order (old code: `git show 52a6622`, and `855c54b` for `viewer/annotate/reveal.rs`).
+5. Finish the remaining PARITY 🟡/❌ rows (HANDOFF.md, newest Progress note), languages last.
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
@@ -55,7 +42,7 @@ UI library, with the existing Rust **engine** (`engine/`) behind it.
 | Kotlin app (reference, read-only) | [`android/app/src/main/java/com/chethan616/clearpdf/`](../android/app/src/main/java/com/chethan616/clearpdf/) |
 | Kotlin docs and screenshots (older copy) | [`migrate-rust-ui-docs/`](../migrate-rust-ui-docs/): `_BRIEF.md`, `screens/` (35 screen docs), `components/`, `backend/` (engine API), `screenshots/` (`INDEX.md`) |
 | Codex's copy | `D:\Artefact-codex` — worktree, branch **`codex-minor`**, merged into `rust-ui` by Claude after review |
-| Cloud session branches | `cloud-pdf-edit`, `cloud-viewer`, `cloud-desk` (runs at 4:10, 4:20, 4:30 AM IST on Dec 25); merge into `rust-ui` |
+| Cloud session branches | `cloud-pdf-edit`, `cloud-viewer`, `cloud-desk`, `cloud-morning`: all merged into `rust-ui`; nothing left to merge |
 
 **Never edit:**
 - `D:\clearPDF_V2`: the owner's working Kotlin tree.
@@ -64,7 +51,7 @@ UI library, with the existing Rust **engine** (`engine/`) behind it.
 ## Read, in this order
 1. **[HANDOFF.md](HANDOFF.md):**
    - the rules
-   - **who works on what** (file ownership)
+   - **who works on what** (now one local agent)
    - **APKs only at milestones**
    - the work list
    - the **Progress** log (the newest state is at the end)
@@ -81,7 +68,7 @@ UI library, with the existing Rust **engine** (`engine/`) behind it.
 
 ## How to continue
 1. Run `git log --oneline -20` and read the end of HANDOFF "Progress" to see what was just done.
-2. Count the backlog: the 🟡 and ❌ rows in the three PARITY files. Pick rows in **files no other worker owns** (HANDOFF "Who works on what").
+2. Count the backlog: the 🟡 and ❌ rows in the three PARITY files. Start with "Next steps for the local agent" above.
 3. Match each row to the Kotlin source and the docs, and build it with rust-glass components (see the showcase).
 4. Check it:
    - `cd rust-app && cargo build -j 2 -p artefact-app`
@@ -113,7 +100,7 @@ UI library, with the existing Rust **engine** (`engine/`) behind it.
 - Exact Kotlin layout. Look, motion and haptics from rust-glass.
 - Commits are authored by the configured git user, **with no AI attribution of any kind**.
 - **Push every green step** of the Rust port (`rust-ui`, `codex-minor`, `app-features`). Pushing to `main`, opening PRs and replying to issues need the owner's OK.
-- Workers: **Claude agents (Sonnet preferred for speed and usage) plus Codex.** Antigravity is out.
+- Worker: **one local agent** (Sonnet preferred for speed and usage).
 - Memory is tight: use at most `-j 2` or `-j 3` per build.
 
 ## Parked (owner decided later)
