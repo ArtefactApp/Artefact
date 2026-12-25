@@ -20,7 +20,7 @@ LANGS = {"en": "values", "ar": "values-ar", "de": "values-de", "es": "values-es"
          "it": "values-it", "pt": "values-pt", "pt-BR": "values-pt-rBR", "ru": "values-ru",
          "tr": "values-tr", "vi": "values-vi", "zh-CN": "values-zh-rCN"}
 
-CALL = re.compile(r'\b(?:tr|trf|plural|tr_opt)\(\s*"([a-z0-9_]+)"')
+CALL = re.compile(r'\b(?:tr|trf|plural|tr_opt|tk)\(\s*"([a-z0-9_]+)"')
 
 
 def used_keys():

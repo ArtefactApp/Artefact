@@ -173,6 +173,17 @@ fn tr_in(lang: usize, key: &str) -> Option<&'static str> {
     table(lang).get(key).or_else(|| table(0).get(key)).copied()
 }
 
+/// Marks a key kept in a const table; `tt` turns it into text where it is drawn.
+pub const fn tk(key: &'static str) -> &'static str {
+    key
+}
+
+/// The text of a table entry: its translation when it is a key (`tk("key")`),
+/// else the entry itself (English with no Kotlin key).
+pub fn tt(entry: &'static str) -> &'static str {
+    tr_opt(entry).unwrap_or(entry)
+}
+
 /// `tr(key)` with the placeholders (`%s`, `%d`, `%1$s`, `%2$d`) filled by `args`.
 pub fn trf(key: &str, args: &[&dyn Display]) -> String {
     fill(tr(key), args)

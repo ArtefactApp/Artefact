@@ -21,6 +21,7 @@ common_tool_create_pdf	PDF oluştur
 common_tool_crop	Sayfaları kırp
 common_tool_edit_pdf	PDF'i düzenle
 common_tool_export	PDF'i dışa aktar
+common_tool_fill_sign	Doldur ve İmzala
 common_tool_highlight	Vurgula
 common_tool_organize	Sayfaları düzenle
 common_tool_read_aloud	Sesli oku
@@ -35,6 +36,7 @@ create_photo_note	Fotoğraflı not
 create_voice	Sesli not kaydet
 desk_filter_images	Görüntüler
 desk_filter_todo	Yapılacaklar
+desk_photos_to_pdf	Fotoğraflardan PDF'e
 desk_snapshots	Anlık görüntüler
 desk_word_pdf	Pdf
 edit_add_link	Bağlantı ekle
@@ -88,6 +90,18 @@ gm_spring_body	Camın nasıl genişlediği, yaylandığı ve yerine oturduğu. D
 gm_stretch	Esneme
 gm_transitions	Ekran geçişleri
 gm_wobble	Sallanma
+home_about_combine	Birden çok dosyayı tek PDF'te birleştirin
+home_about_comment	Yorum ekleyin, vurgulayın ve çizin
+home_about_compress	PDF'i küçültün
+home_about_create	Görüntüleri ve metinleri PDF'e dönüştürün
+home_about_crop	Kenar boşluklarını kırpın veya sayfa boyutunu değiştirin
+home_about_edit	Metni ve resimleri değiştirin
+home_about_edit_photo	Bir resmi kırpın, düzeltin ve ayarlayın
+home_about_export	PDF'i belge, tablo, slayt veya görüntü olarak kaydedin
+home_about_fill_sign	Formları doldurun ve imzalayın
+home_about_organize	Sayfaları sıralayın, döndürün, silin ve ekleyin
+home_about_read_aloud	PDF'i dinleyin
+home_about_scan	Kâğıtları kamerayla tarayın
 home_add_folder	Klasör ekle
 home_author_hint	Yorumlarınızda görünecek adınızı girmek için dokunun
 home_author_title	Yorumlardaki adınız
@@ -116,6 +130,7 @@ home_licences	Açık kaynak lisansları
 home_list_on_device	Cihazda
 home_list_recent	Son kullanılanlar
 home_list_starred	Yıldızlı
+home_new_scan	Yeni tarama
 home_offer_suggestions	Form doldururken daha önce kullandığınız kelimeleri öner
 home_open_file	Dosya aç
 home_open_in_new_window	Yeni pencerede aç
@@ -138,13 +153,34 @@ home_status_bar_in_documents	Belgelerde durum çubuğunu göster
 home_status_bar_in_documents_body	Durum çubuğu araç çubuklarıyla birlikte görünür. Onları gizlemek için dokunduğunuzda sayfa, kameranın çevresi de dahil olmak üzere tüm ekranı kullanır.
 home_tab_files	Dosyalar
 home_tab_tools	Araçlar
+home_tool_add_comment	Yorum ekle
 home_unstar	Yıldızı kaldır
 home_version	Sürüm %1$s (motor %2$s)
 home_version_copied	Sürüm kopyalandı
 info_size	Boyut
+licences_art	Simgeler ve çizimler
+licences_data	Veriler
+licences_engines	Belge motorları
+licences_interface	Arayüz
 licences_intro	Artefact bu açık kaynak çalışmalar üzerine kuruludur. Lisansını görmek için birine dokunun; ok, kaynağını açar.
+licences_platform	Platform
+licences_role_app	Artefact'ın doğduğu Android uygulaması
+licences_role_bridge	Uygulamayı motorlarına bağlar
+licences_role_cmaps	PDF'lerdeki Çince, Japonca ve Korece metinler
+licences_role_doc_fonts	Telefonda olmayan yazı tipleriyle hazırlanmış belgeler
+licences_role_ocr	Taramalardaki metni tanır
+licences_role_pdf	PDF'leri okur, çizer, düzenler, imzalar ve kaydeder
+licences_role_photos	Resimlerinizi işler ve düzenler
+licences_role_sheets	Elektronik tablolar ve formülleri
+licences_role_signatures	Yazılı imzalar
+licences_role_slides	Sunular ve slayt gösterisi
+licences_role_titles	Masadaki başlıklar
+licences_role_tracker	Cam kaydırıcıların sıkışıp esnemesi
+licences_role_ui_font	Arayüz yazı tipi
+licences_role_word	Word belgeleri, Markdown ve metin
 licences_row	Açık kaynakla yapıldı
 licences_text_at_source	Lisansın tam metni kaynak koduyla birlikte bulunur.
+licences_type	Yazı tipleri
 lock_app	Uygulama kilidi
 lock_app_body	Artefact açılırken parmak izinizi, yüzünüzü veya telefon PIN'inizi iste
 lock_locked	Artefact kilitli

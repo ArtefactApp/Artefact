@@ -1,7 +1,7 @@
 //! The fixed lists of Settings: languages, read aloud voices, and the open
 //! source works Artefact is built from.
 
-use crate::i18n::tr;
+use crate::i18n::{tk, tr};
 /// A language the interface is translated to.
 #[allow(dead_code)]
 pub struct Language {
@@ -62,48 +62,48 @@ const fn credit(name: &'static str, role: &'static str, terms: &'static str, url
 
 pub const GROUPS: [Group; 6] = [
     Group {
-        title: "Document engines",
+        title: tk("licences_engines"),
         credits: &[
             credit(
                 "PdfCraft",
-                "Reads, draws, edits, signs and saves PDFs",
+                tk("licences_role_pdf"),
                 "MIT OR Apache-2.0 · storytold, the ArtCraft Team and contributors",
                 "https://github.com/storytold/pdfcraft",
             ),
             credit(
                 "WordCraft",
-                "Word documents, Markdown and text",
+                tk("licences_role_word"),
                 "MIT OR Apache-2.0 · storytold and contributors",
                 "https://github.com/storytold/wordcraft",
             ),
             credit(
                 "DeckCraft",
-                "Presentations and the slide show",
+                tk("licences_role_slides"),
                 "MIT OR Apache-2.0 · storytold and contributors",
                 "https://github.com/storytold/deckcraft",
             ),
             credit(
                 "GridCraft",
-                "Spreadsheets and their formulas",
+                tk("licences_role_sheets"),
                 "MIT OR Apache-2.0 · storytold and contributors",
                 "https://github.com/storytold/gridcraft",
             ),
             credit(
                 "LightCraft",
-                "Develops and edits your pictures",
+                tk("licences_role_photos"),
                 "MIT OR Apache-2.0 · storytold and contributors",
                 "https://github.com/storytold/lightcraft",
             ),
             credit(
                 "Ocrs",
-                "Recognises text in scans",
+                tk("licences_role_ocr"),
                 "MIT OR Apache-2.0 · Robert Knight; models CC-BY-SA-4.0",
                 "https://github.com/robertknight/ocrs",
             ),
         ],
     },
     Group {
-        title: "Interface",
+        title: tk("licences_interface"),
         credits: &[
             credit(
                 "rust-glass",
@@ -113,7 +113,7 @@ pub const GROUPS: [Group; 6] = [
             ),
             credit(
                 "PdfCraft for Android",
-                "The Android app Artefact grew from",
+                tk("licences_role_app"),
                 "MIT OR Apache-2.0 · the ArtCraft Team",
                 "https://github.com/artcraft-android/pdfcraft-android",
             ),
@@ -125,68 +125,68 @@ pub const GROUPS: [Group; 6] = [
             ),
             credit(
                 "AndroidLiquidGlassView",
-                "The squash and stretch of glass thumbs",
+                tk("licences_role_tracker"),
                 "MIT · Donny Yale (QmDeve)",
                 "https://github.com/QmDeve/AndroidLiquidGlassView",
             ),
             credit(
                 "UniFFI",
-                "Joins the app to its engines",
+                tk("licences_role_bridge"),
                 "MPL-2.0 · Mozilla",
                 "https://github.com/mozilla/uniffi-rs",
             ),
         ],
     },
     Group {
-        title: "Typefaces",
+        title: tk("licences_type"),
         credits: &[
             credit(
                 "Outfit",
-                "The interface typeface",
+                tk("licences_role_ui_font"),
                 "OFL-1.1 · The Outfit Project Authors",
                 "https://github.com/Outfitio/Outfit-Fonts",
             ),
             credit(
                 "Plus Jakarta Sans",
-                "The interface typeface",
+                tk("licences_role_ui_font"),
                 "OFL-1.1 · The Plus Jakarta Sans Project Authors",
                 "https://github.com/tokotype/PlusJakartaSans",
             ),
             credit(
                 "Bricolage Grotesque",
-                "Titles on the desk",
+                tk("licences_role_titles"),
                 "OFL-1.1 · The Bricolage Grotesque Project Authors",
                 "https://github.com/ateliertriay/bricolage",
             ),
             credit(
                 "Fraunces",
-                "Titles on the desk",
+                tk("licences_role_titles"),
                 "OFL-1.1 · The Fraunces Project Authors",
                 "https://github.com/undercasetype/Fraunces",
             ),
             credit(
                 "Dancing Script",
-                "Typed signatures",
+                tk("licences_role_signatures"),
                 "OFL-1.1 · The Dancing Script Project Authors",
                 "https://github.com/googlefonts/DancingScript",
             ),
             credit(
                 "Carlito, Caladea, Liberation",
-                "Documents set in fonts the phone lacks",
+                tk("licences_role_doc_fonts"),
                 "OFL-1.1 and Apache-2.0 · tyPoland, Huerta Tipográfica, Red Hat",
                 "https://github.com/googlefonts/carlito",
             ),
         ],
     },
     Group {
-        title: "Icons and art",
+        title: tk("licences_art"),
         credits: &[
             credit("Lucide", "Icons", "ISC · Lucide Contributors", "https://lucide.dev"),
             credit("bot-avatars", "The mascots", "MIT · Jakub Antalik", "https://github.com/jakubantalik"),
         ],
     },
     Group {
-        title: "Data",
+        title: tk("licences_data"),
         credits: &[
             credit(
                 "PDFium font data",
@@ -196,14 +196,14 @@ pub const GROUPS: [Group; 6] = [
             ),
             credit(
                 "Adobe CMaps",
-                "Chinese, Japanese and Korean text in PDFs",
+                tk("licences_role_cmaps"),
                 "BSD-3-Clause · Adobe",
                 "https://github.com/adobe-type-tools/cmap-resources",
             ),
         ],
     },
     Group {
-        title: "Platform",
+        title: tk("licences_platform"),
         credits: &[credit(
             "Rust and its crates",
             "The engines' language and libraries",

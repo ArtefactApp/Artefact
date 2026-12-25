@@ -13,6 +13,7 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::press::flat_press;
 use rust_glass::widgets::scroll::set_scroll_offset;
 
+use crate::i18n::tt;
 use crate::kit::fonts::Face;
 use crate::kit::text;
 use crate::mock::{Data, DocId, DocKind, PhotoId};
@@ -222,7 +223,7 @@ fn bento(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let hit = ui.interact(id, slot.translate(rise), Sense::Click);
         ui.ctx.focusable(id);
         if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, slot) {
-            n.label(format!("{}. {}", tool.label, tool.about));
+            n.label(format!("{}. {}", tt(tool.label), tt(tool.about)));
         }
         let sink = flat_press(ui.ctx, &hit);
         let shown = slot.translate(rise).scale_from_center(sink, sink);
@@ -263,8 +264,8 @@ fn clean_list(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let width = avail.min(CLEAN_MAX);
     let dark = crate::kit::text::backdrop_dark(ui.ctx);
     for tool in catalog::shown(state.filter) {
-        let about = ui.layout_text(tool.about, &TextStyle::new(ui.ctx.theme.body_size).wrap(width - 32.0 - 36.0));
-        let name = ui.layout_text(tool.label, &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold).truncate(width - 68.0));
+        let about = ui.layout_text(tt(tool.about), &TextStyle::new(ui.ctx.theme.body_size).wrap(width - 32.0 - 36.0));
+        let name = ui.layout_text(tt(tool.label), &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold).truncate(width - 68.0));
         let h = (16.0 + name.size.y + 2.0 + about.size.y + 16.0).max(64.0);
         let mut row = ui.allocate(vec2(avail, h + 6.0));
         row.min.x += (avail - width) * 0.5;
@@ -274,7 +275,7 @@ fn clean_list(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let hit = ui.interact(id, row, Sense::Click);
         ui.ctx.focusable(id);
         if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, row) {
-            n.label(format!("{}. {}", tool.label, tool.about));
+            n.label(format!("{}. {}", tt(tool.label), tt(tool.about)));
         }
         let sink = flat_press(ui.ctx, &hit);
         let shown = row.scale_from_center(sink, sink);

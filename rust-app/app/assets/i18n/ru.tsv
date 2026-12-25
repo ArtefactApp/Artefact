@@ -21,6 +21,7 @@ common_tool_create_pdf	Создать PDF
 common_tool_crop	Обрезать страницы
 common_tool_edit_pdf	Изменить PDF
 common_tool_export	Экспорт PDF
+common_tool_fill_sign	Заполнить и подписать
 common_tool_highlight	Выделить
 common_tool_organize	Упорядочить страницы
 common_tool_read_aloud	Читать вслух
@@ -35,6 +36,7 @@ create_photo_note	Заметка с фото
 create_voice	Записать голосовую заметку
 desk_filter_images	Фото
 desk_filter_todo	Задачи
+desk_photos_to_pdf	Фото в PDF
 desk_snapshots	Снимки
 desk_word_pdf	Pdf
 empty_audio_body	Нажмите на микрофон и говорите. Голосовые заметки остаются на этом телефоне.
@@ -88,6 +90,18 @@ gm_spring_body	Как стекло набухает, проскакивает и
 gm_stretch	Растяжение
 gm_transitions	Переходы экранов
 gm_wobble	Колебание
+home_about_combine	Объединяйте несколько файлов в один PDF
+home_about_comment	Комментируйте, выделяйте и рисуйте
+home_about_compress	Уменьшайте размер PDF
+home_about_create	Превращайте изображения и текст в PDF
+home_about_crop	Обрезайте поля или меняйте размер страницы
+home_about_edit	Меняйте текст и изображения
+home_about_edit_photo	Обрезать, выровнять и настроить изображение
+home_about_export	Сохраняйте PDF как документ, таблицу, слайды или изображения
+home_about_fill_sign	Заполняйте и подписывайте формы
+home_about_organize	Меняйте порядок, поворачивайте, удаляйте и вставляйте страницы
+home_about_read_aloud	Слушайте PDF
+home_about_scan	Сканируйте бумагу камерой
 home_add_folder	Добавить папку
 home_author_hint	Нажмите, чтобы ввести имя для ваших комментариев
 home_author_title	Ваше имя в комментариях
@@ -117,6 +131,7 @@ home_licences	Лицензии открытого ПО
 home_list_on_device	На устройстве
 home_list_recent	Недавние
 home_list_starred	Избранное
+home_new_scan	Новый скан
 home_offer_suggestions	Предлагать слова, которые вы уже вводили в формах
 home_open_file	Открыть файл
 home_open_in_new_window	Открыть в новом окне
@@ -139,13 +154,34 @@ home_status_bar_in_documents	Показывать строку состояни�
 home_status_bar_in_documents_body	Строка состояния показывается вместе с панелями. Когда вы их скрываете касанием, страница занимает весь экран, в том числе вокруг камеры.
 home_tab_files	Файлы
 home_tab_tools	Инструменты
+home_tool_add_comment	Добавить комментарий
 home_unstar	Убрать из избранного
 home_version	Версия %1$s (движок %2$s)
 home_version_copied	Версия скопирована
 info_size	Размер
+licences_art	Значки и иллюстрации
+licences_data	Данные
+licences_engines	Движки документов
+licences_interface	Интерфейс
 licences_intro	Artefact стоит на этих открытых проектах. Нажмите на любой, чтобы увидеть лицензию; стрелка открывает исходный код.
+licences_platform	Платформа
+licences_role_app	Приложение Android, из которого вырос Artefact
+licences_role_bridge	Связывает приложение с его движками
+licences_role_cmaps	Китайский, японский и корейский текст в PDF
+licences_role_doc_fonts	Документы со шрифтами, которых нет на телефоне
+licences_role_ocr	Распознаёт текст в сканах
+licences_role_pdf	Читает, рисует, изменяет, подписывает и сохраняет PDF
+licences_role_photos	Проявляет и редактирует ваши изображения
+licences_role_sheets	Таблицы и их формулы
+licences_role_signatures	Набранные подписи
+licences_role_slides	Презентации и показ слайдов
+licences_role_titles	Заголовки на столе
+licences_role_tracker	Сжатие и растяжение стеклянных ползунков
+licences_role_ui_font	Шрифт интерфейса
+licences_role_word	Документы Word, Markdown и текст
 licences_row	Сделано на открытом коде
 licences_text_at_source	Полный текст лицензии лежит рядом с исходным кодом.
+licences_type	Шрифты
 lock_app	Блокировка приложения
 lock_app_body	Запрашивать отпечаток, лицо или PIN телефона при открытии Artefact
 lock_locked	Artefact заблокирован

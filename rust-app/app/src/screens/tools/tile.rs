@@ -6,6 +6,7 @@ use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 
 use super::catalog::Tool;
+use crate::i18n::tt;
 use crate::kit::fonts::Face;
 use crate::kit::tool_icons;
 
@@ -54,10 +55,10 @@ pub fn draw(ui: &mut Ui, tool: &Tool, rect: Rect, name_size: f32) {
     // The text, from the foot of the tile up.
     let width = rect.width() - 2.0 * PAD_X;
     let name =
-        ui.layout_text(tool.label, &Face::Serif.on(TextStyle::new(name_size).wrap(width).max_lines(2)));
+        ui.layout_text(tt(tool.label), &Face::Serif.on(TextStyle::new(name_size).wrap(width).max_lines(2)));
     let about = (rect.height() >= ROOM_FOR_ABOUT).then(|| {
         let style = TextStyle::new(ui.ctx.theme.caption_size + 0.5).wrap(width).max_lines(3);
-        ui.layout_text(tool.about, &style)
+        ui.layout_text(tt(tool.about), &style)
     });
     let mut y = rect.max.y - PAD_Y;
     let mut p = ui.painter();
@@ -83,7 +84,7 @@ pub fn name_size(ui: &mut Ui, tile_width: f32) -> f32 {
     let mut size = 31.0;
     while size > 18.0 {
         let fits = super::catalog::TOOLS.iter().all(|t| {
-            t.label.split_whitespace().all(|w| ui.layout_text(w, &Face::Serif.at(size)).size.x <= room)
+            tt(t.label).split_whitespace().all(|w| ui.layout_text(w, &Face::Serif.at(size)).size.x <= room)
         });
         if fits {
             break;

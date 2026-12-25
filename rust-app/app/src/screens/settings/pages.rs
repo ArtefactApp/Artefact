@@ -1,7 +1,7 @@
 //! The pages that slide in over Settings: App language, Read aloud language,
 //! Categories and the open source licences.
 
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, tt};
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
@@ -173,7 +173,7 @@ pub fn licences(state: &mut State, ui: &mut Ui) {
         tr("licences_intro"),
     );
     for group in &GROUPS {
-        text::section_heading(ui, group.title, false);
+        text::section_heading(ui, tt(group.title), false);
         rows::panel(ui, |ui, list| {
             for credit in group.credits {
                 let open = state.licence == Some(credit.name);
@@ -182,7 +182,7 @@ pub fn licences(state: &mut State, ui: &mut Ui) {
                 let text_w = w - 36.0 - 44.0;
                 let name =
                     ui.layout_text(credit.name, &TextStyle::new(body).weight(Weight::Semibold).wrap(text_w));
-                let role = ui.layout_text(credit.role, &TextStyle::new(caption).wrap(text_w));
+                let role = ui.layout_text(tt(credit.role), &TextStyle::new(caption).wrap(text_w));
                 let terms = ui.layout_text(credit.terms, &TextStyle::new(caption - 0.5).wrap(w - 36.0));
                 let licence = open.then(|| {
                     ui.layout_text(

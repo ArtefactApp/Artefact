@@ -21,6 +21,7 @@ common_tool_create_pdf	Crea PDF
 common_tool_crop	Ritaglia pagine
 common_tool_edit_pdf	Modifica PDF
 common_tool_export	Esporta PDF
+common_tool_fill_sign	Compila e firma
 common_tool_highlight	Evidenzia
 common_tool_organize	Organizza pagine
 common_tool_read_aloud	Leggi ad alta voce
@@ -35,6 +36,7 @@ create_photo_note	Nota con foto
 create_voice	Registra una nota vocale
 desk_filter_images	Immagini
 desk_filter_todo	Da fare
+desk_photos_to_pdf	Foto in PDF
 desk_snapshots	Istantanee
 desk_word_pdf	Pdf
 empty_audio_body	Tocca il microfono e parla. Le tue note vocali restano su questo telefono.
@@ -86,6 +88,18 @@ gm_spring_body	Come il vetro si gonfia, oltrepassa e si assesta. Tocca il grafic
 gm_stretch	Allungamento
 gm_transitions	Transizioni dello schermo
 gm_wobble	Oscillazione
+home_about_combine	Unisci più file in un unico PDF
+home_about_comment	Aggiungi commenti, evidenzia e disegna
+home_about_compress	Riduci le dimensioni di un PDF
+home_about_create	Trasforma immagini e testo in PDF
+home_about_crop	Ritaglia i margini o modifica le dimensioni delle pagine
+home_about_edit	Modifica testo e immagini
+home_about_edit_photo	Ritaglia, raddrizza e regola un'immagine
+home_about_export	Salva un PDF come documento, foglio di calcolo, presentazione o immagini
+home_about_fill_sign	Compila e firma i moduli
+home_about_organize	Riordina, ruota, elimina e inserisci pagine
+home_about_read_aloud	Ascolta un PDF
+home_about_scan	Scansiona documenti cartacei con la fotocamera
 home_add_folder	Aggiungi una cartella
 home_author_hint	Tocca per inserire il nome da mostrare nei tuoi commenti
 home_author_title	Il tuo nome nei commenti
@@ -115,6 +129,7 @@ home_licences	Licenze open source
 home_list_on_device	Sul dispositivo
 home_list_recent	Recenti
 home_list_starred	Preferiti
+home_new_scan	Nuova scansione
 home_offer_suggestions	Suggerisci le parole utilizzate in precedenza durante la compilazione dei moduli
 home_open_file	Apri file
 home_open_in_new_window	Apri in una nuova finestra
@@ -137,13 +152,34 @@ home_status_bar_in_documents	Mostra la barra di stato nei documenti
 home_status_bar_in_documents_body	La barra di stato appare insieme alle barre degli strumenti. Quando tocchi per nasconderle, la pagina usa tutto lo schermo, anche intorno alla fotocamera.
 home_tab_files	File
 home_tab_tools	Strumenti
+home_tool_add_comment	Aggiungi commento
 home_unstar	Rimuovi dai preferiti
 home_version	Versione %1$s (motore %2$s)
 home_version_copied	Versione copiata
 info_size	Dimensione
+licences_art	Icone e illustrazioni
+licences_data	Dati
+licences_engines	Motori dei documenti
+licences_interface	Interfaccia
 licences_intro	Artefact si regge su queste opere open source. Toccane una per la licenza; la freccia apre il codice sorgente.
+licences_platform	Piattaforma
+licences_role_app	L'app Android da cui è nato Artefact
+licences_role_bridge	Collega l'app ai suoi motori
+licences_role_cmaps	Testo cinese, giapponese e coreano nei PDF
+licences_role_doc_fonts	Documenti in caratteri che il telefono non ha
+licences_role_ocr	Riconosce il testo nelle scansioni
+licences_role_pdf	Legge, disegna, modifica, firma e salva i PDF
+licences_role_photos	Sviluppa e modifica le tue immagini
+licences_role_sheets	I fogli di calcolo e le loro formule
+licences_role_signatures	Le firme digitate
+licences_role_slides	Le presentazioni e la proiezione
+licences_role_titles	I titoli della scrivania
+licences_role_tracker	Lo schiacciamento e l'allungamento dei cursori di vetro
+licences_role_ui_font	Il carattere dell'interfaccia
+licences_role_word	Documenti Word, Markdown e testo
 licences_row	Fatto con l'open source
 licences_text_at_source	Il testo completo della licenza è insieme al codice sorgente.
+licences_type	Caratteri
 lock_app	Blocco app
 lock_app_body	Chiedi impronta, volto o PIN del telefono all'apertura di Artefact
 lock_locked	Artefact è bloccata

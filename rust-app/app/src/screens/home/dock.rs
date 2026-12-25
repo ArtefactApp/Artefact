@@ -14,7 +14,7 @@
 //! and moved as a picture, so a frame of the fan is a few quads, not eight
 //! glass elements over the whole desk.
 
-use crate::i18n::tr;
+use crate::i18n::{tr, tt};
 use rust_glass::geometry::{lerp, smoothstep};
 use rust_glass::input::Key;
 use rust_glass::motion;
@@ -132,28 +132,28 @@ struct Item {
 const ITEMS: [Item; 10] = [
     Item {
         face: Face::Icon(Icon::Pencil),
-        label: "New note",
+        label: tk("create_note"),
         color: Color::BLUE,
         action: 0,
         needs: Some(Category::Notes),
     },
     Item {
         face: Face::Glyph(Glyph::Checklist),
-        label: "To-do list",
+        label: tk("create_list"),
         color: Color::TEAL,
         action: 1,
         needs: Some(Category::Todo),
     },
     Item {
         face: Face::Glyph(Glyph::MindMap),
-        label: "Mind map",
+        label: tk("mindmap_title"),
         color: Color::INDIGO,
         action: 2,
         needs: Some(Category::Notes),
     },
     Item {
         face: Face::Glyph(Glyph::FolderPlus),
-        label: "New folder",
+        label: tk("folder_new"),
         color: Color::GREEN,
         action: 3,
         needs: None,
@@ -166,16 +166,16 @@ const ITEMS: [Item; 10] = [
         needs: None,
     },
     Item { face: Face::Glyph(Glyph::UserRound), label: "My QR", color: Color::TEAL, action: 5, needs: None },
-    Item { face: Face::Icon(Icon::Camera), label: "New scan", color: Color::RED, action: 6, needs: None },
-    Item { face: Face::Icon(Icon::Folder), label: "Open file", color: Color::PURPLE, action: 7, needs: None },
+    Item { face: Face::Icon(Icon::Camera), label: tk("home_new_scan"), color: Color::RED, action: 6, needs: None },
+    Item { face: Face::Icon(Icon::Folder), label: tk("home_open_file"), color: Color::PURPLE, action: 7, needs: None },
     Item {
         face: Face::Icon(Icon::Photo),
-        label: "Photos to PDF",
+        label: tk("desk_photos_to_pdf"),
         color: Color::ORANGE,
         action: 8,
         needs: None,
     },
-    Item { face: Face::Icon(Icon::Copy), label: "Combine files", color: Color::PINK, action: 9, needs: None },
+    Item { face: Face::Icon(Icon::Copy), label: tk("common_tool_combine"), color: Color::PINK, action: 9, needs: None },
 ];
 
 /// Narrower windows than this are phones.
@@ -539,7 +539,7 @@ fn fan_drops<'a>(
     let uniform = (ui.ctx.screen.width() < PHONE_WIDTH).then(|| {
         let widest = items
             .iter()
-            .map(|i| ui.ctx.text.layout(i.label, &TextStyle::new(15.0).weight(Weight::Semibold)).size.x)
+            .map(|i| ui.ctx.text.layout(tt(i.label), &TextStyle::new(15.0).weight(Weight::Semibold)).size.x)
             .fold(0.0_f32, f32::max);
         8.0 + disc + 12.0 + widest + 22.0
     });
@@ -563,7 +563,7 @@ fn fan_drops<'a>(
             continue;
         }
         fan.alive = true;
-        let label = ui.ctx.text.layout(item.label, &TextStyle::new(15.0).weight(Weight::Semibold));
+        let label = ui.ctx.text.layout(tt(item.label), &TextStyle::new(15.0).weight(Weight::Semibold));
         let w_full = uniform.unwrap_or(8.0 + disc + 12.0 + label.size.x + 22.0);
         let slot = vec2(center_x, bottom - chip_h * 0.5 - rank as f32 * pitch);
         // Closing, a spring that swings past 0 must not push the drop out the
@@ -581,7 +581,7 @@ fn fan_drops<'a>(
             ui.ctx.haptic(Feel::Tap);
         }
         if live && let Some(node) = ui.access(key, rust_glass::accessibility::Role::Button, rect) {
-            node.label(item.label);
+            node.label(tt(item.label));
         }
         fan.drops.push(Drop { item, t, grow: 0.45 + 0.55 * tc, gel, label });
     }

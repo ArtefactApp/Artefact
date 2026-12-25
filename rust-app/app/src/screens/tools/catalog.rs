@@ -2,7 +2,7 @@
 //! library colour it is tinted with, the chips it shows under and where a tap
 //! on it leads.
 
-use crate::i18n::tr;
+use crate::i18n::{tk, tr};
 use rust_glass::prelude::*;
 
 use crate::kit::tool_icons::ToolGlyph;
@@ -64,8 +64,8 @@ pub struct Tool {
 pub const TOOLS: [Tool; 15] = [
     Tool {
         key: "edit",
-        label: "Edit PDF",
-        about: "Change the text and pictures",
+        label: tk("common_tool_edit_pdf"),
+        about: tk("home_about_edit"),
         glyph: ToolGlyph::EditNote,
         tone: Color::PINK,
         filters: &[Filter::Edit],
@@ -73,8 +73,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "sign",
-        label: "Fill & Sign",
-        about: "Fill in forms and sign them",
+        label: tk("common_tool_fill_sign"),
+        about: tk("home_about_fill_sign"),
         glyph: ToolGlyph::Signature,
         tone: Color::INDIGO,
         filters: &[],
@@ -82,7 +82,7 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "codes",
-        label: "QR codes",
+        label: tk("whatsnew_f_qr"),
         about: "Scan, make and keep QR codes",
         glyph: ToolGlyph::QrCode,
         tone: Color::BLUE,
@@ -91,8 +91,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "scan",
-        label: "New scan",
-        about: "Scan paper with the camera",
+        label: tk("home_new_scan"),
+        about: tk("home_about_scan"),
         glyph: ToolGlyph::Camera,
         tone: Color::ORANGE,
         filters: &[Filter::Create],
@@ -100,8 +100,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "combine",
-        label: "Combine files",
-        about: "Join several files into one PDF",
+        label: tk("common_tool_combine"),
+        about: tk("home_about_combine"),
         glyph: ToolGlyph::Combine,
         tone: Color::BLUE,
         filters: &[Filter::Create, Filter::Edit],
@@ -118,8 +118,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "comment",
-        label: "Add comment",
-        about: "Comment, highlight and draw",
+        label: tk("home_tool_add_comment"),
+        about: tk("home_about_comment"),
         glyph: ToolGlyph::Comment,
         tone: Color::YELLOW,
         filters: &[],
@@ -127,8 +127,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "read",
-        label: "Read aloud",
-        about: "Listen to a PDF",
+        label: tk("common_tool_read_aloud"),
+        about: tk("home_about_read_aloud"),
         glyph: ToolGlyph::Speaker,
         tone: Color::GREEN,
         filters: &[Filter::Read],
@@ -136,8 +136,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "organize",
-        label: "Organize pages",
-        about: "Reorder, rotate, delete and insert pages",
+        label: tk("common_tool_organize"),
+        about: tk("home_about_organize"),
         glyph: ToolGlyph::Grid,
         tone: Color::INDIGO,
         filters: &[Filter::Edit],
@@ -145,8 +145,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "compress",
-        label: "Compress PDF",
-        about: "Make a PDF smaller",
+        label: tk("common_tool_compress"),
+        about: tk("home_about_compress"),
         glyph: ToolGlyph::Archive,
         tone: Color::ORANGE,
         filters: &[Filter::Convert],
@@ -154,8 +154,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "export",
-        label: "Export PDF",
-        about: "Save a PDF as a document, spreadsheet, slides or images",
+        label: tk("common_tool_export"),
+        about: tk("home_about_export"),
         glyph: ToolGlyph::FileOutput,
         tone: Color::PURPLE,
         filters: &[Filter::Convert],
@@ -163,8 +163,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "crop",
-        label: "Crop pages",
-        about: "Trim margins or change page size",
+        label: tk("common_tool_crop"),
+        about: tk("home_about_crop"),
         glyph: ToolGlyph::Crop,
         tone: Color::BLUE,
         filters: &[Filter::Edit],
@@ -172,7 +172,7 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "protect",
-        label: "Encryption",
+        label: tk("tool_encryption"),
         about: "Set a PDF's password, or remove it for good",
         glyph: ToolGlyph::Lock,
         tone: Color::GREEN,
@@ -181,8 +181,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "create",
-        label: "Create PDF",
-        about: "Turn images and text into PDFs",
+        label: tk("common_tool_create_pdf"),
+        about: tk("home_about_create"),
         glyph: ToolGlyph::FilePlus,
         tone: Color::YELLOW,
         filters: &[Filter::Create],
@@ -190,8 +190,8 @@ pub const TOOLS: [Tool; 15] = [
     },
     Tool {
         key: "photo",
-        label: "Edit photo",
-        about: "Crop, straighten and adjust a picture",
+        label: tk("tool_edit_photo"),
+        about: tk("home_about_edit_photo"),
         glyph: ToolGlyph::Photo,
         tone: Color::INDIGO,
         filters: &[Filter::Edit],

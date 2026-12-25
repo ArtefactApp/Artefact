@@ -21,6 +21,7 @@ common_tool_create_pdf	إنشاء PDF
 common_tool_crop	اقتصاص الصفحات
 common_tool_edit_pdf	تحرير PDF
 common_tool_export	تصدير PDF
+common_tool_fill_sign	تعبئة وتوقيع
 common_tool_highlight	تمييز
 common_tool_organize	تنظيم الصفحات
 common_tool_read_aloud	القراءة بصوت عالٍ
@@ -35,6 +36,7 @@ create_photo_note	ملاحظة بصورة
 create_voice	سجّل ملاحظة صوتية
 desk_filter_images	الصور
 desk_filter_todo	المهام
+desk_photos_to_pdf	صور إلى PDF
 desk_snapshots	لقطات
 desk_word_pdf	Pdf
 empty_audio_body	انقر على الميكروفون وتحدث. تبقى ملاحظاتك الصوتية على هذا الهاتف.
@@ -90,6 +92,18 @@ gm_spring_body	كيف ينتفخ الزجاج ويتجاوز ثم يستقر. ا
 gm_stretch	التمدد
 gm_transitions	انتقالات الشاشة
 gm_wobble	التمايل
+home_about_combine	دمج عدة ملفات في ملف PDF واحد
+home_about_comment	التعليق والتمييز والرسم
+home_about_compress	تقليل حجم ملف PDF
+home_about_create	تحويل الصور والنصوص إلى ملفات PDF
+home_about_crop	قص الهوامش أو تغيير حجم الصفحة
+home_about_edit	تعديل النصوص والصور
+home_about_edit_photo	اقتصاص صورة وتقويمها وضبطها
+home_about_export	حفظ PDF كمستند أو جدول بيانات أو شرائح أو صور
+home_about_fill_sign	تعبئة النماذج وتوقيعها
+home_about_organize	إعادة ترتيب الصفحات وتدويرها وحذفها وإدراجها
+home_about_read_aloud	الاستماع إلى ملف PDF
+home_about_scan	مسح الأوراق بالكاميرا
 home_add_folder	إضافة مجلد
 home_author_hint	اضغط لإدخال اسمك ليظهر في تعليقاتك
 home_author_title	اسمك في التعليقات
@@ -119,6 +133,7 @@ home_licences	تراخيص المصادر المفتوحة
 home_list_on_device	على الجهاز
 home_list_recent	الأخيرة
 home_list_starred	المميزة
+home_new_scan	مسح ضوئي جديد
 home_offer_suggestions	اقتراح كلمات استخدمتها سابقًا عند تعبئة النماذج
 home_open_file	فتح ملف
 home_open_in_new_window	فتح في نافذة جديدة
@@ -141,13 +156,34 @@ home_status_bar_in_documents	إظهار شريط الحالة داخل المس�
 home_status_bar_in_documents_body	يظهر شريط الحالة مع أشرطة الأدوات. عند الضغط لإخفائها، يستخدم المستند الشاشة كاملة، بما فيها المساحة حول الكاميرا.
 home_tab_files	الملفات
 home_tab_tools	الأدوات
+home_tool_add_comment	إضافة تعليق
 home_unstar	إلغاء التمييز
 home_version	الإصدار %1$s (المحرك %2$s)
 home_version_copied	تم نسخ الإصدار
 info_size	الحجم
+licences_art	الأيقونات والرسوم
+licences_data	البيانات
+licences_engines	محركات المستندات
+licences_interface	الواجهة
 licences_intro	يقوم Artefact على هذه الأعمال مفتوحة المصدر. انقر على أحدها لترى ترخيصه؛ يفتح السهم شيفرته المصدرية.
+licences_platform	المنصة
+licences_role_app	تطبيق Android الذي نشأ منه Artefact
+licences_role_bridge	يربط التطبيق بمحركاته
+licences_role_cmaps	النص الصيني والياباني والكوري في ملفات PDF
+licences_role_doc_fonts	المستندات بخطوط غير موجودة في الهاتف
+licences_role_ocr	يتعرّف على النص في المستندات الممسوحة
+licences_role_pdf	يقرأ ملفات PDF ويرسمها ويعدّلها ويوقّعها ويحفظها
+licences_role_photos	يعالج صورك ويعدّلها
+licences_role_sheets	جداول البيانات وصيغها
+licences_role_signatures	التوقيعات المكتوبة
+licences_role_slides	العروض التقديمية وعرض الشرائح
+licences_role_titles	العناوين على المكتب
+licences_role_tracker	انضغاط وتمدد مقابض الزجاج
+licences_role_ui_font	خط الواجهة
+licences_role_word	مستندات Word وMarkdown والنصوص
 licences_row	مبني بالمصادر المفتوحة
 licences_text_at_source	النص الكامل للترخيص موجود مع شيفرته المصدرية.
+licences_type	الخطوط
 lock_app	قفل التطبيق
 lock_app_body	اطلب بصمتك أو وجهك أو رمز PIN للهاتف عند فتح Artefact
 lock_locked	Artefact مقفل

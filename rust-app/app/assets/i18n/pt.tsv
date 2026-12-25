@@ -21,6 +21,7 @@ common_tool_create_pdf	Criar PDF
 common_tool_crop	Recortar páginas
 common_tool_edit_pdf	Editar PDF
 common_tool_export	Exportar PDF
+common_tool_fill_sign	Preencher e assinar
 common_tool_highlight	Realçar
 common_tool_organize	Organizar páginas
 common_tool_read_aloud	Ler em voz alta
@@ -35,6 +36,7 @@ create_photo_note	Nota com foto
 create_voice	Gravar uma nota de voz
 desk_filter_images	Imagens
 desk_filter_todo	Tarefas
+desk_photos_to_pdf	Fotos para PDF
 desk_snapshots	Instantâneos
 desk_word_pdf	Pdf
 empty_audio_body	Toque no microfone e fale. As suas notas de voz ficam neste telemóvel.
@@ -86,6 +88,18 @@ gm_spring_body	Como o vidro incha, ultrapassa e assenta. Toque no gráfico para 
 gm_stretch	Esticar
 gm_transitions	Transições de ecrã
 gm_wobble	Oscilação
+home_about_combine	Junte vários ficheiros num só PDF
+home_about_comment	Comente, realce e desenhe
+home_about_compress	Torne um PDF mais pequeno
+home_about_create	Transforme imagens e texto em PDF
+home_about_crop	Corte margens ou mude o tamanho da página
+home_about_edit	Altere o texto e as imagens
+home_about_edit_photo	Recortar, endireitar e ajustar uma imagem
+home_about_export	Guarde um PDF como documento, folha de cálculo, diapositivos ou imagens
+home_about_fill_sign	Preencha formulários e assine-os
+home_about_organize	Reordene, rode, elimine e insira páginas
+home_about_read_aloud	Ouça um PDF
+home_about_scan	Digitalize papel com a câmara
 home_add_folder	Adicionar uma pasta
 home_author_hint	Toque para introduzir o seu nome, que aparece nos seus comentários
 home_author_title	O seu nome nos comentários
@@ -115,6 +129,7 @@ home_licences	Licenças de código aberto
 home_list_on_device	No dispositivo
 home_list_recent	Recentes
 home_list_starred	Com estrela
+home_new_scan	Nova digitalização
 home_offer_suggestions	Sugerir palavras já usadas ao preencher formulários
 home_open_file	Abrir ficheiro
 home_open_in_new_window	Abrir numa nova janela
@@ -137,13 +152,34 @@ home_status_bar_in_documents	Mostrar a barra de estado nos documentos
 home_status_bar_in_documents_body	A barra de estado aparece com as barras de ferramentas. Quando toca para as esconder, a página ocupa o ecrã todo, também à volta da câmara.
 home_tab_files	Ficheiros
 home_tab_tools	Ferramentas
+home_tool_add_comment	Adicionar comentário
 home_unstar	Remover estrela
 home_version	Versão %1$s (motor %2$s)
 home_version_copied	Versão copiada
 info_size	Tamanho
+licences_art	Ícones e ilustrações
+licences_data	Dados
+licences_engines	Motores de documentos
+licences_interface	Interface
 licences_intro	O Artefact assenta nestas obras de código aberto. Toque numa para ver a licença; a seta abre o código-fonte.
+licences_platform	Plataforma
+licences_role_app	A app Android de onde o Artefact nasceu
+licences_role_bridge	Liga a app aos seus motores
+licences_role_cmaps	Texto chinês, japonês e coreano em PDFs
+licences_role_doc_fonts	Documentos em tipos de letra que o telefone não tem
+licences_role_ocr	Reconhece texto em digitalizações
+licences_role_pdf	Lê, desenha, edita, assina e guarda PDFs
+licences_role_photos	Revela e edita as suas imagens
+licences_role_sheets	As folhas de cálculo e as suas fórmulas
+licences_role_signatures	As assinaturas escritas
+licences_role_slides	As apresentações e a projeção
+licences_role_titles	Os títulos da secretária
+licences_role_tracker	O esmagar e esticar dos controlos de vidro
+licences_role_ui_font	O tipo de letra da interface
+licences_role_word	Documentos do Word, Markdown e texto
 licences_row	Feito com código aberto
 licences_text_at_source	O texto completo da licença está junto do código-fonte.
+licences_type	Tipos de letra
 lock_app	Bloqueio da app
 lock_app_body	Pedir a impressão digital, o rosto ou o PIN do telemóvel ao abrir o Artefact
 lock_locked	O Artefact está bloqueado

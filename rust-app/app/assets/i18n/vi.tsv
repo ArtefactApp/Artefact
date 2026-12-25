@@ -21,6 +21,7 @@ common_tool_create_pdf	Tạo PDF
 common_tool_crop	Cắt trang
 common_tool_edit_pdf	Chỉnh sửa PDF
 common_tool_export	Xuất PDF
+common_tool_fill_sign	Điền và ký
 common_tool_highlight	Tô sáng
 common_tool_organize	Sắp xếp trang
 common_tool_read_aloud	Đọc thành tiếng
@@ -35,6 +36,7 @@ create_photo_note	Ghi chú ảnh
 create_voice	Ghi âm ghi chú giọng nói
 desk_filter_images	Hình ảnh
 desk_filter_todo	Việc cần làm
+desk_photos_to_pdf	Ảnh sang PDF
 desk_snapshots	Ảnh chụp
 desk_word_pdf	Pdf
 empty_audio_body	Chạm vào micrô và nói. Ghi chú giọng nói của bạn chỉ nằm trên điện thoại này.
@@ -86,6 +88,18 @@ gm_spring_body	Cách kính phồng lên, bật quá đà rồi lắng lại. Ch�
 gm_stretch	Co giãn
 gm_transitions	Chuyển cảnh màn hình
 gm_wobble	Rung lắc
+home_about_combine	Gộp nhiều tệp thành một PDF
+home_about_comment	Nhận xét, tô sáng và vẽ
+home_about_compress	Giảm dung lượng PDF
+home_about_create	Chuyển hình ảnh và văn bản thành PDF
+home_about_crop	Cắt lề hoặc thay đổi kích thước trang
+home_about_edit	Thay đổi văn bản và hình ảnh
+home_about_edit_photo	Cắt, căn thẳng và điều chỉnh ảnh
+home_about_export	Lưu PDF thành tài liệu, bảng tính, trang chiếu hoặc hình ảnh
+home_about_fill_sign	Điền biểu mẫu và ký
+home_about_organize	Sắp xếp lại, xoay, xóa và chèn trang
+home_about_read_aloud	Nghe nội dung PDF
+home_about_scan	Dùng máy ảnh quét tài liệu giấy
 home_add_folder	Thêm thư mục
 home_author_hint	Chạm để nhập tên hiển thị trong nhận xét
 home_author_title	Tên của bạn trong nhận xét
@@ -115,6 +129,7 @@ home_licences	Giấy phép mã nguồn mở
 home_list_on_device	Trên thiết bị
 home_list_recent	Gần đây
 home_list_starred	Đã đánh dấu
+home_new_scan	Quét mới
 home_offer_suggestions	Đề xuất các từ đã dùng khi điền biểu mẫu
 home_open_file	Mở tệp
 home_open_in_new_window	Mở trong cửa sổ mới
@@ -137,13 +152,34 @@ home_status_bar_in_documents	Hiển thị thanh trạng thái trong tài liệu
 home_status_bar_in_documents_body	Thanh trạng thái hiện cùng thanh công cụ. Khi bạn chạm để ẩn chúng, trang dùng toàn bộ màn hình, kể cả quanh máy ảnh.
 home_tab_files	Tệp
 home_tab_tools	Công cụ
+home_tool_add_comment	Thêm nhận xét
 home_unstar	Bỏ đánh dấu
 home_version	Phiên bản %1$s (bộ máy %2$s)
 home_version_copied	Đã sao chép phiên bản
 info_size	Kích thước
+licences_art	Biểu tượng và hình minh họa
+licences_data	Dữ liệu
+licences_engines	Engine tài liệu
+licences_interface	Giao diện
 licences_intro	Artefact dựa trên các dự án mã nguồn mở này. Chạm vào một dự án để xem giấy phép; mũi tên sẽ mở mã nguồn.
+licences_platform	Nền tảng
+licences_role_app	Ứng dụng Android mà Artefact phát triển từ đó
+licences_role_bridge	Kết nối ứng dụng với các engine
+licences_role_cmaps	Văn bản tiếng Trung, Nhật và Hàn trong PDF
+licences_role_doc_fonts	Tài liệu dùng phông chữ điện thoại không có
+licences_role_ocr	Nhận dạng văn bản trong bản quét
+licences_role_pdf	Đọc, vẽ, sửa, ký và lưu PDF
+licences_role_photos	Xử lý và chỉnh sửa ảnh của bạn
+licences_role_sheets	Bảng tính và công thức
+licences_role_signatures	Chữ ký đánh máy
+licences_role_slides	Bài trình chiếu và chế độ trình chiếu
+licences_role_titles	Tiêu đề trên bàn làm việc
+licences_role_tracker	Hiệu ứng co giãn của nút kéo bằng kính
+licences_role_ui_font	Phông chữ giao diện
+licences_role_word	Tài liệu Word, Markdown và văn bản
 licences_row	Xây dựng bằng mã nguồn mở
 licences_text_at_source	Toàn văn giấy phép nằm cùng mã nguồn.
+licences_type	Phông chữ
 lock_app	Khóa ứng dụng
 lock_app_body	Yêu cầu vân tay, khuôn mặt hoặc mã PIN điện thoại khi mở Artefact
 lock_locked	Artefact đã bị khóa

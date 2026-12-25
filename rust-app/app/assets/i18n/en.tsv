@@ -21,6 +21,7 @@ common_tool_create_pdf	Create PDF
 common_tool_crop	Crop pages
 common_tool_edit_pdf	Edit PDF
 common_tool_export	Export PDF
+common_tool_fill_sign	Fill & Sign
 common_tool_highlight	Highlight
 common_tool_organize	Organize pages
 common_tool_read_aloud	Read aloud
@@ -35,6 +36,7 @@ create_photo_note	Photo note
 create_voice	Record a voice note
 desk_filter_images	Images
 desk_filter_todo	To-Do
+desk_photos_to_pdf	Photos to PDF
 desk_snapshots	Snapshots
 desk_word_pdf	Pdf
 edit_add_link	Add link
@@ -88,6 +90,18 @@ gm_spring_body	How glass swells, springs past and settles. Tap the graph to paus
 gm_stretch	Stretch
 gm_transitions	Screen transitions
 gm_wobble	Wobble
+home_about_combine	Join several files into one PDF
+home_about_comment	Comment, highlight and draw
+home_about_compress	Make a PDF smaller
+home_about_create	Turn images and text into PDFs
+home_about_crop	Trim margins or change page size
+home_about_edit	Change the text and pictures
+home_about_edit_photo	Crop, straighten and adjust a picture
+home_about_export	Save a PDF as a document, spreadsheet, slides or images
+home_about_fill_sign	Fill in forms and sign them
+home_about_organize	Reorder, rotate, delete and insert pages
+home_about_read_aloud	Listen to a PDF
+home_about_scan	Scan paper with the camera
 home_add_folder	Add a folder
 home_author_hint	Tap to enter your name, to show on your comments
 home_author_title	Your name on comments
@@ -117,6 +131,7 @@ home_licences	Open-source licences
 home_list_on_device	On device
 home_list_recent	Recent
 home_list_starred	Starred
+home_new_scan	New scan
 home_offer_suggestions	Offer words you used before when filling in forms
 home_open_file	Open file
 home_open_in_new_window	Open in new window
@@ -139,13 +154,34 @@ home_status_bar_in_documents	Show the status bar in documents
 home_status_bar_in_documents_body	The status bar shows with the toolbars. When you tap to hide them, the page uses the whole screen, around the camera too.
 home_tab_files	Files
 home_tab_tools	Tools
+home_tool_add_comment	Add comment
 home_unstar	Unstar
 home_version	Version %1$s (engine %2$s)
 home_version_copied	Version copied
 info_size	Size
+licences_art	Icons and art
+licences_data	Data
+licences_engines	Document engines
+licences_interface	Interface
 licences_intro	Artefact stands on these open-source works. Tap one for its licence; the arrow opens its source.
+licences_platform	Platform
+licences_role_app	The Android app Artefact grew from
+licences_role_bridge	Joins the app to its engines
+licences_role_cmaps	Chinese, Japanese and Korean text in PDFs
+licences_role_doc_fonts	Documents set in fonts the phone lacks
+licences_role_ocr	Recognises text in scans
+licences_role_pdf	Reads, draws, edits, signs and saves PDFs
+licences_role_photos	Develops and edits your pictures
+licences_role_sheets	Spreadsheets and their formulas
+licences_role_signatures	Typed signatures
+licences_role_slides	Presentations and the slide show
+licences_role_titles	Titles on the desk
+licences_role_tracker	The squash and stretch of glass thumbs
+licences_role_ui_font	The interface typeface
+licences_role_word	Word documents, Markdown and text
 licences_row	Built with open source
 licences_text_at_source	The full licence text is with its source.
+licences_type	Typefaces
 lock_app	App lock
 lock_app_body	Ask for your fingerprint, face or phone PIN when Artefact opens
 lock_locked	Artefact is locked

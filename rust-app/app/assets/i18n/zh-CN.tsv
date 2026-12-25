@@ -21,6 +21,7 @@ common_tool_create_pdf	创建 PDF
 common_tool_crop	裁剪页面
 common_tool_edit_pdf	编辑 PDF
 common_tool_export	导出 PDF
+common_tool_fill_sign	填写和签名
 common_tool_highlight	高亮
 common_tool_organize	整理页面
 common_tool_read_aloud	朗读
@@ -35,6 +36,7 @@ create_photo_note	照片笔记
 create_voice	录制语音笔记
 desk_filter_images	图片
 desk_filter_todo	待办
+desk_photos_to_pdf	照片转 PDF
 desk_snapshots	扫描件
 desk_word_pdf	PDF
 empty_audio_body	轻点麦克风就能开录。录好的语音笔记只保存在手机里。
@@ -86,6 +88,18 @@ gm_spring_body	看看玻璃怎样弹起、回弹和停稳。轻点曲线图可�
 gm_stretch	拉伸
 gm_transitions	页面切换动效
 gm_wobble	晃动幅度
+home_about_combine	把多个文件合成一个 PDF
+home_about_comment	加批注、划重点，也可以手绘标记
+home_about_compress	缩小 PDF 文件，方便分享
+home_about_create	将图片和文本转为 PDF
+home_about_crop	去掉多余的页边距，或调整页面大小
+home_about_edit	直接修改 PDF 里的文字和图片
+home_about_edit_photo	裁剪、校正和调整图片
+home_about_export	将 PDF 保存为文档、电子表格、幻灯片或图片
+home_about_fill_sign	填写表单并签名
+home_about_organize	拖动调顺序，也可以旋转、删除或插入页面
+home_about_read_aloud	听 PDF 里的内容
+home_about_scan	用相机扫描纸质文档
 home_add_folder	添加文件夹
 home_author_hint	点这里设置批注署名
 home_author_title	批注署名
@@ -115,6 +129,7 @@ home_licences	开源许可证
 home_list_on_device	本机
 home_list_recent	最近
 home_list_starred	收藏
+home_new_scan	扫描文档
 home_offer_suggestions	填写表单时提示用过的内容
 home_open_file	打开文件
 home_open_in_new_window	在新窗口中打开
@@ -137,13 +152,34 @@ home_status_bar_in_documents	在文档中显示状态栏
 home_status_bar_in_documents_body	状态栏随工具栏一起显示。轻点页面将它们收起，就能全屏阅读。
 home_tab_files	文件
 home_tab_tools	工具
+home_tool_add_comment	添加批注
 home_unstar	取消收藏
 home_version	版本 %1$s（引擎 %2$s）
 home_version_copied	已复制版本号
 info_size	大小
+licences_art	图标和美术资源
+licences_data	数据
+licences_engines	文档引擎
+licences_interface	界面
 licences_intro	轻点项目查看许可证，点右侧箭头打开源代码。
+licences_platform	平台
+licences_role_app	Artefact 的前身 Android 应用
+licences_role_bridge	连接应用与文档引擎
+licences_role_cmaps	PDF 中的中日韩文文本
+licences_role_doc_fonts	系统缺少原字体时，用来显示文档的字体
+licences_role_ocr	识别扫描件里的文字
+licences_role_pdf	读取、渲染、编辑、签署和保存 PDF
+licences_role_photos	处理和编辑照片
+licences_role_sheets	电子表格及公式
+licences_role_signatures	键盘输入签名时使用的字体
+licences_role_slides	演示文稿及幻灯片放映
+licences_role_titles	桌面标题字体
+licences_role_tracker	玻璃滑块的压缩和拉伸动效
+licences_role_ui_font	界面字体
+licences_role_word	Word 文档、Markdown 和文本
 licences_row	使用的开源项目
 licences_text_at_source	完整许可证内容见项目源代码。
+licences_type	字体
 lock_app	应用锁
 lock_app_body	打开 Artefact 时验证指纹、面容或手机 PIN 码
 lock_locked	Artefact 已锁定
