@@ -1,0 +1,146 @@
+app_style_clean_detail	Deckende Flächen
+app_style_glass	Flüssiges Glas
+app_style_glass_detail	Standard · Durchscheinende Flächen
+common_cancel	Abbrechen
+common_tool_read_aloud	Vorlesen
+create_note	Neue Notiz
+home_author_hint	Tippe hier, um deinen Namen einzugeben, der bei deinen Kommentaren angezeigt wird.
+home_author_title	Dein Name bei Kommentaren
+home_category_move_down	Nach unten
+home_category_move_up	Nach oben
+home_clear_suggestions	Vorschläge löschen
+home_continue	Weiter
+home_keep_screen_on	Bildschirm eingeschaltet lassen
+home_keep_screen_on_body	Der Bildschirm bleibt beim Lesen bis zu 30 Minuten ohne Berührung eingeschaltet.
+home_keyboard_shortcuts	Tastenkombinationen
+home_keyboard_shortcuts_body	Bei angeschlossener Tastatur: N oder Bild-ab für die nächste Seite, P oder Bild-auf für die vorherige Seite, Pfeiltasten zum Scrollen, Strg+P zum Drucken und Strg zusammen mit + oder − zum Zoomen.
+home_leaving_body	Dadurch wird eine Webseite in deinem Browser geöffnet.
+home_leaving_title	Artefact verlassen
+home_legal_notice	Artefact basiert auf der Rust-Engine von PdfCraft von storytold und auf PdfCraft für Android vom ArtCraft-Team. MIT OR Apache-2.0. Artefact steht in keiner Verbindung zu Adobe; Acrobat ist eine Marke von Adobe Inc.
+home_licences	Open-Source-Lizenzen
+home_offer_suggestions	Beim Ausfüllen von Formularen zuvor verwendete Wörter vorschlagen
+home_report_problem	Problem melden oder Funktion vorschlagen
+home_scan_qr	QR-Code scannen
+home_search_count	Anzahl der Suchergebnisse anzeigen
+home_search_count_body	Bei der Dokumentsuche wird angezeigt, welches Ergebnis du gerade ansiehst und wie viele es insgesamt gibt, z. B. 3 von 12.
+home_settings	Einstellungen
+home_source_code	Quellcode
+home_status_bar_in_documents	Statusleiste in Dokumenten anzeigen
+home_status_bar_in_documents_body	Die Statusleiste wird zusammen mit den Symbolleisten angezeigt. Wenn du sie durch Tippen ausblendest, nutzt die Seite den gesamten Bildschirm, auch den Bereich um die Kamera.
+home_version	Version %1$s (Engine %2$s)
+home_version_copied	Versionsnummer kopiert
+licences_intro	Artefact steht auf diesen Open-Source-Werken. Tippe auf eines für seine Lizenz; der Pfeil öffnet seinen Quellcode.
+licences_row	Mit Open Source gebaut
+licences_text_at_source	Der vollständige Lizenztext liegt beim Quellcode.
+lock_app	App-Sperre
+lock_app_body	Beim Öffnen von Artefact nach Fingerabdruck, Gesicht oder Telefon-PIN fragen
+msg_suggestions_cleared	Vorschläge gelöscht
+ocr_import_hint	Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.
+ocr_import_model	Sprachdatei importieren
+ocr_language	Sprache der Texterkennung
+ocr_remove_model	%1$s entfernen
+quick_todo_add_tile	To-do-Kachel in den Schnelleinstellungen
+read_aloud_language_selected	Ausgewählt
+read_aloud_voice_settings	Spracheinstellungen
+seed_list_1	Design auswählen
+seed_list_2	Symbolleiste anpassen
+seed_list_3	Quick Look ausprobieren
+seed_list_title	Erste Schritte
+seed_note_body	Jeder Tag ist ein Neuanfang. Begegne ihm mit **Hoffnung und Mut**, und lass dich von jedem Moment inspirieren, zu wachsen und **heller** zu strahlen als zuvor.
+seed_note_title	Gedanke des Tages
+settings_about	Über
+settings_app_appearance	App-Darstellung
+settings_credits_body	Artefact läuft auf der Rust-Engine von PdfCraft von storytold und auf PdfCraft für Android vom ArtCraft-Team. Das Glas stammt aus Kyant0s Backdrop-Bibliothek.
+settings_export_library	Bibliothek exportieren
+settings_export_library_failed	Die Bibliothek konnte nicht exportiert werden.
+settings_export_library_scope	Notizen, Ordner und ihre Medien als ZIP speichern. Gesperrte Notizen, verknüpfte Dokumente und Einstellungen sind ausgenommen.
+settings_forms	Formulare
+settings_glass_motion	Flüssigglas & Bewegung
+settings_haptics	Haptisches Feedback
+settings_home_categories	Kategorien der Startseite
+settings_home_categories_body	Wähle, welche Chips die Startseite zeigt und in welcher Reihenfolge. Schalte alle aus für eine schlichtere Startseite ohne Chips.
+settings_home_shortcut	Startseiten-Verknüpfung
+settings_keep_copies	Kopien geöffneter Dateien behalten
+settings_keep_copies_body	„Zuletzt“ öffnet jede von anderen Apps geteilte Datei wieder. Aus: nur die neuesten, bis 200 MB
+settings_language	App-Sprache
+settings_language_body	Wähle die Sprache für Artefact.
+settings_language_system	Systemstandard (%1$s)
+settings_look	Aussehen & Gefühl
+settings_open_button	Öffnen-Taste in Dokumenten
+settings_open_button_body	In einem Dokument wird die Teilen-Taste zu Öffnen, für eine andere Datei. Gedrückt halten zum Teilen.
+settings_open_in_night_mode	PDFs und Dokumente immer im Nachtmodus öffnen
+settings_open_in_night_mode_body	PDFs und Dokumente standardmäßig im Nachtmodus öffnen.
+settings_pdf_recents_cards	Eigene Karten für PDFs in der Android-Übersicht
+settings_pdf_recents_cards_body	Jedes PDF erhält eine eigene Karte in der Übersicht der zuletzt verwendeten Apps.
+settings_personalization	Personalisierung
+settings_quick_preview	Schnellansicht
+settings_quick_preview_body	Dateien, die andere Apps öffnen, erscheinen zuerst in einer schwebenden Karte darüber
+settings_read_aloud_language	Sprache zum Vorlesen
+settings_read_aloud_language_body	Wähle die Sprache, in der Dokumente vorgelesen werden.
+settings_reading	Lesen
+settings_show_welcome	Willkommen erneut zeigen
+settings_toolbar_labels	Beschriftungen der Werkzeugleiste
+settings_toolbar_labels_body	Jedes Werkzeug unter seinem Symbol benennen.
+settings_wallpaper	Hintergrund
+settings_wallpaper_failed	Dieses Bild konnte nicht verwendet werden
+settings_your_name	Dein Name
+settings_your_name_hint	Steht über dem Gruß in Heute
+voice_note	Sprachnotiz
+whatsnew_better_eyebrow	Verbesserungen
+whatsnew_done_body	Danke an Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 und FeiLiuEM für ihre Beiträge und an alle, die Fehler gemeldet und getestet haben.
+whatsnew_e_files	Schnellere Dateien
+whatsnew_e_files_body	Dateityp-Chips unter der Suche, Dateinamen kopieren und Zuletzt über das App-Symbol.
+whatsnew_e_home	Deine Startseite
+whatsnew_e_home_body	Ein Ordner-Filter, Wischen zwischen Kategorien und die Verknüpfung neben + nach Wahl.
+whatsnew_e_languages	Türkisch
+whatsnew_e_languages_body	Artefact spricht jetzt Türkisch, und jede Sprache ist vollständig.
+whatsnew_e_notes	Lebendigere Notizen
+whatsnew_e_notes_body	Markdown erscheint beim Tippen, Listen gehen weiter, Links sind antippbar und Text kopierst du mit einem Tipp.
+whatsnew_e_ocr	Serbische Texterkennung
+whatsnew_e_ocr_body	Kyrillische und lateinische Scans, offline erkannt.
+whatsnew_e_photo	Zoom im Fotoeditor
+whatsnew_e_photo_body	Zieh die Vorschau auf, um beim Bearbeiten Details zu prüfen.
+whatsnew_e_preview	Apps in der Schnellansicht
+whatsnew_e_preview_body	Wähle, welche Apps Öffnen in der Schnellansicht anbietet.
+whatsnew_e_reader	Ruhigeres Lesen
+whatsnew_e_reader_body	Helligkeit sperren, das Werkzeug-Dock ausblenden und als Bild kopieren.
+whatsnew_e_sheets	Tabellenspalten anpassen
+whatsnew_e_sheets_body	Ziehe an einer Zeilen- oder Spaltenüberschrift, um ihre Größe zu ändern.
+whatsnew_e_smooth	Flüssigere Startseite
+whatsnew_e_smooth_body	Kartenmenüs ruckeln beim Scrollen nicht mehr.
+whatsnew_f_archive	Aufgabenarchiv
+whatsnew_f_archive_body	Erledigte Aufgaben bleiben im Archiv jeder Liste.
+whatsnew_f_audio	Deine Musik läuft weiter
+whatsnew_f_audio_body	Audio spielt weiter, während du liest und wenn Artefact im Hintergrund ist.
+whatsnew_f_deleted	Zuletzt gelöscht
+whatsnew_f_deleted_body	Gelöschte Dateien warten dort eine Weile, und eine Kopie zu speichern behält das Original.
+whatsnew_f_eraser	Radierer beim Zeichnen
+whatsnew_f_eraser_body	Radiere ganze Striche oder nur Teile davon, mit einem Rückgängig für alles.
+whatsnew_f_highlights	Markierungen exportieren
+whatsnew_f_highlights_body	Speichere Markierungen und Unterstreichungen eines PDFs als Text oder Markdown.
+whatsnew_f_library	Bibliothek exportieren
+whatsnew_f_library_body	Sichere Notizen, Ordner und ihre Medien in den Einstellungen als ZIP.
+whatsnew_f_links	Links in PDFs
+whatsnew_f_links_body	Füge im PDF-Editor Weblinks und Links zu anderen Seiten hinzu.
+whatsnew_f_qr	QR-Codes
+whatsnew_f_qr_body	Erstelle und gestalte QR-Codes unter Werkzeuge, speichere Favoriten, exportiere als PNG oder PDF, erstelle Stapel aus einer CSV und scanne einen aus einem Bild.
+whatsnew_f_saved_links	Linkvorschau
+whatsnew_f_saved_links_body	Sieh dir Links in Notizen und PDFs vorab an und bewahre sie in Gespeicherte Links auf.
+whatsnew_f_tabs	PDF-Tabs
+whatsnew_f_tabs_body	Wechsle zwischen offenen PDFs, jedes bleibt genau dort, wo du warst.
+whatsnew_f_typed_sign	Getippte Unterschriften
+whatsnew_f_typed_sign_body	Tippe deinen Namen in Ausfüllen & Unterschreiben, statt ihn zu zeichnen.
+whatsnew_fixed_eyebrow	Behobene Fehler
+whatsnew_hello_body	QR-Codes nach deinem Design, PDF-Tabs, getippte Unterschriften, Zuletzt gelöscht und vieles mehr. Das ist neu in %1$s.
+whatsnew_new_eyebrow	Neue Funktionen
+whatsnew_row	Neuigkeiten
+whatsnew_x_chinese	Chinesisch in einem Textfeld erscheint wie geschrieben, nicht als Fragezeichen.
+whatsnew_x_crop	Das Zuschneiden aller Seiten eines PDFs funktioniert wieder.
+whatsnew_x_hidden	Ausgeblendete Leser-Schaltflächen reagieren nicht mehr auf Tippen.
+whatsnew_x_photo_save	Fotobearbeitungen bleiben erhalten, wenn das Speichern fehlschlägt.
+whatsnew_x_quick_todo	Die schnelle Aufgabenliste öffnet sich über dem Startbildschirm ohne schwarzes Aufblitzen.
+whatsnew_x_recent	Aus anderen Apps geteilte Dateien öffnen sich wieder über Zuletzt.
+whatsnew_x_retyped	Neu geschriebener PDF-Text wird nicht mehr unsichtbar.
+whatsnew_x_rotate	PDF-Text bleibt scharf, wenn du ins Querformat drehst.
+whatsnew_x_tabs	Lange Tabellennamen bleiben in ihren Tabs.
+whatsnew_x_wallpaper	Text ist über eigenen Hintergrundbildern gut lesbar.

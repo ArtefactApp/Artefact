@@ -1,0 +1,143 @@
+app_style_clean_detail	Düz yüzeyler
+app_style_glass	Sıvı Cam
+app_style_glass_detail	Varsayılan · Yarı saydam yüzeyler
+common_cancel	İptal
+common_tool_read_aloud	Sesli oku
+create_note	Yeni not
+home_author_hint	Yorumlarınızda görünecek adınızı girmek için dokunun
+home_author_title	Yorumlardaki adınız
+home_category_move_down	Aşağı taşı
+home_category_move_up	Yukarı taşı
+home_clear_suggestions	Önerileri temizle
+home_continue	Devam
+home_keep_screen_on	Ekranı açık tut
+home_keep_screen_on_body	Okurken, dokunulmadan 30 dakikaya kadar ekranı açık tutar.
+home_keyboard_shortcuts	Klavye kısayolları
+home_keyboard_shortcuts_body	Klavye bağlıyken: sonraki sayfa için N veya Page Down, önceki sayfa için P veya Page Up, kaydırmak için ok tuşları, yazdırmak için Ctrl+P, yakınlaştırıp uzaklaştırmak için Ctrl ile + veya −.
+home_leaving_body	Bu işlem tarayıcınızda bir web sayfası açar.
+home_leaving_title	Artefact'tan çıkılıyor
+home_legal_notice	Artefact, storytold'un geliştirdiği PdfCraft'ın Rust motoru ve ArtCraft Ekibi'nin geliştirdiği PdfCraft for Android üzerine kurulmuştur. MIT VEYA Apache-2.0. Artefact'ın Adobe ile bir bağlantısı yoktur; Acrobat, Adobe Inc.'in ticari markasıdır.
+home_licences	Açık kaynak lisansları
+home_offer_suggestions	Form doldururken daha önce kullandığınız kelimeleri öner
+home_report_problem	Sorun bildirin veya özellik isteyin
+home_scan_qr	QR kod tara
+home_search_count	Arama sonuçlarının sayısını göster
+home_search_count_body	Belgede bul, kaçıncı sonuçta olduğunuzu ve toplam kaç sonuç olduğunu gösterir; örneğin 3/12.
+home_settings	Ayarlar
+home_source_code	Kaynak kodu
+home_status_bar_in_documents	Belgelerde durum çubuğunu göster
+home_status_bar_in_documents_body	Durum çubuğu araç çubuklarıyla birlikte görünür. Onları gizlemek için dokunduğunuzda sayfa, kameranın çevresi de dahil olmak üzere tüm ekranı kullanır.
+home_version	Sürüm %1$s (motor %2$s)
+home_version_copied	Sürüm kopyalandı
+licences_intro	Artefact bu açık kaynak çalışmalar üzerine kuruludur. Lisansını görmek için birine dokunun; ok, kaynağını açar.
+licences_row	Açık kaynakla yapıldı
+licences_text_at_source	Lisansın tam metni kaynak koduyla birlikte bulunur.
+lock_app	Uygulama kilidi
+lock_app_body	Artefact açılırken parmak izinizi, yüzünüzü veya telefon PIN'inizi iste
+msg_suggestions_cleared	Öneriler temizlendi
+preview_preferred_apps	Hızlı Önizleme için tercih edilen uygulamalar
+quick_todo_add_tile	Hızlı Ayarlar'da Yapılacaklar kutucuğu
+read_aloud_language_selected	Seçili
+read_aloud_voice_settings	Ses ayarları
+seed_list_1	Bir tema seçin
+seed_list_2	Araç çubuğunuzu özelleştirin
+seed_list_3	Hızlı Önizleme'yi deneyin
+seed_list_title	Başlangıç
+seed_note_body	Her gün yeni bir başlangıçtır. Onu **umut ve cesaretle** karşılayın ve her anın sizi büyümeye, eskisinden daha **parlak** ışıldamaya teşvik etmesine izin verin.
+seed_note_title	Günün düşüncesi
+settings_about	Hakkında
+settings_app_appearance	Uygulama görünümü
+settings_credits_body	Artefact açık kaynak üzerine kuruludur: storytold'un PdfCraft, WordCraft, DeckCraft, GridCraft ve LightCraft motorları, ArtCraft Ekibi'nin PdfCraft for Android uygulaması ve Kyant0'ın sıvı camı.
+settings_export_library	Kitaplığı dışa aktar
+settings_export_library_failed	Kitaplık dışa aktarılamadı.
+settings_export_library_scope	Notları, klasörleri ve medyalarını ZIP olarak kaydedin. Kilitli notlar, bağlantılı belgeler ve ayarlar dahil edilmez.
+settings_forms	Formlar
+settings_glass_motion	Sıvı cam ve hareket
+settings_haptics	Dokunsal geri bildirim
+settings_home_categories	Ana ekran kategorileri
+settings_home_categories_body	Ana ekranda hangi etiketlerin hangi sırayla görüneceğini seçin. Etiketsiz, daha sade bir ana ekran için hepsini kapatın.
+settings_home_shortcut	Ana ekran kısayolu
+settings_keep_copies	Açılan dosyaların kopyalarını sakla
+settings_keep_copies_body	Son kullanılanlar, diğer uygulamaların paylaştığı her dosyayı yeniden açar. Kapalıyken yalnızca en yenileri, 200 MB'a kadar
+settings_language	Uygulama dili
+settings_language_body	Artefact genelinde kullanılacak dili seçin.
+settings_language_system	Sistem varsayılanı (%1$s)
+settings_look	Görünüm ve deneyim
+settings_open_button	Belgelerde Aç düğmesi
+settings_open_button_body	Belge içindeyken Paylaş düğmesi, başka bir dosya açmak için Aç düğmesine dönüşür. Paylaşmak için basılı tutun.
+settings_open_in_night_mode	PDF'leri ve belgeleri her zaman gece modunda aç
+settings_open_in_night_mode_body	Her PDF'i ve belgeyi gece modu açık olarak açar.
+settings_pdf_recents_cards	Son uygulamalarda ayrı PDF kartları
+settings_pdf_recents_cards_body	Her PDF dosyasını Android son uygulamalar ekranında ayrı bir kartta açın.
+settings_personalization	Kişiselleştirme
+settings_quick_preview	Hızlı Önizleme
+settings_quick_preview_body	Diğer uygulamaların açtığı dosyalar önce onların üzerinde yüzen bir kartta görünür
+settings_read_aloud_language	Sesli okuma dili
+settings_read_aloud_language_body	Belgeleri sesli okurken kullanılacak dili seçin.
+settings_reading	Okuma
+settings_show_welcome	Karşılama ekranını tekrar göster
+settings_toolbar_labels	Araç çubuğu etiketleri
+settings_toolbar_labels_body	Çubuklardaki her aracın adını simgesinin altında gösterir.
+settings_wallpaper	Duvar kâğıdı
+settings_wallpaper_failed	Bu resim kullanılamadı
+settings_your_name	Adınız
+settings_your_name_hint	Bugün ekranındaki selamlamanın üstünde görünür
+voice_note	Sesli not
+whatsnew_better_eyebrow	İyileştirmeler
+whatsnew_done_body	Pull request'leri için Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 ve FeiLiuEM'e, sorun bildiren ve test eden herkese teşekkürler.
+whatsnew_e_files	Daha hızlı Dosyalar
+whatsnew_e_files_body	Aramanın altında dosya türü çipleri, Dosya adını kopyala ve uygulama simgesinden Son kullanılanlar.
+whatsnew_e_home	İstediğiniz gibi ana ekran
+whatsnew_e_home_body	Klasörler filtresi, kategoriler arasında kaydırma ve + yanındaki kısayolu seçme.
+whatsnew_e_languages	Türkçe
+whatsnew_e_languages_body	Artefact artık Türkçe konuşuyor ve tüm diller tamamlandı.
+whatsnew_e_notes	Daha canlı notlar
+whatsnew_e_notes_body	Markdown yazarken görünür, listeler devam eder, bağlantılara dokunulabilir ve metin tek dokunuşla kopyalanır.
+whatsnew_e_ocr	Sırpça metin tanıma
+whatsnew_e_ocr_body	Kiril ve Latin taramaları, çevrimdışı.
+whatsnew_e_photo	Fotoğraf düzenleyicide yakınlaştırma
+whatsnew_e_photo_body	Düzenlerken ayrıntılara bakmak için önizlemeyi iki parmakla büyütün.
+whatsnew_e_preview	Hızlı Önizleme uygulamaları
+whatsnew_e_preview_body	Hızlı Önizleme'de Aç'ın hangi uygulamaları sunacağını seçin.
+whatsnew_e_reader	Daha sakin okuma
+whatsnew_e_reader_body	Parlaklığı kilitleyin, araç çubuğunu gizleyin ve görsel olarak kopyalayın.
+whatsnew_e_sheets	Sütunları yeniden boyutlandır
+whatsnew_e_sheets_body	Boyutunu değiştirmek için bir satır veya sütun başlığını sürükleyin.
+whatsnew_e_smooth	Daha akıcı ana ekran
+whatsnew_e_smooth_body	Kart menüleri kaydırırken artık takılmıyor.
+whatsnew_f_archive	Yapılacaklar arşivi
+whatsnew_f_archive_body	Temizlenen görevler her listenin arşivinde saklanır.
+whatsnew_f_audio	Müziğiniz çalmaya devam eder
+whatsnew_f_audio_body	Siz okurken ve Artefact arka plandayken ses devam eder.
+whatsnew_f_deleted	Son silinenler
+whatsnew_f_deleted_body	Silinen dosyalar bir süre orada bekler, kopya kaydetmek de orijinali korur.
+whatsnew_f_eraser	Çizim silgisi
+whatsnew_f_eraser_body	Çizgileri tamamen ya da kısmen silin, hepsi için tek Geri Al ile.
+whatsnew_f_highlights	Vurguları dışa aktar
+whatsnew_f_highlights_body	Bir PDF'nin vurgularını ve alt çizgilerini metin veya Markdown olarak kaydedin.
+whatsnew_f_library	Kitaplığınızı dışa aktarın
+whatsnew_f_library_body	Notları, klasörleri ve medyalarını Ayarlar'dan ZIP olarak kaydedin.
+whatsnew_f_links	PDF'lerde bağlantılar
+whatsnew_f_links_body	PDF düzenleyicide web bağlantıları ve diğer sayfalara bağlantılar ekleyin.
+whatsnew_f_qr	QR kodları
+whatsnew_f_qr_body	Araçlar'da QR kodu oluşturup biçimlendirin, favorilere kaydedin, PNG veya PDF olarak dışa aktarın, CSV'den toplu oluşturun ve bir görselden tarayın.
+whatsnew_f_saved_links	Bağlantı önizlemesi
+whatsnew_f_saved_links_body	Notlardaki ve PDF'lerdeki bağlantıları önizleyin ve Kaydedilen Bağlantılar'da saklayın.
+whatsnew_f_tabs	PDF sekmeleri
+whatsnew_f_tabs_body	Açık PDF'ler arasında geçiş yapın; her biri bıraktığınız yerde kalır.
+whatsnew_f_typed_sign	Yazılı imzalar
+whatsnew_f_typed_sign_body	Doldur ve İmzala'da adınızı çizmek yerine yazın.
+whatsnew_fixed_eyebrow	Düzeltilen hatalar
+whatsnew_hello_body	Kendi tasarladığınız QR kodları, PDF sekmeleri, yazılı imzalar, Son silinenler ve çok daha fazlası. %1$s sürümünde değişenler şunlar.
+whatsnew_new_eyebrow	Yeni özellikler
+whatsnew_row	Yenilikler
+whatsnew_x_chinese	Metin kutusundaki Çince, soru işareti değil yazıldığı gibi görünüyor.
+whatsnew_x_crop	Bir PDF'nin tüm sayfalarını kırpmak yeniden çalışıyor.
+whatsnew_x_hidden	Gizli okuyucu düğmeleri artık dokunuşlara tepki vermiyor.
+whatsnew_x_photo_save	Kaydetme başarısız olursa fotoğraf düzenlemeleri korunuyor.
+whatsnew_x_quick_todo	Hızlı yapılacaklar listesi ana ekranın üzerinde siyah yanıp sönme olmadan açılıyor.
+whatsnew_x_recent	Diğer uygulamalardan paylaşılan dosyalar Son kullanılanlar'dan yeniden açılıyor.
+whatsnew_x_retyped	Yeniden yazılan PDF metni artık görünmez olmuyor.
+whatsnew_x_rotate	PDF metni yatay moda geçince net kalıyor.
+whatsnew_x_tabs	Uzun sayfa adları sekmelerinin içinde kalıyor.
+whatsnew_x_wallpaper	Metin özel duvar kâğıtlarının üzerinde rahatça okunuyor.
