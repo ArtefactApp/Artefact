@@ -68,6 +68,7 @@ fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
         .iter()
         .map(|l| {
             serde_json::json!({
+                "card": card_entry(dir, &format!("todo-{}", l.id.0), &list_sig(l, dark)),
                 "id": l.id.0,
                 "title": l.title,
                 "updated": millis(l.updated),
@@ -87,6 +88,7 @@ fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
                 .filter(|p| p.is_file())
                 .map(|p| p.to_string_lossy().into_owned());
             serde_json::json!({
+                "card": card_entry(dir, &format!("note-{}", n.id.0), &note_sig(n, dark)),
                 "id": n.id.0,
                 "title": n.title,
                 "body": n.body,
@@ -143,6 +145,8 @@ pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
 pub struct Export {
     last: String,
     checked: f64,
+    /// What the last picture render wanted (so a failing one is not retried every half second).
+    tried: Vec<(String, String)>,
 }
 
 impl Export {
@@ -154,6 +158,7 @@ impl Export {
         self.checked = now;
         take_ticks(dir, data);
         keep_pages(dir, data);
+        start_cards(dir, data, dark, &mut self.tried);
         let text = export_in(data, dark, Some(dir));
         if text == self.last {
             return false;
@@ -165,8 +170,233 @@ impl Export {
     }
 }
 
+// ----- the snapshot cards -----
+//
+// The Kotlin widgets show the desk's own glass card, rendered offscreen and shown as a picture.
+// Here the app does the same with its own desk cards: `render_cards` draws each list and note
+// through a headless rust-glass window (the wallpaper behind, the real `cards::draw`), crops
+// the card, rounds its corners and writes PNGs in `widget-cards/`, with `index.json` saying what
+// each picture shows. A list is drawn twice, the second time with every item flipped, so the
+// widget can swap one pill's pixels at a tick.
+
+const CARDS: &str = "widget-cards";
+/// Desk card width in points, and the scale it is drawn at.
+const CARD_W: f32 = 180.0;
+const SCALE: f32 = 3.0;
+const MAX_CARDS: usize = 6;
+
+fn hash_of(text: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    format!("{:x}", h.finish())
+}
+
+fn list_sig(l: &crate::mock::TodoList, dark: bool) -> String {
+    let items: Vec<_> = l.items.iter().map(|i| (&i.text, i.done)).collect();
+    hash_of(&format!("{dark}|{}|{items:?}", l.title))
+}
+
+fn note_sig(n: &crate::mock::Note, dark: bool) -> String {
+    hash_of(&format!("{dark}|{}|{}", n.title, n.body))
+}
+
+/// What the cards folder says about `key`, when it shows the content of `sig`.
+fn card_entry(dir: Option<&Path>, key: &str, sig: &str) -> serde_json::Value {
+    let Some(dir) = dir else { return serde_json::Value::Null };
+    let Ok(text) = std::fs::read_to_string(dir.join(CARDS).join("index.json")) else { return serde_json::Value::Null };
+    let Ok(index) = serde_json::from_str::<serde_json::Value>(&text) else { return serde_json::Value::Null };
+    match index.get(key) {
+        Some(e) if e["sig"] == sig => {
+            let mut e = e.clone();
+            e["file"] = dir.join(CARDS).join(format!("{key}.png")).to_string_lossy().into_owned().into();
+            e["flip"] = dir.join(CARDS).join(format!("{key}-flip.png")).to_string_lossy().into_owned().into();
+            e
+        }
+        _ => serde_json::Value::Null,
+    }
+}
+
+/// The lists and notes the widgets pick from, in their order, as (key, signature).
+fn wanted(data: &Data, dark: bool) -> Vec<(String, String)> {
+    let mut lists: Vec<_> = data.todos.iter().collect();
+    lists.sort_by_key(|l| !l.pinned);
+    let mut notes: Vec<_> = data.notes.iter().collect();
+    notes.sort_by_key(|n| (!n.pinned, std::cmp::Reverse(n.updated.0)));
+    lists
+        .iter()
+        .take(MAX_CARDS)
+        .map(|l| (format!("todo-{}", l.id.0), list_sig(l, dark)))
+        .chain(notes.iter().take(MAX_CARDS).map(|n| (format!("note-{}", n.id.0), note_sig(n, dark))))
+        .collect()
+}
+
+/// A rust-glass app that shows one desk card on the wallpaper.
+struct CardApp {
+    data: Data,
+    wall: crate::wallpaper::Wallpaper,
+    card: crate::screens::home::model::Card,
+    dark: bool,
+    /// The card's height in points, as laid out.
+    height: f32,
+}
+
+impl rust_glass::prelude::App for CardApp {
+    fn setup(&mut self, ctx: &mut rust_glass::prelude::Context) {
+        crate::kit::fonts::register(ctx);
+    }
+
+    fn update(&mut self, ctx: &mut rust_glass::prelude::Context, _info: &rust_glass::app::FrameInfo) {
+        use rust_glass::prelude::*;
+        ctx.theme.dark = self.dark;
+        self.wall.draw(ctx, crate::wallpaper::Mood::Desk, None);
+        let layer = ctx.layer(Id::new("widget card"), Order::Bar);
+        let screen = ctx.screen;
+        let mut ui = Ui::new(ctx, layer, Id::new("widget card ui"), screen);
+        let ui = &mut ui;
+        self.height = crate::screens::home::cards::height(ui, &self.data, self.card, CARD_W, 0);
+        let rect = Rect { min: vec2(20.0, 20.0), max: vec2(20.0 + CARD_W, 20.0 + self.height) };
+        crate::screens::home::cards::draw(ui, &mut self.data, self.card, rect, 0, None, true);
+    }
+}
+
+/// The card cropped out of a frame of `width` pixels, corners rounded.
+fn cut(frame: &[u8], width: u32, height_pts: f32) -> image::RgbaImage {
+    let (x0, y0) = ((20.0 * SCALE) as u32, (20.0 * SCALE) as u32);
+    let (w, h) = ((CARD_W * SCALE) as u32, (height_pts * SCALE).ceil() as u32);
+    let mut out = image::RgbaImage::new(w, h);
+    let r = crate::screens::home::cards::RADIUS * SCALE;
+    for y in 0..h {
+        for x in 0..w {
+            let at = (((y0 + y) * width + x0 + x) * 4) as usize;
+            let Some(px) = frame.get(at..at + 4) else { continue };
+            // Distance into the nearest corner's circle: the pixel fades out past the radius.
+            let dx = (r - x as f32 - 0.5).max(x as f32 + 0.5 - (w as f32 - r)).max(0.0);
+            let dy = (r - y as f32 - 0.5).max(y as f32 + 0.5 - (h as f32 - r)).max(0.0);
+            let cover = (r - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+            out.put_pixel(x, y, image::Rgba([px[0], px[1], px[2], (cover * 255.0) as u8]));
+        }
+    }
+    out
+}
+
+/// Draws every list (and its flipped twin) and note to `dir/widget-cards`. Blocks, on a GPU.
+fn render_cards(dir: &Path, todos: Vec<crate::mock::TodoList>, notes: Vec<crate::mock::Note>, dark: bool) -> Result<(), String> {
+    use crate::screens::home::model::Card;
+    let out = dir.join(CARDS);
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let (w, h) = ((CARD_W + 40.0) * SCALE, 560.0 * SCALE);
+    let mut host = rust_glass::headless::Headless::new(w as u32, h as u32, SCALE)?;
+    let mut data = Data::new();
+    data.todos = todos.clone();
+    data.notes = notes.clone();
+    let mut app = CardApp {
+        data,
+        wall: crate::wallpaper::Wallpaper::new(),
+        card: Card::Files,
+        dark,
+        height: 0.0,
+    };
+    app.setup_for(&mut host);
+    let mut index = serde_json::Map::new();
+    let shoot = |app: &mut CardApp, host: &mut rust_glass::headless::Headless, card: Card, file: &str| -> Option<(u32, u32)> {
+        app.card = card;
+        host.step(app, crate::capture::DT, &[]);
+        host.settle(app, 1.0);
+        let img = cut(&host.pixels(), w as u32, app.height);
+        let size = (img.width(), img.height());
+        img.save_with_format(out.join(file), image::ImageFormat::Png).ok()?;
+        Some(size)
+    };
+    let mut lists: Vec<_> = todos.iter().collect();
+    lists.sort_by_key(|l| !l.pinned);
+    for l in lists.into_iter().take(MAX_CARDS) {
+        let key = format!("todo-{}", l.id.0);
+        let Some((pw, ph)) = shoot(&mut app, &mut host, Card::Todo(l.id), &format!("{key}.png")) else { continue };
+        // Every item flipped, for the tick.
+        let id = l.id;
+        if let Some(x) = app.data.todos.iter_mut().find(|x| x.id == id) {
+            for i in &mut x.items {
+                i.done = !i.done;
+            }
+        }
+        shoot(&mut app, &mut host, Card::Todo(id), &format!("{key}-flip.png"));
+        if let Some(x) = app.data.todos.iter_mut().find(|x| x.id == id) {
+            for i in &mut x.items {
+                i.done = !i.done;
+            }
+        }
+        // Where each pill is (the desk card: 38 pt pills, 8 pt apart, 14 pt under the last).
+        let shown: Vec<usize> = l.items.iter().enumerate().filter(|(_, i)| !i.text.trim().is_empty()).map(|(n, _)| n).collect();
+        let count = shown.len().min(4);
+        let body = if shown.is_empty() { 24.0 } else { count as f32 * 38.0 + (count as f32 - 1.0) * 8.0 + if shown.len() > 4 { 24.0 } else { 0.0 } };
+        let y0 = ph as f32 / SCALE - 14.0 - body;
+        let spots: Vec<_> = shown
+            .iter()
+            .take(count)
+            .enumerate()
+            .map(|(k, &item)| serde_json::json!([item, ((y0 + k as f32 * 46.0) * SCALE) as i32, (38.0 * SCALE) as i32]))
+            .collect();
+        index.insert(key, serde_json::json!({ "sig": list_sig(l, dark), "w": pw, "h": ph, "spots": spots }));
+    }
+    let mut notes: Vec<_> = notes.iter().collect();
+    notes.sort_by_key(|n| (!n.pinned, std::cmp::Reverse(n.updated.0)));
+    for n in notes.into_iter().take(MAX_CARDS) {
+        let key = format!("note-{}", n.id.0);
+        if let Some((pw, ph)) = shoot(&mut app, &mut host, Card::Note(n.id), &format!("{key}.png")) {
+            index.insert(key, serde_json::json!({ "sig": note_sig(n, dark), "w": pw, "h": ph, "spots": [] }));
+        }
+    }
+    let tmp = out.join("index.json.tmp");
+    std::fs::write(&tmp, serde_json::Value::Object(index).to_string()).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, out.join("index.json")).map_err(|e| e.to_string())
+}
+
+impl CardApp {
+    fn setup_for(&mut self, host: &mut rust_glass::headless::Headless) {
+        rust_glass::prelude::App::setup(self, &mut host.ctx);
+    }
+}
+
+static RENDERING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Starts the pictures of whatever lists and notes the cards folder does not show yet, on a
+/// thread of their own (one at a time). `tried`: what the last attempt wanted.
+fn start_cards(dir: &Path, data: &Data, dark: bool, tried: &mut Vec<(String, String)>) {
+    use std::sync::atomic::Ordering;
+    let want = wanted(data, dark);
+    let missing = want.iter().any(|(k, sig)| card_entry(Some(dir), k, sig).is_null());
+    if !missing || *tried == want || RENDERING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    *tried = want;
+    let (dir, todos, notes) = (dir.to_path_buf(), data.todos.clone(), data.notes.clone());
+    std::thread::spawn(move || {
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render_cards(&dir, todos, notes, dark)));
+        match done {
+            Ok(Err(e)) => log::warn!("widget cards: {e}"),
+            Err(_) => log::warn!("widget cards: the render panicked"),
+            Ok(Ok(())) => {}
+        }
+        RENDERING.store(false, Ordering::SeqCst);
+    });
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "needs a GPU"]
+    fn cards_are_rendered_with_their_pills() {
+        let dir = std::env::temp_dir().join(format!("artefact-cards-{}", std::process::id()));
+        let data = Data::new();
+        render_cards(&dir, data.todos.clone(), data.notes.clone(), false).unwrap();
+        let list = &data.todos[0];
+        let entry = card_entry(Some(&dir), &format!("todo-{}", list.id.0), &list_sig(list, false));
+        assert!(entry["spots"].as_array().is_some_and(|s| !s.is_empty()), "{entry}");
+        assert!(std::path::Path::new(entry["flip"].as_str().unwrap()).is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
 
     #[test]
