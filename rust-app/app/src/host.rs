@@ -343,6 +343,33 @@ pub fn take_photo(ctx: &mut Context) -> bool {
     true
 }
 
+/// The camera app takes one photo for `tag` (Scan's pages): Java writes it to
+/// `files/camera/` through the app's FileProvider and answers like the file
+/// picker, through [`take_files`] with `tag` (no file: cancelled or refused,
+/// with "No app on this phone can do that." when no camera app answers). The
+/// tag is kept on disk while the camera is in front, so a photo that comes back
+/// after Android closed the app still arrives. Desktops have no camera: `false`.
+pub fn take_photo_file(ctx: &mut Context, tag: &str) -> bool {
+    if !ANDROID {
+        return false;
+    }
+    remember_waker(ctx);
+    ask(ctx, "take_photo", &[("purpose", tag)]);
+    true
+}
+
+/// The system photo picker for `tag`, one picture or several (`many`): the
+/// pictures come back as files through [`take_files`] (copies in
+/// `files/picked/`). On a desktop, a file dialog for pictures.
+pub fn pick_photos(ctx: &mut Context, tag: &str, many: bool) {
+    remember_waker(ctx);
+    if ANDROID {
+        ask(ctx, "pick_photos", &[("purpose", tag), ("many", if many { "1" } else { "0" })]);
+    } else {
+        desktop_pick(ctx, tag, extensions(&["image/*"]), many);
+    }
+}
+
 /// A frame from the camera (called by the activity through JNI). Returns
 /// whether the camera is still wanted.
 pub fn push_frame(w: usize, h: usize, luma: Vec<u8>) -> bool {
@@ -405,6 +432,11 @@ pub fn mime_of(name: &str) -> &'static str {
         "md" | "markdown" => "text/markdown",
         "txt" => "text/plain",
         "p12" | "pfx" => "application/x-pkcs12",
+        "m4a" | "aac" => "audio/mp4",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "ogg" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
         _ => "application/octet-stream",
     }
 }
@@ -571,8 +603,10 @@ pub fn share_docs(ctx: &mut Context, data: &mut crate::mock::Data, ids: &[crate:
 }
 
 /// Opens document `id` in a window of its own beside this one (split screen,
-/// a tablet's desktop). Android answers the `window` command (a new task with
-/// the file, launched adjacent); a desktop has no such window and says so.
+/// a tablet's desktop). Android answers the `window` command: `WindowActivity`,
+/// the app in a process of its own, in a new document task launched adjacent,
+/// opens the file itself (one of the app's own files; others are refused). A
+/// desktop has no such window and says so.
 pub fn open_window(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock::DocId) {
     let Some(d) = data.doc(id).cloned() else { return };
     let Some(src) = data.backend.path(id) else {
@@ -580,11 +614,8 @@ pub fn open_window(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::m
         return;
     };
     if ANDROID {
-        let Some(staged) = data.data_dir.as_deref().and_then(|dir| stage(dir, &src, &d.name)) else {
-            ctx.toast(Some(Icon::Warning), "The file couldn\u{2019}t be read.");
-            return;
-        };
-        ask(ctx, "window", &[("path", &staged.to_string_lossy()), ("mime", mime_of(&d.name))]);
+        // The file itself (not a copy): what is changed in the window is saved to it.
+        ask(ctx, "window", &[("path", &src.to_string_lossy()), ("name", &d.name)]);
     } else {
         ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
     }
@@ -671,7 +702,7 @@ const DOC_TYPES: &[&str] = &[
 ];
 
 /// The system file picker. `tag` names the answer ([`take_files`]); `types`
-/// are MIME types (`text/csv`, `application/pdf`, ...; empty: any file);
+/// are MIME types (`text/csv`, `application/pdf`, `audio/*`, ...; empty: any file);
 /// `many` lets several be picked. On Android the files are copies in
 /// `files/picked/` (the tags `open` and `id` are the documents' and the
 /// digital IDs' own).

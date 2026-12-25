@@ -100,6 +100,8 @@ public class ArtefactActivity extends GlassActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         mark("created");
         host.setFirstFrameListener(this::firstFrame);
+        // Recently Deleted is emptied of what is past its 30 days once a day, also while the app is closed.
+        TrashCleanup.schedule(this);
         // Never hold the splash for ever, if the library cannot start.
         main.postDelayed(() -> setReady(), 8000);
     }

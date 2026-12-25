@@ -164,10 +164,33 @@ final class DocBridge {
                 : "id".equals(picking) ? ID_TYPES : DOC_TYPES;
         try {
             picker.launch(mimes);
+        } catch (android.content.ActivityNotFoundException e) {
+            // No document provider answers (a phone with the Files app taken out).
+            Log.w(TAG, "pick", e);
+            toast("No app on this phone can do that.");
+            send(picking, "");
+        } catch (SecurityException e) {
+            Log.w(TAG, "pick", e);
+            toast("Android didn\u2019t allow that.");
+            send(picking, "");
         } catch (Exception e) {
             Log.w(TAG, "pick", e);
+            toast("No app on this phone can do that.");
             send(picking, "");
         }
+    }
+
+    /**
+     * Pictures the photo picker came back with, for {@code purpose}: copied into
+     * {@code files/picked/} and handed to Rust as files are (none: cancelled).
+     */
+    void deliver(String purpose, List<Uri> uris) {
+        if (uris == null || uris.isEmpty()) {
+            send(purpose, "");
+            return;
+        }
+        File dir = new File(activity.getFilesDir(), "picked");
+        new Thread(() -> report(purpose, copyIn(uris, dir)), "pick-photos").start();
     }
 
     private void picked(List<Uri> uris) {
@@ -192,7 +215,8 @@ final class DocBridge {
         send(purpose, lines.toString());
     }
 
-    private void send(String purpose, String lines) {
+    /** Hands Rust the lines for {@code purpose} (also HostBridge's answers: the camera, the lock prompt). */
+    void send(String purpose, String lines) {
         try {
             nativeFiles(purpose, lines);
         } catch (UnsatisfiedLinkError notYet) {
@@ -375,17 +399,34 @@ final class DocBridge {
         String type = mimeOf(display, mime);
         new Thread(() -> {
             Uri target = null;
+            File source = file;
+            String shown = display;
+            String shownType = type;
+            File encoded = null;
+            // A voice note leaves as .m4a: its WAV recording is encoded first (AudioExport), or
+            // saved as the .wav it is when this phone can't encode it.
+            if (display.toLowerCase(java.util.Locale.ROOT).endsWith(".m4a") && AudioExport.isWav(file)) {
+                File m4a = new File(activity.getCacheDir(), "export-" + System.nanoTime() + ".m4a");
+                if (AudioExport.wavToM4a(file, m4a)) {
+                    encoded = m4a;
+                    source = m4a;
+                } else {
+                    shown = display.substring(0, display.length() - 4) + ".wav";
+                    shownType = "audio/wav";
+                    toast("This phone can’t make an .m4a: the recording is saved as a WAV.");
+                }
+            }
             try {
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, display);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, type);
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, shown);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, shownType);
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                 values.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 target = activity.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (target == null) {
                     throw new IllegalStateException("no row");
                 }
-                try (InputStream in = new FileInputStream(file);
+                try (InputStream in = new FileInputStream(source);
                      OutputStream out = activity.getContentResolver().openOutputStream(target)) {
                     byte[] buf = new byte[65536];
                     for (int n; (n = in.read(buf)) > 0; ) {
@@ -405,6 +446,11 @@ final class DocBridge {
                     }
                 }
                 toast("Couldn’t save to Downloads.");
+            } finally {
+                if (encoded != null) {
+                    //noinspection ResultOfMethodCallIgnored
+                    encoded.delete();
+                }
             }
         }, "download").start();
     }

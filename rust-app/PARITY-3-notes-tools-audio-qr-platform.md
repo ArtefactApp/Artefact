@@ -69,7 +69,7 @@ Big picture
 | Text dialog: name (optional), multi-line text, Create PDF enabled when not blank | ToolScreens.kt:480 | ✅ | tool_screens/create.rs:106 |
 | Photo picker (`PickMultipleVisualMedia`), file picker types, 12-file cap "Only the first N files were used" | AppViewModel.kt:3705, 3908 | ✅ multi-select document picker (images for Photos), 12-file cap with notice; audio and camera capture belong to other screens | tool_screens/create.rs |
 | `createFrom` (`doc_create_multiple`) and `createFromText` (md to pdf, 40-char title rule) | AppViewModel.kt:2567 | ✅ text is Markdown laid out by the Word engine; delivered then opened | tool_screens/create.rs, backend/engine.rs |
-| Picker launch failures ("No app on this phone can do that.") | MainActivity.kt:172 | 🟡 needs Java: `DocBridge.pick` answers a failed launch as a cancel; it should toast "No app on this phone can do that." | none |
+| Picker launch failures ("No app on this phone can do that.") | MainActivity.kt:172 | 🟡 DocBridge.pick and the photo pickers toast it; needs a phone test | DocBridge.java, HostBridge.java |
 
 ### A5. Combine files
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
@@ -113,23 +113,23 @@ Big picture
 | Review screen: title "Scan" / "Page N of M", "Save PDF" pill enabled with 1+ page | ToolScreens.kt:823 | ✅ | tool_screens/scan.rs:120 |
 | File-name row (20 dp FileText glass icon, tap for the name dialog; name dialog prefilled, OK needs non-blank) | ToolScreens.kt:832, 909 | ✅ | tool_screens/scan.rs:191, 312 |
 | Default name "Scan yyyy-MM-dd HH.mm.ss" | AppViewModel.kt:2650 | ✅ | tool_screens/scan.rs:109 |
-| Preview panel with processed page, Crossfade between looks | ToolScreens.kt:843 | 🟡 panel present; crossfade not verified | tool_screens/scan.rs |
+| Preview panel with processed page, Crossfade between looks | ToolScreens.kt:843 | ✅ processed page from the engine, looks and pages cross-fade | tool_screens/scan.rs |
 | Thumbnail strip 56x72, Sky border on shown page, tap to select | ToolScreens.kt:870 | ✅ | tool_screens/scan.rs |
 | Look chips: Original / Auto colour (default) / Grayscale / Whiteboard / Light text, lemon #EEF27E chosen fill | ToolScreens.kt:789 | ✅ | tool_screens/scan.rs:18 |
 | Retake, Crop, Delete buttons (delete does not touch the file, no confirm) | ToolScreens.kt:895 | ✅ | tool_screens/scan.rs:290 |
-| Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | 🟡 pages are drawn from a seed; add works without a camera | tool_screens/scan.rs |
+| Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | 🟡 Add page takes a photo (gallery too); desktop draws a seeded page; needs a phone test | tool_screens/scan.rs |
 | Scan from gallery (multi-photo pick, non-JPEG converted to JPEG) | ToolScreens.kt:927, AppViewModel.kt:3280 | ✅ gallery button in the strip, `host::pick_files`, saved as JPEG | tool_screens/scan.rs
 | Crop sub-screen: "Crop" title, Done, Auto-detect (only when engine found edges), "No crop" | ToolScreens.kt:972, 984 | ✅ | tool_screens/scan.rs:577 |
 | Quad drag: nearest corner within 48 dp, clamp 0..1, convex check with 1e-6 tolerance | ToolScreens.kt:978 | ✅ (`convex()`) | tool_screens/scan.rs:435 |
 | Quad drawing: dim 50 %, 2 dp Sky outline, 11 dp white handle discs with Sky ring | ToolScreens.kt:1002 | ✅ | tool_screens/scan.rs |
 | Page cap | none in Kotlin | ✅ removed | tool_screens/scan.rs
-| Camera opens at once when no pages (TakePicture to FileProvider uri) | ToolScreens.kt:809, AppViewModel.kt:2618 | ❌ screen says the camera is not here; no still-capture host call (the QR Camera2 stream only gives luma frames) | host.rs |
+| Camera opens at once when no pages (TakePicture to FileProvider uri) | ToolScreens.kt:809, AppViewModel.kt:2618 | 🟡 take_photo through FileProvider, answered to Rust; needs a phone test | host.rs, HostBridge.java, tool_screens/scan.rs |
 | EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ✅ (`load`, 800 px copy) | tool_screens/scan.rs
 | Edge detection `photo_find_document` on each photo | AppViewModel.kt:2660 | ✅ ticket per photo; Auto-detect only when found | tool_screens/scan.rs
-| Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | 🟡 looks drawn per page and cached (not the engine's enhance) | tool_screens/scan.rs
-| Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | 🟡 engine wired and opens real DocId (placeholder page images until camera capture is wired) | tool_screens/scan.rs, backend/engine.rs |
-| Pages ▸ Insert ▸ "From a scan" (`insertScanAt`) | PagesScreen.kt:308 | ❌ | none |
-| Process-death restore (`ScanSession` text format, SCAN_STATE) | ScanSession.kt:19 | ❌ | none |
+| Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | ✅ engine `artefact_scan_preview` per page and look, cached | tool_screens/scan.rs, backend/engine.rs |
+| Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | 🟡 real photos go through the engine save; camera photos need a phone test | tool_screens/scan.rs, backend/engine.rs |
+| Pages ▸ Insert ▸ "From a scan" (`insertScanAt`) | PagesScreen.kt:308 | ✅ the saved scan goes into the document where Insert said | screens/pages/mod.rs, tool_screens/scan.rs |
+| Process-death restore (`ScanSession` text format, SCAN_STATE) | ScanSession.kt:19 | 🟡 ScanSession text format in app files; Scan reopens at launch; needs a phone test | tool_screens/scan.rs, lib.rs |
 | Back discards pages with no confirmation | ToolScreens.kt:824 | ✅ | tool_screens/scan.rs |
 
 ---
@@ -374,29 +374,29 @@ Big picture
 | Quick Preview activity (own process, translucent, VIEW filter for PDF / images / text / Office / Markdown / CSV) | AndroidManifest.xml:169 | ✅ | rust-android AndroidManifest.xml |
 | VIEW filter on the main activity for `content://` any type (open with Artefact) | AndroidManifest.xml:7 | ✅ VIEW/SEND intents handled in code (copied into files/Documents and opened, also into a running app via onNewIntent); VIEW filters stay on Quick Preview as in Kotlin | DocBridge.java, lib.rs take_in |
 | SEND / SEND_MULTIPLE share target for PDFs, Word, Excel, PPT, images, OPML, excalidraw, md, csv, txt | AndroidManifest.xml:125-165, MainActivity.kt:284 | ✅ (first file opens, the others join the library) | rust-android AndroidManifest.xml, DocBridge.java |
-| VIEW filters for `.opml` and `.excalidraw` by file name | AndroidManifest.xml:187-217 | ❌ | none |
-| `WindowActivity` ("Open in new window", multi-window document task) | AndroidManifest.xml:150 | ❌ | none |
+| VIEW filters for `.opml` and `.excalidraw` by file name | AndroidManifest.xml:187-217 | 🟡 filters added to the Quick Preview activity; opening as a mind map depends on the mind map import; needs a phone test | AndroidManifest.xml |
+| `WindowActivity` ("Open in new window", multi-window document task) | AndroidManifest.xml:150 | 🟡 document task in a process of its own; needs a phone test | WindowActivity.java, host.rs |
 | `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | ❌ | none |
-| `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | ❌ | none |
-| `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | 🟡 ReadAloudService (mediaPlayback) done; LocalAudioService (voice notes in background) missing | ReadAloudService.java |
+| `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | 🟡 daily JobService, scheduled at start; needs a phone test | TrashCleanup.java |
+| `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | 🟡 both services written; needs a phone test | ReadAloudService.java, LocalAudioService.java |
 | Widget receivers and `WidgetPickActivity` | AndroidManifest.xml:56-110 | ✅ | manifest |
 | `QrScannerActivity` (zxing, fullSensor) | AndroidManifest.xml:50 | 🟡 replaced by Camera2 + `rqrr` inside the single activity | HostBridge.java:420 |
 | FileProvider `.files` / `.share` for share, print, open-in | AndroidManifest.xml:302, file_paths.xml | ✅ (`.share`, files/share/) | rust-android share_paths.xml |
 | Permission CAMERA (runtime, asked when the scanner opens) | AndroidManifest.xml:32 | ✅ | HostBridge.java:382 |
 | Permission RECORD_AUDIO (runtime, asked at first record) | AndroidManifest.xml:27 | ✅ | VoiceBridge.java:302 |
 | Permission VIBRATE (haptics) | AndroidManifest.xml:29 | ✅ | manifest |
-| Permission USE_BIOMETRIC (app lock, note lock) | AndroidManifest.xml:21 | ❌ | none |
+| Permission USE_BIOMETRIC (app lock, note lock) | AndroidManifest.xml:21 | 🟡 declared; needs a phone test | AndroidManifest.xml |
 | Permissions FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK | AndroidManifest.xml:36 | ✅ | manifest |
 | Removed READ_PHONE_STATE / legacy storage permissions | AndroidManifest.xml:22-24 | ✅ (not requested) | manifest |
 | `queries` for TTS_SERVICE and PROCESS_TEXT | android-platform.md | ✅ | rust-android AndroidManifest.xml |
 | Haptic feedback through the vibrator | Feel.* | ✅ | HostBridge.java |
 | Share sheet (ACTION_SEND for a file or text) | HostBridge | ✅ command `share` (My QR) and `host::hand_doc` Share/Open with/Print (Files menu); viewer and office still toast | host.rs, DocBridge.java |
 | Save image to gallery / Pictures | HostBridge | ✅ (`save_image`) | host.rs:69 |
-| Photo picker (single image) | MainActivity.kt:75 | 🟡 single image only; multi-select, audio picker, any-file picker and camera still-capture are missing | host.rs:246 |
+| Photo picker (single image) | MainActivity.kt:75 | 🟡 single, multi-select and camera still done; audio and any-file go through the file picker; needs a phone test | host.rs, HostBridge.java |
 | Notifications (media style, channel, PendingIntents, delete intent) | ReadAloudService.kt:93 | ✅ media style, channel, session, Back/Play-Pause/Forward/Stop, delete intent; the read aloud screen must still call `host::take_media` / `read_aloud_title` / `read_aloud_end` | ReadAloudService.java, VoiceBridge.java, host.rs |
 | MediaStore Downloads writer (every export/tool output) | AppViewModel.kt:2386 | ✅ `host::hand_doc(.., Hand::Downloads)` (Files ▸ Save a copy); tool outputs still to wire | DocBridge.java download, host.rs |
-| App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock) | AppLock.kt | ❌ | none |
-| Process-death restore of scan and notes state | AppViewModel.kt:66 | 🟡 data is persisted on disk; scan session is not | store.rs |
+| App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock) | AppLock.kt | 🟡 BiometricPrompt answers `host::authenticate`; QuickTodo unlock waits on the panel; needs a phone test | HostBridge.java |
+| Process-death restore of scan and notes state | AppViewModel.kt:66 | 🟡 scan session restored; needs a phone test | tool_screens/scan.rs, store.rs |
 
 ---
 

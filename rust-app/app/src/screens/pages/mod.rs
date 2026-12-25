@@ -107,6 +107,21 @@ pub fn take_insert_scan_at(doc: DocId) -> Option<usize> {
     at
 }
 
+/// The document a scan's pages are to go into (Pages ▸ Insert ▸ From a scan),
+/// while Scan is open for it.
+pub fn scan_target() -> Option<DocId> {
+    OUTBOX.get().scan_at.map(|s| s.0)
+}
+
+/// Scan saved its pages as the PDF at `path` for the document of
+/// [`scan_target`]: they go into it where Insert said (when Pages is back), and
+/// no new file is made.
+pub fn deliver_scan(path: std::path::PathBuf) {
+    let Some((doc, at)) = OUTBOX.get().scan_at else { return };
+    QUEUED.set(Some((doc, path, at)));
+    leave(|o| o.scan_at = None);
+}
+
 /// Call after the Scan screen is drawn. When a scan was asked for from the
 /// Insert sheet and has been saved, its pages go into that document and Pages
 /// comes back; leaving the scanner any other way forgets the request.

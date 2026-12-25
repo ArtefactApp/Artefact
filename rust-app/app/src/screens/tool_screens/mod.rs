@@ -18,6 +18,7 @@ mod ocr;
 mod pagepic;
 mod password;
 mod scan;
+pub use scan::waiting as scan_waiting;
 mod split;
 mod swap;
 mod tabs;

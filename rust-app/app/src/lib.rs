@@ -216,6 +216,9 @@ impl ArtefactApp {
             } else {
                 app.go(go, true);
             }
+        } else if l.data_dir.as_deref().is_some_and(screens::tool_screens::scan_waiting) {
+            // Android closed the app in the middle of a scan: it carries on.
+            app.nav.push(Route::ToolScreen(shell::ToolKind::Scan));
         }
         app
     }

@@ -989,6 +989,57 @@ impl Source for EngineSource {
                 res?;
                 Ok(json!({ "path": out_path }).to_string())
             }
+            // Scan's preview of one page: the photo at `path` (small) cropped to `corners` (shares),
+            // straightened and in the look (`mode`, `level`) as the save makes it, as a PNG at `out`.
+            "artefact_scan_preview" => {
+                let s = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+                let (src, out, mode) = (s("path"), s("out"), s("mode"));
+                let level = args.get("level").and_then(Value::as_f64).unwrap_or(0.0);
+                let shares: Vec<f64> = args
+                    .get("corners")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_f64).collect())
+                    .unwrap_or_default();
+                let created = self
+                    .session
+                    .execute("doc_create".into(), json!({ "from": "images", "paths": [src], "name": "Preview" }).to_string())
+                    .map_err(err)?;
+                let id = serde_json::from_str::<Value>(&created)
+                    .ok()
+                    .and_then(|v| v.get("doc").and_then(Value::as_u64))
+                    .ok_or_else(|| BackendError::Failed("could not read the photo".into()))?;
+                let res = (|| {
+                    let info = self.session.execute("doc_info".into(), json!({ "doc": id }).to_string()).map_err(err)?;
+                    let page = serde_json::from_str::<Value>(&info).ok().and_then(|v| v["pages"].get(0).cloned());
+                    let w = page.as_ref().and_then(|p| p["width"].as_f64()).unwrap_or(0.0);
+                    let h = page.as_ref().and_then(|p| p["height"].as_f64()).unwrap_or(0.0);
+                    let whole = shares.len() != 8 || shares == [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+                    if !(mode == "original" && whole) {
+                        let pts: Vec<f64> = if shares.len() == 8 {
+                            shares.iter().enumerate().map(|(k, v)| v * if k % 2 == 0 { w } else { h }).collect()
+                        } else {
+                            vec![0.0, 0.0, w, 0.0, w, h, 0.0, h]
+                        };
+                        self.session
+                            .execute(
+                                "page_enhance_camera".into(),
+                                json!({ "doc": id, "page": 1, "corners": pts, "mode": mode, "level": level }).to_string(),
+                            )
+                            .map_err(err)?;
+                    }
+                    let info = self.session.execute("doc_info".into(), json!({ "doc": id }).to_string()).map_err(err)?;
+                    let page = serde_json::from_str::<Value>(&info).ok().and_then(|v| v["pages"].get(0).cloned());
+                    let side = page.map_or(w.max(h), |p| p["width"].as_f64().unwrap_or(w).max(p["height"].as_f64().unwrap_or(h)));
+                    let scale = (900.0 / side.max(1.0)).clamp(0.2, 4.0) as f32;
+                    let img = self.session.render_page(id, 0, scale, None).map(on_white).map_err(err)?;
+                    let png = image::RgbaImage::from_raw(img.width, img.height, img.rgba)
+                        .ok_or_else(|| BackendError::Failed("could not draw the page".into()))?;
+                    png.save(&out).map_err(|e| BackendError::Failed(e.to_string()))?;
+                    Ok(json!({ "path": out }).to_string())
+                })();
+                let _ = self.session.execute("doc_close".into(), json!({ "doc": id, "discard_changes": true }).to_string());
+                res
+            }
             // Build a PDF from scan image paths, apply crop/look, run OCR if available, and save.
             "artefact_scan_save" => {
                 let out_path = args
