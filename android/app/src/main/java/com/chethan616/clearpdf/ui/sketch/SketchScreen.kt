@@ -3,6 +3,7 @@ package com.chethan616.clearpdf.ui.sketch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.horizontalScroll
@@ -26,9 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,11 +48,19 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.ui.AppViewModel
+import com.chethan616.clearpdf.ui.pdfColors
+import com.chethan616.clearpdf.ui.safeTopPadding
+import com.chethan616.clearpdf.ui.glass.AuroraScreen
+import com.chethan616.clearpdf.ui.glass.GlassCircle
+import com.chethan616.clearpdf.ui.glass.GlassIcon
+import com.chethan616.clearpdf.ui.glass.GlassPill
+import com.chethan616.clearpdf.ui.glass.GlassTextAction
+import com.chethan616.clearpdf.ui.theme.Candy
+import com.chethan616.clearpdf.ui.theme.ClearType
+import com.chethan616.clearpdf.ui.LucideIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,6 +68,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import org.json.JSONException
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 private enum class SketchTool { Pen, Eraser, Select }
 
@@ -76,9 +83,19 @@ fun SketchScreen(vm: AppViewModel, onClose: () -> Unit) {
     var returning by remember { mutableStateOf(false) }
 
     LaunchedEffect(store) {
-        val listing = withContext(Dispatchers.IO) { store.list() }
-        documents = listing.documents
-        if (listing.unreadableFiles > 0) vm.tell(context.getString(R.string.sketch_unreadable_files))
+        loading = true
+        try {
+            val listing = withContext(Dispatchers.IO) { store.list() }
+            documents = listing.documents
+            if (listing.unreadableFiles > 0) vm.tell(context.getString(R.string.sketch_unreadable_files))
+            if (listing.documents.isEmpty()) {
+                document = withContext(Dispatchers.IO) { store.create() }
+            }
+        } catch (_: IOException) {
+            vm.tell(context.getString(R.string.sketch_create_failed))
+        } finally {
+            loading = false
+        }
     }
     var saveFailureShown by remember(store) { mutableStateOf(false) }
     LaunchedEffect(document?.id, document) {
@@ -117,102 +134,124 @@ fun SketchScreen(vm: AppViewModel, onClose: () -> Unit) {
     }
     BackHandler { saveAndReturn() }
 
-    Column(
-        Modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().height(58.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    AuroraScreen {
+        val colors = pdfColors
+        Column(
+            Modifier.fillMaxSize().safeTopPadding().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp),
         ) {
-            Text(
-                if (document == null) stringResource(R.string.sketch_title) else document!!.name,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 19.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (document != null) {
-                    OutlinedButton(enabled = !returning, onClick = ::saveAndReturn) { Text(stringResource(R.string.common_done)) }
-                } else {
-                    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.sketch_close)) }
-                }
-            }
-        }
-        if (document == null) {
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                Modifier.fillMaxWidth().height(64.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.sketch_auto_save), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.68f))
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    enabled = !loading,
-                    onClick = {
-                        loading = true
-                        scope.launch {
-                            try {
-                                val created = withContext(Dispatchers.IO) { store.create() }
-                                document = created
-                                documents = withContext(Dispatchers.IO) { store.list().documents }
-                            } catch (_: IOException) {
-                                vm.tell(context.getString(R.string.sketch_create_failed))
-                            } finally {
-                                loading = false
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.sketch_new)) }
-            }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(documents, key = { it.id }) { item ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .clickable {
-                                scope.launch {
-                                    try {
-                                        document = withContext(Dispatchers.IO) { store.load(item.id) }
-                                    } catch (_: IOException) {
-                                        vm.tell(context.getString(R.string.sketch_open_failed))
-                                    } catch (_: JSONException) {
-                                        vm.tell(context.getString(R.string.sketch_damaged))
-                                    }
-                                }
-                            }
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.name, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-                            Text(stringResource(R.string.sketch_strokes_count, item.strokes.size), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), fontSize = 13.sp)
-                        }
-                        Text(stringResource(R.string.common_open), color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                if (documents.isEmpty()) {
-                    item {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        document?.name ?: stringResource(R.string.sketch_title),
+                        style = ClearType.Title,
+                        color = colors.text,
+                        maxLines = 1,
+                    )
+                    if (document == null) {
                         Text(
-                            stringResource(R.string.sketch_empty),
-                            Modifier.padding(top = 20.dp),
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
+                            stringResource(R.string.sketch_auto_save),
+                            style = ClearType.Caption,
+                            color = colors.textSecondary,
+                            maxLines = 1,
                         )
                     }
                 }
+                if (document != null) {
+                    GlassTextAction(
+                        label = stringResource(R.string.common_done),
+                        onClick = ::saveAndReturn,
+                        enabled = !returning,
+                        primary = true,
+                    )
+                } else {
+                    GlassCircle(onClick = onClose, label = stringResource(R.string.sketch_close)) {
+                        GlassIcon(LucideIcons.X, null, Modifier.size(18.dp))
+                    }
+                }
             }
-        } else {
-            SketchEditor(
-                document = document!!,
-                store = store,
-                onChange = { document = it.copy(updatedAt = System.currentTimeMillis()) },
-                vm = vm,
-                enabled = !returning,
-            )
+            if (document == null) {
+                Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                    GlassTextAction(
+                        label = stringResource(R.string.sketch_new),
+                        onClick = {
+                            loading = true
+                            scope.launch {
+                                try {
+                                    val created = withContext(Dispatchers.IO) { store.create() }
+                                    document = created
+                                    documents = withContext(Dispatchers.IO) { store.list().documents }
+                                } catch (_: IOException) {
+                                    vm.tell(context.getString(R.string.sketch_create_failed))
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !loading,
+                        primary = true,
+                    )
+                    if (documents.isEmpty()) {
+                        Text(
+                            stringResource(R.string.sketch_empty),
+                            style = ClearType.Body,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 18.dp),
+                        )
+                    } else {
+                        Text(
+                            stringResource(R.string.sketch_title),
+                            style = ClearType.Label,
+                            color = colors.textTertiary,
+                            modifier = Modifier.padding(start = 4.dp, top = 22.dp, bottom = 10.dp),
+                        )
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(documents, key = { it.id }) { item ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                        .background(colors.surfaceRaised)
+                                        .border(1.dp, colors.divider.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                try {
+                                                    document = withContext(Dispatchers.IO) { store.load(item.id) }
+                                                } catch (_: IOException) {
+                                                    vm.tell(context.getString(R.string.sketch_open_failed))
+                                                } catch (_: JSONException) {
+                                                    vm.tell(context.getString(R.string.sketch_damaged))
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.name, style = ClearType.BodyStrong, color = colors.text, maxLines = 1)
+                                        Text(
+                                            stringResource(R.string.sketch_strokes_count, item.strokes.size),
+                                            style = ClearType.Caption,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+                                    Text(stringResource(R.string.common_open), style = ClearType.BodyStrong, color = Candy.Sky)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                SketchEditor(
+                    document = document!!,
+                    store = store,
+                    onChange = { document = it.copy(updatedAt = System.currentTimeMillis()) },
+                    vm = vm,
+                    enabled = !returning,
+                )
+            }
         }
     }
 }
@@ -264,49 +303,67 @@ private fun SketchEditor(
         latestOnChange(redoStack.removeAt(redoStack.lastIndex))
     }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val colors = pdfColors
+    Column(Modifier.fillMaxSize().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ToolButton(stringResource(R.string.sketch_tool_pen), tool == SketchTool.Pen, enabled) { tool = SketchTool.Pen }
-            ToolButton(stringResource(R.string.photo_erase), tool == SketchTool.Eraser, enabled) { tool = SketchTool.Eraser }
-            ToolButton(stringResource(R.string.sketch_tool_select), tool == SketchTool.Select, enabled) { tool = SketchTool.Select }
-            OutlinedButton(enabled = enabled && undoStack.isNotEmpty(), onClick = ::undo) {
-                Text(stringResource(R.string.common_undo))
-            }
-            OutlinedButton(enabled = enabled && redoStack.isNotEmpty(), onClick = ::redo) {
-                Text(stringResource(R.string.common_redo))
-            }
-            listOf(0xff202124.toInt(), 0xff1463d9.toInt(), 0xffdf4437.toInt(), 0xff14804a.toInt())
-                .forEach { swatch ->
-                    Box(
-                        Modifier.padding(start = 2.dp).size(28.dp).clip(CircleShape)
-                            .background(Color(swatch))
-                            .clickable(enabled = enabled) { color = swatch },
-                    ) {
-                        if (color == swatch) {
-                            Box(Modifier.align(Alignment.Center).size(8.dp).clip(CircleShape).background(Color.White))
-                        }
-                    }
-                }
+            SketchToolPill(stringResource(R.string.sketch_tool_pen), tool == SketchTool.Pen, enabled) { tool = SketchTool.Pen }
+            SketchToolPill(stringResource(R.string.photo_erase), tool == SketchTool.Eraser, enabled) { tool = SketchTool.Eraser }
+            SketchToolPill(stringResource(R.string.sketch_tool_select), tool == SketchTool.Select, enabled) { tool = SketchTool.Select }
+            Spacer(Modifier.width(2.dp))
+            GlassCircle(
+                onClick = { if (enabled && undoStack.isNotEmpty()) undo() },
+                label = stringResource(R.string.common_undo),
+                ink = if (undoStack.isNotEmpty() && enabled) colors.icon else colors.textTertiary,
+            ) { GlassIcon(LucideIcons.Undo2, null, Modifier.size(19.dp)) }
+            GlassCircle(
+                onClick = { if (enabled && redoStack.isNotEmpty()) redo() },
+                label = stringResource(R.string.common_redo),
+                ink = if (redoStack.isNotEmpty() && enabled) colors.icon else colors.textTertiary,
+            ) { GlassIcon(LucideIcons.Redo2, null, Modifier.size(19.dp)) }
         }
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(stringResource(R.string.sketch_brush_size), fontSize = 12.sp)
+            Text(stringResource(R.string.sketch_brush_size), style = ClearType.Label, color = colors.textSecondary)
             Slider(
                 value = strokeWidth,
                 onValueChange = { strokeWidth = it },
                 valueRange = 1f..16f,
                 enabled = enabled,
-                modifier = Modifier.width(140.dp),
+                modifier = Modifier.weight(1f),
             )
-            Text("${strokeWidth.toInt()} px", fontSize = 12.sp)
-            Text(stringResource(R.string.sketch_pan_zoom_hint), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), fontSize = 12.sp)
+            Text("${strokeWidth.roundToInt()} px", style = ClearType.Caption, color = colors.textSecondary)
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.fill_colour), style = ClearType.Label, color = colors.textSecondary)
+            listOf(0xff202124.toInt(), 0xff1463d9.toInt(), 0xffdf4437.toInt(), 0xff14804a.toInt())
+                .forEach { swatch ->
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape)
+                            .background(Color(swatch))
+                            .border(
+                                width = if (color == swatch) 2.dp else 1.dp,
+                                color = if (color == swatch) Candy.Sky else colors.divider,
+                                shape = CircleShape,
+                            )
+                            .clickable(enabled = enabled) { color = swatch },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (color == swatch) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+                        }
+                    }
+                }
         }
         Text(
             stringResource(
@@ -315,15 +372,19 @@ private fun SketchEditor(
                     SketchTool.Eraser -> R.string.sketch_help_eraser
                     SketchTool.Select -> R.string.sketch_help_select
                 },
-            ),
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
-            fontSize = 12.sp,
+            ) + "  ·  " + stringResource(R.string.sketch_pan_zoom_hint),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(colors.surfaceRaised).padding(horizontal = 12.dp, vertical = 9.dp),
+            style = ClearType.Caption,
+            color = colors.textSecondary,
+            maxLines = 2,
         )
 
-        Canvas(
-            Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Canvas(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp))
                 .background(Color(0xfffdfdfb))
+                .border(1.dp, colors.divider.copy(alpha = 0.7f), RoundedCornerShape(22.dp))
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     awaitEachGesture {
@@ -476,63 +537,93 @@ private fun SketchEditor(
                 val b = SketchCoordinates.worldToScreen(SketchPoint(rect.right, rect.bottom), viewport)
                 val topLeft = Offset(a.x, a.y)
                 val dimensions = androidx.compose.ui.geometry.Size(b.x - a.x, b.y - a.y)
-                drawRect(Color(0xff2477ee).copy(alpha = 0.10f), topLeft, dimensions)
-                drawRect(Color(0xff2477ee), topLeft, dimensions, style = Stroke(2f))
+                drawRect(Candy.Sky.copy(alpha = 0.10f), topLeft, dimensions)
+                drawRect(Candy.Sky, topLeft, dimensions, style = Stroke(2f))
             }
+            }
+            Text(
+                "${(viewport.zoom * 100).roundToInt()}%",
+                Modifier.align(Alignment.TopEnd).padding(12.dp)
+                    .clip(CircleShape).background(Color.White.copy(alpha = 0.9f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                style = ClearType.Caption,
+                color = colors.textSecondary,
+            )
         }
         Row(
             Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                selection?.let { stringResource(R.string.sketch_selected_area) } ?: stringResource(R.string.sketch_select_hint),
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
-                fontSize = 12.sp,
+                when {
+                    selection != null && vm.document != null -> stringResource(R.string.sketch_selected_area)
+                    selection != null -> stringResource(R.string.sketch_open_pdf_to_insert)
+                    vm.document != null -> stringResource(R.string.sketch_select_hint)
+                    else -> stringResource(R.string.sketch_open_pdf_to_insert)
+                },
+                Modifier.weight(1f),
+                style = ClearType.Caption,
+                color = colors.textSecondary,
             )
             val openDocument = vm.document
-            Button(
-                enabled = enabled && selection != null && openDocument != null,
-                onClick = {
-                    val bounds = selection ?: return@Button
-                    val output = java.io.File(context.cacheDir, "sketch-${document.id}.png")
-                    scope.launch {
-                        val saved = withContext(Dispatchers.IO) {
-                            try {
-                                store.save(document)
-                                val bitmap = document.snapshot(bounds)
-                                if (bitmap == null) false
-                                else {
-                                    try {
-                                        val compressed = output.outputStream().use {
-                                            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            if (openDocument != null) {
+                GlassTextAction(
+                    label = stringResource(R.string.sketch_insert_selection),
+                    enabled = enabled && selection != null,
+                    primary = true,
+                    onClick = {
+                        val bounds = selection ?: return@GlassTextAction
+                        val output = java.io.File(context.cacheDir, "sketch-${document.id}.png")
+                        scope.launch {
+                            val saved = withContext(Dispatchers.IO) {
+                                try {
+                                    store.save(document)
+                                    val bitmap = document.snapshot(bounds)
+                                    if (bitmap == null) false
+                                    else {
+                                        try {
+                                            val compressed = output.outputStream().use {
+                                                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                                            }
+                                            if (!compressed) throw IOException("PNG encoding failed")
+                                            true
+                                        } finally {
+                                            bitmap.recycle()
                                         }
-                                        if (!compressed) throw IOException("PNG encoding failed")
-                                        true
-                                    } finally {
-                                        bitmap.recycle()
                                     }
+                                } catch (_: IOException) {
+                                    false
+                                } catch (_: JSONException) {
+                                    false
                                 }
-                            } catch (_: IOException) {
-                                false
-                            } catch (_: JSONException) {
-                                false
                             }
+                            if (saved) vm.insertSketchSnapshot(output) else vm.tell(context.getString(R.string.sketch_snapshot_failed))
                         }
-                        if (saved) vm.insertSketchSnapshot(output) else vm.tell(context.getString(R.string.sketch_snapshot_failed))
-                    }
-                },
-            ) {
-                Text(stringResource(if (openDocument == null) R.string.sketch_open_pdf_to_insert else R.string.sketch_insert_selection))
+                    },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ToolButton(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    if (selected) Button(enabled = enabled, onClick = onClick) { Text(label) }
-    else OutlinedButton(enabled = enabled, onClick = onClick) { Text(label) }
+private fun SketchToolPill(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = pdfColors
+    GlassPill(
+        onClick = { if (enabled) onClick() },
+        tint = if (selected && enabled) Candy.Sky else Color.Unspecified,
+        height = 42.dp,
+        horizontalPadding = 14.dp,
+        label = label,
+    ) {
+        Text(
+            label,
+            style = ClearType.BodyStrong,
+            color = if (selected && enabled) Color.White else if (enabled) colors.text else colors.textTertiary,
+            maxLines = 1,
+        )
+    }
 }
 
 private fun List<PointerInputChange>.centroid(): Offset {
