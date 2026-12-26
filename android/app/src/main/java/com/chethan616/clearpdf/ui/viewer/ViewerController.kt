@@ -39,11 +39,11 @@ enum class TextMarkup { Highlight, Underline, Strikethrough }
 /** The Comment tool's sub-tools: a typed note or a voice recording where the page is tapped. */
 enum class CommentMode { Text, Voice }
 
-/** Pen or freehand eraser while Draw is active. */
-enum class DrawMode { Pen, Eraser }
+/** The freehand tools available while Draw is active. */
+enum class DrawMode { Pen, Highlighter, Eraser }
 
 /** What the bottom sheet over the viewer shows. */
-enum class ViewerSheet { None, More, ViewSettings, Attachments, Bookmarks, Comments, ExportHighlights, Signatures, SaveAs, SlideNotes, Info }
+enum class ViewerSheet { None, More, ViewSettings, Attachments, Bookmarks, Comments, ExportHighlights, Signatures, SaveAs, SlideNotes, Layers, Info }
 
 /**
  * The viewer's own state for one document, beside the page view ([ViewerState]): whether the
@@ -58,6 +58,7 @@ class ViewerController {
     var tool by mutableStateOf(ViewerTool.None)
     var markup by mutableStateOf(TextMarkup.Highlight)
     var commentMode by mutableStateOf(CommentMode.Text)
+    var lassoSelectionMode by mutableStateOf(false)
     var drawMode by mutableStateOf(DrawMode.Pen)
 
     /** What the Measure tool takes, and the points it has so far. */
@@ -126,6 +127,7 @@ class ViewerController {
     /** Switch to [t]; tapping the active tool again goes back to plain viewing. */
     fun switchTool(t: ViewerTool) {
         tool = if (tool == t) ViewerTool.None else t
+        lassoSelectionMode = false
         picker = Picker.None
         signPanel = false
         barsVisible = true

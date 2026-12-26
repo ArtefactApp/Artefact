@@ -28,6 +28,7 @@ pub mod field_table;
 pub mod js;
 pub mod links;
 pub mod ocr;
+mod optional_content;
 pub mod optimizer;
 pub mod print_raster;
 pub mod printcheck;
@@ -54,7 +55,7 @@ pub use pdfcraft_organize::Standard;
 pub use pdfcraft_organize::check_custom_key;
 pub use pdfcraft_organize::view::{InitialView, Layout as InitialLayout, Magnification, Navigation};
 
-pub use pdfcraft_cos::Algorithm;
+pub use pdfcraft_cos::{Algorithm, ObjRef};
 pub use pdfcraft_create::{CONVERTIBLE, CreateError, ImageResolution, OfficeKind, SourceKind, decode_text, office_kind, source_kind};
 pub use pdfcraft_edit::added::{
     CHAR_SPACING_LIMIT as ADDED_CHAR_SPACING_LIMIT, paste_place as added_paste_place, paste_rect as added_paste_rect, text_rect as added_text_rect,
@@ -301,7 +302,9 @@ fn scope_of(edit: &Edit) -> Scope {
         | Edit::StyleAnnotation { .. }
         | Edit::FillAnnotation { .. }
         | Edit::FontSizeAnnotation { .. }
-        | Edit::SetAnnotationInfo { .. } => Scope::Comments,
+        | Edit::SetAnnotationInfo { .. }
+        | Edit::SetAnnotationLayer { .. } => Scope::Comments,
+        Edit::CreateLayer { .. } | Edit::RenameLayer { .. } | Edit::DeleteLayer { .. } => Scope::Full,
         Edit::AddLink { .. } | Edit::SetLink { .. } | Edit::DeleteLink { .. } | Edit::RemoveLinks { .. } | Edit::AddLinks { .. } => Scope::Links,
         Edit::SetFieldValue { .. } | Edit::ResetForm { .. } | Edit::SetFieldImage { .. } | Edit::ApplyScriptChanges { .. } => Scope::Form,
         // Page content, resources and added content/marks only: the page tree, annotations,
@@ -1505,6 +1508,23 @@ pub enum Edit {
         name: String,
         scale: measure::Scale,
     },
+    /// Add an optional-content group to the document's default layer configuration.
+    CreateLayer {
+        name: String,
+    },
+    RenameLayer {
+        layer: pdfcraft_cos::ObjRef,
+        name: String,
+    },
+    DeleteLayer {
+        layer: pdfcraft_cos::ObjRef,
+    },
+    /// Show a supported editable comment only when `layer` is visible (`None` removes the layer).
+    SetAnnotationLayer {
+        page: usize,
+        index: usize,
+        layer: Option<pdfcraft_cos::ObjRef>,
+    },
     /// Add a comment (sticky note, highlight, shape, drawing, text box…).
     AddAnnotation(NewAnnotation),
     /// A custom stamp from a picture file (a PDF page or an image) on `page`. A zero-size
@@ -2020,6 +2040,10 @@ pub const EDIT_LABELS: &[&str] = &[
     "Measure perimeter",
     "Measure area",
     "Set measurement scale",
+    "Create layer {name}",
+    "Rename layer to {name}",
+    "Delete layer",
+    "Set comment layer",
     "Add sticky note",
     "Add highlight",
     "Add underline",
@@ -2170,6 +2194,10 @@ impl Edit {
                 pdfcraft_measure::Kind::Area => "Measure area",
             }),
             Edit::SetMeasurementScale { .. } => Label::of("Set measurement scale"),
+            Edit::CreateLayer { name } => Label::with("Create layer {name}", name.as_str()),
+            Edit::RenameLayer { name, .. } => Label::with("Rename layer to {name}", name.as_str()),
+            Edit::DeleteLayer { .. } => Label::of("Delete layer"),
+            Edit::SetAnnotationLayer { .. } => Label::of("Set comment layer"),
             Edit::AddAnnotation(a) => Label::of(add_annotation(&a.shape)),
             Edit::AddCustomStamp { .. } => Label::of("Add stamp"),
             Edit::DeleteAnnotation { .. } => Label::of("Delete comment"),
@@ -2367,6 +2395,13 @@ fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Result<(), Ed
                 Err(EditError::NotPermitted("comments"))
             }
         }
+        Edit::SetAnnotationLayer { .. } => {
+            if p.annotate() {
+                Ok(())
+            } else {
+                Err(EditError::NotPermitted("comments"))
+            }
+        }
         Edit::SetFieldValue { .. } | Edit::ResetForm { .. } | Edit::SetFieldImage { .. } | Edit::ApplyScriptChanges { .. } | Edit::XfaEvent { .. } => {
             if p.fill_forms() {
                 Ok(())
@@ -2434,6 +2469,9 @@ fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Result<(), Ed
         | Edit::SetDocumentScript { .. }
         | Edit::SetFieldScript { .. }
         | Edit::RemoveStandardId { .. }
+        | Edit::CreateLayer { .. }
+        | Edit::RenameLayer { .. }
+        | Edit::DeleteLayer { .. }
         | Edit::EditTextLine { .. }
         | Edit::EditTextBlock { .. }
         | Edit::RegisterTextFont { .. }
@@ -2604,6 +2642,12 @@ fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut EditCtx, era
             measure::add(doc, m, &cx.meta())?;
         }
         Edit::SetMeasurementScale { page, bbox, name, scale } => measure::set_scale(doc, *page, *bbox, name, scale)?,
+        Edit::CreateLayer { name } => optional_content::create(doc, name).map_err(EditError::Invalid)?,
+        Edit::RenameLayer { layer, name } => optional_content::rename(doc, *layer, name).map_err(EditError::Invalid)?,
+        Edit::DeleteLayer { layer } => optional_content::delete(doc, *layer).map_err(EditError::Invalid)?,
+        Edit::SetAnnotationLayer { page, index, layer } => {
+            optional_content::set_annotation_layer(doc, *page, *index, *layer).map_err(EditError::Invalid)?;
+        }
         Edit::AddAnnotation(a) => {
             pdfcraft_annot::add_annotation(doc, a, &cx.meta())?;
         }

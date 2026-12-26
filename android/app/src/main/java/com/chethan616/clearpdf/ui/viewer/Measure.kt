@@ -108,7 +108,10 @@ fun MeasureLayer(vm: AppViewModel, doc: OpenDocument) {
     LaunchedEffect(mode) { m.clear() }
     // leaving the tool adds a perimeter or area still being drawn, if it can be one
     DisposableEffect(doc) {
-        doc.commitTool = { vm.finishMeasure(doc, ctl.measureMode, ctl.measure) }
+        doc.commitTool = {
+            vm.finishMeasure(doc, ctl.measureMode, ctl.measure)
+            null
+        }
         onDispose { }
     }
     Box(

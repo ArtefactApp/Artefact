@@ -41,6 +41,23 @@ class ShapeSnapTest {
     }
 
     @Test
+    fun aHandDrawnArrowSnapsToAVectorArrow() {
+        val arrow = listOf(
+            Offset(100f, 100f), Offset(300f, 100f), Offset(260f, 70f),
+            Offset(300f, 100f), Offset(260f, 130f),
+        )
+
+        val shape = ShapeSnap.recognise(traced(arrow))
+
+        assertTrue("$shape", shape is SnappedShape.Arrow)
+        shape as SnappedShape.Arrow
+        assertTrue((arrow.first() - shape.from).getDistance() < 4f)
+        assertTrue((arrow[1] - shape.tip).getDistance() < 4f)
+        assertTrue((arrow[2] - shape.upperWing).getDistance() < 4f)
+        assertEquals(arrow.last(), shape.lowerWing)
+    }
+
+    @Test
     fun aClosedBoxIsARectangle() {
         val box = listOf(Offset(100f, 100f), Offset(300f, 100f), Offset(300f, 220f), Offset(100f, 220f), Offset(102f, 104f))
         val s = ShapeSnap.recognise(traced(box))

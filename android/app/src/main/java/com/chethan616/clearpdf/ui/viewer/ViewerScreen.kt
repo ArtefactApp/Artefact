@@ -111,6 +111,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
     // More opened from its circle: the circle itself becomes the menu (MorphButtonSurface), hidden in the bar meanwhile
     var moreFromButton by remember { mutableStateOf(false) }
     var moreMorphUp by remember { mutableStateOf(false) }
+    LaunchedEffect(ctl.tool) {
+        if (ctl.tool != ViewerTool.Comment) ctl.lassoSelectionMode = false
+    }
 
     // The system bars go with the viewer's bars.
     val statusBar = vm.statusBarInDocuments
@@ -195,8 +198,9 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
 
     // The hint a tool shows when it starts.
     var hint by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(ctl.tool, ctl.markup) {
-        hint = toolHint(ctl.tool, ctl.markup, doc)?.takeIf { vm.toolPrefs.takeToolHint("${ctl.tool}.${if (ctl.tool == ViewerTool.Markup) ctl.markup else ""}") }
+    LaunchedEffect(ctl.tool, ctl.markup, ctl.lassoSelectionMode) {
+        hint = if (ctl.lassoSelectionMode) null else
+            toolHint(ctl.tool, ctl.markup, doc)?.takeIf { vm.toolPrefs.takeToolHint("${ctl.tool}.${if (ctl.tool == ViewerTool.Markup) ctl.markup else ""}") }
         if (hint != null) {
             delay(2500)
             hint = null
@@ -231,6 +235,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
 
     BackHandler(enabled = ctl.searching || ctl.tool != ViewerTool.None || selection.selection != null) {
         when {
+            ctl.lassoSelectionMode -> ctl.lassoSelectionMode = false
             selection.selection != null -> selection.clear()
             ctl.searching -> closeSearch(doc)
             else -> vm.leaveTool(doc)
@@ -305,6 +310,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                 if (ctl.tool == ViewerTool.None) drawSignatureBadges(doc)
                 if (!doc.info.commentsHidden) drawNotes(doc, ctl.nightMode, vm.selectedComment?.takeIf { it.first === doc }?.second)
                 vm.selectedComment?.takeIf { it.first === doc }?.second?.let { drawCommentSelection(doc, it) }
+                if (ctl.lassoSelectionMode) drawLassoSelection(doc)
                 vm.readAloud?.let { drawReadAloud(doc, it) }
                 drawSearchHits(doc)
                 drawSelection(doc)
@@ -418,13 +424,18 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                         if (fa != null) FieldTopBar(fa) else ViewerTopBar(
                             title = doc.title,
                             subtitle = stringResource(R.string.desk_page_of, (doc.viewer.currentPage + 1).coerceAtMost(doc.pageCount), doc.pageCount),
-                            toolTitle = if (ctl.tool == ViewerTool.Edit) stringResource(R.string.common_tool_edit_pdf) else null,
+                            toolTitle = when {
+                                ctl.tool == ViewerTool.Edit -> stringResource(R.string.common_tool_edit_pdf)
+                                ctl.lassoSelectionMode -> stringResource(R.string.lasso_label)
+                                else -> null
+                            },
                             toolActive = ctl.tool != ViewerTool.None,
-                            doneIsCheck = ctl.tool != ViewerTool.Comment,
+                            doneIsCheck = ctl.tool != ViewerTool.Comment || ctl.lassoSelectionMode,
                             canUndo = doc.localUndo?.canUndo?.invoke() ?: (doc.info.undo != null),
                             canRedo = doc.localUndo?.canRedo?.invoke() ?: (doc.info.redo != null),
                             onBack = {
                                 if (searchShown) closeSearch(doc)
+                                else if (ctl.lassoSelectionMode) ctl.lassoSelectionMode = false
                                 else if (ctl.tool != ViewerTool.None) vm.leaveTool(doc)
                                 else vm.closeDocument()
                             },
@@ -552,6 +563,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                 ViewerSheet.Comments -> Unit
                 ViewerSheet.SaveAs -> SaveAsSheet(vm, doc)
                 ViewerSheet.SlideNotes -> SlideNotesSheet(vm, doc)
+                ViewerSheet.Layers -> PdfLayersSheet(vm, doc)
                 ViewerSheet.Info -> DocumentInfoSheet(vm, doc)
                 ViewerSheet.Signatures -> SignaturesSheet(vm, doc)
                 ViewerSheet.None -> Unit
@@ -691,6 +703,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCommentSelectio
             drawPath(noteBubble(cx, cy, w + 2 * 2.8f * dp), Color(0xFF2680EB), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f * dp))
             drawPath(noteBubble(cx, cy, w + 2 * 3.85f * dp), Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(0.7f * dp))
         }
+
         "Sound" -> {
             val center = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
             val r = maxOf(b.x - a.x, b.y - a.y) / 2f + 1.4f * dp
@@ -702,6 +715,34 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCommentSelectio
             Color(0xFF448AFF), topLeft = Offset(a.x - 2f * dp, a.y - 2f * dp), size = Size(b.x - a.x + 4f * dp, b.y - a.y + 4f * dp),
             style = androidx.compose.ui.graphics.drawscope.Stroke(2f * dp),
         )
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLassoSelection(doc: OpenDocument) {
+    val state = doc.lasso
+    for (ref in state.selected) {
+        val comment = resolveAnnotation(doc.comments, ref) ?: continue
+        if (comment.rect.size < 4) continue
+        val page = comment.page.toInt()
+        if (page !in doc.viewer.pages.indices) continue
+        val shift = if (page == state.page) state.dragOffset else Offset.Zero
+        val left = minOf(comment.rect[0], comment.rect[2]) + shift.x
+        val top = minOf(comment.rect[1], comment.rect[3]) + shift.y
+        val right = maxOf(comment.rect[0], comment.rect[2]) + shift.x
+        val bottom = maxOf(comment.rect[1], comment.rect[3]) + shift.y
+        val a = doc.viewer.pageToScreen(page, left, top)
+        val b = doc.viewer.pageToScreen(page, right, bottom)
+        drawRect(Color(0x224F8EF7), a, Size(b.x - a.x, b.y - a.y))
+        drawRect(Color(0xFF448AFF), a, Size(b.x - a.x, b.y - a.y), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+    }
+    if (state.path.size >= 2 && state.page in doc.viewer.pages.indices) {
+        val path = androidx.compose.ui.graphics.Path()
+        state.path.forEachIndexed { index, point ->
+            val screen = doc.viewer.pageToScreen(state.page, point.x, point.y)
+            if (index == 0) path.moveTo(screen.x, screen.y) else path.lineTo(screen.x, screen.y)
+        }
+        if (state.path.size >= 3) path.close()
+        drawPath(path, Color(0xFF448AFF), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
     }
 }
 

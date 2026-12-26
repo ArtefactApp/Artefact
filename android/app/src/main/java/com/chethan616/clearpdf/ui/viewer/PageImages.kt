@@ -97,6 +97,7 @@ class PageImages(
         fallback.clear()
         failed.clear()
         bytes = 0
+        version++
     }
 
     /** Drop everything but what is on screen (the system is short of memory). */

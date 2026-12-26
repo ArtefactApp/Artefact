@@ -10,6 +10,7 @@ import kotlin.math.sqrt
 /** A clean shape a freehand stroke was recognised as (page points, top-left origin). */
 sealed class SnappedShape {
     data class Line(val from: Offset, val to: Offset) : SnappedShape()
+    data class Arrow(val from: Offset, val tip: Offset, val upperWing: Offset, val lowerWing: Offset) : SnappedShape()
     data class Rectangle(val left: Float, val top: Float, val right: Float, val bottom: Float) : SnappedShape()
     data class Oval(val left: Float, val top: Float, val right: Float, val bottom: Float) : SnappedShape()
     data class Polygon(val vertices: List<Offset>) : SnappedShape()
@@ -20,6 +21,7 @@ sealed class SnappedShape {
      */
     fun outline(): List<Offset> = when (this) {
         is Line -> densify(listOf(from, to))
+        is Arrow -> densify(listOf(from, tip, upperWing, tip, lowerWing))
         is Rectangle -> densify(listOf(Offset(left, top), Offset(right, top), Offset(right, bottom), Offset(left, bottom), Offset(left, top)))
         is Oval -> (0..48).map { i ->
             val a = i / 48.0 * 2 * Math.PI
@@ -45,8 +47,8 @@ sealed class SnappedShape {
 }
 
 /**
- * Recognises a freehand stroke as a straight line, a rectangle, an oval or a polygon (triangle to
- * hexagon), or returns null when it is none of them clearly enough and should stay freehand.
+ * Recognises a freehand stroke as a line, arrow, rectangle, oval or polygon, or returns null when
+ * it is none of them clearly enough and should stay freehand.
  */
 object ShapeSnap {
     fun recognise(points: List<Offset>): SnappedShape? {
@@ -62,6 +64,8 @@ object ShapeSnap {
         val first = points.first()
         val last = points.last()
         val chord = (last - first).getDistance()
+
+        recogniseArrow(points, diag)?.let { return it }
 
         // a line: the path hardly longer than the distance it covers, and never far from it
         if (chord > 0.85f * length) {
@@ -85,9 +89,40 @@ object ShapeSnap {
         when {
             corners.size == 4 && rectErr < 0.05f && rectErr < ovalErr -> return SnappedShape.Rectangle(minX, minY, maxX, maxY)
             ovalErr < 0.09f && (corners.size > 4 || corners.size < 3 || ovalErr < rectErr * 0.7f) -> return SnappedShape.Oval(minX, minY, maxX, maxY)
-            corners.size in 3..6 && polygonError(pts, corners) < 0.045f * diag -> return SnappedShape.Polygon(corners)
+            corners.size in 3..12 && polygonError(pts, corners) < 0.045f * diag -> return SnappedShape.Polygon(corners)
         }
         return null
+    }
+
+    private fun recogniseArrow(points: List<Offset>, diagonal: Float): SnappedShape.Arrow? {
+        val corners = simplify(points, max(2f, diagonal * 0.02f))
+        if (corners.size !in 5..6) return null
+        val tip = corners[1]
+        val tolerance = max(3f, diagonal * 0.04f)
+        if ((corners[3] - tip).getDistance() > tolerance) return null
+
+        val lastIsReturnToTip = (corners.last() - tip).getDistance() <= tolerance
+        val secondWingIndex = if (lastIsReturnToTip) corners.lastIndex - 1 else corners.lastIndex
+        if (secondWingIndex <= 3) return null
+        val from = corners.first()
+        val upperWing = corners[2]
+        val lowerWing = corners[secondWingIndex]
+        val shaft = tip - from
+        val shaftLength = shaft.getDistance()
+        val upper = upperWing - tip
+        val lower = lowerWing - tip
+        val upperLength = upper.getDistance()
+        val lowerLength = lower.getDistance()
+        if (shaftLength < 8f || upperLength < shaftLength * 0.08f || lowerLength < shaftLength * 0.08f) return null
+        if (upperLength > shaftLength * 0.45f || lowerLength > shaftLength * 0.45f) return null
+
+        val shaftUnit = shaft / shaftLength
+        val upperBack = -(upper.x * shaftUnit.x + upper.y * shaftUnit.y) / upperLength
+        val lowerBack = -(lower.x * shaftUnit.x + lower.y * shaftUnit.y) / lowerLength
+        val opposingWings = upper.x * lower.y - upper.y * lower.x
+        val wingAlignment = (upper.x * lower.x + upper.y * lower.y) / (upperLength * lowerLength)
+        if (upperBack < 0.1f || lowerBack < 0.1f || opposingWings == 0f || wingAlignment !in -0.8f..0.8f) return null
+        return SnappedShape.Arrow(from, tip, upperWing, lowerWing)
     }
 
     private fun pathLength(p: List<Offset>): Float {

@@ -464,6 +464,7 @@ private fun BoxScope.Fan(vm: AppViewModel, desk: DeskState, open: Boolean, onBro
         FanItem(LucideIcons.SquarePen, stringResource(R.string.create_note), Candy.Sky, go { vm.newNote(NoteKind.Text) }),
         FanItem(LucideIcons.ListChecks, stringResource(R.string.create_list), Candy.Mint, go { vm.newNote(NoteKind.List) }),
         FanItem(LucideIcons.Network, stringResource(R.string.create_mindmap), Candy.Grape, go { vm.newNote(NoteKind.Map) }),
+        FanItem(LucideIcons.Pencil, stringResource(R.string.create_sketch), Candy.Sky, go { vm.openSketch() }),
         // a folder for them (#192): named, then it opens
         FanItem(LucideIcons.FolderPlus, stringResource(R.string.folder_new), Candy.Lime, go { vm.folderNaming = FolderNaming() }),
         FanItem(LucideIcons.QrCodeScanner, stringResource(R.string.qr_scanner), Candy.Sky, go(onScanQr)),

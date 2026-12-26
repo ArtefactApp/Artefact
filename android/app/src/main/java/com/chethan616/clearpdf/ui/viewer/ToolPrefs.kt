@@ -22,6 +22,7 @@ val CommentPalette: List<Pair<Color, Int>> = listOf(
 
 /** The seven ink widths of the stroke picker, in points. */
 val InkWidths = listOf(1f, 2f, 3f, 4f, 6f, 8f, 10f)
+val HighlighterWidths = listOf(2f, 4f, 6f, 8f, 10f, 14f, 18f)
 
 /** Free-text sizes: 6 to 22 pt in steps of 2. */
 val TextSizes = (6..22 step 2).map { it.toFloat() }
@@ -32,6 +33,7 @@ enum class StyledTool(val key: String, val defaultColor: Long) {
     Underline("underline", 0xFFC5FB72),
     Strikethrough("strikethrough", 0xFFE52237),
     Ink("ink", 0xFFE52237),
+    InkHighlighter("inkHighlighter", 0xFFFFD100),
     FreeText("freetext", 0xFF0000FF),
     Note("note", 0xFFFFD800),
 }
@@ -45,9 +47,18 @@ class ToolPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("tools", Context.MODE_PRIVATE)
 
     private val colors = StyledTool.entries.associateWith { mutableIntStateOf(prefs.getInt("${it.key}.color", it.defaultColor.toInt())) }
-    private val opacities = StyledTool.entries.associateWith { mutableFloatStateOf(prefs.getFloat("${it.key}.opacity", 1f)) }
+    private val opacities = StyledTool.entries.associateWith {
+        val defaultOpacity = if (it == StyledTool.InkHighlighter) 0.35f else 1f
+        mutableFloatStateOf(prefs.getFloat("${it.key}.opacity", defaultOpacity))
+    }
 
     var inkWidth by mutableFloatStateOf(prefs.getFloat("ink.width", 1f))
+        private set
+    var highlighterWidth by mutableFloatStateOf(prefs.getFloat("ink.highlighterWidth", 8f).coerceIn(2f, 18f))
+        private set
+    var drawMode by mutableStateOf(
+        DrawMode.entries.firstOrNull { it.name == prefs.getString("ink.mode", null) } ?: DrawMode.Pen,
+    )
         private set
     var eraserRadius by mutableFloatStateOf(prefs.getFloat("ink.eraserRadius", 8f).coerceIn(2f, 24f))
         private set
@@ -103,6 +114,16 @@ class ToolPrefs(context: Context) {
     fun updateInkWidth(w: Float) {
         inkWidth = w
         prefs.edit().putFloat("ink.width", w).apply()
+    }
+
+    fun updateHighlighterWidth(w: Float) {
+        highlighterWidth = w.coerceIn(2f, 18f)
+        prefs.edit().putFloat("ink.highlighterWidth", highlighterWidth).apply()
+    }
+
+    fun updateDrawMode(mode: DrawMode) {
+        drawMode = mode
+        prefs.edit().putString("ink.mode", mode.name).apply()
     }
 
     fun updateEraserRadius(radius: Float) {

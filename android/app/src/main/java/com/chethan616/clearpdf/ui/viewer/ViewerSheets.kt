@@ -124,6 +124,7 @@ fun MoreSheet(
         if (!doc.isOffice) {
             if (doc.info.allowsCopying) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.export_highlights), LucideIcons.FileText, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.ExportHighlights })
             add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_comment_list), LucideIcons.MessagesSquare, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Comments })
+            add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.pdf_layers), LucideIcons.Layers, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Layers })
             add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sign_signatures), LucideIcons.ShieldCheck, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Signatures })
         }
         // how it reads

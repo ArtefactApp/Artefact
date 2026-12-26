@@ -2,6 +2,7 @@ package com.chethan616.clearpdf.ui.viewer
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,6 +64,21 @@ class DrawInkHistoryTest {
     }
 
     @Test
+    fun unfinishedInkDraftRoundTripsItsPageGeometryAndStyle() {
+        val stroke = InkStroke(page = 2, color = Color(0x8042A5F5), opacity = 0.6f, width = 3.5f).also {
+            it.points.addAll(listOf(Offset(12.25f, 30.5f), Offset(44f, 58f)))
+        }
+
+        val restored = stroke.toDraft().toInkStroke()
+
+        assertEquals(stroke.page, restored.page)
+        assertEquals(stroke.color, restored.color)
+        assertEquals(stroke.opacity, restored.opacity)
+        assertEquals(stroke.width, restored.width)
+        assertEquals(stroke.points.toList(), restored.points.toList())
+    }
+
+    @Test
     fun sparseMotionIsInterpolatedWithoutChangingItsEndpoint() {
         val points = mutableListOf(Offset.Zero)
 
@@ -71,5 +87,29 @@ class DrawInkHistoryTest {
         assertEquals(6, points.size)
         assertEquals(Offset(10f, 0f), points.last())
         assertTrue(points.zipWithNext().all { (a, b) -> (b - a).getDistance() <= 2f })
+    }
+
+    @Test
+    fun freehandSmoothingReducesJitterAndKeepsEndpointsAndCorners() {
+        val jitter = listOf(
+            Offset(0f, 0f), Offset(1f, 2f), Offset(2f, 0f), Offset(3f, 2f), Offset(4f, 0f),
+        )
+        val smoothed = smoothInkStroke(jitter)
+
+        assertEquals(jitter.first(), smoothed.first())
+        assertEquals(jitter.last(), smoothed.last())
+        val originalDeviation = jitter.drop(1).dropLast(1).sumOf { kotlin.math.abs(it.y.toDouble()) }
+        val smoothedDeviation = smoothed.drop(1).dropLast(1).sumOf { kotlin.math.abs(it.y.toDouble()) }
+        assertTrue(smoothedDeviation < originalDeviation)
+
+        val corner = listOf(Offset.Zero, Offset(10f, 0f), Offset(10f, 10f))
+        assertTrue((smoothInkStroke(corner)[1] - corner[1]).getDistance() < 2f)
+    }
+
+    @Test
+    fun stylusAndItsEraserArePrioritizedOverPalmTouches() {
+        assertTrue(PointerType.Stylus.isStylusLike())
+        assertTrue(PointerType.Eraser.isStylusLike())
+        assertFalse(PointerType.Touch.isStylusLike())
     }
 }

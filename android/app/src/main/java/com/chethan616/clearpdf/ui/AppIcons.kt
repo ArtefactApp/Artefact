@@ -55,6 +55,7 @@ object LucideIcons {
     val Combine: ImageVector get() = Icons.AutoMirrored.Rounded.MergeType
     val Compass: ImageVector get() = Icons.Rounded.Explore
     val Copy: ImageVector get() = Icons.Rounded.ContentCopy
+    val ClipboardPaste: ImageVector get() = Icons.Rounded.ContentPaste
     val Crop: ImageVector get() = Icons.Rounded.Crop
     val Scissors: ImageVector get() = Icons.Rounded.ContentCut
     /** The Measure tool (#159): a ruler, a closed path, a filled shape, and the scale's calibration. */

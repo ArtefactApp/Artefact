@@ -54,6 +54,7 @@ import com.chethan616.clearpdf.engine.userMessage
 import com.chethan616.clearpdf.ui.viewer.PageImages
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -89,6 +90,48 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** The document in the viewer, if one is open. */
     var document by mutableStateOf<OpenDocument?>(null)
         private set
+
+    var sketchOpen by mutableStateOf(false)
+        private set
+
+    fun openSketch() {
+        sketchOpen = true
+    }
+
+    fun closeSketch() {
+        sketchOpen = false
+    }
+
+    /** Add a transparent sketch snapshot to the current page of the open PDF. */
+    fun insertSketchSnapshot(file: File) {
+        val doc = document ?: run {
+            tell(text(R.string.sketch_open_pdf_to_insert))
+            return
+        }
+        val page = doc.info.pages.getOrNull(doc.viewer.currentPage) ?: run {
+            tell(text(R.string.sketch_snapshot_failed))
+            return
+        }
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (!file.isFile || bounds.outWidth <= 0 || bounds.outHeight <= 0 || page.width <= 0f || page.height <= 0f) {
+            tell(text(R.string.sketch_snapshot_failed))
+            return
+        }
+        var width = page.width / 3f
+        var height = width * bounds.outHeight / bounds.outWidth
+        if (height > page.height / 2f) {
+            height = page.height / 2f
+            width = height * bounds.outWidth / bounds.outHeight
+        }
+        val left = (page.width - width) / 2f
+        val top = (page.height - height) / 2f
+        runTool(doc, "page_add_image", mapOf(
+            "page" to doc.viewer.currentPage + 1,
+            "path" to file.absolutePath,
+            "rect" to listOf(left, top, left + width, top + height).map { it.toDouble() },
+        )) { sketchOpen = false }
+    }
 
     private val parked = androidx.compose.runtime.mutableStateListOf<OpenDocument>()
     val openDocuments get() = listOfNotNull(document) + parked.asReversed()
@@ -578,6 +621,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private suspend fun saveAndClose(eng: Engine, doc: OpenDocument) {
+        doc.commitTool?.invoke()?.let { doc.pendingToolCommit = it }
+        doc.commitTool = null
+        doc.pendingToolCommit?.join()
         val reading = doc.readingMode
         val pending = doc.pendingPage
         // the spot at the screen's top-left and the zoom, to reopen there (as the reference does)
@@ -613,10 +659,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun onPause() {
         val doc = document ?: return
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
+        val pendingToolCommit = doc.pendingToolCommit
         val inactive = parked.toList()
         val word = wordEditing
         val choosingCopy = copyOf === doc
         viewModelScope.launch {
+            pendingToolCommit?.join()
             // typing on the page, and in a Word document, is part of the document: Android may kill
             // the process after this pause, and a paragraph still only in a draft would go with it
             // (F11). Both are written before the save, which is what makes them safe here.
@@ -703,20 +751,54 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         // called instead of onDone when the engine refuses, so a grid that has already moved its
         // pages can put them back
         onError: () -> Unit = {},
-        onDone: (JSONObject) -> Unit = {},
-    ) {
-        val eng = engine ?: return
-        viewModelScope.launch {
+        onBefore: suspend () -> Unit = {},
+        onDone: suspend (JSONObject) -> Unit = {},
+    ): kotlinx.coroutines.Job? {
+        if (engine == null) {
+            tell(text(R.string.msg_engine_unavailable))
+            onError()
+            return null
+        }
+        return viewModelScope.launch {
             try {
-                val r = eng.tool(name, args + ("doc" to doc.id))
-                refresh(doc)
+                onBefore()
+                val r = runToolNow(doc, name, args)
                 onDone(r)
-            } catch (e: MobileException) {
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 tell(e.userMessage)
-                // a grid that moved its pages in advance puts them back
                 onError()
             }
         }
+    }
+
+    fun launchToolCommit(block: suspend () -> Unit): kotlinx.coroutines.Job = viewModelScope.launch { block() }
+
+    suspend fun runToolNow(doc: OpenDocument, name: String, args: Map<String, Any?> = emptyMap()): JSONObject {
+        val eng = engine ?: throw IllegalStateException(text(R.string.msg_engine_unavailable))
+        val result = eng.tool(name, args + ("doc" to doc.id))
+        if (name == "comment_add") {
+            val layer = doc.activeAnnotationLayer
+            val comment = result.optJSONObject("comment")
+            if (layer != null && comment?.optString("type") != "replace") {
+                val page = comment?.optInt("page", 0) ?: 0
+                val index = comment?.optInt("index", 0) ?: 0
+                if (page > 0 && index > 0) {
+                    try {
+                        eng.command {
+                            setCommentOptionalContentLayer(doc.id, (page - 1).toUInt(), (index - 1).toUInt(), layer)
+                        }
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        tell(text(R.string.pdf_layer_new_annotation_failed, error.userMessage))
+                    }
+                } else {
+                    tell(text(R.string.pdf_layer_new_annotation_unresolved))
+                }
+            }
+        }
+        refresh(doc)
+        return result
     }
 
     /** Undo: inside a tool that keeps its own history (Draw) only that; else the document's last edit, named in a message. */
@@ -758,6 +840,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (ctl.tool != ViewerTool.None) leaveTool(doc)
         doc.selection.clear()
         ctl.switchTool(tool)
+        if (tool == ViewerTool.Draw) ctl.drawMode = toolPrefs.drawMode
         if (tool == ViewerTool.Draw && toolPrefs.snapToShape && toolPrefs.takeSnapHint()) tell(text(R.string.msg_snap_to_shape_on))
         // the first time the reader comments without a name, ask for one (once)
         if (tool in setOf(ViewerTool.Comment, ViewerTool.Markup, ViewerTool.Draw, ViewerTool.Text) && toolPrefs.author.isBlank() && !toolPrefs.authorAsked) {
@@ -771,7 +854,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** Leave the active tool: whatever it holds (ink being drawn) is added first. */
     fun leaveTool(doc: OpenDocument) {
-        doc.commitTool?.invoke()
+        doc.commitTool?.invoke()?.let { doc.pendingToolCommit = it }
         doc.commitTool = null
         if (doc.controller.tool == ViewerTool.Edit) {
             commitInlineEdit(doc)
@@ -857,6 +940,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun share(doc: OpenDocument) {
         if (doc.controller.tool == ViewerTool.Draw) doc.commitTool?.invoke()
         handOut {
+            doc.pendingToolCommit?.join()
             // the ink is queued in the engine: reading the document back waits for it, so the save has it
             refresh(doc)
             save(doc)

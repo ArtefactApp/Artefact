@@ -14,7 +14,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -355,6 +355,22 @@ pub struct CommentInfo {
     pub width: Option<f32>,
 }
 
+/// The PDF object reference that identifies an optional-content group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct PdfLayerId {
+    pub object_number: u32,
+    pub generation: u16,
+}
+
+/// A PDF optional-content group as it appears in the viewer's layer list.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PdfLayerInfo {
+    pub id: PdfLayerId,
+    pub name: String,
+    pub visible: bool,
+    pub initially_visible: bool,
+}
+
 /// A form field's widget on a page: what a tap there fills.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct WidgetInfo {
@@ -517,6 +533,11 @@ impl MobileSession {
         self.renderers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn invalidate_document_caches(&self, doc: u64) {
+        self.cache().remove(&doc);
+        self.texts.lock().unwrap_or_else(PoisonError::into_inner).remove(&doc);
+    }
+
     /// Run tool `name`; its JSON result (`null` if it gave none).
     fn call(&self, name: &str, args: &Value) -> Result<Value, MobileError> {
         let out = self.lock().call(name, args).map_err(|e| MobileError::Command(e.to_string()))?;
@@ -568,7 +589,14 @@ impl MobileSession {
         if let Some(w) = self.office(doc) {
             return w.page_text(page);
         }
-        let (bytes, password, pages) = self.with_doc(doc, |d| (d.bytes.clone(), d.password.clone(), d.info.pages.len()))?;
+        let (bytes, password, pages, layers) = self.with_doc(doc, |d| {
+            (
+                d.bytes.clone(),
+                d.password.clone(),
+                d.info.pages.len(),
+                d.info.layers.iter().map(|l| (l.id.0 as i32, i32::from(l.id.1), l.visible)).collect::<Vec<_>>(),
+            )
+        })?;
         let index = page as usize;
         if index >= pages {
             return Err(MobileError::Command(format!("page {} is out of range: the document has {pages} pages", index.saturating_add(1))));
@@ -576,7 +604,10 @@ impl MobileSession {
         let mut texts = self.texts.lock().unwrap_or_else(PoisonError::into_inner);
         let fresh = || TextCache {
             bytes: bytes.clone(),
-            renderer: PageRenderer::new(bytes.clone(), RenderConfig { password: password.as_deref().map(Arc::from), ..RenderConfig::default() }),
+            renderer: PageRenderer::new(
+                bytes.clone(),
+                RenderConfig { password: password.as_deref().map(Arc::from), layers: Arc::new(layers.clone()), ..RenderConfig::default() },
+            ),
             pages: vec![None; pages],
         };
         let entry = texts.entry(doc).or_insert_with(fresh);
@@ -683,6 +714,80 @@ impl MobileSession {
         self.with_doc(doc, document_info)
     }
 
+    /// The PDF's optional-content groups, with their current and file-default visibility.
+    pub fn optional_content_layers(&self, doc: u64) -> Result<Vec<PdfLayerInfo>, MobileError> {
+        self.with_doc(doc, |d| d.info.layers.iter().map(mobile_layer).collect())
+    }
+
+    /// Create a layer and return its stable PDF object-reference id.
+    pub fn create_optional_content_layer(&self, doc: u64, name: String) -> Result<PdfLayerInfo, MobileError> {
+        let id = DocId(doc);
+        let mut auto = self.lock();
+        let before: HashSet<_> = auto.session().get(id).ok_or(MobileError::NoDocument(doc))?.info.layers.iter().map(|l| l.id).collect();
+        auto.apply_engine_edit(id, pdfcraft_engine::Edit::CreateLayer { name }).map_err(|e| MobileError::Command(e.to_string()))?;
+        let layer = auto
+            .session()
+            .get(id)
+            .and_then(|d| d.info.layers.iter().find(|l| !before.contains(&l.id)))
+            .map(mobile_layer)
+            .ok_or_else(|| MobileError::Command("the new optional-content layer could not be read back".into()))?;
+        drop(auto);
+        self.invalidate_document_caches(doc);
+        Ok(layer)
+    }
+
+    /// Rename an existing optional-content group without changing its other PDF properties.
+    pub fn rename_optional_content_layer(&self, doc: u64, layer: PdfLayerId, name: String) -> Result<(), MobileError> {
+        let id = DocId(doc);
+        let mut auto = self.lock();
+        auto.apply_engine_edit(
+            id,
+            pdfcraft_engine::Edit::RenameLayer { layer: pdfcraft_engine::ObjRef::new(layer.object_number, layer.generation), name },
+        )
+        .map_err(|e| MobileError::Command(e.to_string()))?;
+        drop(auto);
+        self.invalidate_document_caches(doc);
+        Ok(())
+    }
+
+    /// Delete a layer from the PDF configuration while preserving its page artwork.
+    pub fn delete_optional_content_layer(&self, doc: u64, layer: PdfLayerId) -> Result<(), MobileError> {
+        let id = DocId(doc);
+        let mut auto = self.lock();
+        auto.apply_engine_edit(id, pdfcraft_engine::Edit::DeleteLayer { layer: pdfcraft_engine::ObjRef::new(layer.object_number, layer.generation) })
+            .map_err(|e| MobileError::Command(e.to_string()))?;
+        drop(auto);
+        self.invalidate_document_caches(doc);
+        Ok(())
+    }
+
+    /// Show or hide a layer for the current view.
+    pub fn set_optional_content_layer_visible(&self, doc: u64, layer: PdfLayerId, visible: bool) -> Result<bool, MobileError> {
+        let id = DocId(doc);
+        let mut auto = self.lock();
+        let exists =
+            auto.session().get(id).ok_or(MobileError::NoDocument(doc))?.info.layers.iter().any(|l| l.id == (layer.object_number, layer.generation));
+        if !exists {
+            return Err(MobileError::Command("the selected optional-content layer no longer exists".into()));
+        }
+        let changed = auto.set_layer_visible(id, pdfcraft_engine::ObjRef::new(layer.object_number, layer.generation), visible);
+        drop(auto);
+        if changed {
+            self.invalidate_document_caches(doc);
+        }
+        Ok(changed)
+    }
+
+    /// Put the editable comment at `(page, index)` on `layer`; `None` makes it always visible.
+    pub fn set_comment_optional_content_layer(&self, doc: u64, page: u32, index: u32, layer: Option<PdfLayerId>) -> Result<(), MobileError> {
+        let layer = layer.map(|l| pdfcraft_engine::ObjRef::new(l.object_number, l.generation));
+        self.lock()
+            .apply_engine_edit(DocId(doc), pdfcraft_engine::Edit::SetAnnotationLayer { page: page as usize, index: index as usize, layer })
+            .map_err(|e| MobileError::Command(e.to_string()))?;
+        self.invalidate_document_caches(doc);
+        Ok(())
+    }
+
     /// The speaker notes of slide `page` (0-based) of presentation `doc`; empty when it has none.
     pub fn slide_notes(&self, doc: u64, page: u32) -> Result<String, MobileError> {
         let d = self.office(doc).ok_or(MobileError::NoDocument(doc))?;
@@ -718,6 +823,7 @@ impl MobileSession {
                 password: d.password.as_deref().map(Arc::from),
                 hide_comments: d.comments_hidden(),
                 hide_notes: true,
+                layers: Arc::new(d.info.layers.iter().map(|l| (l.id.0 as i32, i32::from(l.id.1), l.visible)).collect()),
                 ..RenderConfig::default()
             };
             (d.display.clone(), config, d.info.pages.len())
@@ -1216,6 +1322,15 @@ fn document_info(d: &Document) -> DocumentInfo {
         signed: d.is_signed(),
         comments_hidden: d.comments_hidden(),
         generation: d.edit_generation(),
+    }
+}
+
+fn mobile_layer(layer: &pdfcraft_render::Layer) -> PdfLayerInfo {
+    PdfLayerInfo {
+        id: PdfLayerId { object_number: layer.id.0, generation: layer.id.1 },
+        name: layer.name.clone(),
+        visible: layer.visible,
+        initially_visible: layer.initial,
     }
 }
 

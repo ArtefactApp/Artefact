@@ -168,6 +168,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
     BackHandler(enabled = doc != null && vm.toolScreen == null) { vm.closeDocument() }
     BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab != HomeTab.Home && vm.toolScreen == null) { vm.homeTab = HomeTab.Home }
     BackHandler(enabled = vm.editingPhoto != null) { vm.editingPhoto = null }
+    BackHandler(enabled = vm.sketchOpen) { vm.closeSketch() }
     BackHandler(enabled = vm.whatsNewOpen) { vm.closeWhatsNew() }
     BackHandler(enabled = doc == null && vm.onboarded && !vm.settingsOpen && vm.openNote == null && vm.homeTab == HomeTab.Home && vm.deskPages.isNotEmpty() && vm.toolScreen == null) { vm.closeDeskPage() }
     // a folder's page (#192): Back closes it, back to the desk
@@ -185,7 +186,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
         else -> vm.homeTab.name
     }
     // (not while a document from Quick Preview opens: the desk's dock flashed over the fading card)
-    val onDesk = doc == null && !vm.expandingPreview && (route == HomeTab.Home.name || route == "page:Today") && vm.toolScreen == null && vm.signaturePad == null && vm.certSign == null && !vm.idCreate && vm.editingPhoto == null && vm.presenting == null
+    val onDesk = doc == null && !vm.expandingPreview && !vm.sketchOpen && (route == HomeTab.Home.name || route == "page:Today") && vm.toolScreen == null && vm.signaturePad == null && vm.certSign == null && !vm.idCreate && vm.editingPhoto == null && vm.presenting == null
     val desk = remember { DeskState(scope) }
     var dockIntoNote by remember { mutableStateOf(false) }
     var dockFromNote by remember { mutableStateOf(false) }
@@ -268,6 +269,7 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                 vm.editingPhoto?.let { (note, picture) -> com.chethan616.clearpdf.ui.notes.PhotoEditScreen(vm, note, picture) { vm.editingPhoto = null } }
                 vm.editingImage?.let { image -> com.chethan616.clearpdf.ui.notes.PhotoEditScreen(vm, image) { vm.closeImage() } }
                 vm.editingMarkdown?.let { md -> androidx.compose.runtime.key(md) { com.chethan616.clearpdf.ui.notes.MarkdownScreen(vm, md) } }
+                if (vm.sketchOpen) com.chethan616.clearpdf.ui.sketch.SketchScreen(vm, vm::closeSketch)
                 vm.previewingMap?.let { m ->
                     com.chethan616.clearpdf.ui.notes.MindMapPreview(
                         vm, m.doc, m.name.substringBeforeLast('.'),
@@ -302,6 +304,13 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                     dockIntoNote = false
                     dockFromNote = false
                     vm.noteBarHidden = false
+                }
+            }
+            if (doc != null && !vm.sketchOpen) {
+                Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 104.dp)) {
+                    GlassCircle(onClick = vm::openSketch, label = stringResource(R.string.sketch_open_canvas)) {
+                        GlassIcon(com.chethan616.clearpdf.ui.LucideIcons.Pencil, null, Modifier.size(21.dp))
+                    }
                 }
             }
             toast?.let { m ->

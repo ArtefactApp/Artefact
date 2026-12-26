@@ -7,8 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.chethan616.clearpdf.core.DocumentInfo
 import com.chethan616.clearpdf.core.DocumentKind
+import com.chethan616.clearpdf.core.PdfLayerId
 import com.chethan616.clearpdf.engine.Engine
 import com.chethan616.clearpdf.ui.viewer.LinkFlash
+import com.chethan616.clearpdf.ui.viewer.AnnotationLassoState
 import com.chethan616.clearpdf.ui.viewer.PageImages
 import com.chethan616.clearpdf.ui.viewer.PageSize
 import com.chethan616.clearpdf.ui.viewer.SearchState
@@ -17,6 +19,7 @@ import com.chethan616.clearpdf.ui.viewer.ViewerController
 import com.chethan616.clearpdf.ui.viewer.ViewerState
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 
 /**
  * A document open in the viewer: the engine's id for it, what the engine says about it, where it
@@ -33,7 +36,7 @@ class OpenDocument(
     val images: PageImages,
     /** The password it was opened with. */
     val password: String?,
-    engine: Engine,
+    internal val engine: Engine,
     scope: CoroutineScope,
 ) {
     var info by mutableStateOf(info)
@@ -56,6 +59,9 @@ class OpenDocument(
     var readingTextSize by androidx.compose.runtime.mutableFloatStateOf(17f)
 
     val controller = ViewerController()
+    val lasso = AnnotationLassoState()
+    /** Optional PDF layer used by newly created annotations. */
+    var activeAnnotationLayer by mutableStateOf<PdfLayerId?>(null)
     val search = SearchState(engine, id, scope)
     val selection = TextSelectionState(engine, id, scope)
 
@@ -84,7 +90,8 @@ class OpenDocument(
     var widgets: List<com.chethan616.clearpdf.core.WidgetInfo> = emptyList()
 
     /** What the active tool still holds (ink being drawn), to add when the tool is left. */
-    var commitTool: (() -> Unit)? = null
+    var commitTool: (() -> Job?)? = null
+    var pendingToolCommit: Job? = null
 
     /**
      * Undo and redo inside the active tool (strokes drawn but not yet added): while it is set the

@@ -188,6 +188,32 @@ impl Automation {
         &self.session
     }
 
+    /// Apply an engine edit on behalf of a typed frontend, invalidating automation-derived data.
+    pub fn apply_engine_edit(&mut self, id: DocId, edit: Edit) -> std::result::Result<(), pdfcraft_engine::EditError> {
+        self.session.apply(id, edit)?;
+        self.invalidate_document(id);
+        Ok(())
+    }
+
+    /// Set the visibility of a document's optional-content group by its object reference.
+    pub fn set_layer_visible(&mut self, id: DocId, layer: pdfcraft_cos::ObjRef, visible: bool) -> bool {
+        let Some(index) = self.session.get(id).and_then(|d| d.info.layers.iter().position(|l| l.id == (layer.num, layer.generation))) else {
+            return false;
+        };
+        let changed = self.session.set_layer_visible(id, index, visible);
+        if changed {
+            self.invalidate_document(id);
+        }
+        changed
+    }
+
+    fn invalidate_document(&mut self, id: DocId) {
+        self.renderers.remove(&id);
+        self.texts.remove(&id);
+        self.listed.retain(|(doc, _), _| *doc != id);
+        self.evicted.remove(&id);
+    }
+
     /// Save `bytes` that a caller writes on the session's behalf, such as `pdfcraft-cli run`
     /// saving a rendered page. With a root, it is confined like a tool's own output (a relative
     /// path resolves inside it). Written atomically either way (#2166), except to something

@@ -413,9 +413,10 @@ fun BoxScope.TextEntry(vm: AppViewModel, prompt: TextPrompt, onDone: (TextPrompt
     androidx.compose.runtime.DisposableEffect(prompt) {
         val before = doc.commitTool
         val commit = {
-            before?.invoke()
+            val pending = before?.invoke()
             keyboard?.hide()
             onDone(prompt, currentText.value)
+            pending
         }
         doc.commitTool = commit
         onDispose { if (doc.commitTool === commit) doc.commitTool = before }

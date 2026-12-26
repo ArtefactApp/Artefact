@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.text
 import com.chethan616.clearpdf.core.TextRange
+import com.chethan616.clearpdf.engine.userMessage
 import com.chethan616.clearpdf.ui.AppViewModel
 import com.chethan616.clearpdf.ui.LucideIcons
 import com.chethan616.clearpdf.ui.OpenDocument
@@ -74,6 +76,7 @@ import com.chethan616.clearpdf.ui.PdfSheet
 import com.chethan616.clearpdf.ui.SheetHost
 import com.chethan616.clearpdf.ui.pdfColors
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,7 +109,7 @@ fun ToolLayer(vm: AppViewModel, doc: OpenDocument) {
     when (tool) {
         ViewerTool.Draw -> DrawLayer(vm, doc)
         ViewerTool.Markup -> MarkupLayer(vm, doc)
-        ViewerTool.Comment -> TapLayer(doc) { p ->
+        ViewerTool.Comment -> if (doc.controller.lassoSelectionMode) LassoLayer(vm, doc) else TapLayer(doc) { p ->
             if (doc.controller.commentMode == CommentMode.Voice) vm.startVoice(doc, p) else vm.notePrompt = NotePrompt(doc, p)
         }
         ViewerTool.Text -> TapLayer(doc) { p -> vm.textPrompt = TextPrompt(doc, p) }
@@ -126,18 +129,41 @@ fun Modifier.toolGestures(
     onMove: (Offset) -> Unit,
     onUp: (Offset, moved: Boolean) -> Unit,
     onCancel: () -> Unit,
+    onPointerDown: (PointerInputChange) -> Unit = {},
+    ignoreTouchWhileStylus: Boolean = false,
 ): Modifier = pointerInput(doc) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         var one = true
         var moved = false
+        var origin = down.position
         var last = down.position
+        var stylusPrimary = down.type.isStylusLike()
+        onPointerDown(down)
         onDown(down.position)
         while (true) {
             val event = awaitPointerEvent()
             val pressed = event.changes.filter { it.pressed }
             if (pressed.isEmpty()) break
-            if (pressed.size > 1) {
+            val stylus = pressed.filter { it.type.isStylusLike() }
+            if (ignoreTouchWhileStylus && stylusPrimary) {
+                event.changes.filter { it.pressed && it.type == PointerType.Touch }.forEach { it.consume() }
+                if (stylus.isEmpty()) break
+            } else if (ignoreTouchWhileStylus && stylus.isNotEmpty()) {
+                onCancel()
+                stylusPrimary = true
+                one = true
+                moved = false
+                val primary = stylus.first()
+                origin = primary.position
+                last = primary.position
+                event.changes.filter { it.pressed && it.type == PointerType.Touch }.forEach { it.consume() }
+                onPointerDown(primary)
+                onDown(primary.position)
+                continue
+            }
+            val active = if (ignoreTouchWhileStylus && stylusPrimary) stylus else pressed
+            if (active.size > 1) {
                 if (one) {
                     one = false
                     onCancel()
@@ -150,17 +176,20 @@ fun Modifier.toolGestures(
                 continue
             }
             if (!one) continue
-            val c = pressed.first()
+            val c = active.first()
             if (c.positionChanged()) {
-                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                if ((c.position - origin).getDistance() > viewConfiguration.touchSlop) moved = true
                 last = c.position
                 onMove(c.position)
                 c.consume()
             }
         }
+
         if (one) onUp(last, moved)
     }
 }
+
+internal fun PointerType.isStylusLike(): Boolean = this == PointerType.Stylus || this == PointerType.Eraser
 
 /** A tool that acts on a tap (Comment, Text): two fingers scroll, a tap on a page calls [onTap]. */
 @Composable
@@ -177,40 +206,185 @@ private fun TapLayer(doc: OpenDocument, onTap: (PagePoint) -> Unit) {
 }
 
 @Composable
+private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
+    val scope = rememberCoroutineScope()
+    val state = doc.lasso
+    var dragStart by remember(doc) { mutableStateOf<PagePoint?>(null) }
+    var dragging by remember(doc) { mutableStateOf(false) }
+
+    Box(
+        Modifier.fillMaxSize().toolGestures(
+            doc,
+            onDown = { screen ->
+                dragStart = doc.viewer.screenToPage(screen)
+                val start = dragStart ?: return@toolGestures
+                state.page = start.page
+                state.path.clear()
+                state.dragOffset = Offset.Zero
+                val selectedAtPoint = resolvedLassoSelection(doc).any { comment ->
+                    comment.page.toInt() == start.page && comment.rect.size >= 4 &&
+                        start.x in minOf(comment.rect[0], comment.rect[2])..maxOf(comment.rect[0], comment.rect[2]) &&
+                        start.y in minOf(comment.rect[1], comment.rect[3])..maxOf(comment.rect[1], comment.rect[3])
+                }
+                dragging = !state.busy && selectedAtPoint
+                if (!dragging) state.path.add(Offset(start.x, start.y))
+            },
+            onMove = { screen ->
+                val start = dragStart ?: return@toolGestures
+                val at = doc.viewer.screenToPageOf(start.page, screen) ?: return@toolGestures
+                if (dragging) {
+                    lassoPageDelta(start, at)?.let { state.dragOffset = it }
+                } else {
+                    val point = Offset(at.x, at.y)
+                    if (state.path.lastOrNull()?.let { (point - it).getDistance() >= 1f } != false) state.path.add(point)
+                }
+            },
+            onUp = { screen, moved ->
+                val start = dragStart
+                val end = start?.let { doc.viewer.screenToPageOf(it.page, screen) }
+                if (dragging && moved && start != null && end != null) {
+                    lassoPageDelta(start, end)?.let { moveLassoSelection(scope, vm, doc, it) }
+                } else if (!dragging && start != null) {
+                    val polygon = state.path.toList()
+                    if (moved && polygon.size >= 3) {
+                        state.selected.clear()
+                        state.selected.addAll(selectAnnotations(doc.comments, start.page, polygon))
+                    } else {
+                        val hit = doc.comments.lastOrNull { comment ->
+                            comment.page.toInt() == start.page && comment.rect.size >= 4 &&
+                                start.x in minOf(comment.rect[0], comment.rect[2])..maxOf(comment.rect[0], comment.rect[2]) &&
+                                start.y in minOf(comment.rect[1], comment.rect[3])..maxOf(comment.rect[1], comment.rect[3])
+                        }
+                        state.selected.clear()
+                        hit?.let { state.selected.add(it.annotationRef()) }
+                    }
+                }
+                dragStart = null
+                dragging = false
+                state.path.clear()
+                if (!state.busy) state.dragOffset = Offset.Zero
+            },
+            onCancel = {
+                dragStart = null
+                dragging = false
+                state.path.clear()
+                state.dragOffset = Offset.Zero
+            },
+        ),
+    )
+}
+
+@Composable
 private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     val prefs = vm.toolPrefs
+    val context = LocalContext.current.applicationContext
+    val draftStore = remember(doc) {
+        DrawDraftStore(context, doc.source?.toString() ?: doc.file.absolutePath)
+    }
     val strokes = remember(doc) { mutableStateListOf<InkStroke>() }
     var historyRevision by remember(doc) { mutableIntStateOf(0) }
     val history = remember(doc) { DrawInkHistory<InkStroke> { historyRevision++ } }
+    var draftReady by remember(doc) { mutableStateOf(false) }
+    var committing by remember(doc) { mutableStateOf(false) }
+    var draftSaveErrorShown by remember(doc) { mutableStateOf(false) }
     var pendingErase by remember(doc) { mutableStateOf(false) }
     var current by remember(doc) { mutableStateOf<InkStroke?>(null) }
     var erasing by remember(doc) { mutableStateOf(false) }
+    var stylusEraser by remember(doc) { mutableStateOf(false) }
     var eraserPage by remember(doc) { mutableStateOf<Int?>(null) }
     var eraserCursor by remember(doc) { mutableStateOf<Pair<Int, Offset>?>(null) }
     var activeEraserRadius by remember(doc) { mutableStateOf(prefs.eraserRadius) }
     var eraseBefore by remember(doc) { mutableStateOf<List<InkStroke>?>(null) }
     val eraserPath = remember(doc) { mutableStateListOf<Offset>() }
+    LaunchedEffect(doc, draftStore) {
+        try {
+            val restored = withContext(Dispatchers.IO) { draftStore.load() }
+            val valid = restored.filter { it.page in 0 until doc.pageCount }
+            if (valid.size != restored.size) {
+                vm.tell(text(R.string.draw_draft_pages_missing))
+                withContext(Dispatchers.IO) { draftStore.save(valid) }
+            }
+            valid.map(DrawDraftStroke::toInkStroke).forEach { stroke ->
+                strokes.add(stroke)
+                history.recordAdded(stroke)
+            }
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            vm.tell(error.userMessage)
+        } finally {
+            draftReady = true
+        }
+    }
+    LaunchedEffect(doc, draftStore, draftReady, committing) {
+        if (!draftReady || committing) return@LaunchedEffect
+        while (true) {
+            delay(500)
+            val snapshot = strokes.map(InkStroke::toDraft)
+            try {
+                withContext(Dispatchers.IO) { draftStore.save(snapshot) }
+                draftSaveErrorShown = false
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (!draftSaveErrorShown) vm.tell(error.userMessage)
+                draftSaveErrorShown = true
+            }
+        }
+    }
     // Each new stroke captures its style, so changing a picker never recolours existing ink.
     DisposableEffect(doc) {
-        doc.commitTool = {
-            val batches = drawableInkStrokes(strokes).groupBy { InkBatch(it.page, it.color, it.opacity, it.width) }
-            for ((batch, list) in batches) {
-                vm.runTool(
-                    doc, "comment_add",
-                    mapOf(
-                        "page" to batch.page + 1, "type" to "ink",
-                        "strokes" to list.map { s -> s.points.map { listOf(it.x.toDouble(), it.y.toDouble()) } },
-                        "color" to batch.color.hex(), "opacity" to batch.opacity.toDouble(), "width" to batch.width.toDouble(),
-                        "author" to prefs.author.ifBlank { null },
-                    ),
-                )
+        doc.commitTool = commit@{
+            if (committing || !draftReady || current != null || erasing || pendingErase) return@commit null
+            val batches = drawableInkStrokes(strokes).groupBy { InkBatch(it.page, it.color, it.opacity, it.width) }.toList()
+            if (batches.isEmpty()) {
+                strokes.clear()
+                history.clear()
+                return@commit null
             }
-            strokes.clear()
-            history.clear()
+            committing = true
+            val job = vm.launchToolCommit {
+                try {
+                    for ((batch, list) in batches) {
+                        val batchStrokes = list.toSet()
+                        withContext(Dispatchers.IO) { draftStore.save(strokes.map(InkStroke::toDraft)) }
+                        vm.runToolNow(
+                            doc,
+                            "comment_add",
+                            mapOf(
+                                "page" to batch.page + 1, "type" to "ink",
+                                "strokes" to list.map { s -> s.points.map { listOf(it.x.toDouble(), it.y.toDouble()) } },
+                                "color" to batch.color.hex(), "opacity" to batch.opacity.toDouble(), "width" to batch.width.toDouble(),
+                                "author" to prefs.author.ifBlank { null },
+                            ),
+                        )
+                        val remaining = strokes.filterNot { it in batchStrokes }
+                        try {
+                            withContext(Dispatchers.IO) { draftStore.save(remaining.map(InkStroke::toDraft)) }
+                        } catch (error: Exception) {
+                            strokes.removeAll(batchStrokes)
+                            history.clear()
+                            strokes.forEach(history::recordAdded)
+                            throw error
+                        }
+                        strokes.removeAll(batchStrokes)
+                        history.clear()
+                        strokes.forEach(history::recordAdded)
+                    }
+                } catch (error: Exception) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    vm.tell(error.userMessage)
+                } finally {
+                    committing = false
+                }
+            }
+            doc.pendingToolCommit = job
+            job.invokeOnCompletion {
+                if (doc.pendingToolCommit === job) doc.pendingToolCommit = null
+            }
+            job
         }
         doc.localUndo = LocalUndo(
-            canUndo = { historyRevision; !pendingErase && history.canUndo },
-            canRedo = { historyRevision; !pendingErase && history.canRedo },
+            canUndo = { historyRevision; !pendingErase && !committing && history.canUndo },
+            canRedo = { historyRevision; !pendingErase && !committing && history.canRedo },
             undo = { history.undo(strokes) { vm.undoDrawErase(doc) } },
             redo = { history.redo(strokes) { vm.redoDrawErase(doc) } },
         )
@@ -222,11 +396,11 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     var stillAt by remember(doc) { mutableStateOf(Offset.Zero) }
     var movedAt by remember(doc) { mutableStateOf(0L) }
     val slop = with(LocalDensity.current) { SNAP_SLOP.toPx() }
-    LaunchedEffect(current) {
+    LaunchedEffect(current, prefs.snapToShape) {
         val s = current ?: return@LaunchedEffect
         while (true) {
             delay(50)
-            if (s.preview == null && System.currentTimeMillis() - movedAt >= SNAP_HOLD_MS) {
+            if (prefs.snapToShape && doc.controller.drawMode == DrawMode.Pen && s.preview == null && System.currentTimeMillis() - movedAt >= SNAP_HOLD_MS) {
                 s.preview = ShapeSnap.recognise(s.points.toList())?.outline()
             }
         }
@@ -235,9 +409,9 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         Modifier.fillMaxSize().toolGestures(
             doc,
             onDown = { p ->
-                if (pendingErase) return@toolGestures
+                if (pendingErase || committing || !draftReady) return@toolGestures
                 val at = doc.viewer.screenToPage(p) ?: return@toolGestures
-                if (doc.controller.drawMode == DrawMode.Eraser) {
+                if (doc.controller.drawMode == DrawMode.Eraser || stylusEraser) {
                     erasing = true
                     eraserPage = at.page
                     activeEraserRadius = prefs.eraserRadius
@@ -248,7 +422,9 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 } else {
                     stillAt = p
                     movedAt = System.currentTimeMillis()
-                    current = InkStroke(at.page, prefs.color(StyledTool.Ink), prefs.opacity(StyledTool.Ink), prefs.inkWidth)
+                    val style = if (doc.controller.drawMode == DrawMode.Highlighter) StyledTool.InkHighlighter else StyledTool.Ink
+                    val width = if (style == StyledTool.InkHighlighter) prefs.highlighterWidth else prefs.inkWidth
+                    current = InkStroke(at.page, prefs.color(style), prefs.opacity(style), width)
                         .also { it.points.add(Offset(at.x, at.y)); strokes.add(it) }
                 }
             },
@@ -325,14 +501,22 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         )
                     }
                 } else if (s != null) {
-                    history.recordAdded(s)
-                    // a held shape always snaps; with Snap to shape on, any stroke that is one does
-                    val shape = s.preview ?: if (prefs.snapToShape) ShapeSnap.recognise(s.points.toList())?.outline() else null
+                    // Recognise before smoothing so deliberately drawn corners still snap cleanly.
+                    val shape = if (doc.controller.drawMode == DrawMode.Pen) {
+                        if (prefs.snapToShape) s.preview ?: ShapeSnap.recognise(s.points.toList())?.outline() else null
+                    } else {
+                        null
+                    }
                     s.preview = null
                     if (shape != null) {
                         s.points.clear()
                         s.points.addAll(shape)
+                    } else {
+                        val smoothed = smoothInkStroke(s.points.toList())
+                        s.points.clear()
+                        s.points.addAll(smoothed)
                     }
+                    history.recordAdded(s)
                 }
             },
             onCancel = {
@@ -341,22 +525,28 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 eraseBefore?.let { before -> strokes.clear(); strokes.addAll(before) }
                 eraseBefore = null
                 erasing = false
+                stylusEraser = false
                 eraserPage = null
                 eraserCursor = null
                 eraserPath.clear()
             },
+            onPointerDown = { stylusEraser = it.type == PointerType.Eraser },
+            ignoreTouchWhileStylus = true,
         ).pointerInput(doc, doc.controller.drawMode) {
             eraserCursor = null
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Final)
                     val change = event.changes.firstOrNull() ?: continue
-                    if (change.type != PointerType.Mouse || change.pressed) continue
+                    if (
+                        change.type != PointerType.Mouse && change.type != PointerType.Stylus && change.type != PointerType.Eraser ||
+                        change.pressed
+                    ) continue
                     when (event.type) {
                         PointerEventType.Move -> {
                             val at = doc.viewer.screenToPage(change.position)
                             activeEraserRadius = prefs.eraserRadius
-                            eraserCursor = if (doc.controller.drawMode == DrawMode.Eraser && at != null) {
+                            eraserCursor = if ((doc.controller.drawMode == DrawMode.Eraser || change.type == PointerType.Eraser) && at != null) {
                                 at.page to Offset(at.x, at.y)
                             } else null
                         }
@@ -563,6 +753,7 @@ enum class Picker { None, Color, Width, EraserSize, TextSize }
 @Composable
 fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
+    val scope = rememberCoroutineScope()
     val prefs = vm.toolPrefs
     val picker = ctl.picker
     fun toggle(p: Picker) {
@@ -582,21 +773,31 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
             val snapOff = stringResource(R.string.toolbar_snap_off)
             SubTool(LucideIcons.PenLine, stringResource(R.string.toolbar_draw_freeform), ctl.drawMode == DrawMode.Pen, {
                 ctl.drawMode = DrawMode.Pen
+                prefs.updateDrawMode(DrawMode.Pen)
+                ctl.picker = Picker.None
+            })
+            SubTool(LucideIcons.Highlighter, stringResource(R.string.common_tool_highlight), ctl.drawMode == DrawMode.Highlighter, {
+                ctl.drawMode = DrawMode.Highlighter
+                prefs.updateDrawMode(DrawMode.Highlighter)
                 ctl.picker = Picker.None
             })
             SubTool(LucideIcons.BrushCleaning, stringResource(R.string.photo_erase), ctl.drawMode == DrawMode.Eraser, {
                 ctl.drawMode = DrawMode.Eraser
+                prefs.updateDrawMode(DrawMode.Eraser)
                 ctl.picker = Picker.None
             })
-            if (ctl.drawMode == DrawMode.Pen) {
+            if (ctl.drawMode != DrawMode.Eraser) {
+                val style = if (ctl.drawMode == DrawMode.Highlighter) StyledTool.InkHighlighter else StyledTool.Ink
                 SubDivider()
                 SubProperty(LucideIcons.Menu, stringResource(R.string.toolbar_line_thickness), picker == Picker.Width, { toggle(Picker.Width) })
-                ColorDot(prefs.color(StyledTool.Ink), picker == Picker.Color) { toggle(Picker.Color) }
-                SubDivider()
-                SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, {
-                    prefs.updateSnapToShape(!prefs.snapToShape)
-                    vm.tell(if (prefs.snapToShape) snapOn else snapOff)
-                })
+                ColorDot(prefs.color(style), picker == Picker.Color) { toggle(Picker.Color) }
+                if (ctl.drawMode == DrawMode.Pen) {
+                    SubDivider()
+                    SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, {
+                        prefs.updateSnapToShape(!prefs.snapToShape)
+                        vm.tell(if (prefs.snapToShape) snapOn else snapOff)
+                    })
+                }
             } else {
                 SubDivider()
                 SubProperty(LucideIcons.Circle, stringResource(R.string.toolbar_eraser_size), picker == Picker.EraserSize, { toggle(Picker.EraserSize) })
@@ -617,9 +818,27 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
             SubTool(LucideIcons.Check, stringResource(R.string.measure_finish), false, { vm.finishMeasure(doc, ctl.measureMode, m) },
                 enabled = (ctl.measureMode == MeasureMode.Perimeter && m.points.size >= 2) || (ctl.measureMode == MeasureMode.Area && m.points.size >= 3))
         }
-        ViewerTool.Comment -> SubToolbar {
+        ViewerTool.Comment -> if (ctl.lassoSelectionMode) {
+            val selected = resolvedLassoSelection(doc)
+            val copyable = selected.count(::isLassoClipboardSupported)
+            SubToolbar {
+                SubTool(LucideIcons.Crop, stringResource(R.string.lasso_label), true, { ctl.lassoSelectionMode = false })
+                SubDivider()
+                SubTool(LucideIcons.Copy, stringResource(android.R.string.copy), false, {
+                    if (copyLassoSelection(doc) > 0) vm.tell(text(R.string.lasso_copy_limited))
+                }, enabled = copyable > 0 && !doc.lasso.busy)
+                SubTool(LucideIcons.Scissors, stringResource(android.R.string.cut), false, { cutLassoSelection(scope, vm, doc) }, enabled = isLassoCuttable(doc, selected) && !doc.lasso.busy)
+                SubTool(LucideIcons.ClipboardPaste, stringResource(android.R.string.paste), false, { pasteLassoClipboard(scope, vm, doc) }, enabled = doc.lasso.clipboard.isNotEmpty() && !doc.lasso.busy)
+                SubTool(LucideIcons.Trash2, stringResource(R.string.common_delete), false, { deleteLassoSelection(scope, vm, doc) }, enabled = selected.isNotEmpty() && !doc.lasso.busy)
+            }
+        } else SubToolbar {
             SubTool(LucideIcons.MessageSquareText, stringResource(R.string.toolbar_text_comment), ctl.commentMode == CommentMode.Text, { ctl.commentMode = CommentMode.Text })
             SubTool(LucideIcons.MicAudioLines, stringResource(R.string.toolbar_voice_comment), ctl.commentMode == CommentMode.Voice, { ctl.commentMode = CommentMode.Voice })
+            SubDivider()
+            SubTool(LucideIcons.Crop, stringResource(R.string.lasso_selection), false, {
+                ctl.lassoSelectionMode = true
+                ctl.picker = Picker.None
+            })
         }
         ViewerTool.Text -> SubToolbar {
             SubTool(LucideIcons.Type, stringResource(R.string.toolbar_tool_text), true, {})
@@ -643,7 +862,11 @@ fun ToolSheets(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
     val styled = when (ctl.tool) {
         ViewerTool.Markup -> ctl.markup.styled
-        ViewerTool.Draw -> StyledTool.Ink
+        ViewerTool.Draw -> when (ctl.drawMode) {
+            DrawMode.Pen -> StyledTool.Ink
+            DrawMode.Highlighter -> StyledTool.InkHighlighter
+            DrawMode.Eraser -> StyledTool.Ink
+        }
         ViewerTool.Text -> StyledTool.FreeText
         else -> null
     }
@@ -668,6 +891,7 @@ fun PropertyPicker(vm: AppViewModel, tool: StyledTool, picker: Picker, markup: T
                         StyledTool.Underline -> R.string.toolbar_color_underline
                         StyledTool.Strikethrough -> R.string.toolbar_color_strikethrough
                         StyledTool.Ink -> R.string.toolbar_color_drawing
+                        StyledTool.InkHighlighter -> R.string.toolbar_color_highlight
                         StyledTool.FreeText -> R.string.toolbar_color_text
                         StyledTool.Note -> R.string.toolbar_color_comment
                     },
@@ -682,7 +906,11 @@ fun PropertyPicker(vm: AppViewModel, tool: StyledTool, picker: Picker, markup: T
             }
             Picker.Width -> {
                 Text(stringResource(R.string.toolbar_line_thickness), color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, bottom = 12.dp))
-                InkWidthRow(prefs.color(StyledTool.Ink), prefs.inkWidth) { prefs.updateInkWidth(it) }
+                if (tool == StyledTool.InkHighlighter) {
+                    InkWidthRow(prefs.color(tool), prefs.highlighterWidth, HighlighterWidths) { prefs.updateHighlighterWidth(it) }
+                } else {
+                    InkWidthRow(prefs.color(StyledTool.Ink), prefs.inkWidth) { prefs.updateInkWidth(it) }
+                }
             }
             Picker.EraserSize -> {
                 Text(stringResource(R.string.toolbar_eraser_size), color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
@@ -725,10 +953,10 @@ fun PropertyPicker(vm: AppViewModel, tool: StyledTool, picker: Picker, markup: T
 
 /** The seven line widths as bars of growing thickness, the chosen one framed. */
 @Composable
-fun InkWidthRow(color: Color, selected: Float?, onPick: (Float) -> Unit) {
+fun InkWidthRow(color: Color, selected: Float?, widths: List<Float> = InkWidths, onPick: (Float) -> Unit) {
     val c = pdfColors
     Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.Center) {
-        InkWidths.forEachIndexed { i, w ->
+        widths.forEachIndexed { i, w ->
             val description = stringResource(R.string.toolbar_stroke_width, i + 1)
             Box(
                 Modifier.size(48.dp)
