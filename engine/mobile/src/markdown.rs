@@ -43,6 +43,15 @@ pub enum MdAlign {
     Right,
 }
 
+/// Which way a block reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MdDir {
+    /// Left to right: the usual.
+    Ltr,
+    /// Right to left, as `<div dir="rtl">` asks: Arabic, Hebrew, Persian, Urdu.
+    Rtl,
+}
+
 /// A run of text drawn one way.
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct MdSpan {
@@ -72,6 +81,8 @@ pub struct MdBlock {
     pub level: u32,
     /// How many lists it sits in: 0 at the left margin, an item of a top-level list too.
     pub depth: u32,
+    /// Which way it reads, when a `<div dir="rtl">` (or `ltr`) wraps it; None otherwise.
+    pub dir: Option<MdDir>,
     /// What it shows: the words with their styles (a code block: its code as one span).
     pub spans: Vec<MdSpan>,
     /// A task item's box: ticked or not; None for anything else.
@@ -179,6 +190,74 @@ struct Reader<'s> {
     quote: u32,
     table: Option<TableState>,
     para: Option<Para>,
+    /// The `<div dir=…>` tags in the file by the byte they start at: the direction each sets,
+    /// or None for one that closes.
+    dirs: Vec<(u32, Option<MdDir>)>,
+}
+
+/// The tags a `dir` attribute is written on: the ones that wrap other blocks.
+const DIR_TAGS: [&str; 9] = ["div", "p", "section", "article", "main", "blockquote", "center", "span", "font"];
+
+/// What a line of nothing but one HTML tag says about the direction of the blocks it wraps:
+/// `Some((dir, false))` for `<div dir="rtl">`, `Some((MdDir::Ltr, true))` for a closing tag.
+/// None for anything else, so an ordinary HTML block is left alone.
+fn dir_tag(text: &str) -> Option<(MdDir, bool)> {
+    let t = text.trim();
+    let (close, rest) = match t.strip_prefix("</") {
+        Some(r) => (true, r),
+        None => (false, t.strip_prefix('<')?),
+    };
+    let name_end = rest.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len());
+    let name = rest.get(..name_end)?.to_ascii_lowercase();
+    if !DIR_TAGS.contains(&name.as_str()) {
+        return None;
+    }
+    let tail = rest.get(name_end..)?.trim();
+    if !tail.ends_with('>') {
+        return None;
+    }
+    if close {
+        return (tail == ">").then_some((MdDir::Ltr, true));
+    }
+    let attrs = tail.get(..tail.len() - 1)?.to_ascii_lowercase();
+    let mut at = 0;
+    while let Some(k) = attrs.get(at..)?.find("dir") {
+        let i = at + k;
+        let start_ok = i == 0 || !attrs.as_bytes().get(i - 1).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'-');
+        let mut r = attrs.get(i + 3..)?.trim_start();
+        r = r.strip_prefix('=')?.trim_start().trim_start_matches(['"', '\'']);
+        if start_ok {
+            if r.starts_with("rtl") {
+                return Some((MdDir::Rtl, false));
+            }
+            if r.starts_with("ltr") {
+                return Some((MdDir::Ltr, false));
+            }
+        }
+        at = i + 3;
+    }
+    None
+}
+
+/// The text with every line that is nothing but a direction tag blanked out (its bytes kept, so
+/// every range still points where it did), and where those tags sit.
+fn dir_spans(src: &str) -> (String, Vec<(u32, Option<MdDir>)>) {
+    let mut out = String::with_capacity(src.len());
+    let mut spans = Vec::new();
+    let mut at = 0;
+    for line in src.split_inclusive('\n') {
+        let body = line.strip_suffix('\n').unwrap_or(line);
+        let lead = body.len() - body.trim_start().len();
+        if body.trim().is_ascii() && let Some((dir, close)) = dir_tag(body) {
+            spans.push((u32_of(at + lead), if close { None } else { Some(dir) }));
+            out.push_str(&" ".repeat(body.len()));
+            out.push_str(line.get(body.len()..).unwrap_or_default());
+        } else {
+            out.push_str(line);
+        }
+        at += line.len();
+    }
+    (out, spans)
 }
 
 fn options() -> Options {
@@ -238,7 +317,25 @@ impl<'s> Reader<'s> {
             quote: 0,
             table: None,
             para: None,
+            dirs: Vec::new(),
         }
+    }
+
+    /// The direction the `<div dir=…>` tags around byte `at` give the block there.
+    fn dir_at(&self, at: usize) -> Option<MdDir> {
+        let mut open: Vec<MdDir> = Vec::new();
+        for (start, dir) in &self.dirs {
+            if usize::try_from(*start).unwrap_or(usize::MAX) > at {
+                break;
+            }
+            match dir {
+                Some(d) => open.push(*d),
+                None => {
+                    open.pop();
+                }
+            }
+        }
+        open.pop()
     }
 
     fn push(&mut self, kind: MdKind, range: (usize, usize)) -> usize {
@@ -248,6 +345,7 @@ impl<'s> Reader<'s> {
                 kind,
                 level: 0,
                 depth,
+                dir: self.dir_at(range.0),
                 spans: Vec::new(),
                 checked: None,
                 number: None,
@@ -828,8 +926,10 @@ fn indent_of(src: &str, b: &Block) -> usize {
 fn read(src: &str) -> Vec<Block> {
     let base = bom(src);
     let body = src.get(base..).unwrap_or_default();
+    let (parsed, dirs) = dir_spans(body);
     let mut r = Reader::new(src);
-    for (ev, range) in Parser::new_ext(body, options()).into_offset_iter() {
+    r.dirs = dirs.into_iter().map(|(at, d)| (at + u32_of(base), d)).collect();
+    for (ev, range) in Parser::new_ext(&parsed, options()).into_offset_iter() {
         r.event(ev, (range.start + base, range.end + base));
     }
     let mut blocks = r.blocks;
@@ -1056,6 +1156,30 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn a_direction_tag_wraps_the_blocks_it_holds() {
+        // a `<div dir="rtl">` on its own line is not a block to draw: it says which way the
+        // blocks it holds read, and stays in the file's text.
+        let d = markdown_open("<div dir=\"rtl\">\n\n# عنوان\n\nنص عادي\n\n</div>\n".into());
+        assert_eq!(kinds(&d), vec![MdKind::Heading, MdKind::Paragraph]);
+        assert_eq!(d.blocks.iter().map(|b| b.dir).collect::<Vec<_>>(), vec![Some(MdDir::Rtl), Some(MdDir::Rtl)]);
+        assert!(d.source.contains("<div dir=\"rtl\">"));
+        assert_eq!(plain(&d.blocks[0]), "عنوان");
+        // without blank lines the whole thing is one HTML block: the tags still count.
+        let d = markdown_open("<div dir=\"rtl\">\n# عنوان\n</div>\n".into());
+        assert_eq!(kinds(&d), vec![MdKind::Heading]);
+        assert_eq!(d.blocks[0].dir, Some(MdDir::Rtl));
+        // outside the tag, and in an ordinary HTML block, nothing changes.
+        let d = markdown_open("<div dir=\"rtl\">\n\nنص\n\n</div>\n\nبعد\n".into());
+        assert_eq!(d.blocks.iter().map(|b| b.dir).collect::<Vec<_>>(), vec![Some(MdDir::Rtl), None]);
+        let d = markdown_open("<div align=\"center\">\n".into());
+        assert_eq!(kinds(&d), vec![MdKind::Raw]);
+        assert_eq!(d.blocks[0].dir, None);
+        // a nested pair: the inner one wins, and closing it returns to the outer.
+        let d = markdown_open("<div dir=\"rtl\">\n\n<div dir=\"ltr\">\n\nنص\n\n</div>\n\nنص\n\n</div>\n".into());
+        assert_eq!(d.blocks.iter().map(|b| b.dir).collect::<Vec<_>>(), vec![Some(MdDir::Ltr), Some(MdDir::Rtl)]);
+    }
+
     fn reads_every_kind_of_block() {
         let d = markdown_open(NOTE.into());
         use MdKind::*;
