@@ -3,6 +3,7 @@ package com.chethan616.clearpdf.ui.viewer
 import android.app.Activity
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -461,6 +462,17 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                     if (searchShown) {
                         var query by remember { mutableStateOf(search.query) }
                         SearchBar(
+                            fieldKeys = Modifier.onPreviewKeyEvent { event ->
+                                val key = event.nativeKeyEvent
+                                if (!vm.keyboardShortcuts || key.isCtrlPressed || key.isAltPressed || key.isMetaPressed ||
+                                    !isSearchStep(key.keyCode)
+                                ) return@onPreviewKeyEvent false
+                                if (key.action == android.view.KeyEvent.ACTION_DOWN) {
+                                    if (query.trim() != search.query || search.hits.isEmpty()) runSearch(vm, doc, query.trim())
+                                    else search.step(!key.isShiftPressed)?.let { showHit(doc, it) }
+                                }
+                                true
+                            },
                             progress = { sp.value },
                             query = query,
                             onQuery = {

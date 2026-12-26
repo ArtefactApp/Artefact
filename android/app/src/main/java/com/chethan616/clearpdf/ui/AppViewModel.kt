@@ -25,6 +25,8 @@ import com.chethan616.clearpdf.ui.viewer.LinkFlash
 import com.chethan616.clearpdf.ui.viewer.PagePoint
 import com.chethan616.clearpdf.ui.viewer.ReadAloud
 import com.chethan616.clearpdf.ui.viewer.ViewerTool
+import com.chethan616.clearpdf.ui.viewer.acceptsNavigation
+import com.chethan616.clearpdf.ui.viewer.navigatePdf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
@@ -900,6 +902,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (toolScreen != null || readingMode) return false
         val v = doc.viewer
         val center = androidx.compose.ui.geometry.Offset(v.viewW / 2f, v.viewH / 2f)
+        if (!locked && busy == null && selectedComment == null && doc.acceptsNavigation() &&
+            doc.navigatePdf(keyCode, ctrl, getApplication<Application>().resources.displayMetrics.xdpi) { closeDocument() }
+        ) return true
         when {
             ctrl && keyCode == android.view.KeyEvent.KEYCODE_P -> print(doc)
             ctrl && (keyCode == android.view.KeyEvent.KEYCODE_EQUALS || keyCode == android.view.KeyEvent.KEYCODE_PLUS || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ADD) -> v.zoomStep(1, center)

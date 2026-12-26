@@ -286,6 +286,7 @@ fun UndoMenuButton(
  */
 @Composable
 fun SearchBar(
+    fieldKeys: Modifier,
     progress: () -> Float,
     query: String,
     onQuery: (String) -> Unit,
@@ -344,7 +345,7 @@ fun SearchBar(
                         keyboard?.hide()
                         onSubmit()
                     }),
-                    modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = findLabel },
+                    modifier = Modifier.weight(1f).focusRequester(focus).then(fieldKeys).semantics { contentDescription = findLabel },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (query.isEmpty()) Text(findLabel, style = ClearType.Body, color = ink.color.copy(alpha = 0.62f), maxLines = 1)
