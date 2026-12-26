@@ -420,17 +420,19 @@ fn block(ui: &mut Ui, i: usize, b: &Block, folder: &Path, ink: Color, taps: &mut
             ui.horizontal(|ui| {
                 ui.spacing = 8.0;
                 ui.allocate(vec2(indent, 1.0));
-                let mark = |ui: &mut Ui, taps: &mut Vec<Tap>| match (b.checked, b.number) {
-                    (Some(done), _) => {
-                        let mut v = done;
-                        if ui.checkbox(&mut v, "").changed {
-                            taps.push(Tap::Tick(i));
+                let mark = |ui: &mut Ui, taps: &mut Vec<Tap>| {
+                    match (b.checked, b.number) {
+                        (Some(done), _) => {
+                            let mut v = done;
+                            if ui.checkbox(&mut v, "").changed {
+                                taps.push(Tap::Tick(i));
+                            }
                         }
-                    }
-                    (None, number) => {
-                        let mark = number.map_or("\u{2022}".to_string(), |n| format!("{n}."));
-                        let spans = [Span { text: mark, ..Span::default() }];
-                        rich(ui, &spans, TextStyle::new(body), 0.0, 24.0, ink, Align::Right);
+                        (None, number) => {
+                            let mark = number.map_or("\u{2022}".to_string(), |n| format!("{n}."));
+                            let spans = [Span { text: mark, ..Span::default() }];
+                            rich(ui, &spans, TextStyle::new(body), 0.0, 24.0, ink, Align::Right);
+                        }
                     }
                 };
                 if !rtl {
