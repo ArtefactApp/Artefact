@@ -1,6 +1,7 @@
 package com.chethan616.clearpdf.ui.viewer
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -95,8 +96,40 @@ class AnnotationLassoState {
     val path = mutableStateListOf<Offset>()
     var page by mutableIntStateOf(-1)
     var dragOffset by mutableStateOf(Offset.Zero)
+    var resizeScale by mutableStateOf(Offset(1f, 1f))
     var busy by mutableStateOf(false)
     var clipboard by mutableStateOf<List<CommentInfo>>(emptyList())
+}
+
+internal fun lassoBounds(comments: List<CommentInfo>): Rect? {
+    val rects = comments.mapNotNull { comment ->
+        comment.rect.takeIf { it.size >= 4 && it.take(4).all(Float::isFinite) }?.let { rect ->
+            Rect(
+                minOf(rect[0], rect[2]),
+                minOf(rect[1], rect[3]),
+                maxOf(rect[0], rect[2]),
+                maxOf(rect[1], rect[3]),
+            )
+        }
+    }
+    if (rects.isEmpty()) return null
+    return Rect(
+        rects.minOf(Rect::left),
+        rects.minOf(Rect::top),
+        rects.maxOf(Rect::right),
+        rects.maxOf(Rect::bottom),
+    ).takeIf { it.width > 0f && it.height > 0f }
+}
+
+internal fun scaleLassoRect(rect: List<Float>, bounds: Rect, scale: Offset): List<Float>? {
+    if (rect.size < 4 || !scale.x.isFinite() || !scale.y.isFinite() || scale.x <= 0f || scale.y <= 0f) return null
+    val coordinates = listOf(
+        bounds.left + (rect[0] - bounds.left) * scale.x,
+        bounds.top + (rect[1] - bounds.top) * scale.y,
+        bounds.left + (rect[2] - bounds.left) * scale.x,
+        bounds.top + (rect[3] - bounds.top) * scale.y,
+    )
+    return coordinates.takeIf { it.all(Float::isFinite) && it[2] > it[0] && it[3] > it[1] }
 }
 
 private fun Offset.inPolygon(polygon: List<Offset>): Boolean {

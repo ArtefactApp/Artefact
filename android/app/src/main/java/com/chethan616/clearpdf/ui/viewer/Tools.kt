@@ -211,6 +211,9 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
     val state = doc.lasso
     var dragStart by remember(doc) { mutableStateOf<PagePoint?>(null) }
     var dragging by remember(doc) { mutableStateOf(false) }
+    var resizing by remember(doc) { mutableStateOf(false) }
+    var resizeGrabOffset by remember(doc) { mutableStateOf(Offset.Zero) }
+    val resizeHitRadius = with(LocalDensity.current) { 24.dp.toPx() }
 
     Box(
         Modifier.fillMaxSize().toolGestures(
@@ -218,21 +221,40 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
             onDown = { screen ->
                 dragStart = doc.viewer.screenToPage(screen)
                 val start = dragStart ?: return@toolGestures
+                if (state.selected.any { it.page.toInt() != start.page }) state.selected.clear()
                 state.page = start.page
                 state.path.clear()
                 state.dragOffset = Offset.Zero
+                state.resizeScale = Offset(1f, 1f)
+                val selected = resolvedLassoSelection(doc).filter { it.page.toInt() == start.page }
+                val bounds = lassoBounds(selected)
+                val handle = bounds?.let { doc.viewer.pageToScreen(start.page, it.right, it.bottom) }
+                resizing = !state.busy && isLassoResizable(selected) && handle != null &&
+                    (handle - screen).getDistance() <= resizeHitRadius
+                resizeGrabOffset = bounds?.let { Offset(it.right - start.x, it.bottom - start.y) } ?: Offset.Zero
                 val selectedAtPoint = resolvedLassoSelection(doc).any { comment ->
                     comment.page.toInt() == start.page && comment.rect.size >= 4 &&
                         start.x in minOf(comment.rect[0], comment.rect[2])..maxOf(comment.rect[0], comment.rect[2]) &&
                         start.y in minOf(comment.rect[1], comment.rect[3])..maxOf(comment.rect[1], comment.rect[3])
                 }
-                dragging = !state.busy && selectedAtPoint
-                if (!dragging) state.path.add(Offset(start.x, start.y))
+                dragging = !state.busy && !resizing && selectedAtPoint
+                if (!dragging && !resizing) state.path.add(Offset(start.x, start.y))
             },
             onMove = { screen ->
                 val start = dragStart ?: return@toolGestures
                 val at = doc.viewer.screenToPageOf(start.page, screen) ?: return@toolGestures
-                if (dragging) {
+                if (resizing) {
+                    val selected = resolvedLassoSelection(doc).filter { it.page.toInt() == start.page }
+                    val bounds = lassoBounds(selected) ?: return@toolGestures
+                    val width = bounds.width
+                    val height = bounds.height
+                    val targetX = at.x + resizeGrabOffset.x
+                    val targetY = at.y + resizeGrabOffset.y
+                    state.resizeScale = Offset(
+                        ((targetX - bounds.left) / width).coerceIn(0.1f, 10f),
+                        ((targetY - bounds.top) / height).coerceIn(0.1f, 10f),
+                    )
+                } else if (dragging) {
                     lassoPageDelta(start, at)?.let { state.dragOffset = it }
                 } else {
                     val point = Offset(at.x, at.y)
@@ -242,9 +264,11 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
             onUp = { screen, moved ->
                 val start = dragStart
                 val end = start?.let { doc.viewer.screenToPageOf(it.page, screen) }
-                if (dragging && moved && start != null && end != null) {
+                if (resizing && moved) {
+                    resizeLassoSelection(scope, vm, doc, state.resizeScale)
+                } else if (dragging && moved && start != null && end != null) {
                     lassoPageDelta(start, end)?.let { moveLassoSelection(scope, vm, doc, it) }
-                } else if (!dragging && start != null) {
+                } else if (!dragging && !resizing && start != null) {
                     val polygon = state.path.toList()
                     if (moved && polygon.size >= 3) {
                         state.selected.clear()
@@ -261,14 +285,20 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
                 }
                 dragStart = null
                 dragging = false
+                resizing = false
                 state.path.clear()
                 if (!state.busy) state.dragOffset = Offset.Zero
+                if (!state.busy) state.resizeScale = Offset(1f, 1f)
+                resizeGrabOffset = Offset.Zero
             },
             onCancel = {
                 dragStart = null
                 dragging = false
+                resizing = false
                 state.path.clear()
                 state.dragOffset = Offset.Zero
+                state.resizeScale = Offset(1f, 1f)
+                resizeGrabOffset = Offset.Zero
             },
         ),
     )
@@ -762,7 +792,7 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
     CompositionLocalProvider(LocalToolbarLabels provides vm.toolbarLabels) {
     when (ctl.tool) {
         ViewerTool.Markup -> SubToolbar {
-            SubTool(LucideIcons.Highlighter, stringResource(R.string.common_tool_highlight), ctl.markup == TextMarkup.Highlight, { ctl.markup = TextMarkup.Highlight })
+            SubTool(LucideIcons.Highlighter, stringResource(R.string.toolbar_text_highlight), ctl.markup == TextMarkup.Highlight, { ctl.markup = TextMarkup.Highlight })
             SubTool(LucideIcons.Underline, stringResource(R.string.common_tool_underline), ctl.markup == TextMarkup.Underline, { ctl.markup = TextMarkup.Underline })
             SubTool(LucideIcons.Strikethrough, stringResource(R.string.toolbar_strikethrough), ctl.markup == TextMarkup.Strikethrough, { ctl.markup = TextMarkup.Strikethrough })
             SubDivider()
@@ -776,7 +806,7 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 prefs.updateDrawMode(DrawMode.Pen)
                 ctl.picker = Picker.None
             })
-            SubTool(LucideIcons.Highlighter, stringResource(R.string.common_tool_highlight), ctl.drawMode == DrawMode.Highlighter, {
+            SubTool(LucideIcons.Highlighter, stringResource(R.string.toolbar_free_highlight), ctl.drawMode == DrawMode.Highlighter, {
                 ctl.drawMode = DrawMode.Highlighter
                 prefs.updateDrawMode(DrawMode.Highlighter)
                 ctl.picker = Picker.None
@@ -830,6 +860,17 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 SubTool(LucideIcons.Scissors, stringResource(android.R.string.cut), false, { cutLassoSelection(scope, vm, doc) }, enabled = isLassoCuttable(doc, selected) && !doc.lasso.busy)
                 SubTool(LucideIcons.ClipboardPaste, stringResource(android.R.string.paste), false, { pasteLassoClipboard(scope, vm, doc) }, enabled = doc.lasso.clipboard.isNotEmpty() && !doc.lasso.busy)
                 SubTool(LucideIcons.Trash2, stringResource(R.string.common_delete), false, { deleteLassoSelection(scope, vm, doc) }, enabled = selected.isNotEmpty() && !doc.lasso.busy)
+                Text(
+                    stringResource(
+                        when {
+                            selected.isEmpty() -> R.string.lasso_select_hint
+                            isLassoResizable(selected) -> R.string.lasso_resize_hint
+                            else -> R.string.lasso_move_hint
+                        },
+                    ),
+                    Modifier.padding(horizontal = 8.dp),
+                    fontSize = 12.sp,
+                )
             }
         } else SubToolbar {
             SubTool(LucideIcons.MessageSquareText, stringResource(R.string.toolbar_text_comment), ctl.commentMode == CommentMode.Text, { ctl.commentMode = CommentMode.Text })

@@ -73,6 +73,7 @@ import kotlin.math.roundToInt
 /** The fixed groups of a PDF's More list, in the order they are always shown. */
 enum class ToolGroup(@StringRes val label: Int) {
     EditAndMarkUp(R.string.tool_group_edit),
+    Highlight(R.string.tool_group_highlight),
     Pages(R.string.tool_group_pages),
     Convert(R.string.tool_group_convert),
     Security(R.string.tool_group_security),
@@ -94,7 +95,8 @@ enum class QuickTool(
 ) {
     Edit("edit", R.string.common_tool_edit_pdf, R.string.common_tool_edit_pdf, LucideIcons.FilePenLine, ToolHues.edit, group = ToolGroup.EditAndMarkUp),
     Comment("comment", R.string.common_tool_comment, R.string.common_tool_comment, LucideIcons.MessageSquareText, ToolHues.comment, subTools = true, group = ToolGroup.EditAndMarkUp),
-    Highlight("highlight", R.string.common_tool_highlight, R.string.common_tool_highlight, LucideIcons.Highlighter, ToolHues.text, subTools = true, group = ToolGroup.EditAndMarkUp),
+    Highlight("highlight", R.string.toolbar_text_highlight, R.string.toolbar_text_highlight, LucideIcons.Highlighter, ToolHues.text, subTools = true, group = ToolGroup.Highlight),
+    FreeHighlight("freeHighlight", R.string.toolbar_free_highlight, R.string.toolbar_free_highlight, LucideIcons.Highlighter, ToolHues.text, group = ToolGroup.Highlight),
     Draw("draw", R.string.common_tool_draw, R.string.common_tool_draw, LucideIcons.PenLine, ToolHues.sign, group = ToolGroup.EditAndMarkUp),
     FillSign("fillsign", R.string.common_tool_fill_sign, R.string.common_tool_fill_sign, LucideIcons.Signature, ToolHues.sign, subTools = true, group = ToolGroup.EditAndMarkUp),
     Export("export", R.string.common_tool_export, R.string.common_tool_export, LucideIcons.FileOutput, ToolHues.export, group = ToolGroup.Convert),
@@ -247,6 +249,13 @@ fun AppViewModel.runQuickTool(doc: OpenDocument, tool: QuickTool) {
         QuickTool.Edit -> if (doc.isOffice) startWordEdit(doc) else enterTool(doc, ViewerTool.Edit)
         QuickTool.Comment -> enterTool(doc, ViewerTool.Comment)
         QuickTool.Highlight -> enterTool(doc, ViewerTool.Markup)
+        QuickTool.FreeHighlight -> {
+            if (doc.controller.tool != ViewerTool.Draw) enterTool(doc, ViewerTool.Draw)
+            if (doc.controller.tool == ViewerTool.Draw) {
+                doc.controller.drawMode = DrawMode.Highlighter
+                toolPrefs.updateDrawMode(DrawMode.Highlighter)
+            }
+        }
         QuickTool.Draw -> enterTool(doc, ViewerTool.Draw)
         QuickTool.FillSign -> enterTool(doc, ViewerTool.FillSign)
         QuickTool.Text -> enterTool(doc, ViewerTool.Text)

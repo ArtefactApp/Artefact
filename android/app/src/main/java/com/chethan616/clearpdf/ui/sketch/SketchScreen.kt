@@ -308,6 +308,18 @@ private fun SketchEditor(
             Text("${strokeWidth.toInt()} px", fontSize = 12.sp)
             Text(stringResource(R.string.sketch_pan_zoom_hint), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), fontSize = 12.sp)
         }
+        Text(
+            stringResource(
+                when (tool) {
+                    SketchTool.Pen -> R.string.sketch_help_pen
+                    SketchTool.Eraser -> R.string.sketch_help_eraser
+                    SketchTool.Select -> R.string.sketch_help_select
+                },
+            ),
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+            fontSize = 12.sp,
+        )
 
         Canvas(
             Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large)

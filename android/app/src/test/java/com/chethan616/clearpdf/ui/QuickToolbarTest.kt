@@ -42,9 +42,9 @@ class QuickToolbarTest {
 
     @Test
     fun everyToolHasOnePlaceAndTheGroupsKeepTheirOrder() {
-        // the group order is fixed: edit, pages, convert, security
+        // the group order is fixed: edit, highlights, pages, convert, security
         assertEquals(
-            listOf(ToolGroup.EditAndMarkUp, ToolGroup.Pages, ToolGroup.Convert, ToolGroup.Security),
+            listOf(ToolGroup.EditAndMarkUp, ToolGroup.Highlight, ToolGroup.Pages, ToolGroup.Convert, ToolGroup.Security),
             ToolGroup.entries.toList(),
         )
         // a grouped tool belongs to that one group; only the header's and the office bars' tools have none
@@ -55,6 +55,8 @@ class QuickToolbarTest {
         for (t in QuickTool.entries.filter { it.group != null }) {
             assertEquals(t.id, 1, ToolGroup.entries.count { group -> QuickTool.entries.filter { it.group == group }.contains(t) })
         }
+        assertEquals(ToolGroup.Highlight, QuickTool.Highlight.group)
+        assertEquals(ToolGroup.Highlight, QuickTool.FreeHighlight.group)
     }
 
     @Test

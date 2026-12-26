@@ -88,6 +88,81 @@ private fun deleteLassoComments(
     }
 }
 
+private val LASSO_RESIZABLE_SUBTYPES = setOf("Square", "Circle", "FreeText", "Stamp", "Ink")
+
+internal fun isLassoResizable(selected: List<CommentInfo>): Boolean =
+    selected.isNotEmpty() && selected.all { !it.locked && it.subtype in LASSO_RESIZABLE_SUBTYPES && it.rect.size >= 4 }
+
+internal fun resizeLassoSelection(
+    scope: CoroutineScope,
+    vm: AppViewModel,
+    doc: OpenDocument,
+    scale: androidx.compose.ui.geometry.Offset,
+) {
+    if (doc.lasso.busy || scale == androidx.compose.ui.geometry.Offset(1f, 1f)) return
+    val selected = resolvedLassoSelection(doc).filter { it.page.toInt() == doc.lasso.page }
+    if (selected.any { it.locked }) {
+        vm.tell(text(R.string.lasso_locked))
+        return
+    }
+    if (selected.size != doc.lasso.selected.size || !isLassoResizable(selected)) {
+        vm.tell(text(R.string.lasso_resize_unsupported))
+        return
+    }
+    val bounds = lassoBounds(selected) ?: return
+    val planned = selected.map { comment ->
+        val rect = scaleLassoRect(comment.rect, bounds, scale)
+            ?: return vm.tell(text(R.string.lasso_resize_unsupported))
+        comment.annotationRef() to rect
+    }
+    doc.lasso.busy = true
+    scope.launch {
+        val changed = mutableListOf<Pair<AnnotationRef, List<Float>>>()
+        try {
+            refreshLassoDocument(doc)
+            for ((ref, rect) in planned) {
+                val comment = resolveAnnotation(doc.comments, ref) ?: continue
+                doc.engine.tool(
+                    "comment_edit",
+                    commentArgs(comment) + mapOf("rect" to rect.map(Float::toDouble), "doc" to doc.id),
+                )
+                changed += comment.annotationRef() to comment.rect.take(4)
+                refreshLassoDocument(doc)
+                val updated = doc.comments.firstOrNull { it.page == comment.page && it.name != null && it.name == comment.name }
+                    ?: doc.comments.firstOrNull { it.page == comment.page && it.index == comment.index }
+                if (updated != null) {
+                    val selectedIndex = doc.lasso.selected.indexOf(ref)
+                    if (selectedIndex >= 0) doc.lasso.selected[selectedIndex] = updated.annotationRef()
+                }
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            var rollbackFailed = false
+            for ((ref, oldRect) in changed.asReversed()) {
+                try {
+                    refreshLassoDocument(doc)
+                    val comment = resolveAnnotation(doc.comments, ref)
+                        ?: throw IllegalStateException("Could not find an annotation to restore")
+                    doc.engine.tool(
+                        "comment_edit",
+                        commentArgs(comment) + mapOf("rect" to oldRect.map(Float::toDouble), "doc" to doc.id),
+                    )
+                    refreshLassoDocument(doc)
+                } catch (rollbackError: Exception) {
+                    if (rollbackError is CancellationException) throw rollbackError
+                    rollbackFailed = true
+                }
+            }
+            vm.tell(if (rollbackFailed) text(R.string.lasso_resize_partial_failure) else e.userMessage)
+            refreshAfterLassoFailure(vm, doc)
+        } finally {
+            doc.lasso.busy = false
+            doc.lasso.resizeScale = androidx.compose.ui.geometry.Offset(1f, 1f)
+            refreshSelectedRefs(doc)
+        }
+    }
+}
+
 internal fun moveLassoSelection(
     scope: CoroutineScope,
     vm: AppViewModel,
@@ -99,6 +174,7 @@ internal fun moveLassoSelection(
         vm.tell(text(R.string.lasso_locked))
         return
     }
+
     val refs = doc.lasso.selected.toList()
     doc.lasso.busy = true
     scope.launch {

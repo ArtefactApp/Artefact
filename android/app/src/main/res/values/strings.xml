@@ -54,6 +54,8 @@
     <string name="common_tool_recognize_text">Recognize text</string>
     <string name="common_tool_comment">Comment</string>
     <string name="common_tool_highlight">Highlight</string>
+    <string name="toolbar_text_highlight">Text highlight</string>
+    <string name="toolbar_free_highlight">Free highlight</string>
     <string name="common_tool_underline">Underline</string>
     <string name="common_tool_draw">Draw</string>
     <string name="common_tool_sign_digital_id">Sign with a digital ID</string>
@@ -1519,6 +1521,9 @@
     <string name="sketch_tool_select">Select area</string>
     <string name="sketch_pan_zoom_hint">Two fingers: pan and zoom</string>
     <string name="sketch_brush_size">Brush</string>
+    <string name="sketch_help_pen">Draw with one finger or a stylus. Choose a colour and brush size above; use Undo if needed.</string>
+    <string name="sketch_help_eraser">Drag over strokes to erase them. Use two fingers to pan and zoom.</string>
+    <string name="sketch_help_select">Drag to select an area, then drag inside the box to move its strokes. Insert the selected area into the open PDF.</string>
     <string name="sketch_strokes_count">%1$d strokes</string>
     <string name="sketch_selected_area">Selected area</string>
     <string name="sketch_select_hint">Drag to draw · Select then drag a snapshot area</string>
@@ -1537,6 +1542,11 @@
     <string name="lasso_locked">Some selected annotations are locked.</string>
     <string name="lasso_copy_limited">Only notes, rectangles, ovals, and simple text boxes can be copied.</string>
     <string name="lasso_paste_skipped">Some selected annotations could not be pasted on this page.</string>
+    <string name="lasso_resize_unsupported">This selection can’t be resized together.</string>
+    <string name="lasso_resize_partial_failure">Some annotations may still be resized. Use Undo as needed to restore them.</string>
+    <string name="lasso_select_hint">Draw around items to select; tap one to select it.</string>
+    <string name="lasso_resize_hint">Drag selected items to move; drag the blue handle to resize.</string>
+    <string name="lasso_move_hint">Drag selected items to move; this selection can’t be resized together.</string>
     <string name="pdf_layers">PDF layers</string>
     <string name="pdf_layers_empty">This document has no optional-content layers yet. Add a layer to organize annotations.</string>
     <string name="pdf_layer_add">Add layer</string>
@@ -1766,6 +1776,7 @@
     <string name="qr_scan_prompt">Point the camera at a QR code</string>
     <!-- The fixed sections of a PDF's More list -->
     <string name="tool_group_edit">Edit and mark up</string>
+    <string name="tool_group_highlight">Highlight</string>
     <string name="tool_group_pages">Pages</string>
     <string name="tool_group_convert">Convert and share</string>
     <string name="tool_group_security">Security</string>

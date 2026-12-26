@@ -720,20 +720,32 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCommentSelectio
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLassoSelection(doc: OpenDocument) {
     val state = doc.lasso
+    val selected = resolvedLassoSelection(doc).filter { it.page.toInt() == state.page }
+    val bounds = lassoBounds(selected)
     for (ref in state.selected) {
         val comment = resolveAnnotation(doc.comments, ref) ?: continue
         if (comment.rect.size < 4) continue
         val page = comment.page.toInt()
         if (page !in doc.viewer.pages.indices) continue
         val shift = if (page == state.page) state.dragOffset else Offset.Zero
-        val left = minOf(comment.rect[0], comment.rect[2]) + shift.x
-        val top = minOf(comment.rect[1], comment.rect[3]) + shift.y
-        val right = maxOf(comment.rect[0], comment.rect[2]) + shift.x
-        val bottom = maxOf(comment.rect[1], comment.rect[3]) + shift.y
+        val scaled = if (page == state.page && bounds != null) scaleLassoRect(comment.rect, bounds, state.resizeScale) else null
+        val rect = scaled ?: comment.rect
+        val left = minOf(rect[0], rect[2]) + shift.x
+        val top = minOf(rect[1], rect[3]) + shift.y
+        val right = maxOf(rect[0], rect[2]) + shift.x
+        val bottom = maxOf(rect[1], rect[3]) + shift.y
         val a = doc.viewer.pageToScreen(page, left, top)
         val b = doc.viewer.pageToScreen(page, right, bottom)
         drawRect(Color(0x224F8EF7), a, Size(b.x - a.x, b.y - a.y))
         drawRect(Color(0xFF448AFF), a, Size(b.x - a.x, b.y - a.y), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+    }
+    if (bounds != null && isLassoResizable(selected) && state.page in doc.viewer.pages.indices) {
+        val right = bounds.left + bounds.width * state.resizeScale.x + state.dragOffset.x
+        val bottom = bounds.top + bounds.height * state.resizeScale.y + state.dragOffset.y
+        val handle = doc.viewer.pageToScreen(state.page, right, bottom)
+        drawCircle(Color.White, 11.dp.toPx(), handle)
+        drawCircle(Color(0xFF2680EB), 8.dp.toPx(), handle)
+        drawCircle(Color.White, 2.dp.toPx(), handle)
     }
     if (state.path.size >= 2 && state.page in doc.viewer.pages.indices) {
         val path = androidx.compose.ui.graphics.Path()
