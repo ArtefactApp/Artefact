@@ -225,7 +225,7 @@ open class MainActivity : ComponentActivity() {
 
     // a keyboard (or desktop mode): keys the viewer takes when no text field has them
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
-        vm.viewerKey(keyCode, event.isCtrlPressed) || super.onKeyDown(keyCode, event)
+        vm.viewerKey(event) || super.onKeyDown(keyCode, event)
 
     // Split screen with a second window (#152): both are resumed at once, so coming back to this one
     // is no resume; what the other window changed in Recent shows when this one is touched again.

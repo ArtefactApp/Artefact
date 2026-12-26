@@ -2,6 +2,9 @@ package com.chethan616.clearpdf.ui
 
 import android.app.ActivityManager
 import com.chethan616.clearpdf.ui.home.HomeShortcut
+import com.chethan616.clearpdf.ui.viewer.ViewerCommand
+import com.chethan616.clearpdf.ui.viewer.ViewerSheet
+import com.chethan616.clearpdf.ui.viewer.viewerCommand
 import com.chethan616.clearpdf.ui.home.FileTool
 import com.chethan616.clearpdf.ui.viewer.FillElement
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -890,14 +893,98 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         return send.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    /**
-     * Keys in the viewer, as the reference takes them: N or Page Down for the next page, P or Page
-     * Up for the previous one, the arrows to scroll, Ctrl+P to print, Ctrl and + or − to zoom.
-     */
-    fun viewerKey(keyCode: Int, ctrl: Boolean): Boolean {
-        if (!keyboardShortcuts) return false
+    /** Android delivers unhandled keys here after the focused control gets first refusal. */
+    fun viewerKey(event: android.view.KeyEvent): Boolean {
+        if (!keyboardShortcuts || locked || busy != null || event.isAltPressed || event.isMetaPressed) return false
+        val keyCode = event.keyCode
+        val ctrl = event.isCtrlPressed
+        val command = viewerCommand(keyCode, ctrl, event.isShiftPressed)
         val doc = document ?: return false
-        if (toolScreen != null || readingMode) return false
+        val ctl = doc.controller
+        if (toolScreen != null || readingMode || ctl.pagesOpen || ctl.goToPage || ctl.sheet != ViewerSheet.None ||
+            editing != null || notePrompt != null || replyPrompt != null || textPrompt != null || fillTextPrompt != null || addTextPrompt != null
+        ) return false
+        selectedComment?.let { (owner, comment) ->
+            if (owner !== doc || event.repeatCount != 0) return false
+            when (command) {
+                ViewerCommand.Escape -> selectedComment = null
+                ViewerCommand.Delete -> {
+                    if (comment.locked || !doc.info.allowsAnnotation) return false
+                    ask(ConfirmRequest(
+                        title = text(R.string.common_delete),
+                        confirm = text(R.string.common_delete),
+                        dismiss = text(R.string.common_cancel),
+                        destructive = true,
+                        icon = LucideIcons.Trash2,
+                    )) { deleteComment(doc, comment) }
+                }
+                else -> return false
+            }
+            return true
+        }
+        if (command == ViewerCommand.Escape) {
+            when {
+                doc.selection.selection != null -> doc.selection.clear()
+                ctl.searching -> {
+                    doc.search.clear()
+                    ctl.searching = false
+                }
+                ctl.tool != ViewerTool.None -> leaveTool(doc)
+                else -> return false
+            }
+            return true
+        }
+        if (ctl.searching || doc.isOffice && command != null) return false
+        if (command != null) {
+            if (event.repeatCount > 0 && command != ViewerCommand.Next && command != ViewerCommand.Previous) return true
+            when (command) {
+                ViewerCommand.Undo -> undo(doc)
+                ViewerCommand.Redo -> redo(doc)
+                ViewerCommand.Delete -> when (ctl.tool) {
+                    ViewerTool.FillSign -> {
+                        val mark = selectedFill ?: return false
+                        if (mark.locked || !doc.info.allowsAnnotation) return false
+                        selectedFill = null
+                        deleteComment(doc, mark)
+                    }
+                    ViewerTool.Edit -> {
+                        val image = editImage
+                        val paragraph = editSelection
+                        when {
+                            image != null -> deleteImage(doc, image)
+                            paragraph != null -> deleteParagraph(doc, paragraph)
+                            else -> return false
+                        }
+                    }
+                    else -> return false
+                }
+                ViewerCommand.Copy -> {
+                    if (doc.selection.selection == null) return false
+                    copySelection(doc)
+                }
+                ViewerCommand.SelectPage -> {
+                    if (ctl.tool != ViewerTool.None) return false
+                    doc.selection.selectPage(doc.viewer.currentPage)
+                }
+                ViewerCommand.Find -> {
+                    if (ctl.tool != ViewerTool.None) return false
+                    doc.selection.clear()
+                    ctl.barsVisible = true
+                    ctl.searching = true
+                }
+                ViewerCommand.Open -> openAnother(doc)
+                ViewerCommand.Save, ViewerCommand.SaveCopy -> {
+                    if (ctl.tool != ViewerTool.None) leaveTool(doc)
+                    if (command == ViewerCommand.SaveCopy || !doc.writable) saveCopyAs(doc)
+                    else job(text(R.string.common_save)) { save(doc) }
+                }
+                ViewerCommand.Previous -> doc.viewer.goToPage(doc.viewer.currentPage - 1)
+                ViewerCommand.Next -> doc.viewer.goToPage(doc.viewer.currentPage + 1)
+                ViewerCommand.Escape -> return false
+            }
+            return true
+        }
+        if (event.isShiftPressed && !(ctrl && keyCode == android.view.KeyEvent.KEYCODE_EQUALS)) return false
         val v = doc.viewer
         val center = androidx.compose.ui.geometry.Offset(v.viewW / 2f, v.viewH / 2f)
         when {
@@ -1347,8 +1434,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         pickFiles(FilePickKind.Open)
     }
 
-    /** The viewer's keyboard shortcuts (Preferences; off until turned on, as the reference has them). */
-    var keyboardShortcuts by mutableStateOf(appPrefs.getBoolean("keyboardShortcuts", false))
+    /** The viewer's keyboard shortcuts (Preferences; keep an explicit opt-out). */
+    var keyboardShortcuts by mutableStateOf(appPrefs.getBoolean("keyboardShortcuts", true))
         private set
 
     fun updateKeyboardShortcuts(on: Boolean) {
