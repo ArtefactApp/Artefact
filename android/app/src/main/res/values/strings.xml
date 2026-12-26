@@ -842,6 +842,16 @@
 
     <!-- Draw tool -->
     <string name="toolbar_draw_freeform">Draw freeform</string>
+    <string name="toolbar_draw_shape">Shapes</string>
+    <string name="draw_shape_line">Line</string>
+    <string name="draw_shape_arrow">Arrow</string>
+    <string name="draw_shape_rectangle">Rectangle</string>
+    <string name="draw_shape_square">Square</string>
+    <string name="draw_shape_circle">Circle</string>
+    <string name="draw_shape_ellipse">Ellipse</string>
+    <string name="draw_shape_triangle">Triangle</string>
+    <string name="draw_shape_polygon">Pentagon</string>
+    <string name="draw_shape_too_small">Drag farther to draw this shape.</string>
     <string name="toolbar_line_thickness">Line thickness</string>
     <string name="toolbar_eraser_size">Eraser size</string>
     <string name="toolbar_eraser_radius_pt">Radius: %1$d pt</string>

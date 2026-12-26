@@ -54,6 +54,21 @@ class DrawInkHistoryTest {
     }
 
     @Test
+    fun committedShapeCanUndoAndRedoThroughDocumentHistory() {
+        val history = DrawInkHistory<String>()
+        var shapePresent = true
+        history.recordDocumentEdit()
+
+        history.undo(mutableListOf()) { shapePresent = false }
+        assertFalse(shapePresent)
+        assertTrue(history.canRedo)
+
+        history.redo(mutableListOf()) { shapePresent = true }
+        assertTrue(shapePresent)
+        assertTrue(history.canUndo)
+    }
+
+    @Test
     fun aTapStrokeIsIncludedWhenSavingInk() {
         val dot = InkStroke(page = 0, color = Color.Red, opacity = 1f, width = 2f).also {
             it.points.add(Offset(10f, 10f))

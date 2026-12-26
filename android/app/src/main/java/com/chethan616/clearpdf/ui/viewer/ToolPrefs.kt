@@ -60,6 +60,10 @@ class ToolPrefs(context: Context) {
         DrawMode.entries.firstOrNull { it.name == prefs.getString("ink.mode", null) } ?: DrawMode.Pen,
     )
         private set
+    var drawShape by mutableStateOf(
+        DrawShape.entries.firstOrNull { it.name == prefs.getString("ink.shape", null) } ?: DrawShape.Rectangle,
+    )
+        private set
     var eraserRadius by mutableFloatStateOf(prefs.getFloat("ink.eraserRadius", 8f).coerceIn(2f, 24f))
         private set
     var textSize by mutableFloatStateOf(prefs.getFloat("freetext.size", 16f))
@@ -124,6 +128,11 @@ class ToolPrefs(context: Context) {
     fun updateDrawMode(mode: DrawMode) {
         drawMode = mode
         prefs.edit().putString("ink.mode", mode.name).apply()
+    }
+
+    fun updateDrawShape(shape: DrawShape) {
+        drawShape = shape
+        prefs.edit().putString("ink.shape", shape.name).apply()
     }
 
     fun updateEraserRadius(radius: Float) {

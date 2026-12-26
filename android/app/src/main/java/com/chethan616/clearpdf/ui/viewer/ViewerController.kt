@@ -39,8 +39,11 @@ enum class TextMarkup { Highlight, Underline, Strikethrough }
 /** The Comment tool's sub-tools: a typed note or a voice recording where the page is tapped. */
 enum class CommentMode { Text, Voice }
 
-/** The freehand tools available while Draw is active. */
-enum class DrawMode { Pen, Highlighter, Eraser }
+/** The drawing modes available while Draw is active. */
+enum class DrawMode { Pen, Highlighter, Eraser, Shape }
+
+/** Geometric shapes drawn by dragging from one corner to the opposite corner. */
+enum class DrawShape { Line, Arrow, Rectangle, Square, Circle, Ellipse, Triangle, Polygon }
 
 /** What the bottom sheet over the viewer shows. */
 enum class ViewerSheet { None, More, ViewSettings, Attachments, Bookmarks, Comments, ExportHighlights, Signatures, SaveAs, SlideNotes, Layers, Info }

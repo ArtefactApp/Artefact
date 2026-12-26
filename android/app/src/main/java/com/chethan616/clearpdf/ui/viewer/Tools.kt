@@ -454,8 +454,14 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     movedAt = System.currentTimeMillis()
                     val style = if (doc.controller.drawMode == DrawMode.Highlighter) StyledTool.InkHighlighter else StyledTool.Ink
                     val width = if (style == StyledTool.InkHighlighter) prefs.highlighterWidth else prefs.inkWidth
-                    current = InkStroke(at.page, prefs.color(style), prefs.opacity(style), width)
-                        .also { it.points.add(Offset(at.x, at.y)); strokes.add(it) }
+                    val stroke = InkStroke(at.page, prefs.color(style), prefs.opacity(style), width)
+                    stroke.points.add(Offset(at.x, at.y))
+                    current = stroke
+                    if (doc.controller.drawMode == DrawMode.Shape) {
+                        stroke.preview = drawShapeOutline(prefs.drawShape, stroke.points.first(), stroke.points.first())
+                    } else {
+                        strokes.add(stroke)
+                    }
                 }
             },
             onMove = { p ->
@@ -490,7 +496,18 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     s.preview = null
                 }
                 val at = doc.viewer.screenToPage(p, nearest = true) ?: return@toolGestures
-                if (at.page == s.page) appendInkPoint(s.points, Offset(at.x, at.y))
+                if (at.page == s.page) {
+                    val point = Offset(at.x, at.y)
+                    if (doc.controller.drawMode == DrawMode.Shape) {
+                        val start = s.points.firstOrNull() ?: point
+                        s.points.clear()
+                        s.points.add(start)
+                        s.points.add(point)
+                        s.preview = drawShapeOutline(prefs.drawShape, start, point)
+                    } else {
+                        appendInkPoint(s.points, point)
+                    }
+                }
             },
             onUp = { _, _ ->
                 val s = current
@@ -529,6 +546,34 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                                 strokes.addAll(before)
                             },
                         )
+                    }
+                } else if (s != null && doc.controller.drawMode == DrawMode.Shape) {
+                    val start = s.points.firstOrNull()
+                    val end = s.points.lastOrNull()
+                    val args = if (start != null && end != null) {
+                        drawShapeArgs(
+                            prefs.drawShape,
+                            start,
+                            end,
+                            s.page,
+                            s.color.hex(),
+                            s.opacity,
+                            s.width,
+                            prefs.author,
+                        )
+                    } else {
+                        null
+                    }
+                    if (args == null) {
+                        vm.tell(text(R.string.draw_shape_too_small))
+                    } else {
+                        val job = vm.runTool(doc, "comment_add", args, onDone = { history.recordDocumentEdit() })
+                        if (job != null) {
+                            doc.pendingToolCommit = job
+                            job.invokeOnCompletion {
+                                if (doc.pendingToolCommit === job) doc.pendingToolCommit = null
+                            }
+                        }
                     }
                 } else if (s != null) {
                     // Recognise before smoothing so deliberately drawn corners still snap cleanly.
@@ -588,7 +633,8 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            for (s in strokes) {
+            val previewShapes = current?.takeIf { doc.controller.drawMode == DrawMode.Shape }
+            for (s in strokes + listOfNotNull(previewShapes)) {
                 val pts = s.preview ?: s.points
                 if (pts.isEmpty()) continue
                 val ppp = doc.viewer.pixelsPerPoint(s.page)
@@ -816,8 +862,28 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 prefs.updateDrawMode(DrawMode.Eraser)
                 ctl.picker = Picker.None
             })
+            SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_draw_shape), ctl.drawMode == DrawMode.Shape, {
+                ctl.drawMode = DrawMode.Shape
+                prefs.updateDrawMode(DrawMode.Shape)
+                ctl.picker = Picker.None
+            })
             if (ctl.drawMode != DrawMode.Eraser) {
                 val style = if (ctl.drawMode == DrawMode.Highlighter) StyledTool.InkHighlighter else StyledTool.Ink
+                if (ctl.drawMode == DrawMode.Shape) {
+                    SubDivider()
+                    listOf(
+                        Triple(DrawShape.Line, LucideIcons.Minus, R.string.draw_shape_line),
+                        Triple(DrawShape.Arrow, LucideIcons.ArrowUpRight, R.string.draw_shape_arrow),
+                        Triple(DrawShape.Rectangle, LucideIcons.RectangleHorizontal, R.string.draw_shape_rectangle),
+                        Triple(DrawShape.Square, LucideIcons.Square, R.string.draw_shape_square),
+                        Triple(DrawShape.Circle, LucideIcons.Circle, R.string.draw_shape_circle),
+                        Triple(DrawShape.Ellipse, LucideIcons.Crop, R.string.draw_shape_ellipse),
+                        Triple(DrawShape.Triangle, LucideIcons.AreaShape, R.string.draw_shape_triangle),
+                        Triple(DrawShape.Polygon, LucideIcons.Shapes, R.string.draw_shape_polygon),
+                    ).forEach { (shape, icon, label) ->
+                        SubTool(icon, stringResource(label), prefs.drawShape == shape, { prefs.updateDrawShape(shape) })
+                    }
+                }
                 SubDivider()
                 SubProperty(LucideIcons.Menu, stringResource(R.string.toolbar_line_thickness), picker == Picker.Width, { toggle(Picker.Width) })
                 ColorDot(prefs.color(style), picker == Picker.Color) { toggle(Picker.Color) }
@@ -907,6 +973,7 @@ fun ToolSheets(vm: AppViewModel, doc: OpenDocument) {
             DrawMode.Pen -> StyledTool.Ink
             DrawMode.Highlighter -> StyledTool.InkHighlighter
             DrawMode.Eraser -> StyledTool.Ink
+            DrawMode.Shape -> StyledTool.Ink
         }
         ViewerTool.Text -> StyledTool.FreeText
         else -> null

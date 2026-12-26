@@ -20,6 +20,12 @@ internal class DrawInkHistory<T>(private val onChange: () -> Unit = {}) {
         onChange()
     }
 
+    fun recordDocumentEdit() {
+        undone.add(Edit(documentEdit = true))
+        redone.clear()
+        onChange()
+    }
+
     fun recordErase(before: List<T>, after: List<T>, documentEdit: Boolean) {
         if (before == after && !documentEdit) return
         undone.add(Edit(before = before.toList(), after = after.toList(), documentEdit = documentEdit))
