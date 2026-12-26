@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -228,11 +229,26 @@ class AnnotationLassoState {
     val selected = mutableStateListOf<AnnotationRef>()
     val path = mutableStateListOf<Offset>()
     val selectionPath = mutableStateListOf<Offset>()
+    var selectionPathAlpha by mutableFloatStateOf(0f)
+    var selectionPathGeneration by mutableIntStateOf(0)
     var page by mutableIntStateOf(-1)
     var dragOffset by mutableStateOf(Offset.Zero)
     var resizeScale by mutableStateOf(Offset(1f, 1f))
     var busy by mutableStateOf(false)
     var clipboard by mutableStateOf<List<CommentInfo>>(emptyList())
+
+    internal fun showSelectionPath(points: List<Offset>) {
+        selectionPath.clear()
+        selectionPath.addAll(points)
+        selectionPathAlpha = 1f
+        selectionPathGeneration++
+    }
+
+    internal fun clearSelectionPath() {
+        selectionPath.clear()
+        selectionPathAlpha = 0f
+        selectionPathGeneration++
+    }
 }
 
 internal fun lassoBounds(comments: List<CommentInfo>): Rect? {

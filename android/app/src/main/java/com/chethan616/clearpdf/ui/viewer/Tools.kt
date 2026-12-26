@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -209,6 +211,21 @@ private fun TapLayer(doc: OpenDocument, onTap: (PagePoint) -> Unit) {
 private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
     val scope = rememberCoroutineScope()
     val state = doc.lasso
+    val pathFade = remember(state) { Animatable(0f) }
+    LaunchedEffect(state.selectionPathGeneration) {
+        if (state.selectionPath.size < 3) {
+            pathFade.snapTo(0f)
+            state.selectionPathAlpha = 0f
+            return@LaunchedEffect
+        }
+        pathFade.snapTo(1f)
+        state.selectionPathAlpha = 1f
+        delay(180)
+        pathFade.animateTo(0f, animationSpec = tween(450)) {
+            state.selectionPathAlpha = value
+        }
+        state.selectionPath.clear()
+    }
     var dragStart by remember(doc) { mutableStateOf<PagePoint?>(null) }
     var dragging by remember(doc) { mutableStateOf(false) }
     var resizing by remember(doc) { mutableStateOf(false) }
@@ -241,7 +258,7 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
                 }
                 dragging = !state.busy && !resizing && selectedAtPoint
                 if (!dragging && !resizing) {
-                    state.selectionPath.clear()
+                    state.clearSelectionPath()
                     state.path.add(Offset(start.x, start.y))
                 }
             },
@@ -279,8 +296,7 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
                         state.selected.clear()
                         val selected = selectAnnotations(doc.comments, start.page, polygon)
                         state.selected.addAll(selected)
-                        state.selectionPath.clear()
-                        if (selected.isNotEmpty()) state.selectionPath.addAll(polygon)
+                        if (selected.isNotEmpty()) state.showSelectionPath(polygon) else state.clearSelectionPath()
                     } else {
                         val hit = doc.comments.lastOrNull { comment ->
                             comment.page.toInt() == start.page &&
@@ -288,7 +304,7 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
                         }
                         state.selected.clear()
                         hit?.let { state.selected.add(it.annotationRef()) }
-                        state.selectionPath.clear()
+                        state.clearSelectionPath()
                     }
                 }
                 dragStart = null

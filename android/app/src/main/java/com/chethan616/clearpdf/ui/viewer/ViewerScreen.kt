@@ -733,7 +733,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLassoSelection(
         }
         return scaled + state.dragOffset
     }
-    if (state.selectionPath.size >= 3 && state.page in doc.viewer.pages.indices && selected.isNotEmpty()) {
+    val pathAlpha = state.selectionPathAlpha.coerceIn(0f, 1f)
+    if (pathAlpha > 0f && state.selectionPath.size >= 3 && state.page in doc.viewer.pages.indices && selected.isNotEmpty()) {
         val path = androidx.compose.ui.graphics.Path()
         state.selectionPath.forEachIndexed { index, point ->
             val transformed = transform(point)
@@ -741,8 +742,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLassoSelection(
             if (index == 0) path.moveTo(screen.x, screen.y) else path.lineTo(screen.x, screen.y)
         }
         path.close()
-        drawPath(path, Color(0x124F8EF7))
-        drawPath(path, Color(0xFF448AFF), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+        drawPath(path, Color(0xFF4F8EF7).copy(alpha = pathAlpha * 0.08f))
+        drawPath(path, Color(0xFF448AFF).copy(alpha = pathAlpha), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
     }
     for (ref in state.selected) {
         val comment = resolveAnnotation(doc.comments, ref) ?: continue
