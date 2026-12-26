@@ -107,9 +107,9 @@ fun ToolLayer(vm: AppViewModel, doc: OpenDocument) {
     val tool = doc.controller.tool
     if (tool == ViewerTool.None || tool == ViewerTool.Edit) return
     when (tool) {
-        ViewerTool.Draw -> DrawLayer(vm, doc)
+        ViewerTool.Draw -> if (doc.controller.lassoSelectionMode) LassoLayer(vm, doc) else DrawLayer(vm, doc)
         ViewerTool.Markup -> MarkupLayer(vm, doc)
-        ViewerTool.Comment -> if (doc.controller.lassoSelectionMode) LassoLayer(vm, doc) else TapLayer(doc) { p ->
+        ViewerTool.Comment -> TapLayer(doc) { p ->
             if (doc.controller.commentMode == CommentMode.Voice) vm.startVoice(doc, p) else vm.notePrompt = NotePrompt(doc, p)
         }
         ViewerTool.Text -> TapLayer(doc) { p -> vm.textPrompt = TextPrompt(doc, p) }
@@ -829,7 +829,6 @@ enum class Picker { None, Color, Width, EraserSize, TextSize }
 @Composable
 fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
-    val scope = rememberCoroutineScope()
     val prefs = vm.toolPrefs
     val picker = ctl.picker
     fun toggle(p: Picker) {
@@ -842,11 +841,20 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
             SubTool(LucideIcons.Underline, stringResource(R.string.common_tool_underline), ctl.markup == TextMarkup.Underline, { ctl.markup = TextMarkup.Underline })
             SubTool(LucideIcons.Strikethrough, stringResource(R.string.toolbar_strikethrough), ctl.markup == TextMarkup.Strikethrough, { ctl.markup = TextMarkup.Strikethrough })
             SubDivider()
+            SubTool(LucideIcons.Highlighter, stringResource(R.string.toolbar_free_highlight), false, {
+                vm.runQuickTool(doc, QuickTool.FreeHighlight)
+            })
+            SubDivider()
             ColorDot(prefs.color(ctl.markup.styled), picker == Picker.Color) { toggle(Picker.Color) }
         }
-        ViewerTool.Draw -> SubToolbar {
+        ViewerTool.Draw -> if (ctl.lassoSelectionMode) LassoSubToolbar(vm, doc) else SubToolbar {
             val snapOn = stringResource(R.string.toolbar_snap_on)
             val snapOff = stringResource(R.string.toolbar_snap_off)
+            SubTool(LucideIcons.Crop, stringResource(R.string.lasso_selection), false, {
+                ctl.lassoSelectionMode = true
+                ctl.picker = Picker.None
+            })
+            SubDivider()
             SubTool(LucideIcons.PenLine, stringResource(R.string.toolbar_draw_freeform), ctl.drawMode == DrawMode.Pen, {
                 ctl.drawMode = DrawMode.Pen
                 prefs.updateDrawMode(DrawMode.Pen)
@@ -914,38 +922,9 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
             SubTool(LucideIcons.Check, stringResource(R.string.measure_finish), false, { vm.finishMeasure(doc, ctl.measureMode, m) },
                 enabled = (ctl.measureMode == MeasureMode.Perimeter && m.points.size >= 2) || (ctl.measureMode == MeasureMode.Area && m.points.size >= 3))
         }
-        ViewerTool.Comment -> if (ctl.lassoSelectionMode) {
-            val selected = resolvedLassoSelection(doc)
-            val copyable = selected.count(::isLassoClipboardSupported)
-            SubToolbar {
-                SubTool(LucideIcons.Crop, stringResource(R.string.lasso_label), true, { ctl.lassoSelectionMode = false })
-                SubDivider()
-                SubTool(LucideIcons.Copy, stringResource(android.R.string.copy), false, {
-                    if (copyLassoSelection(doc) > 0) vm.tell(text(R.string.lasso_copy_limited))
-                }, enabled = copyable > 0 && !doc.lasso.busy)
-                SubTool(LucideIcons.Scissors, stringResource(android.R.string.cut), false, { cutLassoSelection(scope, vm, doc) }, enabled = isLassoCuttable(doc, selected) && !doc.lasso.busy)
-                SubTool(LucideIcons.ClipboardPaste, stringResource(android.R.string.paste), false, { pasteLassoClipboard(scope, vm, doc) }, enabled = doc.lasso.clipboard.isNotEmpty() && !doc.lasso.busy)
-                SubTool(LucideIcons.Trash2, stringResource(R.string.common_delete), false, { deleteLassoSelection(scope, vm, doc) }, enabled = selected.isNotEmpty() && !doc.lasso.busy)
-                Text(
-                    stringResource(
-                        when {
-                            selected.isEmpty() -> R.string.lasso_select_hint
-                            isLassoResizable(selected) -> R.string.lasso_resize_hint
-                            else -> R.string.lasso_move_hint
-                        },
-                    ),
-                    Modifier.padding(horizontal = 8.dp),
-                    fontSize = 12.sp,
-                )
-            }
-        } else SubToolbar {
+        ViewerTool.Comment -> SubToolbar {
             SubTool(LucideIcons.MessageSquareText, stringResource(R.string.toolbar_text_comment), ctl.commentMode == CommentMode.Text, { ctl.commentMode = CommentMode.Text })
             SubTool(LucideIcons.MicAudioLines, stringResource(R.string.toolbar_voice_comment), ctl.commentMode == CommentMode.Voice, { ctl.commentMode = CommentMode.Voice })
-            SubDivider()
-            SubTool(LucideIcons.Crop, stringResource(R.string.lasso_selection), false, {
-                ctl.lassoSelectionMode = true
-                ctl.picker = Picker.None
-            })
         }
         ViewerTool.Text -> SubToolbar {
             SubTool(LucideIcons.Type, stringResource(R.string.toolbar_tool_text), true, {})
@@ -957,6 +936,42 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
         ViewerTool.Edit -> EditToolbar(vm, doc)
         ViewerTool.None -> Unit
     }
+    }
+}
+
+@Composable
+private fun LassoSubToolbar(vm: AppViewModel, doc: OpenDocument) {
+    val scope = rememberCoroutineScope()
+    val selected = resolvedLassoSelection(doc)
+    val copyable = selected.count(::isLassoClipboardSupported)
+    SubToolbar {
+        SubTool(LucideIcons.Crop, stringResource(R.string.lasso_label), true, {
+            doc.controller.lassoSelectionMode = false
+        })
+        SubDivider()
+        SubTool(LucideIcons.Copy, stringResource(android.R.string.copy), false, {
+            if (copyLassoSelection(doc) > 0) vm.tell(text(R.string.lasso_copy_limited))
+        }, enabled = copyable > 0 && !doc.lasso.busy)
+        SubTool(LucideIcons.Scissors, stringResource(android.R.string.cut), false, {
+            cutLassoSelection(scope, vm, doc)
+        }, enabled = isLassoCuttable(doc, selected) && !doc.lasso.busy)
+        SubTool(LucideIcons.ClipboardPaste, stringResource(android.R.string.paste), false, {
+            pasteLassoClipboard(scope, vm, doc)
+        }, enabled = doc.lasso.clipboard.isNotEmpty() && !doc.lasso.busy)
+        SubTool(LucideIcons.Trash2, stringResource(R.string.common_delete), false, {
+            deleteLassoSelection(scope, vm, doc)
+        }, enabled = selected.isNotEmpty() && !doc.lasso.busy)
+        Text(
+            stringResource(
+                when {
+                    selected.isEmpty() -> R.string.lasso_select_hint
+                    isLassoResizable(selected) -> R.string.lasso_resize_hint
+                    else -> R.string.lasso_move_hint
+                },
+            ),
+            Modifier.padding(horizontal = 8.dp),
+            fontSize = 12.sp,
+        )
     }
 }
 

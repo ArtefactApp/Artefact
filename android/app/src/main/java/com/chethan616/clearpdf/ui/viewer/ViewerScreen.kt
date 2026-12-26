@@ -112,7 +112,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
     var moreFromButton by remember { mutableStateOf(false) }
     var moreMorphUp by remember { mutableStateOf(false) }
     LaunchedEffect(ctl.tool) {
-        if (ctl.tool != ViewerTool.Comment) ctl.lassoSelectionMode = false
+        if (ctl.tool != ViewerTool.Comment && ctl.tool != ViewerTool.Draw) ctl.lassoSelectionMode = false
     }
 
     // The system bars go with the viewer's bars.

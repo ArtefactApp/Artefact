@@ -8,6 +8,7 @@ import com.chethan616.clearpdf.ui.viewer.appliesTo
 import com.chethan616.clearpdf.ui.viewer.toolLayout
 import com.chethan616.clearpdf.ui.viewer.toolbarSlots
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,6 +50,18 @@ class QuickToolbarTest {
     }
 
     @Test
+    fun freeHighlightIsNestedUnderTextHighlightInsteadOfBeingAStandaloneTool() {
+        val layout = toolLayout(ToolDocKind.Pdf, QuickTool.DEFAULT_BAR + QuickTool.FreeHighlight, 8)
+        assertTrue(QuickTool.Highlight.subTools)
+        assertTrue(QuickTool.Draw.subTools)
+        assertFalse(QuickTool.FreeHighlight.dockEligible)
+        assertFalse(QuickTool.FreeHighlight.topLevel)
+        assertFalse(QuickTool.FreeHighlight in layout.dock)
+        assertFalse(QuickTool.FreeHighlight in layout.more)
+        assertFalse(QuickTool.FreeHighlight in QuickToolbarPrefs.validBar(QuickTool.DEFAULT_BAR + QuickTool.FreeHighlight))
+    }
+
+    @Test
     fun everyToolHasOnePlaceAndTheGroupsKeepTheirOrder() {
         // the group order is fixed: edit, highlights, pages, convert, security
         assertEquals(
@@ -81,7 +94,10 @@ class QuickToolbarTest {
         }
         // for a PDF nothing is left out: dock, header and More cover every tool a PDF has
         val pdf = toolLayout(ToolDocKind.Pdf, QuickTool.DEFAULT_BAR, 5)
-        assertEquals(QuickTool.entries.filter { it.appliesTo(ToolDocKind.Pdf) }.toSet(), (pdf.dock + pdf.header + pdf.more).toSet())
+        assertEquals(
+            QuickTool.entries.filter { it.appliesTo(ToolDocKind.Pdf) && it.topLevel }.toSet(),
+            (pdf.dock + pdf.header + pdf.more).toSet(),
+        )
     }
 
     @Test

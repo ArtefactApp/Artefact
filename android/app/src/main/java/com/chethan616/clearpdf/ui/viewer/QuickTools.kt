@@ -82,7 +82,7 @@ enum class ToolGroup(@StringRes val label: Int) {
 /**
  * A tool that can sit on the viewer's bottom toolbar or in More: [label] on the bar, [title] in
  * More, [subTools] when it opens a row of sub-tools (the bar's corner mark), and [group], the
- * More list's section (null for the tools the header menu owns and for an office document's own).
+ * More list's section (null for nested tools, header-owned tools, and an office document's own).
  */
 enum class QuickTool(
     val id: String,
@@ -93,12 +93,14 @@ enum class QuickTool(
     val subTools: Boolean = false,
     val group: ToolGroup? = null,
     val dockEligible: Boolean = true,
+    /** False when the tool is only offered inside another tool's sub-toolbar. */
+    val topLevel: Boolean = true,
 ) {
     Edit("edit", R.string.common_tool_edit_pdf, R.string.common_tool_edit_pdf, LucideIcons.FilePenLine, ToolHues.edit, group = ToolGroup.EditAndMarkUp),
     Comment("comment", R.string.common_tool_comment, R.string.common_tool_comment, LucideIcons.MessageSquareText, ToolHues.comment, subTools = true, group = ToolGroup.EditAndMarkUp),
     Highlight("highlight", R.string.toolbar_text_highlight, R.string.toolbar_text_highlight, LucideIcons.Highlighter, ToolHues.text, subTools = true, group = ToolGroup.Highlight),
-    FreeHighlight("freeHighlight", R.string.toolbar_free_highlight, R.string.toolbar_free_highlight, LucideIcons.Highlighter, ToolHues.text, group = ToolGroup.Highlight),
-    Draw("draw", R.string.common_tool_draw, R.string.common_tool_draw, LucideIcons.PenLine, ToolHues.sign, group = ToolGroup.EditAndMarkUp),
+    FreeHighlight("freeHighlight", R.string.toolbar_free_highlight, R.string.toolbar_free_highlight, LucideIcons.Highlighter, ToolHues.text, group = ToolGroup.Highlight, dockEligible = false, topLevel = false),
+    Draw("draw", R.string.common_tool_draw, R.string.common_tool_draw, LucideIcons.PenLine, ToolHues.sign, subTools = true, group = ToolGroup.EditAndMarkUp),
     FillSign("fillsign", R.string.common_tool_fill_sign, R.string.common_tool_fill_sign, LucideIcons.Signature, ToolHues.sign, subTools = true, group = ToolGroup.EditAndMarkUp),
     Sketch("sketch", R.string.sketch_open_canvas, R.string.sketch_open_canvas, LucideIcons.Pencil, ToolHues.sign, group = ToolGroup.EditAndMarkUp, dockEligible = false),
     Export("export", R.string.common_tool_export, R.string.common_tool_export, LucideIcons.FileOutput, ToolHues.export, group = ToolGroup.Convert),
@@ -168,7 +170,7 @@ fun QuickTool.appliesTo(kind: ToolDocKind): Boolean = kind != ToolDocKind.Pdf ||
 
 /** The dock's tools: an office document's fixed bar, else the arranged one, as many as [slots] hold. */
 fun dockTools(kind: ToolDocKind, arranged: List<QuickTool>, slots: Int): List<QuickTool> =
-    QuickTool.barFor(kind, arranged).filter { it.appliesTo(kind) && it.dockEligible }.distinct().take(slots)
+    QuickTool.barFor(kind, arranged).filter { it.appliesTo(kind) && it.dockEligible && it.topLevel }.distinct().take(slots)
 
 /** The header menu's own tool rows, in a fixed order, without the tools the dock already shows. */
 fun headerTools(kind: ToolDocKind, dock: List<QuickTool>): List<QuickTool> = when (kind) {
@@ -178,13 +180,14 @@ fun headerTools(kind: ToolDocKind, dock: List<QuickTool>): List<QuickTool> = whe
 
 /**
  * A PDF's More list: every tool that applies, not on the dock and not in the header menu, in the
- * fixed group order and, inside a group, in declaration order. Never the user's arrangement.
+ * fixed group order and, inside a group, in declaration order. Nested tools are offered by their
+ * parent tool instead. Never the user's arrangement.
  */
 fun moreTools(kind: ToolDocKind, arranged: List<QuickTool>, slots: Int): List<QuickTool> {
     val dock = dockTools(kind, arranged, slots)
     return when (kind) {
         ToolDocKind.Pdf -> ToolGroup.entries.flatMap { group ->
-            QuickTool.entries.filter { it.group == group && it !in dock && it !in HeaderOwnedTools }
+            QuickTool.entries.filter { it.group == group && it.topLevel && it !in dock && it !in HeaderOwnedTools }
         }
         // an office bar does not fit a narrow dock: the header keeps what is left, so the two
         // lists never show the same tool
@@ -235,7 +238,7 @@ class QuickToolbarPrefs(context: Context) {
     companion object {
         /** [order] without office-only tools or repeats; empty, the dock's default tools. */
         fun validBar(order: List<QuickTool>): List<QuickTool> {
-            val tools = order.filter { it.appliesTo(ToolDocKind.Pdf) && it.dockEligible }.distinct()
+            val tools = order.filter { it.appliesTo(ToolDocKind.Pdf) && it.dockEligible && it.topLevel }.distinct()
             return tools.ifEmpty { QuickTool.DEFAULT_BAR }
         }
     }
@@ -308,7 +311,7 @@ fun CustomizeDock(vm: AppViewModel, onDone: () -> Unit) {
     val bar = remember { initialBar.toMutableStateList() }
     var visible by remember { mutableStateOf(prefs.readerDockVisible) }
     // every tool that could sit on the dock, in the app's own order: never arranged here
-    val rest = QuickTool.entries.filter { it.appliesTo(ToolDocKind.Pdf) && it.dockEligible && it !in bar }
+    val rest = QuickTool.entries.filter { it.appliesTo(ToolDocKind.Pdf) && it.dockEligible && it.topLevel && it !in bar }
     val rects = remember { mutableStateMapOf<QuickTool, Rect>() }
     var barRect by remember { mutableStateOf(Rect.Zero) }
     var origin by remember { mutableStateOf(Offset.Zero) }
