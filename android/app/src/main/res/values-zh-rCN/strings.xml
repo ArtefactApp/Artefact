@@ -1055,6 +1055,17 @@
     <string name="sheet_wrap">自动换行</string>
     <string name="sheet_percent">百分比</string>
     <string name="sheet_comma">千位分隔符</string>
+    <string name="sheet_filter_toggle">筛选</string>
+    <string name="sheet_filter_of">列 %1$s</string>
+    <string name="sheet_filter_order">顺序</string>
+    <string name="sheet_filter_sort_asc">按 A 到 Z 排序</string>
+    <string name="sheet_filter_sort_desc">按 Z 到 A 排序</string>
+    <string name="sheet_filter_values">值</string>
+    <string name="sheet_filter_select_all">全选</string>
+    <string name="sheet_filter_reading">正在读取值…</string>
+    <string name="sheet_filter_no_values">此列为空</string>
+    <string name="sheet_filter_blanks">（空白）</string>
+    <string name="sheet_filter_clear">清除筛选</string>
     <string name="sheet_insert_row">插入行</string>
     <string name="sheet_insert_column">插入列</string>
     <string name="sheet_clear">清除内容</string>

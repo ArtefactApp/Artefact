@@ -30,6 +30,10 @@ object LucideIcons {
     val AlignLeft: ImageVector get() = Icons.AutoMirrored.Rounded.FormatAlignLeft
     val AlignRight: ImageVector get() = Icons.AutoMirrored.Rounded.FormatAlignRight
     val ArrowUpDown: ImageVector get() = Icons.Rounded.SwapVert
+    /** A column ordered by its values (a filter's Sort A to Z). */
+    val ArrowDownWideNarrow: ImageVector get() = Icons.Rounded.Sort
+    /** The sheet's filter: the funnel in the dock and on each column header. */
+    val Filter: ImageVector get() = Icons.Rounded.FilterAlt
     val HardDrive: ImageVector get() = Icons.Rounded.Storage
     val Clock: ImageVector get() = Icons.Rounded.Schedule
     val AudioLines: ImageVector get() = Icons.Rounded.GraphicEq

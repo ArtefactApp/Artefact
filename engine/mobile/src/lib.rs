@@ -1044,6 +1044,23 @@ impl MobileSession {
         self.with_sheets(doc, |b| b.axes(sheet, row0, rows, col0, cols))
     }
 
+    /// The filter saved on sheet `sheet` of workbook `doc`, when the file holds one.
+    pub fn sheet_autofilter(&self, doc: u64, sheet: u32) -> Result<Option<sheets::SheetFilterInfo>, MobileError> {
+        self.with_sheets(doc, |b| Ok(b.autofilter(sheet)))
+    }
+
+    /// The data validation covering a cell of sheet `sheet`, with a list's options resolved: what the
+    /// app needs to show Excel's in-cell dropdown and to refuse a value the list does not hold.
+    pub fn cell_validation(&self, doc: u64, sheet: u32, row: u32, col: u32) -> Result<Option<sheets::CellValidation>, MobileError> {
+        self.with_sheets(doc, |b| b.validation_at(sheet, row, col))
+    }
+
+    /// Keep the rows of `col` on sheet `sheet` whose cell fill (or, with `font`, whose text) is
+    /// `rgb`, as Excel's "Filter by Color" does; the rest are hidden and the file keeps the filter.
+    pub fn sheet_filter_by_colour(&self, doc: u64, sheet: u32, area: sheets::CellSpan, col: u32, rgb: u32, font: bool) -> Result<(), MobileError> {
+        self.with_sheets(doc, |b| b.filter_by_colour(sheet, area, col, rgb, font))
+    }
+
     /// The cells of a window of sheet `sheet` that show something, with their looks.
     pub fn sheet_cells(&self, doc: u64, sheet: u32, row0: u32, rows: u32, col0: u32, cols: u32) -> Result<Vec<CellView>, MobileError> {
         self.with_sheets(doc, |b| b.cells(sheet, row0, rows, col0, cols))

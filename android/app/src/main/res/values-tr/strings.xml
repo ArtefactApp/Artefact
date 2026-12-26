@@ -1054,6 +1054,17 @@
     <string name="sheet_wrap">Metni kaydır</string>
     <string name="sheet_percent">Yüzde</string>
     <string name="sheet_comma">Binlik ayırıcı</string>
+    <string name="sheet_filter_toggle">Filtre</string>
+    <string name="sheet_filter_of">Sütun %1$s</string>
+    <string name="sheet_filter_order">Sıra</string>
+    <string name="sheet_filter_sort_asc">A\'dan Z\'ye sırala</string>
+    <string name="sheet_filter_sort_desc">Z\'den A\'ya sırala</string>
+    <string name="sheet_filter_values">Değerler</string>
+    <string name="sheet_filter_select_all">Tümünü seç</string>
+    <string name="sheet_filter_reading">Değerler okunuyor…</string>
+    <string name="sheet_filter_no_values">Bu sütun boş</string>
+    <string name="sheet_filter_blanks">(Boş)</string>
+    <string name="sheet_filter_clear">Filtreyi temizle</string>
     <string name="sheet_insert_row">Satır ekle</string>
     <string name="sheet_insert_column">Sütun ekle</string>
     <string name="sheet_clear">İçeriği temizle</string>

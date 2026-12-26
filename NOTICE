@@ -36,6 +36,15 @@ Liquid glass: the backdrop library from AndroidLiquidGlass by Kyant0
 of glass thumbs follows LiquidTracker from AndroidLiquidGlassView by Donny Yale
 (https://github.com/QmDeve/AndroidLiquidGlassView), MIT, re-implemented for Compose.
 
+Arabic and the document stand-ins: this fork bundles Cairo (The Cairo Project Authors, Mohamed
+Gaber, SIL Open Font License 1.1) as the Arabic face, and Arimo, Tinos and Carlito (the Arimo,
+Tinos and Carlito Project Authors, SIL Open Font License 1.1) as the metric-compatible stand-ins for
+Arial, Times New Roman and Calibri. The files are android/app/src/main/assets/fonts, listed for the
+engine in engine/fonts-craft/fonts/manifest.txt and recorded in ATTRIBUTION.toml; Arimo's statics
+are instances of its variable font made with fontTools. The engine embeds them through the
+craft-fonts build input (CRAFT_FONTS_DIR), which this fork points at its own tree instead of the
+upstream storytold/craft-fonts checkout.
+
 Mascots: body outlines from bot-avatars by Jakub Antalik (Libraries.dev), MIT, drawn with an
 expressive face rig in Compose (android/app/src/main/java/com/chethan616/clearpdf/ui/mascot).
 

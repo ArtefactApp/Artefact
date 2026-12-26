@@ -732,6 +732,17 @@
     <string name="sheet_wrap">Xuống dòng tự động</string>
     <string name="sheet_percent">Phần trăm</string>
     <string name="sheet_comma">Dấu phân cách hàng nghìn</string>
+    <string name="sheet_filter_toggle">Lọc</string>
+    <string name="sheet_filter_of">Cột %1$s</string>
+    <string name="sheet_filter_order">Thứ tự</string>
+    <string name="sheet_filter_sort_asc">Sắp xếp A đến Z</string>
+    <string name="sheet_filter_sort_desc">Sắp xếp Z đến A</string>
+    <string name="sheet_filter_values">Giá trị</string>
+    <string name="sheet_filter_select_all">Chọn tất cả</string>
+    <string name="sheet_filter_reading">Đang đọc các giá trị…</string>
+    <string name="sheet_filter_no_values">Cột này trống</string>
+    <string name="sheet_filter_blanks">(Trống)</string>
+    <string name="sheet_filter_clear">Xóa bộ lọc</string>
     <string name="sheet_insert_row">Chèn hàng</string>
     <string name="sheet_insert_column">Chèn cột</string>
     <string name="sheet_clear">Xóa nội dung</string>

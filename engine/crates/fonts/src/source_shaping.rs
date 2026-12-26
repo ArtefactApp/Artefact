@@ -23,6 +23,13 @@ pub fn required(text: &str) -> bool {
 }
 
 pub fn shape(bytes: &[u8], text: &str) -> Result<ShapedRun, String> {
+    shape_with_direction(bytes, text, None)
+}
+
+/// [`shape`], with the paragraph's direction forced when the editor asks for one: `Some(true)`
+/// reads the row right to left even when it starts with Latin text, `Some(false)` left to right
+/// even when it starts with Arabic, `None` lets the first strong character decide (UAX #9 P2/P3).
+pub fn shape_with_direction(bytes: &[u8], text: &str, rtl: Option<bool>) -> Result<ShapedRun, String> {
     if text.len() > 262_144 || text.contains(['\n', '\r']) {
         return Err("shape one bounded text row at a time".into());
     }
@@ -36,7 +43,12 @@ pub fn shape(bytes: &[u8], text: &str) -> Result<ShapedRun, String> {
     let data = ShaperData::new(&face);
     let shaper = data.shaper(&face).build();
     let em = f64::from(shaper.units_per_em().max(1));
-    let base = if unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl { Level::rtl() } else { Level::ltr() };
+    let base = match rtl {
+        Some(true) => Level::rtl(),
+        Some(false) => Level::ltr(),
+        None if unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl => Level::rtl(),
+        None => Level::ltr(),
+    };
     let bidi = ParagraphBidiInfo::new(text, Some(base));
     let (levels, runs) = bidi.visual_runs(0..text.len());
     let mut glyphs = Vec::new();

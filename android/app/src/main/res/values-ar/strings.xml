@@ -1064,6 +1064,17 @@
     <string name="sheet_wrap">التفاف النص</string>
     <string name="sheet_percent">نسبة مئوية</string>
     <string name="sheet_comma">فاصل الآلاف</string>
+    <string name="sheet_filter_toggle">تصفية</string>
+    <string name="sheet_filter_of">العمود %1$s</string>
+    <string name="sheet_filter_order">الترتيب</string>
+    <string name="sheet_filter_sort_asc">ترتيب من أ إلى ي</string>
+    <string name="sheet_filter_sort_desc">ترتيب من ي إلى أ</string>
+    <string name="sheet_filter_values">القيم</string>
+    <string name="sheet_filter_select_all">تحديد الكل</string>
+    <string name="sheet_filter_reading">جارٍ قراءة القيم…</string>
+    <string name="sheet_filter_no_values">هذا العمود فارغ</string>
+    <string name="sheet_filter_blanks">(فراغ)</string>
+    <string name="sheet_filter_clear">إزالة التصفية</string>
     <string name="sheet_insert_row">إدراج صف</string>
     <string name="sheet_insert_column">إدراج عمود</string>
     <string name="sheet_clear">مسح المحتوى</string>

@@ -120,6 +120,10 @@ abstract class CargoNdkBuild : DefaultTask() {
             workingDir(workspaceDir.get())
             environment("ANDROID_NDK_HOME", ndkDir.get())
             environment("CARGO_ENCODED_RUSTFLAGS", remap.joinToString("\u001f"))
+            // The faces the engine embeds (craft-fonts): Cairo for Arabic, and Arimo, Tinos and
+            // Carlito for the document families a phone does not have. The manifest points at the
+            // app's own assets, so one copy in the tree feeds both the APK and the engine.
+            environment("CRAFT_FONTS_DIR", File(workspaceDir.get(), "fonts-craft").absolutePath)
             commandLine(
                 listOf(cargo.get(), "ndk") + targets +
                     listOf("--platform", apiLevel.get().toString(), "-o", out, "build", "--release", "--locked", "-p", "artefact-mobile", "--lib"),
