@@ -644,6 +644,45 @@ fn resized_sheet_headers_survive_save_and_reopen() {
 }
 
 #[test]
+fn a_list_validation_offers_its_options_and_survives_a_save() {
+    use gridcraft_engine::model::{ErrorStyle, Validation, ValidationKind};
+    let dir = scratch();
+    let path = dir.join("pick.xlsx");
+    let (mut wb, _) = gridcraft_engine::io::open_bytes("t.csv", b"Pick,Other\nA,x\nB,y\nA,z\n").unwrap();
+    {
+        let sheet = std::sync::Arc::make_mut(wb.sheets.get_mut(0).unwrap());
+        let v = Validation {
+            ranges: vec![gridcraft_engine::core::RangeRef::parse("B2:B4").unwrap()],
+            kind: ValidationKind::List,
+            f1: "\"A,B,C\"".into(),
+            allow_blank: true,
+            error_style: ErrorStyle::Stop,
+            error_message: "Pick one of A, B or C.".into(),
+            show_error: true,
+            ..Default::default()
+        };
+        sheet.validations.push(v);
+    }
+    std::fs::write(&path, gridcraft_engine::io::save_bytes(&wb, "pick.xlsx").unwrap()).unwrap();
+    let session = MobileSession::new();
+    let p = path.to_string_lossy().into_owned();
+    let id = session.open(p.clone(), None).unwrap().id;
+    let v = session.cell_validation(id, 0, 1, 1).unwrap().expect("a list validation on B2");
+    assert_eq!(v.kind, "list");
+    assert_eq!(v.options, vec!["A".to_string(), "B".to_string(), "C".to_string()]);
+    assert!(v.dropdown && v.allow_blank);
+    assert_eq!(v.error_style, "stop");
+    assert_eq!(v.error_message, "Pick one of A, B or C.");
+    assert!(session.cell_validation(id, 0, 1, 0).unwrap().is_none(), "column A has none");
+    session.save_office(id, p.clone()).unwrap();
+    let reopened = MobileSession::new();
+    let id = reopened.open(p, None).unwrap().id;
+    let v = reopened.cell_validation(id, 0, 2, 1).unwrap().expect("the validation is still there after a save");
+    assert_eq!(v.options.len(), 3);
+    assert_eq!(v.error_style, "stop");
+}
+
+#[test]
 fn develops_a_photo_and_saves_it() {
     let (w, h) = (64usize, 48usize);
     let img = lightcraft_raster::Rgba8 { width: w, height: h, data: vec![[90u8, 110, 130, 255]; w * h] };
@@ -1134,4 +1173,42 @@ fn export_highlights_respects_copy_permissions_and_empty_documents() {
     s.execute("doc_save".into(), json!({"doc":doc,"path":path}).to_string()).unwrap();
     let restricted = s.open(path.to_string_lossy().into_owned(), None).unwrap().id;
     assert!(s.export_highlights(restricted, false, false).is_err());
+}
+
+#[test]
+fn a_wide_sheet_filters_on_a_column_past_z_and_clears() {
+    // the shape of his workbook: 30 columns, 10 rows of data, headings on row 1, and the first
+    // column empty in the data rows (Inbound's column A), filtered on a column past Z
+    let mut csv = String::new();
+    csv.push_str(&(1..=30).map(|i| format!("H{i}")).collect::<Vec<_>>().join(","));
+    csv.push('\n');
+    for r in 0..10 {
+        let row: Vec<String> = (0..30).map(|c| if c == 0 { String::new() } else { format!("v{}", r % 3) }).collect();
+        csv.push_str(&row.join(","));
+        csv.push('\n');
+    }
+    let dir = scratch();
+    let path = dir.join("wide.csv");
+    std::fs::write(&path, csv.as_bytes()).unwrap();
+    let session = MobileSession::new();
+    let id = session.open(path.to_string_lossy().into_owned(), None).unwrap().id;
+
+    // what the app sends: the table's range, then a criterion for the column that was ticked
+    let area = CellSpan { row0: 0, col0: 0, row1: 9, col1: 29 };
+    session.sheet_command(id, 0, area, "data.filter".into(), r#"{"range":"A1:AD10"}"#.into()).expect("the filter goes on over the whole table");
+    session
+        .sheet_command(id, 0, area, "data.filterBy".into(), r#"{"column":"AC","values":["v1"],"blanks":false}"#.into())
+        .expect("a criterion on a column past Z is taken");
+
+    let hidden = |s: &MobileSession| -> Vec<usize> {
+        let axes = s.sheet_axes(id, 0, 0, 10, 0, 30).unwrap();
+        (0..10).filter(|r| axes.row_heights[*r] == 0.0).collect()
+    };
+    // data row r holds "v" + (r % 3), so the rows whose AC cell is not v1 are the sheet rows 1, 3,
+    // 4, 6, 7 and 9 (data rows 0, 2, 3, 5, 6 and 8)
+    assert_eq!(hidden(&session), vec![1, 3, 4, 6, 7, 9], "the rows that are not v1 are hidden");
+
+    // clearing the column brings them back
+    session.sheet_command(id, 0, area, "data.filterBy".into(), r#"{"column":"AC","clear":true}"#.into()).expect("the criterion comes off");
+    assert!(hidden(&session).is_empty(), "clearing the filter shows every row again");
 }

@@ -6,7 +6,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use gridcraft_engine::core::CellRef;
-use gridcraft_engine::model::{BorderLine, BorderStyle, Color, HAlign, PatternType, Sheet, Style, Underline, VAlign, Visibility, Workbook};
+use gridcraft_engine::model::{
+    BorderLine, BorderStyle, Color, ErrorStyle, FilterCriterion, HAlign, PatternType, Sheet, Style, Underline, VAlign, Validation, ValidationKind,
+    Visibility, Workbook,
+};
 use pdfcraft_render::PageText;
 
 use crate::office::OfficeDoc;
@@ -140,6 +143,61 @@ pub struct CellView {
     pub bottom: CellEdge,
 }
 
+/// The options of a list validation: a literal list (`"a,b,c"`) split at its commas, or the cells a
+/// range source names, read in order. A source that cannot be read offers nothing rather than an
+/// empty choice.
+fn list_options(wb: &Workbook, sheet: u32, v: &Validation) -> Vec<String> {
+    let f = v.f1.trim();
+    if f.is_empty() {
+        return Vec::new();
+    }
+    if f.starts_with('"') {
+        return f.trim_matches('"').split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    }
+    let (name, body) = gridcraft_engine::core::split_sheet(f.trim_start_matches('='));
+    let target = match name {
+        None => sheet,
+        Some(n) => match wb.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(&n)) {
+            Some(i) => i as u32,
+            None => return Vec::new(),
+        },
+    };
+    let Some(range) = gridcraft_engine::core::RangeRef::parse(body) else { return Vec::new() };
+    let Some(sh) = wb.sheets.get(target as usize) else { return Vec::new() };
+    let mut out = Vec::new();
+    for r in range.start.row..=range.end.row {
+        for c in range.start.col..=range.end.col {
+            let text = gridcraft_engine::display::cell_text(wb, sh, CellRef::new(r, c));
+            if !text.is_empty() {
+                out.push(text);
+            }
+        }
+    }
+    out
+}
+
+/// A filter saved in the file, as Excel keeps one: the range it covers, whose first row holds the
+/// titles, and the values each of its columns keeps.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SheetFilterInfo {
+    pub first_row: u32,
+    pub first_col: u32,
+    pub last_row: u32,
+    pub last_col: u32,
+    pub columns: Vec<SheetFilterColumn>,
+}
+
+/// One column of a saved filter. `applied` is false for a filter this app cannot work out (a
+/// colour, a top ten, a date): its column is known, its rows are left as the file has them.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SheetFilterColumn {
+    /// The column in the sheet (not an offset in the filter's range).
+    pub col: u32,
+    pub values: Vec<String>,
+    pub blanks: bool,
+    pub applied: bool,
+}
+
 /// Merged cells, rows `row0..=row1`, columns `col0..=col1`.
 #[derive(Debug, Clone, Copy, uniffi::Record)]
 pub struct CellSpan {
@@ -172,6 +230,29 @@ fn rgb(c: Option<[u8; 3]>) -> Option<u32> {
     c.map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
 }
 
+/// A data validation over a cell, as the app offers it: a list's options (a literal list, or the
+/// cells a range source names, already read), and what Excel does with a value that breaks it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct CellValidation {
+    /// `list`, `whole`, `decimal`, `date`, `time`, `textLength`, `custom` or `any`.
+    pub kind: String,
+    /// The values a list offers, in the order the source holds them; empty for anything but a list.
+    pub options: Vec<String>,
+    pub allow_blank: bool,
+    /// Whether the in-cell arrow shows (`showDropDown` in the file is its opposite).
+    pub dropdown: bool,
+    pub input_title: String,
+    pub input_message: String,
+    pub show_input: bool,
+    pub error_title: String,
+    pub error_message: String,
+    /// `stop`, `warning` or `information`.
+    pub error_style: String,
+    pub show_error: bool,
+    /// The rule's own formula, for a validation that is not a list (the app shows it, never evaluates it).
+    pub formula: String,
+}
+
 impl SheetBook {
     pub(crate) fn open(path: &str, ext: &str, bytes: &[u8], password: Option<&str>) -> Result<SheetBook, MobileError> {
         let name = crate::office::file_name(path);
@@ -201,6 +282,28 @@ impl SheetBook {
         self.lock().active().map(|d| d.wb.clone()).unwrap_or_default()
     }
 
+    /// The filter saved on `sheet`, if the file holds one.
+    pub(crate) fn autofilter(&self, sheet: u32) -> Option<SheetFilterInfo> {
+        let wb = self.wb();
+        let s = wb.sheets.get(sheet as usize)?;
+        let af = s.autofilter.as_ref()?;
+        let mut columns = Vec::with_capacity(af.criteria.len());
+        for (offset, crit) in &af.criteria {
+            let (values, blanks, applied) = match crit {
+                gridcraft_engine::model::FilterCriterion::Values { values, blanks } => (values.clone(), *blanks, true),
+                _ => (Vec::new(), false, false),
+            };
+            columns.push(SheetFilterColumn { col: af.range.start.col.saturating_add(*offset), values, blanks, applied });
+        }
+        Some(SheetFilterInfo {
+            first_row: af.range.start.row,
+            first_col: af.range.start.col,
+            last_row: af.range.end.row,
+            last_col: af.range.end.col,
+            columns,
+        })
+    }
+
     /// Run GridCraft command `command` with `params` on the cells of `area` on sheet `sheet` (they
     /// are selected first, as a tap selects them in the app): the Home tab's formatting, `cell.set`,
     /// inserting and deleting rows and columns, `edit.undo` and `edit.redo`, and the rest.
@@ -212,6 +315,71 @@ impl SheetBook {
         s.execute("sheet.activate", serde_json::json!({ "sheet": name })).map_err(err)?;
         s.execute("selection.set", serde_json::json!({ "range": range.a1(), "active": range.start.a1() })).map_err(err)?;
         s.execute(command, params).map_err(err)
+    }
+
+    /// The data validation covering cell `row`, `col` of sheet `sheet`, with a list's options
+    /// resolved: a literal list is split, and a range source (`=Sheet2!$A$1:$A$5`) is read from the
+    /// cells it names, in the order they appear.
+    pub(crate) fn validation_at(&self, sheet: u32, row: u32, col: u32) -> Result<Option<CellValidation>, MobileError> {
+        let wb = self.wb();
+        let sh = self.sheet_in(&wb, sheet)?;
+        let at = CellRef::new(row, col);
+        let Some(v) = sh.validations.iter().find(|v| v.ranges.iter().any(|r| r.contains(at))) else { return Ok(None) };
+        let options = if v.kind == ValidationKind::List { list_options(&wb, sheet, v) } else { Vec::new() };
+        Ok(Some(CellValidation {
+            kind: match v.kind {
+                ValidationKind::List => "list",
+                ValidationKind::Whole => "whole",
+                ValidationKind::Decimal => "decimal",
+                ValidationKind::Date => "date",
+                ValidationKind::Time => "time",
+                ValidationKind::TextLength => "textLength",
+                ValidationKind::Custom => "custom",
+                ValidationKind::Any => "any",
+            }
+            .to_string(),
+            options,
+            allow_blank: v.allow_blank,
+            dropdown: v.in_cell_dropdown,
+            input_title: v.input_title.clone(),
+            input_message: v.input_message.clone(),
+            show_input: v.show_input,
+            error_title: v.error_title.clone(),
+            error_message: v.error_message.clone(),
+            error_style: match v.error_style {
+                ErrorStyle::Warning => "warning",
+                ErrorStyle::Information => "information",
+                ErrorStyle::Stop => "stop",
+            }
+            .to_string(),
+            show_error: v.show_error,
+            formula: v.f1.clone(),
+        }))
+    }
+
+    /// Filter column `col` by a colour, as Excel's "Filter by Color" does: the rows whose cell fill
+    /// (or, with `font`, whose text) is `rgb` stay and the rest are hidden. The criterion is written
+    /// into the workbook's AutoFilter, so the file keeps the filter as a filter, not as rows hidden
+    /// by hand; `data.reapply` then hides the rows through the engine, in one recorded change.
+    pub(crate) fn filter_by_colour(&self, sheet: u32, area: CellSpan, col: u32, rgb: u32, font: bool) -> Result<(), MobileError> {
+        let name = self.sheet(sheet)?.name.clone();
+        {
+            let mut s = self.lock();
+            let err = |e: gridcraft_engine::EngineError| MobileError::Command(e.to_string());
+            s.execute("sheet.activate", serde_json::json!({ "sheet": name })).map_err(err)?;
+            let d = s.doc_mut().map_err(err)?;
+            // the workbook is shared with the last save and with readers: it is copied here, so the
+            // filter is a change the file will be saved with
+            let wb = std::sync::Arc::make_mut(&mut d.wb);
+            let held = wb.sheets.get_mut(sheet as usize).ok_or_else(|| MobileError::Command("no such sheet".into()))?;
+            let sh = std::sync::Arc::make_mut(held);
+            let af = sh.autofilter.as_mut().ok_or_else(|| MobileError::Command("the sheet has no filter to colour".into()))?;
+            let off = col.saturating_sub(af.range.start.col);
+            af.criteria.retain(|(o, _)| *o != off);
+            af.criteria.push((off, if font { FilterCriterion::FontColor(Color::Rgb(rgb)) } else { FilterCriterion::FillColor(Color::Rgb(rgb)) }));
+        }
+        self.command(sheet, area, "data.reapply", serde_json::json!({}))?;
+        Ok(())
     }
 
     /// What a selection holds, for the line under the formula bar: how many cells have something
