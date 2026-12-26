@@ -1158,7 +1158,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn a_direction_tag_wraps_the_blocks_it_holds() {
         // a `<div dir="rtl">` on its own line is not a block to draw: it says which way the
         // blocks it holds read, and stays in the file's text.
@@ -1182,6 +1181,7 @@ mod tests {
         assert_eq!(d.blocks.iter().map(|b| b.dir).collect::<Vec<_>>(), vec![Some(MdDir::Ltr), Some(MdDir::Rtl)]);
     }
 
+    #[test]
     fn reads_every_kind_of_block() {
         let d = markdown_open(NOTE.into());
         use MdKind::*;
