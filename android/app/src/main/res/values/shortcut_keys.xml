@@ -1,0 +1,27 @@
+<resources>
+    <string name="keys_copy" translatable="false">Ctrl+C</string>
+    <string name="keys_select" translatable="false">Ctrl+A</string>
+    <string name="keys_undo" translatable="false">Ctrl+Z</string>
+    <string name="keys_redo" translatable="false">Ctrl+Y / Ctrl+Shift+Z</string>
+    <string name="keys_delete" translatable="false">Delete</string>
+    <string name="keys_open" translatable="false">Ctrl+O</string>
+    <string name="keys_save" translatable="false">Ctrl+S</string>
+    <string name="keys_save_copy" translatable="false">Ctrl+Shift+S</string>
+    <string name="keys_print" translatable="false">Ctrl+P</string>
+    <string name="keys_close" translatable="false">Ctrl+W</string>
+    <string name="keys_cancel" translatable="false">Esc</string>
+    <string name="keys_find" translatable="false">Ctrl+F</string>
+    <string name="keys_next" translatable="false">Enter / F3</string>
+    <string name="keys_previous" translatable="false">Shift+Enter / Shift+F3</string>
+    <string name="keys_goto" translatable="false">Ctrl+G</string>
+    <string name="keys_page_up" translatable="false">P / PgUp / Shift+Space</string>
+    <string name="keys_page_down" translatable="false">N / PgDn / Space</string>
+    <string name="keys_home" translatable="false">Home</string>
+    <string name="keys_end" translatable="false">End</string>
+    <string name="keys_scroll" translatable="false">← ↑ ↓ →</string>
+    <string name="keys_plus" translatable="false">Ctrl++</string>
+    <string name="keys_minus" translatable="false">Ctrl+−</string>
+    <string name="keys_reset" translatable="false">Ctrl+0</string>
+    <string name="keys_actual" translatable="false">Ctrl+1</string>
+    <string name="keys_width" translatable="false">Ctrl+2</string>
+</resources>

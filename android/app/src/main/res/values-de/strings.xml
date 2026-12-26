@@ -201,8 +201,14 @@
     <string name="home_keep_screen_on">Bildschirm eingeschaltet lassen</string>
     <string name="home_keep_screen_on_body">Der Bildschirm bleibt beim Lesen bis zu 30 Minuten ohne Berührung eingeschaltet.</string>
     <string name="home_keyboard_shortcuts">Tastenkombinationen</string>
-    <!-- N, P, Page Down, Page Up, Ctrl+P, Ctrl, + and − are keys on the keyboard -->
-    <string name="home_keyboard_shortcuts_body">Bei angeschlossener Tastatur: N oder Bild-ab für die nächste Seite, P oder Bild-auf für die vorherige Seite, Pfeiltasten zum Scrollen, Strg+P zum Drucken und Strg zusammen mit + oder − zum Zoomen.</string>
+    <string name="home_keyboard_shortcuts_body">Mit Ctrl+/ im PDF die Tastenkürzel anzeigen.</string>
+    <string name="shortcut_select">Seitentext auswählen</string>
+    <string name="shortcut_first">Erste Seite</string>
+    <string name="shortcut_last">Letzte Seite</string>
+    <string name="shortcut_reset">Zoom zurücksetzen</string>
+    <string name="shortcut_actual">Originalgröße</string>
+    <string name="shortcut_width">An Breite anpassen</string>
+    <string name="shortcut_scroll">Scrollen</string>
     <string name="home_status_bar_in_documents">Statusleiste in Dokumenten anzeigen</string>
     <string name="home_status_bar_in_documents_body">Die Statusleiste wird zusammen mit den Symbolleisten angezeigt. Wenn du sie durch Tippen ausblendest, nutzt die Seite den gesamten Bildschirm, auch den Bereich um die Kamera.</string>
     <string name="home_search_count">Anzahl der Suchergebnisse anzeigen</string>

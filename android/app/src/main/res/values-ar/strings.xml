@@ -162,7 +162,14 @@
     <string name="home_keep_screen_on">إبقاء الشاشة مضاءة</string>
     <string name="home_keep_screen_on_body">تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.</string>
     <string name="home_keyboard_shortcuts">اختصارات لوحة المفاتيح</string>
-    <string name="home_keyboard_shortcuts_body">عند توصيل لوحة مفاتيح: N أو Page Down للصفحة التالية، وP أو Page Up للسابقة، والأسهم للتمرير، وCtrl+P للطباعة، وCtrl مع + أو − للتكبير والتصغير.</string>
+    <string name="home_keyboard_shortcuts_body">اضغط Ctrl+/ في ملف PDF لعرض اختصارات لوحة المفاتيح.</string>
+    <string name="shortcut_select">تحديد نص الصفحة</string>
+    <string name="shortcut_first">الصفحة الأولى</string>
+    <string name="shortcut_last">الصفحة الأخيرة</string>
+    <string name="shortcut_reset">إعادة ضبط التكبير</string>
+    <string name="shortcut_actual">الحجم الفعلي</string>
+    <string name="shortcut_width">ملاءمة العرض</string>
+    <string name="shortcut_scroll">تمرير</string>
     <string name="home_status_bar_in_documents">إظهار شريط الحالة داخل المستندات</string>
     <string name="home_status_bar_in_documents_body">يظهر شريط الحالة مع أشرطة الأدوات. عند الضغط لإخفائها، يستخدم المستند الشاشة كاملة، بما فيها المساحة حول الكاميرا.</string>
     <string name="home_search_count">إظهار عدد نتائج البحث</string>

@@ -258,7 +258,7 @@ fun BoxScope.SelectionMenu(vm: AppViewModel, doc: OpenDocument, sel: Selection) 
         if (!doc.isOffice && doc.info.allowsCopying) androidx.compose.runtime.key(doc, sel.range) {
             SelectionLinkAction { doc.selection.text() }
         }
-        if (doc.info.allowsCopying) MenuRow(LucideIcons.Copy, stringResource(R.string.viewer_copy_text)) { vm.copySelection(doc) }
+        if (doc.info.allowsCopying) MenuRow(LucideIcons.Copy, shortcutLabel(R.string.viewer_copy_text, R.string.keys_copy, vm.keyboardShortcuts && !doc.isOffice)) { vm.copySelection(doc) }
         if (doc.info.allowsCopying) MenuRow(LucideIcons.Languages, stringResource(R.string.viewer_translate)) { vm.translateSelection(doc) }
         // while reading aloud, the reading moves to the selection (the reference's "from here")
         MenuRow(LucideIcons.ReadAloud, stringResource(if (vm.readAloud != null) R.string.viewer_read_from_here else R.string.common_tool_read_aloud)) {

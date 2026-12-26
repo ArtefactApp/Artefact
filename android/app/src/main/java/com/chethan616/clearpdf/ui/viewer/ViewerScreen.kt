@@ -96,6 +96,7 @@ import kotlinx.coroutines.launch
 fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
     val c = pdfColors
     val ctl = doc.controller
+    if (ctl.shortcutsOpen) ShortcutSheet(ctl)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val view = LocalView.current

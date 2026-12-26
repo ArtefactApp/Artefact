@@ -352,7 +352,14 @@
     <string name="home_about_find_fields">Biến chỗ trống của biểu mẫu vẽ tay thành ô để điền</string>
     <string name="home_about_unlock">Lưu bản sao của PDF được bảo vệ để mở mà không cần mật khẩu</string>
     <string name="msg_no_password">PDF này không có mật khẩu để gỡ</string>
-    <string name="home_keyboard_shortcuts_body">Khi có bàn phím: N hoặc Page Down để sang trang sau, P hoặc Page Up để về trang trước, phím mũi tên để cuộn, Ctrl+P để in, Ctrl và + hoặc − để thu phóng.</string>
+    <string name="home_keyboard_shortcuts_body">Nhấn Ctrl+/ trong PDF để xem phím tắt.</string>
+    <string name="shortcut_select">Chọn văn bản trên trang</string>
+    <string name="shortcut_first">Trang đầu</string>
+    <string name="shortcut_last">Trang cuối</string>
+    <string name="shortcut_reset">Đặt lại thu phóng</string>
+    <string name="shortcut_actual">Kích thước thực</string>
+    <string name="shortcut_width">Vừa chiều rộng</string>
+    <string name="shortcut_scroll">Cuộn</string>
     <string name="home_status_bar_in_documents_body">Thanh trạng thái hiện cùng thanh công cụ. Khi bạn chạm để ẩn chúng, trang dùng toàn bộ màn hình, kể cả quanh máy ảnh.</string>
     <string name="home_search_count_body">Tìm trong tài liệu cho biết bạn đang ở kết quả nào và có bao nhiêu kết quả, như 3 trên 12.</string>
     <string name="home_legal_notice">Artefact được xây dựng trên engine Rust của PdfCraft do storytold làm, và trên PdfCraft cho Android do ArtCraft Team làm. MIT OR Apache-2.0. Artefact không liên kết với Adobe; Acrobat là nhãn hiệu của Adobe Inc.</string>
