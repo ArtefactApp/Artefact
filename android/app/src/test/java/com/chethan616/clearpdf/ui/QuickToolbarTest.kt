@@ -41,6 +41,14 @@ class QuickToolbarTest {
     }
 
     @Test
+    fun sketchLivesInMoreInsteadOfTheDockOrDockCustomization() {
+        val layout = toolLayout(ToolDocKind.Pdf, QuickTool.DEFAULT_BAR + QuickTool.Sketch, 8)
+        assertTrue(QuickTool.Sketch !in layout.dock)
+        assertTrue(QuickTool.Sketch in layout.more)
+        assertTrue(QuickTool.Sketch !in QuickToolbarPrefs.validBar(QuickTool.DEFAULT_BAR + QuickTool.Sketch))
+    }
+
+    @Test
     fun everyToolHasOnePlaceAndTheGroupsKeepTheirOrder() {
         // the group order is fixed: edit, highlights, pages, convert, security
         assertEquals(
@@ -124,7 +132,7 @@ class QuickToolbarTest {
             val layout = toolLayout(kind, QuickTool.DEFAULT_BAR, fixed.size)
             // the arranged PDF bar never reaches an office document
             assertEquals(fixed, layout.dock)
-            assertTrue(layout.more.isEmpty())
+            assertEquals(listOf(QuickTool.Sketch), layout.more)
             assertTrue(layout.header.isEmpty())
         }
     }

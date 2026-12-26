@@ -306,13 +306,6 @@ private fun Shell(vm: AppViewModel, onBrowse: () -> Unit, onPickSignatureImage: 
                     vm.noteBarHidden = false
                 }
             }
-            if (doc != null && !vm.sketchOpen) {
-                Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 104.dp)) {
-                    GlassCircle(onClick = vm::openSketch, label = stringResource(R.string.sketch_open_canvas)) {
-                        GlassIcon(com.chethan616.clearpdf.ui.LucideIcons.Pencil, null, Modifier.size(21.dp))
-                    }
-                }
-            }
             toast?.let { m ->
                 val overNote = route.startsWith("note:") && doc == null
                 Box(

@@ -92,6 +92,7 @@ enum class QuickTool(
     val hue: Color,
     val subTools: Boolean = false,
     val group: ToolGroup? = null,
+    val dockEligible: Boolean = true,
 ) {
     Edit("edit", R.string.common_tool_edit_pdf, R.string.common_tool_edit_pdf, LucideIcons.FilePenLine, ToolHues.edit, group = ToolGroup.EditAndMarkUp),
     Comment("comment", R.string.common_tool_comment, R.string.common_tool_comment, LucideIcons.MessageSquareText, ToolHues.comment, subTools = true, group = ToolGroup.EditAndMarkUp),
@@ -99,6 +100,7 @@ enum class QuickTool(
     FreeHighlight("freeHighlight", R.string.toolbar_free_highlight, R.string.toolbar_free_highlight, LucideIcons.Highlighter, ToolHues.text, group = ToolGroup.Highlight),
     Draw("draw", R.string.common_tool_draw, R.string.common_tool_draw, LucideIcons.PenLine, ToolHues.sign, group = ToolGroup.EditAndMarkUp),
     FillSign("fillsign", R.string.common_tool_fill_sign, R.string.common_tool_fill_sign, LucideIcons.Signature, ToolHues.sign, subTools = true, group = ToolGroup.EditAndMarkUp),
+    Sketch("sketch", R.string.sketch_open_canvas, R.string.sketch_open_canvas, LucideIcons.Pencil, ToolHues.sign, group = ToolGroup.EditAndMarkUp, dockEligible = false),
     Export("export", R.string.common_tool_export, R.string.common_tool_export, LucideIcons.FileOutput, ToolHues.export, group = ToolGroup.Convert),
     CopyImage("copyImage", R.string.copy_as_image, R.string.copy_as_image, LucideIcons.Copy, ToolHues.export, group = ToolGroup.Convert),
     Combine("combine", R.string.toolbar_label_combine, R.string.common_tool_combine, LucideIcons.Combine, ToolHues.combine, group = ToolGroup.Pages),
@@ -166,7 +168,7 @@ fun QuickTool.appliesTo(kind: ToolDocKind): Boolean = kind != ToolDocKind.Pdf ||
 
 /** The dock's tools: an office document's fixed bar, else the arranged one, as many as [slots] hold. */
 fun dockTools(kind: ToolDocKind, arranged: List<QuickTool>, slots: Int): List<QuickTool> =
-    QuickTool.barFor(kind, arranged).filter { it.appliesTo(kind) }.distinct().take(slots)
+    QuickTool.barFor(kind, arranged).filter { it.appliesTo(kind) && it.dockEligible }.distinct().take(slots)
 
 /** The header menu's own tool rows, in a fixed order, without the tools the dock already shows. */
 fun headerTools(kind: ToolDocKind, dock: List<QuickTool>): List<QuickTool> = when (kind) {
@@ -186,7 +188,8 @@ fun moreTools(kind: ToolDocKind, arranged: List<QuickTool>, slots: Int): List<Qu
         }
         // an office bar does not fit a narrow dock: the header keeps what is left, so the two
         // lists never show the same tool
-        else -> QuickTool.barFor(kind, emptyList()).filter { it !in dock && it !in headerTools(kind, dock) }
+        else -> QuickTool.barFor(kind, emptyList())
+            .filter { it !in dock && it !in headerTools(kind, dock) } + QuickTool.Sketch
     }
 }
 
@@ -232,7 +235,7 @@ class QuickToolbarPrefs(context: Context) {
     companion object {
         /** [order] without office-only tools or repeats; empty, the dock's default tools. */
         fun validBar(order: List<QuickTool>): List<QuickTool> {
-            val tools = order.filter { it.appliesTo(ToolDocKind.Pdf) }.distinct()
+            val tools = order.filter { it.appliesTo(ToolDocKind.Pdf) && it.dockEligible }.distinct()
             return tools.ifEmpty { QuickTool.DEFAULT_BAR }
         }
     }
@@ -240,7 +243,7 @@ class QuickToolbarPrefs(context: Context) {
 
 /** Do what [tool] does on the bar or in More tools. */
 fun AppViewModel.runQuickTool(doc: OpenDocument, tool: QuickTool) {
-    if (doc.isOffice && tool !in QuickTool.barFor(doc, emptyList())) {
+    if (doc.isOffice && tool !in QuickTool.barFor(doc, emptyList()) && tool != QuickTool.Sketch) {
         tell(com.chethan616.clearpdf.text(com.chethan616.clearpdf.R.string.msg_word_reading_only))
         return
     }
@@ -258,6 +261,7 @@ fun AppViewModel.runQuickTool(doc: OpenDocument, tool: QuickTool) {
         }
         QuickTool.Draw -> enterTool(doc, ViewerTool.Draw)
         QuickTool.FillSign -> enterTool(doc, ViewerTool.FillSign)
+        QuickTool.Sketch -> openSketch()
         QuickTool.Text -> enterTool(doc, ViewerTool.Text)
         QuickTool.CopyImage -> {
             if (!doc.info.allowsCopying) return tell(com.chethan616.clearpdf.text(R.string.msg_copy_not_allowed))
@@ -304,7 +308,7 @@ fun CustomizeDock(vm: AppViewModel, onDone: () -> Unit) {
     val bar = remember { initialBar.toMutableStateList() }
     var visible by remember { mutableStateOf(prefs.readerDockVisible) }
     // every tool that could sit on the dock, in the app's own order: never arranged here
-    val rest = QuickTool.entries.filter { it.appliesTo(ToolDocKind.Pdf) && it !in bar }
+    val rest = QuickTool.entries.filter { it.appliesTo(ToolDocKind.Pdf) && it.dockEligible && it !in bar }
     val rects = remember { mutableStateMapOf<QuickTool, Rect>() }
     var barRect by remember { mutableStateOf(Rect.Zero) }
     var origin by remember { mutableStateOf(Offset.Zero) }
