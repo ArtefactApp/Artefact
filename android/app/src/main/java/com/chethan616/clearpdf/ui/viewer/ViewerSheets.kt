@@ -110,6 +110,7 @@ fun MoreSheet(
     val page = stringResource(R.string.menu_section_page)
     val reading = stringResource(R.string.settings_reading)
     val file = stringResource(R.string.menu_section_file)
+    val hints = vm.keyboardShortcuts && !doc.isOffice
     val items = buildList {
         add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(if (starred) R.string.sheet_remove_star else R.string.sheet_add_star), LucideIcons.Star) { vm.toggleStar(doc) })
         add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(if (bookmarked) R.string.sheet_remove_bookmark else R.string.sheet_add_bookmark), if (bookmarked) LucideIcons.BookmarkMinus else LucideIcons.BookmarkPlus) { vm.toggleBookmark(doc) })
@@ -130,12 +131,12 @@ fun MoreSheet(
         add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_night_mode), LucideIcons.Moon, section = reading, trail = MenuTrail.Switch(ctl.nightMode)) { vm.setNightMode(doc, !ctl.nightMode) })
         add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_view_settings), LucideIcons.Glasses, section = reading, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.ViewSettings })
         // the file itself: what the bar cannot hold
-        if (QuickTool.Print in layout.header) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_print), LucideIcons.Printer, section = file) { vm.print(doc) })
+        if (QuickTool.Print in layout.header) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(shortcutLabel(R.string.sheet_print, R.string.keys_print, hints), LucideIcons.Printer, section = file) { vm.print(doc) })
         if (doc.isOffice) {
             if (QuickTool.ExportPdf in layout.header) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.office_export_pdf), LucideIcons.FilePdf, section = file) { vm.exportOffice(doc, "pdf") })
             if (QuickTool.SaveAs in layout.header) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.office_save_as), LucideIcons.SaveAs, section = file, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.SaveAs })
         } else {
-            add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.common_save_copy), LucideIcons.Copy, section = file) { vm.saveCopyAs(doc) })
+            add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(shortcutLabel(R.string.common_save_copy, R.string.keys_save_copy, hints), LucideIcons.Copy, section = file) { vm.saveCopyAs(doc) })
             // the rest of the tools (Export, Compress, Combine, Protect, Create PDF) live in the
             // dock's own More list, each under its group
         }

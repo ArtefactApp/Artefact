@@ -200,8 +200,14 @@
     <string name="home_keep_screen_on">Ekranı açık tut</string>
     <string name="home_keep_screen_on_body">Okurken, dokunulmadan 30 dakikaya kadar ekranı açık tutar.</string>
     <string name="home_keyboard_shortcuts">Klavye kısayolları</string>
-    <!-- N, P, Page Down, Page Up, Ctrl+P, Ctrl, + and − are keys on the keyboard -->
-    <string name="home_keyboard_shortcuts_body">Klavye bağlıyken: sonraki sayfa için N veya Page Down, önceki sayfa için P veya Page Up, kaydırmak için ok tuşları, yazdırmak için Ctrl+P, yakınlaştırıp uzaklaştırmak için Ctrl ile + veya −.</string>
+    <string name="home_keyboard_shortcuts_body">PDF içinde klavye kısayollarını görmek için Ctrl+/ tuşlarına basın.</string>
+    <string name="shortcut_select">Sayfa metnini seç</string>
+    <string name="shortcut_first">İlk sayfa</string>
+    <string name="shortcut_last">Son sayfa</string>
+    <string name="shortcut_reset">Yakınlaştırmayı sıfırla</string>
+    <string name="shortcut_actual">Gerçek boyut</string>
+    <string name="shortcut_width">Genişliğe sığdır</string>
+    <string name="shortcut_scroll">Kaydır</string>
     <string name="home_status_bar_in_documents">Belgelerde durum çubuğunu göster</string>
     <string name="home_status_bar_in_documents_body">Durum çubuğu araç çubuklarıyla birlikte görünür. Onları gizlemek için dokunduğunuzda sayfa, kameranın çevresi de dahil olmak üzere tüm ekranı kullanır.</string>
     <string name="home_search_count">Arama sonuçlarının sayısını göster</string>

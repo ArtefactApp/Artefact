@@ -151,7 +151,14 @@
     <string name="home_keep_screen_on">Не выключать экран</string>
     <string name="home_keep_screen_on_body">Экран не гаснет, пока вы читаете, до 30 минут без касаний.</string>
     <string name="home_keyboard_shortcuts">Сочетания клавиш</string>
-    <string name="home_keyboard_shortcuts_body">С подключённой клавиатурой: N или Page Down для следующей страницы, P или Page Up для предыдущей, стрелки для прокрутки, Ctrl+P для печати, Ctrl и + или − для масштаба.</string>
+    <string name="home_keyboard_shortcuts_body">Нажмите Ctrl+/ в PDF, чтобы увидеть сочетания клавиш.</string>
+    <string name="shortcut_select">Выделить текст страницы</string>
+    <string name="shortcut_first">Первая страница</string>
+    <string name="shortcut_last">Последняя страница</string>
+    <string name="shortcut_reset">Сбросить масштаб</string>
+    <string name="shortcut_actual">Фактический размер</string>
+    <string name="shortcut_width">По ширине</string>
+    <string name="shortcut_scroll">Прокрутка</string>
     <string name="home_status_bar_in_documents">Показывать строку состояния в документах</string>
     <string name="home_status_bar_in_documents_body">Строка состояния показывается вместе с панелями. Когда вы их скрываете касанием, страница занимает весь экран, в том числе вокруг камеры.</string>
     <string name="home_search_count">Показывать число результатов поиска</string>

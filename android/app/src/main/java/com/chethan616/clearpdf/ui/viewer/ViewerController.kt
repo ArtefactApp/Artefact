@@ -88,6 +88,9 @@ class ViewerController {
      */
     var toolBarPx by mutableFloatStateOf(0f)
 
+    var shortcutsOpen by mutableStateOf(false)
+    var scrollShortcuts: ((Int) -> Unit)? = null
+
     /** The Go to page dialog. */
     var goToPage by mutableStateOf(false)
 

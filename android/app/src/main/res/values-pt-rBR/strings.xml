@@ -145,7 +145,14 @@
     <string name="home_keep_screen_on">Manter a tela ligada</string>
     <string name="home_keep_screen_on_body">Mantém a tela ligada enquanto você lê, por até 30 minutos sem tocar nela.</string>
     <string name="home_keyboard_shortcuts">Atalhos do teclado</string>
-    <string name="home_keyboard_shortcuts_body">Com um teclado conectado: N ou Page Down para a próxima página, P ou Page Up para a anterior, as setas para rolar, Ctrl+P para imprimir e Ctrl e + ou − para ampliar ou reduzir.</string>
+    <string name="home_keyboard_shortcuts_body">Pressione Ctrl+/ em um PDF para ver os atalhos de teclado.</string>
+    <string name="shortcut_select">Selecionar texto da página</string>
+    <string name="shortcut_first">Primeira página</string>
+    <string name="shortcut_last">Última página</string>
+    <string name="shortcut_reset">Redefinir zoom</string>
+    <string name="shortcut_actual">Tamanho real</string>
+    <string name="shortcut_width">Ajustar à largura</string>
+    <string name="shortcut_scroll">Rolar</string>
     <string name="home_status_bar_in_documents">Mostrar a barra de status nos documentos</string>
     <string name="home_status_bar_in_documents_body">A barra de status aparece junto com as barras de ferramentas. Ao tocar para ocultá-las, a página ocupa a tela toda, inclusive ao redor da câmera.</string>
     <string name="home_search_count">Mostrar o número de resultados da pesquisa</string>

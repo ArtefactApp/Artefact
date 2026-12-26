@@ -201,8 +201,14 @@
     <string name="home_keep_screen_on">Garder l\'écran allumé</string>
     <string name="home_keep_screen_on_body">Garde l\'écran allumé pendant la lecture, jusqu\'à 30 minutes sans toucher l\'écran.</string>
     <string name="home_keyboard_shortcuts">Raccourcis clavier</string>
-    <!-- N, P, Page Down, Page Up, Ctrl+P, Ctrl, + and − are keys on the keyboard -->
-    <string name="home_keyboard_shortcuts_body">Avec un clavier connecté : N ou Page suivante pour la page suivante, P ou Page précédente pour la page précédente, les flèches pour faire défiler, Ctrl+P pour imprimer, Ctrl et + ou − pour zoomer.</string>
+    <string name="home_keyboard_shortcuts_body">Appuyez sur Ctrl+/ dans un PDF pour voir les raccourcis clavier.</string>
+    <string name="shortcut_select">Sélectionner le texte de la page</string>
+    <string name="shortcut_first">Première page</string>
+    <string name="shortcut_last">Dernière page</string>
+    <string name="shortcut_reset">Réinitialiser le zoom</string>
+    <string name="shortcut_actual">Taille réelle</string>
+    <string name="shortcut_width">Ajuster à la largeur</string>
+    <string name="shortcut_scroll">Défiler</string>
     <string name="home_status_bar_in_documents">Afficher la barre d\'état dans les documents</string>
     <string name="home_status_bar_in_documents_body">La barre d\'état s\'affiche avec les barres d\'outils. Quand vous touchez l\'écran pour les masquer, la page occupe tout l\'écran, y compris autour de la caméra.</string>
     <string name="home_search_count">Afficher le nombre de résultats de recherche</string>

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import com.chethan616.clearpdf.ui.viewer.clipboardLetter
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.print.PageRange
@@ -222,6 +224,44 @@ open class MainActivity : ComponentActivity() {
     }
 
     private var lastTouch = System.currentTimeMillis()
+
+    // The help sheet is a Compose overlay in this window. Keep keys off the document beneath it.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val doc = vm.document
+        val ctl = doc?.controller
+        val help = event.keyCode == KeyEvent.KEYCODE_SLASH && event.isCtrlPressed &&
+            !event.isShiftPressed && !event.isAltPressed && !event.isMetaPressed
+        if (ctl?.shortcutsOpen == true && !vm.locked) {
+            if (help || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) ctl.shortcutsOpen = false
+                return true
+            }
+            if (!event.isSystem) {
+                if (event.action == KeyEvent.ACTION_DOWN) ctl.scrollShortcuts?.invoke(event.keyCode)
+                return true
+            }
+        }
+        if (!vm.keyboardShortcuts || vm.locked || vm.busy != null) return super.dispatchKeyEvent(event)
+        if (help && doc != null && !doc.isOffice && vm.toolScreen == null && !vm.readingMode &&
+            !doc.controller.barsLocked && !doc.controller.pagesOpen && !doc.controller.goToPage && vm.selectedComment == null
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) doc.controller.shortcutsOpen = true
+            return true
+        }
+        val letter = clipboardLetter(event.keyCode) ?: return super.dispatchKeyEvent(event)
+        if (letter == KeyEvent.KEYCODE_C && doc != null && doc.selection.selection != null &&
+            !doc.controller.barsLocked && !doc.controller.pagesOpen && !doc.controller.goToPage &&
+            vm.toolScreen == null && !vm.readingMode && vm.selectedComment == null
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) vm.copySelection(doc)
+            return true
+        }
+        // Give the focused editor the same down/up pair as its standard Ctrl shortcut.
+        return super.dispatchKeyEvent(KeyEvent(
+            event.downTime, event.eventTime, event.action, letter, event.repeatCount,
+            event.metaState or KeyEvent.META_CTRL_ON, event.deviceId, event.scanCode, event.flags, event.source,
+        ))
+    }
 
     // a keyboard (or desktop mode): keys the viewer takes when no text field has them
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =

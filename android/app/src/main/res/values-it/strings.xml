@@ -208,7 +208,14 @@
     <string name="home_keep_screen_on">Mantieni lo schermo acceso</string>
     <string name="home_keep_screen_on_body">Mantiene lo schermo acceso durante la lettura, fino a 30 minuti senza interazioni.</string>
     <string name="home_keyboard_shortcuts">Scorciatoie da tastiera</string>
-    <string name="home_keyboard_shortcuts_body">Con una tastiera collegata: N o PagGiù per la pagina successiva, P o PagSu per quella precedente, i tasti freccia per scorrere, Ctrl+P per stampare, Ctrl e + o − per modificare lo zoom.</string>
+    <string name="home_keyboard_shortcuts_body">Premi Ctrl+/ in un PDF per vedere le scorciatoie da tastiera.</string>
+    <string name="shortcut_select">Seleziona testo della pagina</string>
+    <string name="shortcut_first">Prima pagina</string>
+    <string name="shortcut_last">Ultima pagina</string>
+    <string name="shortcut_reset">Reimposta zoom</string>
+    <string name="shortcut_actual">Dimensioni reali</string>
+    <string name="shortcut_width">Adatta alla larghezza</string>
+    <string name="shortcut_scroll">Scorri</string>
     <string name="home_status_bar_in_documents">Mostra la barra di stato nei documenti</string>
     <string name="home_status_bar_in_documents_body">La barra di stato appare insieme alle barre degli strumenti. Quando tocchi per nasconderle, la pagina usa tutto lo schermo, anche intorno alla fotocamera.</string>
     <string name="home_search_count">Mostra il numero dei risultati di ricerca</string>
