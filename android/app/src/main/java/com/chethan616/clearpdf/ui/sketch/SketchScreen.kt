@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.ui.AppViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -69,6 +73,7 @@ fun SketchScreen(vm: AppViewModel, onClose: () -> Unit) {
     var documents by remember { mutableStateOf(emptyList<SketchDocument>()) }
     var document by remember { mutableStateOf<SketchDocument?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var returning by remember { mutableStateOf(false) }
 
     LaunchedEffect(store) {
         val listing = withContext(Dispatchers.IO) { store.list() }
@@ -79,6 +84,7 @@ fun SketchScreen(vm: AppViewModel, onClose: () -> Unit) {
     LaunchedEffect(document?.id, document) {
         val current = document ?: return@LaunchedEffect
         try {
+            delay(250)
             withContext(Dispatchers.IO) { store.save(current) }
             saveFailureShown = false
         } catch (_: IOException) {
@@ -92,15 +98,20 @@ fun SketchScreen(vm: AppViewModel, onClose: () -> Unit) {
     fun saveAndReturn() {
         val current = document
         if (current == null) onClose()
-        else scope.launch {
-            try {
-                withContext(Dispatchers.IO) { store.save(current) }
-                document = null
-                documents = withContext(Dispatchers.IO) { store.list().documents }
-            } catch (_: IOException) {
-                vm.tell(context.getString(R.string.sketch_storage_failed))
-            } catch (_: JSONException) {
-                vm.tell(context.getString(R.string.sketch_save_failed))
+        else if (!returning) {
+            returning = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { store.save(current) }
+                    document = null
+                    documents = withContext(Dispatchers.IO) { store.list().documents }
+                } catch (_: IOException) {
+                    vm.tell(context.getString(R.string.sketch_storage_failed))
+                } catch (_: JSONException) {
+                    vm.tell(context.getString(R.string.sketch_save_failed))
+                } finally {
+                    returning = false
+                }
             }
         }
     }
@@ -126,7 +137,7 @@ fun SketchScreen(vm: AppViewModel, onClose: () -> Unit) {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (document != null) {
-                    OutlinedButton(onClick = ::saveAndReturn) { Text(stringResource(R.string.common_done)) }
+                    OutlinedButton(enabled = !returning, onClick = ::saveAndReturn) { Text(stringResource(R.string.common_done)) }
                 } else {
                     OutlinedButton(onClick = onClose) { Text(stringResource(R.string.sketch_close)) }
                 }
@@ -200,6 +211,7 @@ fun SketchScreen(vm: AppViewModel, onClose: () -> Unit) {
                 store = store,
                 onChange = { document = it.copy(updatedAt = System.currentTimeMillis()) },
                 vm = vm,
+                enabled = !returning,
             )
         }
     }
@@ -211,50 +223,97 @@ private fun SketchEditor(
     store: SketchStore,
     onChange: (SketchDocument) -> Unit,
     vm: AppViewModel,
+    enabled: Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tool by remember(document.id) { mutableStateOf(SketchTool.Pen) }
     var color by remember(document.id) { mutableStateOf(0xff202124.toInt()) }
+    var strokeWidth by remember(document.id) { mutableStateOf(4f) }
     var viewport by remember(document.id) { mutableStateOf(SketchViewport(0f, 0f, 1f)) }
     var selection by remember(document.id) { mutableStateOf<SketchRect?>(null) }
     var selectionPreview by remember(document.id) { mutableStateOf<SketchRect?>(null) }
     var transient by remember(document.id) { mutableStateOf<List<SketchPoint>>(emptyList()) }
+    val undoStack = remember(document.id) { androidx.compose.runtime.mutableStateListOf<SketchDocument>() }
+    val redoStack = remember(document.id) { androidx.compose.runtime.mutableStateListOf<SketchDocument>() }
     val latestDocument by rememberUpdatedState(document)
     val latestTool by rememberUpdatedState(tool)
     val latestViewport by rememberUpdatedState(viewport)
     val latestColor by rememberUpdatedState(color)
+    val latestStrokeWidth by rememberUpdatedState(strokeWidth)
     val latestOnChange by rememberUpdatedState(onChange)
+
+    fun commitEdit(updated: SketchDocument) {
+        val current = latestDocument
+        if (updated == current) return
+        undoStack.add(current)
+        if (undoStack.size > 30) undoStack.removeAt(0)
+        redoStack.clear()
+        latestOnChange(updated)
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        redoStack.add(latestDocument)
+        latestOnChange(undoStack.removeAt(undoStack.lastIndex))
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        undoStack.add(latestDocument)
+        latestOnChange(redoStack.removeAt(redoStack.lastIndex))
+    }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ToolButton(stringResource(R.string.sketch_tool_pen), tool == SketchTool.Pen) { tool = SketchTool.Pen }
-            ToolButton(stringResource(R.string.photo_erase), tool == SketchTool.Eraser) { tool = SketchTool.Eraser }
-            ToolButton(stringResource(R.string.sketch_tool_select), tool == SketchTool.Select) { tool = SketchTool.Select }
+            ToolButton(stringResource(R.string.sketch_tool_pen), tool == SketchTool.Pen, enabled) { tool = SketchTool.Pen }
+            ToolButton(stringResource(R.string.photo_erase), tool == SketchTool.Eraser, enabled) { tool = SketchTool.Eraser }
+            ToolButton(stringResource(R.string.sketch_tool_select), tool == SketchTool.Select, enabled) { tool = SketchTool.Select }
+            OutlinedButton(enabled = enabled && undoStack.isNotEmpty(), onClick = ::undo) {
+                Text(stringResource(R.string.common_undo))
+            }
+            OutlinedButton(enabled = enabled && redoStack.isNotEmpty(), onClick = ::redo) {
+                Text(stringResource(R.string.common_redo))
+            }
             listOf(0xff202124.toInt(), 0xff1463d9.toInt(), 0xffdf4437.toInt(), 0xff14804a.toInt())
                 .forEach { swatch ->
                     Box(
                         Modifier.padding(start = 2.dp).size(28.dp).clip(CircleShape)
                             .background(Color(swatch))
-                            .clickable { color = swatch },
+                            .clickable(enabled = enabled) { color = swatch },
                     ) {
                         if (color == swatch) {
                             Box(Modifier.align(Alignment.Center).size(8.dp).clip(CircleShape).background(Color.White))
                         }
                     }
                 }
-            Spacer(Modifier.weight(1f))
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.sketch_brush_size), fontSize = 12.sp)
+            Slider(
+                value = strokeWidth,
+                onValueChange = { strokeWidth = it },
+                valueRange = 1f..16f,
+                enabled = enabled,
+                modifier = Modifier.width(140.dp),
+            )
+            Text("${strokeWidth.toInt()} px", fontSize = 12.sp)
             Text(stringResource(R.string.sketch_pan_zoom_hint), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f), fontSize = 12.sp)
         }
 
         Canvas(
             Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large)
                 .background(Color(0xfffdfdfb))
-                .pointerInput(Unit) {
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startWorld = latestViewport.let {
@@ -262,6 +321,8 @@ private fun SketchEditor(
                         }
                         val startTool = latestTool
                         val points = mutableListOf(startWorld)
+                        val selectionAtStart = selection
+                        val movingSelection = startTool == SketchTool.Select && selectionAtStart?.contains(startWorld) == true
                         var previousCentroid = down.position
                         var previousDistance = 0f
                         var multiTouch = false
@@ -304,8 +365,23 @@ private fun SketchEditor(
                                         transient = points.toList()
                                     }
                                     SketchTool.Select -> {
-                                        completedSelection = SketchRect(startWorld.x, startWorld.y, world.x, world.y).normalized()
-                                        selectionPreview = completedSelection
+                                        val deltaX = world.x - startWorld.x
+                                        val deltaY = world.y - startWorld.y
+                                        if (movingSelection) {
+                                            if (hypot(deltaX, deltaY) > 2f) {
+                                                val selected = requireNotNull(selectionAtStart)
+                                                completedSelection = SketchRect(
+                                                    selected.left + deltaX,
+                                                    selected.top + deltaY,
+                                                    selected.right + deltaX,
+                                                    selected.bottom + deltaY,
+                                                )
+                                                selectionPreview = completedSelection
+                                            }
+                                        } else if (hypot(deltaX, deltaY) > 2f) {
+                                            completedSelection = SketchRect(startWorld.x, startWorld.y, world.x, world.y).normalized()
+                                            selectionPreview = completedSelection
+                                        }
                                     }
                                 }
                             } else {
@@ -327,12 +403,20 @@ private fun SketchEditor(
                         if (!multiTouch) {
                             val current = latestDocument
                             when (startTool) {
-                                SketchTool.Pen -> latestOnChange(
-                                    current.copy(strokes = current.strokes + SketchStroke(points, latestColor, 4f)),
+                                SketchTool.Pen -> commitEdit(
+                                    current.copy(strokes = current.strokes + SketchStroke(points, latestColor, latestStrokeWidth)),
                                 )
-                                SketchTool.Eraser -> latestOnChange(current.eraseAt(points, 14f))
+                                SketchTool.Eraser -> commitEdit(current.eraseAt(points, 14f))
                                 SketchTool.Select -> {
-                                    selection = completedSelection
+                                    val movedBounds = completedSelection
+                                    if (movingSelection && movedBounds != null) {
+                                        val selected = requireNotNull(selectionAtStart)
+                                        val delta = SketchPoint(movedBounds.left - selected.left, movedBounds.top - selected.top)
+                                        commitEdit(current.moveSelection(selected, delta))
+                                        selection = movedBounds
+                                    } else if (!movingSelection) {
+                                        selection = completedSelection
+                                    }
                                     selectionPreview = null
                                 }
                             }
@@ -357,7 +441,7 @@ private fun SketchEditor(
                     y += step
                 }
             }
-            (document.strokes + if (transient.isNotEmpty() && tool == SketchTool.Pen) listOf(SketchStroke(transient, color, 4f)) else emptyList())
+            (document.strokes + if (transient.isNotEmpty() && tool == SketchTool.Pen) listOf(SketchStroke(transient, color, strokeWidth)) else emptyList())
                 .forEach { stroke ->
                     val pts = stroke.points
                     val screen = pts.map {
@@ -396,7 +480,7 @@ private fun SketchEditor(
             )
             val openDocument = vm.document
             Button(
-                enabled = selection != null && openDocument != null,
+                enabled = enabled && selection != null && openDocument != null,
                 onClick = {
                     val bounds = selection ?: return@Button
                     val output = java.io.File(context.cacheDir, "sketch-${document.id}.png")
@@ -434,9 +518,9 @@ private fun SketchEditor(
 }
 
 @Composable
-private fun ToolButton(label: String, selected: Boolean, onClick: () -> Unit) {
-    if (selected) Button(onClick = onClick) { Text(label) }
-    else OutlinedButton(onClick = onClick) { Text(label) }
+private fun ToolButton(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    if (selected) Button(enabled = enabled, onClick = onClick) { Text(label) }
+    else OutlinedButton(enabled = enabled, onClick = onClick) { Text(label) }
 }
 
 private fun List<PointerInputChange>.centroid(): Offset {

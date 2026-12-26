@@ -29,4 +29,16 @@ class SketchCoordinatesTest {
         assertEquals(after.y, movedAnchor.y, 0.0001f)
         assertEquals(2.25f, transformed.zoom, 0.0001f)
     }
+
+    @Test
+    fun movingSelectionMovesIntersectingStrokesWithoutChangingOtherInk() {
+        val selected = SketchStroke(listOf(SketchPoint(2f, 3f), SketchPoint(8f, 9f)), 0xff000000.toInt(), 4f)
+        val untouched = SketchStroke(listOf(SketchPoint(40f, 40f), SketchPoint(50f, 50f)), 0xff000000.toInt(), 4f)
+        val document = SketchDocument("test", "test", listOf(selected, untouched))
+
+        val moved = document.moveSelection(SketchRect(0f, 0f, 10f, 10f), SketchPoint(5f, -2f))
+
+        assertEquals(listOf(SketchPoint(7f, 1f), SketchPoint(13f, 7f)), moved.strokes[0].points)
+        assertEquals(untouched, moved.strokes[1])
+    }
 }

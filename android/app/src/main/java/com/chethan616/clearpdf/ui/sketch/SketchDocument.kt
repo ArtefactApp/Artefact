@@ -41,6 +41,24 @@ data class SketchDocument(
 data class SketchViewport(val panX: Float, val panY: Float, val zoom: Float)
 data class SketchListing(val documents: List<SketchDocument>, val unreadableFiles: Int)
 
+internal fun SketchRect.contains(point: SketchPoint): Boolean {
+    val rect = normalized()
+    return point.x in rect.left..rect.right && point.y in rect.top..rect.bottom
+}
+
+internal fun SketchDocument.moveSelection(bounds: SketchRect, delta: SketchPoint): SketchDocument {
+    if (!delta.x.isFinite() || !delta.y.isFinite() || delta.x == 0f && delta.y == 0f) return this
+    val rect = bounds.normalized()
+    val moved = strokes.map { stroke ->
+        val points = stroke.points
+        val intersects = points.isNotEmpty() &&
+            points.minOf { it.x } <= rect.right && points.maxOf { it.x } >= rect.left &&
+            points.minOf { it.y } <= rect.bottom && points.maxOf { it.y } >= rect.top
+        if (intersects) stroke.copy(points = points.map { SketchPoint(it.x + delta.x, it.y + delta.y) }) else stroke
+    }
+    return if (moved == strokes) this else copy(strokes = moved, updatedAt = System.currentTimeMillis())
+}
+
 /** World/screen conversions are independent of display density and are safe to persist with vectors. */
 object SketchCoordinates {
     fun screenToWorld(point: SketchPoint, viewport: SketchViewport) = SketchPoint(
@@ -72,8 +90,11 @@ object SketchCoordinates {
 class SketchStore(context: Context) {
     private val directory = File(context.filesDir, "sketches").apply { mkdirs() }
 
-    @Synchronized
-    fun list(): SketchListing {
+    fun list(): SketchListing = synchronized(STORE_LOCK) {
+        listFiles()
+    }
+
+    private fun listFiles(): SketchListing {
         val candidates = directory.listFiles()
         .orEmpty()
         .filter { it.name.endsWith(".json") || it.name.endsWith(".json.bak") }
@@ -93,10 +114,9 @@ class SketchStore(context: Context) {
         return SketchListing(documents.distinctBy { it.id }.sortedByDescending { it.updatedAt }, unreadableFiles)
     }
 
-    @Synchronized
-    fun load(id: String): SketchDocument? {
+    fun load(id: String): SketchDocument? = synchronized(STORE_LOCK) {
         val file = fileFor(id)
-        return if (file.isFile || File(file.path + ".bak").isFile) read(file) else null
+        if (file.isFile || File(file.path + ".bak").isFile) read(file) else null
     }
 
     fun create(): SketchDocument = SketchDocument(
@@ -104,8 +124,7 @@ class SketchStore(context: Context) {
         "Sketch ${java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}",
     ).also(::save)
 
-    @Synchronized
-    fun save(document: SketchDocument) {
+    fun save(document: SketchDocument) = synchronized(STORE_LOCK) {
         directory.mkdirs()
         val target = fileFor(document.id)
         val atomic = android.util.AtomicFile(target)
@@ -182,6 +201,7 @@ class SketchStore(context: Context) {
     }
 
     private companion object {
+        val STORE_LOCK = Any()
         const val MAX_SKETCH_FILE_BYTES = 32L * 1024 * 1024
         const val MAX_SKETCH_STROKES = 100_000
         const val MAX_SKETCH_POINTS = 1_000_000

@@ -1518,6 +1518,7 @@
     <string name="sketch_tool_pen">Pen</string>
     <string name="sketch_tool_select">Select area</string>
     <string name="sketch_pan_zoom_hint">Two fingers: pan and zoom</string>
+    <string name="sketch_brush_size">Brush</string>
     <string name="sketch_strokes_count">%1$d strokes</string>
     <string name="sketch_selected_area">Selected area</string>
     <string name="sketch_select_hint">Drag to draw · Select then drag a snapshot area</string>
