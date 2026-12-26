@@ -1031,6 +1031,17 @@
     <string name="sheet_wrap">Перенос текста</string>
     <string name="sheet_percent">Процент</string>
     <string name="sheet_comma">Разделитель групп разрядов</string>
+    <string name="sheet_filter_toggle">Фильтр</string>
+    <string name="sheet_filter_of">Столбец %1$s</string>
+    <string name="sheet_filter_order">Порядок</string>
+    <string name="sheet_filter_sort_asc">Сортировать от А до Я</string>
+    <string name="sheet_filter_sort_desc">Сортировать от Я до А</string>
+    <string name="sheet_filter_values">Значения</string>
+    <string name="sheet_filter_select_all">Выбрать все</string>
+    <string name="sheet_filter_reading">Чтение значений…</string>
+    <string name="sheet_filter_no_values">Этот столбец пуст</string>
+    <string name="sheet_filter_blanks">(Пустые)</string>
+    <string name="sheet_filter_clear">Сбросить фильтр</string>
     <string name="sheet_insert_row">Вставить строку</string>
     <string name="sheet_insert_column">Вставить столбец</string>
     <string name="sheet_clear">Очистить содержимое</string>

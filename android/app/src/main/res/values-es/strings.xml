@@ -1426,6 +1426,17 @@
     <string name="sheet_wrap">Ajustar texto</string>
     <string name="sheet_percent">Porcentaje</string>
     <string name="sheet_comma">Separador de miles</string>
+    <string name="sheet_filter_toggle">Filtrar</string>
+    <string name="sheet_filter_of">Columna %1$s</string>
+    <string name="sheet_filter_order">Orden</string>
+    <string name="sheet_filter_sort_asc">Ordenar de A a Z</string>
+    <string name="sheet_filter_sort_desc">Ordenar de Z a A</string>
+    <string name="sheet_filter_values">Valores</string>
+    <string name="sheet_filter_select_all">Seleccionar todo</string>
+    <string name="sheet_filter_reading">Leyendo los valores…</string>
+    <string name="sheet_filter_no_values">Esta columna está vacía</string>
+    <string name="sheet_filter_blanks">(En blanco)</string>
+    <string name="sheet_filter_clear">Quitar filtro</string>
     <string name="sheet_insert_row">Insertar fila</string>
     <string name="sheet_insert_column">Insertar columna</string>
     <string name="sheet_clear">Borrar contenido</string>

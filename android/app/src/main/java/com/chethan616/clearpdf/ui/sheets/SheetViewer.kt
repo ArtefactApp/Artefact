@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.core.CellSpan
+import com.chethan616.clearpdf.core.CellValidation
 import com.chethan616.clearpdf.core.CellView
 import com.chethan616.clearpdf.core.SheetInfo
 import com.chethan616.clearpdf.ui.largeScreenColumn
@@ -183,7 +184,7 @@ internal class SheetLayout(val info: SheetInfo, val colX: FloatArray, val rowY: 
 }
 
 /** "A", "B", …, "Z", "AA", … */
-private fun columnName(c: Int): String {
+internal fun columnName(c: Int): String {
     var n = c + 1
     val sb = StringBuilder()
     while (n > 0) {
@@ -194,7 +195,7 @@ private fun columnName(c: Int): String {
     return sb.toString()
 }
 
-private fun rgb(c: UInt): Color = Color(0xFF000000.toInt() or c.toInt())
+internal fun rgb(c: UInt): Color = Color(0xFF000000.toInt() or c.toInt())
 
 /**
  * A cell made ready to draw, once, when its block arrives: the area its fill and text take (its
@@ -251,6 +252,20 @@ class SheetGridState internal constructor(private val eng: Engine, private val d
     /** Bumped when the workbook changed: the layout and cells are fetched again. */
     var version by mutableIntStateOf(0)
 
+    /** The table this sheet's filter covers, and the values it keeps (from the file, or set here). */
+    internal var filter by mutableStateOf<SheetFilter?>(null)
+    /** Whether the workbook itself holds an AutoFilter on this sheet: it is then saved with the file. */
+    internal var savedInFile by mutableStateOf(false)
+    /** Whether the table is being filtered: the header arrows show, and the dock's filter reads on. */
+    internal var filtering by mutableStateOf(false)
+    /** The data validation covering the chosen cell, when the file gives it one. */
+    internal var validation by mutableStateOf<CellValidation?>(null)
+
+    /** What each column the filter read shows, by row: its text and the two colours a filter can use. */
+    private val columnCells = HashMap<Int, Map<Int, FilterCell>>()
+    /** Whether this sheet's table has been worked out; it is read once, when the grid is first laid out. */
+    private var tableRead = false
+
     internal suspend fun loadSheets() {
         sheets = runCatching { eng.command { sheets(docId) } }.getOrDefault(emptyList())
         if (sheets.getOrNull(current)?.hidden != false) current = sheets.indexOfFirst { !it.hidden }.coerceAtLeast(0)
@@ -264,12 +279,20 @@ class SheetGridState internal constructor(private val eng: Engine, private val d
         hits = emptyList()
         pan = Offset.Zero
         pictures = emptyList()
+        // the filter belongs to the sheet it was set on: the next one brings its own
+        filter = null
+        savedInFile = false
+        filtering = false
+        tableRead = false
+        columnCells.clear()
         current = index
     }
 
     internal suspend fun loadLayout() {
         val info = sheets.getOrNull(current) ?: return
         val sheet = current
+        // a filter the file itself holds is read before the grid is laid out
+        if (filter == null) loadSavedFilter()
         val rows = min(info.rows.toInt() + SPARE_ROWS, 20_000)
         val cols = min(info.cols.toInt() + SPARE_COLS, 2_000)
         val loaded = runCatching {
@@ -286,6 +309,11 @@ class SheetGridState internal constructor(private val eng: Engine, private val d
         blocks.clear()
         texted.clear()
         layout = loaded
+        // the table the filter arrows sit on, worked out from the cells the sheet holds
+        if (filter == null && !tableRead) {
+            tableRead = true
+            filter = readTableBlock()
+        }
         pictures = runCatching {
             eng.command {
                 sheetPictures(docId, sheet.toUInt()).mapNotNull { p ->
@@ -366,11 +394,260 @@ class SheetGridState internal constructor(private val eng: Engine, private val d
     }
 
     /**
+     * The table the filter covers, worked out from the cells the sheet holds (see [tableBlock]): a
+     * title above the headings, a merged banner over them, a table that starts at B3 or a second
+     * block further down all land on the right range, and the chosen cell's own table wins when it
+     * stands in one. Null when the sheet holds no table with data under its headings.
+     */
+    private suspend fun readTableBlock(): SheetFilter? {
+        val info = sheets.getOrNull(current) ?: return null
+        val rows = info.rows.toInt()
+        val cols = info.cols.toInt()
+        if (rows < 2 || cols < 1) return null
+        // a sheet too large to read cell by cell is filtered over its whole used range
+        if (rows.toLong() * cols > 400_000L) return SheetFilter(0, 1, rows - 1, 0, cols - 1)
+        // the engine reads at most 20,000 cells in a window: the used range is read in bands of rows
+        val filled = HashSet<Long>(rows * cols)
+        val band = (20_000 / cols).coerceAtLeast(1)
+        var row0 = 0
+        while (row0 < rows) {
+            val take = min(band, rows - row0)
+            val cells = runCatching {
+                eng.command { sheetCells(docId, current.toUInt(), row0.toUInt(), take.toUInt(), 0u, cols.toUInt()) }
+            }.getOrNull() ?: return null
+            for (v in cells) if (v.text.isNotEmpty()) filled.add(v.row.toLong() * cols + v.col.toLong())
+            row0 += take
+        }
+        val a = active
+        return tableBlock(rows, cols, { r, c -> (r.toLong() * cols + c) in filled }, a?.row0?.toInt(), a?.col0?.toInt())
+    }
+
+    /**
      * After an edit: the layout and cells are fetched again (sizes and values may all have moved).
      * What is shown stays until the new layout is in, so the grid doesn't blink empty on every edit.
      */
     fun changed() {
         version++
+    }
+
+    /**
+     * The filter the file itself holds, if it holds one: the table it covers and the values each of
+     * its columns keeps. Its rows are already hidden in the workbook, so the sheet opens showing
+     * what Excel shows; this brings the arrows and the ticks with it.
+     */
+    private suspend fun loadSavedFilter() {
+        val info = sheets.getOrNull(current) ?: return
+        if (info.rows.toInt() <= 1) return
+        val saved = runCatching { eng.command { sheetAutofilter(docId, current.toUInt()) } }.getOrNull() ?: return
+        val keep = HashMap<Int, Set<String>>()
+        for (c in saved.columns) {
+            if (!c.applied) continue
+            keep[c.col.toInt()] = c.values.toSet() + (if (c.blanks) setOf("") else emptySet())
+        }
+        savedInFile = true
+        filtering = true
+        filter = SheetFilter(
+            headerRow = saved.firstRow.toInt(),
+            firstRow = saved.firstRow.toInt() + 1,
+            lastRow = saved.lastRow.toInt(),
+            firstCol = saved.firstCol.toInt(),
+            lastCol = saved.lastCol.toInt(),
+            keep = keep,
+        )
+    }
+
+    /** What the cell at [row], [col] shows, as the filter read that column. */
+    internal fun columnText(col: Int, row: Int): String = columnCells[col]?.get(row)?.text.orEmpty()
+
+    /** Forget what [col] held, so the filter reads it again after a cell of it is written. */
+    internal fun forgetColumn(col: Int) {
+        columnCells.remove(col)
+    }
+
+    /**
+     * Read the validation the chosen cell falls under, so the grid can draw Excel's in-cell arrow and
+     * the editor can hold a typed value to the list. Only a list with options is kept: the app has no
+     * dropdown for anything else.
+     */
+    internal suspend fun loadValidation() {
+        val a = active
+        if (a == null || a.row0 != a.row1 || a.col0 != a.col1) {
+            validation = null
+            return
+        }
+        val sheet = current
+        val found = runCatching { eng.command { cellValidation(docId, sheet.toUInt(), a.row0, a.col0) } }.getOrNull()
+        if (sheet != current) return
+        validation = found?.takeIf { it.kind == "list" && it.options.isNotEmpty() && it.dropdown }
+    }
+
+    /** Read every cell of [col] from the sheet itself, so the filter can list what it holds. */
+    internal suspend fun readColumn(col: Int): Map<Int, FilterCell> {
+        columnCells[col]?.let { return it }
+        val sheet = current
+        val last = (sheets.getOrNull(sheet)?.rows?.toInt() ?: 0).coerceAtLeast(1)
+        val cells = runCatching {
+            eng.command { sheetCells(docId, sheet.toUInt(), 0u, last.toUInt(), col.toUInt(), 1u) }
+        }.getOrDefault(emptyList())
+        val map = HashMap<Int, FilterCell>(cells.size * 2)
+        for (v in cells) if (v.col.toInt() == col) map[v.row.toInt()] = FilterCell(v.text, v.fill, v.ink)
+        columnCells[col] = map
+        return map
+    }
+
+    /**
+     * The colours [col] really uses between [firstRow] and [lastRow]: the fills, then the font
+     * colours that are not the column's usual ink (a column written in one colour offers none).
+     */
+    internal suspend fun columnColours(col: Int, firstRow: Int, lastRow: Int): List<FilterColour> {
+        val cells = readColumn(col)
+        val fills = LinkedHashMap<UInt, Int>()
+        val inks = LinkedHashMap<UInt, Int>()
+        for (r in firstRow..lastRow) {
+            val c = cells[r] ?: continue
+            c.fill?.let { fills[it] = (fills[it] ?: 0) + 1 }
+            inks[c.ink] = (inks[c.ink] ?: 0) + 1
+        }
+        val usualInk = inks.maxByOrNull { it.value }?.key
+        return fills.map { FilterColour(it.key, font = false, count = it.value) } +
+            inks.filterKeys { it != usualInk }.map { FilterColour(it.key, font = true, count = it.value) }
+    }
+
+    /**
+     * Keep only the rows of [col] whose cell fill (or, with [c]'s [FilterColour.font], whose text) is
+     * its colour, the way Excel's "Filter by Color" does: the criterion goes into the workbook's
+     * AutoFilter through the engine, so the file keeps the filter, and the rows hide as any filter's do.
+     */
+    internal suspend fun filterByColour(col: Int, c: FilterColour) {
+        val f = filter ?: return
+        val sheet = current.toUInt()
+        val area = CellSpan(f.headerRow.toUInt(), f.firstCol.toUInt(), f.lastRow.toUInt(), f.lastCol.toUInt())
+        // a column needs an AutoFilter to hold a criterion: the same one the value filter installs
+        if (!savedInFile) {
+            runCatching {
+                eng.command { sheetCommand(docId, sheet, area, "data.filter", Engine.toJson(mapOf("range" to tableRange(f))).toString()) }
+            }
+            savedInFile = true
+        }
+        runCatching { eng.command { sheetFilterByColour(docId, sheet, area, col.toUInt(), c.rgb, c.font) } }
+        filtering = true
+        filter = f.byColour(col, c)
+        changed()
+    }
+
+    /** The table's range, its header row included, as Excel writes it: `A1:C9`. */
+    private fun tableRange(f: SheetFilter): String =
+        "${columnName(f.firstCol)}${f.headerRow + 1}:${columnName(f.lastCol)}${f.lastRow + 1}"
+
+    /**
+     * Put [next] over the sheet's table the way Excel keeps a filter in the file: the workbook's
+     * AutoFilter is set, and the rows the filter leaves out are hidden, never removed. A filter that
+     * keeps everything (or null) takes it off and shows those rows again; rows hidden by hand stay
+     * hidden, as Excel leaves them.
+     */
+    internal suspend fun applyFilter(next: SheetFilter?) {
+        val f = next ?: return
+        val sheet = current.toUInt()
+        val area = CellSpan(f.headerRow.toUInt(), f.firstCol.toUInt(), f.lastRow.toUInt(), f.lastCol.toUInt())
+        suspend fun command(name: String, params: Map<String, Any?>) {
+            eng.command { sheetCommand(docId, sheet, area, name, Engine.toJson(params).toString()) }
+        }
+        filtering = true
+        if (!f.active) {
+            if (savedInFile) {
+                command("data.filter", mapOf("range" to tableRange(f)))
+                savedInFile = false
+            }
+            filter = f
+            changed()
+            return
+        }
+        if (!savedInFile) {
+            command("data.filter", mapOf("range" to tableRange(f)))
+            savedInFile = true
+        }
+        for (col in f.columns) {
+            // a column filtered by colour keeps its colour criterion: the engine holds one per column
+            if (f.colourOf(col) != null) continue
+            val values = f.kept(col)
+            // A column the filter leaves alone has no criterion. Sending an empty value list would
+            // mean "keep only the blanks", which hides every row that has anything in it, so the
+            // column's criterion is cleared instead.
+            if (values == null) {
+                command("data.filterBy", mapOf("column" to columnName(col), "clear" to true))
+            } else {
+                command(
+                    "data.filterBy",
+                    mapOf(
+                        "column" to columnName(col),
+                        "values" to values.toList(),
+                        "blanks" to ("" in values),
+                    ),
+                )
+            }
+        }
+        filter = f
+        changed()
+    }
+
+    /**
+     * Order the table's rows by [col], as Sort A to Z and Sort Z to A do in Excel: the rows move,
+     * nothing is dropped.
+     */
+    internal suspend fun sortBy(col: Int, ascending: Boolean) {
+        val f = filter ?: return
+        val sheet = current.toUInt()
+        val area = CellSpan(f.headerRow.toUInt(), f.firstCol.toUInt(), f.lastRow.toUInt(), f.lastCol.toUInt())
+        val params = mapOf(
+            "range" to tableRange(f),
+            "header" to true,
+            "keys" to listOf(mapOf("column" to columnName(col), "order" to if (ascending) "asc" else "desc")),
+        )
+        runCatching { eng.command { sheetCommand(docId, sheet, area, "data.sort", Engine.toJson(params).toString()) } }
+        changed()
+    }
+
+    /**
+     * Turn filtering on for the sheet's table: the AutoFilter goes into the workbook, so the header
+     * arrows have a filter to open and the file keeps it. Rows stay as they are until a column's
+     * values are ticked.
+     */
+    internal suspend fun startFiltering(): Boolean {
+        if (filter == null && !tableRead) {
+            tableRead = true
+            filter = readTableBlock()
+        }
+        val f = filter ?: return false
+        if (!savedInFile) {
+            val sheet = current.toUInt()
+            val area = CellSpan(f.headerRow.toUInt(), f.firstCol.toUInt(), f.lastRow.toUInt(), f.lastCol.toUInt())
+            runCatching {
+                eng.command { sheetCommand(docId, sheet, area, "data.filter", Engine.toJson(mapOf("range" to tableRange(f))).toString()) }
+            }
+            savedInFile = true
+        }
+        filtering = true
+        changed()
+        return true
+    }
+
+    /**
+     * Turn filtering off: the AutoFilter leaves the workbook and every row it hid comes back. Rows
+     * hidden by hand stay hidden, as Excel leaves them, and no cell is touched.
+     */
+    internal suspend fun stopFiltering() {
+        val f = filter ?: return
+        if (savedInFile) {
+            val sheet = current.toUInt()
+            val area = CellSpan(f.headerRow.toUInt(), f.firstCol.toUInt(), f.lastRow.toUInt(), f.lastCol.toUInt())
+            runCatching {
+                eng.command { sheetCommand(docId, sheet, area, "data.filter", Engine.toJson(mapOf("range" to tableRange(f))).toString()) }
+            }
+            savedInFile = false
+        }
+        filter = f.cleared()
+        filtering = false
+        changed()
     }
 }
 
@@ -439,6 +716,10 @@ fun SheetGrid(
     /** A range was chosen or changed (a drag, a long press, a column or row heading). */
     onRange: (() -> Unit)? = null,
     onResize: ((Boolean, Int, Float) -> Unit)? = null,
+    /** A tap on a column's filter arrow: the column, and where the arrow is on the grid. */
+    onFilterArrow: ((Int, Offset) -> Unit)? = null,
+    /** A tap on the chosen cell's list arrow: its row, its column, and where the arrow is on the grid. */
+    onDropdown: ((Int, Int, Offset) -> Unit)? = null,
 ) {
     val c = pdfColors
     val sheetSurface = if (c.dark) Color(0xFF1F1F1F) else Color.White
@@ -464,6 +745,33 @@ fun SheetGrid(
                     if (br * BLOCK_ROWS < lay.rows && bc * BLOCK_COLS < lay.cols) state.loadBlock(br, bc)
                 }
             }
+        }
+        // the chosen cell's validation, for the list arrow and for holding a typed value to the list
+        LaunchedEffect(state.active, state.version, state.current) { state.loadValidation() }
+        // Switching the filter on puts its arrows on the heading row: if the sheet is scrolled past
+        // them, the heading row comes into sight, so the funnel never looks like it did nothing.
+        LaunchedEffect(state.filtering, state.filter?.headerRow, state.filter?.firstCol, l) {
+            val f = state.filter ?: return@LaunchedEffect
+            if (!state.filtering) return@LaunchedEffect
+            val k = px * state.scale
+            val headH = HEAD_H * k.coerceAtMost(px * 1.5f)
+            val headW = HEAD_W * k.coerceAtMost(px * 1.5f)
+            val fr = minOf(l.info.frozenRows.toInt(), l.rows)
+            val fc = minOf(l.info.frozenCols.toInt(), l.cols)
+            val r = f.headerRow.coerceIn(0, (l.rows - 1).coerceAtLeast(0))
+            val c = f.firstCol.coerceIn(0, (l.cols - 1).coerceAtLeast(0))
+            var pan = state.pan
+            if (r >= fr) {
+                val y = headH + l.rowY[r] * k + pan.y
+                val clear = headH + l.rowY[fr] * k
+                if (y < clear) pan = Offset(pan.x, (pan.y + clear - y).coerceAtMost(0f))
+            }
+            if (c >= fc) {
+                val x = headW + l.colX[c] * k + pan.x
+                val clear = headW + l.colX[fc] * k
+                if (x < clear) pan = Offset((pan.x + clear - x).coerceAtMost(0f), pan.y)
+            }
+            if (pan != state.pan) state.pan = pan
         }
         // a hit brought into view: its cell near the top left, under the heading strips
         LaunchedEffect(state.hit, state.hits) {
@@ -546,6 +854,8 @@ fun SheetGrid(
             }
         }
         val resize = androidx.compose.runtime.rememberUpdatedState(onResize)
+        val filterArrow = androidx.compose.runtime.rememberUpdatedState(onFilterArrow)
+        val listArrow = androidx.compose.runtime.rememberUpdatedState(onDropdown)
         var guide by remember(l) { mutableStateOf<Pair<Boolean, Float>?>(null) }
         fun divider(p: Offset): HeaderDivider? {
             if (resize.value == null) return null
@@ -575,6 +885,27 @@ fun SheetGrid(
                     detectTapGestures(
                         onPress = { flinger[0]?.cancel() },
                         onTap = { p ->
+                            // the chosen cell's list arrow comes before anything else on the grid
+                            state.validation?.let { v ->
+                                val act = state.active
+                                if (v.dropdown && v.kind == "list" && v.options.isNotEmpty() && act != null && act.row0 == act.row1 && act.col0 == act.col1) {
+                                    val box = validationArrowBox(l, state, px * state.scale, px, act.row0.toInt(), act.col0.toInt())
+                                    val y = p.y - room.value
+                                    val reach = 4f * px
+                                    if (box != null && p.x >= box.left - reach && p.x <= box.right + reach && y >= box.top - reach && y <= box.bottom + reach) {
+                                        feel(com.chethan616.clearpdf.ui.glass.Feel.Tick)
+                                        listArrow.value?.invoke(act.row0.toInt(), act.col0.toInt(), box.center)
+                                        return@detectTapGestures
+                                    }
+                                }
+                            }
+                            val f = state.filter?.takeIf { state.filtering }
+                            val arrow = f?.let { filterArrowAt(l, state, px * state.scale, px, p - Offset(0f, room.value), it.headerRow) }
+                            if (arrow != null) {
+                                feel(com.chethan616.clearpdf.ui.glass.Feel.Tick)
+                                filterArrow.value?.invoke(arrow.first, arrow.second)
+                                return@detectTapGestures
+                            }
                             val whole = headingAt(p)
                             if (whole != null) {
                                 state.selected = whole
@@ -709,6 +1040,9 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
     val grid = rememberSheetGrid(eng, doc.id)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    // what a list validation says when the file gives no message of its own
+    val listRefused = stringResource(R.string.sheet_validation_refused)
+    val listWarning = stringResource(R.string.sheet_validation_warning)
     val feel = com.chethan616.clearpdf.ui.glass.rememberFeel()
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -716,6 +1050,11 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
     var input by remember { mutableStateOf("") }
     var menuAt by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var fillMenuAt by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // the column whose filter is open, and where its arrow is on the screen
+    var filterAt by remember { mutableStateOf<Pair<Int, androidx.compose.ui.geometry.Rect>?>(null) }
+    // the chosen cell whose list is open: its row, its column, and where its arrow is on the screen
+    var listAt by remember { mutableStateOf<Triple<Int, Int, androidx.compose.ui.geometry.Rect>?>(null) }
+    var gridOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     // the status bar's room whether or not it shows, so the sheet doesn't jump when it hides (#164)
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     val topPx = with(density) { WindowInsets.statusBarsIgnoringVisibility.getTop(this) + 64.dp.toPx() } +
@@ -762,13 +1101,25 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
                 .onFailure { vm.tell(it.userMessage) }
         }
     }
+    fun put(s: CellSpan, value: String) {
+        scope.launch {
+            runCatching { eng.command { sheetSetCell(doc.id, grid.current.toUInt(), s.row0, s.col0, value) } }
+                .onSuccess { grid.forgetColumn(s.col0.toInt()); after() }
+                .onFailure { vm.tell(it.userMessage) }
+        }
+    }
     fun commit() {
         val s = grid.active ?: grid.selected ?: return
         editing = false
-        scope.launch {
-            runCatching { eng.command { sheetSetCell(doc.id, grid.current.toUInt(), s.row0, s.col0, input) } }
-                .onSuccess { after() }
-                .onFailure { vm.tell(it.userMessage) }
+        // Excel's list validation: a value the list does not hold is refused, or kept with the file's
+        // own warning, as its error style says
+        when (listValidationVerdict(grid.validation, input)) {
+            ValidationVerdict.Refuse -> vm.tell(grid.validation?.errorMessage?.ifEmpty { listRefused } ?: listRefused)
+            ValidationVerdict.Warn -> {
+                put(s, input)
+                vm.tell(grid.validation?.errorMessage?.ifEmpty { listWarning } ?: listWarning)
+            }
+            ValidationVerdict.Ok -> put(s, input)
         }
     }
 
@@ -810,6 +1161,17 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             SheetGrid(
                 grid, top = topPx,
+                modifier = Modifier.onGloballyPositioned {
+                    gridOrigin = it.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
+                },
+                onFilterArrow = { col, at ->
+                    val p = gridOrigin + at
+                    filterAt = col to androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + 1f, p.y + 1f)
+                },
+                onDropdown = { row, col, at ->
+                    val p = gridOrigin + at
+                    listAt = Triple(row, col, androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + 1f, p.y + 1f))
+                },
                 onResize = if (!doc.name.endsWith(".xlsx", ignoreCase = true)) null else { column, index, points ->
                     val label = if (column) columnName(index) else (index + 1).toString()
                     if (column) run("home.columnWidth", mapOf("cols" to "$label:$label", "width" to points / 0.75f))
@@ -1136,6 +1498,27 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
                             DockKey(LucideIcons.WrapText, stringResource(R.string.sheet_wrap)) { run("home.wrapText") }
                             DockKey(LucideIcons.Percent, stringResource(R.string.sheet_percent)) { run("home.percent") }
                             DockKey(LucideIcons.Hash, stringResource(R.string.sheet_comma)) { run("home.comma") }
+                            // the filter, on or off: its funnel takes the accent while the table is filtered
+                            val noTable = stringResource(R.string.sheet_filter_no_table)
+                            DockKey(
+                                LucideIcons.Filter, stringResource(R.string.sheet_filter_toggle),
+                                tint = if (grid.filtering) Candy.Sky else Color.Unspecified,
+                            ) {
+                                scope.launch {
+                                    runCatching {
+                                        if (grid.filtering) {
+                                            grid.stopFiltering()
+                                            true
+                                        } else {
+                                            grid.startFiltering()
+                                        }
+                                    }
+                                        // a sheet with no table says so: the funnel never just does nothing
+                                        .onSuccess { on -> if (on) vm.refresh(doc) else vm.tell(noTable) }
+                                        .onFailure { vm.tell(it.userMessage) }
+                                }
+                            }
+
                             DockKey(LucideIcons.RowsAdd, stringResource(R.string.sheet_insert_row)) { run("home.insertRows") }
                             DockKey(LucideIcons.ColumnsAdd, stringResource(R.string.sheet_insert_column)) { run("home.insertColumns") }
                             DockKey(LucideIcons.Trash2, stringResource(R.string.sheet_clear)) { run("edit.clearContents") }
@@ -1164,13 +1547,40 @@ fun SheetViewer(vm: AppViewModel, doc: OpenDocument) {
         val fills = listOf(R.string.sheet_fill_yellow to "#FFF2A8", R.string.sheet_fill_green to "#C9F2D0", R.string.sheet_fill_blue to "#CFE3FF", R.string.sheet_fill_pink to "#FFD3E0", R.string.sheet_fill_none to "none")
         GlassMenu(at, { fillMenuAt = null }, fills.map { (label, hex) -> GlassMenuItem(stringResource(label), LucideIcons.PaintBucket) { run("home.fillColor", mapOf("color" to hex)) } })
     }
+    listAt?.let { (row, col, at) ->
+        grid.validation?.let { v ->
+            CellListMenu(
+                options = v.options,
+                current = input,
+                anchor = at,
+                onPick = { text -> put(CellSpan(row.toUInt(), col.toUInt(), row.toUInt(), col.toUInt()), text) },
+                onDismiss = { listAt = null },
+            )
+        }
+    }
+    filterAt?.let { (col, at) ->
+        SheetFilterPanel(
+            grid, col, at,
+            onApply = { next -> scope.launch { runCatching { grid.applyFilter(next) }.onSuccess { vm.refresh(doc) }.onFailure { vm.tell(it.userMessage) } } },
+            onSort = { ascending -> scope.launch { runCatching { grid.sortBy(col, ascending) }.onSuccess { vm.refresh(doc) }.onFailure { vm.tell(it.userMessage) } } },
+            onColour = { c, colour -> scope.launch { runCatching { grid.filterByColour(c, colour) }.onSuccess { vm.refresh(doc) }.onFailure { vm.tell(it.userMessage) } } },
+            onDismiss = { filterAt = null },
+        )
+    }
 }
 
 /** One glyph of a dock, in the glass's ink. */
 @Composable
-private fun DockKey(icon: ImageVector, label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun DockKey(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
+    onClick: () -> Unit,
+) {
     Box(modifier.size(40.dp).pressable({ if (enabled) onClick() }), contentAlignment = Alignment.Center) {
-        GlassIcon(icon, label, Modifier.size(21.dp).graphicsLayer { alpha = if (enabled) 1f else 0.35f })
+        GlassIcon(icon, label, Modifier.size(21.dp).graphicsLayer { alpha = if (enabled) 1f else 0.35f }, tint = tint)
     }
 }
 
@@ -1325,6 +1735,29 @@ private fun DrawScope.drawSheet(
                         drawRect(accent.copy(alpha = 0.08f), box.topLeft, box.size)
                     }
                     drawRect(accent, box.topLeft, box.size, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f * density))
+                }
+            }
+            // a cell whose validation offers a list: the arrow Excel puts at its edge, to open it
+            state.validation?.let { v ->
+                val act = state.active
+                if (v.dropdown && v.kind == "list" && v.options.isNotEmpty() && act != null && act.row0 == act.row1 && act.col0 == act.col1) {
+                    validationArrowBox(l, state, k, density, act.row0.toInt(), act.col0.toInt())?.let { box ->
+                        drawRoundRect(
+                            if (dark) Color(0xFF3A3B3D) else Color(0xFFE8EBF1),
+                            box.topLeft, box.size, androidx.compose.ui.geometry.CornerRadius(box.height * 0.28f),
+                        )
+                        val cx = box.center.x
+                        val cy = box.center.y
+                        val w = box.width * 0.26f
+                        val h = box.height * 0.2f
+                        val arrow = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(cx - w, cy - h)
+                            lineTo(cx + w, cy - h)
+                            lineTo(cx, cy + h)
+                            close()
+                        }
+                        drawPath(arrow, ink.copy(alpha = 0.75f))
+                    }
                 }
             }
             // the search hit in this region: an accent ring round its cell
@@ -1506,6 +1939,32 @@ private fun DrawScope.drawSheet(
     }
     drawLine(lineC, Offset(0f, head.y), Offset(size.width, head.y), 1f)
     drawLine(lineC, Offset(head.x, 0f), Offset(head.x, size.height), 1f)
+    // the filter arrows: one on each header cell of the table, as a spreadsheet puts them
+    state.filter?.takeIf { state.filtering }?.let { f ->
+        clipRect(head.x, head.y, size.width, size.height) {
+            for (col in 0 until l.cols) {
+                val box = filterArrowBox(l, state, k, density, col, f.headerRow) ?: continue
+                if (box.right < head.x || box.left > size.width || box.bottom < head.y || box.top > size.height) continue
+                // a column that leaves something out shows its arrow in the accent, the rest faintly
+                val wash = if (f.keepsAll(col)) ink.copy(alpha = 0.45f) else accent
+                drawRoundRect(
+                    if (dark) Color(0xFF3A3B3D) else Color(0xFFE8EBF1),
+                    box.topLeft, box.size, androidx.compose.ui.geometry.CornerRadius(box.height * 0.28f),
+                )
+                val cx = box.center.x
+                val cy = box.center.y
+                val w = box.width * 0.26f
+                val h = box.height * 0.2f
+                val arrow = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - w, cy - h)
+                    lineTo(cx + w, cy - h)
+                    lineTo(cx, cy + h)
+                    close()
+                }
+                drawPath(arrow, wash)
+            }
+        }
+    }
 }
 
 /**
@@ -1604,6 +2063,67 @@ private fun Modifier.panZoomFling(
             }
         }
     }
+}
+
+/**
+ * The filter arrow's box on the header row of [col], in the grid's own pixels with its top at 0:
+ * a small button at the cell's right edge, as wide as it is tall. Null when that cell is off the
+ * grid or too small to press.
+ */
+internal fun filterArrowBox(l: SheetLayout, state: SheetGridState, k: Float, density: Float, col: Int, headerRow: Int): Rect? {
+    if (col < 0 || col + 1 >= l.colX.size || headerRow < 0 || headerRow + 1 >= l.rowY.size) return null
+    val head = Offset(HEAD_W * k.coerceAtMost(density * 1.5f), HEAD_H * k.coerceAtMost(density * 1.5f))
+    val fr = minOf(l.info.frozenRows.toInt(), l.rows)
+    val fc = minOf(l.info.frozenCols.toInt(), l.cols)
+    val shiftX = if (col >= fc) state.pan.x else 0f
+    val shiftY = if (headerRow >= fr) state.pan.y else 0f
+    val x0 = head.x + l.colX[col] * k + shiftX
+    val x1 = head.x + l.colX[col + 1] * k + shiftX
+    val y0 = head.y + l.rowY[headerRow] * k + shiftY
+    val y1 = head.y + l.rowY[headerRow + 1] * k + shiftY
+    // A fixed, thumb-sized arrow that fits the cell it marks. It used to be a fraction of the cell
+    // (62% of its height), which on a phone made it 9.3dp tall for a 15pt row and took it away
+    // altogether below that: a sheet with slightly shorter rows, or a sheet zoomed out, showed no
+    // arrows at all, which is exactly how it looked on his workbook.
+    val size = minOf(14f * density, (y1 - y0) - 2f * density, (x1 - x0) - 2f * density)
+    // a cell too small to hold a mark at all (a zoomed-out sheet, a collapsed row) shows none
+    if (size < 4f * density) return null
+    val right = x1 - 2f * density
+    val top = y0 + (y1 - y0 - size) / 2f
+    return Rect(right - size, top, right, top + size)
+}
+
+/**
+ * The list arrow's box inside cell [row], [col], in the grid's own pixels with its top at 0: a small
+ * button at the cell's right edge, as wide as it is tall. Null when the cell is off the grid or too
+ * small to press.
+ */
+internal fun validationArrowBox(l: SheetLayout, state: SheetGridState, k: Float, density: Float, row: Int, col: Int): Rect? {
+    if (row < 0 || row + 1 >= l.rowY.size || col < 0 || col + 1 >= l.colX.size) return null
+    val a = sheetCorner(l, state, k, density, row, col)
+    val b = sheetCorner(l, state, k, density, row + 1, col + 1)
+    val h = b.y - a.y
+    val w = b.x - a.x
+    val size = minOf(h, w) * 0.55f
+    // too small to see or to press
+    if (size < 9f * density) return null
+    val right = b.x - 2f * density
+    val top = a.y + (h - size) / 2f
+    return Rect(right - size, top, right, top + size)
+}
+
+/**
+ * The column whose filter arrow is under [p] (a point in the grid's own pixels), and where that
+ * arrow is; null when the point is on no arrow.
+ */
+internal fun filterArrowAt(l: SheetLayout, state: SheetGridState, k: Float, density: Float, p: Offset, headerRow: Int): Pair<Int, Offset>? {
+    for (col in 0 until l.cols) {
+        val box = filterArrowBox(l, state, k, density, col, headerRow) ?: continue
+        // a little room round the arrow, so a thumb finds it
+        val reach = 5f * density
+        if (p.x >= box.left - reach && p.x <= box.right + reach && p.y >= box.top - reach && p.y <= box.bottom + reach) return col to box.center
+    }
+    return null
 }
 
 /**

@@ -1298,6 +1298,17 @@
     <string name="sheet_wrap">Renvoyer à la ligne</string>
     <string name="sheet_percent">Pourcentage</string>
     <string name="sheet_comma">Séparateur de milliers</string>
+    <string name="sheet_filter_toggle">Filtrer</string>
+    <string name="sheet_filter_of">Colonne %1$s</string>
+    <string name="sheet_filter_order">Ordre</string>
+    <string name="sheet_filter_sort_asc">Trier de A à Z</string>
+    <string name="sheet_filter_sort_desc">Trier de Z à A</string>
+    <string name="sheet_filter_values">Valeurs</string>
+    <string name="sheet_filter_select_all">Tout sélectionner</string>
+    <string name="sheet_filter_reading">Lecture des valeurs…</string>
+    <string name="sheet_filter_no_values">Cette colonne est vide</string>
+    <string name="sheet_filter_blanks">(Vides)</string>
+    <string name="sheet_filter_clear">Effacer le filtre</string>
     <string name="sheet_insert_row">Insérer une ligne</string>
     <string name="sheet_insert_column">Insérer une colonne</string>
     <string name="sheet_clear">Effacer le contenu</string>

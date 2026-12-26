@@ -1003,6 +1003,17 @@
     <string name="sheet_wrap">Moldar texto</string>
     <string name="sheet_percent">Percentagem</string>
     <string name="sheet_comma">Separador de milhares</string>
+    <string name="sheet_filter_toggle">Filtrar</string>
+    <string name="sheet_filter_of">Coluna %1$s</string>
+    <string name="sheet_filter_order">Ordem</string>
+    <string name="sheet_filter_sort_asc">Ordenar de A a Z</string>
+    <string name="sheet_filter_sort_desc">Ordenar de Z a A</string>
+    <string name="sheet_filter_values">Valores</string>
+    <string name="sheet_filter_select_all">Selecionar tudo</string>
+    <string name="sheet_filter_reading">A ler os valores…</string>
+    <string name="sheet_filter_no_values">Esta coluna está vazia</string>
+    <string name="sheet_filter_blanks">(Vazias)</string>
+    <string name="sheet_filter_clear">Limpar filtro</string>
     <string name="sheet_insert_row">Inserir linha</string>
     <string name="sheet_insert_column">Inserir coluna</string>
     <string name="sheet_clear">Limpar conteúdo</string>

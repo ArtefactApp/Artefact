@@ -1418,6 +1418,17 @@
     <string name="sheet_wrap">Text umbrechen</string>
     <string name="sheet_percent">Prozent</string>
     <string name="sheet_comma">Tausendertrennzeichen</string>
+    <string name="sheet_filter_toggle">Filter</string>
+    <string name="sheet_filter_of">Spalte %1$s</string>
+    <string name="sheet_filter_order">Reihenfolge</string>
+    <string name="sheet_filter_sort_asc">Aufsteigend sortieren</string>
+    <string name="sheet_filter_sort_desc">Absteigend sortieren</string>
+    <string name="sheet_filter_values">Werte</string>
+    <string name="sheet_filter_select_all">Alle auswählen</string>
+    <string name="sheet_filter_reading">Werte werden gelesen…</string>
+    <string name="sheet_filter_no_values">Diese Spalte ist leer</string>
+    <string name="sheet_filter_blanks">(Leer)</string>
+    <string name="sheet_filter_clear">Filter aufheben</string>
     <string name="sheet_insert_row">Zeile einfügen</string>
     <string name="sheet_insert_column">Spalte einfügen</string>
     <string name="sheet_clear">Inhalt löschen</string>
