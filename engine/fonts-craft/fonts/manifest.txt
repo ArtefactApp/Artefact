@@ -1,0 +1,17 @@
+# The faces this build embeds through the craft-fonts input (CRAFT_FONTS_DIR).
+#
+# family | style | file | scripts (ISO 15924, comma separated)
+#
+# Cairo is the Arabic face: it is what Arabic text written into a PDF is drawn with, and the
+# family the PDF editor offers for Arabic paragraphs. Arimo, Tinos and Carlito are the
+# metric-compatible stand-ins for Arial, Times New Roman and Calibri that phones do not have.
+# The files are the app's own assets (android/app/src/main/assets/fonts), so one copy in the
+# repository feeds both the APK and the engine.
+Cairo | Regular | ../../android/app/src/main/assets/fonts/Cairo-Regular.ttf | Arab,Latn
+Cairo | Bold | ../../android/app/src/main/assets/fonts/Cairo-Bold.ttf | Arab,Latn
+Arimo | Regular | ../../android/app/src/main/assets/fonts/Arimo-Regular.ttf | Latn
+Arimo | Bold | ../../android/app/src/main/assets/fonts/Arimo-Bold.ttf | Latn
+Tinos | Regular | ../../android/app/src/main/assets/fonts/Tinos-Regular.ttf | Latn
+Tinos | Bold | ../../android/app/src/main/assets/fonts/Tinos-Bold.ttf | Latn
+Carlito | Regular | ../../android/app/src/main/assets/fonts/Carlito-Regular.ttf | Latn
+Carlito | Bold | ../../android/app/src/main/assets/fonts/Carlito-Bold.ttf | Latn

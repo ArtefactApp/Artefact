@@ -3008,6 +3008,9 @@ pub struct BlockStyle {
     /// Fill colour (RGB 0–1).
     pub color: Option<[f64; 3]>,
     pub align: Option<crate::added::Align>,
+    /// Which way the paragraph reads: `Some(true)` right to left, `Some(false)` left to right.
+    /// `None` keeps the document's own order, which the first strong character of each row decides.
+    pub direction: Option<bool>,
     /// Draw a line under each line of text.
     pub underline: Option<bool>,
     /// Line spacing as a multiple of the font size (1.2 is ordinary).

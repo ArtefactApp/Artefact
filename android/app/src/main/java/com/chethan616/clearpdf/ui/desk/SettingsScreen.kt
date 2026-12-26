@@ -840,6 +840,10 @@ private fun LicencesPage(onBack: () -> Unit) {
             Credit("Dancing Script", stringResource(R.string.licences_role_signatures), "OFL-1.1 · The Dancing Script Project Authors", "https://github.com/googlefonts/DancingScript", "OFL-DancingScript.txt"),
             Credit("Source Sans 3, Source Serif 4", stringResource(R.string.licences_role_doc_fonts), "OFL-1.1 · Adobe", "https://github.com/adobe-fonts", "OFL-SourceSans3.txt"),
             Credit("Inter, JetBrains Mono", stringResource(R.string.licences_role_doc_fonts), "OFL-1.1 · The Inter and JetBrains Mono Project Authors", "https://github.com/rsms/inter"),
+            Credit("Cairo", stringResource(R.string.licences_role_arabic_font), "OFL-1.1 · The Cairo Project Authors (Mohamed Gaber)", "https://github.com/Gue3bara/Cairo", "OFL-Cairo.txt"),
+            Credit("Arimo", stringResource(R.string.licences_role_doc_fonts), "OFL-1.1 · The Arimo Project Authors", "https://github.com/googlefonts/Arimo", "OFL-Arimo.txt"),
+            Credit("Tinos", stringResource(R.string.licences_role_doc_fonts), "OFL-1.1 · The Tinos Project Authors", "https://github.com/googlefonts/tinos", "OFL-Tinos.txt"),
+            Credit("Carlito", stringResource(R.string.licences_role_doc_fonts), "OFL-1.1 · The Carlito Project Authors (Łukasz Dziedzic)", "https://github.com/googlefonts/carlito", "OFL-Carlito.txt"),
             Credit("Ubuntu Light", stringResource(R.string.licences_role_slide_font), "Ubuntu Font Licence 1.0 · Canonical Ltd., Dalton Maag", "https://design.ubuntu.com/font"),
         )),
         CreditGroup(R.string.licences_art, listOf(

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Edit PDF's font panel: the families Artefact ships, listed under the engine's own three. -->
+<resources>
+    <string name="edit_font_app_faces">Fonts in Artefact</string>
+    <string name="edit_font_loading">Loading %1$s…</string>
+    <string name="licences_role_arabic_font">The Arabic face</string>
+    <string name="edit_font_unusable">%1$s could not be loaded on this page</string>
+    <string name="edit_font_detected">Detected from the PDF</string>
+    <string name="edit_direction_ltr">Read left to right</string>
+    <string name="edit_direction_rtl">Read right to left</string>
+</resources>

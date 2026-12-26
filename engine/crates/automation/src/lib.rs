@@ -760,6 +760,13 @@ impl Automation {
                 if let Some(c) = a.opt_str("color")? {
                     style.color = Some(comments::parse_color(c)?);
                 }
+                if let Some(d) = a.opt_str("direction")? {
+                    style.direction = Some(match d {
+                        "rtl" => true,
+                        "ltr" => false,
+                        other => return Err(ToolError::InvalidArgs(format!("unknown direction {other:?} (ltr, rtl)"))),
+                    });
+                }
                 if let Some(al) = a.opt_str("align")? {
                     style.align = Some(match al {
                         "left" => pdfcraft_engine::TextAlign::Left,

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- لوحة الخطوط في محرر النصوص: الخطوط التي يشحنها التطبيق، تحت الثلاثة التي يعرفها المحرك. -->
+<resources>
+    <string name="edit_font_app_faces">خطوط في التطبيق</string>
+    <string name="edit_font_loading">جارٍ تحميل %1$s…</string>
+    <string name="licences_role_arabic_font">الخط العربي</string>
+    <string name="edit_font_unusable">تعذّر تحميل %1$s على هذه الصفحة</string>
+    <string name="edit_font_detected">مكتشف من الملف</string>
+    <string name="edit_direction_ltr">اتجاه النص من اليسار إلى اليمين</string>
+    <string name="edit_direction_rtl">اتجاه النص من اليمين إلى اليسار</string>
+</resources>

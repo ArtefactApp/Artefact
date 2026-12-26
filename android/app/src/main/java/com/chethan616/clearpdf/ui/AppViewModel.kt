@@ -635,7 +635,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         editDraft = null
         if (typed == para.text) return
         val eng = engine ?: return
-        runCatching { eng.tool("text_edit", paraArgs(para) + ("text" to typed)) }.onFailure { tell(it.userMessage) }
+        // The PDF's own subset cannot shape Arabic (PowerPoint strips its shaping tables), so a
+        // paragraph the app can name a bundled family for is set in that family's full face first:
+        // one import per page and family, and every later edit of the paragraph is a plain text
+        // edit. Without it the engine refuses with "complex text needs the complete source face".
+        val plain = paraArgs(para) + ("text" to typed)
+        val args = runCatching { editArgs(eng, doc, para, plain) }.getOrDefault(plain)
+        runCatching { eng.tool("text_edit", args) }.onFailure { tell(it.userMessage) }
         refresh(doc)
     }
 
@@ -2239,6 +2245,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Formatting the engine doesn't report back, kept per paragraph (page to number) while editing. */
     val editFont = androidx.compose.runtime.mutableStateMapOf<Pair<Int, Int>, String>()
     val editAlign = androidx.compose.runtime.mutableStateMapOf<Pair<Int, Int>, String>()
+
+    /** The direction a paragraph was set to read in ("ltr" or "rtl"), by page and paragraph. */
+    val editDirection = androidx.compose.runtime.mutableStateMapOf<Pair<Int, Int>, String>()
     val editUnderline = androidx.compose.runtime.mutableStateMapOf<Pair<Int, Int>, Boolean>()
 
     /** Typing in a paragraph: whether it opened with everything selected, and the text so far. */
@@ -2258,7 +2267,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val text = editDraft ?: para.text
         editing = null
         editDraft = null
-        if (text != para.text) runTool(doc, "text_edit", mapOf("page" to para.page + 1, "paragraph" to para.number, "text" to text))
+        if (text != para.text) editParagraph(doc, para, mapOf("page" to para.page + 1, "paragraph" to para.number, "text" to text))
     }
 
     private fun paraArgs(para: com.chethan616.clearpdf.ui.viewer.Paragraph) = mapOf<String, Any?>("page" to para.page + 1, "paragraph" to para.number)
@@ -2270,13 +2279,111 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val text = com.chethan616.clearpdf.ui.viewer.ListStyle.apply(base, style)
         if (text == base) return
         if (typing) editDraft = text
-        runTool(doc, "text_edit", paraArgs(para) + ("text" to text))
+        editParagraph(doc, para, paraArgs(para) + ("text" to text))
     }
 
     /** A formatting change to [para], applied to the page at once (with any typing so far). */
     fun styleParagraph(doc: OpenDocument, para: com.chethan616.clearpdf.ui.viewer.Paragraph, style: Map<String, Any?>) {
         val typed = editDraft?.takeIf { editing != null && it != para.text }
-        runTool(doc, "text_edit", paraArgs(para) + style + (if (typed != null) mapOf("text" to typed) else emptyMap()))
+        editParagraph(doc, para, paraArgs(para) + style + (if (typed != null) mapOf("text" to typed) else emptyMap()))
+    }
+
+    /** The family of the app's own that a paragraph is set in, by page and paragraph. */
+    val editFamily = androidx.compose.runtime.mutableStateMapOf<Pair<Int, Int>, String>()
+
+    /** The PDF font resource each of the app's faces was registered as, by page and family. */
+    private val registeredFaces = HashMap<Pair<Int, String>, String>()
+
+    /**
+     * Set [para] in one of the families Artefact ships. The face is loaded into the page first (the
+     * full face, which is what Arabic needs to be shaped), then the paragraph is set in it: its
+     * text, size, colour and place stay as they were, only the family changes.
+     */
+    fun setParagraphFont(doc: OpenDocument, para: com.chethan616.clearpdf.ui.viewer.Paragraph, face: com.chethan616.clearpdf.ui.viewer.EditorFont) {
+        val eng = engine ?: return
+        editFamily[para.page to para.number] = face.family
+        registeredFaces[para.page to face.family]?.let { resource ->
+            styleParagraph(doc, para, mapOf("font_resource" to resource))
+            return
+        }
+        viewModelScope.launch {
+            busy = text(R.string.edit_font_loading, face.family)
+            try {
+                val resource = ensureFace(eng, doc, para, face)
+                if (resource == null) tell(text(R.string.edit_font_unusable, face.family))
+                else styleParagraph(doc, para, mapOf("font_resource" to resource))
+            } catch (e: Exception) {
+                tell(e.userMessage)
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    /** The family [para] is edited in: his pick in the panel, else the one the PDF itself points at. */
+    private fun familyFor(para: com.chethan616.clearpdf.ui.viewer.Paragraph): com.chethan616.clearpdf.ui.viewer.EditorFont? {
+        val chosen = editFamily[para.page to para.number]
+        return com.chethan616.clearpdf.ui.viewer.EditorFonts.faces.firstOrNull { it.family == chosen }
+            ?: com.chethan616.clearpdf.ui.viewer.EditorFonts.detect(para.font, para.text)
+    }
+
+    /**
+     * [args] for a text_edit of [para], with the full face of the family it belongs to registered on
+     * the page and named, so the engine never has to shape Arabic out of the PDF's own subset (a
+     * producer strips the shaping tables from it, and the edit is refused with "complex text needs
+     * the complete source TrueType/OpenType face"). Latin paragraphs are left exactly as they are:
+     * their own fonts already encode them, and swapping a face nobody asked about would change how
+     * the document looks.
+     */
+    private suspend fun editArgs(
+        eng: Engine,
+        doc: OpenDocument,
+        para: com.chethan616.clearpdf.ui.viewer.Paragraph,
+        args: Map<String, Any?>,
+    ): Map<String, Any?> {
+        if (args.containsKey("font_resource") || args.containsKey("font")) return args
+        val chosen = editFamily[para.page to para.number]?.let { name ->
+            com.chethan616.clearpdf.ui.viewer.EditorFonts.faces.firstOrNull { it.family == name }
+        }
+        val text = (args["text"] as? String) ?: para.text
+        if (chosen == null && !com.chethan616.clearpdf.ui.viewer.EditorFonts.hasArabicScript(text)) return args
+        val face = chosen ?: com.chethan616.clearpdf.ui.viewer.EditorFonts.detect(para.font, para.text) ?: return args
+        val resource = ensureFace(eng, doc, para, face) ?: return args
+        editFamily[para.page to para.number] = face.family
+        return args + ("font_resource" to resource)
+    }
+
+    /** A text_edit of [para] that registers the family's full face first (see [editArgs]). */
+    private fun editParagraph(doc: OpenDocument, para: com.chethan616.clearpdf.ui.viewer.Paragraph, args: Map<String, Any?>, onError: () -> Unit = {}) {
+        val eng = engine ?: return
+        viewModelScope.launch {
+            val full = runCatching { editArgs(eng, doc, para, args) }.getOrDefault(args)
+            runTool(doc, "text_edit", full, onError)
+        }
+    }
+
+    /** [face]'s PDF font resource on [para]'s page, embedding the full face there the first time. */
+    private suspend fun ensureFace(
+        eng: Engine,
+        doc: OpenDocument,
+        para: com.chethan616.clearpdf.ui.viewer.Paragraph,
+        face: com.chethan616.clearpdf.ui.viewer.EditorFont,
+    ): String? {
+        registeredFaces[para.page to face.family]?.let { return it }
+        val file = withContext(Dispatchers.IO) { editorFont(face.asset(para.bold)) }
+        val out = eng.tool("text_font_import", mapOf("doc" to doc.id, "page" to para.page + 1, "path" to file.absolutePath))
+        val resource = out.optString("resource").takeIf { it.isNotEmpty() } ?: return null
+        registeredFaces[para.page to face.family] = resource
+        return resource
+    }
+
+    /** [asset] copied out of the APK, once, where the engine can read it as a file. */
+    private fun editorFont(asset: String): File {
+        val out = File(getApplication<Application>().cacheDir, "font-" + asset.substringAfterLast('/'))
+        if (!out.exists() || out.length() == 0L) {
+            getApplication<Application>().assets.open(asset).use { input -> out.outputStream().use { input.copyTo(it) } }
+        }
+        return out
     }
 
     /** The part of the paragraph being typed in that is selected (null: none, or a bare caret). */
@@ -2386,18 +2493,18 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             // all one style now, but maybe not the paragraph's own: say so explicitly
             if (chars.isNotEmpty() && chars[0] != (para.bold to para.italic)) listOf(com.chethan616.clearpdf.ui.viewer.StyleRun(0, chars.size, chars[0].first, chars[0].second)) else emptyList()
         }
-        runTool(doc, "text_edit", paraArgs(para) + mapOf("text" to words, "ranges" to listOf(one)))
+        editParagraph(doc, para, paraArgs(para) + mapOf("text" to words, "ranges" to listOf(one)))
     }
 
     /** Move [para] by ([dx], [dy]) points (right and down on screen). */
     fun moveParagraph(doc: OpenDocument, para: com.chethan616.clearpdf.ui.viewer.Paragraph, dx: Float, dy: Float) {
-        runTool(doc, "text_edit", paraArgs(para) + mapOf("dx" to dx.toDouble(), "dy" to -dy.toDouble()))
+        editParagraph(doc, para, paraArgs(para) + mapOf("dx" to dx.toDouble(), "dy" to -dy.toDouble()))
     }
 
     /** Rewrap [para] to [width] points, moving it [shift] points right first (dragged from the left). */
     fun resizeParagraph(doc: OpenDocument, para: com.chethan616.clearpdf.ui.viewer.Paragraph, width: Float, shift: Float) {
         val args = paraArgs(para) + ("width" to width.toDouble()) + (if (shift != 0f) mapOf("dx" to shift.toDouble()) else emptyMap())
-        runTool(doc, "text_edit", args)
+        editParagraph(doc, para, args)
     }
 
     /** Delete a whole paragraph: a whole element, so it asks first (deleting its characters does not). */

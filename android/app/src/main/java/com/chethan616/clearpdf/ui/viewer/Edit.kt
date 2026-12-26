@@ -237,15 +237,35 @@ private fun EditFormatBar(vm: AppViewModel, doc: OpenDocument, para: Paragraph) 
     Column(Modifier.fillMaxWidth()) {
         when (panel) {
             FormatPanel.Size -> SizePanel(para) { vm.styleParagraph(doc, para, mapOf("size" to it.toDouble())) }
-            FormatPanel.Font -> FontPanel(vm.editFont[para.page to para.number]) { f ->
-                vm.editFont[para.page to para.number] = f
-                vm.styleParagraph(doc, para, mapOf("font" to f, "bold" to para.bold, "italic" to para.italic))
+            FormatPanel.Font -> {
+                // the family the PDF itself points at, until he picks one himself
+                val detected = remember(para.page, para.number) { EditorFonts.detect(para.font, para.text) }
+                val chosen = vm.editFamily[para.page to para.number]
+                FontPanel(
+                    current = vm.editFont[para.page to para.number],
+                    family = chosen ?: detected?.family,
+                    detected = chosen == null && detected != null,
+                    onFont = { f ->
+                        vm.editFamily.remove(para.page to para.number)
+                        vm.editFont[para.page to para.number] = f
+                        vm.styleParagraph(doc, para, mapOf("font" to f, "bold" to para.bold, "italic" to para.italic))
+                    },
+                    onFamily = { face -> vm.setParagraphFont(doc, para, face) },
+                )
             }
             FormatPanel.Color -> ColorPanel(para.color) { vm.styleParagraph(doc, para, mapOf("color" to it)) }
-            FormatPanel.Align -> AlignPanel(vm.editAlign[para.page to para.number] ?: "left") { a ->
-                vm.editAlign[para.page to para.number] = a
-                vm.styleParagraph(doc, para, mapOf("align" to a))
-            }
+            FormatPanel.Align -> AlignPanel(
+                vm.editAlign[para.page to para.number] ?: "left",
+                vm.editDirection[para.page to para.number],
+                { a ->
+                    vm.editAlign[para.page to para.number] = a
+                    vm.styleParagraph(doc, para, mapOf("align" to a))
+                },
+                { d ->
+                    vm.editDirection[para.page to para.number] = d
+                    vm.styleParagraph(doc, para, mapOf("direction" to d))
+                },
+            )
             FormatPanel.List -> ListPanel(ListStyle.of(vm.editDraft?.takeIf { vm.editing != null } ?: para.text)) { vm.listParagraph(doc, para, it) }
             FormatPanel.None -> Unit
         }
@@ -360,26 +380,57 @@ private fun SizePanel(para: Paragraph, onSize: (Float) -> Unit) {
     }
 }
 
-/** The faces the engine can set text in, each named in its own face; the paragraph's own comes first. */
+/**
+ * The faces the engine can set text in, then every family Artefact ships (Arabic's Cairo among
+ * them); the paragraph's own comes first and the family it is set in is ticked.
+ */
 @Composable
-private fun FontPanel(current: String?, onFont: (String) -> Unit) {
+private fun FontPanel(current: String?, family: String?, detected: Boolean, onFont: (String) -> Unit, onFamily: (EditorFont) -> Unit) {
     val c = pdfColors
     val faces = listOf(null to R.string.edit_font_original, "helvetica" to R.string.edit_font_sans, "times" to R.string.edit_font_serif, "courier" to R.string.edit_font_mono)
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).barTopLine().padding(horizontal = 24.dp, vertical = 4.dp)) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp).barTopLine().padding(horizontal = 24.dp, vertical = 4.dp)) {
         items(faces.size) { i ->
             val (key, name) = faces[i]
-            val chosen = key == current
-            Row(
-                Modifier.fillMaxWidth().height(42.dp).clickable(enabled = key != null) { if (key != null) onFont(key) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            FontRow(
+                stringResource(name),
+                chosen = key == current,
+                enabled = key != null,
+                secondary = key == null,
+                family = when (key) { "times" -> FontFamily.Serif; "courier" -> FontFamily.Monospace; else -> FontFamily.SansSerif },
+            ) { if (key != null) onFont(key) }
+        }
+        item {
+            Text(
+                stringResource(R.string.edit_font_app_faces), color = c.textSecondary, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+            )
+            if (detected) {
                 Text(
-                    stringResource(name), color = if (key == null) c.textSecondary else c.label, fontSize = 17.sp, modifier = Modifier.weight(1f),
-                    fontFamily = when (key) { "times" -> FontFamily.Serif; "courier" -> FontFamily.Monospace; else -> FontFamily.SansSerif },
+                    stringResource(R.string.edit_font_detected), color = c.textTertiary, fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
-                if (chosen) Icon(LucideIcons.Check, null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
             }
         }
+        items(EditorFonts.faces.size) { i ->
+            val face = EditorFonts.faces[i]
+            FontRow(face.family, chosen = face.family == family, enabled = true, secondary = false, family = FontFamily.SansSerif) { onFamily(face) }
+        }
+    }
+}
+
+/** One family in the font panel: its name, ticked when the paragraph is set in it. */
+@Composable
+private fun FontRow(label: String, chosen: Boolean, enabled: Boolean, secondary: Boolean, family: FontFamily, onClick: () -> Unit) {
+    val c = pdfColors
+    Row(
+        Modifier.fillMaxWidth().height(42.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label, color = if (secondary) c.textSecondary else c.label, fontSize = 17.sp, modifier = Modifier.weight(1f),
+            fontFamily = family,
+        )
+        if (chosen) Icon(LucideIcons.Check, null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -416,7 +467,7 @@ private fun ListPanel(current: ListStyle, onPick: (ListStyle) -> Unit) {
 }
 
 @Composable
-private fun AlignPanel(current: String, onAlign: (String) -> Unit) {
+private fun AlignPanel(current: String, direction: String?, onAlign: (String) -> Unit, onDirection: (String) -> Unit) {
     val c = pdfColors
     Row(Modifier.fillMaxWidth().barTopLine().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
         for (a in listOf("left", "right", "center", "justify")) {
@@ -425,6 +476,22 @@ private fun AlignPanel(current: String, onAlign: (String) -> Unit) {
                 Modifier.size(40.dp).clickable { onAlign(a) }.semantics { contentDescription = description },
                 contentAlignment = Alignment.Center,
             ) { Icon(alignIcon(a), null, tint = if (a == current) c.toolAccent else c.icon, modifier = Modifier.size(24.dp)) }
+        }
+        // Which way the paragraph reads. Arabic and Hebrew paragraphs are usually right to left
+        // already; this is for the ones a producer left ambiguous, or mixed rows.
+        for (d in listOf("ltr", "rtl")) {
+            val description = stringResource(if (d == "rtl") R.string.edit_direction_rtl else R.string.edit_direction_ltr)
+            Box(
+                Modifier.size(40.dp).clickable { onDirection(d) }.semantics { contentDescription = description },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (d == "rtl") "RTL" else "LTR",
+                    color = if (d == direction) c.toolAccent else c.icon,
+                    fontSize = 13.sp,
+                    fontWeight = if (d == direction) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
         }
     }
 }
