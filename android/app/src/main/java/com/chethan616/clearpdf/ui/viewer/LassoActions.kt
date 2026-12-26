@@ -20,6 +20,11 @@ internal fun isLassoClipboardSupported(comment: CommentInfo): Boolean {
     return when (comment.subtype) {
         "Text", "Square", "Circle" -> true
         "FreeText" -> !comment.kind.contains("callout", ignoreCase = true)
+        "Polygon", "PolyLine" -> comment.points.size >= 4 && comment.points.size % 2 == 0 && comment.points.all(Float::isFinite)
+        "Ink" -> comment.inkStrokes.isNotEmpty() && comment.inkStrokes.all {
+            it.size >= 4 && it.size % 2 == 0 && it.all(Float::isFinite)
+        }
+        "Line" -> comment.points.size == 4 && comment.points.all(Float::isFinite)
         else -> false
     }
 }
@@ -64,20 +69,22 @@ private fun deleteLassoComments(
     if (doc.lasso.busy || refs.isEmpty()) return
     doc.lasso.busy = true
     scope.launch {
-        val pending = refs.toMutableList()
         try {
             refreshLassoDocument(doc)
-            while (pending.isNotEmpty()) {
-                val next = pending.mapNotNull { ref -> resolveAnnotation(doc.comments, ref)?.let { ref to it } }
-                    .maxWithOrNull(compareBy<Pair<AnnotationRef, CommentInfo>> { it.second.page }.thenBy { it.second.index })
-                    ?: break
-                val (ref, comment) = next
-                doc.engine.tool("comment_delete", commentArgs(comment) + ("doc" to doc.id))
-                refreshLassoDocument(doc)
-                pending.remove(ref)
-                doc.lasso.selected.remove(ref)
-                refreshSelectedRefs(doc)
+            val comments = refs.mapNotNull { ref -> resolveAnnotation(doc.comments, ref) }
+            for ((page, pageComments) in comments.groupBy(CommentInfo::page)) {
+                doc.engine.tool(
+                    "comment_delete",
+                    mapOf(
+                        "doc" to doc.id,
+                        "page" to page.toInt() + 1,
+                        "indices" to pageComments.map { it.index.toInt() + 1 }.distinct().sortedDescending(),
+                    ),
+                )
             }
+            refreshLassoDocument(doc)
+            doc.lasso.selected.removeAll(refs.toSet())
+            refreshSelectedRefs(doc)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             vm.tell(e.userMessage)
@@ -88,10 +95,16 @@ private fun deleteLassoComments(
     }
 }
 
-private val LASSO_RESIZABLE_SUBTYPES = setOf("Square", "Circle", "FreeText", "Stamp", "Ink")
+private val LASSO_RESIZABLE_SUBTYPES = setOf("Square", "Circle", "FreeText", "Stamp", "Ink", "Line", "Polygon", "PolyLine")
 
 internal fun isLassoResizable(selected: List<CommentInfo>): Boolean =
     selected.isNotEmpty() && selected.all { !it.locked && it.subtype in LASSO_RESIZABLE_SUBTYPES && it.rect.size >= 4 }
+
+internal fun isLassoRotatable(selected: List<CommentInfo>): Boolean =
+    selected.isNotEmpty() && selected.all {
+        !it.locked && it.subtype in setOf("Line", "Polygon", "PolyLine") &&
+            it.points.size >= 4 && it.points.size % 2 == 0
+    }
 
 internal fun resizeLassoSelection(
     scope: CoroutineScope,
@@ -111,51 +124,37 @@ internal fun resizeLassoSelection(
     }
     val bounds = lassoBounds(selected) ?: return
     val planned = selected.map { comment ->
-        val rect = scaleLassoRect(comment.rect, bounds, scale)
-            ?: return vm.tell(text(R.string.lasso_resize_unsupported))
-        comment.annotationRef() to rect
+        val resize = when (comment.subtype) {
+            "Line", "Polygon", "PolyLine" -> scaleLassoPoints(comment.points, bounds, scale)?.let { LassoResize.Points(it) }
+            else -> scaleLassoRect(comment.rect, bounds, scale)?.let { LassoResize.Rect(it) }
+        } ?: return vm.tell(text(R.string.lasso_resize_unsupported))
+        comment.annotationRef() to resize
     }
     doc.lasso.busy = true
     scope.launch {
-        val changed = mutableListOf<Pair<AnnotationRef, List<Float>>>()
         var resized = false
         try {
             refreshLassoDocument(doc)
-            for ((ref, rect) in planned) {
-                val comment = resolveAnnotation(doc.comments, ref) ?: continue
-                doc.engine.tool(
-                    "comment_edit",
-                    commentArgs(comment) + mapOf("rect" to rect.map(Float::toDouble), "doc" to doc.id),
-                )
-                changed += comment.annotationRef() to comment.rect.take(4)
-                refreshLassoDocument(doc)
-                val updated = doc.comments.firstOrNull { it.page == comment.page && it.name != null && it.name == comment.name }
-                    ?: doc.comments.firstOrNull { it.page == comment.page && it.index == comment.index }
-                if (updated != null) {
-                    val selectedIndex = doc.lasso.selected.indexOf(ref)
-                    if (selectedIndex >= 0) doc.lasso.selected[selectedIndex] = updated.annotationRef()
-                }
-            }
+            val comments = planned.mapNotNull { (ref, _) -> resolveAnnotation(doc.comments, ref) }
+            if (comments.size != planned.size) throw IllegalStateException("Could not resolve every selected annotation")
+            val rects = planned.map { (_, resize) -> (resize as? LassoResize.Rect)?.values?.map(Float::toDouble) }
+            val pointSets = planned.map { (_, resize) -> (resize as? LassoResize.Points)?.values?.map(Float::toDouble) }
+            doc.engine.tool(
+                "comment_edit",
+                mapOf(
+                    "doc" to doc.id,
+                    "page" to comments.first().page.toInt() + 1,
+                    "indices" to comments.map { it.index.toInt() + 1 },
+                    "rects" to rects,
+                    "point_sets" to pointSets,
+                ),
+            )
+            refreshLassoDocument(doc)
+            refreshSelectedRefs(doc)
             resized = true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            var rollbackFailed = false
-            for ((ref, oldRect) in changed.asReversed()) {
-                try {
-                    refreshLassoDocument(doc)
-                    val comment = resolveAnnotation(doc.comments, ref)
-                        ?: throw IllegalStateException("Could not find an annotation to restore")
-                    doc.engine.tool(
-                        "comment_edit",
-                        commentArgs(comment) + mapOf("rect" to oldRect.map(Float::toDouble), "doc" to doc.id),
-                    )
-                    refreshLassoDocument(doc)
-                } catch (rollbackError: Exception) {
-                    if (rollbackError is CancellationException) throw rollbackError
-                    rollbackFailed = true
-                }
-            }
-            vm.tell(if (rollbackFailed) text(R.string.lasso_resize_partial_failure) else e.userMessage)
+            vm.tell(e.userMessage)
             refreshAfterLassoFailure(vm, doc)
         } finally {
             if (resized) {
@@ -182,30 +181,29 @@ internal fun moveLassoSelection(
         return
     }
 
-    val refs = doc.lasso.selected.toList()
+    val refs = resolvedLassoSelection(doc)
+        .filter { it.page.toInt() == doc.lasso.page }
+        .map(CommentInfo::annotationRef)
+    if (refs.isEmpty()) return
     doc.lasso.busy = true
     scope.launch {
         var moved = false
         try {
             refreshLassoDocument(doc)
-            for (ref in refs) {
-                val comment = resolveAnnotation(doc.comments, ref) ?: continue
-                if (comment.locked) continue
-                doc.engine.tool(
-                    "comment_edit",
-                    commentArgs(comment) + mapOf(
-                        "move" to listOf(delta.x.toDouble(), delta.y.toDouble()),
-                        "doc" to doc.id,
-                    ),
-                )
-                moved = true
-                refreshLassoDocument(doc)
-                val updated = doc.comments.firstOrNull { it.page == comment.page && it.index == comment.index }
-                if (updated != null) {
-                    val selectedIndex = doc.lasso.selected.indexOf(ref)
-                    if (selectedIndex >= 0) doc.lasso.selected[selectedIndex] = updated.annotationRef()
-                }
-            }
+            val comments = refs.mapNotNull { ref -> resolveAnnotation(doc.comments, ref) }
+            if (comments.size != refs.size) throw IllegalStateException("Could not resolve every selected annotation")
+            doc.engine.tool(
+                "comment_edit",
+                mapOf(
+                    "doc" to doc.id,
+                    "page" to comments.first().page.toInt() + 1,
+                    "indices" to comments.map { it.index.toInt() + 1 },
+                    "moves" to comments.map { listOf(delta.x.toDouble(), delta.y.toDouble()) },
+                ),
+            )
+            refreshLassoDocument(doc)
+            refreshSelectedRefs(doc)
+            moved = true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             vm.tell(e.userMessage)
@@ -219,6 +217,62 @@ internal fun moveLassoSelection(
             doc.lasso.busy = false
             doc.lasso.dragOffset = androidx.compose.ui.geometry.Offset.Zero
             resolvedLassoSelection(doc)
+        }
+    }
+}
+
+internal fun rotateLassoSelection(
+    scope: CoroutineScope,
+    vm: AppViewModel,
+    doc: OpenDocument,
+    degrees: Float,
+) {
+    if (doc.lasso.busy || degrees == 0f) return
+    val selected = resolvedLassoSelection(doc).filter { it.page.toInt() == doc.lasso.page }
+    if (selected.any { it.locked }) {
+        vm.tell(text(R.string.lasso_locked))
+        return
+    }
+    if (selected.size != doc.lasso.selected.size || !isLassoRotatable(selected)) {
+        vm.tell(text(R.string.lasso_resize_unsupported))
+        return
+    }
+    val bounds = lassoBounds(selected) ?: return
+    val planned = selected.map { comment ->
+        rotateLassoPoints(comment.points, bounds, degrees)?.let { comment.annotationRef() to it }
+            ?: return vm.tell(text(R.string.lasso_resize_unsupported))
+    }
+    doc.lasso.busy = true
+    scope.launch {
+        var rotated = false
+        try {
+            refreshLassoDocument(doc)
+            val comments = planned.mapNotNull { (ref, _) -> resolveAnnotation(doc.comments, ref) }
+            if (comments.size != planned.size) throw IllegalStateException("Could not resolve every selected annotation")
+            doc.engine.tool(
+                "comment_edit",
+                mapOf(
+                    "doc" to doc.id,
+                    "page" to comments.first().page.toInt() + 1,
+                    "indices" to comments.map { it.index.toInt() + 1 },
+                    "point_sets" to planned.map { (_, points) -> points.map(Float::toDouble) },
+                ),
+            )
+            refreshLassoDocument(doc)
+            refreshSelectedRefs(doc)
+            rotated = true
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            vm.tell(e.userMessage)
+            refreshAfterLassoFailure(vm, doc)
+        } finally {
+            if (rotated) {
+                val path = rotateLassoPath(doc.lasso.selectionPath.toList(), bounds, degrees)
+                doc.lasso.selectionPath.clear()
+                doc.lasso.selectionPath.addAll(path)
+            }
+            doc.lasso.busy = false
+            refreshSelectedRefs(doc)
         }
     }
 }
@@ -278,11 +332,6 @@ private suspend fun assignToActiveLayer(doc: OpenDocument, result: org.json.JSON
     }
 }
 
-private fun commentArgs(comment: CommentInfo) = mapOf(
-    "page" to comment.page.toInt() + 1,
-    "index" to comment.index.toInt() + 1,
-)
-
 private suspend fun refreshLassoDocument(doc: OpenDocument) {
     val info = doc.engine.command { document(doc.id) }
     doc.update(info)
@@ -304,7 +353,12 @@ private fun refreshSelectedRefs(doc: OpenDocument) {
     doc.lasso.selected.addAll(current)
 }
 
-private fun commentAddArgs(source: CommentInfo, page: Int, pageWidth: Float, pageHeight: Float): Map<String, Any?>? {
+private sealed interface LassoResize {
+    data class Rect(val values: List<Float>) : LassoResize
+    data class Points(val values: List<Float>) : LassoResize
+}
+
+internal fun commentAddArgs(source: CommentInfo, page: Int, pageWidth: Float, pageHeight: Float): Map<String, Any?>? {
     val rect = source.rect.take(4)
     if (rect.size < 4 || rect.any { !it.isFinite() }) return null
     val left = minOf(rect[0], rect[2])
@@ -320,7 +374,17 @@ private fun commentAddArgs(source: CommentInfo, page: Int, pageWidth: Float, pag
     val dx = shift(left, right, pageWidth)
     val dy = shift(top, bottom, pageHeight)
     val shifted = listOf(left + dx, top + dy, right + dx, bottom + dy).map { it.toDouble() }
+    fun shiftedPoints(points: List<Float>): List<List<Double>> {
+        val result = mutableListOf<List<Double>>()
+        var index = 0
+        while (index + 1 < points.size) {
+            result += listOf((points[index] + dx).toDouble(), (points[index + 1] + dy).toDouble())
+            index += 2
+        }
+        return result
+    }
     val color = source.color?.let { "#%06X".format(Locale.ROOT, it.toLong() and 0xFFFFFF) }
+    val fill = source.fill?.let { "#%06X".format(Locale.ROOT, it.toLong() and 0xFFFFFF) }
     val args = mutableMapOf<String, Any?>("page" to page + 1)
     if (color != null) args["color"] = color
     args["opacity"] = source.opacity.toDouble()
@@ -335,18 +399,43 @@ private fun commentAddArgs(source: CommentInfo, page: Int, pageWidth: Float, pag
         "Square" -> {
             args["type"] = "rectangle"
             args["rect"] = shifted
+            fill?.let { args["fill"] = it }
         }
         "Circle" -> {
             args["type"] = "oval"
             args["rect"] = shifted
+            fill?.let { args["fill"] = it }
         }
         "FreeText" -> {
             if (source.kind.contains("callout", ignoreCase = true)) return null
             args["type"] = "textbox"
             args["rect"] = shifted
             source.contents?.let { args["contents"] = it }
+            fill?.let { args["fill"] = it }
+        }
+        "Polygon" -> {
+            args["type"] = "polygon"
+            args["points"] = shiftedPoints(source.points)
+            fill?.let { args["fill"] = it }
+        }
+        "PolyLine" -> {
+            args["type"] = "polyline"
+            args["points"] = shiftedPoints(source.points)
+        }
+        "Ink" -> {
+            args["type"] = "ink"
+            args["strokes"] = source.inkStrokes.map { shiftedPoints(it) }
+        }
+        "Line" -> {
+            args["type"] = "line"
+            val points = shiftedPoints(source.points)
+            if (points.size != 2) return null
+            args["from"] = points[0]
+            args["to"] = points[1]
+            if (source.lineEndings.isNotEmpty()) args["endings"] = source.lineEndings
         }
         else -> return null
     }
+
     return args
 }

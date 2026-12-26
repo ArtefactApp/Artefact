@@ -121,6 +121,26 @@ class LassoSelectionTest {
     }
 
     @Test
+    fun groupResizeScalesEveryVectorPointFromTheSelectionTopLeft() {
+        val bounds = Rect(10f, 20f, 50f, 60f)
+        assertEquals(
+            listOf(10f, 20f, 50f, 60f),
+            scaleLassoPoints(listOf(10f, 20f, 30f, 40f), bounds, Offset(2f, 2f)),
+        )
+        assertNull(scaleLassoPoints(listOf(10f, 20f, Float.NaN, 40f), bounds, Offset(2f, 2f)))
+    }
+
+    @Test
+    fun vectorRotationTurnsEveryPointAroundTheSelectionCenter() {
+        val bounds = Rect(10f, 20f, 50f, 60f)
+        assertEquals(
+            listOf(50f, 20f, 30f, 40f),
+            rotateLassoPoints(listOf(10f, 20f, 30f, 40f), bounds, 90f),
+        )
+        assertNull(rotateLassoPoints(listOf(10f, 20f, 30f, 40f), bounds, 45f))
+    }
+
+    @Test
     fun lassoBoundaryMovesAndScalesWithItsSelection() {
         val path = listOf(Offset(10f, 20f), Offset(30f, 40f))
         val bounds = Rect(10f, 20f, 50f, 60f)
@@ -148,6 +168,15 @@ class LassoSelectionTest {
         assertTrue(isLassoResizable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Ink"))))
         assertFalse(isLassoResizable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Text"))))
         assertFalse(isLassoResizable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Square", locked = true))))
+        assertTrue(isLassoResizable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Polygon", points = listOf(0f, 0f, 10f, 0f, 10f, 10f)))))
+        assertTrue(isLassoResizable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Line", points = listOf(0f, 0f, 10f, 10f)))))
+    }
+
+    @Test
+    fun groupRotationRequiresUnlockedPointGeometry() {
+        assertTrue(isLassoRotatable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Polygon", points = listOf(0f, 0f, 10f, 0f, 10f, 10f)))))
+        assertFalse(isLassoRotatable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Square"))))
+        assertFalse(isLassoRotatable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Line", locked = true, points = listOf(0f, 0f, 10f, 10f)))))
     }
 
     @Test
@@ -162,14 +191,46 @@ class LassoSelectionTest {
     }
 
     @Test
-    fun clipboardSupportIsLimitedToReconstructibleBasicAnnotations() {
+    fun clipboardSupportIncludesReconstructibleVectorAnnotations() {
         assertTrue(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "Text")))
         assertTrue(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "Square")))
         assertTrue(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "Circle")))
         assertTrue(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "FreeText")))
-        assertFalse(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "Ink")))
+        assertTrue(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "Ink", inkStrokes = listOf(listOf(0f, 0f, 1f, 1f)))))
+        assertTrue(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "Polygon", points = listOf(0f, 0f, 1f, 0f, 1f, 1f))))
+        assertTrue(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "PolyLine", points = listOf(0f, 0f, 1f, 1f))))
         assertFalse(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "FreeText", kind = "Callout")))
         assertFalse(isLassoClipboardSupported(comment(0u, 0u, listOf(0f, 0f, 1f, 1f), subtype = "Text", fillSign = true)))
+    }
+
+    @Test
+    fun vectorClipboardArgsPreserveGeometryFillAndLineEndings() {
+        val polygon = comment(
+            0u,
+            0u,
+            listOf(10f, 20f, 40f, 50f),
+            subtype = "Polygon",
+            points = listOf(10f, 20f, 40f, 20f, 40f, 50f),
+            fill = 0x112233u,
+        )
+        val polygonArgs = commentAddArgs(polygon, 0, 500f, 500f)!!
+        assertEquals("polygon", polygonArgs["type"])
+        assertEquals("#112233", polygonArgs["fill"])
+        assertEquals(listOf(listOf(22.0, 32.0), listOf(52.0, 32.0), listOf(52.0, 62.0)), polygonArgs["points"])
+
+        val line = comment(
+            0u,
+            0u,
+            listOf(10f, 20f, 40f, 50f),
+            subtype = "Line",
+            points = listOf(10f, 20f, 40f, 50f),
+            lineEndings = listOf("None", "OpenArrow"),
+        )
+        val lineArgs = commentAddArgs(line, 0, 500f, 500f)!!
+        assertEquals("line", lineArgs["type"])
+        assertEquals(listOf(22.0, 32.0), lineArgs["from"])
+        assertEquals(listOf(52.0, 62.0), lineArgs["to"])
+        assertEquals(listOf("None", "OpenArrow"), lineArgs["endings"])
     }
 
     private fun comment(
@@ -184,6 +245,8 @@ class LassoSelectionTest {
         points: List<Float> = emptyList(),
         quads: List<Float> = emptyList(),
         inkStrokes: List<List<Float>> = emptyList(),
+        fill: UInt? = null,
+        lineEndings: List<String> = emptyList(),
     ) = CommentInfo(
         page = page,
         index = index,
@@ -201,6 +264,8 @@ class LassoSelectionTest {
         fillSign = fillSign,
         opacity = 1f,
         width = null,
+        fill = fill,
+        lineEndings = lineEndings,
         points = points,
         quads = quads,
         inkStrokes = inkStrokes,

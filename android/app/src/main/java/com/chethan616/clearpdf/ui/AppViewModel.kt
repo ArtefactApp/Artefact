@@ -4829,6 +4829,53 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         runTool(doc, "comment_delete", commentArgs(c))
     }
 
+    fun deleteAnnotations(
+        doc: OpenDocument,
+        comments: List<com.chethan616.clearpdf.core.CommentInfo>,
+        onDone: (Boolean) -> Unit = {},
+        onError: () -> Unit = {},
+    ) {
+        if (comments.isEmpty()) {
+            onDone(false)
+            return
+        }
+        val page = comments.first().page
+        if (comments.any { it.page != page }) {
+            tell(text(R.string.lasso_resize_unsupported))
+            onError()
+            return
+        }
+        if (comments.any { it.locked }) {
+            tell(text(R.string.lasso_locked))
+            onDone(false)
+            return
+        }
+        runTool(
+            doc,
+            "comment_delete",
+            mapOf("page" to page.toInt() + 1, "indices" to comments.map { it.index.toInt() + 1 }.distinct()),
+            onError = onError,
+        ) { onDone(true) }
+    }
+
+    fun styleAnnotations(
+        doc: OpenDocument,
+        comments: List<com.chethan616.clearpdf.core.CommentInfo>,
+        style: Map<String, Any?>,
+    ) {
+        if (comments.isEmpty()) return
+        val page = comments.first().page
+        val pageComments = comments.filter { it.page == page }
+        val unlocked = pageComments.filterNot { it.locked }
+        if (unlocked.size != pageComments.size) tell(text(R.string.lasso_locked))
+        if (unlocked.isEmpty()) return
+        runTool(
+            doc,
+            "comment_edit",
+            mapOf("page" to page.toInt() + 1, "indices" to unlocked.map { it.index.toInt() + 1 }.distinct()) + style,
+        )
+    }
+
     fun eraseInk(
         doc: OpenDocument,
         page: Int,
@@ -4845,7 +4892,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 "radius" to radius.toDouble(),
             ),
             onError = onError,
-        ) { result -> onDone(!result.has("erased")) }
+        ) { result -> onDone(result.optInt("erased", 0) > 0) }
     }
 
     fun undoDrawErase(doc: OpenDocument) {

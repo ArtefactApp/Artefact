@@ -43,7 +43,20 @@ enum class CommentMode { Text, Voice }
 enum class DrawMode { Pen, Highlighter, Eraser, Shape }
 
 /** Geometric shapes drawn by dragging from one corner to the opposite corner. */
-enum class DrawShape { Line, Arrow, Rectangle, Square, Circle, Ellipse, Triangle, Polygon }
+enum class DrawShape {
+    Line, Arrow, DoubleArrow,
+    Rectangle, RoundedRectangle, Square, Circle, Ellipse,
+    Triangle, RightTriangle, Diamond, Pentagon, Hexagon, Octagon, Star,
+    LeftArrow, RightArrow, UpArrow, DownArrow, Chevron,
+    Process, Decision, Terminator, Document, InputOutput, Database,
+    SpeechBubble, Callout,
+    Plus, Minus, Multiply, Divide, Equals,
+    Polygon,
+}
+
+enum class DrawShapeCategory { Basic, Arrows, Flowchart, Callouts, Math }
+
+enum class DrawEraserMode { Stroke, Object, Area }
 
 /** What the bottom sheet over the viewer shows. */
 enum class ViewerSheet { None, More, ViewSettings, Attachments, Bookmarks, Comments, ExportHighlights, Signatures, SaveAs, SlideNotes, Layers, Info }
@@ -72,6 +85,7 @@ class ViewerController {
 
     /** The active tool's open picker (colour, thickness, text size), and Fill & Sign's Sign panel. */
     var picker by mutableStateOf(Picker.None)
+    var pickerStyle by mutableStateOf<StyledTool?>(null)
     var signPanel by mutableStateOf(false)
 
     /** Find is open in the top bar. */
@@ -132,6 +146,7 @@ class ViewerController {
         tool = if (tool == t) ViewerTool.None else t
         lassoSelectionMode = false
         picker = Picker.None
+        pickerStyle = null
         signPanel = false
         barsVisible = true
         sheet = ViewerSheet.None

@@ -99,10 +99,26 @@ pub(crate) fn rect_to_view(p: &PageInfo, r: [f32; 4]) -> [f32; 4] {
 impl Args<'_> {
     pub(crate) fn nums<const N: usize>(&self, key: &str) -> Result<Option<[f64; N]>> {
         let Some(v) = self.get(key) else { return Ok(None) };
+        Self::nums_value(v, key).map(Some)
+    }
+
+    fn nums_value<const N: usize>(v: &Value, key: &str) -> Result<[f64; N]> {
         let wrong = || Self::wrong(key, &format!("an array of {N} numbers"));
         let arr = v.as_array().ok_or_else(wrong)?;
         let nums: Vec<f64> = arr.iter().map(|x| x.as_f64().filter(|f| f.is_finite())).collect::<Option<_>>().ok_or_else(wrong)?;
-        <[f64; N]>::try_from(nums).map(Some).map_err(|_| wrong())
+        <[f64; N]>::try_from(nums).map_err(|_| wrong())
+    }
+
+    fn targeted_value(&self, key: &str, target_count: usize, target_index: usize) -> Result<Option<&Value>> {
+        let Some(values) = self.get(key) else { return Ok(None) };
+        let values = values.as_array().ok_or_else(|| Self::wrong(key, "an array with one value per selected comment"))?;
+        if values.len() != target_count {
+            return Err(ToolError::InvalidArgs(format!("{key} must contain one value per selected comment")));
+        }
+        Ok(match &values[target_index] {
+            value if value.is_null() => None,
+            value => Some(value),
+        })
     }
 
     fn need<const N: usize>(&self, key: &str, why: &str) -> Result<[f64; N]> {
@@ -641,7 +657,52 @@ impl Automation {
     }
 
     pub(crate) fn comment_edit(&mut self, a: &Args) -> Result<Value> {
-        let (page, index) = self.comment_target(a)?;
+        let targets = if let Some(indices) = a.get("indices") {
+            let page = self.page(a)?;
+            let values = indices
+                .as_array()
+                .filter(|items| !items.is_empty())
+                .ok_or_else(|| ToolError::InvalidArgs("indices must be a non-empty array of page annotation indices".into()))?;
+            let comments = self.comments(a)?;
+            let mut targets = Vec::with_capacity(values.len());
+            for value in values {
+                let one_based = value
+                    .as_u64()
+                    .filter(|index| *index > 0)
+                    .ok_or_else(|| ToolError::InvalidArgs("indices must contain positive 1-based integers".into()))?;
+                let index = usize::try_from(one_based - 1).map_err(|_| ToolError::InvalidArgs("an annotation index is too large".into()))?;
+                if !comments.iter().any(|comment| comment.page == page && comment.index == index) {
+                    return Err(failed(format!("there is no comment {} on page {} (see comment_list)", index + 1, page + 1)));
+                }
+                if targets.iter().any(|target: &(usize, usize)| *target == (page, index)) {
+                    return Err(ToolError::InvalidArgs("indices must not contain duplicates".into()));
+                }
+                targets.push((page, index));
+            }
+            targets
+        } else {
+            vec![self.comment_target(a)?]
+        };
+        for (common, targeted) in [("move", "moves"), ("rect", "rects"), ("points", "point_sets")] {
+            if a.get(common).is_some() && a.get(targeted).is_some() {
+                return Err(ToolError::InvalidArgs(format!("{common} and {targeted} cannot be used together")));
+            }
+        }
+        let target_count = targets.len();
+        let mut edits = Vec::new();
+        for (target_index, (page, index)) in targets.into_iter().enumerate() {
+            edits.extend(self.comment_edit_operations(a, page, index, target_count, target_index)?);
+        }
+        if edits.is_empty() {
+            return Err(ToolError::InvalidArgs(
+                "nothing to change: pass contents, color, opacity, width, fill, font_size, rect, move or points".into(),
+            ));
+        }
+        let edit = if edits.len() == 1 { edits.remove(0) } else { Edit::Batch { label: "Edit comment".into(), edits } };
+        self.apply(a, edit)
+    }
+
+    fn comment_edit_operations(&self, a: &Args, page: usize, index: usize, target_count: usize, target_index: usize) -> Result<Vec<Edit>> {
         let info = self.doc(a)?.info.pages[page].clone();
         let mut edits = Vec::new();
         if let Some(text) = a.opt_str("contents")? {
@@ -661,19 +722,29 @@ impl Automation {
             }
             edits.push(Edit::FontSizeAnnotation { page, index, size });
         }
-        if let Some(r) = a.nums::<4>("rect")? {
-            // The rectangle as comment_list reports it: where the comment is drawn.
+        let rect = if let Some(r) = a.targeted_value("rects", target_count, target_index)? {
+            Some(Args::nums_value::<4>(r, "rects")?)
+        } else {
+            a.nums::<4>("rect")?
+        };
+        if let Some(r) = rect {
             let doc = self.doc(a)?;
             let rect = rect_to_user(&info, r);
             let rect =
                 doc.info.annotations.iter().find(|c| c.page == page && c.index == index).map_or(rect, |c| c.rect_for_shown(rect, info.rotation));
             edits.push(Edit::ResizeAnnotation { page, index, rect });
         }
-        if let Some([dx, dy]) = a.nums::<2>("move")? {
+        let move_delta = if let Some(m) = a.targeted_value("moves", target_count, target_index)? {
+            Some(Args::nums_value::<2>(m, "moves")?)
+        } else {
+            a.nums::<2>("move")?
+        };
+        if let Some([dx, dy]) = move_delta {
             let (o, d) = (to_user(&info, 0.0, 0.0), to_user(&info, dx, dy));
             edits.push(Edit::MoveAnnotation { page, index, dx: d[0] - o[0], dy: d[1] - o[1] });
         }
-        if let Some(pts) = a.get("points") {
+        let points_value = a.targeted_value("point_sets", target_count, target_index)?.or_else(|| a.get("points"));
+        if let Some(pts) = points_value {
             let wrong = || ToolError::InvalidArgs("points must be an array of [x, y] points (a line's two ends, or every corner)".into());
             let points = pts
                 .as_array()
@@ -686,18 +757,40 @@ impl Automation {
                 .collect::<Result<Vec<_>>>()?;
             edits.push(Edit::ReshapeAnnotation { page, index, points });
         }
-        if edits.is_empty() {
-            return Err(ToolError::InvalidArgs(
-                "nothing to change: pass contents, color, opacity, width, fill, font_size, rect, move or points".into(),
-            ));
-        }
-        let edit = if edits.len() == 1 { edits.remove(0) } else { Edit::Batch { label: "Edit comment".into(), edits } };
-        self.apply(a, edit)
+        Ok(edits)
     }
 
     pub(crate) fn comment_delete(&mut self, a: &Args) -> Result<Value> {
-        let (page, index) = self.comment_target(a)?;
-        self.apply(a, Edit::DeleteAnnotation { page, index })
+        let targets = if let Some(indices) = a.get("indices") {
+            let page = self.page(a)?;
+            let values = indices
+                .as_array()
+                .filter(|items| !items.is_empty())
+                .ok_or_else(|| ToolError::InvalidArgs("indices must be a non-empty array of page annotation indices".into()))?;
+            let comments = self.comments(a)?;
+            let mut indices = Vec::with_capacity(values.len());
+            for value in values {
+                let one_based = value
+                    .as_u64()
+                    .filter(|index| *index > 0)
+                    .ok_or_else(|| ToolError::InvalidArgs("indices must contain positive 1-based integers".into()))?;
+                let index = usize::try_from(one_based - 1).map_err(|_| ToolError::InvalidArgs("an annotation index is too large".into()))?;
+                if !comments.iter().any(|comment| comment.page == page && comment.index == index) {
+                    return Err(failed(format!("there is no comment {} on page {} (see comment_list)", index + 1, page + 1)));
+                }
+                if indices.contains(&index) {
+                    return Err(ToolError::InvalidArgs("indices must not contain duplicates".into()));
+                }
+                indices.push(index);
+            }
+            indices.sort_unstable_by(|first, second| second.cmp(first));
+            indices.into_iter().map(|index| (page, index)).collect::<Vec<_>>()
+        } else {
+            vec![self.comment_target(a)?]
+        };
+        let mut edits: Vec<Edit> = targets.into_iter().map(|(page, index)| Edit::DeleteAnnotation { page, index }).collect();
+        let edit = if edits.len() == 1 { edits.remove(0) } else { Edit::Batch { label: "Delete comments".into(), edits } };
+        self.apply(a, edit)
     }
 
     pub(crate) fn comment_erase(&mut self, a: &Args) -> Result<Value> {

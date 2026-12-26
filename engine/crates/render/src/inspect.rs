@@ -465,6 +465,10 @@ pub struct Annotation {
     /// The line width in points: `/BS /W`, else the third number of `/Border`; none when neither
     /// is there.
     pub width: Option<f32>,
+    /// The interior colour (`/IC`) of a filled shape.
+    pub fill: Option<[f32; 3]>,
+    /// Line ending names (`/LE`) in the PDF's start/end order.
+    pub line_endings: Vec<String>,
     /// The NoRotate flag (`/F` bit 5), set on sticky notes and attachments: on a turned page the
     /// appearance stays upright, turned about the upper-left corner of `rect`
     /// ([`Self::shown_rect`]).
@@ -1535,6 +1539,23 @@ impl<'a> Inspector<'a> {
                     _ => None,
                 })
                 .filter(|w| w.is_finite() && *w >= 0.0);
+            let fill = match d.get(b"IC").map(|o| self.resolve(o)) {
+                Ok(Object::Array(c)) if c.len() == 3 => {
+                    let f = |i: usize| c[i].as_float().unwrap_or(0.0);
+                    Some([f(0), f(1), f(2)])
+                }
+                _ => None,
+            };
+            let line_endings = match d.get(b"LE").map(|o| self.resolve(o)) {
+                Ok(Object::Array(values)) => values
+                    .iter()
+                    .filter_map(|value| match self.resolve(value) {
+                        Object::Name(name) => String::from_utf8(name.clone()).ok(),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
             // Keep in step with `pdfcraft_annot::summaries`.
             let key: &[u8] = if subtype == "Line" { b"L" } else { b"Vertices" };
             let points = match d.get(key).map(|o| self.resolve(o)) {
@@ -1606,6 +1627,8 @@ impl<'a> Inspector<'a> {
                 fill_sign,
                 opacity,
                 width,
+                fill,
+                line_endings,
                 no_rotate: d.get(b"F").is_ok_and(|f| draw_flags(self.resolve(f)) & 16 != 0),
                 points,
                 ink_strokes,
@@ -2750,6 +2773,8 @@ mod tests {
             fill_sign: false,
             opacity: 1.0,
             width: None,
+            fill: None,
+            line_endings: Vec::new(),
             no_rotate: true,
             points: Vec::new(),
             ink_strokes: Vec::new(),

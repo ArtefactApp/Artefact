@@ -17,10 +17,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
@@ -89,7 +93,7 @@ class InkStroke(val page: Int, val color: Color, val opacity: Float, val width: 
     val points = mutableStateListOf<Offset>()
 
     /** The clean shape shown while the finger is held still (press and hold to snap). */
-    var preview by mutableStateOf<List<Offset>?>(null)
+    var preview by mutableStateOf<List<List<Offset>>?>(null)
 }
 
 /** How long the finger stays still to snap a stroke to a shape, and how far it may wander. */
@@ -346,6 +350,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     var erasing by remember(doc) { mutableStateOf(false) }
     var stylusEraser by remember(doc) { mutableStateOf(false) }
     var eraserPage by remember(doc) { mutableStateOf<Int?>(null) }
+    var activeEraserMode by remember(doc) { mutableStateOf(prefs.eraserMode) }
     var eraserCursor by remember(doc) { mutableStateOf<Pair<Int, Offset>?>(null) }
     var activeEraserRadius by remember(doc) { mutableStateOf(prefs.eraserRadius) }
     var eraseBefore by remember(doc) { mutableStateOf<List<InkStroke>?>(null) }
@@ -455,7 +460,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         while (true) {
             delay(50)
             if (prefs.snapToShape && doc.controller.drawMode == DrawMode.Pen && s.preview == null && System.currentTimeMillis() - movedAt >= SNAP_HOLD_MS) {
-                s.preview = ShapeSnap.recognise(s.points.toList())?.outline()
+                s.preview = ShapeSnap.recognise(s.points.toList())?.outline()?.let(::listOf)
             }
         }
     }
@@ -468,6 +473,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 if (doc.controller.drawMode == DrawMode.Eraser || stylusEraser) {
                     erasing = true
                     eraserPage = at.page
+                    activeEraserMode = prefs.eraserMode
                     activeEraserRadius = prefs.eraserRadius
                     eraserCursor = at.page to Offset(at.x, at.y)
                     eraseBefore = strokes.toList()
@@ -482,7 +488,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     stroke.points.add(Offset(at.x, at.y))
                     current = stroke
                     if (doc.controller.drawMode == DrawMode.Shape) {
-                        stroke.preview = drawShapeOutline(prefs.drawShape, stroke.points.first(), stroke.points.first())
+                        stroke.preview = drawShapePaths(prefs.drawShape, stroke.points.first(), stroke.points.first())
                     } else {
                         strokes.add(stroke)
                     }
@@ -505,10 +511,12 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         }
                         eraserCursor = at.page to point
                         // Keep live previews linear in gesture length; the full path is reapplied on release.
-                        val after = eraseDraftInk(strokes.toList(), at.page, listOf(previous, point), activeEraserRadius)
-                        if (after != strokes) {
-                            strokes.clear()
-                            strokes.addAll(after)
+                        if (activeEraserMode == DrawEraserMode.Stroke) {
+                            val after = eraseDraftInk(strokes.toList(), at.page, listOf(previous, point), activeEraserRadius)
+                            if (after != strokes) {
+                                strokes.clear()
+                                strokes.addAll(after)
+                            }
                         }
                     }
                     return@toolGestures
@@ -527,7 +535,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                         s.points.clear()
                         s.points.add(start)
                         s.points.add(point)
-                        s.preview = drawShapeOutline(prefs.drawShape, start, point)
+                        s.preview = drawShapePaths(prefs.drawShape, start, point)
                     } else {
                         appendInkPoint(s.points, point)
                     }
@@ -547,29 +555,53 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     eraserCursor = null
                     eraserPath.clear()
                     if (page != null && path.isNotEmpty()) {
-                        val after = eraseDraftInk(before, page, path, radius)
+                        val after = when (activeEraserMode) {
+                            DrawEraserMode.Stroke -> eraseDraftInk(before, page, path, radius)
+                            DrawEraserMode.Object -> eraseDraftObjects(before, page, path, radius)
+                            DrawEraserMode.Area -> eraseDraftArea(before, page, path)
+                        }
                         strokes.clear()
                         strokes.addAll(after)
                         pendingErase = true
-                        vm.eraseInk(
-                            doc,
-                            page,
-                            path,
-                            radius,
-                            onDone = { erasedSavedInk ->
-                                pendingErase = false
-                                if (doc.controller.tool == ViewerTool.Draw && doc.localUndo != null) {
-                                    if (after != before || erasedSavedInk) {
-                                        history.recordErase(before, after, erasedSavedInk)
-                                    }
+                        fun completeErase(erasedDocument: Boolean) {
+                            pendingErase = false
+                            if (doc.controller.tool == ViewerTool.Draw && doc.localUndo != null && (after != before || erasedDocument)) {
+                                history.recordErase(before, after, erasedDocument)
+                            }
+                        }
+                        fun restoreAfterEraseFailure() {
+                            pendingErase = false
+                            strokes.clear()
+                            strokes.addAll(before)
+                        }
+                        when (activeEraserMode) {
+                            DrawEraserMode.Stroke -> vm.eraseInk(
+                                doc,
+                                page,
+                                path,
+                                radius,
+                                onDone = ::completeErase,
+                                onError = ::restoreAfterEraseFailure,
+                            )
+                            DrawEraserMode.Object -> {
+                                val samples = eraserPathSamples(path, radius)
+                                val hits = doc.comments.filter { comment ->
+                                    comment.page.toInt() == page && !comment.locked &&
+                                        samples.any { annotationContainsPoint(it, comment, radius) }
                                 }
-                            },
-                            onError = {
-                                pendingErase = false
-                                strokes.clear()
-                                strokes.addAll(before)
-                            },
-                        )
+                                vm.deleteAnnotations(doc, hits, ::completeErase, ::restoreAfterEraseFailure)
+                            }
+                            DrawEraserMode.Area -> {
+                                val hits = if (path.size >= 3) {
+                                    selectAnnotations(doc.comments, page, path)
+                                        .mapNotNull { ref -> resolveAnnotation(doc.comments, ref) }
+                                        .filterNot { it.locked }
+                                } else {
+                                    emptyList()
+                                }
+                                vm.deleteAnnotations(doc, hits, ::completeErase, ::restoreAfterEraseFailure)
+                            }
+                        }
                     }
                 } else if (s != null && doc.controller.drawMode == DrawMode.Shape) {
                     val start = s.points.firstOrNull()
@@ -584,6 +616,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                             s.opacity,
                             s.width,
                             prefs.author,
+                            prefs.color(StyledTool.ShapeFill).hex().takeIf { prefs.shapeFillEnabled },
                         )
                     } else {
                         null
@@ -591,7 +624,20 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     if (args == null) {
                         vm.tell(text(R.string.draw_shape_too_small))
                     } else {
-                        val job = vm.runTool(doc, "comment_add", args, onDone = { history.recordDocumentEdit() })
+                        val job = vm.runTool(doc, "comment_add", args, onDone = { result ->
+                            history.recordDocumentEdit()
+                            if (prefs.autoSelectShapes) {
+                                val comment = result.optJSONObject("comment")
+                                val page = comment?.optInt("page", 0)?.minus(1) ?: -1
+                                val index = comment?.optInt("index", 0)?.minus(1) ?: -1
+                                doc.comments.firstOrNull { it.page.toInt() == page && it.index.toInt() == index }?.let { created ->
+                                    doc.lasso.selected.clear()
+                                    doc.lasso.selected.add(created.annotationRef())
+                                    doc.lasso.page = page
+                                    doc.controller.lassoSelectionMode = true
+                                }
+                            }
+                        })
                         if (job != null) {
                             doc.pendingToolCommit = job
                             job.invokeOnCompletion {
@@ -602,7 +648,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 } else if (s != null) {
                     // Recognise before smoothing so deliberately drawn corners still snap cleanly.
                     val shape = if (doc.controller.drawMode == DrawMode.Pen) {
-                        if (prefs.snapToShape) s.preview ?: ShapeSnap.recognise(s.points.toList())?.outline() else null
+                        if (prefs.snapToShape) s.preview?.singleOrNull() ?: ShapeSnap.recognise(s.points.toList())?.outline() else null
                     } else {
                         null
                     }
@@ -659,23 +705,25 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         Canvas(Modifier.fillMaxSize()) {
             val previewShapes = current?.takeIf { doc.controller.drawMode == DrawMode.Shape }
             for (s in strokes + listOfNotNull(previewShapes)) {
-                val pts = s.preview ?: s.points
-                if (pts.isEmpty()) continue
+                val paths = s.preview ?: listOf(s.points.toList())
                 val ppp = doc.viewer.pixelsPerPoint(s.page)
-                if (pts.size == 1) {
-                    val center = doc.viewer.pageToScreen(s.page, pts[0].x, pts[0].y)
-                    drawCircle(s.color.copy(alpha = s.opacity), s.width * ppp / 2f, center)
-                    continue
+                for (pts in paths) {
+                    if (pts.isEmpty()) continue
+                    if (pts.size == 1) {
+                        val center = doc.viewer.pageToScreen(s.page, pts[0].x, pts[0].y)
+                        drawCircle(s.color.copy(alpha = s.opacity), s.width * ppp / 2f, center)
+                        continue
+                    }
+                    val path = Path()
+                    pts.forEachIndexed { i, pt ->
+                        val o = doc.viewer.pageToScreen(s.page, pt.x, pt.y)
+                        if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
+                    }
+                    drawPath(
+                        path, s.color.copy(alpha = s.opacity),
+                        style = Stroke(width = s.width * ppp, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
                 }
-                val path = Path()
-                pts.forEachIndexed { i, pt ->
-                    val o = doc.viewer.pageToScreen(s.page, pt.x, pt.y)
-                    if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
-                }
-                drawPath(
-                    path, s.color.copy(alpha = s.opacity),
-                    style = Stroke(width = s.width * ppp, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
             }
             eraserCursor?.let { (page, point) ->
                 if (doc.controller.drawMode == DrawMode.Eraser) {
@@ -684,6 +732,18 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     drawCircle(Color(0x22FFFFFF), radius, center)
                     drawCircle(Color(0xFFE52237), radius, center, style = Stroke(width = 1.5.dp.toPx()))
                 }
+            }
+            if (erasing && eraserPage != null && eraserPath.size > 1 && activeEraserMode != DrawEraserMode.Stroke) {
+                val page = eraserPage ?: return@Canvas
+                val path = Path()
+                eraserPath.forEachIndexed { index, point ->
+                    val screen = doc.viewer.pageToScreen(page, point.x, point.y)
+                    if (index == 0) path.moveTo(screen.x, screen.y) else path.lineTo(screen.x, screen.y)
+                }
+                if (activeEraserMode == DrawEraserMode.Area && eraserPath.size >= 3) path.close()
+                val tint = if (activeEraserMode == DrawEraserMode.Area) Color(0x33E52237) else Color(0x88E52237)
+                if (activeEraserMode == DrawEraserMode.Area && eraserPath.size >= 3) drawPath(path, tint)
+                drawPath(path, Color(0xFFE52237), style = Stroke(width = 1.5.dp.toPx()))
             }
         }
     }
@@ -762,6 +822,42 @@ internal fun eraseDraftInk(strokes: List<InkStroke>, page: Int, path: List<Offse
     return result
 }
 
+internal fun eraseDraftObjects(strokes: List<InkStroke>, page: Int, path: List<Offset>, radius: Float): List<InkStroke> {
+    if (path.isEmpty()) return strokes
+    return strokes.filterNot { stroke ->
+        stroke.page == page && stroke.points.zipWithNext().any { (from, to) ->
+            segmentNearEraserPath(from, to, path, radius + stroke.width / 2f)
+        }
+    }
+}
+
+internal fun eraseDraftArea(strokes: List<InkStroke>, page: Int, polygon: List<Offset>): List<InkStroke> {
+    if (polygon.size < 3) return strokes
+    return strokes.filterNot { stroke ->
+        stroke.page == page && stroke.points.size >= 2 &&
+            lassoIntersectsInkStrokes(
+                polygon,
+                listOf(stroke.points.flatMap { listOf(it.x, it.y) }),
+                stroke.width,
+            )
+    }
+}
+
+private fun eraserPathSamples(path: List<Offset>, radius: Float): List<Offset> {
+    if (path.size < 2) return path
+    val stepSize = (radius / 2f).coerceAtLeast(0.5f)
+    val samples = ArrayList<Offset>(path.size)
+    samples += path.first()
+    for ((start, end) in path.zipWithNext()) {
+        val steps = kotlin.math.ceil((end - start).getDistance() / stepSize).toInt().coerceIn(1, 512)
+        for (step in 1..steps) {
+            if (samples.size >= MAX_ERASER_POINTS * 4) return samples
+            samples += start + (end - start) * (step.toFloat() / steps)
+        }
+    }
+    return samples
+}
+
 private fun nearEraserPath(point: Offset, path: List<Offset>, radius: Float): Boolean {
     if (path.size == 1) return (point - path[0]).getDistance() <= radius
     return path.zipWithNext().any { (a, b) ->
@@ -770,6 +866,40 @@ private fun nearEraserPath(point: Offset, path: List<Offset>, radius: Float): Bo
         val t = if (lengthSquared > 0f) (((point - a).x * segment.x + (point - a).y * segment.y) / lengthSquared).coerceIn(0f, 1f) else 0f
         (point - (a + segment * t)).getDistance() <= radius
     }
+}
+
+private fun segmentNearEraserPath(from: Offset, to: Offset, path: List<Offset>, radius: Float): Boolean {
+    if (path.size == 1) return pointSegmentDistance(path.single(), from, to) <= radius
+    return path.zipWithNext().any { (a, b) ->
+        segmentDistance(from, to, a, b) <= radius
+    }
+}
+
+private fun pointSegmentDistance(point: Offset, from: Offset, to: Offset): Float {
+    val segment = to - from
+    val lengthSquared = segment.x * segment.x + segment.y * segment.y
+    val t = if (lengthSquared > 0f) (((point - from).x * segment.x + (point - from).y * segment.y) / lengthSquared).coerceIn(0f, 1f) else 0f
+    return (point - (from + segment * t)).getDistance()
+}
+
+private fun segmentDistance(a: Offset, b: Offset, c: Offset, d: Offset): Float {
+    if (segmentsIntersect(a, b, c, d)) return 0f
+    return minOf(
+        pointSegmentDistance(a, c, d),
+        pointSegmentDistance(b, c, d),
+        pointSegmentDistance(c, a, b),
+        pointSegmentDistance(d, a, b),
+    )
+}
+
+private fun segmentsIntersect(a: Offset, b: Offset, c: Offset, d: Offset): Boolean {
+    fun orientation(p: Offset, q: Offset, r: Offset): Float =
+        (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+    val o1 = orientation(a, b, c)
+    val o2 = orientation(a, b, d)
+    val o3 = orientation(c, d, a)
+    val o4 = orientation(c, d, b)
+    return o1 * o2 < 0f && o3 * o4 < 0f
 }
 
 @Composable
@@ -847,7 +977,7 @@ private fun MarkupLayer(vm: AppViewModel, doc: OpenDocument) {
 }
 
 /** Which property picker a sub-toolbar has open. */
-enum class Picker { None, Color, Width, EraserSize, TextSize }
+enum class Picker { None, Color, Width, EraserSize, TextSize, ShapeLibrary, SelectionStyle }
 
 /** The active tool's sub-toolbar. */
 @Composable
@@ -857,6 +987,14 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
     val picker = ctl.picker
     fun toggle(p: Picker) {
         ctl.picker = if (ctl.picker == p) Picker.None else p
+    }
+    fun toggleStyled(p: Picker, style: StyledTool) {
+        if (ctl.picker == p && ctl.pickerStyle == style) {
+            ctl.picker = Picker.None
+        } else {
+            ctl.pickerStyle = style
+            ctl.picker = p
+        }
     }
     CompositionLocalProvider(LocalToolbarLabels provides vm.toolbarLabels) {
     when (ctl.tool) {
@@ -884,6 +1022,11 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 prefs.updateDrawMode(DrawMode.Pen)
                 ctl.picker = Picker.None
             })
+            SubTool(LucideIcons.Highlighter, stringResource(R.string.toolbar_draw_highlighter), ctl.drawMode == DrawMode.Highlighter, {
+                ctl.drawMode = DrawMode.Highlighter
+                prefs.updateDrawMode(DrawMode.Highlighter)
+                ctl.picker = Picker.None
+            })
             SubTool(LucideIcons.BrushCleaning, stringResource(R.string.photo_erase), ctl.drawMode == DrawMode.Eraser, {
                 ctl.drawMode = DrawMode.Eraser
                 prefs.updateDrawMode(DrawMode.Eraser)
@@ -898,22 +1041,31 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 val style = if (ctl.drawMode == DrawMode.Highlighter) StyledTool.InkHighlighter else StyledTool.Ink
                 if (ctl.drawMode == DrawMode.Shape) {
                     SubDivider()
-                    listOf(
-                        Triple(DrawShape.Line, LucideIcons.Minus, R.string.draw_shape_line),
-                        Triple(DrawShape.Arrow, LucideIcons.ArrowUpRight, R.string.draw_shape_arrow),
-                        Triple(DrawShape.Rectangle, LucideIcons.RectangleHorizontal, R.string.draw_shape_rectangle),
-                        Triple(DrawShape.Square, LucideIcons.Square, R.string.draw_shape_square),
-                        Triple(DrawShape.Circle, LucideIcons.Circle, R.string.draw_shape_circle),
-                        Triple(DrawShape.Ellipse, LucideIcons.Crop, R.string.draw_shape_ellipse),
-                        Triple(DrawShape.Triangle, LucideIcons.AreaShape, R.string.draw_shape_triangle),
-                        Triple(DrawShape.Polygon, LucideIcons.Shapes, R.string.draw_shape_polygon),
-                    ).forEach { (shape, icon, label) ->
-                        SubTool(icon, stringResource(label), prefs.drawShape == shape, { prefs.updateDrawShape(shape) })
+                    SubTool(
+                        LucideIcons.Shapes,
+                        stringResource(drawShapeLabel(prefs.drawShape)),
+                        picker == Picker.ShapeLibrary,
+                        { toggle(Picker.ShapeLibrary) },
+                    )
+                    SubTool(
+                        LucideIcons.Circle,
+                        stringResource(R.string.draw_shape_fill),
+                        prefs.shapeFillEnabled,
+                        { prefs.updateShapeFillEnabled(!prefs.shapeFillEnabled) },
+                    )
+                    if (prefs.shapeFillEnabled) {
+                        ColorDot(prefs.color(StyledTool.ShapeFill), picker == Picker.Color) {
+                            toggleStyled(Picker.Color, StyledTool.ShapeFill)
+                        }
                     }
                 }
                 SubDivider()
-                SubProperty(LucideIcons.Menu, stringResource(R.string.toolbar_line_thickness), picker == Picker.Width, { toggle(Picker.Width) })
-                ColorDot(prefs.color(style), picker == Picker.Color) { toggle(Picker.Color) }
+                SubProperty(LucideIcons.Menu, stringResource(R.string.toolbar_line_thickness), picker == Picker.Width, {
+                    toggleStyled(Picker.Width, style)
+                })
+                ColorDot(prefs.color(style), picker == Picker.Color) {
+                    toggleStyled(Picker.Color, style)
+                }
                 if (ctl.drawMode == DrawMode.Pen) {
                     SubDivider()
                     SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, {
@@ -921,7 +1073,29 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                         vm.tell(if (prefs.snapToShape) snapOn else snapOff)
                     })
                 }
+                if (ctl.drawMode == DrawMode.Shape) {
+                    SubTool(LucideIcons.Check, stringResource(R.string.draw_shape_auto_select), prefs.autoSelectShapes, {
+                        prefs.updateAutoSelectShapes(!prefs.autoSelectShapes)
+                    })
+                }
             } else {
+                SubDivider()
+                listOf(
+                    DrawEraserMode.Stroke to R.string.draw_eraser_stroke,
+                    DrawEraserMode.Object to R.string.draw_eraser_object,
+                    DrawEraserMode.Area to R.string.draw_eraser_area,
+                ).forEach { (mode, label) ->
+                    SubTool(
+                        when (mode) {
+                            DrawEraserMode.Stroke -> LucideIcons.BrushCleaning
+                            DrawEraserMode.Object -> LucideIcons.Trash2
+                            DrawEraserMode.Area -> LucideIcons.Crop
+                        },
+                        stringResource(label),
+                        prefs.eraserMode == mode,
+                        { prefs.updateEraserMode(mode) },
+                    )
+                }
                 SubDivider()
                 SubProperty(LucideIcons.Circle, stringResource(R.string.toolbar_eraser_size), picker == Picker.EraserSize, { toggle(Picker.EraserSize) })
             }
@@ -968,6 +1142,15 @@ private fun LassoSubToolbar(vm: AppViewModel, doc: OpenDocument) {
             doc.controller.lassoSelectionMode = false
         })
         SubDivider()
+        SubTool(LucideIcons.PaintBucket, stringResource(R.string.draw_shape_edit_style), false, {
+            doc.controller.picker = Picker.SelectionStyle
+        }, enabled = selected.any { !it.locked } && !doc.lasso.busy)
+        SubTool(LucideIcons.RotateCcw, stringResource(R.string.draw_shape_rotate_left), false, {
+            rotateLassoSelection(scope, vm, doc, -90f)
+        }, enabled = isLassoRotatable(selected) && !doc.lasso.busy)
+        SubTool(LucideIcons.RotateCw, stringResource(R.string.draw_shape_rotate_right), false, {
+            rotateLassoSelection(scope, vm, doc, 90f)
+        }, enabled = isLassoRotatable(selected) && !doc.lasso.busy)
         SubTool(LucideIcons.Copy, stringResource(android.R.string.copy), false, {
             if (copyLassoSelection(doc) > 0) vm.tell(text(R.string.lasso_copy_limited))
         }, enabled = copyable > 0 && !doc.lasso.busy)
@@ -1001,7 +1184,7 @@ private fun LassoSubToolbar(vm: AppViewModel, doc: OpenDocument) {
 @Composable
 fun ToolSheets(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
-    val styled = when (ctl.tool) {
+    val styled = ctl.pickerStyle ?: when (ctl.tool) {
         ViewerTool.Markup -> ctl.markup.styled
         ViewerTool.Draw -> when (ctl.drawMode) {
             DrawMode.Pen -> StyledTool.Ink
@@ -1013,14 +1196,14 @@ fun ToolSheets(vm: AppViewModel, doc: OpenDocument) {
         else -> null
     }
     SheetHost(ctl.picker.takeIf { it != Picker.None && styled != null }) { p ->
-        PropertyPicker(vm, styled ?: StyledTool.Highlight, p, ctl.markup) { ctl.picker = Picker.None }
+        PropertyPicker(vm, doc, styled ?: StyledTool.Highlight, p, ctl.markup) { ctl.picker = Picker.None }
     }
     if (ctl.tool == ViewerTool.FillSign && ctl.signPanel) SignPanel(vm, doc) { ctl.signPanel = false }
 }
 
 /** The colour, thickness or text-size picker of a tool, as a sheet above its sub-toolbar. */
 @Composable
-fun PropertyPicker(vm: AppViewModel, tool: StyledTool, picker: Picker, markup: TextMarkup, onDismiss: () -> Unit) {
+fun PropertyPicker(vm: AppViewModel, doc: OpenDocument, tool: StyledTool, picker: Picker, markup: TextMarkup, onDismiss: () -> Unit) {
     val prefs = vm.toolPrefs
     val c = pdfColors
     // over the tool's bar, which stays in view with the picker's button shaded
@@ -1034,15 +1217,24 @@ fun PropertyPicker(vm: AppViewModel, tool: StyledTool, picker: Picker, markup: T
                         StyledTool.Strikethrough -> R.string.toolbar_color_strikethrough
                         StyledTool.Ink -> R.string.toolbar_color_drawing
                         StyledTool.InkHighlighter -> R.string.toolbar_color_highlight
+                        StyledTool.ShapeFill -> R.string.draw_shape_fill
                         StyledTool.FreeText -> R.string.toolbar_color_text
                         StyledTool.Note -> R.string.toolbar_color_comment
                     },
                 )
                 Text(title, color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 18.dp))
                 ColorGrid(prefs.color(tool)) { prefs.setColor(tool, it) }
-                if (tool != StyledTool.FreeText) {
+                if (tool != StyledTool.FreeText && tool != StyledTool.ShapeFill) {
                     Text(stringResource(R.string.toolbar_opacity), color = c.text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 78.dp, top = 20.dp, bottom = 8.dp))
                     OpacitySlider(prefs.color(tool), prefs.opacity(tool)) { prefs.setOpacity(tool, it) }
+                }
+                if (tool == StyledTool.ShapeFill) {
+                    Text(
+                        stringResource(R.string.draw_shape_fill_uses_stroke_opacity),
+                        color = c.textSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 12.dp),
+                    )
                 }
                 Spacer(Modifier.height(30.dp))
             }
@@ -1088,9 +1280,195 @@ fun PropertyPicker(vm: AppViewModel, tool: StyledTool, picker: Picker, markup: T
                 }
                 Spacer(Modifier.height(8.dp))
             }
+            Picker.ShapeLibrary -> ShapeLibraryPicker(vm, doc, onDismiss)
+            Picker.SelectionStyle -> SelectionStylePicker(vm, doc)
             Picker.None -> Unit
         }
     }
+}
+
+@Composable
+private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: () -> Unit) {
+    val prefs = vm.toolPrefs
+    val colors = pdfColors
+    var category by remember { mutableStateOf(drawShapeCategory(prefs.drawShape)) }
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.draw_shape_library),
+            color = colors.text,
+            fontSize = 17.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 20.dp, bottom = 12.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DrawShapeCategory.entries.forEach { item ->
+                val selected = category == item
+                Text(
+                    stringResource(drawShapeCategoryLabel(item)),
+                    color = if (selected) colors.accent else colors.textSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) colors.accent.copy(alpha = .12f) else colors.surface)
+                        .clickable { category = item }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            drawShapes(category).chunked(3).forEach { rowShapes ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rowShapes.forEach { shape ->
+                        val selected = prefs.drawShape == shape
+                        Column(
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) colors.accent.copy(alpha = .12f) else colors.surface)
+                                .clickable {
+                                    prefs.updateDrawShape(shape)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Canvas(Modifier.size(44.dp)) {
+                                val start = Offset(size.width * .15f, size.height * .15f)
+                                val end = Offset(size.width * .85f, size.height * .85f)
+                                val ink = prefs.color(StyledTool.Ink)
+                                val fill = prefs.color(StyledTool.ShapeFill)
+                                val paths = drawShapePaths(shape, start, end)
+                                for (points in paths) {
+                                    if (points.size < 2) continue
+                                    val path = Path()
+                                    points.forEachIndexed { index, point ->
+                                        if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                                    }
+                                    if (prefs.shapeFillEnabled && paths.size == 1 && points.first() == points.last()) {
+                                        drawPath(path, fill.copy(alpha = .22f))
+                                    }
+                                    drawPath(path, ink, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                }
+                            }
+                            Text(
+                                stringResource(drawShapeLabel(shape)),
+                                color = colors.text,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    repeat(3 - rowShapes.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionStylePicker(vm: AppViewModel, doc: OpenDocument) {
+    val colors = pdfColors
+    val selected = resolvedLassoSelection(doc).filterNot { it.locked }
+    val first = selected.firstOrNull()
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+    ) {
+        Text(
+            stringResource(R.string.draw_shape_edit_style),
+            color = colors.text,
+            fontSize = 17.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 12.dp),
+        )
+        if (first == null) {
+            Text(stringResource(R.string.lasso_select_hint), color = colors.textSecondary, modifier = Modifier.padding(horizontal = 20.dp))
+            return@Column
+        }
+        Text(
+            stringResource(R.string.draw_shape_selected_count, selected.size),
+            color = colors.textSecondary,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
+        )
+        Text(stringResource(R.string.toolbar_color_drawing), color = colors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 8.dp))
+        val shownColor = first.color?.let { Color(0xFF000000 or it.toLong()) } ?: Color.Black
+        ColorGrid(shownColor) { color ->
+            vm.styleAnnotations(doc, selected, mapOf("color" to color.hex()))
+        }
+        Text(stringResource(R.string.toolbar_opacity), color = colors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
+        OpacitySlider(shownColor, first.opacity) { opacity ->
+            vm.styleAnnotations(doc, selected, mapOf("opacity" to opacity.toDouble()))
+        }
+        if (selected.all { it.width != null }) {
+            Text(stringResource(R.string.toolbar_line_thickness), color = colors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp))
+            InkWidthRow(
+                shownColor,
+                first.width,
+            ) { width -> vm.styleAnnotations(doc, selected, mapOf("width" to width.toDouble())) }
+        }
+        if (selected.all { it.subtype in setOf("Square", "Circle", "Polygon", "FreeText") }) {
+            Text(stringResource(R.string.draw_shape_fill), color = colors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 8.dp))
+            ColorGrid(vm.toolPrefs.color(StyledTool.ShapeFill)) { fill ->
+                vm.styleAnnotations(doc, selected, mapOf("fill" to fill.hex()))
+            }
+            Text(
+                stringResource(R.string.draw_shape_no_fill),
+                color = colors.accent,
+                modifier = Modifier.padding(start = 20.dp, top = 8.dp).clickable {
+                    vm.styleAnnotations(doc, selected, mapOf("fill" to "none"))
+                },
+            )
+        }
+    }
+}
+
+private fun drawShapeCategoryLabel(category: DrawShapeCategory): Int = when (category) {
+    DrawShapeCategory.Basic -> R.string.draw_shape_category_basic
+    DrawShapeCategory.Arrows -> R.string.draw_shape_category_arrows
+    DrawShapeCategory.Flowchart -> R.string.draw_shape_category_flowchart
+    DrawShapeCategory.Callouts -> R.string.draw_shape_category_callouts
+    DrawShapeCategory.Math -> R.string.draw_shape_category_math
+}
+
+private fun drawShapeLabel(shape: DrawShape): Int = when (shape) {
+    DrawShape.Line -> R.string.draw_shape_line
+    DrawShape.Arrow -> R.string.draw_shape_arrow
+    DrawShape.DoubleArrow -> R.string.draw_shape_double_arrow
+    DrawShape.Rectangle -> R.string.draw_shape_rectangle
+    DrawShape.RoundedRectangle -> R.string.draw_shape_rounded_rectangle
+    DrawShape.Square -> R.string.draw_shape_square
+    DrawShape.Circle -> R.string.draw_shape_circle
+    DrawShape.Ellipse -> R.string.draw_shape_ellipse
+    DrawShape.Triangle -> R.string.draw_shape_triangle
+    DrawShape.RightTriangle -> R.string.draw_shape_right_triangle
+    DrawShape.Diamond -> R.string.draw_shape_diamond
+    DrawShape.Pentagon, DrawShape.Polygon -> R.string.draw_shape_polygon
+    DrawShape.Hexagon -> R.string.draw_shape_hexagon
+    DrawShape.Octagon -> R.string.draw_shape_octagon
+    DrawShape.Star -> R.string.draw_shape_star
+    DrawShape.LeftArrow -> R.string.draw_shape_left_arrow
+    DrawShape.RightArrow -> R.string.draw_shape_right_arrow
+    DrawShape.UpArrow -> R.string.draw_shape_up_arrow
+    DrawShape.DownArrow -> R.string.draw_shape_down_arrow
+    DrawShape.Chevron -> R.string.draw_shape_chevron
+    DrawShape.Process -> R.string.draw_shape_process
+    DrawShape.Decision -> R.string.draw_shape_decision
+    DrawShape.Terminator -> R.string.draw_shape_terminator
+    DrawShape.Document -> R.string.draw_shape_document
+    DrawShape.InputOutput -> R.string.draw_shape_input_output
+    DrawShape.Database -> R.string.draw_shape_database
+    DrawShape.SpeechBubble -> R.string.draw_shape_speech_bubble
+    DrawShape.Callout -> R.string.draw_shape_callout
+    DrawShape.Plus -> R.string.draw_shape_plus
+    DrawShape.Minus -> R.string.draw_shape_minus
+    DrawShape.Multiply -> R.string.draw_shape_multiply
+    DrawShape.Divide -> R.string.draw_shape_divide
+    DrawShape.Equals -> R.string.draw_shape_equals
 }
 
 /** The seven line widths as bars of growing thickness, the chosen one framed. */

@@ -34,6 +34,7 @@ enum class StyledTool(val key: String, val defaultColor: Long) {
     Strikethrough("strikethrough", 0xFFE52237),
     Ink("ink", 0xFFE52237),
     InkHighlighter("inkHighlighter", 0xFFFFD100),
+    ShapeFill("shapeFill", 0xFF448AFF),
     FreeText("freetext", 0xFF0000FF),
     Note("note", 0xFFFFD800),
 }
@@ -65,6 +66,14 @@ class ToolPrefs(context: Context) {
     )
         private set
     var eraserRadius by mutableFloatStateOf(prefs.getFloat("ink.eraserRadius", 8f).coerceIn(2f, 24f))
+        private set
+    var eraserMode by mutableStateOf(
+        DrawEraserMode.entries.firstOrNull { it.name == prefs.getString("ink.eraserMode", null) } ?: DrawEraserMode.Stroke,
+    )
+        private set
+    var shapeFillEnabled by mutableStateOf(prefs.getBoolean("ink.shapeFillEnabled", false))
+        private set
+    var autoSelectShapes by mutableStateOf(prefs.getBoolean("ink.autoSelectShapes", true))
         private set
     var textSize by mutableFloatStateOf(prefs.getFloat("freetext.size", 16f))
         private set
@@ -138,6 +147,21 @@ class ToolPrefs(context: Context) {
     fun updateEraserRadius(radius: Float) {
         eraserRadius = radius.coerceIn(2f, 24f)
         prefs.edit().putFloat("ink.eraserRadius", eraserRadius).apply()
+    }
+
+    fun updateEraserMode(mode: DrawEraserMode) {
+        eraserMode = mode
+        prefs.edit().putString("ink.eraserMode", mode.name).apply()
+    }
+
+    fun updateShapeFillEnabled(enabled: Boolean) {
+        shapeFillEnabled = enabled
+        prefs.edit().putBoolean("ink.shapeFillEnabled", enabled).apply()
+    }
+
+    fun updateAutoSelectShapes(enabled: Boolean) {
+        autoSelectShapes = enabled
+        prefs.edit().putBoolean("ink.autoSelectShapes", enabled).apply()
     }
 
     fun updateTextSize(s: Float) {

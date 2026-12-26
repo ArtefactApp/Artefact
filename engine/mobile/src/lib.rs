@@ -353,6 +353,10 @@ pub struct CommentInfo {
     pub opacity: f32,
     /// Its line width in points, when it draws a line (ink, shapes, lines).
     pub width: Option<f32>,
+    /// Its interior colour, `0xRRGGBB`, when a shape has one.
+    pub fill: Option<u32>,
+    /// Line ending names in PDF start/end order.
+    pub line_endings: Vec<String>,
     /// Vector geometry in page-point coordinates.
     pub points: Vec<f32>,
     /// Text-markup quadrilaterals in page-point coordinates, 8 numbers each.
@@ -970,6 +974,8 @@ impl MobileSession {
                         fill_sign: a.fill_sign,
                         opacity: a.opacity,
                         width: a.width,
+                        fill: a.fill.map(rgb),
+                        line_endings: a.line_endings.clone(),
                         points: page_info.map(|p| a.points.iter().flat_map(|point| p.user_to_view(point[0], point[1])).collect()).unwrap_or_default(),
                         quads: page_info.map(|p| a.quads.iter().flat_map(|quad| view_coordinates(p, quad)).collect()).unwrap_or_default(),
                         ink_strokes: page_info

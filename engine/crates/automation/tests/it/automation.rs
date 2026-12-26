@@ -2286,6 +2286,45 @@ fn comments_through_tools() {
 }
 
 #[test]
+fn comment_group_style_and_delete_are_single_undo_steps() {
+    let dir = workdir("comment-group-edits");
+    let mut a = auto(&dir);
+    let doc = ok(&mut a, "doc_open", json!({ "path": "a.pdf" }))["doc"].as_u64().unwrap();
+    for x in [10, 70, 130] {
+        ok(&mut a, "comment_add", json!({ "doc": doc, "page": 1, "type": "rectangle", "rect": [x, 20, x + 30, 50] }));
+    }
+
+    let original = ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }))["comments"][0]["color"].clone();
+    ok(&mut a, "comment_edit", json!({ "doc": doc, "page": 1, "indices": [1, 3], "color": "#112233", "width": 4 }));
+    let comments = ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }))["comments"].as_array().unwrap().clone();
+    assert_eq!(comments[0]["color"], "#112233");
+    assert_eq!(comments[2]["color"], "#112233");
+    assert_eq!(comments[1]["color"], original);
+    assert_eq!(ok(&mut a, "edit_undo", json!({ "doc": doc }))["undone"], "Edit comment");
+    let comments = ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }))["comments"].as_array().unwrap().clone();
+    assert_eq!(comments[0]["color"], original);
+    assert_eq!(comments[2]["color"], original);
+
+    ok(&mut a, "comment_edit", json!({ "doc": doc, "page": 1, "indices": [1, 3], "moves": [[5, 10], [15, 20]] }));
+    let comments = ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }))["comments"].as_array().unwrap().clone();
+    assert_eq!(comments.iter().find(|comment| comment["index"] == 1).unwrap()["rect"], json!([15.0, 30.0, 45.0, 60.0]));
+    assert_eq!(comments.iter().find(|comment| comment["index"] == 3).unwrap()["rect"], json!([145.0, 40.0, 175.0, 70.0]));
+    assert_eq!(ok(&mut a, "edit_undo", json!({ "doc": doc }))["undone"], "Edit comment");
+
+    ok(&mut a, "comment_edit", json!({ "doc": doc, "page": 1, "indices": [1, 3], "rects": [[20, 30, 60, 70], null] }));
+    let comments = ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }))["comments"].as_array().unwrap().clone();
+    assert_eq!(comments.iter().find(|comment| comment["index"] == 1).unwrap()["rect"], json!([20.0, 30.0, 60.0, 70.0]));
+    assert_eq!(comments.iter().find(|comment| comment["index"] == 3).unwrap()["rect"], json!([130.0, 20.0, 160.0, 50.0]));
+    assert_eq!(ok(&mut a, "edit_undo", json!({ "doc": doc }))["undone"], "Resize comment");
+
+    ok(&mut a, "comment_delete", json!({ "doc": doc, "page": 1, "indices": [1, 3] }));
+    assert_eq!(ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }))["count"], 1);
+    assert_eq!(ok(&mut a, "edit_undo", json!({ "doc": doc }))["undone"], "Delete comments");
+    assert_eq!(ok(&mut a, "comment_list", json!({ "doc": doc, "page": 1 }))["count"], 3);
+    assert!(matches!(a.call("comment_delete", &json!({ "doc": doc, "page": 1, "indices": [2, 2] })), Err(ToolError::InvalidArgs(_))));
+}
+
+#[test]
 fn comment_erase_radius_uses_view_points_with_user_unit() {
     let dir = workdir("comment-erase-user-unit");
     std::fs::write(dir.join("user-unit.pdf"), fixture_with_page_attributes(1, "/UserUnit 2")).unwrap();

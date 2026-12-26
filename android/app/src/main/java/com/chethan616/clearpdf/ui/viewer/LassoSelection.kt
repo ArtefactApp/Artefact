@@ -282,6 +282,40 @@ internal fun scaleLassoRect(rect: List<Float>, bounds: Rect, scale: Offset): Lis
     return coordinates.takeIf { it.all(Float::isFinite) && it[2] > it[0] && it[3] > it[1] }
 }
 
+internal fun scaleLassoPoints(points: List<Float>, bounds: Rect, scale: Offset): List<Float>? {
+    if (points.size < 2 || points.size % 2 != 0 || points.any { !it.isFinite() } ||
+        !scale.x.isFinite() || !scale.y.isFinite() || scale.x <= 0f || scale.y <= 0f
+    ) return null
+    val scaled = points.mapIndexed { index, coordinate ->
+        val origin = if (index % 2 == 0) bounds.left else bounds.top
+        origin + (coordinate - origin) * if (index % 2 == 0) scale.x else scale.y
+    }
+    return scaled.takeIf { it.all(Float::isFinite) }
+}
+
+internal fun rotateLassoPoints(points: List<Float>, bounds: Rect, degrees: Float): List<Float>? {
+    if (points.size < 2 || points.size % 2 != 0 || points.any { !it.isFinite() } ||
+        !degrees.isFinite() || degrees % 90f != 0f
+    ) return null
+    val cx = bounds.left + bounds.width / 2f
+    val cy = bounds.top + bounds.height / 2f
+    val radians = Math.toRadians(degrees.toDouble())
+    val cos = kotlin.math.cos(radians).toFloat()
+    val sin = kotlin.math.sin(radians).toFloat()
+    val rotated = points.mapIndexed { index, coordinate ->
+        if (index % 2 == 0) {
+            val x = coordinate - cx
+            val y = points[index + 1] - cy
+            cx + x * cos - y * sin
+        } else {
+            val x = points[index - 1] - cx
+            val y = coordinate - cy
+            cy + x * sin + y * cos
+        }
+    }
+    return rotated.takeIf { it.all(Float::isFinite) }
+}
+
 internal fun moveLassoPath(path: List<Offset>, delta: Offset): List<Offset> =
     path.map { Offset(it.x + delta.x, it.y + delta.y) }
 
@@ -292,6 +326,12 @@ internal fun scaleLassoPath(path: List<Offset>, bounds: Rect, scale: Offset): Li
             bounds.top + (it.y - bounds.top) * scale.y,
         )
     }
+
+internal fun rotateLassoPath(path: List<Offset>, bounds: Rect, degrees: Float): List<Offset> {
+    val points = path.flatMap { listOf(it.x, it.y) }
+    val rotated = rotateLassoPoints(points, bounds, degrees) ?: return path
+    return rotated.chunked(2).map { Offset(it[0], it[1]) }
+}
 
 private fun coordinatePoints(coordinates: List<Float>): List<Offset> = buildList {
     var index = 0

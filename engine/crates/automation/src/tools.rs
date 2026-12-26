@@ -878,8 +878,9 @@ pub fn tools() -> Vec<ToolDef> {
                 json!({ "doc": doc(), "sort": { "type": "string", "enum": ["page", "author", "date", "type"] }, "out": save_out, "open": open }),
                 &["doc"],
             )),
-        t("comment_edit", "Edit a comment", "Change a comment's text, colour, opacity, line width, font size (text box/typewriter/callout), fill (rectangle/oval/polygon/text box/callout; \"none\" removes it), rectangle (rectangle/oval/text box/stamp), position (`move` [dx, dy] in points) or shape (`points`: a line's two ends, or the corners of connected lines, a polygon or a cloud). Stamps keep their original appearance when resized. One undo step.").with(schema(
+        t("comment_edit", "Edit a comment", "Change one comment, or apply the same style change to several comments on a page with `indices`. Changes are undoable as one step.").with(schema(
             comment_ref(json!({
+                "indices": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "description": "1-based comment indices on `page`; use instead of `id` and `index` for one grouped edit." },
                 "contents": { "type": "string" },
                 "color": color(),
                 "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -889,12 +890,20 @@ pub fn tools() -> Vec<ToolDef> {
                 "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
                 "move": point(),
                 "points": { "type": "array", "items": point(), "minItems": 2, "description": "A line's two ends, or every corner of connected lines, a polygon or a cloud, in page coordinates." },
+                "rects": { "type": "array", "items": { "type": ["array", "null"], "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }, "minItems": 1, "description": "One rectangle per `indices` entry; null skips that comment." },
+                "moves": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }, "minItems": 1, "description": "One [dx, dy] move per `indices` entry." },
+                "point_sets": { "type": "array", "items": { "type": ["array", "null"], "items": point(), "minItems": 2 }, "minItems": 1, "description": "One point list per `indices` entry; null skips that comment." },
             })),
             &["doc"],
         )),
         t("comment_image_preview", "Preview image signature layers", "Return a PNG of the page without the selected image signature/initials (layer=background, default), or its embedded image with alpha (layer=image). Includes the displayed rectangle, document rotation, image_rotation (how far clockwise the image is shown turned) and annotation opacity. Cache these layers for live placement/resizing; commit once with comment_edit. Does not change the document or undo history.")
             .ro().with(schema(comment_ref(json!({ "layer": { "type": "string", "enum": ["background", "image"], "default": "background" }, "dpi": { "type": "number", "minimum": 1, "maximum": 600, "default": 96 } })), &["doc"])),
-        t("comment_delete", "Delete a comment", "Delete a comment with its pop-up and replies. Undoable.").destructive().with(schema(comment_ref(json!({})), &["doc"])),
+        t("comment_delete", "Delete a comment", "Delete one comment, or delete several on one page by passing `indices`. The removal is one undoable step.").destructive().with(schema(
+            comment_ref(json!({
+                "indices": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "description": "1-based comment indices on `page`; use instead of `id` and `index`." }
+            })),
+            &["doc"],
+        )),
         t("comment_erase", "Erase drawings", "Erase ink drawings along a freehand path on one page. Other annotations and locked drawings stay unchanged. Undoable.")
             .destructive()
             .with(schema(

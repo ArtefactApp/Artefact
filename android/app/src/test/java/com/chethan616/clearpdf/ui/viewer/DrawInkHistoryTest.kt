@@ -54,6 +54,38 @@ class DrawInkHistoryTest {
     }
 
     @Test
+    fun objectEraserRemovesWholeTouchedDraftStrokesOnly() {
+        val hit = InkStroke(page = 0, color = Color.Red, opacity = 1f, width = 2f).also {
+            it.points.addAll(listOf(Offset(10f, 10f), Offset(40f, 10f)))
+        }
+        val untouched = InkStroke(page = 0, color = Color.Blue, opacity = 1f, width = 2f).also {
+            it.points.addAll(listOf(Offset(10f, 30f), Offset(40f, 30f)))
+        }
+        val otherPage = InkStroke(page = 1, color = Color.Green, opacity = 1f, width = 2f).also {
+            it.points.addAll(listOf(Offset(10f, 10f), Offset(40f, 10f)))
+        }
+
+        assertEquals(
+            listOf(untouched, otherPage),
+            eraseDraftObjects(listOf(hit, untouched, otherPage), 0, listOf(Offset(25f, 8f)), 2f),
+        )
+    }
+
+    @Test
+    fun areaEraserRemovesOnlyDraftStrokesIntersectingItsPolygon() {
+        val inside = InkStroke(page = 0, color = Color.Red, opacity = 1f, width = 2f).also {
+            it.points.addAll(listOf(Offset(20f, 50f), Offset(80f, 50f)))
+        }
+        val outside = InkStroke(page = 0, color = Color.Blue, opacity = 1f, width = 2f).also {
+            it.points.addAll(listOf(Offset(20f, 90f), Offset(80f, 90f)))
+        }
+        val square = listOf(Offset(40f, 40f), Offset(60f, 40f), Offset(60f, 60f), Offset(40f, 60f))
+
+        assertEquals(listOf(outside), eraseDraftArea(listOf(inside, outside), 0, square))
+        assertEquals(listOf(inside, outside), eraseDraftArea(listOf(inside, outside), 0, listOf(Offset.Zero, Offset(1f, 1f))))
+    }
+
+    @Test
     fun committedShapeCanUndoAndRedoThroughDocumentHistory() {
         val history = DrawInkHistory<String>()
         var shapePresent = true

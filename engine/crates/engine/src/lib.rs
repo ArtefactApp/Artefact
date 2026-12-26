@@ -3084,6 +3084,8 @@ fn comment_list(doc: &pdfcraft_cos::Document) -> Vec<pdfcraft_render::Annotation
             fill_sign: s.fill_sign,
             opacity: s.opacity,
             width: s.width,
+            fill: None,
+            line_endings: Vec::new(),
             no_rotate: s.no_rotate,
             points: s.points,
             ink_strokes: s.ink_strokes,
