@@ -860,11 +860,6 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 prefs.updateDrawMode(DrawMode.Pen)
                 ctl.picker = Picker.None
             })
-            SubTool(LucideIcons.Highlighter, stringResource(R.string.toolbar_free_highlight), ctl.drawMode == DrawMode.Highlighter, {
-                ctl.drawMode = DrawMode.Highlighter
-                prefs.updateDrawMode(DrawMode.Highlighter)
-                ctl.picker = Picker.None
-            })
             SubTool(LucideIcons.BrushCleaning, stringResource(R.string.photo_erase), ctl.drawMode == DrawMode.Eraser, {
                 ctl.drawMode = DrawMode.Eraser
                 prefs.updateDrawMode(DrawMode.Eraser)

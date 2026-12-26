@@ -259,7 +259,6 @@ fun AppViewModel.runQuickTool(doc: OpenDocument, tool: QuickTool) {
             if (doc.controller.tool != ViewerTool.Draw) enterTool(doc, ViewerTool.Draw)
             if (doc.controller.tool == ViewerTool.Draw) {
                 doc.controller.drawMode = DrawMode.Highlighter
-                toolPrefs.updateDrawMode(DrawMode.Highlighter)
             }
         }
         QuickTool.Draw -> enterTool(doc, ViewerTool.Draw)

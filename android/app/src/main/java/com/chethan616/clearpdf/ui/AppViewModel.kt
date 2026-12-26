@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import com.chethan616.clearpdf.ui.home.HomeShortcut
 import com.chethan616.clearpdf.ui.home.FileTool
 import com.chethan616.clearpdf.ui.viewer.FillElement
+import com.chethan616.clearpdf.ui.viewer.DrawMode
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.chethan616.clearpdf.engine.toBitmap
@@ -840,7 +841,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (ctl.tool != ViewerTool.None) leaveTool(doc)
         doc.selection.clear()
         ctl.switchTool(tool)
-        if (tool == ViewerTool.Draw) ctl.drawMode = toolPrefs.drawMode
+        if (tool == ViewerTool.Draw) {
+            ctl.drawMode = toolPrefs.drawMode
+            if (ctl.drawMode == DrawMode.Highlighter) {
+                ctl.drawMode = DrawMode.Pen
+                toolPrefs.updateDrawMode(DrawMode.Pen)
+            }
+        }
         if (tool == ViewerTool.Draw && toolPrefs.snapToShape && toolPrefs.takeSnapHint()) tell(text(R.string.msg_snap_to_shape_on))
         // the first time the reader comments without a name, ask for one (once)
         if (tool in setOf(ViewerTool.Comment, ViewerTool.Markup, ViewerTool.Draw, ViewerTool.Text) && toolPrefs.author.isBlank() && !toolPrefs.authorAsked) {
