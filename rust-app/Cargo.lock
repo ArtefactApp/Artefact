@@ -6366,6 +6366,7 @@ dependencies = [
 [[package]]
 name = "rust-glass"
 version = "0.5.0"
+source = "git+https://github.com/ArtefactApp/rust-glass?branch=app-features#1634d365c45026869874273164d0ff19c8cb4d35"
 dependencies = [
  "accesskit",
  "accesskit_winit",

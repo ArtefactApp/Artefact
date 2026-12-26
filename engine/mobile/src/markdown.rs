@@ -248,7 +248,9 @@ fn dir_spans(src: &str) -> (String, Vec<(u32, Option<MdDir>)>) {
     for line in src.split_inclusive('\n') {
         let body = line.strip_suffix('\n').unwrap_or(line);
         let lead = body.len() - body.trim_start().len();
-        if body.trim().is_ascii() && let Some((dir, close)) = dir_tag(body) {
+        if body.trim().is_ascii()
+            && let Some((dir, close)) = dir_tag(body)
+        {
             spans.push((u32_of(at + lead), if close { None } else { Some(dir) }));
             out.push_str(&" ".repeat(body.len()));
             out.push_str(line.get(body.len()..).unwrap_or_default());

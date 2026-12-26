@@ -49,6 +49,13 @@ pub enum Align {
     Right,
 }
 
+/// Which way a block reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dir {
+    Ltr,
+    Rtl,
+}
+
 /// A run of words drawn one way.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Span {
@@ -103,6 +110,8 @@ pub struct Block {
     /// How many lists it sits in: 0 at the left margin (an item of a
     /// top-level list too).
     pub depth: u32,
+    /// Which way it reads, when a `<div dir="rtl">` (or `ltr`) wraps it.
+    pub dir: Option<Dir>,
     /// What it shows: the words with their styles (code: one span).
     pub spans: Vec<Span>,
     /// A task's box: ticked or not; `None` for anything else.
@@ -134,6 +143,7 @@ impl Block {
             kind,
             level: 0,
             depth: 0,
+            dir: None,
             spans: Vec::new(),
             checked: None,
             number: None,
@@ -478,12 +488,71 @@ struct Open {
     bullet: char,
 }
 
+/// What a line of nothing but one HTML tag says about the direction of the blocks it wraps:
+/// `Some((dir, false))` for `<div dir="rtl">`, `Some((_, true))` for `</div>`; None for
+/// anything else, so an ordinary HTML block is left as written.
+fn dir_tag(t: &str) -> Option<(Dir, bool)> {
+    let (close, rest) = match t.strip_prefix("</") {
+        Some(r) => (true, r),
+        None => (false, t.strip_prefix('<')?),
+    };
+    let name_end = rest.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len());
+    let name = rest.get(..name_end)?.to_ascii_lowercase();
+    if !matches!(name.as_str(), "div" | "p" | "section" | "article" | "main" | "blockquote" | "center" | "span" | "font") {
+        return None;
+    }
+    let tail = rest.get(name_end..)?.trim();
+    if !tail.ends_with('>') {
+        return None;
+    }
+    if close {
+        return (tail == ">").then_some((Dir::Ltr, true));
+    }
+    let attrs = tail.get(..tail.len() - 1)?.to_ascii_lowercase();
+    let mut at = 0;
+    while let Some(k) = attrs.get(at..)?.find("dir") {
+        let i = at + k;
+        let bare = i == 0 || !(attrs.as_bytes()[i - 1].is_ascii_alphanumeric() || attrs.as_bytes()[i - 1] == b'-');
+        let r = attrs.get(i + 3..)?.trim_start();
+        if bare && let Some(v) = r.strip_prefix('=') {
+            let v = v.trim_start().trim_start_matches(['"', '\'']);
+            if v.starts_with("rtl") {
+                return Some((Dir::Rtl, false));
+            }
+            if v.starts_with("ltr") {
+                return Some((Dir::Ltr, false));
+            }
+        }
+        at = i + 3;
+    }
+    None
+}
+
+/// The direction the tags at `marks` give the block that starts at byte `at`.
+fn dir_at(marks: &[(usize, Option<Dir>)], at: usize) -> Option<Dir> {
+    let mut open: Vec<Dir> = Vec::new();
+    for (start, d) in marks {
+        if *start > at {
+            break;
+        }
+        match d {
+            Some(d) => open.push(*d),
+            None => {
+                open.pop();
+            }
+        }
+    }
+    open.pop()
+}
+
 fn read(src: &str) -> Vec<Block> {
     let ls = lines(src);
     let mut out: Vec<Block> = Vec::new();
     let mut open: Vec<Open> = Vec::new();
     let mut after_blank = true;
     let mut i = 0;
+    // the `<div dir=…>` tags in the file, by the byte they start at
+    let mut marks: Vec<(usize, Option<Dir>)> = Vec::new();
 
     // Front matter: `---` on the first line to a closing `---` or `...`.
     if ls.first().is_some_and(|l| l.text.trim_end() == "---")
@@ -710,6 +779,18 @@ fn read(src: &str) -> Vec<Block> {
 
         // ---- HTML, as written, to a blank line
         if is_html(t) {
+            // a line of nothing but a direction tag wraps the blocks around it: it says which
+            // way they read and is not a block of its own
+            if let Some((d, close)) = dir_tag(t) {
+                if close {
+                    marks.push((line.start, None));
+                } else {
+                    marks.push((line.start, Some(d)));
+                }
+                after_blank = true;
+                i += 1;
+                continue;
+            }
             let mut j = i + 1;
             while j < ls.len() && !blank(ls[j].text) {
                 j += 1;
@@ -797,6 +878,9 @@ fn read(src: &str) -> Vec<Block> {
         out.push(b);
         after_blank = false;
         i = j;
+    }
+    for b in &mut out {
+        b.dir = dir_at(&marks, b.range.0);
     }
     out
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
-use super::md_file::{self, Align, Block, Kind, Span};
+use super::md_file::{self, Align, Block, Dir, Kind, Span};
 use crate::kit::editor;
 use crate::kit::field::{self, Field};
 use crate::kit::glyphs::Glyph;
@@ -395,6 +395,9 @@ fn block(ui: &mut Ui, i: usize, b: &Block, folder: &Path, ink: Color, taps: &mut
     let body = ui.ctx.theme.body_size + 1.0;
     let indent = 22.0 * b.depth as f32;
     let full = ui.available_width();
+    // a block inside `<div dir="rtl">` reads the other way round
+    let rtl = b.dir == Some(Dir::Rtl);
+    let side = if rtl { Align::Right } else { Align::Left };
     // Behind the links and the tick: a tap anywhere else writes the block.
     let top = ui.allocate(vec2(full, 0.0));
     let height_key = ui.make_id(("md height", i));
@@ -408,16 +411,16 @@ fn block(ui: &mut Ui, i: usize, b: &Block, folder: &Path, ink: Color, taps: &mut
     match b.kind {
         Kind::Heading => {
             let style = TextStyle::new(heading_size(b.level, body)).weight(Weight::Bold);
-            link = rich(ui, &b.spans, style, 0.0, full, ink, Align::Left);
+            link = rich(ui, &b.spans, style, 0.0, full, ink, side);
         }
         Kind::Paragraph => {
-            link = rich(ui, &b.spans, TextStyle::new(body), indent, width, ink, Align::Left);
+            link = rich(ui, &b.spans, TextStyle::new(body), indent, width, ink, side);
         }
         Kind::Item => {
             ui.horizontal(|ui| {
                 ui.spacing = 8.0;
                 ui.allocate(vec2(indent, 1.0));
-                match (b.checked, b.number) {
+                let mark = |ui: &mut Ui, taps: &mut Vec<Tap>| match (b.checked, b.number) {
                     (Some(done), _) => {
                         let mut v = done;
                         if ui.checkbox(&mut v, "").changed {
@@ -429,6 +432,9 @@ fn block(ui: &mut Ui, i: usize, b: &Block, folder: &Path, ink: Color, taps: &mut
                         let spans = [Span { text: mark, ..Span::default() }];
                         rich(ui, &spans, TextStyle::new(body), 0.0, 24.0, ink, Align::Right);
                     }
+                };
+                if !rtl {
+                    mark(ui, taps);
                 }
                 let ink = if b.checked == Some(true) { ink.fade(0.5) } else { ink };
                 let mut spans = b.spans.clone();
@@ -436,15 +442,19 @@ fn block(ui: &mut Ui, i: usize, b: &Block, folder: &Path, ink: Color, taps: &mut
                     spans.iter_mut().for_each(|s| s.strike = true);
                 }
                 let w = ui.available_width();
-                link = rich(ui, &spans, TextStyle::new(body), 0.0, w, ink, Align::Left);
+                link = rich(ui, &spans, TextStyle::new(body), 0.0, w, ink, side);
+                if rtl {
+                    mark(ui, taps);
+                }
             });
         }
         Kind::Quote => {
             let top = ui.allocate(vec2(full, 0.0)).min;
-            link = rich(ui, &b.spans, TextStyle::new(body), indent + 14.0, width - 14.0, ink.fade(0.8), Align::Left);
+            link = rich(ui, &b.spans, TextStyle::new(body), indent + 14.0, width - 14.0, ink.fade(0.8), side);
             let end = ui.allocate(vec2(full, 0.0)).min;
             let h = (end.y - top.y - ui.spacing).max(8.0);
-            let bar = Rect::from_min_size(top + vec2(indent, ui.spacing), vec2(3.0, h - ui.spacing));
+            let x = if rtl { full - indent - 3.0 } else { indent };
+            let bar = Rect::from_min_size(top + vec2(x, ui.spacing), vec2(3.0, h - ui.spacing));
             ui.painter().fill(bar, 1.5, ink.fade(0.35));
         }
         Kind::Code | Kind::Raw => {
