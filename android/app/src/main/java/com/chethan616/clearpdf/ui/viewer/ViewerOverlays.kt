@@ -155,7 +155,6 @@ fun GoToPageDialog(doc: OpenDocument, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
     val previous = doc.controller.freshPreviousPage(android.os.SystemClock.uptimeMillis())
     fun go() {
         val n = text.trim().toIntOrNull()
@@ -169,6 +168,7 @@ fun GoToPageDialog(doc: OpenDocument, onDismiss: () -> Unit) {
         onDismiss()
     }
     com.chethan616.clearpdf.ui.PdfDialog(onDismiss = onDismiss, title = stringResource(R.string.viewer_go_to_page), confirm = stringResource(R.string.common_ok), onConfirm = ::go, confirmEnabled = text.isNotEmpty()) {
+            LaunchedEffect(focus) { focus.requestFocus() }
             Column {
                 Text(stringResource(R.string.viewer_go_to_page_range, doc.pageCount), color = c.textSecondary, fontSize = 14.sp)
                 Spacer(Modifier.height(10.dp))
