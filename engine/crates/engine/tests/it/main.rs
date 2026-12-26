@@ -4,6 +4,7 @@ mod support {
     pub mod font_fixture;
 }
 
+mod arabic_subset_proof;
 mod document_fonts;
 mod form_rotation;
 mod marked_content_isolation;
