@@ -90,6 +90,7 @@ class InkStroke(val page: Int, val color: Color, val opacity: Float, val width: 
 /** How long the finger stays still to snap a stroke to a shape, and how far it may wander. */
 private const val SNAP_HOLD_MS = 500L
 private val SNAP_SLOP = 8.dp
+private const val MAX_INK_POINT_DISTANCE = 2f
 
 /** The text being marked with a markup tool: the page and the glyph range so far, and its rectangles. */
 data class MarkupDrag(val range: TextRange, val rects: List<FloatArray>)
@@ -178,21 +179,21 @@ private fun TapLayer(doc: OpenDocument, onTap: (PagePoint) -> Unit) {
 @Composable
 private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
     val prefs = vm.toolPrefs
-    val strokes = remember { mutableStateListOf<InkStroke>() }
-    var historyRevision by remember { mutableIntStateOf(0) }
-    val history = remember { DrawInkHistory<InkStroke> { historyRevision++ } }
-    var pendingErase by remember { mutableStateOf(false) }
-    var current by remember { mutableStateOf<InkStroke?>(null) }
-    var erasing by remember { mutableStateOf(false) }
-    var eraserPage by remember { mutableStateOf<Int?>(null) }
-    var eraserCursor by remember { mutableStateOf<Pair<Int, Offset>?>(null) }
-    var activeEraserRadius by remember { mutableStateOf(prefs.eraserRadius) }
-    var eraseBefore by remember { mutableStateOf<List<InkStroke>?>(null) }
-    val eraserPath = remember { mutableStateListOf<Offset>() }
+    val strokes = remember(doc) { mutableStateListOf<InkStroke>() }
+    var historyRevision by remember(doc) { mutableIntStateOf(0) }
+    val history = remember(doc) { DrawInkHistory<InkStroke> { historyRevision++ } }
+    var pendingErase by remember(doc) { mutableStateOf(false) }
+    var current by remember(doc) { mutableStateOf<InkStroke?>(null) }
+    var erasing by remember(doc) { mutableStateOf(false) }
+    var eraserPage by remember(doc) { mutableStateOf<Int?>(null) }
+    var eraserCursor by remember(doc) { mutableStateOf<Pair<Int, Offset>?>(null) }
+    var activeEraserRadius by remember(doc) { mutableStateOf(prefs.eraserRadius) }
+    var eraseBefore by remember(doc) { mutableStateOf<List<InkStroke>?>(null) }
+    val eraserPath = remember(doc) { mutableStateListOf<Offset>() }
     // Each new stroke captures its style, so changing a picker never recolours existing ink.
     DisposableEffect(doc) {
         doc.commitTool = {
-            val batches = strokes.filter { it.points.size >= 2 }.groupBy { InkBatch(it.page, it.color, it.opacity, it.width) }
+            val batches = drawableInkStrokes(strokes).groupBy { InkBatch(it.page, it.color, it.opacity, it.width) }
             for ((batch, list) in batches) {
                 vm.runTool(
                     doc, "comment_add",
@@ -218,8 +219,8 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
     // press and hold: where the finger has been still since, and when it last moved further
-    var stillAt by remember { mutableStateOf(Offset.Zero) }
-    var movedAt by remember { mutableStateOf(0L) }
+    var stillAt by remember(doc) { mutableStateOf(Offset.Zero) }
+    var movedAt by remember(doc) { mutableStateOf(0L) }
     val slop = with(LocalDensity.current) { SNAP_SLOP.toPx() }
     LaunchedEffect(current) {
         val s = current ?: return@LaunchedEffect
@@ -283,7 +284,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                     s.preview = null
                 }
                 val at = doc.viewer.screenToPage(p, nearest = true) ?: return@toolGestures
-                if (at.page == s.page) s.points.add(Offset(at.x, at.y))
+                if (at.page == s.page) appendInkPoint(s.points, Offset(at.x, at.y))
             },
             onUp = { _, _ ->
                 val s = current
@@ -370,6 +371,12 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
             for (s in strokes) {
                 val pts = s.preview ?: s.points
                 if (pts.isEmpty()) continue
+                val ppp = doc.viewer.pixelsPerPoint(s.page)
+                if (pts.size == 1) {
+                    val center = doc.viewer.pageToScreen(s.page, pts[0].x, pts[0].y)
+                    drawCircle(s.color.copy(alpha = s.opacity), s.width * ppp / 2f, center)
+                    continue
+                }
                 val path = Path()
                 pts.forEachIndexed { i, pt ->
                     val o = doc.viewer.pageToScreen(s.page, pt.x, pt.y)
@@ -377,7 +384,7 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                 }
                 drawPath(
                     path, s.color.copy(alpha = s.opacity),
-                    style = Stroke(width = s.width * doc.viewer.pixelsPerPoint(s.page), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    style = Stroke(width = s.width * ppp, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
             eraserCursor?.let { (page, point) ->
@@ -391,6 +398,22 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 }
+
+internal fun appendInkPoint(points: MutableList<Offset>, point: Offset) {
+    val previous = points.lastOrNull()
+    if (previous == null) {
+        points.add(point)
+        return
+    }
+    val distance = (point - previous).getDistance()
+    if (distance <= 0.25f) return
+    val steps = kotlin.math.ceil(distance / MAX_INK_POINT_DISTANCE).toInt().coerceAtLeast(1)
+    for (step in 1..steps) {
+        points.add(previous + (point - previous) * (step.toFloat() / steps))
+    }
+}
+
+internal fun drawableInkStrokes(strokes: List<InkStroke>): List<InkStroke> = strokes.filter { it.points.isNotEmpty() }
 
 private data class InkBatch(val page: Int, val color: Color, val opacity: Float, val width: Float)
 

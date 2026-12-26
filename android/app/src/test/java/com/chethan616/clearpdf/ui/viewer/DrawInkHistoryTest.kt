@@ -51,4 +51,25 @@ class DrawInkHistoryTest {
         assertTrue(current.isEmpty())
         assertFalse(history.canUndo)
     }
+
+    @Test
+    fun aTapStrokeIsIncludedWhenSavingInk() {
+        val dot = InkStroke(page = 0, color = Color.Red, opacity = 1f, width = 2f).also {
+            it.points.add(Offset(10f, 10f))
+        }
+        val empty = InkStroke(page = 0, color = Color.Red, opacity = 1f, width = 2f)
+
+        assertEquals(listOf(dot), drawableInkStrokes(listOf(dot, empty)))
+    }
+
+    @Test
+    fun sparseMotionIsInterpolatedWithoutChangingItsEndpoint() {
+        val points = mutableListOf(Offset.Zero)
+
+        appendInkPoint(points, Offset(10f, 0f))
+
+        assertEquals(6, points.size)
+        assertEquals(Offset(10f, 0f), points.last())
+        assertTrue(points.zipWithNext().all { (a, b) -> (b - a).getDistance() <= 2f })
+    }
 }
