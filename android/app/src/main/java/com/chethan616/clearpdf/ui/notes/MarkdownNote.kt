@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,11 +90,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chethan616.clearpdf.R
 import com.chethan616.clearpdf.core.MdAlign
 import com.chethan616.clearpdf.core.MdBlock
+import com.chethan616.clearpdf.core.MdDir
 import com.chethan616.clearpdf.core.MdDocument
 import com.chethan616.clearpdf.core.MdKind
 import com.chethan616.clearpdf.core.MdSpan
@@ -428,41 +432,54 @@ private fun styled(spans: List<MdSpan>, ink: Color, onLink: ((String) -> Unit)?)
     }
 }
 
+/** The direction a block reads: right to left inside a `<div dir="rtl">`, as the app reads otherwise. */
+@Composable
+private fun Direction(b: MdBlock, content: @Composable () -> Unit) {
+    val dir = when (b.dir) {
+        MdDir.RTL -> LayoutDirection.Rtl
+        MdDir.LTR -> LayoutDirection.Ltr
+        null -> LocalLayoutDirection.current
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides dir) { content() }
+}
+
 /** One block drawn as the page shows it. [onTick] ticks a task (none: it can't be ticked here). */
 @Composable
 internal fun MarkdownBlock(b: MdBlock, folder: File?, modifier: Modifier, onTick: (() -> Unit)?, onLink: (String) -> Unit) {
     val c = clear
     val ink = c.ink
     val inset = ListIndent * b.depth.toInt().coerceAtMost(8)
-    Box(Modifier.fillMaxWidth().padding(top = gapAbove(b), start = inset).then(modifier)) {
-        when (b.kind) {
-            MdKind.HEADING -> Text(styled(b.spans, ink, onLink), style = headingStyle(b.level.toInt()), modifier = Modifier.fillMaxWidth())
-            MdKind.PARAGRAPH -> Text(styled(b.spans, ink, onLink), style = bodyStyle(), modifier = Modifier.fillMaxWidth())
-            MdKind.ITEM -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                ItemMark(b, onTick)
-                Spacer(Modifier.width(12.dp))
-                val done = b.checked == true
-                val itemInk by animateColorAsState(if (done) ink.copy(alpha = 0.45f) else ink.copy(alpha = 0.94f), GlassMotion.settle(), label = "ink")
-                Text(
-                    styled(b.spans, ink, onLink),
-                    style = bodyStyle().copy(color = itemInk, textDecoration = if (done) TextDecoration.LineThrough else null),
-                    modifier = Modifier.weight(1f).padding(top = 2.dp),
-                )
+    Direction(b) {
+        Box(Modifier.fillMaxWidth().padding(top = gapAbove(b), start = inset).then(modifier)) {
+            when (b.kind) {
+                MdKind.HEADING -> Text(styled(b.spans, ink, onLink), style = headingStyle(b.level.toInt()), modifier = Modifier.fillMaxWidth())
+                MdKind.PARAGRAPH -> Text(styled(b.spans, ink, onLink), style = bodyStyle(), modifier = Modifier.fillMaxWidth())
+                MdKind.ITEM -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    ItemMark(b, onTick)
+                    Spacer(Modifier.width(12.dp))
+                    val done = b.checked == true
+                    val itemInk by animateColorAsState(if (done) ink.copy(alpha = 0.45f) else ink.copy(alpha = 0.94f), GlassMotion.settle(), label = "ink")
+                    Text(
+                        styled(b.spans, ink, onLink),
+                        style = bodyStyle().copy(color = itemInk, textDecoration = if (done) TextDecoration.LineThrough else null),
+                        modifier = Modifier.weight(1f).padding(top = 2.dp),
+                    )
+                }
+                MdKind.QUOTE -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().clip(Capsule).background(Candy.Sky.copy(alpha = 0.7f)))
+                    Spacer(Modifier.width(14.dp))
+                    Text(styled(b.spans, ink, onLink), style = bodyStyle().copy(color = ink.copy(alpha = 0.8f), fontStyle = FontStyle.Italic), modifier = Modifier.weight(1f))
+                }
+                MdKind.CODE, MdKind.RAW -> Box(
+                    Modifier.fillMaxWidth().clip(RoundedRectangle(16.dp)).background(ink.copy(alpha = if (c.dark) 0.1f else 0.06f))
+                        .horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Text(b.spans.joinToString("") { it.text }, style = CodeStyle.copy(color = ink.copy(alpha = if (b.kind == MdKind.RAW) 0.7f else 0.9f)), softWrap = false)
+                }
+                MdKind.TABLE -> MdTable(b, onLink)
+                MdKind.IMAGE -> MdPicture(b, folder)
+                MdKind.RULE -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(ink.copy(alpha = 0.2f)))
             }
-            MdKind.QUOTE -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Box(Modifier.width(3.dp).fillMaxHeight().clip(Capsule).background(Candy.Sky.copy(alpha = 0.7f)))
-                Spacer(Modifier.width(14.dp))
-                Text(styled(b.spans, ink, onLink), style = bodyStyle().copy(color = ink.copy(alpha = 0.8f), fontStyle = FontStyle.Italic), modifier = Modifier.weight(1f))
-            }
-            MdKind.CODE, MdKind.RAW -> Box(
-                Modifier.fillMaxWidth().clip(RoundedRectangle(16.dp)).background(ink.copy(alpha = if (c.dark) 0.1f else 0.06f))
-                    .horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                Text(b.spans.joinToString("") { it.text }, style = CodeStyle.copy(color = ink.copy(alpha = if (b.kind == MdKind.RAW) 0.7f else 0.9f)), softWrap = false)
-            }
-            MdKind.TABLE -> MdTable(b, onLink)
-            MdKind.IMAGE -> MdPicture(b, folder)
-            MdKind.RULE -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(ink.copy(alpha = 0.2f)))
         }
     }
 }
@@ -603,18 +620,20 @@ private fun BlockWriter(b: MdBlock, value: TextFieldValue, focus: FocusRequester
             },
         )
     }
-    Box(
-        Modifier.fillMaxWidth().padding(top = gapAbove(b), start = inset)
-            .clip(RoundedRectangle(14.dp)).background(c.ink.copy(alpha = 0.06f)).padding(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        if (b.kind == MdKind.ITEM) {
-            Row(verticalAlignment = Alignment.Top) {
-                ItemMark(b, onTick)
-                Spacer(Modifier.width(12.dp))
-                field(Modifier.weight(1f).padding(top = 2.dp))
+    Direction(b) {
+        Box(
+            Modifier.fillMaxWidth().padding(top = gapAbove(b), start = inset)
+                .clip(RoundedRectangle(14.dp)).background(c.ink.copy(alpha = 0.06f)).padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            if (b.kind == MdKind.ITEM) {
+                Row(verticalAlignment = Alignment.Top) {
+                    ItemMark(b, onTick)
+                    Spacer(Modifier.width(12.dp))
+                    field(Modifier.weight(1f).padding(top = 2.dp))
+                }
+            } else {
+                field(Modifier.fillMaxWidth().heightIn(min = 28.dp))
             }
-        } else {
-            field(Modifier.fillMaxWidth().heightIn(min = 28.dp))
         }
     }
 }
