@@ -32,6 +32,128 @@ internal fun lassoIntersectsRect(polygon: List<Offset>, rect: List<Float>): Bool
     }
 }
 
+/** Whether any InkList centerline intersects the lasso, including the rendered stroke width. */
+internal fun lassoIntersectsInkStrokes(
+    polygon: List<Offset>,
+    strokes: List<List<Float>>,
+    width: Float?,
+): Boolean {
+    if (polygon.size < 3 || polygon.any { !it.x.isFinite() || !it.y.isFinite() }) return false
+    val radius = width?.takeIf { it.isFinite() && it > 0f }?.div(2f) ?: 0f
+    val radiusSquared = radius.toDouble() * radius
+
+    for (coordinates in strokes) {
+        val points = ArrayList<Offset>(coordinates.size / 2)
+        var index = 0
+        while (index + 1 < coordinates.size) {
+            val x = coordinates[index]
+            val y = coordinates[index + 1]
+            if (x.isFinite() && y.isFinite()) points += Offset(x, y)
+            index += 2
+        }
+        if (points.isEmpty()) continue
+        if (points.any { it.inPolygon(polygon) }) return true
+
+        if (points.size == 1) {
+            if (radius > 0f && polygon.indices.any { edge ->
+                    distanceSquaredToSegment(points[0], polygon[edge], polygon[(edge + 1) % polygon.size]) <= radiusSquared
+                }
+            ) return true
+            continue
+        }
+
+        for (strokeIndex in 0 until points.lastIndex) {
+            val a = points[strokeIndex]
+            val b = points[strokeIndex + 1]
+            for (edge in polygon.indices) {
+                val c = polygon[edge]
+                val d = polygon[(edge + 1) % polygon.size]
+                if (segmentsIntersect(a, b, c, d)) return true
+                if (
+                    radius > 0f &&
+                    minOf(
+                        distanceSquaredToSegment(a, c, d),
+                        distanceSquaredToSegment(b, c, d),
+                        distanceSquaredToSegment(c, a, b),
+                        distanceSquaredToSegment(d, a, b),
+                    ) <= radiusSquared
+                ) return true
+            }
+        }
+    }
+    return false
+}
+
+internal fun lassoIntersectsPolyline(
+    polygon: List<Offset>,
+    coordinates: List<Float>,
+    width: Float?,
+    closed: Boolean = false,
+): Boolean {
+    val points = coordinatePoints(coordinates)
+    if (closed && points.size >= 3 && polygonsIntersect(polygon, points)) return true
+    return lassoIntersectsInkStrokes(polygon, listOf(coordinates), width)
+}
+
+internal fun lassoIntersectsQuads(polygon: List<Offset>, quads: List<Float>): Boolean {
+    if (polygon.size < 3 || polygon.any { !it.x.isFinite() || !it.y.isFinite() }) return false
+    var offset = 0
+    while (offset + 7 < quads.size) {
+        val values = quads.subList(offset, offset + 8)
+        if (values.all(Float::isFinite)) {
+            val quad = listOf(
+                Offset(values[0], values[1]),
+                Offset(values[2], values[3]),
+                Offset(values[6], values[7]),
+                Offset(values[4], values[5]),
+            )
+            if (polygonsIntersect(polygon, quad)) return true
+        }
+        offset += 8
+    }
+    return false
+}
+
+internal fun lassoIntersectsEllipse(polygon: List<Offset>, rect: List<Float>, width: Float?): Boolean {
+    val coordinates = ellipseCoordinates(rect) ?: return false
+    return lassoIntersectsInkStrokes(polygon, listOf(coordinates), width)
+}
+
+internal fun annotationContainsPoint(point: Offset, comment: CommentInfo, tolerance: Float = 0f): Boolean {
+    if (!point.x.isFinite() || !point.y.isFinite() || !tolerance.isFinite()) return false
+    when {
+        comment.subtype == "Ink" && comment.inkStrokes.any { it.size >= 2 } ->
+            return comment.inkStrokes.any { stroke -> strokeContainsPoint(point, stroke, comment.width, tolerance) }
+        comment.quads.size >= 8 -> {
+            var offset = 0
+            while (offset + 7 < comment.quads.size) {
+                val q = comment.quads.subList(offset, offset + 8)
+                if (q.all(Float::isFinite)) {
+                    val quad = listOf(Offset(q[0], q[1]), Offset(q[2], q[3]), Offset(q[6], q[7]), Offset(q[4], q[5]))
+                    if (point.inPolygon(quad)) return true
+                }
+                offset += 8
+            }
+            return false
+        }
+        comment.points.size >= 2 && (comment.subtype == "Line" || comment.subtype == "PolyLine" || comment.subtype == "Polygon") -> {
+            val points = coordinatePoints(comment.points)
+            if (comment.subtype == "Polygon" && points.size >= 3 && point.inPolygon(points)) return true
+            return strokeContainsPoint(point, comment.points, comment.width, tolerance)
+        }
+        comment.subtype == "Circle" -> {
+            val ellipse = ellipseCoordinates(comment.rect) ?: return false
+            return strokeContainsPoint(point, ellipse, comment.width, tolerance)
+        }
+        else -> {
+            if (comment.rect.size < 4 || comment.rect.take(4).any { !it.isFinite() }) return false
+            val radius = tolerance.coerceAtLeast(0f)
+            return point.x in (minOf(comment.rect[0], comment.rect[2]) - radius)..(maxOf(comment.rect[0], comment.rect[2]) + radius) &&
+                point.y in (minOf(comment.rect[1], comment.rect[3]) - radius)..(maxOf(comment.rect[1], comment.rect[3]) + radius)
+        }
+    }
+}
+
 /** An annotation identity that can be re-resolved after the engine refreshes its list. */
 data class AnnotationRef(
     val page: UInt,
@@ -78,7 +200,18 @@ internal fun selectAnnotations(
     page: Int,
     polygon: List<Offset>,
 ): List<AnnotationRef> = comments.asSequence()
-    .filter { it.page.toInt() == page && it.rect.size >= 4 && lassoIntersectsRect(polygon, it.rect) }
+    .filter {
+        it.page.toInt() == page && it.rect.size >= 4 &&
+            when {
+                it.subtype == "Ink" && it.inkStrokes.any { stroke -> stroke.size >= 2 } ->
+                    lassoIntersectsInkStrokes(polygon, it.inkStrokes, it.width)
+                it.quads.size >= 8 -> lassoIntersectsQuads(polygon, it.quads)
+                it.points.size >= 2 && (it.subtype == "Line" || it.subtype == "PolyLine" || it.subtype == "Polygon") ->
+                    lassoIntersectsPolyline(polygon, it.points, it.width, closed = it.subtype == "Polygon")
+                it.subtype == "Circle" -> lassoIntersectsEllipse(polygon, it.rect, it.width)
+                else -> lassoIntersectsRect(polygon, it.rect)
+            }
+    }
     .map(CommentInfo::annotationRef)
     .toList()
 
@@ -94,6 +227,7 @@ internal fun lassoPageDelta(start: PagePoint, end: PagePoint): Offset? {
 class AnnotationLassoState {
     val selected = mutableStateListOf<AnnotationRef>()
     val path = mutableStateListOf<Offset>()
+    val selectionPath = mutableStateListOf<Offset>()
     var page by mutableIntStateOf(-1)
     var dragOffset by mutableStateOf(Offset.Zero)
     var resizeScale by mutableStateOf(Offset(1f, 1f))
@@ -132,6 +266,68 @@ internal fun scaleLassoRect(rect: List<Float>, bounds: Rect, scale: Offset): Lis
     return coordinates.takeIf { it.all(Float::isFinite) && it[2] > it[0] && it[3] > it[1] }
 }
 
+internal fun moveLassoPath(path: List<Offset>, delta: Offset): List<Offset> =
+    path.map { Offset(it.x + delta.x, it.y + delta.y) }
+
+internal fun scaleLassoPath(path: List<Offset>, bounds: Rect, scale: Offset): List<Offset> =
+    path.map {
+        Offset(
+            bounds.left + (it.x - bounds.left) * scale.x,
+            bounds.top + (it.y - bounds.top) * scale.y,
+        )
+    }
+
+private fun coordinatePoints(coordinates: List<Float>): List<Offset> = buildList {
+    var index = 0
+    while (index + 1 < coordinates.size) {
+        val x = coordinates[index]
+        val y = coordinates[index + 1]
+        if (x.isFinite() && y.isFinite()) add(Offset(x, y))
+        index += 2
+    }
+}
+
+private fun ellipseCoordinates(rect: List<Float>): List<Float>? {
+    if (rect.size < 4 || rect.take(4).any { !it.isFinite() }) return null
+    val left = minOf(rect[0], rect[2])
+    val top = minOf(rect[1], rect[3])
+    val width = maxOf(rect[0], rect[2]) - left
+    val height = maxOf(rect[1], rect[3]) - top
+    if (width <= 0f || height <= 0f) return null
+    val centerX = left + width / 2f
+    val centerY = top + height / 2f
+    return buildList {
+        for (step in 0..64) {
+            val angle = 2.0 * Math.PI * step / 64.0
+            add(centerX + width / 2f * kotlin.math.cos(angle).toFloat())
+            add(centerY + height / 2f * kotlin.math.sin(angle).toFloat())
+        }
+    }
+}
+
+private fun strokeContainsPoint(point: Offset, coordinates: List<Float>, width: Float?, tolerance: Float): Boolean {
+    val radius = tolerance.coerceAtLeast(0f) + (width?.takeIf { it.isFinite() && it > 0f }?.div(2f) ?: 0f)
+    val radiusSquared = radius.toDouble() * radius
+    val points = coordinatePoints(coordinates)
+    if (points.isEmpty()) return false
+    if (points.size == 1) return distanceSquaredToSegment(point, points[0], points[0]) <= radiusSquared
+    return (0 until points.lastIndex).any { index ->
+        distanceSquaredToSegment(point, points[index], points[index + 1]) <= radiusSquared
+    }
+}
+
+private fun polygonsIntersect(first: List<Offset>, second: List<Offset>): Boolean {
+    if (first.size < 3 || second.size < 3) return false
+    if (first.any { it.inPolygon(second) } || second.any { it.inPolygon(first) }) return true
+    return first.indices.any { index ->
+        val a = first[index]
+        val b = first[(index + 1) % first.size]
+        second.indices.any { other ->
+            segmentsIntersect(a, b, second[other], second[(other + 1) % second.size])
+        }
+    }
+}
+
 private fun Offset.inPolygon(polygon: List<Offset>): Boolean {
     var inside = false
     for (index in polygon.indices) {
@@ -141,6 +337,20 @@ private fun Offset.inPolygon(polygon: List<Offset>): Boolean {
         if ((a.y > y) != (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside
     }
     return inside
+}
+
+private fun distanceSquaredToSegment(point: Offset, a: Offset, b: Offset): Double {
+    val dx = (b.x - a.x).toDouble()
+    val dy = (b.y - a.y).toDouble()
+    val lengthSquared = dx * dx + dy * dy
+    val amount = if (lengthSquared == 0.0) 0.0 else (
+        (((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared).coerceIn(0.0, 1.0)
+    )
+    val x = a.x + amount * dx
+    val y = a.y + amount * dy
+    val offsetX = point.x - x
+    val offsetY = point.y - y
+    return offsetX * offsetX + offsetY * offsetY
 }
 
 private fun segmentsIntersect(a: Offset, b: Offset, c: Offset, d: Offset): Boolean {

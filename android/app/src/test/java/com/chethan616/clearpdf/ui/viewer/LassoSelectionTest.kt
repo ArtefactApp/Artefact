@@ -40,6 +40,66 @@ class LassoSelectionTest {
     }
 
     @Test
+    fun selectsInkByItsStrokeGeometryInsteadOfItsBoundingRect() {
+        val outside = comment(
+            page = 0u,
+            index = 0u,
+            rect = listOf(0f, 0f, 20f, 20f),
+            subtype = "Ink",
+            inkStrokes = listOf(listOf(14f, 14f, 18f, 18f)),
+        )
+        val crossing = outside.copy(index = 1u, inkStrokes = listOf(listOf(-2f, 5f, 12f, 5f)))
+
+        assertEquals(listOf(1u), selectAnnotations(listOf(outside, crossing), 0, square).map { it.index })
+    }
+
+    @Test
+    fun selectsVectorLinesAndTextMarkupByTheirActualGeometry() {
+        val outsideLine = comment(
+            page = 0u,
+            index = 0u,
+            rect = listOf(0f, 0f, 20f, 20f),
+            subtype = "Line",
+            points = listOf(14f, 14f, 18f, 18f),
+        )
+        val crossingLine = outsideLine.copy(index = 1u, points = listOf(-2f, 5f, 12f, 5f))
+        val outsideQuad = comment(
+            page = 0u,
+            index = 2u,
+            rect = listOf(0f, 0f, 20f, 20f),
+            subtype = "Highlight",
+            quads = listOf(14f, 14f, 18f, 14f, 14f, 18f, 18f, 18f),
+        )
+
+        assertEquals(listOf(1u), selectAnnotations(listOf(outsideLine, crossingLine, outsideQuad), 0, square).map { it.index })
+    }
+
+    @Test
+    fun ellipseLassoSelectionUsesItsOutlineRatherThanItsBounds() {
+        val circle = comment(0u, 0u, listOf(0f, 0f, 20f, 20f), subtype = "Circle")
+        val center = listOf(Offset(9f, 9f), Offset(11f, 9f), Offset(11f, 11f), Offset(9f, 11f))
+        val edge = listOf(Offset(19f, 9f), Offset(21f, 9f), Offset(21f, 11f), Offset(19f, 11f))
+
+        assertTrue(selectAnnotations(listOf(circle), 0, center).isEmpty())
+        assertEquals(listOf(0u), selectAnnotations(listOf(circle), 0, edge).map { it.index })
+    }
+
+    @Test
+    fun vectorPointHitTestingIgnoresEmptySpaceInsideBounds() {
+        val ink = comment(
+            0u,
+            0u,
+            listOf(0f, 0f, 20f, 20f),
+            subtype = "Ink",
+            inkStrokes = listOf(listOf(14f, 14f, 18f, 18f)),
+        )
+
+        assertFalse(annotationContainsPoint(Offset(5f, 5f), ink))
+        assertTrue(annotationContainsPoint(Offset(16f, 16f), ink))
+        assertTrue(annotationContainsPoint(Offset(5f, 5f), ink, tolerance = 13f))
+    }
+
+    @Test
     fun groupMoveDeltaStaysInPagePointsAndRejectsCrossPageSamples() {
         val start = PagePoint(2, 100f, 200f)
         assertEquals(Offset(17f, -9f), lassoPageDelta(start, PagePoint(2, 117f, 191f)))
@@ -58,6 +118,15 @@ class LassoSelectionTest {
             scaleLassoRect(listOf(20f, 30f, 30f, 40f), bounds, Offset(2f, 2f)),
         )
         assertNull(scaleLassoRect(listOf(10f, 20f, 20f, 30f), bounds, Offset(Float.NaN, 2f)))
+    }
+
+    @Test
+    fun lassoBoundaryMovesAndScalesWithItsSelection() {
+        val path = listOf(Offset(10f, 20f), Offset(30f, 40f))
+        val bounds = Rect(10f, 20f, 50f, 60f)
+
+        assertEquals(listOf(Offset(15f, 18f), Offset(35f, 38f)), moveLassoPath(path, Offset(5f, -2f)))
+        assertEquals(listOf(Offset(10f, 20f), Offset(50f, 60f)), scaleLassoPath(path, bounds, Offset(2f, 2f)))
     }
 
     @Test
@@ -112,6 +181,9 @@ class LassoSelectionTest {
         kind: String = "Rectangle",
         fillSign: Boolean = false,
         locked: Boolean = false,
+        points: List<Float> = emptyList(),
+        quads: List<Float> = emptyList(),
+        inkStrokes: List<List<Float>> = emptyList(),
     ) = CommentInfo(
         page = page,
         index = index,
@@ -129,5 +201,8 @@ class LassoSelectionTest {
         fillSign = fillSign,
         opacity = 1f,
         width = null,
+        points = points,
+        quads = quads,
+        inkStrokes = inkStrokes,
     )
 }

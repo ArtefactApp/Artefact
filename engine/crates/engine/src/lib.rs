@@ -3086,6 +3086,7 @@ fn comment_list(doc: &pdfcraft_cos::Document) -> Vec<pdfcraft_render::Annotation
             width: s.width,
             no_rotate: s.no_rotate,
             points: s.points,
+            ink_strokes: s.ink_strokes,
         })
         .collect();
     pdfcraft_render::link_replies(&mut list);

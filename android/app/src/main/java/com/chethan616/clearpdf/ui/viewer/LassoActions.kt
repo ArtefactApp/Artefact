@@ -118,6 +118,7 @@ internal fun resizeLassoSelection(
     doc.lasso.busy = true
     scope.launch {
         val changed = mutableListOf<Pair<AnnotationRef, List<Float>>>()
+        var resized = false
         try {
             refreshLassoDocument(doc)
             for ((ref, rect) in planned) {
@@ -135,6 +136,7 @@ internal fun resizeLassoSelection(
                     if (selectedIndex >= 0) doc.lasso.selected[selectedIndex] = updated.annotationRef()
                 }
             }
+            resized = true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             var rollbackFailed = false
@@ -156,6 +158,11 @@ internal fun resizeLassoSelection(
             vm.tell(if (rollbackFailed) text(R.string.lasso_resize_partial_failure) else e.userMessage)
             refreshAfterLassoFailure(vm, doc)
         } finally {
+            if (resized) {
+                val path = scaleLassoPath(doc.lasso.selectionPath.toList(), bounds, scale)
+                doc.lasso.selectionPath.clear()
+                doc.lasso.selectionPath.addAll(path)
+            }
             doc.lasso.busy = false
             doc.lasso.resizeScale = androidx.compose.ui.geometry.Offset(1f, 1f)
             refreshSelectedRefs(doc)
@@ -178,6 +185,7 @@ internal fun moveLassoSelection(
     val refs = doc.lasso.selected.toList()
     doc.lasso.busy = true
     scope.launch {
+        var moved = false
         try {
             refreshLassoDocument(doc)
             for (ref in refs) {
@@ -190,6 +198,7 @@ internal fun moveLassoSelection(
                         "doc" to doc.id,
                     ),
                 )
+                moved = true
                 refreshLassoDocument(doc)
                 val updated = doc.comments.firstOrNull { it.page == comment.page && it.index == comment.index }
                 if (updated != null) {
@@ -202,6 +211,11 @@ internal fun moveLassoSelection(
             vm.tell(e.userMessage)
             refreshAfterLassoFailure(vm, doc)
         } finally {
+            if (moved) {
+                val path = moveLassoPath(doc.lasso.selectionPath.toList(), delta)
+                doc.lasso.selectionPath.clear()
+                doc.lasso.selectionPath.addAll(path)
+            }
             doc.lasso.busy = false
             doc.lasso.dragOffset = androidx.compose.ui.geometry.Offset.Zero
             resolvedLassoSelection(doc)

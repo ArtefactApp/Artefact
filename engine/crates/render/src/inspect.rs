@@ -59,6 +59,11 @@ fn retained(a: &Annotation) -> usize {
             a.subtype.len(),
             std::mem::size_of_val(a.quads.as_slice()),
             std::mem::size_of_val(a.points.as_slice()),
+            a.ink_strokes.capacity().saturating_mul(std::mem::size_of::<Vec<[f32; 2]>>()),
+            a.ink_strokes
+                .iter()
+                .map(|stroke| std::mem::size_of::<Vec<[f32; 2]>>().saturating_add(stroke.capacity().saturating_mul(std::mem::size_of::<[f32; 2]>())))
+                .fold(0, usize::saturating_add),
             std::mem::size_of::<Annotation>(),
         ])
         .fold(0, usize::saturating_add)
@@ -467,6 +472,8 @@ pub struct Annotation {
     /// The points that shape a line (its two ends, `/L`) or connected lines, a polygon or a
     /// cloud (their corners, `/Vertices`), in user space; empty for other comments.
     pub points: Vec<[f32; 2]>,
+    /// Freehand vector strokes from `/InkList`, in user space.
+    pub ink_strokes: Vec<Vec<[f32; 2]>>,
 }
 
 impl Annotation {
@@ -1538,6 +1545,44 @@ impl<'a> Inspector<'a> {
                 }
                 _ => Vec::new(),
             };
+            let ink_strokes = match d.get(b"InkList").map(|o| self.resolve(o)) {
+                Ok(Object::Array(strokes)) if subtype == "Ink" => {
+                    let outer_bytes = strokes.len().saturating_mul(std::mem::size_of::<Vec<[f32; 2]>>());
+                    if outer_bytes > MAX_ANNOTATION_BYTES {
+                        Vec::new()
+                    } else {
+                        let mut parsed = Vec::with_capacity(strokes.len());
+                        let mut retained_bytes = outer_bytes;
+                        for stroke in strokes {
+                            let Object::Array(values) = self.resolve(stroke) else { continue };
+                            let capacity = values.len() / 2;
+                            let required =
+                                std::mem::size_of::<Vec<[f32; 2]>>().saturating_add(capacity.saturating_mul(std::mem::size_of::<[f32; 2]>()));
+                            if retained_bytes.saturating_add(required) > MAX_ANNOTATION_BYTES {
+                                parsed.clear();
+                                break;
+                            }
+                            let mut points = Vec::with_capacity(capacity);
+                            for pair in values.chunks_exact(2) {
+                                let point = (|| {
+                                    let x = self.resolve(&pair[0]).as_float().ok()? as f32;
+                                    let y = self.resolve(&pair[1]).as_float().ok()? as f32;
+                                    (x.is_finite() && y.is_finite()).then_some([x, y])
+                                })();
+                                if let Some(point) = point {
+                                    points.push(point);
+                                }
+                            }
+                            retained_bytes = retained_bytes
+                                .saturating_add(std::mem::size_of::<Vec<[f32; 2]>>())
+                                .saturating_add(points.capacity().saturating_mul(std::mem::size_of::<[f32; 2]>()));
+                            parsed.push(points);
+                        }
+                        parsed
+                    }
+                }
+                _ => Vec::new(),
+            };
             let annotation = Annotation {
                 page,
                 subtype,
@@ -1563,6 +1608,7 @@ impl<'a> Inspector<'a> {
                 width,
                 no_rotate: d.get(b"F").is_ok_and(|f| draw_flags(self.resolve(f)) & 16 != 0),
                 points,
+                ink_strokes,
             };
             kept = kept.saturating_add(retained(&annotation));
             if kept > MAX_ANNOTATION_BYTES {
@@ -2706,6 +2752,7 @@ mod tests {
             width: None,
             no_rotate: true,
             points: Vec::new(),
+            ink_strokes: Vec::new(),
         };
         let rect = note.rect.map(f64::from);
         for rotation in [0u16, 90, 180, 270, 45] {
@@ -4261,6 +4308,20 @@ trailer << /Root 1 0 R >>
 
         let info = inspect(Arc::new(bytes), None).expect("opens");
         assert_eq!(info.annotations[0].contents.as_deref(), Some("one\n\ntwo\nthree"));
+    }
+
+    #[test]
+    fn ink_annotations_keep_their_vector_strokes() {
+        let bytes = pdf_of(&[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Annots [4 0 R] >>".into(),
+            "<< /Type /Annot /Subtype /Ink /Rect [0 0 100 100] /InkList [[10 20 30 40] [50 60 70 80]] >>".into(),
+        ]);
+
+        let info = inspect(Arc::new(bytes), None).expect("opens");
+        assert_eq!(info.annotations.len(), 1);
+        assert_eq!(info.annotations[0].ink_strokes, vec![vec![[10.0, 20.0], [30.0, 40.0]], vec![[50.0, 60.0], [70.0, 80.0]]]);
     }
 
     #[test]

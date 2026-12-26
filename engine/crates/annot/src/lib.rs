@@ -2355,6 +2355,8 @@ pub struct Summary {
     /// A line's two ends (`/L`), or the corners of connected lines, a polygon or a cloud
     /// (`/Vertices`), in user space; empty for other comments.
     pub points: Vec<[f32; 2]>,
+    /// Freehand vector strokes (`/InkList`), in user space.
+    pub ink_strokes: Vec<Vec<[f32; 2]>>,
 }
 
 fn text_value(doc: &Document, d: &Dict, key: &[u8]) -> Option<String> {
@@ -2437,6 +2439,41 @@ pub fn summaries(doc: &Document) -> Vec<Summary> {
                 "PolyLine" | "Polygon" => nums(b"Vertices").as_chunks::<2>().0.to_vec(),
                 _ => Vec::new(),
             };
+            let ink_strokes = if subtype == "Ink" {
+                d.get(b"InkList")
+                    .map(|o| doc.resolve(o))
+                    .and_then(|o| {
+                        o.as_array().map(|strokes| {
+                            if strokes.len() > MAX_POINTS {
+                                return Vec::new();
+                            }
+                            let mut out = Vec::with_capacity(strokes.len());
+                            let mut point_count = 0usize;
+                            for stroke in strokes {
+                                let stroke = doc.resolve(stroke);
+                                let Some(values) = stroke.as_array() else { continue };
+                                let capacity = values.len() / 2;
+                                if point_count.saturating_add(capacity) > MAX_POINTS {
+                                    return Vec::new();
+                                }
+                                let points: Vec<[f32; 2]> = values
+                                    .chunks_exact(2)
+                                    .filter_map(|pair| {
+                                        let x = doc.resolve(&pair[0]).as_f64()? as f32;
+                                        let y = doc.resolve(&pair[1]).as_f64()? as f32;
+                                        (x.is_finite() && y.is_finite()).then_some([x, y])
+                                    })
+                                    .collect();
+                                point_count = point_count.saturating_add(points.len());
+                                out.push(points);
+                            }
+                            out
+                        })
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             let irt = d.get(b"IRT").map(|o| o.as_ref().map_or_else(|| doc.resolve(o), |r| doc.get(final_ref(doc, r))));
             let in_reply_to = irt.and_then(|o| o.as_dict().cloned()).and_then(|p| text_value(doc, &p, b"NM"));
             let parent = d.get(b"IRT").and_then(Object::as_ref).and_then(|r| slots.get(&final_ref(doc, r)).copied());
@@ -2473,6 +2510,7 @@ pub fn summaries(doc: &Document) -> Vec<Summary> {
                 width,
                 no_rotate: drawn_upright(doc, d),
                 points,
+                ink_strokes,
             });
         }
     }

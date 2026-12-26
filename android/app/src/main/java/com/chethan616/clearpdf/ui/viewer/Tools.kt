@@ -214,6 +214,9 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
     var resizing by remember(doc) { mutableStateOf(false) }
     var resizeGrabOffset by remember(doc) { mutableStateOf(Offset.Zero) }
     val resizeHitRadius = with(LocalDensity.current) { 24.dp.toPx() }
+    val hitTolerance = with(LocalDensity.current) { 8.dp.toPx() }
+    fun pageHitTolerance(page: Int): Float =
+        doc.viewer.pixelsPerPoint(page).takeIf { it.isFinite() && it > 0f }?.let { hitTolerance / it } ?: 0f
 
     Box(
         Modifier.fillMaxSize().toolGestures(
@@ -233,12 +236,14 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
                     (handle - screen).getDistance() <= resizeHitRadius
                 resizeGrabOffset = bounds?.let { Offset(it.right - start.x, it.bottom - start.y) } ?: Offset.Zero
                 val selectedAtPoint = resolvedLassoSelection(doc).any { comment ->
-                    comment.page.toInt() == start.page && comment.rect.size >= 4 &&
-                        start.x in minOf(comment.rect[0], comment.rect[2])..maxOf(comment.rect[0], comment.rect[2]) &&
-                        start.y in minOf(comment.rect[1], comment.rect[3])..maxOf(comment.rect[1], comment.rect[3])
+                    comment.page.toInt() == start.page &&
+                        annotationContainsPoint(Offset(start.x, start.y), comment, pageHitTolerance(start.page))
                 }
                 dragging = !state.busy && !resizing && selectedAtPoint
-                if (!dragging && !resizing) state.path.add(Offset(start.x, start.y))
+                if (!dragging && !resizing) {
+                    state.selectionPath.clear()
+                    state.path.add(Offset(start.x, start.y))
+                }
             },
             onMove = { screen ->
                 val start = dragStart ?: return@toolGestures
@@ -272,15 +277,18 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
                     val polygon = state.path.toList()
                     if (moved && polygon.size >= 3) {
                         state.selected.clear()
-                        state.selected.addAll(selectAnnotations(doc.comments, start.page, polygon))
+                        val selected = selectAnnotations(doc.comments, start.page, polygon)
+                        state.selected.addAll(selected)
+                        state.selectionPath.clear()
+                        if (selected.isNotEmpty()) state.selectionPath.addAll(polygon)
                     } else {
                         val hit = doc.comments.lastOrNull { comment ->
-                            comment.page.toInt() == start.page && comment.rect.size >= 4 &&
-                                start.x in minOf(comment.rect[0], comment.rect[2])..maxOf(comment.rect[0], comment.rect[2]) &&
-                                start.y in minOf(comment.rect[1], comment.rect[3])..maxOf(comment.rect[1], comment.rect[3])
+                            comment.page.toInt() == start.page &&
+                                annotationContainsPoint(Offset(start.x, start.y), comment, pageHitTolerance(start.page))
                         }
                         state.selected.clear()
                         hit?.let { state.selected.add(it.annotationRef()) }
+                        state.selectionPath.clear()
                     }
                 }
                 dragStart = null

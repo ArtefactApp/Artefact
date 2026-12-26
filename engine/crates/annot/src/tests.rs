@@ -1497,6 +1497,7 @@ fn summaries_report_opacity_and_line_width() {
     let s = all.iter().find(|s| s.subtype == "Ink").expect("the ink comment is listed");
     assert!((s.opacity - 0.5).abs() < 1e-6, "{}", s.opacity);
     assert_eq!(s.width, Some(4.0));
+    assert_eq!(s.ink_strokes, vec![vec![[10.0, 10.0], [20.0, 20.0]]]);
 }
 
 /// A comment that `/Annots` lists many times, and that a second page lists too, is drawn once in

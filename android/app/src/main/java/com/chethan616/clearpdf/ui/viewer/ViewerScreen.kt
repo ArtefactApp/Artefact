@@ -722,12 +722,89 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLassoSelection(
     val state = doc.lasso
     val selected = resolvedLassoSelection(doc).filter { it.page.toInt() == state.page }
     val bounds = lassoBounds(selected)
+    fun transform(point: Offset): Offset {
+        val scaled = if (bounds != null && state.page in doc.viewer.pages.indices) {
+            Offset(
+                bounds.left + (point.x - bounds.left) * state.resizeScale.x,
+                bounds.top + (point.y - bounds.top) * state.resizeScale.y,
+            )
+        } else {
+            point
+        }
+        return scaled + state.dragOffset
+    }
+    if (state.selectionPath.size >= 3 && state.page in doc.viewer.pages.indices && selected.isNotEmpty()) {
+        val path = androidx.compose.ui.graphics.Path()
+        state.selectionPath.forEachIndexed { index, point ->
+            val transformed = transform(point)
+            val screen = doc.viewer.pageToScreen(state.page, transformed.x, transformed.y)
+            if (index == 0) path.moveTo(screen.x, screen.y) else path.lineTo(screen.x, screen.y)
+        }
+        path.close()
+        drawPath(path, Color(0x124F8EF7))
+        drawPath(path, Color(0xFF448AFF), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+    }
     for (ref in state.selected) {
         val comment = resolveAnnotation(doc.comments, ref) ?: continue
         if (comment.rect.size < 4) continue
         val page = comment.page.toInt()
         if (page !in doc.viewer.pages.indices) continue
         val shift = if (page == state.page) state.dragOffset else Offset.Zero
+        val hasVectorGeometry = comment.inkStrokes.any { it.size >= 2 } || comment.points.size >= 2 || comment.quads.size >= 8
+        if (hasVectorGeometry) {
+            val pixelsPerPoint = doc.viewer.pixelsPerPoint(page)
+            val width = maxOf((comment.width ?: 1f) * pixelsPerPoint, 1.dp.toPx()) + 4.dp.toPx()
+            fun screenPoint(x: Float, y: Float): Offset {
+                val point = Offset(x, y)
+                val adjusted = if (page == state.page) transform(point) else point
+                return doc.viewer.pageToScreen(page, adjusted.x, adjusted.y)
+            }
+            fun drawVector(coordinates: List<Float>, close: Boolean, fill: Boolean = false) {
+                val points = ArrayList<Offset>(coordinates.size / 2)
+                var index = 0
+                while (index + 1 < coordinates.size) {
+                    val x = coordinates[index]
+                    val y = coordinates[index + 1]
+                    if (x.isFinite() && y.isFinite()) points += screenPoint(x, y)
+                    index += 2
+                }
+                if (points.size >= 2) {
+                    val path = androidx.compose.ui.graphics.Path()
+                    path.moveTo(points.first().x, points.first().y)
+                    for (index in 1..points.lastIndex) path.lineTo(points[index].x, points[index].y)
+                    if (close) path.close()
+                    if (fill) drawPath(path, Color(0x224F8EF7))
+                    drawPath(
+                        path,
+                        Color(0xFF448AFF),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = if (fill) 2.dp.toPx() else width,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                        ),
+                    )
+                } else if (points.size == 1) {
+                    drawCircle(Color(0xFF448AFF), width / 2f, points.single())
+                }
+            }
+            comment.inkStrokes.forEach { drawVector(it, close = false) }
+            if (comment.points.size >= 2) {
+                val polygon = comment.subtype == "Polygon"
+                drawVector(comment.points, close = polygon, fill = polygon)
+            }
+            var quadOffset = 0
+            while (quadOffset + 7 < comment.quads.size) {
+                val q = comment.quads
+                drawVector(
+                    listOf(q[quadOffset], q[quadOffset + 1], q[quadOffset + 2], q[quadOffset + 3],
+                        q[quadOffset + 6], q[quadOffset + 7], q[quadOffset + 4], q[quadOffset + 5]),
+                    close = true,
+                    fill = true,
+                )
+                quadOffset += 8
+            }
+            continue
+        }
         val scaled = if (page == state.page && bounds != null) scaleLassoRect(comment.rect, bounds, state.resizeScale) else null
         val rect = scaled ?: comment.rect
         val left = minOf(rect[0], rect[2]) + shift.x
@@ -736,6 +813,15 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLassoSelection(
         val bottom = maxOf(rect[1], rect[3]) + shift.y
         val a = doc.viewer.pageToScreen(page, left, top)
         val b = doc.viewer.pageToScreen(page, right, bottom)
+        if (comment.subtype == "Circle") {
+            drawOval(
+                Color(0xFF448AFF),
+                topLeft = a,
+                size = Size(b.x - a.x, b.y - a.y),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()),
+            )
+            continue
+        }
         drawRect(Color(0x224F8EF7), a, Size(b.x - a.x, b.y - a.y))
         drawRect(Color(0xFF448AFF), a, Size(b.x - a.x, b.y - a.y), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
     }

@@ -353,6 +353,12 @@ pub struct CommentInfo {
     pub opacity: f32,
     /// Its line width in points, when it draws a line (ink, shapes, lines).
     pub width: Option<f32>,
+    /// Vector geometry in page-point coordinates.
+    pub points: Vec<f32>,
+    /// Text-markup quadrilaterals in page-point coordinates, 8 numbers each.
+    pub quads: Vec<f32>,
+    /// Freehand vector strokes in page-point coordinates.
+    pub ink_strokes: Vec<Vec<f32>>,
 }
 
 /// The PDF object reference that identifies an optional-content group.
@@ -412,6 +418,11 @@ fn view_rect(p: &pdfcraft_render::PageInfo, r: [f32; 4]) -> Vec<f32> {
     let [ax, ay] = p.user_to_view(r[0], r[1]);
     let [bx, by] = p.user_to_view(r[2], r[3]);
     vec![ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
+}
+
+/// Coordinate pairs in PDF user space as the page shows them (view space: points, y down).
+fn view_coordinates(p: &pdfcraft_render::PageInfo, coordinates: &[f32]) -> Vec<f32> {
+    coordinates.chunks_exact(2).flat_map(|point| p.user_to_view(point[0], point[1])).collect()
 }
 
 /// The paragraphs of `text` (see [`MobileSession::reading_blocks`]).
@@ -940,23 +951,36 @@ impl MobileSession {
                 .annotations
                 .iter()
                 .filter(|a| a.subtype != "Link" && a.subtype != "Widget" && a.subtype != "Popup")
-                .map(|a| CommentInfo {
-                    page: u32::try_from(a.page).unwrap_or(u32::MAX),
-                    index: u32::try_from(a.index).unwrap_or(u32::MAX),
-                    subtype: a.subtype.clone(),
-                    kind: pdfcraft_engine::comment_kind(a).to_string(),
-                    author: a.author.clone(),
-                    contents: a.contents.clone(),
-                    modified: a.modified_raw.clone().or_else(|| a.modified.clone()),
-                    rect: d.info.pages.get(a.page).map(|p| view_rect(p, a.rect)).unwrap_or_default(),
-                    color: a.color.map(rgb),
-                    name: a.name.clone(),
-                    reply_to: a.in_reply_to.clone(),
-                    state: a.state.clone(),
-                    locked: a.locked,
-                    fill_sign: a.fill_sign,
-                    opacity: a.opacity,
-                    width: a.width,
+                .map(|a| {
+                    let page_info = d.info.pages.get(a.page);
+                    CommentInfo {
+                        page: u32::try_from(a.page).unwrap_or(u32::MAX),
+                        index: u32::try_from(a.index).unwrap_or(u32::MAX),
+                        subtype: a.subtype.clone(),
+                        kind: pdfcraft_engine::comment_kind(a).to_string(),
+                        author: a.author.clone(),
+                        contents: a.contents.clone(),
+                        modified: a.modified_raw.clone().or_else(|| a.modified.clone()),
+                        rect: page_info.map(|p| view_rect(p, a.rect)).unwrap_or_default(),
+                        color: a.color.map(rgb),
+                        name: a.name.clone(),
+                        reply_to: a.in_reply_to.clone(),
+                        state: a.state.clone(),
+                        locked: a.locked,
+                        fill_sign: a.fill_sign,
+                        opacity: a.opacity,
+                        width: a.width,
+                        points: page_info.map(|p| a.points.iter().flat_map(|point| p.user_to_view(point[0], point[1])).collect()).unwrap_or_default(),
+                        quads: page_info.map(|p| a.quads.iter().flat_map(|quad| view_coordinates(p, quad)).collect()).unwrap_or_default(),
+                        ink_strokes: page_info
+                            .map(|p| {
+                                a.ink_strokes
+                                    .iter()
+                                    .map(|stroke| stroke.iter().flat_map(|point| p.user_to_view(point[0], point[1])).collect())
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                    }
                 })
                 .collect()
         })
