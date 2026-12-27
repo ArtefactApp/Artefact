@@ -10,8 +10,11 @@ use rust_glass::widgets::press::flat_press;
 use super::cards::{self, RADIUS};
 use super::model::Card;
 use super::{State, dock};
+use crate::kit::fonts::Face;
 use crate::kit::glyphs::{self, Glyph};
 use crate::kit::text::{backdrop_dark, hero_text, shaded_text};
+use crate::kit::tone::{self, Tone};
+use crate::kit::{chips, clean};
 use crate::mock::{Category, Data, NoteId, Stamp, VoiceId, now_hour};
 use crate::shell::{Nav, Route};
 
@@ -41,8 +44,11 @@ impl Default for Pages {
 }
 
 /// The ink of text straight on the wallpaper.
-fn ink(ui: &Ui) -> (Color, bool) {
+fn ink(ui: &mut Ui) -> (Color, bool) {
     let dark = backdrop_dark(ui.ctx);
+    if clean::on(ui.ctx) {
+        return (tone::ink(dark), dark);
+    }
     (if dark { Color::gray(0.97) } else { Color::gray(0.04) }, dark)
 }
 
@@ -69,10 +75,14 @@ fn top_row(ui: &mut Ui, back_button: bool, menu: impl FnOnce(&mut Ui) -> bool) -
             Sense::Click,
         );
         let s = flat_press(ui.ctx, &r);
-        let (ink, _) = ink(ui);
         let on_dark = backdrop_dark(ui.ctx);
-        let c = if on_dark { Color::gray(0.97) } else { Color::WHITE };
-        let _ = ink;
+        let c = if clean::on(ui.ctx) {
+            tone::ink(on_dark)
+        } else if on_dark {
+            Color::gray(0.97)
+        } else {
+            Color::WHITE
+        };
         glyphs::draw(ui, vec2(rect.min.x + 34.0, rect.center().y), 44.0 * s, Glyph::Mark, c);
         tapped = r.clicked;
     }
@@ -207,7 +217,132 @@ fn name_dialog(pages: &mut Pages, ctx: &mut Context, data: &mut Data) {
     pages.name_draft = draft;
 }
 
+/// The words of the open to-dos, the newest list's first.
+fn open_todos(data: &Data) -> Vec<String> {
+    let mut lists: Vec<_> = data.todos.iter().collect();
+    lists.sort_by_key(|l| std::cmp::Reverse(l.updated));
+    lists
+        .iter()
+        .flat_map(|l| l.items.iter())
+        .filter(|i| !i.done && !i.text.trim().is_empty())
+        .map(|i| i.text.clone())
+        .collect()
+}
+
+/// A flat panel of the Clean Today: its lines one under the other. Returns
+/// `true` when it was tapped.
+fn panel(ui: &mut Ui, key: &str, lines: &[(&str, TextStyle, Color)]) -> bool {
+    let width = ui.available_width();
+    let layouts: Vec<_> = lines
+        .iter()
+        .filter(|(text, _, _)| !text.is_empty())
+        .map(|(text, style, color)| (ui.layout_text(text, &style.wrap(width - 32.0)), *color))
+        .collect();
+    let height = 32.0 + layouts.iter().map(|(l, _)| l.size.y).sum::<f32>();
+    let rect = ui.allocate(vec2(width, height));
+    let id = ui.make_id(key);
+    let hit = ui.interact(id, rect, Sense::Click);
+    let s = flat_press(ui.ctx, &hit);
+    let paper = tone::paper(ui.ctx.theme.dark);
+    let shown = rect.scale_from_center(s, s);
+    ui.painter().fill(shown, 16.0, paper);
+    let mut y = shown.min.y + 16.0;
+    for (layout, color) in &layouts {
+        ui.painter().text(vec2(shown.min.x + 16.0, y), layout, *color);
+        y += layout.size.y;
+    }
+    if let Some(node) = ui.access(id, rust_glass::accessibility::Role::Button, rect) {
+        node.label(lines.first().map_or("", |l| l.0));
+    }
+    hit.clicked
+}
+
+/// Today in the Clean appearance, as the Kotlin app's: the name and the
+/// greeting at the left, then a column of flat panels.
+fn today_clean(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
+    let width = ui.available_width();
+    let dark = ui.ctx.theme.dark;
+    let (ink, soft) = (tone::ink(dark), tone::ink_soft(dark));
+    ui.space(30.0);
+    let name = if data.owner_name.is_empty() {
+        tr("settings_your_name").to_string()
+    } else {
+        data.owner_name.clone()
+    };
+    let l = ui.layout_text(&name, &Face::Outfit(500).at(13.0).truncate(width));
+    let r = ui.allocate(vec2(width, l.size.y + 16.0));
+    let hit = ui.interact(
+        ui.make_id("today name"),
+        Rect::from_min_size(r.min, vec2(l.size.x + 16.0, r.height())),
+        Sense::Click,
+    );
+    let pressed = flat_press(ui.ctx, &hit);
+    ui.painter().text(r.min + vec2(0.0, 8.0), &l, soft.fade(pressed));
+    if hit.clicked {
+        state.pages.name_draft = data.owner_name.clone();
+        state.pages.name_open = true;
+    }
+    ui.space(12.0);
+    let hello =
+        ui.layout_text(greeting(now_hour()), &Face::Outfit(600).at(42.0).wrap(width).line_height(46.0 / 42.0));
+    let r = ui.allocate(vec2(width, hello.size.y));
+    ui.painter().text(r.min, &hello, ink);
+    ui.space(12.0);
+
+    let title = Face::Outfit(700).at(18.0).line_height(22.0 / 18.0);
+    let body = Face::Outfit(400).at(15.0).line_height(22.0 / 15.0);
+    let thought = crate::mock::thought_for_day(Stamp::now().epoch_day());
+    let words = format!("{} {}", thought.quote, thought.reflection).replace("**", "");
+    if panel(ui, "today thought", &[(tr("thought_title"), title, ink), (&words, body, soft)]) {
+        nav.push(Route::Thoughts);
+    }
+    ui.space(12.0);
+
+    // The pictures: one row.
+    let rect = ui.allocate(vec2(width, 52.0));
+    let id = ui.make_id("today picture");
+    let hit = ui.interact(id, rect, Sense::Click);
+    let s = flat_press(ui.ctx, &hit);
+    let shown = rect.scale_from_center(s, s);
+    let label = ui.layout_text(tr("desk_highlights"), &Face::Outfit(600).at(15.0).truncate(width - 84.0));
+    {
+        let mut p = ui.painter();
+        p.fill(shown, 16.0, tone::paper(dark));
+        let blob = Rect::from_min_size(vec2(shown.min.x + 18.0, shown.center().y - 17.0), Vec2::splat(34.0));
+        p.fill(blob, 11.0, chips::CLEAN_CHOSEN.alpha(if dark { 0.26 } else { 0.16 }));
+        p.icon(blob.center(), 19.0, Icon::Photo, chips::CLEAN_CHOSEN);
+        p.text(vec2(blob.max.x + 14.0, shown.center().y - label.size.y * 0.5), &label, ink);
+    }
+    if let Some(node) = ui.access(id, rust_glass::accessibility::Role::Button, rect) {
+        node.label(tr("desk_highlights"));
+    }
+    if hit.clicked {
+        data.desk_shelf = Some(Category::Images);
+        nav.back();
+    }
+    ui.space(12.0);
+
+    let open = open_todos(data);
+    let date = Stamp::now().short_date();
+    let left = if open.is_empty() {
+        tr("today_all_done").to_string()
+    } else {
+        format!("{} to-dos left", open.len())
+    };
+    let next = open.first().map_or("", String::as_str);
+    if panel(ui, "today date", &[(&date, title, ink), (&left, body, soft), (next, body, ink)]) {
+        if !open.is_empty() {
+            data.desk_shelf = Some(Category::Todo);
+        }
+        nav.back();
+    }
+}
+
 fn today_body(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
+    if clean::on(ui.ctx) {
+        today_clean(state, ui, nav, data);
+        return;
+    }
     let width = ui.available_width();
     let (c, dark) = ink(ui);
     // The name, then the greeting.
@@ -328,16 +463,7 @@ fn date_card(ui: &mut Ui, _state: &mut State, rect: Rect, data: &mut Data, nav: 
     let fill = if dark { Color::gray(0.13).alpha(0.88) } else { Color::white(if solid { 1.0 } else { 0.8 }) };
     let accent = ui.ctx.theme.accent;
     let surface = Surface::Content { dark };
-    let open: Vec<String> = {
-        let mut lists: Vec<_> = data.todos.iter().collect();
-        lists.sort_by_key(|l| std::cmp::Reverse(l.updated));
-        lists
-            .iter()
-            .flat_map(|l| l.items.iter())
-            .filter(|i| !i.done && !i.text.trim().is_empty())
-            .map(|i| i.text.clone())
-            .collect()
-    };
+    let open = open_todos(data);
     ui.painter().shadow(rect.translate(vec2(0.0, 3.0)), RADIUS, 10.0, Color::black(0.10));
     ui.painter().fill(rect, RADIUS, fill);
     let x = rect.min.x + 18.0;
@@ -571,10 +697,17 @@ fn deck(pages: &mut Pages, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             } else {
                 Color::PINK.lerp(Color::WHITE, 0.88)
             };
-            let base = if dark { Color::gray(0.16) } else { Color::white(0.9) };
+            let mut base = if dark { Color::gray(0.16) } else { Color::white(0.9) };
+            let mut tint = tint;
+            let flat = clean::on(ui.ctx);
+            if flat {
+                (base, tint) = (tone::paper(dark), tone::canvas(dark));
+            }
             let alpha = (0.62 * depth).min(0.8);
             let mut p = ui.painter();
-            p.shadow(rect.translate(vec2(0.0, 3.0)), RADIUS * 0.9, 10.0, Color::black(0.08));
+            if !flat {
+                p.shadow(rect.translate(vec2(0.0, 3.0)), RADIUS * 0.9, 10.0, Color::black(0.08));
+            }
             p.fill(rect, RADIUS * 0.9, base);
             p.fill(rect, RADIUS * 0.9, tint.alpha(alpha));
         }
@@ -684,10 +817,18 @@ fn note_card(ui: &mut Ui, data: &Data, id: NoteId, rect: Rect, nav: &mut Nav, ta
     let dark = ui.ctx.theme.dark;
     let solid = ui.ctx.theme.reduce_transparency;
     let _ = solid;
-    let fill = if dark { Color::gray(0.13) } else { Color::WHITE };
+    let flat = clean::on(ui.ctx);
     let surface = Surface::Content { dark };
-    let accent = ui.ctx.theme.accent;
-    ui.painter().shadow(rect.translate(vec2(0.0, 5.0)), RADIUS, 16.0, Color::black(0.12));
+    // The card's paper, its ink, the date's ink and the leading line's.
+    let (fill, strong, soft, accent) = if flat {
+        (tone::paper(dark), tone::ink(dark), tone::ink_soft(dark), Tone::Paper.card(dark).accent)
+    } else {
+        let fill = if dark { Color::gray(0.13) } else { Color::WHITE };
+        (fill, surface.text_color(), surface.secondary_color(), ui.ctx.theme.accent)
+    };
+    if !flat {
+        ui.painter().shadow(rect.translate(vec2(0.0, 5.0)), RADIUS, 16.0, Color::black(0.12));
+    }
     ui.painter().fill(rect, RADIUS, fill);
     let x = rect.min.x + 20.0;
     let inner = rect.width() - 40.0;
@@ -700,9 +841,9 @@ fn note_card(ui: &mut Ui, data: &Data, id: NoteId, rect: Rect, nav: &mut Nav, ta
     let mut y = rect.min.y + 22.0;
     {
         let mut p = ui.painter();
-        p.text(vec2(x, y), &name, surface.text_color());
+        p.text(vec2(x, y), &name, strong);
         y += name.size.y + 4.0;
-        p.text(vec2(x, y), &date, surface.secondary_color());
+        p.text(vec2(x, y), &date, soft);
         y += date.size.y + 14.0;
     }
     if !lead.is_empty() {
@@ -713,7 +854,7 @@ fn note_card(ui: &mut Ui, data: &Data, id: NoteId, rect: Rect, nav: &mut Nav, ta
     }
     if !rest.is_empty() {
         let l = ui.layout_text(&rest, &TextStyle::new(14.0).wrap(inner).max_lines(5));
-        ui.painter().text(vec2(x, y), &l, surface.text_color());
+        ui.painter().text(vec2(x, y), &l, strong);
         y += l.size.y + 10.0;
     }
     if !n.pictures.is_empty() {

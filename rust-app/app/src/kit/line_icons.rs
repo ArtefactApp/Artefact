@@ -64,6 +64,7 @@ pub enum Line {
     Pause,
     Restart,
     Share,
+    FolderOpen,
 }
 
 const ALL: &[Line] = &[
@@ -118,6 +119,7 @@ const ALL: &[Line] = &[
     Line::Pause,
     Line::Restart,
     Line::Share,
+    Line::FolderOpen,
 ];
 
 /// What an icon is made of: stroked outlines and filled shapes, in grid points.
@@ -312,6 +314,10 @@ impl Line {
                 ],
             ),
             Line::Restart => (&["M4 12 A8 8 0 1 0 6.3 6.3 M4 4 L4 8.5 L8.5 8.5"], &[]),
+            Line::FolderOpen => (
+                &["M6 14 L7.5 11.1 A2 2 0 0 1 9.24 10 L20 10 A2 2 0 0 1 21.94 12.5 L20.4 18.5 A2 2 0 0 1 18.45 20 L4 20 A2 2 0 0 1 2 18 L2 5 A2 2 0 0 1 4 3 L7.9 3 A2 2 0 0 1 9.59 3.9 L10.4 5.1 A2 2 0 0 0 12.07 6 L18 6 A2 2 0 0 1 20 8 L20 10"],
+                &[],
+            ),
             Line::Share => (
                 &[
                     "M12 15 L12 3.5 M8 7 L12 3 L16 7 M6 11 L5.5 11 C4.7 11 4 11.7 4 12.5 L4 19 C4 19.8 4.7 20.5 5.5 20.5 L18.5 20.5 C19.3 20.5 20 19.8 20 19 L20 12.5 C20 11.7 19.3 11 18.5 11 L18 11",

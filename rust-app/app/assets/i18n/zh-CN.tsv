@@ -103,11 +103,13 @@ home_about_create	将图片和文本转为 PDF
 home_about_crop	去掉多余的页边距，或调整页面大小
 home_about_edit	直接修改 PDF 里的文字和图片
 home_about_edit_photo	裁剪、校正和调整图片
+home_about_encryption	给 PDF 加密，或移除已有密码
 home_about_export	将 PDF 保存为文档、电子表格、幻灯片或图片
 home_about_fill_sign	填写表单并签名
 home_about_organize	拖动调顺序，也可以旋转、删除或插入页面
 home_about_read_aloud	听 PDF 里的内容
 home_about_scan	用相机扫描纸质文档
+home_about_split	将一个 PDF 拆成多个文件
 home_add_folder	添加文件夹
 home_author_hint	点这里设置批注署名
 home_author_title	批注署名

@@ -103,11 +103,13 @@ home_about_create	Trasforma immagini e testo in PDF
 home_about_crop	Ritaglia i margini o modifica le dimensioni delle pagine
 home_about_edit	Modifica testo e immagini
 home_about_edit_photo	Ritaglia, raddrizza e regola un'immagine
+home_about_encryption	Imposta la password di un PDF o rimuovila per sempre
 home_about_export	Salva un PDF come documento, foglio di calcolo, presentazione o immagini
 home_about_fill_sign	Compila e firma i moduli
 home_about_organize	Riordina, ruota, elimina e inserisci pagine
 home_about_read_aloud	Ascolta un PDF
 home_about_scan	Scansiona documenti cartacei con la fotocamera
+home_about_split	Un PDF in più file
 home_add_folder	Aggiungi una cartella
 home_author_hint	Tocca per inserire il nome da mostrare nei tuoi commenti
 home_author_title	Il tuo nome nei commenti

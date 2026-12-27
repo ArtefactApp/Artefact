@@ -261,7 +261,13 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let h = 50.0;
     let rect = ui.allocate(vec2(w, h));
     let dark = backdrop_dark(ui.ctx);
-    let ink = if dark { Color::gray(0.97) } else { Color::WHITE };
+    let ink = if crate::kit::clean::on(ui.ctx) {
+        crate::kit::tone::ink(dark)
+    } else if dark {
+        Color::gray(0.97)
+    } else {
+        Color::WHITE
+    };
     // The mark, in the ink the wallpaper's text uses.
     glyphs::draw(ui, vec2(rect.min.x + 6.0 + 28.0, rect.center().y), 44.0, Glyph::Mark, ink);
     let button = ui.ctx.theme.control_height;
@@ -389,23 +395,33 @@ struct TitleBox {
     size: f32,
 }
 
+/// The face a shelf's title is set in: the Clean appearance writes them all
+/// alike, as Kotlin's `ClearType.Display`.
+fn face_of(ui: &mut Ui, c: Category) -> Face {
+    if crate::kit::clean::on(ui.ctx) { Face::Outfit(600) } else { title_face(c) }
+}
+
 /// Makes room for the big title: one size for every shelf's title, the
 /// largest that lets the widest fit, so switching chips moves nothing below.
 fn title_room(ui: &mut Ui, data: &Data) -> TitleBox {
     let width = ui.available_width();
     let shown: Vec<Category> = std::iter::once(Category::All).chain(data.desk_categories()).collect();
-    let mut size = 44.0;
+    let mut size = if crate::kit::clean::on(ui.ctx) { 42.0 } else { 44.0 };
     while size > 24.0 {
         let widest = shown
             .iter()
-            .map(|c| ui.layout_text(c.title(), &title_face(*c).at(size)).size.x)
+            .map(|c| {
+                let face = face_of(ui, *c);
+                ui.layout_text(c.title(), &face.at(size)).size.x
+            })
             .fold(0.0, f32::max);
         if widest <= width {
             break;
         }
         size -= 1.0;
     }
-    let line = ui.layout_text("Ag", &title_face(Category::All).at(size)).size.y;
+    let face = face_of(ui, Category::All);
+    let line = ui.layout_text("Ag", &face.at(size)).size.y;
     ui.space(14.0);
     TitleBox { rect: ui.allocate(vec2(width, line + 10.0)), size }
 }
@@ -418,7 +434,8 @@ fn title(state: &mut State, ui: &mut Ui, b: TitleBox) {
     let TitleBox { rect, size } = b;
     let box_h = rect.height();
     let at = vec2(rect.min.x + 2.0, rect.min.y);
-    let current = ui.layout_text(state.filter.title(), &title_face(state.filter).at(size));
+    let face = face_of(ui, state.filter);
+    let current = ui.layout_text(state.filter.title(), &face.at(size));
     let Some((from, t0)) = state.title_from else {
         hero_text(ui, at, &current, 1.0);
         access_title(state, ui, rect);
@@ -432,7 +449,8 @@ fn title(state: &mut State, ui: &mut Ui, b: TitleBox) {
     // it leaves, a beat later, so the two are never both clearly there.
     let fade_out = tween(t, fluid::FADE * 0.5, m, &fluid::FADE_CURVE);
     let fade_in = tween(t - 0.05 * m, fluid::QUICK, m, &fluid::FADE_CURVE);
-    let old = ui.layout_text(from.title(), &title_face(from).at(size));
+    let face = face_of(ui, from);
+    let old = ui.layout_text(from.title(), &face.at(size));
     let opacity = ui.opacity;
     if fade_out < 1.0 {
         ui.opacity = opacity * (1.0 - fade_out);

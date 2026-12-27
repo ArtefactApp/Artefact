@@ -12,6 +12,8 @@ use crate::kit::glyphs;
 use crate::kit::mascot::{self, Mood};
 use crate::kit::pager::Page;
 use crate::kit::text::shaded_text;
+use crate::kit::tone::{self, Tone};
+use crate::kit::clean;
 use crate::mock::{Data, Stamp};
 
 /// Space at the sides of a title.
@@ -25,8 +27,13 @@ struct Ink {
     dark: bool,
 }
 
-fn ink(ctx: &Context) -> Ink {
+fn ink(ctx: &mut Context) -> Ink {
     let dark = ctx.theme.dark;
+    // Clean: the plain inks, and the accent words in the paper tone's blue.
+    if clean::on(ctx) {
+        let accent = Tone::Paper.card(dark).accent;
+        return Ink { text: tone::ink(dark), soft: tone::ink_soft(dark), accent, dark };
+    }
     let s = Surface::Content { dark };
     Ink { text: s.text_color(), soft: s.secondary_color(), accent: ctx.theme.accent, dark }
 }

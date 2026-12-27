@@ -337,7 +337,13 @@ fn rich(
             _ => 0.0,
         };
         let at = rect.min + vec2(*x + shift, *row as f32 * line_h + (line_h - layout.size.y) * 0.5);
-        let color = if span.link.is_some() { Color::hex(LINK) } else { ink };
+        let color = if span.link.is_none() {
+            ink
+        } else if crate::kit::clean::on(ui.ctx) {
+            crate::kit::tone::Tone::Paper.card(ui.ctx.theme.dark).accent
+        } else {
+            Color::hex(LINK)
+        };
         if span.code {
             let back = Rect::from_min_size(at, vec2(*adv, layout.size.y));
             ui.painter().fill(back, 4.0, ink.fade(0.10));

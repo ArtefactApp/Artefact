@@ -65,7 +65,12 @@ def text_of(el):
 def load(tag):
     path = RES / LANGS[tag] / "strings.xml"
     strings, plurals = {}, {}
-    for el in ET.parse(path).getroot():
+    elements = list(ET.parse(path).getroot())
+    # The Kotlin app keeps the QR screen's words in a file of their own.
+    extra = path.with_name("qr_tools.xml")
+    if extra.exists():
+        elements += list(ET.parse(extra).getroot())
+    for el in elements:
         name = el.get("name")
         if el.tag == "string":
             strings[name] = text_of(el)

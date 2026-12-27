@@ -68,6 +68,8 @@ pub struct ArtefactApp {
     last_touch: f64,
     /// The choices as last saved, to save when they change.
     saved: launch::Prefs,
+    /// The user's glass, while the Clean appearance wears solid paper over it.
+    clean: kit::clean::Clean,
     /// The user's own content, kept between starts (none in captures).
     store: Option<store::Store>,
     /// The backend, still being made (see `use_backend_early`).
@@ -113,6 +115,7 @@ impl ArtefactApp {
             system_tag: i18n::system_tag(),
             last_touch: 0.0,
             saved: launch::Prefs::default(),
+            clean: kit::clean::Clean::default(),
             store: None,
             starting: None,
             frames: 0,
@@ -357,6 +360,8 @@ impl App for ArtefactApp {
     }
 
     fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
+        // The theme as the user chose it, before anything reads or saves it.
+        self.clean.take_off(&mut ctx.theme);
         self.frames = self.frames.saturating_add(1);
         if self.frames <= 2 {
             log::info!("artefact: frame {} at {} ms", self.frames, startup_ms());
@@ -458,6 +463,11 @@ impl App for ArtefactApp {
             if let Some(dir) = &self.data.data_dir {
                 now.save(dir);
             }
+        }
+        // Clean appearance: every glass is solid paper for this frame.
+        kit::clean::set(ctx, self.data.prefs.clean);
+        if self.data.prefs.clean {
+            self.clean.put_on(&mut ctx.theme);
         }
         // The sky fades to the next screen's as the page moves, and each
         // moving page's glass reads its own sky, so the pages are only

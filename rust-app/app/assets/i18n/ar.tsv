@@ -107,11 +107,13 @@ home_about_create	تحويل الصور والنصوص إلى ملفات PDF
 home_about_crop	قص الهوامش أو تغيير حجم الصفحة
 home_about_edit	تعديل النصوص والصور
 home_about_edit_photo	اقتصاص صورة وتقويمها وضبطها
+home_about_encryption	عيّن كلمة مرور لملف PDF أو أزلها نهائيًا
 home_about_export	حفظ PDF كمستند أو جدول بيانات أو شرائح أو صور
 home_about_fill_sign	تعبئة النماذج وتوقيعها
 home_about_organize	إعادة ترتيب الصفحات وتدويرها وحذفها وإدراجها
 home_about_read_aloud	الاستماع إلى ملف PDF
 home_about_scan	مسح الأوراق بالكاميرا
+home_about_split	ملف PDF واحد إلى عدة ملفات
 home_add_folder	إضافة مجلد
 home_author_hint	اضغط لإدخال اسمك ليظهر في تعليقاتك
 home_author_title	اسمك في التعليقات

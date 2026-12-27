@@ -9,6 +9,8 @@ use super::icons::{self, Pic};
 use crate::kit::fonts::Face;
 use crate::kit::mascot::{self, Mood};
 use crate::kit::pager::Page;
+use crate::kit::tone::{self, Tone};
+use crate::kit::{chips, clean};
 
 /// The corner of every card, as on the desk.
 pub const RADIUS: f32 = 26.0;
@@ -29,6 +31,9 @@ fn paper_fill(ui: &Ui) -> Color {
 
 /// A paper card: shadow and fill. Returns the surface for its content.
 fn paper_card(ui: &mut Ui, rect: Rect) -> Surface {
+    if clean::on(ui.ctx) {
+        return flat_card(ui, rect);
+    }
     let fill = paper_fill(ui);
     let mut p = ui.painter();
     p.shadow(rect.translate(vec2(0.0, 4.0)), RADIUS, 14.0, Color::black(0.10));
@@ -36,8 +41,18 @@ fn paper_card(ui: &mut Ui, rect: Rect) -> Surface {
     Surface::Content { dark: ui.ctx.theme.dark }
 }
 
+/// A Clean card: flat paper, no shadow, whatever the card holds.
+fn flat_card(ui: &mut Ui, rect: Rect) -> Surface {
+    let dark = ui.ctx.theme.dark;
+    ui.painter().fill(rect, RADIUS, tone::paper(dark));
+    Surface::Content { dark }
+}
+
 /// The glass of a tinted card: a library colour, lightened to a pastel.
 fn tinted_glass(ui: &mut Ui, key: &str, rect: Rect, tone: Color) -> Surface {
+    if clean::on(ui.ctx) {
+        return flat_card(ui, rect);
+    }
     let dark = ui.ctx.theme.dark;
     let tint = if dark { tone.alpha(0.5) } else { tone.lerp(Color::WHITE, 0.42).alpha(0.66) };
     let material = ui.ctx.theme.card.tinted(tint);
@@ -50,7 +65,11 @@ fn tinted_glass(ui: &mut Ui, key: &str, rect: Rect, tone: Color) -> Surface {
 /// The thought of the day on paper.
 pub fn thought(ui: &mut Ui, rect: Rect, title: &str, date: &str, body: &str) {
     let s = paper_card(ui, rect);
-    let accent = ui.ctx.theme.accent;
+    let accent = if clean::on(ui.ctx) {
+        Tone::Paper.card(ui.ctx.theme.dark).accent
+    } else {
+        ui.ctx.theme.accent
+    };
     let inner = rect.width() - 32.0;
     let t = ui.layout_text(title, &style(15.0, Weight::Semibold).truncate(inner));
     let d = ui.layout_text(date, &style(10.5, Weight::Regular).truncate(inner));
@@ -137,10 +156,15 @@ pub fn collection(ui: &mut Ui, rect: Rect, key: &str, word: &str, tone: Color) {
 
 /// A voice note that is not playing.
 pub fn voice(ui: &mut Ui, rect: Rect, key: &str) {
-    let id = ui.make_id(("welcome card glass", key));
-    let m = ui.ctx.theme.card.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82));
-    ui.glass(id, rect, RADIUS, m, false);
-    let ink = Color::WHITE;
+    let ink = if clean::on(ui.ctx) {
+        flat_card(ui, rect);
+        tone::ink(ui.ctx.theme.dark)
+    } else {
+        let id = ui.make_id(("welcome card glass", key));
+        let m = ui.ctx.theme.card.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82));
+        ui.glass(id, rect, RADIUS, m, false);
+        Color::WHITE
+    };
     ui.painter().icon(vec2(rect.min.x + 24.0, rect.min.y + 22.0), 15.0, Icon::Play, ink.fade(0.95));
     let bars = 15;
     let box_w = rect.width() * 0.46;
@@ -179,14 +203,21 @@ pub fn list(ui: &mut Ui, rect: Rect, key: &str, title: &str, lines: [(&str, bool
     for (text, done) in lines {
         let pill = Rect::from_min_size(vec2(rect.min.x + 10.0, y), vec2(rect.width() - 20.0, 40.0));
         let tick = done as u32 as f32;
-        let wash = Color::TEAL.lerp(Color::BLACK, if dark { 0.7 } else { 0.55 }).alpha(0.88);
-        let label_ink = ink.lerp(Color::WHITE, tick);
+        // Clean: rows of plain paper, the ticked one washed with the sky blue.
+        let flat = clean::on(ui.ctx);
+        let wash = if flat {
+            tone::paper(dark).lerp(chips::CLEAN_CHOSEN, 0.16)
+        } else {
+            Color::TEAL.lerp(Color::BLACK, if dark { 0.7 } else { 0.55 }).alpha(0.88)
+        };
+        let label_ink = if flat { ink } else { ink.lerp(Color::WHITE, tick) };
+        let rest = if flat { tone::ink(dark).alpha(0.06) } else { Color::white(0.20) };
         let label = ui.layout_text(
             text,
             &style(13.0, Weight::Medium).truncate(pill.width() - 8.0 - 24.0 - 10.0 - 12.0),
         );
         let mut p = ui.painter();
-        p.fill(pill, Corner::Capsule, Color::white(0.20 * (1.0 - tick)));
+        p.fill(pill, Corner::Capsule, rest.fade(1.0 - tick));
         p.fill(pill, Corner::Capsule, wash.fade(tick));
         p.stroke(pill, Corner::Capsule, 1.0, Color::white(0.28 * (1.0 - tick)));
         let c = vec2(pill.min.x + 8.0 + 12.0, pill.center().y);

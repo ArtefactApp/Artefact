@@ -18,7 +18,10 @@ pub fn picked(data: &Data) -> Option<&Document> {
 }
 
 /// The fill of a card of content, as Settings has it.
-pub fn card_fill(ctx: &Context, dark: bool) -> Color {
+pub fn card_fill(ctx: &mut Context, dark: bool) -> Color {
+    if crate::kit::clean::on(ctx) {
+        return crate::kit::tone::paper(dark);
+    }
     let solid = ctx.theme.reduce_transparency;
     if dark {
         Color::gray(0.13).alpha(if solid { 1.0 } else { 0.88 })

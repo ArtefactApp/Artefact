@@ -1,4 +1,4 @@
-//! Tools: every tool as a tinted glass tile in a two column bento of uneven
+//! Tools: every tool as a tile in its own tone in a two column bento of uneven
 //! heights, under a title and the chips that filter them. A tile opens its
 //! tool: most of the tools start on a file, which a picker would return; the
 //! mock takes the newest PDF.
@@ -15,7 +15,7 @@ use rust_glass::widgets::scroll::set_scroll_offset;
 
 use crate::i18n::tt;
 use crate::kit::fonts::Face;
-use crate::kit::text;
+use crate::kit::{text, tone};
 use crate::mock::{Data, DocId, DocKind, PhotoId};
 use crate::shell::{Nav, Route, ToolKind};
 use catalog::{Filter, Go, Tool};
@@ -31,8 +31,9 @@ const MIN_COLUMN: f32 = 170.0;
 const CONTENT_MAX: f32 = 1100.0;
 /// The widest the Clean list of rows gets.
 const CLEAN_MAX: f32 = 640.0;
-/// How far the tiles dissolve into the top and the foot of the page.
-const FADE_TOP: f32 = 20.0;
+/// How far the tiles dissolve into the top and the foot of the page. The back
+/// button sits this far under the status bar, as in the Kotlin app.
+const FADE_TOP: f32 = 16.0;
 const FADE_FOOT: f32 = 28.0;
 
 pub struct State {
@@ -118,15 +119,22 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
 }
 
-/// The back button and the big title, in the face the Kotlin app sets it in.
-/// Returns `true` on the beat after Back was tapped.
+/// The back button and the big title, spaced as the Kotlin app's `ScreenHeader`
+/// and in the face it sets the title in. Returns `true` on the beat after Back
+/// was tapped.
 fn header(ui: &mut Ui, clean: bool) -> bool {
-    ui.space(10.0);
+    // Kotlin's back button is 40 across.
+    let usual = std::mem::replace(&mut ui.ctx.theme.control_height, 40.0);
     let back = ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked();
-    ui.space(2.0);
-    ui.padded(vec2(4.0, 0.0), |ui| {
-        // Clean appearance sets it in the interface's own face, as every other screen.
-        let face = if clean { Face::Outfit(600).at(ui.ctx.theme.title_size + 12.0) } else { Face::FrauncesTools.at(44.0) };
+    ui.ctx.theme.control_height = usual;
+    ui.space(18.0);
+    ui.padded(vec2(6.0, 0.0), |ui| {
+        // Clean appearance sets it in the interface's own face (`ClearType.Display`).
+        let face = if clean {
+            Face::Outfit(600).at(42.0).line_height(46.0 / 42.0)
+        } else {
+            Face::FrauncesTools.at(44.0).line_height(55.0 / 44.0)
+        };
         text::hero_on_wallpaper(ui, "Tools", face);
     });
     if back {
@@ -138,7 +146,8 @@ fn header(ui: &mut Ui, clean: bool) -> bool {
 
 /// The category chips, in a row that scrolls sideways under a fade.
 fn chips(state: &mut State, ui: &mut Ui) {
-    ui.space(10.0);
+    // With the row's own room, 16 from the title to the chips.
+    ui.space(6.0);
     let mut picked = None;
     ScrollArea::horizontal()
         .id("tools chips")
@@ -262,11 +271,18 @@ fn clean_list(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     ui.space(6.0);
     let avail = ui.available_width();
     let width = avail.min(CLEAN_MAX);
-    let dark = crate::kit::text::backdrop_dark(ui.ctx);
+    let dark = ui.ctx.theme.dark;
+    let (ink, soft, paper) = (tone::ink(dark), tone::ink_soft(dark), tone::paper(dark));
+    let accent = tone::Tone::Paper.card(dark).accent;
+    // Kotlin's BodyStrong and Body: 15 on lines of 22.
+    let body = TextStyle::new(15.0).line_height(22.0 / 15.0);
+    // The text starts after the padding, the glyph and the gap to it.
+    const TEXT_AT: f32 = 16.0 + 22.0 + 14.0;
     for tool in catalog::shown(state.filter) {
-        let about = ui.layout_text(tt(tool.about), &TextStyle::new(ui.ctx.theme.body_size).wrap(width - 32.0 - 36.0));
-        let name = ui.layout_text(tt(tool.label), &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold).truncate(width - 68.0));
-        let h = (16.0 + name.size.y + 2.0 + about.size.y + 16.0).max(64.0);
+        let room = width - TEXT_AT - 16.0;
+        let name = ui.layout_text(tt(tool.label), &body.clone().weight(Weight::Semibold).wrap(room));
+        let about = ui.layout_text(tt(tool.about), &body.clone().wrap(room));
+        let h = 16.0 + name.size.y + about.size.y + 16.0;
         let mut row = ui.allocate(vec2(avail, h + 6.0));
         row.min.x += (avail - width) * 0.5;
         row.max.x = row.min.x + width;
@@ -279,16 +295,14 @@ fn clean_list(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         }
         let sink = flat_press(ui.ctx, &hit);
         let shown = row.scale_from_center(sink, sink);
-        let ink = if dark { Color::gray(0.97) } else { Color::gray(0.06) };
-        let soft = ink.fade(0.62);
-        ui.painter().fill(shown, 16.0, if dark { Color::gray(0.13) } else { Color::white(1.0) });
-        crate::kit::tool_icons::draw(ui, vec2(shown.min.x + 16.0 + 11.0, shown.center().y), 24.0, tool.glyph, ink.fade(0.8));
-        let x = shown.min.x + 16.0 + 22.0 + 14.0;
-        let top = shown.center().y - (name.size.y + 2.0 + about.size.y) * 0.5;
+        ui.painter().fill(shown, 16.0, paper);
+        crate::kit::tool_icons::draw(ui, vec2(shown.min.x + 16.0 + 11.0, shown.center().y), 22.0, tool.glyph, accent);
+        let x = shown.min.x + TEXT_AT;
+        let top = shown.center().y - (name.size.y + about.size.y) * 0.5;
         {
             let mut p = ui.painter();
             p.text(vec2(x, top), &name, ink);
-            p.text(vec2(x, top + name.size.y + 2.0), &about, soft);
+            p.text(vec2(x, top + name.size.y), &about, soft);
         }
         ui.focus_ring(id, shown, 16.0);
         if hit.clicked {
@@ -383,7 +397,7 @@ mod routing {
     fn the_codes_tile_opens_the_codes_screen_on_a_wide_window() {
         let mut s = Soft::open_sized(Route::Tools, vec2(1100.0, 800.0));
         s.wait(40);
-        tap_label(&mut s, "QR codes");
+        tap_label(&mut s, "QR Toolkit");
         assert_eq!(s.route(), Route::ToolScreen(ToolKind::Qr));
     }
 
@@ -392,7 +406,7 @@ mod routing {
         let mut s = Soft::open_sized(Route::Tools, vec2(900.0, 800.0));
         s.app.data.prefs.clean = true;
         s.wait(40);
-        tap_label(&mut s, "QR codes");
+        tap_label(&mut s, "QR Toolkit");
         assert_eq!(s.route(), Route::ToolScreen(ToolKind::Qr));
     }
 

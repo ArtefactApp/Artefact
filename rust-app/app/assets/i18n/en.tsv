@@ -1,6 +1,8 @@
 app_style_clean_detail	Solid surfaces
 app_style_glass	Liquid Glass
 app_style_glass_detail	Default · Translucent surfaces
+code_about	Create a QR code for a link, contact or message.
+code_title	QR Toolkit
 common_back	Back
 common_cancel	Cancel
 common_create	Create
@@ -105,11 +107,13 @@ home_about_create	Turn images and text into PDFs
 home_about_crop	Trim margins or change page size
 home_about_edit	Change the text and pictures
 home_about_edit_photo	Crop, straighten and adjust a picture
+home_about_encryption	Set a PDF's password, or remove it for good
 home_about_export	Save a PDF as a document, spreadsheet, slides or images
 home_about_fill_sign	Fill in forms and sign them
 home_about_organize	Reorder, rotate, delete and insert pages
 home_about_read_aloud	Listen to a PDF
 home_about_scan	Scan paper with the camera
+home_about_split	One PDF into several files
 home_add_folder	Add a folder
 home_author_hint	Tap to enter your name, to show on your comments
 home_author_title	Your name on comments

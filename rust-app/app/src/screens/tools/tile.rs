@@ -1,6 +1,6 @@
-//! One tile of the bento: the library's glass tinted with the tool's colour,
-//! its glyph turned and cropped by the corner, its name big at the foot and,
-//! on the tall tiles, what it does.
+//! One tile of the bento, painted as the Kotlin app's `ToolTile`: a card in
+//! the tool's tone, its glyph turned and cropped by the corner, its name big at
+//! the foot in the tone's accent and, on the tall tiles, what it does.
 
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
@@ -8,10 +8,10 @@ use rust_glass::prelude::*;
 use super::catalog::Tool;
 use crate::i18n::tt;
 use crate::kit::fonts::Face;
-use crate::kit::tool_icons;
+use crate::kit::{tone, tool_icons};
 
 /// Corner radius of a tile.
-pub const RADIUS: f32 = 28.0;
+pub const RADIUS: f32 = 30.0;
 /// The heights tiles take in turn down a column.
 pub const RHYTHM: [f32; 6] = [196.0, 144.0, 168.0, 144.0, 196.0, 144.0];
 /// A tile this tall has room for its about line.
@@ -20,25 +20,16 @@ const ROOM_FOR_ABOUT: f32 = 160.0;
 const PAD_X: f32 = 16.0;
 const PAD_Y: f32 = 14.0;
 
-/// The glass of a tile: a library colour, lightened so the tile reads as a
-/// pastel and not as a solid colour.
-fn tone_glass(ctx: &Context, tone: Color) -> Material {
-    let tint = if ctx.theme.dark { tone.alpha(0.5) } else { tone.lerp(Color::WHITE, 0.42).alpha(0.66) };
-    ctx.theme.card.tinted(tint)
-}
-
 /// Draws `tool` in `rect`. `name_size` is the one size every tile's name has.
 pub fn draw(ui: &mut Ui, tool: &Tool, rect: Rect, name_size: f32) {
-    let id = ui.make_id(("tool tile", tool.key));
-    let material = tone_glass(ui.ctx, tool.tone);
-    let surface = ui.glass(id, rect, RADIUS, material, false);
-    let ink = surface.text_color();
+    let dark = ui.ctx.theme.dark;
+    let card = tool.tone.card(dark);
+    tone::paint(ui, rect, RADIUS, &card, vec2(0.15, 1.0));
 
-    // The glyph, turned and cropped by the corner of the tile.
-    // Larger than the Kotlin 88: the glyphs here fill less of their square.
-    let size = 112.0 * tool_icons::ToolGlyph::canvas(-12) / 24.0;
-    let center = vec2(rect.max.x + 18.0 - 56.0, rect.min.y - 6.0 + 56.0);
-    let tint = tool.tone.alpha(if ui.ctx.theme.dark { 0.42 } else { 0.34 });
+    // The glyph: 88 points in the top corner, 16 past the side and 4 above, turned.
+    let size = 88.0 * tool_icons::ToolGlyph::canvas(-12) / 24.0;
+    let center = vec2(rect.max.x - 28.0, rect.min.y + 40.0);
+    let tint = card.accent.alpha(if dark { 0.34 } else { 0.26 });
     let image = tool_icons::image(ui.ctx, tool.glyph, -12);
     let mut p = ui.painter();
     let mask = p.add_mask(rect, RADIUS, false, Feather::default());
@@ -54,21 +45,21 @@ pub fn draw(ui: &mut Ui, tool: &Tool, rect: Rect, name_size: f32) {
 
     // The text, from the foot of the tile up.
     let width = rect.width() - 2.0 * PAD_X;
-    let name =
-        ui.layout_text(tt(tool.label), &Face::Serif.on(TextStyle::new(name_size).wrap(width).max_lines(2)));
+    let name = TextStyle::new(name_size).wrap(width).max_lines(2).line_height(33.0 / 31.0);
+    let name = ui.layout_text(tt(tool.label), &Face::Serif.on(name));
     let about = (rect.height() >= ROOM_FOR_ABOUT).then(|| {
-        let style = TextStyle::new(ui.ctx.theme.caption_size + 0.5).wrap(width).max_lines(3);
+        let style = TextStyle::new(ui.ctx.theme.caption_size).wrap(width).max_lines(3).line_height(16.0 / 12.0);
         ui.layout_text(tt(tool.about), &style)
     });
     let mut y = rect.max.y - PAD_Y;
     let mut p = ui.painter();
     if let Some(about) = &about {
         y -= about.size.y;
-        p.text(vec2(rect.min.x + PAD_X, y), about, ink.fade(0.66));
+        p.text(vec2(rect.min.x + PAD_X, y), about, card.ink.alpha(0.66));
         y -= 4.0;
     }
     y -= name.size.y;
-    p.text(vec2(rect.min.x + PAD_X, y), &name, ink);
+    p.text(vec2(rect.min.x + PAD_X, y), &name, card.accent);
 }
 
 /// The size of the names: the largest, from 31 down to 18, that lets every

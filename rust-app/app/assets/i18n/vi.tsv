@@ -103,11 +103,13 @@ home_about_create	Chuyển hình ảnh và văn bản thành PDF
 home_about_crop	Cắt lề hoặc thay đổi kích thước trang
 home_about_edit	Thay đổi văn bản và hình ảnh
 home_about_edit_photo	Cắt, căn thẳng và điều chỉnh ảnh
+home_about_encryption	Đặt mật khẩu cho PDF hoặc gỡ mật khẩu vĩnh viễn
 home_about_export	Lưu PDF thành tài liệu, bảng tính, trang chiếu hoặc hình ảnh
 home_about_fill_sign	Điền biểu mẫu và ký
 home_about_organize	Sắp xếp lại, xoay, xóa và chèn trang
 home_about_read_aloud	Nghe nội dung PDF
 home_about_scan	Dùng máy ảnh quét tài liệu giấy
+home_about_split	Một PDF thành nhiều tệp
 home_add_folder	Thêm thư mục
 home_author_hint	Chạm để nhập tên hiển thị trong nhận xét
 home_author_title	Tên của bạn trong nhận xét

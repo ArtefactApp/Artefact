@@ -612,11 +612,13 @@ fn header(ui: &mut Ui, id: FolderId, nav: &mut Nav) -> bool {
 fn title(ui: &mut Ui, name: &str) {
     let width = ui.available_width() - 8.0;
     let mut size = 44.0;
-    while size > 24.0 && ui.layout_text(name, &Face::Outfit(500).at(size)).size.x > width {
+    // Clean writes a folder's name as it writes every title (Kotlin's Display).
+    let weight = if crate::kit::clean::on(ui.ctx) { 600 } else { 500 };
+    while size > 24.0 && ui.layout_text(name, &Face::Outfit(weight).at(size)).size.x > width {
         size -= 1.0;
     }
     ui.space(14.0);
-    let l = ui.layout_text(name, &Face::Outfit(500).at(size).truncate(width));
+    let l = ui.layout_text(name, &Face::Outfit(weight).at(size).truncate(width));
     let r = ui.allocate(vec2(width, l.size.y + 10.0));
     hero_text(ui, vec2(r.min.x + 2.0, r.min.y), &l, 1.0);
     let id = ui.next_id();

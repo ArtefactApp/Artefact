@@ -23,9 +23,12 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 
 use crate::kit::glyphs::{self, Glyph};
+use crate::kit::{clean, tone};
 use crate::mock::{Category, Data, Stamp, Voice, VoiceId};
 use crate::shell::{Nav, Route, ToolKind};
 
+/// The recorder's ground in the Clean appearance: Kotlin's `DockInk`.
+const DOCK_INK: Color = Color::rgb(0.11, 0.141, 0.2);
 /// Diameter of the pill's two drops.
 const D: f32 = 52.0;
 /// Height of a fan capsule, the disc in it and the space between capsules,
@@ -257,6 +260,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
 
     // The pill: the + and the microphone, which opens into the recorder.
+    // Clean: the drops are flat paper, and the recorder sits on the dark ink.
+    let flat = clean::on(ui.ctx);
+    let dark = ui.ctx.theme.dark;
     let trail_label = match shortcut {
         _ if recording => tr("voice_stop_recording"),
         1 => "Scan a QR code",
@@ -264,12 +270,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         _ if search => tr("home_search_your_files"),
         _ => tr("create_voice"),
     };
-    let pill = SplitPill::new("create dock pill", vec2(area.center().x, area.max.y - BOTTOM))
+    let mut pill = SplitPill::new("create dock pill", vec2(area.center().x, area.max.y - BOTTOM))
         .disc(D)
         .trail(shortcut != 3)
         .turned(open)
         .expanded(recording)
         .labels(if recording { tr("common_cancel") } else { tr("common_create") }, trail_label);
+    if flat {
+        pill = pill.bar_color(DOCK_INK);
+    }
     let pill = pill.interact(ui);
     state.pressing = pill.holding;
     state.moving = pill.moving;
@@ -396,6 +405,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let drops = fan.drops.iter().map(|d| GlassShape::new(d.gel.rect, Corner::Capsule));
     let bar = PillBar { seconds: state.elapsed, levels: &state.levels };
     let ink = pill.drops(drops, neck, glow).show(ui, bar, |ui, c, scale, ink| {
+        let ink = if flat { tone::ink(dark) } else { ink };
         let size = 22.0 * scale;
         match shortcut {
             1 => ui.painter().icon(c, size, Icon::Grid, ink),
@@ -405,6 +415,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             _ => glyphs::draw(ui, c, size, Glyph::Mic, ink),
         }
     });
+    let ink = if flat { tone::ink(dark) } else { ink };
     // What is written on the drops, once each is most of the way out.
     for d in &fan.drops {
         let k = ((d.t - 0.35) / 0.5).clamp(0.0, 1.0);

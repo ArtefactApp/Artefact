@@ -56,7 +56,7 @@ fn tools_captures() -> Result<(), String> {
     // The chips.
     let mut r = rig(false)?;
     for (f, x) in
-        [(Filter::Read, 107.0), (Filter::Create, 183.0), (Filter::Edit, 256.0), (Filter::Convert, 333.0)]
+        [(Filter::Read, 130.0), (Filter::Create, 226.0), (Filter::Edit, 316.0), (Filter::Convert, 385.0)]
     {
         r.click(vec2(x, 162.0));
         r.settle(2.5);
@@ -70,7 +70,7 @@ fn tools_captures() -> Result<(), String> {
 
     // A tile pressed.
     let mut r = rig(false)?;
-    r.press(vec2(300.0, 450.0));
+    r.press(vec2(108.0, 655.0));
     r.wait(12);
     shoot(&r, "tools-tile-pressed")?;
     r.release();
@@ -79,7 +79,7 @@ fn tools_captures() -> Result<(), String> {
 
     // Where each tile leads.
     let mut r = rig(false)?;
-    r.click(vec2(100.0, 450.0));
+    r.click(vec2(304.0, 462.0));
     r.settle(2.0);
     assert_eq!(r.app.nav.current(), Route::ToolScreen(ToolKind::Scan), "the New scan tile opens Scan");
     r.key(rust_glass::input::Key::Escape);

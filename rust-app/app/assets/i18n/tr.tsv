@@ -105,11 +105,13 @@ home_about_create	Görüntüleri ve metinleri PDF'e dönüştürün
 home_about_crop	Kenar boşluklarını kırpın veya sayfa boyutunu değiştirin
 home_about_edit	Metni ve resimleri değiştirin
 home_about_edit_photo	Bir resmi kırpın, düzeltin ve ayarlayın
+home_about_encryption	PDF'in şifresini belirleyin ya da tamamen kaldırın
 home_about_export	PDF'i belge, tablo, slayt veya görüntü olarak kaydedin
 home_about_fill_sign	Formları doldurun ve imzalayın
 home_about_organize	Sayfaları sıralayın, döndürün, silin ve ekleyin
 home_about_read_aloud	PDF'i dinleyin
 home_about_scan	Kâğıtları kamerayla tarayın
+home_about_split	Bir PDF'i birden çok dosyaya ayırın
 home_add_folder	Klasör ekle
 home_author_hint	Yorumlarınızda görünecek adınızı girmek için dokunun
 home_author_title	Yorumlardaki adınız

@@ -103,11 +103,13 @@ home_about_create	Convierte imágenes y texto en PDF
 home_about_crop	Recorta márgenes o cambia el tamaño de página
 home_about_edit	Cambia el texto y las imágenes
 home_about_edit_photo	Recorta, endereza y ajusta una imagen
+home_about_encryption	Pon una contraseña a un PDF o quítala para siempre
 home_about_export	Guarda un PDF como documento, hoja de cálculo, presentación o imágenes
 home_about_fill_sign	Rellena formularios y fírmalos
 home_about_organize	Reordena, gira, elimina e inserta páginas
 home_about_read_aloud	Escucha un PDF
 home_about_scan	Escanea papel con la cámara
+home_about_split	Un PDF en varios archivos
 home_add_folder	Añadir carpeta
 home_author_hint	Toca para escribir tu nombre y mostrarlo en tus comentarios
 home_author_title	Tu nombre en los comentarios

@@ -4,6 +4,7 @@
 
 pub mod canvas;
 pub mod chips;
+pub mod clean;
 pub mod editor;
 pub mod field;
 pub mod fonts;
@@ -19,4 +20,5 @@ pub mod qr;
 pub mod rows;
 pub mod text;
 pub mod tiles;
+pub mod tone;
 pub mod tool_icons;

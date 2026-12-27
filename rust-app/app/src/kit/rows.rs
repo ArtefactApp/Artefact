@@ -119,7 +119,9 @@ pub fn panel<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui, &mut List) -> R) -> R {
     };
     // Reduce Transparency keeps the tone and drops what shows through.
     let solid = ui.ctx.theme.reduce_transparency;
-    let fill = if ui.surface.darkness() > 0.5 {
+    let fill = if super::clean::on(ui.ctx) {
+        super::tone::paper(ui.surface.darkness() > 0.5)
+    } else if ui.surface.darkness() > 0.5 {
         Color::gray(0.13).alpha(if solid { 1.0 } else { 0.88 })
     } else {
         Color::white(if solid { 1.0 } else { 0.86 })

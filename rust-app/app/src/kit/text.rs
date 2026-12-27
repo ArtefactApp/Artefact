@@ -35,9 +35,8 @@ pub fn shaded_text(ui: &mut Ui, at: Vec2, layout: &Rc<TextLayout>, ink: Color, d
 pub fn hero_text(ui: &mut Ui, at: Vec2, layout: &Rc<TextLayout>, opacity: f32) {
     let dark = backdrop_dark(ui.ctx);
     // Clean appearance: the Kotlin Clean theme's hero is the plain ink, no glow, on its flat canvas.
-    if ui.ctx.get::<bool>(Id::new("artefact clean look")) {
-        let ink = Surface::Content { dark }.text_color();
-        ui.painter().text(at, layout, ink.fade(opacity));
+    if super::clean::on(ui.ctx) {
+        ui.painter().text(at, layout, super::tone::ink(dark).fade(opacity));
         return;
     }
     let ppp = ui.ctx.pixels_per_point;

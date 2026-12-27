@@ -341,7 +341,10 @@ fn dock_row(
         }
         gels.push(g);
     }
-    let mut g = Glass::new(bar, Corner::Capsule, ui.ctx.theme.regular);
+    // Clean: Kotlin's floating panel is a rounded rectangle, not a capsule.
+    let corner: Corner =
+        if crate::kit::clean::on(ui.ctx) { 16.0.into() } else { Corner::Capsule };
+    let mut g = Glass::new(bar, corner, ui.ctx.theme.regular);
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     g.brightness = 0.02 * press;
     g.glow = gels.iter().filter_map(|g| g.glow).max_by(|a, b| a.1.total_cmp(&b.1));

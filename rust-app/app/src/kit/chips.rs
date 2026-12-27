@@ -4,10 +4,11 @@
 
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
-use rust_glass::widgets::button::tinted;
 use std::rc::Rc;
 use rust_glass::text::TextLayout;
 use rust_glass::widgets::press::PressEffect;
+
+use super::{clean, tone};
 
 /// How tall a filter chip is, in points.
 pub const HEIGHT: f32 = 46.0;
@@ -24,6 +25,9 @@ pub const OVERHANG: f32 = 1.1;
 pub const CHIP: Color = Color::rgb(0.933, 0.949, 0.494);
 /// The ink on it (#1C2433).
 const CHOSEN_INK: Color = Color::rgb(0.11, 0.141, 0.2);
+/// The Clean appearance's chosen chip is paper washed with a little of the
+/// Kotlin app's `Candy.Sky` (#0A84FF).
+pub(crate) const CLEAN_CHOSEN: Color = Color::rgb(0.039, 0.518, 1.0);
 
 /// A chip laid out and waiting to be drawn.
 struct Item {
@@ -60,19 +64,32 @@ fn place(ui: &mut Ui, id: Id, label: &str, selected: bool, long_press: bool) -> 
 }
 
 /// The glass of a chip alone: plain glass shows its rim beyond its rectangle,
-/// the chosen one does not.
+/// the chosen one and solid paper (Clean) do not.
 fn solo(ui: &mut Ui, it: &Item) {
     let gel = &it.gel;
-    let shape = if it.selected { gel.rect } else { gel.rect.shrink(OVERHANG) };
+    let clean = clean::on(ui.ctx);
+    let dark = ui.ctx.theme.dark;
+    let shape = if it.selected || clean { gel.rect } else { gel.rect.shrink(OVERHANG) };
     let mut m = ui.ctx.theme.regular;
-    if it.selected {
-        m = tinted(m, CHIP);
+    if it.selected && clean {
+        m = clean::solid(tone::paper(dark).lerp(CLEAN_CHOSEN, 0.16));
+    } else if it.selected {
+        // A flat wash, as Kotlin fills it: the glass does not brighten it.
+        m.tint = Some(CHIP.alpha(0.94));
+        m.tint_follow = 0.0;
+        m.inner_glow = 0.04;
     }
     let mut g = Glass::new(shape, Corner::Capsule, m);
     let a = ui.ctx.prepare_glass(it.id, &mut g, true);
     gel.apply(&mut g);
     ui.painter().glass(&g);
-    let ink = if it.selected { CHOSEN_INK } else { a.surface().text_color() };
+    let ink = if clean {
+        tone::ink(dark)
+    } else if it.selected {
+        CHOSEN_INK
+    } else {
+        a.surface().text_color()
+    };
     ui.painter().text_centered(gel.rect, &it.text, ink, gel.scale);
     ui.focus_ring(it.id, shape, Corner::Capsule);
 }

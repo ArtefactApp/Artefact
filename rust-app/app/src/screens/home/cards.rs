@@ -12,6 +12,9 @@ use rust_glass::widgets::press::PressEffect;
 use super::model::Card;
 use crate::kit::fonts::Face;
 use crate::kit::glyphs::{self, Glyph};
+use crate::kit::line_icons::{self, Line};
+use crate::kit::tone::{self, CardTone, Tone};
+use crate::kit::clean;
 use crate::mock::{Category, Data, DocKind, Document, MindMap, Note, PhotoId, Stamp, VoiceId};
 use crate::screens::photo_editor::thumb::{self, Thumb};
 
@@ -57,6 +60,26 @@ fn kotlin(ui: &Ui, light: u32, dark: u32) -> Color {
     Color::hex(if ui.ctx.theme.dark { dark } else { light })
 }
 
+/// Clean appearance: every card is the same solid paper, with the Paper
+/// tone's ink and blue accent. `None` in the liquid glass look.
+fn plain(ui: &mut Ui) -> Option<CardTone> {
+    let dark = ui.ctx.theme.dark;
+    clean::on(ui.ctx).then(|| Tone::Paper.card(dark))
+}
+
+/// The ink on a card painted on `surface`.
+fn card_ink(ui: &mut Ui, surface: Surface) -> Color {
+    plain(ui).map_or_else(|| surface.text_color(), |t| t.ink)
+}
+
+/// The height of a collection or folder card in Clean, a single row.
+const ROW: f32 = 64.0;
+
+/// ClearType.Title, the face of every card's title in Clean.
+fn clean_title(ui: &mut Ui, text: &str, width: f32, lines: u16) -> TextStyle {
+    word_fit(ui, text, Face::Outfit(700), 18.0, width, lines).line_height(22.0 / 18.0)
+}
+
 /// `text` in `face` at `size`, shrunk so its widest word fits on a line of
 /// `width`, as Kotlin's WordFitText does, wrapped to `lines` lines.
 fn word_fit(ui: &mut Ui, text: &str, face: Face, size: f32, width: f32, lines: u16) -> TextStyle {
@@ -72,20 +95,33 @@ fn word_fit(ui: &mut Ui, text: &str, face: Face, size: f32, width: f32, lines: u
 
 /// A list's title: Doto's dots at 30, fitted and centred (ClearType.DotTitle).
 fn list_title(ui: &mut Ui, text: &str, width: f32) -> Rc<TextLayout> {
-    let style = word_fit(ui, text, Face::Doto, 30.0, width, 3).align(TextAlign::Center);
+    let style = if clean::on(ui.ctx) {
+        clean_title(ui, text, width, 3)
+    } else {
+        word_fit(ui, text, Face::Doto, 30.0, width, 3)
+    };
+    let style = style.align(TextAlign::Center);
     ui.layout_text(text, &style)
 }
 
 /// A note's or a map's title: Outfit at 800, 27 points, fitted
 /// (ClearType.CardTitle).
 fn card_title(ui: &mut Ui, text: &str, width: f32, lines: u16) -> Rc<TextLayout> {
-    let style = word_fit(ui, text, Face::Outfit(800), 27.0, width, lines);
+    let style = if clean::on(ui.ctx) {
+        clean_title(ui, text, width, lines)
+    } else {
+        word_fit(ui, text, Face::Outfit(800), 27.0, width, lines)
+    };
     ui.layout_text(text, &style)
 }
 
 /// The tone of a glass card: a library colour, lightened so the card reads as
 /// a pastel and not as a solid colour.
-fn tone_glass(ui: &Ui, tone: Color) -> Material {
+fn tone_glass(ui: &mut Ui, tone: Color) -> Material {
+    // Clean: the theme's card is the solid paper, and it takes no tone.
+    if clean::on(ui.ctx) {
+        return ui.ctx.theme.card;
+    }
     let dark = ui.ctx.theme.dark;
     let tint = if dark { tone.alpha(0.5) } else { tone.lerp(Color::WHITE, 0.42).alpha(0.66) };
     ui.ctx.theme.card.tinted(tint)
@@ -99,7 +135,10 @@ fn glass_card(ui: &mut Ui, key: &str, rect: Rect, tone: Color) -> Surface {
 }
 
 /// The fill of a plain (paper) card.
-fn paper_fill(ui: &Ui) -> Color {
+fn paper_fill(ui: &mut Ui) -> Color {
+    if clean::on(ui.ctx) {
+        return tone::paper(ui.ctx.theme.dark);
+    }
     let solid = ui.ctx.theme.reduce_transparency;
     if ui.ctx.theme.dark {
         Color::gray(0.13).alpha(if solid { 1.0 } else { 0.88 })
@@ -194,6 +233,7 @@ pub fn height(ui: &mut Ui, data: &Data, card: Card, w: f32, index: usize) -> f32
         Card::Voice(_) => 92.0,
         Card::Picture(_) | Card::Highlights => 214.0,
         Card::Snapshots => 196.0,
+        Card::Files | Card::Folder(_) | Card::Pdfs if clean::on(ui.ctx) => ROW,
         Card::Files | Card::Folder(_) => 150.0,
         Card::Pdfs => 136.0,
         Card::Recent => 226.0,
@@ -365,8 +405,9 @@ fn todo(
 ) -> Option<Action> {
     let Card::Todo(id) = card else { return None };
     let surface = glass_card(ui, key, rect, Color::TEAL);
-    let ink = surface.text_color();
-    let soft = surface.secondary_color();
+    let plain = plain(ui);
+    let ink = card_ink(ui, surface);
+    let soft = plain.map_or_else(|| surface.secondary_color(), |t| t.ink.alpha(0.6));
     let list = data.todo(id)?;
     let items: Vec<(usize, String, bool)> = list
         .items
@@ -378,7 +419,7 @@ fn todo(
     let title = list_name(list);
     let t = list_title(ui, &title, rect.width() - 28.0);
     // Kotlin's Sage tone: its ink at 0.92.
-    let dots = kotlin(ui, 0x12302B, 0xEAFBF6).fade(0.92);
+    let dots = plain.map_or_else(|| kotlin(ui, 0x12302B, 0xEAFBF6), |t| t.ink).fade(0.92);
     ui.painter().text(vec2(rect.min.x + 14.0, rect.min.y + 18.0), &t, dots);
     let mut y = rect.min.y + 18.0 + t.size.y + 14.0;
     if items.is_empty() {
@@ -405,21 +446,33 @@ fn todo(
         rows.claimed |= ui.ctx.claim_after_long_press(&r);
         let tick = ui.ctx.animate_bool(ui_id(ui, key, *n).with("tick"), *done, Tuning::SNAP).clamp(0.0, 1.0);
         let dark = ui.ctx.theme.dark;
-        let wash = Color::TEAL.lerp(Color::BLACK, if dark { 0.7 } else { 0.55 }).alpha(0.88);
-        let fill = Color::white(0.20 * (1.0 - tick));
+        // A ticked row darkens; in Clean an open one is bare paper.
+        let wash = match plain {
+            Some(t) if !dark => t.ink.alpha(0.58),
+            Some(_) => Color::black(0.34),
+            None => Color::TEAL.lerp(Color::BLACK, if dark { 0.7 } else { 0.55 }).alpha(0.88),
+        };
+        let glassy = if plain.is_some() { 0.0 } else { 1.0 - tick };
+        let fill = Color::white(0.20 * glassy);
+        let mark = match plain {
+            Some(_) if dark => tone::paper(true),
+            Some(t) => t.ink,
+            None if dark => Color::TEAL,
+            None => ink,
+        };
         let label_ink = ink.lerp(Color::WHITE, tick);
         let label = single(ui, text, 14.0, Weight::Regular, pill.width() - 8.0 - 24.0 - 10.0 - 12.0);
         let mut p = ui.painter();
         p.fill(pill, Corner::Capsule, fill);
         p.fill(pill, Corner::Capsule, wash.fade(tick));
-        p.stroke(pill, Corner::Capsule, 1.0, Color::white(0.28 * (1.0 - tick)));
+        p.stroke(pill, Corner::Capsule, 1.0, Color::white(0.28 * glassy));
         let c = vec2(pill.min.x + 8.0 + 12.0, pill.center().y);
         let ring = Rect::from_center_size(c, Vec2::splat(24.0));
         p.stroke(ring, Corner::Capsule, 1.6, ink.fade(0.75 * (1.0 - tick)));
         if tick > 0.01 {
             let d = Rect::from_center_size(c, Vec2::splat(24.0 * tick));
             p.fill(d, Corner::Capsule, Color::WHITE);
-            p.icon(c, 14.0 * tick, Icon::Check, if dark { Color::TEAL } else { ink });
+            p.icon(c, 14.0 * tick, Icon::Check, mark);
         }
         let text_at = vec2(pill.min.x + 8.0 + 24.0 + 10.0, pill.center().y - label.size.y * 0.5);
         p.text(text_at, &label, label_ink);
@@ -481,9 +534,12 @@ fn note(ui: &mut Ui, data: &Data, id: crate::mock::NoteId, rect: Rect) {
     let c = note_content(ui, n, inner);
     let dark = ui.ctx.theme.dark;
     let accent = ui.ctx.theme.accent;
-    let (soft, faint) = {
-        let s = Surface::Content { dark };
-        (s.secondary_color(), s.tertiary_color())
+    let (soft, faint) = match plain(ui) {
+        Some(t) => (t.ink.alpha(0.82), t.ink.alpha(0.75)),
+        None => {
+            let s = Surface::Content { dark };
+            (s.secondary_color(), s.tertiary_color())
+        }
     };
     let fill = paper_fill(ui);
     ui.painter().fill(rect, RADIUS, fill);
@@ -541,7 +597,8 @@ fn map_layout(map: &MindMap) -> Vec<Vec2> {
 fn map(ui: &mut Ui, data: &Data, id: crate::mock::MapId, key: &str, rect: Rect) {
     let Some(m) = data.map(id) else { return };
     let surface = glass_card(ui, key, rect, Color::INDIGO);
-    let ink = surface.text_color();
+    let ink = card_ink(ui, surface);
+    let title_ink = plain(ui).map_or(ink, |t| t.accent);
     let inner = rect.width() - 2.0 * PAD;
     let x = rect.min.x + PAD;
     let mut y = rect.min.y + PAD;
@@ -551,7 +608,7 @@ fn map(ui: &mut Ui, data: &Data, id: crate::mock::MapId, key: &str, rect: Rect) 
     y += 16.0 + 6.0;
     let title = if m.title.trim().is_empty() { tr("mindmap_title") } else { m.title.trim() };
     let t = card_title(ui, title, inner, 3);
-    ui.painter().text(vec2(x, y), &t, ink);
+    ui.painter().text(vec2(x, y), &t, title_ink);
     y += t.size.y + 10.0;
     let well = Rect::from_min_size(vec2(x, y), vec2(inner, 92.0));
     let dark = ui.ctx.theme.dark;
@@ -668,11 +725,16 @@ pub fn inline_playing(id: VoiceId) -> bool {
 
 fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option<Action> {
     let v = data.voice(id)?;
-    // A vivid violet, with white content.
+    // A vivid violet with white content; in Clean, paper with blue bars.
     let gid = ui.make_id(("desk card", key));
-    let m = ui.ctx.theme.card.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82));
+    let plain = plain(ui);
+    let m = match plain {
+        Some(_) => ui.ctx.theme.card,
+        None => ui.ctx.theme.card.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82)),
+    };
     ui.glass(gid, rect, RADIUS, m, false);
-    let ink = Color::WHITE;
+    let ink = plain.map_or(Color::WHITE, |t| t.ink);
+    let bar_ink = plain.map_or(Color::WHITE, |t| t.accent);
     let inner = rect.width() - 30.0;
     let action = None;
     // The playing state of this card.
@@ -797,7 +859,7 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
         p.fill(
             Rect::from_center_size(vec2(cx, area.center().y), vec2(bw, h)),
             Corner::Capsule,
-            ink.fade(0.95),
+            bar_ink.fade(0.95),
         );
     }
     action
@@ -821,6 +883,7 @@ fn stack(
 ) -> Option<Action> {
     let ready = thumb::prepare(ui.ctx, &seed);
     // Cards behind peek out below.
+    let paper_behind = plain(ui).map(|_| tone::paper(ui.ctx.theme.dark));
     {
         let mut p = ui.painter();
         for (i, c) in behind.iter().enumerate() {
@@ -829,7 +892,7 @@ fn stack(
                 min: vec2(rect.min.x + 12.0 * k, rect.min.y + 8.0),
                 max: vec2(rect.max.x - 12.0 * k, rect.max.y + 4.0 + 5.0 * k),
             };
-            p.fill(r, RADIUS, c.lerp(Color::WHITE, 0.4).alpha(0.8));
+            p.fill(r, RADIUS, paper_behind.unwrap_or_else(|| c.lerp(Color::WHITE, 0.4).alpha(0.8)));
         }
     }
     let _ = key;
@@ -964,6 +1027,15 @@ fn collection(
     art: fn(&mut Ui, &str, Rect),
 ) {
     glass_card(ui, key, rect, tone);
+    if let Some(t) = plain(ui) {
+        // Clean: one row, an open folder and the word.
+        let at = vec2(rect.min.x + 14.0 + 10.0, rect.center().y);
+        line_icons::draw(ui, at, 20.0, Line::FolderOpen, t.accent);
+        let title = clean_title(ui, word, rect.width() - 58.0, 1);
+        let l = ui.layout_text(word, &title);
+        ui.painter().text(vec2(rect.min.x + 44.0, rect.center().y - l.size.y * 0.5), &l, t.ink);
+        return;
+    }
     art(ui, key, rect);
     // ClearType.SerifWord: 52 points, its baseline 32 points above the
     // card's foot, as Kotlin sets it.
@@ -994,6 +1066,10 @@ fn folder(ui: &mut Ui, data: &Data, id: crate::mock::FolderId, key: &str, rect: 
     let Some(f) = data.folder(id) else { return };
     let tone = folder_tone(id);
     let surface = glass_card(ui, key, rect, tone);
+    if let Some(t) = plain(ui) {
+        folder_row(ui, data, id, rect, t);
+        return;
+    }
     let ink = surface.text_color();
     let accent = if ui.ctx.theme.dark { tone.lerp(Color::WHITE, 0.55) } else { tone.lerp(Color::BLACK, 0.35) };
     let icon = crate::screens::folders::icon_of(&f.icon);
@@ -1016,12 +1092,35 @@ fn folder(ui: &mut Ui, data: &Data, id: crate::mock::FolderId, key: &str, rect: 
     p.text(vec2(rect.min.x + 16.0, cap_y), &cap, ink.fade(0.62));
 }
 
+/// A folder's card in Clean: its icon, its name and how many things are in it,
+/// in one row.
+fn folder_row(ui: &mut Ui, data: &Data, id: crate::mock::FolderId, rect: Rect, t: CardTone) {
+    let Some(f) = data.folder(id) else { return };
+    let at = vec2(rect.min.x + 14.0 + 12.0, rect.center().y);
+    if let Some(img) = crate::screens::folders::picture(ui.ctx, data, &f.icon) {
+        let r = Rect::from_center_size(at, Vec2::splat(24.0));
+        ui.painter().image(r, 6.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    } else {
+        ui.painter().icon(at, 24.0, crate::screens::folders::icon_of(&f.icon), t.accent);
+    }
+    let n = super::model::folder_count(data, id);
+    let count = (n > 0).then(|| single_in(ui, &n.to_string(), Face::Outfit(400), 13.0, 60.0));
+    let taken = count.as_ref().map_or(0.0, |c| c.size.x + 10.0);
+    let title = clean_title(ui, &f.name, rect.width() - 62.0 - taken, 1);
+    let name = ui.layout_text(&f.name, &title);
+    let mut p = ui.painter();
+    p.text(vec2(rect.min.x + 48.0, rect.center().y - name.size.y * 0.5), &name, t.ink);
+    if let Some(c) = count {
+        p.text(vec2(rect.max.x - 14.0 - c.size.x, rect.center().y - c.size.y * 0.5), &c, t.ink);
+    }
+}
+
 // ------------------------------------------------------------ recent
 
 fn recent(ui: &mut Ui, data: &Data, key: &str, rect: Rect) -> Option<Action> {
     let docs = data.recent_docs();
     let surface = glass_card(ui, key, rect, Color::BLUE);
-    let ink = surface.text_color();
+    let ink = card_ink(ui, surface);
     let newest = docs.first()?;
     let title = single_in(ui, "Recent", Face::Jakarta(700), 17.0, rect.width() - 32.0);
     let when = single_in(ui, &newest.modified.when_label(), Face::Jakarta(400), 10.5, rect.width() - 32.0);
@@ -1051,7 +1150,7 @@ fn doc_card(ui: &mut Ui, data: &Data, id: crate::mock::DocId, key: &str, rect: R
     let Some(doc) = data.doc(id) else { return };
     let tone = [Color::BLUE, Color::ORANGE, Color::TEAL, Color::YELLOW][index % 4];
     let surface = glass_card(ui, key, rect, tone);
-    let ink = surface.text_color();
+    let ink = card_ink(ui, surface);
     let thumb_area =
         Rect::from_min_size(vec2(rect.min.x + 14.0, rect.min.y + 14.0), vec2(rect.width() - 28.0, 150.0));
     let thumb = Rect::from_center_size(thumb_area.center(), vec2(104.0, 136.0));

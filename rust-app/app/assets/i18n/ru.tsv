@@ -105,11 +105,13 @@ home_about_create	Превращайте изображения и текст в
 home_about_crop	Обрезайте поля или меняйте размер страницы
 home_about_edit	Меняйте текст и изображения
 home_about_edit_photo	Обрезать, выровнять и настроить изображение
+home_about_encryption	Задать пароль для PDF или снять его насовсем
 home_about_export	Сохраняйте PDF как документ, таблицу, слайды или изображения
 home_about_fill_sign	Заполняйте и подписывайте формы
 home_about_organize	Меняйте порядок, поворачивайте, удаляйте и вставляйте страницы
 home_about_read_aloud	Слушайте PDF
 home_about_scan	Сканируйте бумагу камерой
+home_about_split	Один PDF на несколько файлов
 home_add_folder	Добавить папку
 home_author_hint	Нажмите, чтобы ввести имя для ваших комментариев
 home_author_title	Ваше имя в комментариях
