@@ -40,7 +40,9 @@ pub fn text_faces(d: &Dict) -> Vec<u16> {
 }
 
 /// [`text_measure`] for a text box that may draw characters from `faces` ([`text_faces`]).
-pub fn text_measure_with<'a>(text: &str, faces: &'a [u16]) -> Box<dyn Fn(&str, f64) -> f64 + 'a> {
+pub type TextMeasure<'a> = Box<dyn Fn(&str, f64) -> f64 + 'a>;
+
+pub fn text_measure_with<'a>(text: &str, faces: &'a [u16]) -> TextMeasure<'a> {
     if pdfcraft_fonts::runtime::needs_faces(text, faces) {
         Box::new(move |s: &str, size: f64| pdfcraft_fonts::runtime::outline_width(s, size, faces))
     } else {

@@ -2457,7 +2457,9 @@ pub fn summaries(doc: &Document) -> Vec<Summary> {
                                     return Vec::new();
                                 }
                                 let points: Vec<[f32; 2]> = values
-                                    .chunks_exact(2)
+                                    .as_chunks::<2>()
+                                    .0
+                                    .iter()
                                     .filter_map(|pair| {
                                         let x = doc.resolve(&pair[0]).as_f64()? as f32;
                                         let y = doc.resolve(&pair[1]).as_f64()? as f32;
