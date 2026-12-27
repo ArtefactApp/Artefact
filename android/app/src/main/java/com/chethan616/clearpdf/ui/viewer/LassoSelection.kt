@@ -271,6 +271,18 @@ internal fun lassoBounds(comments: List<CommentInfo>): Rect? {
     ).takeIf { it.width > 0f && it.height > 0f }
 }
 
+internal fun lassoBoundsContainPoint(
+    point: Offset,
+    comments: List<CommentInfo>,
+    tolerance: Float = 0f,
+): Boolean {
+    if (!point.x.isFinite() || !point.y.isFinite() || !tolerance.isFinite()) return false
+    val bounds = lassoBounds(comments) ?: return false
+    val radius = tolerance.coerceAtLeast(0f)
+    return point.x in (bounds.left - radius)..(bounds.right + radius) &&
+        point.y in (bounds.top - radius)..(bounds.bottom + radius)
+}
+
 internal fun scaleLassoRect(rect: List<Float>, bounds: Rect, scale: Offset): List<Float>? {
     if (rect.size < 4 || !scale.x.isFinite() || !scale.y.isFinite() || scale.x <= 0f || scale.y <= 0f) return null
     val coordinates = listOf(

@@ -185,6 +185,16 @@ class LassoSelectionTest {
     }
 
     @Test
+    fun selectedBoundsCanBeDraggedFromAnyPointInsideTheSelection() {
+        val selected = listOf(
+            comment(0u, 0u, listOf(10f, 20f, 50f, 60f), subtype = "Circle"),
+        )
+        assertTrue(lassoBoundsContainPoint(Offset(30f, 40f), selected))
+        assertTrue(lassoBoundsContainPoint(Offset(55f, 40f), selected, tolerance = 6f))
+        assertFalse(lassoBoundsContainPoint(Offset(70f, 40f), selected))
+    }
+
+    @Test
     fun groupResizeRequiresOnlyEngineResizableUnlockedAnnotations() {
         assertTrue(isLassoResizable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Ink"))))
         assertFalse(isLassoResizable(listOf(comment(0u, 0u, listOf(0f, 0f, 10f, 10f), subtype = "Text"))))

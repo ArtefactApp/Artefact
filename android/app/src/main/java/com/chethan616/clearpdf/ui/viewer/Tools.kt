@@ -257,11 +257,13 @@ private fun LassoLayer(vm: AppViewModel, doc: OpenDocument) {
                 resizing = !state.busy && isLassoResizable(selected) && handle != null &&
                     (handle - screen).getDistance() <= resizeHitRadius
                 resizeGrabOffset = bounds?.let { Offset(it.right - start.x, it.bottom - start.y) } ?: Offset.Zero
-                val selectedAtPoint = resolvedLassoSelection(doc).any { comment ->
-                    comment.page.toInt() == start.page &&
-                        annotationContainsPoint(Offset(start.x, start.y), comment, pageHitTolerance(start.page))
-                }
-                dragging = !state.busy && !resizing && selectedAtPoint
+                val selectedOnPage = selected.filter { it.page.toInt() == start.page }
+                val selectedBoundsHit = lassoBoundsContainPoint(
+                    Offset(start.x, start.y),
+                    selectedOnPage,
+                    pageHitTolerance(start.page),
+                )
+                dragging = !state.busy && !resizing && selectedBoundsHit
                 if (!dragging && !resizing) {
                     state.clearSelectionPath()
                     state.path.add(Offset(start.x, start.y))
