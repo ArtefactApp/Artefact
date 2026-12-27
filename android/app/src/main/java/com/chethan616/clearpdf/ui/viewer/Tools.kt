@@ -508,11 +508,21 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                                 eraserPath.addAll(reduced)
                             }
                             eraserPath.add(point)
+                            if (eraserPath.size >= 3) {
+                                val smoothed = smoothInkStroke(eraserPath.toList())
+                                eraserPath.clear()
+                                eraserPath.addAll(smoothed)
+                            }
                         }
                         eraserCursor = at.page to point
                         // Keep live previews linear in gesture length; the full path is reapplied on release.
                         if (activeEraserMode == DrawEraserMode.Stroke) {
-                            val after = eraseDraftInk(strokes.toList(), at.page, listOf(previous, point), activeEraserRadius)
+                            val after = eraseDraftInk(
+                                eraseBefore ?: strokes.toList(),
+                                at.page,
+                                eraserPath.toList(),
+                                activeEraserRadius,
+                            )
                             if (after != strokes) {
                                 strokes.clear()
                                 strokes.addAll(after)
@@ -584,10 +594,9 @@ private fun DrawLayer(vm: AppViewModel, doc: OpenDocument) {
                                 onError = ::restoreAfterEraseFailure,
                             )
                             DrawEraserMode.Object -> {
-                                val samples = eraserPathSamples(path, radius)
                                 val hits = doc.comments.filter { comment ->
                                     comment.page.toInt() == page && !comment.locked &&
-                                        samples.any { annotationContainsPoint(it, comment, radius) }
+                                        annotationIntersectsEraserPath(comment, path, radius)
                                 }
                                 vm.deleteAnnotations(doc, hits, ::completeErase, ::restoreAfterEraseFailure)
                             }
@@ -761,6 +770,7 @@ internal fun appendInkPoint(points: MutableList<Offset>, point: Offset) {
     for (step in 1..steps) {
         points.add(previous + (point - previous) * (step.toFloat() / steps))
     }
+    smoothLiveInkPoint(points)
 }
 
 internal fun drawableInkStrokes(strokes: List<InkStroke>): List<InkStroke> = strokes.filter { it.points.isNotEmpty() }
@@ -829,6 +839,15 @@ internal fun eraseDraftObjects(strokes: List<InkStroke>, page: Int, path: List<O
             segmentNearEraserPath(from, to, path, radius + stroke.width / 2f)
         }
     }
+}
+
+internal fun annotationIntersectsEraserPath(
+    comment: com.chethan616.clearpdf.core.CommentInfo,
+    path: List<Offset>,
+    radius: Float,
+): Boolean {
+    if (path.isEmpty() || !radius.isFinite() || radius < 0f) return false
+    return eraserPathSamples(path, radius).any { annotationContainsPoint(it, comment, radius) }
 }
 
 internal fun eraseDraftArea(strokes: List<InkStroke>, page: Int, polygon: List<Offset>): List<InkStroke> {

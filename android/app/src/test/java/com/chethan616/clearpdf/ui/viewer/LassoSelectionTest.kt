@@ -100,6 +100,27 @@ class LassoSelectionTest {
     }
 
     @Test
+    fun objectEraserHitsFilledAndOutlinedShapes() {
+        val polygon = comment(
+            0u,
+            0u,
+            listOf(0f, 0f, 20f, 20f),
+            subtype = "Polygon",
+            points = listOf(0f, 0f, 20f, 0f, 20f, 20f, 0f, 20f),
+        )
+        val circle = comment(
+            0u,
+            1u,
+            listOf(0f, 0f, 20f, 20f),
+            subtype = "Circle",
+        )
+
+        assertTrue(annotationIntersectsEraserPath(polygon, listOf(Offset(5f, 5f), Offset(15f, 15f)), 2f))
+        assertTrue(annotationIntersectsEraserPath(circle, listOf(Offset(10f, -2f), Offset(10f, 22f)), 2f))
+        assertFalse(annotationIntersectsEraserPath(polygon, listOf(Offset(30f, 30f), Offset(40f, 40f)), 2f))
+    }
+
+    @Test
     fun groupMoveDeltaStaysInPagePointsAndRejectsCrossPageSamples() {
         val start = PagePoint(2, 100f, 200f)
         assertEquals(Offset(17f, -9f), lassoPageDelta(start, PagePoint(2, 117f, 191f)))

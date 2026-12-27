@@ -111,6 +111,27 @@ class DrawInkHistoryTest {
     }
 
     @Test
+    fun freeDrawSmoothingKeepsEndpointsAndReducesJitter() {
+        val points = listOf(
+            Offset(0f, 0f),
+            Offset(10f, 5f),
+            Offset(20f, 0f),
+            Offset(30f, 5f),
+            Offset(40f, 0f),
+        )
+        val smoothed = smoothInkStroke(points)
+
+        assertEquals(points.first(), smoothed.first())
+        assertEquals(points.last(), smoothed.last())
+        assertTrue(smoothed[1].y < points[1].y)
+
+        val live = points.take(4).toMutableList()
+        smoothLiveInkPoint(live)
+        assertEquals(points[3], live.last())
+        assertTrue(live[2].y > points[2].y)
+    }
+
+    @Test
     fun unfinishedInkDraftRoundTripsItsPageGeometryAndStyle() {
         val stroke = InkStroke(page = 2, color = Color(0x8042A5F5), opacity = 0.6f, width = 3.5f).also {
             it.points.addAll(listOf(Offset(12.25f, 30.5f), Offset(44f, 58f)))
