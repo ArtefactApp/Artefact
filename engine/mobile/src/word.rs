@@ -161,7 +161,15 @@ impl WordDocument {
         for d in page_display(&doc, p, &display_options()) {
             match d {
                 Draw::Fill { rect, color, alpha, text_bg: false } if alpha > 0.0 && (rect.w < p.w * 0.95 || rect.h < p.h * 0.95) => {
-                    out.push(crate::WordMark { kind: 0, x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h, width: 0.0, color: hex(color) });
+                    out.push(crate::WordMark {
+                        kind: 0,
+                        x0: rect.x,
+                        y0: rect.y,
+                        x1: rect.x + rect.w,
+                        y1: rect.y + rect.h,
+                        width: 0.0,
+                        color: hex(color),
+                    });
                 }
                 Draw::Line { x0, y0, x1, y1, width, color, alpha, text_bg: None, .. } if alpha > 0.0 => {
                     out.push(crate::WordMark { kind: 1, x0, y0, x1, y1, width, color: hex(color) });
@@ -174,7 +182,6 @@ impl WordDocument {
         }
         Ok(out)
     }
-
 
     /// The caret (or the selection) as it is drawn.
     pub(crate) fn caret(&self) -> Option<WordCaret> {
