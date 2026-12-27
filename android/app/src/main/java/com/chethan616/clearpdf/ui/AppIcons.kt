@@ -208,9 +208,18 @@ private val HighlighterGlyph: ImageVector by lazy {
 }
 
 private val LassoGlyph: ImageVector by lazy {
-    lucide(
-        "lasso",
-        "M4 11 C3 7 6 4 10 4 C15 4 20 7 20 12 C20 17 15 20 10 19 C5 18 3 14 4 11 Z " +
-            "M20 12 L21 16 M21 16 L19 17",
-    )
+    ImageVector.Builder("Lasso", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+                "M12,3 C7.2,3 3.5,6.1 3.5,10 C3.5,13.3 6.4,15.5 10,15.5 " +
+                    "C13.8,15.5 19.5,13.2 19.5,9 C19.5,5.8 16.4,3 12,3 Z " +
+                    "M10,15.5 C9.5,18.5 11,20.5 14,21 L16,21",
+            ).toNodes(),
+            fill = null,
+            stroke = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+    }.build()
 }
