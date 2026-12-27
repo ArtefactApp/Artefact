@@ -52,6 +52,8 @@ class ToolPrefs(context: Context) {
         val defaultOpacity = if (it == StyledTool.InkHighlighter) 0.35f else 1f
         mutableFloatStateOf(prefs.getFloat("${it.key}.opacity", defaultOpacity))
     }
+    var paletteColors by mutableStateOf(loadPalette(prefs.getString("palette.colors", null)))
+        private set
 
     var inkWidth by mutableFloatStateOf(prefs.getFloat("ink.width", 1f))
         private set
@@ -104,6 +106,12 @@ class ToolPrefs(context: Context) {
         prefs.edit().putFloat("${t.key}.opacity", v).apply()
     }
 
+    fun setPaletteColor(index: Int, color: Color) {
+        if (index !in paletteColors.indices) return
+        paletteColors = paletteColors.toMutableList().also { it[index] = color }
+        prefs.edit().putString("palette.colors", paletteColors.joinToString(",") { it.toArgbInt().toUInt().toString(16) }).apply()
+    }
+
     /** Draw ▸ Snap to shape: strokes that look like a line, box, oval or polygon become one. */
     var snapToShape by mutableStateOf(prefs.getBoolean("ink.snap", true))
         private set
@@ -111,6 +119,13 @@ class ToolPrefs(context: Context) {
     fun updateSnapToShape(on: Boolean) {
         snapToShape = on
         prefs.edit().putBoolean("ink.snap", on).apply()
+    }
+
+    private fun loadPalette(value: String?): List<Color> {
+        val saved = value.orEmpty().split(',').mapNotNull {
+            it.toUIntOrNull(16)?.let { argb -> Color(argb.toLong() or 0xFF000000L) }
+        }
+        return if (saved.size == CommentPalette.size) saved else CommentPalette.map { it.first }
     }
 
     /** Shows the "Snap to shape on" hint on entering Draw, the first few times only. */

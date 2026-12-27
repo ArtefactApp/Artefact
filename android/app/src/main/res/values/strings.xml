@@ -924,6 +924,12 @@
     <string name="toolbar_color_underline">Underline color</string>
     <string name="toolbar_color_strikethrough">Strikethrough color</string>
     <string name="toolbar_color_drawing">Drawing color</string>
+    <string name="color_hue">Hue</string>
+    <string name="color_saturation">Saturation</string>
+    <string name="color_value">Brightness</string>
+    <string name="color_palette">Fixed palette</string>
+    <string name="color_palette_edit">Edit palette</string>
+    <string name="color_palette_done">Done</string>
     <string name="toolbar_color_text">Text color</string>
     <string name="toolbar_color_comment">Comment color</string>
     <string name="toolbar_opacity">Opacity</string>

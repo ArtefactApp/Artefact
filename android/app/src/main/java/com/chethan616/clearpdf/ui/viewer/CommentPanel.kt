@@ -130,7 +130,12 @@ fun CommentPanel(vm: AppViewModel, doc: OpenDocument, c: CommentInfo) {
                 // for drawings and shapes, its line width
                 val shown = c.color?.let { Color(0xFF000000 or it.toLong()) } ?: Color.Transparent
                 Spacer(Modifier.height(8.dp))
-                ColorGrid(shown) { vm.recolorComment(doc, c, it) }
+                ColorGrid(
+                    shown,
+                    vm.toolPrefs.paletteColors,
+                    onPick = { vm.recolorComment(doc, c, it) },
+                    onPaletteEdit = vm.toolPrefs::setPaletteColor,
+                )
                 if (c.subtype != "FreeText") {
                     var opacity by remember(c.page, c.index) { mutableStateOf(c.opacity) }
                     LaunchedEffect(opacity) {

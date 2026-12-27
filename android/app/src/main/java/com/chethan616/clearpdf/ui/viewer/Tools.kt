@@ -1,5 +1,6 @@
 package com.chethan616.clearpdf.ui.viewer
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1211,7 +1212,12 @@ fun PropertyPicker(vm: AppViewModel, doc: OpenDocument, tool: StyledTool, picker
                     },
                 )
                 Text(title, color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 18.dp))
-                ColorGrid(prefs.color(tool)) { prefs.setColor(tool, it) }
+                ColorPickerContent(
+                    prefs.color(tool),
+                    prefs.paletteColors,
+                    onPick = { prefs.setColor(tool, it) },
+                    onPaletteEdit = prefs::setPaletteColor,
+                )
                 if (tool != StyledTool.FreeText && tool != StyledTool.ShapeFill) {
                     Text(stringResource(R.string.toolbar_opacity), color = c.text, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 78.dp, top = 20.dp, bottom = 8.dp))
                     OpacitySlider(prefs.color(tool), prefs.opacity(tool)) { prefs.setOpacity(tool, it) }
@@ -1276,7 +1282,12 @@ private fun DrawStyleSheet(vm: AppViewModel, doc: OpenDocument) {
             fontSize = 15.sp,
             modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
         )
-        ColorGrid(prefs.color(StyledTool.Ink)) { prefs.setColor(StyledTool.Ink, it) }
+        ColorPickerContent(
+            prefs.color(StyledTool.Ink),
+            prefs.paletteColors,
+            onPick = { prefs.setColor(StyledTool.Ink, it) },
+            onPaletteEdit = prefs::setPaletteColor,
+        )
         Text(
             stringResource(R.string.toolbar_opacity),
             color = colors.text,
@@ -1311,7 +1322,12 @@ private fun DrawStyleSheet(vm: AppViewModel, doc: OpenDocument) {
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
             if (prefs.shapeFillEnabled) {
-                ColorGrid(prefs.color(StyledTool.ShapeFill)) { prefs.setColor(StyledTool.ShapeFill, it) }
+                ColorPickerContent(
+                    prefs.color(StyledTool.ShapeFill),
+                    prefs.paletteColors,
+                    onPick = { prefs.setColor(StyledTool.ShapeFill, it) },
+                    onPaletteEdit = prefs::setPaletteColor,
+                )
             }
         }
     }
@@ -1564,9 +1580,14 @@ private fun SelectionStylePicker(vm: AppViewModel, doc: OpenDocument) {
         )
         Text(stringResource(R.string.toolbar_color_drawing), color = colors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 8.dp))
         val shownColor = first.color?.let { Color(0xFF000000 or it.toLong()) } ?: Color.Black
-        ColorGrid(shownColor) { color ->
+        ColorPickerContent(
+            shownColor,
+            vm.toolPrefs.paletteColors,
+            onPick = { color ->
             vm.styleAnnotations(doc, selected, mapOf("color" to color.hex()))
-        }
+            },
+            onPaletteEdit = vm.toolPrefs::setPaletteColor,
+        )
         Text(stringResource(R.string.toolbar_opacity), color = colors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
         OpacitySlider(shownColor, first.opacity) { opacity ->
             vm.styleAnnotations(doc, selected, mapOf("opacity" to opacity.toDouble()))
@@ -1580,9 +1601,12 @@ private fun SelectionStylePicker(vm: AppViewModel, doc: OpenDocument) {
         }
         if (selected.all { it.subtype in setOf("Square", "Circle", "Polygon", "FreeText") }) {
             Text(stringResource(R.string.draw_shape_fill), color = colors.text, fontSize = 15.sp, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 8.dp))
-            ColorGrid(vm.toolPrefs.color(StyledTool.ShapeFill)) { fill ->
-                vm.styleAnnotations(doc, selected, mapOf("fill" to fill.hex()))
-            }
+            ColorPickerContent(
+                vm.toolPrefs.color(StyledTool.ShapeFill),
+                vm.toolPrefs.paletteColors,
+                onPick = { fill -> vm.styleAnnotations(doc, selected, mapOf("fill" to fill.hex())) },
+                onPaletteEdit = vm.toolPrefs::setPaletteColor,
+            )
             Text(
                 stringResource(R.string.draw_shape_no_fill),
                 color = colors.accent,
@@ -1682,14 +1706,83 @@ fun InkWidthRow(color: Color, selected: Float?, widths: List<Float> = InkWidths,
 
 /** The 18 colour swatches: 32 dp rounded squares 18 dp apart, the chosen one ringed and checked. */
 @Composable
-fun ColorGrid(selected: Color, onPick: (Color) -> Unit) {
+fun ColorGrid(
+    selected: Color,
+    palette: List<Color> = CommentPalette.map { it.first },
+    onPick: (Color) -> Unit,
+    onPaletteEdit: ((Int, Color) -> Unit)? = null,
+) {
+    ColorPickerContent(selected, palette, onPick, onPaletteEdit)
+}
+
+@Composable
+private fun ColorPickerContent(
+    selected: Color,
+    palette: List<Color>,
+    onPick: (Color) -> Unit,
+    onPaletteEdit: ((Int, Color) -> Unit)?,
+) {
     val c = pdfColors
-    val ring = c.toolAccent
-    Column(Modifier.fillMaxWidth().padding(horizontal = 51.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        CommentPalette.chunked(6).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                row.forEach { (color, name) ->
-                    val label = stringResource(name)
+    val hsv = remember(selected) {
+        FloatArray(3).also { AndroidColor.colorToHSV(selected.toArgbInt(), it) }
+    }
+    var hue by remember(selected) { mutableStateOf(hsv[0]) }
+    var saturation by remember(selected) { mutableStateOf(hsv[1]) }
+    var value by remember(selected) { mutableStateOf(hsv[2]) }
+    var editingPalette by remember { mutableStateOf(false) }
+    val draft = Color.hsv(hue, saturation, value)
+    fun update(h: Float = hue, s: Float = saturation, v: Float = value) {
+        hue = h
+        saturation = s
+        value = v
+        onPick(Color.hsv(h, s, v))
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(draft)
+                    .border(1.dp, c.divider, RoundedCornerShape(14.dp)),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ColorSliderRow(stringResource(R.string.color_hue), hue, 0f..360f) { update(h = it) }
+                ColorSliderRow(stringResource(R.string.color_saturation), saturation, 0f..1f) { update(s = it) }
+                ColorSliderRow(stringResource(R.string.color_value), value, 0f..1f) { update(v = it) }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.color_palette),
+                color = c.text,
+                fontSize = 15.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            if (onPaletteEdit != null) {
+                Text(
+                    stringResource(if (editingPalette) R.string.color_palette_done else R.string.color_palette_edit),
+                    color = c.accent,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.accent.copy(alpha = .12f))
+                        .clickable { editingPalette = !editingPalette }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            palette.chunked(6).forEachIndexed { rowIndex, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    row.forEachIndexed { columnIndex, color ->
+                    val index = rowIndex * 6 + columnIndex
+                    val label = stringResource(CommentPalette.getOrNull(index)?.second ?: R.string.viewer_colour)
                     val isSel = color.toArgbInt() == selected.toArgbInt()
                     // only a swatch the colour of the sheet itself needs an outline to be seen
                     val outlined = kotlin.math.abs(color.luminance() - c.surface.luminance()) < 0.08f
@@ -1700,7 +1793,7 @@ fun ColorGrid(selected: Color, onPick: (Color) -> Unit) {
                                     val w = 2.dp.toPx()
                                     val out = 4.dp.toPx()
                                     drawRoundRect(
-                                        ring, topLeft = Offset(-out + w / 2, -out + w / 2), size = Size(size.width + 2 * out - w, size.height + 2 * out - w),
+                                        c.toolAccent, topLeft = Offset(-out + w / 2, -out + w / 2), size = Size(size.width + 2 * out - w, size.height + 2 * out - w),
                                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(w),
                                     )
                                 }
@@ -1708,15 +1801,32 @@ fun ColorGrid(selected: Color, onPick: (Color) -> Unit) {
                             .clip(RoundedCornerShape(3.dp))
                             .background(color)
                             .then(if (outlined) Modifier.border(1.dp, c.divider, RoundedCornerShape(3.dp)) else Modifier)
-                            .clickable(role = Role.RadioButton) { onPick(color) }
+                            .clickable(role = Role.RadioButton) {
+                                if (editingPalette) onPaletteEdit?.invoke(index, draft) else onPick(color)
+                            }
                             .semantics { contentDescription = label },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (isSel) Icon(LucideIcons.Check, null, tint = if (color.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(20.dp))
+                        if (isSel && !editingPalette) Icon(LucideIcons.Check, null, tint = if (color.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(20.dp))
+                        if (editingPalette) Icon(LucideIcons.Pencil, null, tint = if (color.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(16.dp))
+                    }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ColorSliderRow(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = pdfColors.textSecondary, fontSize = 11.sp, modifier = Modifier.width(68.dp))
+        com.chethan616.clearpdf.ui.glass.GlassSlider(
+            value,
+            onChange,
+            modifier = Modifier.weight(1f),
+            range = range,
+        )
     }
 }
 

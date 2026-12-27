@@ -520,14 +520,23 @@ fun androidx.compose.foundation.layout.BoxScope.FillElementMenu(vm: AppViewModel
             BarIcon(LucideIcons.Trash2, stringResource(R.string.common_delete), { vm.selectedFill = null; vm.deleteComment(doc, c) }, tint = colors.red)
         }
         if (palette) {
-            Row(Modifier.padding(top = 6.dp).background(colors.surface, RoundedCornerShape(8.dp)).padding(8.dp)) {
-                for (col in listOf(Color.Black, Color(0xFF0000FF), Color(0xFFE52237), Color(0xFF6AD928))) {
-                    Box(Modifier.padding(4.dp).size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(col).clickable {
+            Column(
+                Modifier
+                    .padding(top = 6.dp)
+                    .width(320.dp)
+                    .background(colors.surface, RoundedCornerShape(12.dp))
+                    .padding(vertical = 12.dp),
+            ) {
+                ColorGrid(
+                    Color(vm.toolPrefs.fillColor),
+                    vm.toolPrefs.paletteColors,
+                    onPick = { col ->
                         palette = false
                         vm.toolPrefs.setFillColor(col)
                         vm.recolorComment(doc, c, col)
-                    })
-                }
+                    },
+                    onPaletteEdit = vm.toolPrefs::setPaletteColor,
+                )
             }
         }
     }
