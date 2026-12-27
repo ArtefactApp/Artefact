@@ -1012,7 +1012,7 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
         ViewerTool.Draw -> if (ctl.lassoSelectionMode) LassoSubToolbar(vm, doc) else SubToolbar {
             val snapOn = stringResource(R.string.toolbar_snap_on)
             val snapOff = stringResource(R.string.toolbar_snap_off)
-            SubTool(LucideIcons.Crop, stringResource(R.string.lasso_selection), false, {
+            SubTool(LucideIcons.Lasso, stringResource(R.string.lasso_selection), false, {
                 ctl.lassoSelectionMode = true
                 ctl.picker = Picker.None
             })
@@ -1022,31 +1022,20 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 prefs.updateDrawMode(DrawMode.Pen)
                 ctl.picker = Picker.None
             })
-            SubTool(LucideIcons.Highlighter, stringResource(R.string.toolbar_draw_highlighter), ctl.drawMode == DrawMode.Highlighter, {
-                ctl.drawMode = DrawMode.Highlighter
-                prefs.updateDrawMode(DrawMode.Highlighter)
-                ctl.picker = Picker.None
-            })
             SubTool(LucideIcons.BrushCleaning, stringResource(R.string.photo_erase), ctl.drawMode == DrawMode.Eraser, {
                 ctl.drawMode = DrawMode.Eraser
                 prefs.updateDrawMode(DrawMode.Eraser)
                 ctl.picker = Picker.None
             })
-            SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_draw_shape), ctl.drawMode == DrawMode.Shape, {
+            SubTool(LucideIcons.Shapes, stringResource(drawShapeLabel(prefs.drawShape)), ctl.drawMode == DrawMode.Shape, {
                 ctl.drawMode = DrawMode.Shape
                 prefs.updateDrawMode(DrawMode.Shape)
-                ctl.picker = Picker.None
+                toggle(Picker.ShapeLibrary)
             })
             if (ctl.drawMode != DrawMode.Eraser) {
                 val style = if (ctl.drawMode == DrawMode.Highlighter) StyledTool.InkHighlighter else StyledTool.Ink
                 if (ctl.drawMode == DrawMode.Shape) {
                     SubDivider()
-                    SubTool(
-                        LucideIcons.Shapes,
-                        stringResource(drawShapeLabel(prefs.drawShape)),
-                        picker == Picker.ShapeLibrary,
-                        { toggle(Picker.ShapeLibrary) },
-                    )
                     SubTool(
                         LucideIcons.Circle,
                         stringResource(R.string.draw_shape_fill),
@@ -1138,7 +1127,7 @@ private fun LassoSubToolbar(vm: AppViewModel, doc: OpenDocument) {
     val selected = resolvedLassoSelection(doc)
     val copyable = selected.count(::isLassoClipboardSupported)
     SubToolbar {
-        SubTool(LucideIcons.Crop, stringResource(R.string.lasso_label), true, {
+        SubTool(LucideIcons.Lasso, stringResource(R.string.lasso_label), true, {
             doc.controller.lassoSelectionMode = false
         })
         SubDivider()

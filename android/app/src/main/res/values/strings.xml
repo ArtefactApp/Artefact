@@ -842,7 +842,6 @@
 
     <!-- Draw tool -->
     <string name="toolbar_draw_freeform">Draw freeform</string>
-    <string name="toolbar_draw_highlighter">Highlighter</string>
     <string name="toolbar_draw_shape">Shapes</string>
     <string name="draw_shape_line">Line</string>
     <string name="draw_shape_arrow">Arrow</string>

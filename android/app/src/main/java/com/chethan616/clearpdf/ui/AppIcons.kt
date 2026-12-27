@@ -122,6 +122,8 @@ object LucideIcons {
     val BarsBesidePage: ImageVector get() = Icons.Rounded.WebAsset
     val LayoutGrid: ImageVector get() = Icons.Rounded.GridView
     val Link: ImageVector get() = Icons.Rounded.Link
+    /** Freeform selection: a closed, hand-drawn loop rather than the crop tool's rectangle. */
+    val Lasso: ImageVector get() = LassoGlyph
     val List: ImageVector get() = Icons.AutoMirrored.Rounded.List
     val ListChecks: ImageVector get() = Icons.Rounded.Checklist
     val Languages: ImageVector get() = Icons.Rounded.Translate
@@ -203,4 +205,11 @@ private val HighlighterGlyph: ImageVector by lazy {
             fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
         )
     }.build()
+}
+
+private val LassoGlyph: ImageVector by lazy {
+    lucide(
+        "lasso",
+        "M4 11 C3 7 6 4 10 4 C15 4 20 7 20 12 C20 17 15 20 10 19 C5 18 3 14 4 11 Z",
+    )
 }

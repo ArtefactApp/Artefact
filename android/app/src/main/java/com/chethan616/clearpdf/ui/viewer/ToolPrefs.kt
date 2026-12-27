@@ -58,7 +58,8 @@ class ToolPrefs(context: Context) {
     var highlighterWidth by mutableFloatStateOf(prefs.getFloat("ink.highlighterWidth", 8f).coerceIn(2f, 18f))
         private set
     var drawMode by mutableStateOf(
-        DrawMode.entries.firstOrNull { it.name == prefs.getString("ink.mode", null) } ?: DrawMode.Pen,
+        DrawMode.entries.firstOrNull { it.name == prefs.getString("ink.mode", null) }
+            ?.takeUnless { it == DrawMode.Highlighter } ?: DrawMode.Pen,
     )
         private set
     var drawShape by mutableStateOf(
@@ -135,8 +136,9 @@ class ToolPrefs(context: Context) {
     }
 
     fun updateDrawMode(mode: DrawMode) {
-        drawMode = mode
-        prefs.edit().putString("ink.mode", mode.name).apply()
+        val normalized = if (mode == DrawMode.Highlighter) DrawMode.Pen else mode
+        drawMode = normalized
+        prefs.edit().putString("ink.mode", normalized.name).apply()
     }
 
     fun updateDrawShape(shape: DrawShape) {
