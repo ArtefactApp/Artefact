@@ -1,14 +1,13 @@
-//! The create dock: a glass capsule at the foot of the desk with two glass
-//! drops in it, a + and a microphone. The drops behave like the library's
-//! split button: they are one liquid, and pull together and part again as
-//! they move.
+//! The create dock: the library's [`SplitPill`] at the foot of the desk, a
+//! glass capsule with two drops in it, a + and a microphone.
 //!
 //! The + turns into a cross and fans the ways to make something up out of
 //! the dock, one glass capsule each, nearest first: the Kotlin app's ten, in
 //! its order unless the user arranged them (see `create_menu`). The capsules
-//! shrink to fit a short phone (down to 640 points). The microphone's drop
-//! widens into the recorder while the + becomes its cancel button; the drops
-//! only move, none of them fades.
+//! shrink to fit a short phone (down to 640 points). The microphone opens the
+//! pill into the recorder: the + becomes its cancel button and the
+//! microphone's drop its stop button, with the time and the live wave between
+//! them.
 //!
 //! Cost: while the items move, the desk under them is held as one picture
 //! (the caller asks with [`State::holds_still`]) and each item is drawn once
@@ -20,7 +19,6 @@ use crate::i18n::tk;
 use crate::i18n::{tr, tt};
 use rust_glass::geometry::{lerp, smoothstep};
 use rust_glass::input::Key;
-use rust_glass::motion;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 
@@ -28,10 +26,8 @@ use crate::kit::glyphs::{self, Glyph};
 use crate::mock::{Category, Data, Stamp, Voice, VoiceId};
 use crate::shell::{Nav, Route, ToolKind};
 
-/// Diameter of the pills, and the height of the recorder.
+/// Diameter of the pill's two drops.
 const D: f32 = 52.0;
-/// Space between the two pills.
-const GAP: f32 = 8.0;
 /// Height of a fan capsule, the disc in it and the space between capsules,
 /// when there is room for all of them; on a short screen the capsules shrink
 /// to [`CHIP_MIN`] and the gap to [`GAP_MIN`].
@@ -39,8 +35,6 @@ const CHIP_H: f32 = 54.0;
 const CHIP_MIN: f32 = 40.0;
 const CHIP_GAP: f32 = 10.0;
 const GAP_MIN: f32 = 6.0;
-/// Space between the dock capsule and the drops in it.
-const PAD: f32 = 6.0;
 /// Space between the dock and the nearest item, and the bottom of the screen.
 const FAN_GAP: f32 = 14.0;
 const BOTTOM: f32 = 18.0;
@@ -52,8 +46,12 @@ pub struct State {
     /// The microphone, and whether it is really recording (else a mock timer).
     rec: crate::voice::Recorder,
     real: bool,
-    /// 0 idle, 1 the recorder.
-    morph: Spring,
+    /// How long the recording has run and its wave, kept after it ends for
+    /// the bar to show while it closes.
+    elapsed: f64,
+    levels: Vec<f32>,
+    /// The pill is changing shape.
+    moving: bool,
     /// The create items are out.
     open: bool,
     /// Some item is still on its way, in or out.
@@ -70,7 +68,9 @@ impl Default for State {
             recording: None,
             rec: crate::voice::Recorder::new(),
             real: false,
-            morph: Spring::new(0.0),
+            elapsed: 0.0,
+            levels: Vec::new(),
+            moving: false,
             open: false,
             alive: false,
             search: false,
@@ -92,18 +92,20 @@ impl State {
     /// its picture then, so the one frame that costs is not the first of the
     /// animation.
     pub fn holds_still(&self) -> bool {
-        self.pressing || self.open || self.alive || (self.morph.value > 0.001 && self.morph.value < 0.999)
+        self.pressing || self.open || self.alive || self.moving
     }
 
     pub fn is_recording(&self) -> bool {
         self.recording.is_some()
     }
 
-    /// Starts a voice note (the microphone's drop widens into the recorder).
+    /// Starts a voice note (the pill opens into the recorder).
     pub fn start_recording(&mut self, ctx: &mut Context) {
         if self.recording.is_none() {
             self.recording = Some(ctx.time);
             self.real = self.rec.start().is_ok();
+            self.elapsed = 0.0;
+            self.levels.clear();
             ctx.haptic(Feel::Rise);
         }
     }
@@ -219,13 +221,6 @@ pub(super) const ITEMS: [Item; 10] = [
 
 /// Draws the dock at the bottom of `area`.
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
-    // The recorder: one calm spring, no bounce.
-    let target = state.recording.is_some() as u32 as f32;
-    let tuning = ctx.tuning(motion::glass::morph_close_fixed());
-    if state.morph.step_within(target, tuning, ctx.dt, 0.002) {
-        ctx.request_repaint();
-    }
-    let t = state.morph.value.clamp(0.0, 1.0);
     // Back or Escape puts the items away before it leaves the screen.
     if state.open && ctx.input.take_key(Key::Escape) {
         state.open = false;
@@ -237,25 +232,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let mut ui = Ui::new(ctx, layer, Id::new("create dock ui"), screen);
     let ui = &mut ui;
 
-    // The drops. Idle they sit side by side in the capsule, centred;
-    // recording, the group widens: the + (now cancel) goes to the left end
-    // and the microphone's drop stretches into the recorder.
-    // None as the shortcut takes the button away: the drop shrinks into the + and fades.
+    // None as the shortcut takes the button away: the drop shrinks into the +.
     let shortcut = data.home_shortcut.min(3);
-    let vis = ui.ctx.animate_bool(
-        Id::new("dock shortcut"),
-        shortcut != 3 || state.recording.is_some(),
-        Tuning::new(0.36, 0.95),
-    );
-    let idle_w = D + (D + GAP) * vis;
-    let rec_w = (area.width() - 2.0 * (16.0 + PAD)).min(330.0);
-    let w = lerp(idle_w, rec_w, t);
-    let left = area.center().x - w * 0.5;
-    let top = area.max.y - BOTTOM - PAD - D;
-    let plus_rest = Rect::from_min_size(vec2(left, top), Vec2::splat(D));
-    let mic_rest = Rect { min: vec2(left + D + GAP * vis, top), max: vec2(left + w, top + D) };
-    let mic_here = vis > 0.5;
-    let capsule = Rect { min: plus_rest.min - Vec2::splat(PAD), max: mic_rest.max + Vec2::splat(PAD) };
+    // With voice notes hidden the microphone is a search button.
+    let search = data.hidden_categories.contains(&Category::Audio);
     let recording = state.recording.is_some();
     let open = state.open && !recording;
 
@@ -276,25 +256,23 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
-    // Interaction.
-    let plus = ui.interact(ui.make_id("dock plus"), plus_rest, Sense::Click);
-    let mic = ui.interact(
-        ui.make_id("dock mic"),
-        if recording || !mic_here { Rect::NOTHING } else { mic_rest },
-        Sense::Click,
-    );
-    state.pressing = plus.held || plus.pressed || mic.held || mic.pressed;
-    let stop_rest =
-        Rect::from_center_size(vec2(mic_rest.max.x - 4.0 - 22.0, mic_rest.center().y), Vec2::splat(44.0));
-    let stop = ui.interact(
-        ui.make_id("dock stop"),
-        if recording && t > 0.8 { stop_rest } else { Rect::NOTHING },
-        Sense::Click,
-    );
-    let plus_gel = PressEffect::update(ui.ctx, &Response { rect: plus_rest, ..plus }, 1.0);
-    let mic_gel =
-        PressEffect::update(ui.ctx, &Response { rect: mic_rest, ..mic }, if recording { 0.0 } else { 1.0 });
-    let stop_gel = PressEffect::update(ui.ctx, &Response { rect: stop_rest, ..stop }, 1.0);
+    // The pill: the + and the microphone, which opens into the recorder.
+    let trail_label = match shortcut {
+        _ if recording => tr("voice_stop_recording"),
+        1 => "Scan a QR code",
+        2 => tr("create_note"),
+        _ if search => tr("home_search_your_files"),
+        _ => tr("create_voice"),
+    };
+    let pill = SplitPill::new("create dock pill", vec2(area.center().x, area.max.y - BOTTOM))
+        .disc(D)
+        .trail(shortcut != 3)
+        .turned(open)
+        .expanded(recording)
+        .labels(if recording { tr("common_cancel") } else { tr("common_create") }, trail_label);
+    let pill = pill.interact(ui);
+    state.pressing = pill.holding;
+    state.moving = pill.moving;
 
     // The create items: drops of the same glass as the +, on a split button's
     // springs.
@@ -304,11 +282,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let shown: Vec<&Item> = create_menu::offered(data, ui.ctx.screen.width());
     let mut fan = Fan::default();
     if open || was_alive || scrim > 0.003 {
-        fan = fan_drops(ui, &shown, open, plus_gel.rect.center(), capsule.min.y - FAN_GAP, &mut chosen);
+        fan = fan_drops(ui, &shown, open, pill.lead.center(), pill.body.min.y - FAN_GAP, &mut chosen);
         state.alive = open || fan.alive;
     }
 
-    if plus.clicked {
+    if pill.lead_clicked {
         if recording {
             // Cancel.
             state.recording = None;
@@ -327,9 +305,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             }
         }
     }
-    // With voice notes hidden the microphone is a search button.
-    let search = data.hidden_categories.contains(&Category::Audio);
-    if mic.clicked && !recording {
+    if pill.trail_clicked {
         state.open = false;
         if shortcut == 1 {
             nav.push(Route::QrScanner);
@@ -351,6 +327,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if state.recording.is_some() && state.real {
         // The real length; a microphone that stopped working or ran out ends it.
         elapsed = state.rec.elapsed_ms() as f64 / 1000.0;
+        state.levels.extend(state.rec.new_bars());
         if state.rec.failed() || state.rec.capped() {
             let failed = state.rec.failed();
             state.recording = None;
@@ -361,7 +338,17 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         ui.ctx.request_repaint();
     }
-    if stop.clicked && recording {
+    // The time and the wave are kept after the end: the bar shows them while
+    // it closes.
+    if state.recording.is_some() {
+        state.elapsed = elapsed;
+        // No microphone: the wave is made up from the time, a bar each 50 ms.
+        while !state.real && state.levels.len() < (elapsed * 20.0) as usize {
+            let at = state.levels.len() as f32 * 0.05;
+            state.levels.push(crate::screens::audio::waveform::level_at(7, at));
+        }
+    }
+    if pill.stop_clicked && recording {
         state.recording = None;
         let real = if state.real { state.rec.stop() } else { None };
         if state.real {
@@ -401,36 +388,23 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
-    // The capsule that holds the drops.
-    let cap_id = ui.make_id("dock capsule");
-    let mut cap = Glass::new(capsule, Corner::Capsule, ui.ctx.theme.regular);
-    ui.ctx.prepare_glass(cap_id, &mut cap, true);
-    ui.painter().glass(&cap);
-
-    // One piece of glass for both drops. They pull together while they
-    // move, as a split button's drops do, and are plain drops at rest.
-    let pull = 16.0 * (std::f32::consts::PI * t).sin().max(0.0);
-    // The split button's pull: from the first drop leaving until the last has
-    // parted, none at rest.
+    // The pill and the fan's drops are one piece of glass. The split button's
+    // pull joins them from the first drop leaving until the last has parted.
     let part = smoothstep(0.55, 0.96, fan.tail);
     let neck = 22.0 * smoothstep(0.0, 0.25, fan.lead) * (1.0 - part);
-    let id = ui.make_id("dock glass");
-    let white = Color::WHITE.alpha(if ui.ctx.theme.dark { 0.82 } else { 0.9 });
-    let mut shapes = vec![GlassShape::new(plus_gel.rect, Corner::Capsule).tint(Some(white))];
-    if vis > 0.02 {
-        shapes.push(GlassShape::new(mic_gel.rect, Corner::Capsule).tint(Some(Color::white(0.16 * vis))));
-    }
-    shapes.extend(fan.drops.iter().map(|d| GlassShape::new(d.gel.rect, Corner::Capsule)));
-    let mut g = Glass::group(shapes, ui.ctx.theme.regular).fuse(pull.max(neck).max(0.001));
-    let a = ui.ctx.prepare_glass(id, &mut g, true);
-    g.glow = [plus_gel.glow, mic_gel.glow]
-        .into_iter()
-        .chain(fan.drops.iter().map(|d| d.gel.glow))
-        .flatten()
-        .max_by(|a, b| a.1.total_cmp(&b.1));
-    g.brightness = 0.02 * plus_gel.amount.max(mic_gel.amount).max(0.0);
-    ui.painter().glass(&g);
-    let ink = a.surface().text_color();
+    let glow = fan.drops.iter().filter_map(|d| d.gel.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+    let drops = fan.drops.iter().map(|d| GlassShape::new(d.gel.rect, Corner::Capsule));
+    let bar = PillBar { seconds: state.elapsed, levels: &state.levels };
+    let ink = pill.drops(drops, neck, glow).show(ui, bar, |ui, c, scale, ink| {
+        let size = 22.0 * scale;
+        match shortcut {
+            1 => ui.painter().icon(c, size, Icon::Grid, ink),
+            2 => ui.painter().icon(c, size, Icon::Pencil, ink),
+            3 => {}
+            _ if search => ui.painter().icon(c, size, Icon::Search, ink),
+            _ => glyphs::draw(ui, c, size, Glyph::Mic, ink),
+        }
+    });
     // What is written on the drops, once each is most of the way out.
     for d in &fan.drops {
         let k = ((d.t - 0.35) / 0.5).clamp(0.0, 1.0);
@@ -455,68 +429,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let at = vec2(r.min.x + (8.0 + disc + 12.0) * s, r.center().y - d.label.size.y * 0.5 * s);
         ui.painter().text_scaled(at, &d.label, ink, s, at);
         ui.opacity = old;
-    }
-
-    // The + turns into a cross while the items are out, and into the cancel
-    // button while it records.
-    let turned = ui.ctx.animate_bool(id.with("turn"), open || recording, Tuning::new(0.36, 0.9));
-    {
-        let c = plus_gel.rect.center();
-        let a0 = turned * std::f32::consts::FRAC_PI_4;
-        let mut p = ui.painter();
-        for k in 0..2 {
-            let a = a0 + k as f32 * std::f32::consts::FRAC_PI_2;
-            let v = vec2(a.cos(), a.sin()) * 9.5 * plus_gel.scale;
-            p.line(c - v, c + v, 2.6, Color::gray(0.1));
-        }
-    }
-    if let Some(n) = ui.access(plus.id, rust_glass::accessibility::Role::Button, plus_rest) {
-        n.label(if recording { tr("common_cancel") } else { tr("common_create") }).expanded(open);
-    }
-
-    // The microphone's drop: the microphone, and once it has widened, the
-    // recorder in it.
-    // Centred on the first half of its drop as the drop is drawn now: the press
-    // swell, the pull towards the + and the widening all move it.
-    let drop = mic_gel.rect;
-    let glyph_c = vec2(drop.min.x + drop.height() * 0.5, drop.center().y);
-    let mic_glyph = (1.0 - smoothstep(0.0, 0.3, t)) * smoothstep(0.4, 1.0, vis);
-    if mic_glyph > 0.01 {
-        if shortcut == 1 {
-            ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Grid, ink.fade(mic_glyph));
-        } else if shortcut == 2 {
-            ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Pencil, ink.fade(mic_glyph));
-        } else if shortcut == 3 {
-        } else if search {
-            ui.painter().icon(glyph_c, 22.0 * mic_gel.scale, Icon::Search, ink.fade(mic_glyph));
-        } else {
-            let old = ui.opacity;
-            ui.opacity = old * mic_glyph;
-            glyphs::draw(ui, glyph_c, 22.0 * mic_gel.scale, Glyph::Mic, ink);
-            ui.opacity = old;
-        }
-    }
-    if let Some(n) = ui.access(mic.id, rust_glass::accessibility::Role::Button, mic_rest)
-        && !recording
-        && mic_here
-    {
-        n.label(match shortcut {
-            1 => "Scan a QR code",
-            2 => tr("create_note"),
-            3 => "No shortcut",
-            _ if search => tr("home_search_your_files"),
-            _ => tr("create_voice"),
-        });
-    }
-    let rec_alpha = smoothstep(0.55, 1.0, t);
-    if rec_alpha > 0.01 {
-        let old = ui.opacity;
-        ui.opacity = old * rec_alpha;
-        recorder(ui, mic_gel.rect, stop_gel.rect, elapsed, ink);
-        ui.opacity = old;
-    }
-    if recording {
-        ui.ctx.request_repaint();
     }
     create_menu::overlay(ui.ctx, data);
 }
@@ -649,54 +561,46 @@ fn create(item: usize, nav: &mut Nav, data: &mut Data, ctx: &mut Context) {
     }
 }
 
-/// What the widened pill shows: the pulse, the time, the live wave and the
-/// stop button.
-fn recorder(ui: &mut Ui, pill: Rect, stop: Rect, elapsed: f64, ink: Color) {
-    let cy = pill.center().y;
-    let pulse = 0.35 + 0.65 * (0.5 + 0.5 * (ui.ctx.time as f32 * std::f32::consts::TAU / 1.4).sin());
-    let dot_x = pill.min.x + 22.0;
-    ui.painter().fill(
-        Rect::from_center_size(vec2(dot_x, cy), Vec2::splat(10.0)),
-        Corner::Capsule,
-        Color::RED.fade(pulse),
-    );
-    let secs = elapsed as u32;
-    let time = ui
-        .layout_text(&format!("{}:{:02}", secs / 60, secs % 60), &TextStyle::new(17.0).weight(Weight::Bold));
-    ui.painter().text(vec2(dot_x + 14.0, cy - time.size.y * 0.5), &time, ink);
-    // The newest bar is at the right.
-    let wave_left = dot_x + 14.0 + 48.0;
-    let wave_right = stop.min.x - 10.0;
-    if wave_right > wave_left + 20.0 {
-        let n = (((wave_right - wave_left) / 6.0) as usize).clamp(4, 24);
-        let bar = 3.0;
-        let step = (wave_right - wave_left - bar) / (n.max(2) - 1) as f32;
-        let tt = ui.ctx.time as f32;
-        let mut p = ui.painter();
-        for i in 0..n {
-            let phase = tt * 6.0 + i as f32 * 0.8;
-            let level = 0.5 + 0.5 * (phase.sin() * (phase * 0.37).cos());
-            let h = (30.0 * (0.12 + 0.88 * level)).max(bar);
-            let cx = wave_left + bar * 0.5 + i as f32 * step;
-            p.fill(Rect::from_center_size(vec2(cx, cy), vec2(bar, h)), Corner::Capsule, ink.fade(0.85));
-        }
-    }
-    let mut p = ui.painter();
-    p.shadow(stop.translate(vec2(0.0, 1.5)), Corner::Capsule, 4.0, Color::black(0.12));
-    p.fill(stop, Corner::Capsule, Color::WHITE);
-    p.fill(Rect::from_center_size(stop.center(), Vec2::splat(16.0)), 5.0, Color::RED);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::soft::Soft;
+
+    /// Space between the two drops, and between them and the capsule.
+    const GAP: f32 = 8.0;
+    const PAD: f32 = 6.0;
 
     /// The + of the dock, on a 412 by 892 point phone with the insets of the rig.
     fn plus_at() -> Vec2 {
         let (w, h) = (412.0, 892.0 - 18.0);
         let left = w * 0.5 - (D * 2.0 + GAP) * 0.5;
         vec2(left + D * 0.5, h - BOTTOM - PAD - D * 0.5)
+    }
+
+    /// The microphone, and the stop button it becomes.
+    fn mic_at() -> Vec2 {
+        plus_at() + vec2(D + GAP, 0.0)
+    }
+
+    #[test]
+    fn the_microphone_opens_the_recorder_and_the_cross_closes_it() {
+        let mut s = Soft::open(Route::Home);
+        s.app.data.onboarded = true;
+        s.app.data.home_shortcut = 0;
+        s.wait(30);
+        s.click(mic_at());
+        s.wait(120);
+        let dock = &s.app.screens.home.dock;
+        assert!(dock.is_recording() && !dock.holds_still());
+        assert!(dock.elapsed > 0.5 && !dock.levels.is_empty());
+        // The cross is at the left end of the bar now.
+        s.click(vec2(412.0 * 0.5 - 330.0 * 0.5 + D * 0.5, mic_at().y));
+        s.wait(2);
+        assert!(!s.app.screens.home.dock.is_recording());
+        // The bar still has its time while it closes.
+        assert!(s.app.screens.home.dock.elapsed > 0.5);
+        s.wait(240);
+        assert!(!s.app.screens.home.dock.holds_still());
     }
 
     #[test]
