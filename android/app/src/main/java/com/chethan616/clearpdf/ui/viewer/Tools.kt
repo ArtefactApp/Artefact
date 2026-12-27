@@ -1027,7 +1027,7 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 prefs.updateDrawMode(DrawMode.Eraser)
                 ctl.picker = Picker.None
             })
-            SubTool(LucideIcons.Shapes, stringResource(drawShapeLabel(prefs.drawShape)), ctl.drawMode == DrawMode.Shape, {
+            SubShapeTool(prefs.drawShape, stringResource(drawShapeLabel(prefs.drawShape)), ctl.drawMode == DrawMode.Shape, {
                 ctl.drawMode = DrawMode.Shape
                 prefs.updateDrawMode(DrawMode.Shape)
                 toggle(Picker.ShapeLibrary)
@@ -1295,16 +1295,34 @@ private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: (
         ) {
             DrawShapeCategory.entries.forEach { item ->
                 val selected = category == item
-                Text(
-                    stringResource(drawShapeCategoryLabel(item)),
-                    color = if (selected) colors.accent else colors.textSecondary,
-                    fontSize = 13.sp,
+                val categoryIcon = when (item) {
+                    DrawShapeCategory.Basic -> LucideIcons.Shapes
+                    DrawShapeCategory.Arrows -> LucideIcons.ArrowUpRight
+                    DrawShapeCategory.Flowchart -> LucideIcons.Network
+                    DrawShapeCategory.Callouts -> LucideIcons.MessageSquareText
+                    DrawShapeCategory.Math -> LucideIcons.Circle
+                }
+                Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (selected) colors.accent.copy(alpha = .12f) else colors.surface)
                         .clickable { category = item }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        categoryIcon,
+                        null,
+                        tint = if (selected) colors.accent else colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        stringResource(drawShapeCategoryLabel(item)),
+                        color = if (selected) colors.accent else colors.textSecondary,
+                        fontSize = 13.sp,
+                    )
+                }
             }
         }
         Column(
@@ -1326,22 +1344,32 @@ private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: (
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Canvas(Modifier.size(44.dp)) {
-                                val start = Offset(size.width * .15f, size.height * .15f)
-                                val end = Offset(size.width * .85f, size.height * .85f)
-                                val ink = prefs.color(StyledTool.Ink)
-                                val fill = prefs.color(StyledTool.ShapeFill)
-                                val paths = drawShapePaths(shape, start, end)
-                                for (points in paths) {
-                                    if (points.size < 2) continue
-                                    val path = Path()
-                                    points.forEachIndexed { index, point ->
-                                        if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                            Box(Modifier.size(44.dp)) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    val start = Offset(size.width * .15f, size.height * .15f)
+                                    val end = Offset(size.width * .85f, size.height * .85f)
+                                    val ink = prefs.color(StyledTool.Ink)
+                                    val fill = prefs.color(StyledTool.ShapeFill)
+                                    val paths = drawShapePaths(shape, start, end)
+                                    for (points in paths) {
+                                        if (points.size < 2) continue
+                                        val path = Path()
+                                        points.forEachIndexed { index, point ->
+                                            if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                                        }
+                                        if (prefs.shapeFillEnabled && paths.size == 1 && points.first() == points.last()) {
+                                            drawPath(path, fill.copy(alpha = .22f))
+                                        }
+                                        drawPath(path, ink, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                                     }
-                                    if (prefs.shapeFillEnabled && paths.size == 1 && points.first() == points.last()) {
-                                        drawPath(path, fill.copy(alpha = .22f))
-                                    }
-                                    drawPath(path, ink, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                }
+                                if (selected) {
+                                    Icon(
+                                        LucideIcons.Check,
+                                        null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.align(Alignment.TopEnd).size(14.dp),
+                                    )
                                 }
                             }
                             Text(

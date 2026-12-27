@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +46,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -565,6 +568,37 @@ private fun Modifier.slideToWhenChosen(selected: Boolean): Modifier {
 @Composable
 fun SubTool(icon: ImageVector, description: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
     SubButton(icon, description, selected, onClick, enabled, width = 54.dp)
+}
+
+/** A shape tool whose glyph previews the selected shape, so the toolbar stays unambiguous. */
+@Composable
+fun SubShapeTool(shape: DrawShape, description: String, selected: Boolean, onClick: () -> Unit) {
+    SubFace(description, selected, onClick, 54.dp) { tint ->
+        Canvas(Modifier.size(22.dp)) {
+            val inset = 2.dp.toPx()
+            val paths = drawShapePaths(
+                shape,
+                Offset(inset, inset),
+                Offset(size.width - inset, size.height - inset),
+            )
+            paths.forEach { points ->
+                if (points.size < 2) return@forEach
+                val path = androidx.compose.ui.graphics.Path()
+                points.forEachIndexed { index, point ->
+                    if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                }
+                drawPath(
+                    path,
+                    tint,
+                    style = Stroke(
+                        width = 1.7.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
+        }
+    }
 }
 
 /** Fill & Sign's text tool: an "A" in a dashed box (a field to type in). */

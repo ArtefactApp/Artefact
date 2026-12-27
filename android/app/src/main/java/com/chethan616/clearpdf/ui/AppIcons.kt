@@ -210,6 +210,7 @@ private val HighlighterGlyph: ImageVector by lazy {
 private val LassoGlyph: ImageVector by lazy {
     lucide(
         "lasso",
-        "M4 11 C3 7 6 4 10 4 C15 4 20 7 20 12 C20 17 15 20 10 19 C5 18 3 14 4 11 Z",
+        "M4 11 C3 7 6 4 10 4 C15 4 20 7 20 12 C20 17 15 20 10 19 C5 18 3 14 4 11 Z " +
+            "M20 12 L21 16 M21 16 L19 17",
     )
 }
