@@ -66,6 +66,10 @@ class ToolPrefs(context: Context) {
         DrawShape.entries.firstOrNull { it.name == prefs.getString("ink.shape", null) } ?: DrawShape.Rectangle,
     )
         private set
+    var recentShapes by mutableStateOf(loadShapeNames(prefs.getString("ink.recentShapes", null)))
+        private set
+    var favoriteShapes by mutableStateOf(loadShapeNames(prefs.getString("ink.favoriteShapes", null)).toSet())
+        private set
     var eraserRadius by mutableFloatStateOf(prefs.getFloat("ink.eraserRadius", 8f).coerceIn(2f, 24f))
         private set
     var eraserMode by mutableStateOf(
@@ -143,8 +147,21 @@ class ToolPrefs(context: Context) {
 
     fun updateDrawShape(shape: DrawShape) {
         drawShape = shape
+        recentShapes = (listOf(shape) + recentShapes.filterNot { it == shape }).take(8)
         prefs.edit().putString("ink.shape", shape.name).apply()
+        prefs.edit().putString("ink.recentShapes", recentShapes.joinToString(",") { it.name }).apply()
     }
+
+    fun toggleFavoriteShape(shape: DrawShape) {
+        favoriteShapes = if (shape in favoriteShapes) favoriteShapes - shape else favoriteShapes + shape
+        prefs.edit().putString("ink.favoriteShapes", favoriteShapes.joinToString(",") { it.name }).apply()
+    }
+
+    private fun loadShapeNames(value: String?): List<DrawShape> =
+        value.orEmpty()
+            .split(',')
+            .mapNotNull { name -> DrawShape.entries.firstOrNull { it.name == name } }
+            .distinct()
 
     fun updateEraserRadius(radius: Float) {
         eraserRadius = radius.coerceIn(2f, 24f)

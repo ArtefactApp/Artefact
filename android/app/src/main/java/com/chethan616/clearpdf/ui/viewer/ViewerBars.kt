@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -97,6 +98,8 @@ val TopBarHeight = 64.dp
 
 /** The room the floating bottom dock takes: a 60 dp capsule and its margins. */
 val BottomBarHeight = 76.dp
+val ContextToolbarHeight = 48.dp
+val DrawToolbarHeight = BottomBarHeight + ContextToolbarHeight
 
 /** The dock has no handle strip of its own. */
 val QuickHandleHeight = 0.dp
@@ -536,15 +539,34 @@ fun Modifier.barTopLine(): Modifier = this
  * don't all fit (to a tool when it's chosen).
  */
 @Composable
-fun SubToolbar(content: @Composable () -> Unit) {
+fun SubToolbar(context: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     val scroll = rememberScrollState()
-    BoxWithConstraints(Modifier.fillMaxWidth().height(BottomBarHeight).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+    val contextScroll = rememberScrollState()
+    val height = BottomBarHeight + if (context == null) 0.dp else ContextToolbarHeight
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         val ink = rememberGlassInk(clear.ink)
-        Row(
-            Modifier.widthIn(max = maxWidth).fillMaxHeight().then(ink.modifier).glassBar(edge = ink.edge, lift = ink.lift).horizontalScroll(scroll).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) { CompositionLocalProvider(LocalSubToolbarScroll provides scroll, LocalGlassInk provides ink.color) { content() } }
+        Column(
+            Modifier.widthIn(max = maxWidth),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                Modifier.height(BottomBarHeight - 16.dp).fillMaxWidth().then(ink.modifier).glassBar(edge = ink.edge, lift = ink.lift)
+                    .horizontalScroll(scroll).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { CompositionLocalProvider(LocalSubToolbarScroll provides scroll, LocalGlassInk provides ink.color) { content() } }
+            if (context != null) {
+                Row(
+                    Modifier.height(ContextToolbarHeight - 8.dp).fillMaxWidth().then(ink.modifier).glassBar(edge = ink.edge, lift = ink.lift)
+                        .horizontalScroll(contextScroll).padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CompositionLocalProvider(LocalSubToolbarScroll provides contextScroll, LocalGlassInk provides ink.color) { context() }
+                }
+            }
+        }
     }
 }
 
@@ -572,31 +594,45 @@ fun SubTool(icon: ImageVector, description: String, selected: Boolean, onClick: 
 
 /** A shape tool whose glyph previews the selected shape, so the toolbar stays unambiguous. */
 @Composable
-fun SubShapeTool(shape: DrawShape, description: String, selected: Boolean, onClick: () -> Unit) {
-    SubFace(description, selected, onClick, 54.dp) { tint ->
-        Canvas(Modifier.size(22.dp)) {
-            val inset = 2.dp.toPx()
-            val paths = drawShapePaths(
-                shape,
-                Offset(inset, inset),
-                Offset(size.width - inset, size.height - inset),
-            )
-            paths.forEach { points ->
-                if (points.size < 2) return@forEach
-                val path = androidx.compose.ui.graphics.Path()
-                points.forEachIndexed { index, point ->
-                    if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-                }
-                drawPath(
-                    path,
-                    tint,
-                    style = Stroke(
-                        width = 1.7.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
+fun SubShapeTool(
+    shape: DrawShape,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    SubFace(description, selected, onClick, 54.dp, onLongClick = onLongClick) { tint ->
+        Box(Modifier.size(22.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val inset = 2.dp.toPx()
+                val paths = drawShapePaths(
+                    shape,
+                    Offset(inset, inset),
+                    Offset(size.width - inset, size.height - inset),
                 )
+                paths.forEach { points ->
+                    if (points.size < 2) return@forEach
+                    val path = androidx.compose.ui.graphics.Path()
+                    points.forEachIndexed { index, point ->
+                        if (index == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                    }
+                    drawPath(
+                        path,
+                        tint,
+                        style = Stroke(
+                            width = 1.7.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                }
             }
+            Icon(
+                LucideIcons.ChevronDown,
+                null,
+                tint = tint,
+                modifier = Modifier.align(Alignment.BottomEnd).size(8.dp),
+            )
         }
     }
 }
@@ -637,7 +673,16 @@ private fun SubButton(icon: ImageVector, description: String, selected: Boolean,
 
 /** The face every sub-toolbar button shares: a jelly press and, chosen, a candy disc with white ink. */
 @Composable
-private fun SubFace(description: String, selected: Boolean, onClick: () -> Unit, width: Dp, enabled: Boolean = true, shaded: Boolean = false, glyph: @Composable (Color) -> Unit) {
+private fun SubFace(
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    width: Dp,
+    enabled: Boolean = true,
+    shaded: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    glyph: @Composable (Color) -> Unit,
+) {
     val c = clear
     val ink = com.chethan616.clearpdf.ui.glass.LocalGlassInk.current.takeIf { it != Color.Unspecified } ?: c.ink
     val vivid = selected && !shaded
@@ -651,7 +696,9 @@ private fun SubFace(description: String, selected: Boolean, onClick: () -> Unit,
     )
     val named = LocalToolbarLabels.current
     Column(
-        Modifier.width(width).fillMaxHeight().slideToWhenChosen(vivid).pressable(onClick, enabled = enabled, pressedScale = 0.86f).semantics { contentDescription = description },
+        Modifier.width(width).fillMaxHeight().slideToWhenChosen(vivid)
+            .pressable(onClick, onLongClick, enabled = enabled, pressedScale = 0.86f)
+            .semantics { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

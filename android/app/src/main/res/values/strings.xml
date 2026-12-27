@@ -852,6 +852,11 @@
     <string name="draw_shape_triangle">Triangle</string>
     <string name="draw_shape_polygon">Pentagon</string>
     <string name="draw_shape_library">Shape library</string>
+    <string name="draw_style">Style</string>
+    <string name="draw_shape_recent">Recent</string>
+    <string name="draw_shape_favorites">Favorites</string>
+    <string name="draw_shape_empty_recent">No recently used shapes.</string>
+    <string name="draw_shape_empty_favorites">No favorite shapes yet.</string>
     <string name="draw_shape_category_basic">Basic</string>
     <string name="draw_shape_category_arrows">Arrows</string>
     <string name="draw_shape_category_flowchart">Flowchart</string>
@@ -893,6 +898,7 @@
     <string name="draw_eraser_stroke">Stroke</string>
     <string name="draw_eraser_object">Object</string>
     <string name="draw_eraser_area">Area</string>
+    <string name="draw_eraser_settings">Eraser settings</string>
     <string name="draw_shape_too_small">Drag farther to draw this shape.</string>
     <string name="toolbar_line_thickness">Line thickness</string>
     <string name="toolbar_eraser_size">Eraser size</string>

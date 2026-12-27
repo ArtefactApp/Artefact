@@ -977,7 +977,7 @@ private fun MarkupLayer(vm: AppViewModel, doc: OpenDocument) {
 }
 
 /** Which property picker a sub-toolbar has open. */
-enum class Picker { None, Color, Width, EraserSize, TextSize, ShapeLibrary, SelectionStyle }
+enum class Picker { None, Color, Width, TextSize, Style, EraserModes, ShapeLibrary, SelectionStyle }
 
 /** The active tool's sub-toolbar. */
 @Composable
@@ -986,15 +986,8 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
     val prefs = vm.toolPrefs
     val picker = ctl.picker
     fun toggle(p: Picker) {
+        ctl.pickerStyle = null
         ctl.picker = if (ctl.picker == p) Picker.None else p
-    }
-    fun toggleStyled(p: Picker, style: StyledTool) {
-        if (ctl.picker == p && ctl.pickerStyle == style) {
-            ctl.picker = Picker.None
-        } else {
-            ctl.pickerStyle = style
-            ctl.picker = p
-        }
     }
     CompositionLocalProvider(LocalToolbarLabels provides vm.toolbarLabels) {
     when (ctl.tool) {
@@ -1009,9 +1002,40 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
             SubDivider()
             ColorDot(prefs.color(ctl.markup.styled), picker == Picker.Color) { toggle(Picker.Color) }
         }
-        ViewerTool.Draw -> if (ctl.lassoSelectionMode) LassoSubToolbar(vm, doc) else SubToolbar {
+        ViewerTool.Draw -> if (ctl.lassoSelectionMode) LassoSubToolbar(vm, doc) else SubToolbar(context = {
             val snapOn = stringResource(R.string.toolbar_snap_on)
             val snapOff = stringResource(R.string.toolbar_snap_off)
+            when (ctl.drawMode) {
+                DrawMode.Pen -> {
+                    SubTool(LucideIcons.SlidersHorizontal, stringResource(R.string.draw_style), picker == Picker.Style, {
+                        toggle(Picker.Style)
+                    })
+                    SubDivider()
+                    SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, {
+                        prefs.updateSnapToShape(!prefs.snapToShape)
+                        vm.tell(if (prefs.snapToShape) snapOn else snapOff)
+                    })
+                }
+                DrawMode.Shape -> {
+                    SubTool(LucideIcons.SlidersHorizontal, stringResource(R.string.draw_style), picker == Picker.Style, {
+                        toggle(Picker.Style)
+                    })
+                    SubDivider()
+                    SubTool(LucideIcons.Shapes, stringResource(R.string.draw_shape_library), picker == Picker.ShapeLibrary, {
+                        toggle(Picker.ShapeLibrary)
+                    })
+                    SubTool(LucideIcons.Check, stringResource(R.string.draw_shape_auto_select), prefs.autoSelectShapes, {
+                        prefs.updateAutoSelectShapes(!prefs.autoSelectShapes)
+                    })
+                }
+                DrawMode.Eraser -> {
+                    SubTool(LucideIcons.SlidersHorizontal, stringResource(R.string.draw_eraser_settings), picker == Picker.EraserModes, {
+                        toggle(Picker.EraserModes)
+                    })
+                }
+                DrawMode.Highlighter -> Unit
+            }
+        }) {
             SubTool(LucideIcons.Lasso, stringResource(R.string.lasso_selection), false, {
                 ctl.lassoSelectionMode = true
                 ctl.picker = Picker.None
@@ -1027,67 +1051,21 @@ fun ToolSubToolbar(vm: AppViewModel, doc: OpenDocument) {
                 prefs.updateDrawMode(DrawMode.Eraser)
                 ctl.picker = Picker.None
             })
-            SubShapeTool(prefs.drawShape, stringResource(drawShapeLabel(prefs.drawShape)), ctl.drawMode == DrawMode.Shape, {
-                ctl.drawMode = DrawMode.Shape
-                prefs.updateDrawMode(DrawMode.Shape)
-                toggle(Picker.ShapeLibrary)
-            })
-            if (ctl.drawMode != DrawMode.Eraser) {
-                val style = if (ctl.drawMode == DrawMode.Highlighter) StyledTool.InkHighlighter else StyledTool.Ink
-                if (ctl.drawMode == DrawMode.Shape) {
-                    SubDivider()
-                    SubTool(
-                        LucideIcons.Circle,
-                        stringResource(R.string.draw_shape_fill),
-                        prefs.shapeFillEnabled,
-                        { prefs.updateShapeFillEnabled(!prefs.shapeFillEnabled) },
-                    )
-                    if (prefs.shapeFillEnabled) {
-                        ColorDot(prefs.color(StyledTool.ShapeFill), picker == Picker.Color) {
-                            toggleStyled(Picker.Color, StyledTool.ShapeFill)
-                        }
-                    }
-                }
-                SubDivider()
-                SubProperty(LucideIcons.Menu, stringResource(R.string.toolbar_line_thickness), picker == Picker.Width, {
-                    toggleStyled(Picker.Width, style)
-                })
-                ColorDot(prefs.color(style), picker == Picker.Color) {
-                    toggleStyled(Picker.Color, style)
-                }
-                if (ctl.drawMode == DrawMode.Pen) {
-                    SubDivider()
-                    SubTool(LucideIcons.Shapes, stringResource(R.string.toolbar_snap_to_shape), prefs.snapToShape, {
-                        prefs.updateSnapToShape(!prefs.snapToShape)
-                        vm.tell(if (prefs.snapToShape) snapOn else snapOff)
-                    })
-                }
-                if (ctl.drawMode == DrawMode.Shape) {
-                    SubTool(LucideIcons.Check, stringResource(R.string.draw_shape_auto_select), prefs.autoSelectShapes, {
-                        prefs.updateAutoSelectShapes(!prefs.autoSelectShapes)
-                    })
-                }
-            } else {
-                SubDivider()
-                listOf(
-                    DrawEraserMode.Stroke to R.string.draw_eraser_stroke,
-                    DrawEraserMode.Object to R.string.draw_eraser_object,
-                    DrawEraserMode.Area to R.string.draw_eraser_area,
-                ).forEach { (mode, label) ->
-                    SubTool(
-                        when (mode) {
-                            DrawEraserMode.Stroke -> LucideIcons.BrushCleaning
-                            DrawEraserMode.Object -> LucideIcons.Trash2
-                            DrawEraserMode.Area -> LucideIcons.Crop
-                        },
-                        stringResource(label),
-                        prefs.eraserMode == mode,
-                        { prefs.updateEraserMode(mode) },
-                    )
-                }
-                SubDivider()
-                SubProperty(LucideIcons.Circle, stringResource(R.string.toolbar_eraser_size), picker == Picker.EraserSize, { toggle(Picker.EraserSize) })
-            }
+            SubShapeTool(
+                prefs.drawShape,
+                stringResource(drawShapeLabel(prefs.drawShape)),
+                ctl.drawMode == DrawMode.Shape,
+                onClick = {
+                    ctl.drawMode = DrawMode.Shape
+                    prefs.updateDrawMode(DrawMode.Shape)
+                    ctl.picker = Picker.None
+                },
+                onLongClick = {
+                    ctl.drawMode = DrawMode.Shape
+                    prefs.updateDrawMode(DrawMode.Shape)
+                    toggle(Picker.ShapeLibrary)
+                },
+            )
         }
         ViewerTool.Measure -> SubToolbar {
             val m = ctl.measure
@@ -1126,11 +1104,7 @@ private fun LassoSubToolbar(vm: AppViewModel, doc: OpenDocument) {
     val scope = rememberCoroutineScope()
     val selected = resolvedLassoSelection(doc)
     val copyable = selected.count(::isLassoClipboardSupported)
-    SubToolbar {
-        SubTool(LucideIcons.Lasso, stringResource(R.string.lasso_label), true, {
-            doc.controller.lassoSelectionMode = false
-        })
-        SubDivider()
+    SubToolbar(context = {
         SubTool(LucideIcons.PaintBucket, stringResource(R.string.draw_shape_edit_style), false, {
             doc.controller.picker = Picker.SelectionStyle
         }, enabled = selected.any { !it.locked } && !doc.lasso.busy)
@@ -1152,6 +1126,11 @@ private fun LassoSubToolbar(vm: AppViewModel, doc: OpenDocument) {
         SubTool(LucideIcons.Trash2, stringResource(R.string.common_delete), false, {
             deleteLassoSelection(scope, vm, doc)
         }, enabled = selected.isNotEmpty() && !doc.lasso.busy)
+    }) {
+        SubTool(LucideIcons.Lasso, stringResource(R.string.lasso_label), true, {
+            doc.controller.lassoSelectionMode = false
+        })
+        SubDivider()
         Text(
             stringResource(
                 when {
@@ -1196,7 +1175,8 @@ fun PropertyPicker(vm: AppViewModel, doc: OpenDocument, tool: StyledTool, picker
     val prefs = vm.toolPrefs
     val c = pdfColors
     // over the tool's bar, which stays in view with the picker's button shaded
-    PdfSheet(onDismiss = onDismiss, modifier = Modifier.padding(bottom = BottomBarHeight + 1.dp).navigationBarsPadding(), bottomBand = false) {
+    val toolbarHeight = if (doc.controller.tool == ViewerTool.Draw) DrawToolbarHeight else BottomBarHeight
+    PdfSheet(onDismiss = onDismiss, modifier = Modifier.padding(bottom = toolbarHeight + 1.dp).navigationBarsPadding(), bottomBand = false) {
         when (picker) {
             Picker.Color -> {
                 val title = stringResource(
@@ -1235,28 +1215,8 @@ fun PropertyPicker(vm: AppViewModel, doc: OpenDocument, tool: StyledTool, picker
                     InkWidthRow(prefs.color(StyledTool.Ink), prefs.inkWidth) { prefs.updateInkWidth(it) }
                 }
             }
-            Picker.EraserSize -> {
-                Text(stringResource(R.string.toolbar_eraser_size), color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
-                Text(
-                    stringResource(R.string.toolbar_eraser_radius_pt, prefs.eraserRadius.toInt()),
-                    color = c.textSecondary,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
-                )
-                com.chethan616.clearpdf.ui.glass.GlassSlider(
-                    prefs.eraserRadius,
-                    { prefs.updateEraserRadius(it.roundToInt().toFloat()) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    range = 2f..24f,
-                )
-                Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.size((prefs.eraserRadius * 2f).dp.coerceIn(8.dp, 48.dp))
-                            .background(Color(0x22FFFFFF), CircleShape)
-                            .border(1.5.dp, Color(0xFFE52237), CircleShape),
-                    )
-                }
-            }
+            Picker.Style -> DrawStyleSheet(vm, doc)
+            Picker.EraserModes -> EraserModeSheet(vm, doc)
             Picker.TextSize -> {
                 Text(stringResource(R.string.toolbar_text_size), color = c.text, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1277,10 +1237,158 @@ fun PropertyPicker(vm: AppViewModel, doc: OpenDocument, tool: StyledTool, picker
 }
 
 @Composable
+private fun DrawStyleSheet(vm: AppViewModel, doc: OpenDocument) {
+    val prefs = vm.toolPrefs
+    val colors = pdfColors
+    val shapeMode = doc.controller.drawMode == DrawMode.Shape
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+    ) {
+        Text(
+            stringResource(R.string.draw_style),
+            color = colors.text,
+            fontSize = 17.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 12.dp),
+        )
+        Text(
+            stringResource(R.string.toolbar_color_drawing),
+            color = colors.text,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
+        )
+        ColorGrid(prefs.color(StyledTool.Ink)) { prefs.setColor(StyledTool.Ink, it) }
+        Text(
+            stringResource(R.string.toolbar_opacity),
+            color = colors.text,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
+        )
+        OpacitySlider(prefs.color(StyledTool.Ink), prefs.opacity(StyledTool.Ink)) {
+            prefs.setOpacity(StyledTool.Ink, it)
+        }
+        Text(
+            stringResource(R.string.toolbar_line_thickness),
+            color = colors.text,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp),
+        )
+        InkWidthRow(prefs.color(StyledTool.Ink), prefs.inkWidth) { prefs.updateInkWidth(it) }
+        if (shapeMode) {
+            Text(
+                stringResource(R.string.draw_shape_fill),
+                color = colors.text,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp),
+            )
+            Text(
+                stringResource(if (prefs.shapeFillEnabled) R.string.draw_shape_no_fill else R.string.draw_shape_fill),
+                color = colors.accent,
+                modifier = Modifier
+                    .padding(start = 20.dp, bottom = 8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.accent.copy(alpha = .12f))
+                    .clickable { prefs.updateShapeFillEnabled(!prefs.shapeFillEnabled) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+            if (prefs.shapeFillEnabled) {
+                ColorGrid(prefs.color(StyledTool.ShapeFill)) { prefs.setColor(StyledTool.ShapeFill, it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EraserModeSheet(vm: AppViewModel, doc: OpenDocument) {
+    val prefs = vm.toolPrefs
+    val colors = pdfColors
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
+    ) {
+        Text(
+            stringResource(R.string.draw_eraser_settings),
+            color = colors.text,
+            fontSize = 17.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 20.dp, top = 3.dp, bottom = 12.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                DrawEraserMode.Stroke to (LucideIcons.BrushCleaning to R.string.draw_eraser_stroke),
+                DrawEraserMode.Object to (LucideIcons.Trash2 to R.string.draw_eraser_object),
+                DrawEraserMode.Area to (LucideIcons.Crop to R.string.draw_eraser_area),
+            ).forEach { (mode, item) ->
+                val (icon, label) = item
+                val selected = prefs.eraserMode == mode
+                Column(
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) colors.accent.copy(alpha = .14f) else colors.surface)
+                        .clickable { prefs.updateEraserMode(mode) }
+                        .padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        icon,
+                        null,
+                        tint = if (selected) colors.accent else colors.text,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        stringResource(label),
+                        color = if (selected) colors.accent else colors.text,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.toolbar_eraser_size),
+            color = colors.text,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp),
+        )
+        Text(
+            stringResource(R.string.toolbar_eraser_radius_pt, prefs.eraserRadius.toInt()),
+            color = colors.textSecondary,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
+        )
+        com.chethan616.clearpdf.ui.glass.GlassSlider(
+            prefs.eraserRadius,
+            { prefs.updateEraserRadius(it.roundToInt().toFloat()) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            range = 2f..24f,
+        )
+        Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size((prefs.eraserRadius * 2f).dp.coerceIn(8.dp, 48.dp))
+                    .background(Color(0x22FFFFFF), CircleShape)
+                    .border(1.5.dp, Color(0xFFE52237), CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
 private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: () -> Unit) {
     val prefs = vm.toolPrefs
     val colors = pdfColors
-    var category by remember { mutableStateOf(drawShapeCategory(prefs.drawShape)) }
+    var section by remember {
+        mutableStateOf(
+            when (drawShapeCategory(prefs.drawShape)) {
+                DrawShapeCategory.Basic -> ShapeLibrarySection.Basic
+                DrawShapeCategory.Arrows -> ShapeLibrarySection.Arrows
+                DrawShapeCategory.Flowchart -> ShapeLibrarySection.Flowchart
+                DrawShapeCategory.Callouts -> ShapeLibrarySection.Callouts
+                DrawShapeCategory.Math -> ShapeLibrarySection.Math
+            },
+        )
+    }
     Column(Modifier.fillMaxWidth()) {
         Text(
             stringResource(R.string.draw_shape_library),
@@ -1293,20 +1401,22 @@ private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: (
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            DrawShapeCategory.entries.forEach { item ->
-                val selected = category == item
+            ShapeLibrarySection.entries.forEach { item ->
+                val selected = section == item
                 val categoryIcon = when (item) {
-                    DrawShapeCategory.Basic -> LucideIcons.Shapes
-                    DrawShapeCategory.Arrows -> LucideIcons.ArrowUpRight
-                    DrawShapeCategory.Flowchart -> LucideIcons.Network
-                    DrawShapeCategory.Callouts -> LucideIcons.MessageSquareText
-                    DrawShapeCategory.Math -> LucideIcons.Circle
+                    ShapeLibrarySection.Recent -> LucideIcons.Clock
+                    ShapeLibrarySection.Favorites -> LucideIcons.Star
+                    ShapeLibrarySection.Basic -> LucideIcons.Shapes
+                    ShapeLibrarySection.Arrows -> LucideIcons.ArrowUpRight
+                    ShapeLibrarySection.Flowchart -> LucideIcons.Network
+                    ShapeLibrarySection.Callouts -> LucideIcons.MessageSquareText
+                    ShapeLibrarySection.Math -> LucideIcons.Circle
                 }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (selected) colors.accent.copy(alpha = .12f) else colors.surface)
-                        .clickable { category = item }
+                        .clickable { section = item }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1318,18 +1428,29 @@ private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: (
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        stringResource(drawShapeCategoryLabel(item)),
+                        stringResource(shapeLibrarySectionLabel(item)),
                         color = if (selected) colors.accent else colors.textSecondary,
                         fontSize = 13.sp,
                     )
                 }
             }
         }
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            drawShapes(category).chunked(3).forEach { rowShapes ->
+        val shapes = shapeLibraryShapes(section, prefs)
+        if (shapes.isEmpty()) {
+            Text(
+                stringResource(
+                    if (section == ShapeLibrarySection.Recent) R.string.draw_shape_empty_recent else R.string.draw_shape_empty_favorites,
+                ),
+                color = colors.textSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 24.dp),
+            )
+        } else {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                shapes.chunked(4).forEach { rowShapes ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     rowShapes.forEach { shape ->
                         val selected = prefs.drawShape == shape
@@ -1371,6 +1492,15 @@ private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: (
                                         modifier = Modifier.align(Alignment.TopEnd).size(14.dp),
                                     )
                                 }
+                                Icon(
+                                    if (shape in prefs.favoriteShapes) LucideIcons.Star else LucideIcons.StarOutline,
+                                    null,
+                                    tint = if (shape in prefs.favoriteShapes) colors.accent else colors.textSecondary,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(16.dp)
+                                        .clickable { prefs.toggleFavoriteShape(shape) },
+                                )
                             }
                             Text(
                                 stringResource(drawShapeLabel(shape)),
@@ -1380,7 +1510,8 @@ private fun ShapeLibraryPicker(vm: AppViewModel, doc: OpenDocument, onDismiss: (
                             )
                         }
                     }
-                    repeat(3 - rowShapes.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(4 - rowShapes.size) { Spacer(Modifier.weight(1f)) }
+                }
                 }
             }
         }
@@ -1444,12 +1575,34 @@ private fun SelectionStylePicker(vm: AppViewModel, doc: OpenDocument) {
     }
 }
 
-private fun drawShapeCategoryLabel(category: DrawShapeCategory): Int = when (category) {
-    DrawShapeCategory.Basic -> R.string.draw_shape_category_basic
-    DrawShapeCategory.Arrows -> R.string.draw_shape_category_arrows
-    DrawShapeCategory.Flowchart -> R.string.draw_shape_category_flowchart
-    DrawShapeCategory.Callouts -> R.string.draw_shape_category_callouts
-    DrawShapeCategory.Math -> R.string.draw_shape_category_math
+private enum class ShapeLibrarySection {
+    Recent,
+    Favorites,
+    Basic,
+    Arrows,
+    Flowchart,
+    Callouts,
+    Math,
+}
+
+private fun shapeLibrarySectionLabel(section: ShapeLibrarySection): Int = when (section) {
+    ShapeLibrarySection.Recent -> R.string.draw_shape_recent
+    ShapeLibrarySection.Favorites -> R.string.draw_shape_favorites
+    ShapeLibrarySection.Basic -> R.string.draw_shape_category_basic
+    ShapeLibrarySection.Arrows -> R.string.draw_shape_category_arrows
+    ShapeLibrarySection.Flowchart -> R.string.draw_shape_category_flowchart
+    ShapeLibrarySection.Callouts -> R.string.draw_shape_category_callouts
+    ShapeLibrarySection.Math -> R.string.draw_shape_category_math
+}
+
+private fun shapeLibraryShapes(section: ShapeLibrarySection, prefs: ToolPrefs): List<DrawShape> = when (section) {
+    ShapeLibrarySection.Recent -> prefs.recentShapes
+    ShapeLibrarySection.Favorites -> prefs.favoriteShapes.toList()
+    ShapeLibrarySection.Basic -> drawShapes(DrawShapeCategory.Basic)
+    ShapeLibrarySection.Arrows -> drawShapes(DrawShapeCategory.Arrows)
+    ShapeLibrarySection.Flowchart -> drawShapes(DrawShapeCategory.Flowchart)
+    ShapeLibrarySection.Callouts -> drawShapes(DrawShapeCategory.Callouts)
+    ShapeLibrarySection.Math -> drawShapes(DrawShapeCategory.Math)
 }
 
 private fun drawShapeLabel(shape: DrawShape): Int = when (shape) {
