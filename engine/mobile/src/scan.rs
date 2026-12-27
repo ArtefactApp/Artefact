@@ -13,9 +13,9 @@ pub fn scan_look(rgba: &[u8], width: u32, height: u32, mode: &str, level: u8) ->
     if rgba.len() != n.checked_mul(4)? {
         return None;
     }
-    let rgb: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let rgb: Vec<u8> = rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
     let out = match camera_clean::apply(&rgb, width, height, look, level)? {
-        Pixels::Rgb(v) => v.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+        Pixels::Rgb(v) => v.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
         Pixels::Grey(v) => v.iter().flat_map(|&g| [g, g, g, 255]).collect(),
     };
     Some(RenderedImage { width, height, rgba: out })

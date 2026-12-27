@@ -1584,10 +1584,10 @@ impl<'a> Inspector<'a> {
                                 break;
                             }
                             let mut points = Vec::with_capacity(capacity);
-                            for pair in values.chunks_exact(2) {
+                            for pair in values.as_chunks::<2>().0 {
                                 let point = (|| {
-                                    let x = self.resolve(&pair[0]).as_float().ok()? as f32;
-                                    let y = self.resolve(&pair[1]).as_float().ok()? as f32;
+                                    let x = self.resolve(&pair[0]).as_float().ok()?;
+                                    let y = self.resolve(&pair[1]).as_float().ok()?;
                                     (x.is_finite() && y.is_finite()).then_some([x, y])
                                 })();
                                 if let Some(point) = point {

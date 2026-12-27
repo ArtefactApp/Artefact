@@ -674,7 +674,7 @@ impl Automation {
                 if !comments.iter().any(|comment| comment.page == page && comment.index == index) {
                     return Err(failed(format!("there is no comment {} on page {} (see comment_list)", index + 1, page + 1)));
                 }
-                if targets.iter().any(|target: &(usize, usize)| *target == (page, index)) {
+                if targets.contains(&(page, index)) {
                     return Err(ToolError::InvalidArgs("indices must not contain duplicates".into()));
                 }
                 targets.push((page, index));

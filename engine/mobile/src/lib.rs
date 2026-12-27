@@ -426,7 +426,7 @@ fn view_rect(p: &pdfcraft_render::PageInfo, r: [f32; 4]) -> Vec<f32> {
 
 /// Coordinate pairs in PDF user space as the page shows them (view space: points, y down).
 fn view_coordinates(p: &pdfcraft_render::PageInfo, coordinates: &[f32]) -> Vec<f32> {
-    coordinates.chunks_exact(2).flat_map(|point| p.user_to_view(point[0], point[1])).collect()
+    coordinates.as_chunks::<2>().0.iter().flat_map(|point| p.user_to_view(point[0], point[1])).collect()
 }
 
 /// The paragraphs of `text` (see [`MobileSession::reading_blocks`]).
