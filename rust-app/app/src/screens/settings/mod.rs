@@ -26,6 +26,7 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::press::PressEffect;
 
 use crate::host;
+use crate::screens::home::create_menu;
 use crate::kit::header;
 use crate::kit::rows::{self, Row};
 use crate::kit::text;
@@ -158,6 +159,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         });
     }
 
+    create_menu::overlay(ctx, data);
     let dialog_open = state.name_open || state.author_open || state.leaving_open;
     dialogs_of(state, ctx, data);
     // Back from a sub-page goes to the root page; on the root page the shell
@@ -345,6 +347,10 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             .tint(Color::TEAL);
         list.toggle(ui, row, &mut data.prefs.dock_search);
         dock_page::row(ui, list, data);
+        let row = Row::new("+ menu").icon(Icon::Plus, Color::GREEN).note("Which items it shows, and their order").chevron();
+        if list.nav(ui, row).clicked {
+            create_menu::request(ui.ctx);
+        }
         let names = [tr("voice_note"), tr("home_scan_qr"), tr("create_note"), "None"];
         let row = Row::new(tr("settings_home_shortcut"))
             .icon(Icon::Sliders, Color::PURPLE)

@@ -5,7 +5,8 @@
 //!
 //! The + turns into a cross and fans the ways to make something up out of
 //! the dock, one glass capsule each, nearest first: the Kotlin app's ten, in
-//! its order. The capsules shrink to fit a short phone (down to 640 points). The microphone's drop
+//! its order unless the user arranged them (see `create_menu`). The capsules
+//! shrink to fit a short phone (down to 640 points). The microphone's drop
 //! widens into the recorder while the + becomes its cancel button; the drops
 //! only move, none of them fades.
 //!
@@ -14,6 +15,7 @@
 //! and moved as a picture, so a frame of the fan is a few quads, not eight
 //! glass elements over the whole desk.
 
+use super::create_menu::{self, PHONE_WIDTH};
 use crate::i18n::tk;
 use crate::i18n::{tr, tt};
 use rust_glass::geometry::{lerp, smoothstep};
@@ -114,28 +116,31 @@ impl State {
 
 /// How an item of the fan is drawn.
 #[derive(Clone, Copy)]
-enum Face {
+pub(super) enum Face {
     Icon(Icon),
     Glyph(Glyph),
 }
 
 /// A way to make something: its face, label, colour, what it does (the index
 /// `create` knows) and the category that must be shown for it to be offered.
-struct Item {
-    face: Face,
-    label: &'static str,
-    color: Color,
+pub(super) struct Item {
+    pub(super) face: Face,
+    pub(super) label: &'static str,
+    pub(super) color: Color,
     action: usize,
-    needs: Option<Category>,
+    /// Its name in the kept order and switches.
+    pub(super) key: &'static str,
+    pub(super) needs: Option<Category>,
 }
 
 /// The ways to make something, top to bottom. The last one is nearest the +.
-const ITEMS: [Item; 10] = [
+pub(super) const ITEMS: [Item; 10] = [
     Item {
         face: Face::Icon(Icon::Pencil),
         label: tk("create_note"),
         color: Color::BLUE,
         action: 0,
+        key: "note",
         needs: Some(Category::Notes),
     },
     Item {
@@ -143,6 +148,7 @@ const ITEMS: [Item; 10] = [
         label: tk("create_list"),
         color: Color::TEAL,
         action: 1,
+        key: "todo",
         needs: Some(Category::Todo),
     },
     Item {
@@ -150,6 +156,7 @@ const ITEMS: [Item; 10] = [
         label: tk("mindmap_title"),
         color: Color::INDIGO,
         action: 2,
+        key: "mindmap",
         needs: Some(Category::Notes),
     },
     Item {
@@ -157,6 +164,7 @@ const ITEMS: [Item; 10] = [
         label: tk("folder_new"),
         color: Color::GREEN,
         action: 3,
+        key: "folder",
         needs: None,
     },
     Item {
@@ -164,25 +172,50 @@ const ITEMS: [Item; 10] = [
         label: "QR scanner",
         color: Color::BLUE,
         action: 4,
+        key: "qr_scan",
         needs: None,
     },
-    Item { face: Face::Glyph(Glyph::UserRound), label: "My QR", color: Color::TEAL, action: 5, needs: None },
-    Item { face: Face::Icon(Icon::Camera), label: tk("home_new_scan"), color: Color::RED, action: 6, needs: None },
-    Item { face: Face::Icon(Icon::Folder), label: tk("home_open_file"), color: Color::PURPLE, action: 7, needs: None },
+    Item {
+        face: Face::Glyph(Glyph::UserRound),
+        label: "My QR",
+        color: Color::TEAL,
+        action: 5,
+        key: "my_qr",
+        needs: None,
+    },
+    Item {
+        face: Face::Icon(Icon::Camera),
+        label: tk("home_new_scan"),
+        color: Color::RED,
+        action: 6,
+        key: "scan",
+        needs: None,
+    },
+    Item {
+        face: Face::Icon(Icon::Folder),
+        label: tk("home_open_file"),
+        color: Color::PURPLE,
+        action: 7,
+        key: "open",
+        needs: None,
+    },
     Item {
         face: Face::Icon(Icon::Photo),
         label: tk("desk_photos_to_pdf"),
         color: Color::ORANGE,
         action: 8,
+        key: "photos_pdf",
         needs: None,
     },
-    Item { face: Face::Icon(Icon::Copy), label: tk("common_tool_combine"), color: Color::PINK, action: 9, needs: None },
+    Item {
+        face: Face::Icon(Icon::Copy),
+        label: tk("common_tool_combine"),
+        color: Color::PINK,
+        action: 9,
+        key: "combine",
+        needs: None,
+    },
 ];
-
-/// Narrower windows than this are phones.
-const PHONE_WIDTH: f32 = 600.0;
-/// What a phone leaves out of the fan: New folder, Photos to PDF, Combine files.
-const PHONE_HIDES: [usize; 3] = [3, 8, 9];
 
 /// Draws the dock at the bottom of `area`.
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
@@ -199,7 +232,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         ctx.haptic(Feel::Fall);
     }
 
-
     let layer = ctx.layer(Id::new("create dock"), Order::Bar);
     let screen = ctx.screen;
     let mut ui = Ui::new(ctx, layer, Id::new("create dock ui"), screen);
@@ -210,7 +242,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // and the microphone's drop stretches into the recorder.
     // None as the shortcut takes the button away: the drop shrinks into the + and fades.
     let shortcut = data.home_shortcut.min(3);
-    let vis = ui.ctx.animate_bool(Id::new("dock shortcut"), shortcut != 3 || state.recording.is_some(), Tuning::new(0.36, 0.95));
+    let vis = ui.ctx.animate_bool(
+        Id::new("dock shortcut"),
+        shortcut != 3 || state.recording.is_some(),
+        Tuning::new(0.36, 0.95),
+    );
     let idle_w = D + (D + GAP) * vis;
     let rec_w = (area.width() - 2.0 * (16.0 + PAD)).min(330.0);
     let w = lerp(idle_w, rec_w, t);
@@ -242,8 +278,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     // Interaction.
     let plus = ui.interact(ui.make_id("dock plus"), plus_rest, Sense::Click);
-    let mic =
-        ui.interact(ui.make_id("dock mic"), if recording || !mic_here { Rect::NOTHING } else { mic_rest }, Sense::Click);
+    let mic = ui.interact(
+        ui.make_id("dock mic"),
+        if recording || !mic_here { Rect::NOTHING } else { mic_rest },
+        Sense::Click,
+    );
     state.pressing = plus.held || plus.pressed || mic.held || mic.pressed;
     let stop_rest =
         Rect::from_center_size(vec2(mic_rest.max.x - 4.0 - 22.0, mic_rest.center().y), Vec2::splat(44.0));
@@ -261,13 +300,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // springs.
     let mut chosen = None;
     let was_alive = std::mem::take(&mut state.alive);
-    // A phone (under 600 points) offers seven; wide windows all ten.
-    let phone = ui.ctx.screen.width() < PHONE_WIDTH;
-    let shown: Vec<&Item> = ITEMS
-        .iter()
-        .filter(|i| !(phone && PHONE_HIDES.contains(&i.action)))
-        .filter(|i| i.needs.is_none_or(|c| !data.hidden_categories.contains(&c)))
-        .collect();
+    // What Settings left on, in its order.
+    let shown: Vec<&Item> = create_menu::offered(data, ui.ctx.screen.width());
     let mut fan = Fan::default();
     if open || was_alive || scrim > 0.003 {
         fan = fan_drops(ui, &shown, open, plus_gel.rect.center(), capsule.min.y - FAN_GAP, &mut chosen);
@@ -280,6 +314,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             state.recording = None;
             state.rec.cancel();
             ui.ctx.haptic(Feel::Reject);
+        } else if shown.is_empty() {
+            // Nothing to fan out: the list that switches items on.
+            create_menu::request(ui.ctx);
+            ui.ctx.haptic(Feel::Tap);
         } else {
             state.open = !state.open;
             ui.ctx.haptic(if state.open { Feel::Rise } else { Feel::Fall });
@@ -378,9 +416,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let neck = 22.0 * smoothstep(0.0, 0.25, fan.lead) * (1.0 - part);
     let id = ui.make_id("dock glass");
     let white = Color::WHITE.alpha(if ui.ctx.theme.dark { 0.82 } else { 0.9 });
-    let mut shapes = vec![
-        GlassShape::new(plus_gel.rect, Corner::Capsule).tint(Some(white)),
-    ];
+    let mut shapes = vec![GlassShape::new(plus_gel.rect, Corner::Capsule).tint(Some(white))];
     if vis > 0.02 {
         shapes.push(GlassShape::new(mic_gel.rect, Corner::Capsule).tint(Some(Color::white(0.16 * vis))));
     }
@@ -482,6 +518,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if recording {
         ui.ctx.request_repaint();
     }
+    create_menu::overlay(ui.ctx, data);
 }
 
 /// One create item on its way out of the + or back into it.

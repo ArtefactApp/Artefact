@@ -6,6 +6,7 @@
 
 mod art;
 pub(crate) mod cards;
+pub mod create_menu;
 mod dock;
 pub(crate) mod links;
 pub(crate) mod model;

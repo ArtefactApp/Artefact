@@ -1430,6 +1430,10 @@ pub struct SettingsPrefs {
     pub shortcuts: bool,
     pub offer_suggestions: bool,
     pub dock_search: bool,
+    /// The + menu's items in the user's order (their keys); empty: the usual one.
+    pub create_order: Vec<String>,
+    /// The + menu's items the user switched on or off.
+    pub create_switched: std::collections::BTreeMap<String, bool>,
     pub toolbar_labels: bool,
     pub open_button: bool,
     pub pdf_recents_cards: bool,
@@ -1514,6 +1518,8 @@ impl Default for SettingsPrefs {
             shortcuts: false,
             offer_suggestions: true,
             dock_search: false,
+            create_order: Vec::new(),
+            create_switched: Default::default(),
             toolbar_labels: true,
             open_button: false,
             pdf_recents_cards: false,
