@@ -640,6 +640,7 @@ pub struct Field<'a> {
     newline: bool,
     markdown: Option<f32>,
     min_height: f32,
+    centered: bool,
     strike: f32,
     width: Option<f32>,
     focus: bool,
@@ -666,6 +667,7 @@ impl<'a> Field<'a> {
             newline: false,
             markdown: None,
             min_height: 0.0,
+            centered: false,
             strike: 0.0,
             width: None,
             focus: false,
@@ -741,6 +743,12 @@ impl<'a> Field<'a> {
         self.min_height = h;
         self
     }
+    /// Keeps the text, caret and hint in the vertical middle of the field:
+    /// for a field filling a box, with [`Self::min_height`] the box's height.
+    pub fn centered(mut self) -> Self {
+        self.centered = true;
+        self
+    }
     /// A line through the text, 0 to 1 of the way across.
     pub fn strike(mut self, amount: f32) -> Self {
         self.strike = amount;
@@ -764,6 +772,11 @@ impl<'a> Field<'a> {
     pub fn shaded(mut self, on: bool) -> Self {
         self.shade = on;
         self
+    }
+
+    /// How far below the top of `rect` a [`Self::centered`] field's text starts.
+    fn drop_in(&self, rect: Rect, shaped: &Shaped, one_line: f32) -> f32 {
+        if self.centered { ((rect.height() - shaped.size().y.max(one_line)) * 0.5).max(0.0) } else { 0.0 }
     }
 
     fn shape(&self, ui: &mut Ui, shown: &str, width: f32) -> Shaped {
@@ -814,7 +827,7 @@ impl<'a> Field<'a> {
             && (if touch { r.clicked } else { r.pressed })
             && let Some(p) = r.pointer.or(ui.ctx.input.pointer)
         {
-            let q = p - rect.min;
+            let q = p - rect.min - vec2(0.0, self.drop_in(rect, &shaped, one_line));
             let at = shaped.hit(q);
             link = self.links.iter().position(|&(a, b)| {
                 shaped.spans(a, b).iter().any(|&(x0, x1, top, h)| q.x >= x0 && q.x <= x1 && q.y >= top && q.y <= top + h)
@@ -1015,7 +1028,7 @@ impl<'a> Field<'a> {
 
         // A finger held still selects the word under it.
         let still = r.pointer.is_some_and(|p| (p - ui.ctx.input.press_origin).length() < 8.0);
-        let origin = rect.min;
+        let origin = rect.min + vec2(0.0, self.drop_in(rect, &shaped, one_line));
         if touch && r.held && !e.long && still && preedit.is_none() {
             let held = now - e.press_at;
             if held >= LONG_PRESS {

@@ -809,8 +809,8 @@ impl Annotator {
                     ui.painter().stroke(rect, Corner::Capsule, 1.0, rim);
                     let typed = !panel.reply.trim().is_empty();
                     let inner = Rect {
-                        min: rect.min + vec2(16.0, 7.0),
-                        max: rect.max - vec2(if typed { 48.0 } else { 16.0 }, 5.0),
+                        min: rect.min + vec2(16.0, 0.0),
+                        max: rect.max - vec2(if typed { 48.0 } else { 16.0 }, 0.0),
                     };
                     let mut text = std::mem::take(&mut panel.reply);
                     ui.in_rect(ui.make_id("reply box"), inner, |ui| {
@@ -826,7 +826,8 @@ impl Annotator {
                             .hint("Reply")
                             .style(TextStyle::new(15.5))
                             .newline()
-                            .min_height(28.0)
+                            .min_height(inner.height())
+                            .centered()
                             .show(ui);
                     });
                     panel.reply = text;

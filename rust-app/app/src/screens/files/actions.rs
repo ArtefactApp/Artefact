@@ -58,13 +58,15 @@ pub struct Shared {
     delete_many: Vec<DocId>,
     clear_open: bool,
     trash_open: bool,
+    /// Until when the closed Recently Deleted sheet is still drawn, to leave.
+    trash_until: f64,
     purge_id: Option<(String, String)>,
     pending: Option<Pending>,
     /// The frame the overlays were last drawn in.
     drawn_in: u64,
 }
 
-/// Opens the Recently Deleted dialog (from Home's menu or Files).
+/// Opens the Recently Deleted sheet (from Home's menu or Files).
 pub fn open_trash(ctx: &mut Context) {
     with(ctx, |s| s.trash_open = true);
 }
@@ -354,17 +356,23 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
         ctx.toast(Some(Icon::Check), "Recent files cleared");
     }
 
-    // Recently Deleted dialog (kept drawn while closing so its fade finishes).
+    // Recently Deleted sheet (kept drawn while closing so it can leave).
     let mut trash_open = s.trash_open;
     let trash_id = Id::new("files recently deleted");
-    if trash_open || ctx.popup_open(trash_id) {
+    if trash_open {
+        let until = ctx.time + 0.8;
+        with(ctx, |s| s.trash_until = until);
+    }
+    if trash_open || ctx.time < s.trash_until {
         let items = data.backend.recently_deleted();
         let mut restore_item: Option<crate::backend::Deleted> = None;
         let mut ask_purge: Option<(String, String)> = None;
         let mut close_trash = false;
         // As the Kotlin dialog: the title, then each file's name, until when it
         // can be restored, and its Restore and Delete permanently buttons.
-        modal(ctx, trash_id, &mut trash_open, 356.0, |ui| {
+        let row_h = 92.0;
+        let list_h = if items.is_empty() { 22.0 } else { (items.len() as f32 * (row_h + 6.0)).min(360.0) };
+        sheet(ctx, trash_id, &mut trash_open, 380.0, 136.0 + list_h, |ui| {
             ui.spacing = 10.0;
             let ink = ui.surface.text_color();
             let soft = ui.surface.secondary_color();
@@ -372,8 +380,8 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
             if items.is_empty() {
                 ui.styled_text("No recently deleted files", TextStyle::new(15.0), soft);
             } else {
-                let row_h = 92.0;
-                let max_h = (items.len() as f32 * (row_h + 6.0)).min(360.0);
+                // What is left above the Done button.
+                let max_h = (ui.max_rect.max.y - ui.next_pos().y - 46.0).max(40.0);
                 let w = ui.available_width();
                 let area = ui.allocate(vec2(w, max_h));
                 ui.in_rect("trash scroll", area, |ui| {

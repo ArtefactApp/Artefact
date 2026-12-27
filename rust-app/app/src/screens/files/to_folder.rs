@@ -149,6 +149,8 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
                     .focus(first)
                     .caret_at_end(true)
                     .width(width - 28.0)
+                    .min_height(46.0)
+                    .centered()
                     .show(ui);
                 if out.enter && !out_text_blank(&name) {
                     answer = Some(true);

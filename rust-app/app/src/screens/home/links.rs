@@ -411,6 +411,8 @@ fn fields_dialog(
                     .focus(focus)
                     .caret_at_end(true)
                     .width(width - 28.0)
+                    .min_height(46.0)
+                    .centered()
                     .show(ui);
                 if out.enter && valid {
                     answer = Some(true);

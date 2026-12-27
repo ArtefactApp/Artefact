@@ -1330,6 +1330,8 @@ fn voice_rename(ctx: &mut Context, data: &mut Data) {
                 .focus(frames >= 8 && frames < 14)
                 .caret_at_end(true)
                 .width(inner.width())
+                .min_height(54.0)
+                .centered()
                 .show(ui);
             if out.enter {
                 answer = Some(true);

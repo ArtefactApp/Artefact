@@ -53,7 +53,10 @@ impl Outline {
                         Rect { min: vec2(dot_x + 8.0, r.min.y), max: r.max }
                     };
                     let mut text = map.nodes[n].text.clone();
-                    ui.in_rect(("outline row", n), field, |ui| {
+                    // A TextEdit is a control high, a little less than the row.
+                    let middle =
+                        Rect::from_center_size(field.center(), vec2(field.width(), ui.ctx.theme.control_height));
+                    ui.in_rect(("outline row", n), middle, |ui| {
                         let hint = if n == 0 { "Central idea" } else { "New idea" };
                         let edit = ui.add(TextEdit::new(&mut text).hint(hint).frameless().width(field.width()));
                         if self.focus == Some(n) {

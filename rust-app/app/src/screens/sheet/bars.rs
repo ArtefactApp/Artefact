@@ -382,6 +382,8 @@ impl Core {
                     .focus(std::mem::take(&mut self.find_focus))
                     .caret_at_end(true)
                     .width(field.width())
+                    .min_height(field.height())
+                    .centered()
                     .show(ui);
                 if out.enter {
                     // Enter looks now, or goes to the next hit; the keyboard goes away.
@@ -536,6 +538,8 @@ impl Core {
                             .focus(focus)
                             .caret_at_end(true)
                             .width(field.width())
+                            .min_height(field.height())
+                            .centered()
                             .show(ui);
                         if out.enter {
                             commit = true;

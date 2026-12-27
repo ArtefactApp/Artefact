@@ -177,8 +177,11 @@ impl Annotator {
         let width = ui.available_width();
         let style = TextStyle::new(size.max(6.0));
         if e.password {
-            let r = ui.add(TextEdit::new(&mut e.text).password().frameless().width(width));
-            let _ = r;
+            // A TextEdit is a control high: that box, on the middle of the form's.
+            let middle = Rect::from_center_size(box_rect.center(), vec2(width, ui.ctx.theme.control_height));
+            ui.in_rect("password", middle, |ui| {
+                ui.add(TextEdit::new(&mut e.text).password().frameless().width(width));
+            });
         } else {
             let mut f = TextField::new(ui.make_id("field"), &mut e.text)
                 .style(style)

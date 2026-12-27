@@ -660,6 +660,8 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
                 .focus(first)
                 .caret_at_end(true)
                 .width(w - 28.0)
+                .min_height(48.0)
+                .centered()
                 .show(ui);
             if out.enter {
                 save = true;

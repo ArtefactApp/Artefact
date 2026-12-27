@@ -66,7 +66,7 @@ pub fn show(ctx: &mut Context, d: &Drawer, f: impl FnOnce(&mut Ui)) -> DrawerOut
         ctx.set(d.id, s);
         return out;
     }
-    let w = (area.width() - 16.0).min(d.max_width);
+    let w = (area.width() - 28.0).min(d.max_width);
     let top = area.max.y - d.gap - 8.0 - height + s.y.value * travel;
     let r = Rect::from_min_size(vec2(area.center().x - w * 0.5, top), vec2(w, height));
     out.rect = r;
