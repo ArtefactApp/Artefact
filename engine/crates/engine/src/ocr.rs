@@ -327,7 +327,6 @@ mod tests {
         assert!((0.0..=1.0).contains(&c), "{c}");
     }
 
-
     /// The first and last letters of a line are read: ocrs' own 3-pixel margin clipped them at
     /// 300 dpi ("The" read as "he", "and" as "an", full stops lost, about 4 % of the words).
     /// Needs the OCR models (`cargo xtask models`).
