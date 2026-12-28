@@ -751,18 +751,107 @@ fn resource_ops(doc: &Document, res: &Dict, content: &[Vec<u8>]) -> Result<Vec<O
     Ok(ops)
 }
 
+/// The patterns and soft-masked states `ops` paint with. Naming one is not enough: a path removed
+/// under a mark leaves the operator that chose its colour behind.
+fn painted(doc: &Document, res: &Dict, ops: &[Op]) -> HashSet<(&'static [u8], Vec<u8>)> {
+    let states = res_dict(doc, res, b"ExtGState");
+    // Fill pattern, stroke pattern, soft-masked state.
+    let mut now: [Option<Vec<u8>>; 3] = Default::default();
+    let mut saved = Vec::new();
+    let mut found = HashSet::new();
+    for op in ops {
+        let paints: &[usize] = match op.op.as_slice() {
+            b"q" => {
+                saved.push(now.clone());
+                continue;
+            }
+            b"Q" => {
+                now = saved.pop().unwrap_or_default();
+                continue;
+            }
+            b"cs" | b"g" | b"rg" | b"k" | b"sc" | b"scn" => {
+                now[0] = op.last_name().map(<[u8]>::to_vec);
+                continue;
+            }
+            b"CS" | b"G" | b"RG" | b"K" | b"SC" | b"SCN" => {
+                now[1] = op.last_name().map(<[u8]>::to_vec);
+                continue;
+            }
+            b"gs" => {
+                if let Some(name) = op.last_name()
+                    && let Some(mask) = states.get(name).and_then(|s| doc.resolve(s).as_dict().and_then(|d| d.get(b"SMask").cloned()))
+                {
+                    now[2] = doc.resolve(&mask).as_dict().is_some().then(|| name.to_vec());
+                }
+                continue;
+            }
+            b"f" | b"F" | b"f*" => &[0, 2],
+            b"S" | b"s" => &[1, 2],
+            b"sh" => &[2],
+            b"B" | b"B*" | b"b" | b"b*" | b"Tj" | b"TJ" | b"'" | b"\"" | b"Do" | b"BI" | b"ID" | b"EI" => &[0, 1, 2],
+            _ => continue,
+        };
+        for &slot in paints {
+            if let Some(name) = now.get(slot).and_then(Option::as_ref) {
+                let category: &[u8] = if slot == 2 { b"ExtGState" } else { b"Pattern" };
+                found.insert((category, name.clone()));
+            }
+        }
+    }
+    found
+}
+
+/// What a name points at once nothing is painted with it: `value` without what it drew.
+fn stand_in(doc: &mut Document, category: &[u8], value: &Object) -> Object {
+    if category == b"ExtGState" {
+        let mut state = doc.resolve(value).as_dict().cloned().unwrap_or_default();
+        state.set(b"SMask".to_vec(), Object::name("None"));
+        return Object::Dict(state);
+    }
+    let mut blank = Dict::new();
+    if let Object::Stream(pattern) = &*doc.resolve(value) {
+        for key in [&b"Type"[..], b"PatternType", b"PaintType", b"TilingType", b"BBox", b"XStep", b"YStep", b"Matrix"] {
+            if let Some(v) = pattern.dict.get(key) {
+                blank.set(key.to_vec(), v.clone());
+            }
+        }
+    }
+    blank.set(b"Resources".to_vec(), Object::Dict(Dict::new()));
+    Object::Ref(doc.add(Object::Stream(Stream::flate(blank, b""))))
+}
+
 /// Drop the [`RETIRABLE`] entries of `res` that the rewritten `content` no longer uses, and return
-/// them so [`unlink_doomed`] takes them out of shared dictionaries too.
-pub(crate) fn prune_unused(doc: &Document, res: &mut Dict, content: &[Vec<u8>]) -> Result<Vec<Object>, CosError> {
+/// their values so [`unlink_doomed`] takes them out of shared dictionaries too. A pattern or state
+/// still named but no longer painted with gets an empty [`stand_in`].
+pub(crate) fn prune_unused(doc: &mut Document, res: &mut Dict, content: &[Vec<u8>]) -> Result<Vec<Object>, CosError> {
     if RETIRABLE.iter().all(|c| res_dict(doc, res, c).is_empty()) {
         return Ok(Vec::new());
     }
     let ops = resource_ops(doc, res, content)?;
+    let painted = painted(doc, res, &ops);
     let mut retired = Vec::new();
     for category in RETIRABLE {
         let candidates: Vec<Object> =
             res_dict(doc, res, category).iter().map(|(_, v)| v.clone()).filter(|v| holds_content(doc, category, v)).collect();
         retired.extend(remove_unused(doc, res, category, &ops, |v| candidates.contains(v)));
+        if category == b"Properties" {
+            continue;
+        }
+        let mut entries = res_dict(doc, res, category);
+        let unpainted: Vec<(Vec<u8>, Object)> = entries
+            .iter()
+            .filter(|(name, v)| candidates.contains(v) && !painted.contains(&(category, name.to_vec())))
+            .map(|(name, v)| (name.to_vec(), v.clone()))
+            .collect();
+        if unpainted.is_empty() {
+            continue;
+        }
+        for (name, value) in unpainted {
+            let blank = stand_in(doc, category, &value);
+            entries.set(name, blank);
+            retired.push(value);
+        }
+        res.set(category.to_vec(), Object::Dict(entries));
     }
     Ok(retired)
 }

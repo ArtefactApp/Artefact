@@ -172,8 +172,8 @@ fn a_mark_over_all_the_page_shows_removes_everything_it_holds() {
 }
 
 /// An area mark over part of the page: the thumbnail pictures what was under it, and the pattern
-/// that filled a removed path is no longer drawn.
+/// and the soft mask over removed paths are no longer drawn.
 #[test]
 fn a_partial_redaction_removes_the_thumbnail_and_the_patterns_it_leaves_unused() {
-    redact_first_page("part", json!({ "page": 1, "rect": [40, 110, 210, 170] }), &["SHOWN", "THUMB", "PATTERN"]);
+    redact_first_page("part", json!({ "page": 1, "rect": [40, 110, 210, 250] }), &["SHOWN", "THUMB", "PATTERN", "MASK"]);
 }

@@ -7,7 +7,7 @@
 //! - content inside form XObjects (rewritten as new objects, so pages sharing them keep theirs);
 //! - comments, links and form fields whose rectangle overlaps a mark;
 //! - under a mark covering all the page shows, everything the page holds, wherever it lies;
-//! - a marked page's thumbnail, and the patterns and soft-masked states it no longer uses;
+//! - a marked page's thumbnail, and the patterns and soft masks it no longer paints with;
 //! - the marks themselves, replaced by boxes in their fill colour (with their overlay text)
 //!   drawn into the page.
 //!
