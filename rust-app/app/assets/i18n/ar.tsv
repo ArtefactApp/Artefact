@@ -313,6 +313,8 @@ rs_exporting_as	جارٍ التصدير إلى %s…
 rs_file_name_change	اسم الملف: %s. تغيير
 rs_first_12_used	تم استخدام أول 12 ملفًا فقط.
 rs_glass_clear	شفاف
+rs_glass_refraction	الانكسار
+rs_glass_thickness	السماكة
 rs_glass_tinted	ملوّن
 rs_hide_category	إخفاء هذه الفئة
 rs_insert_page_after	إدراج صفحة بعدها

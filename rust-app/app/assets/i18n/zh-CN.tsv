@@ -305,6 +305,8 @@ rs_exporting_as	正在导出为 %s…
 rs_file_name_change	文件名:%s。点按更改
 rs_first_12_used	仅使用了前 12 个文件。
 rs_glass_clear	透明
+rs_glass_refraction	折射
+rs_glass_thickness	厚度
 rs_glass_tinted	着色
 rs_hide_category	隐藏此类别
 rs_insert_page_after	在其后插入页面

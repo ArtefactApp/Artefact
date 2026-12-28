@@ -305,6 +305,8 @@ rs_exporting_as	Đang xuất sang %s…
 rs_file_name_change	Tên tệp: %s. Đổi
 rs_first_12_used	Chỉ 12 tệp đầu tiên được sử dụng.
 rs_glass_clear	Trong
+rs_glass_refraction	Khúc xạ
+rs_glass_thickness	Độ dày
 rs_glass_tinted	Phủ màu
 rs_hide_category	Ẩn danh mục này
 rs_insert_page_after	Chèn trang phía sau

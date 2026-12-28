@@ -128,6 +128,18 @@ pub fn experimental_section(ui: &mut Ui) {
                 ui.caption(tr("rs_glass_tinted"));
             });
             ui.ctx.theme.experimental_tint = tint;
+            // How far its edge bends, and how thick it looks; 1 is Apple's.
+            let mut bend = ui.ctx.theme.experimental_refraction;
+            let mut depth = ui.ctx.theme.experimental_depth;
+            for (name, v) in [(tr("rs_glass_refraction"), &mut bend), (tr("rs_glass_thickness"), &mut depth)] {
+                ui.horizontal(|ui| {
+                    ui.vertical(84.0, |ui| ui.caption(name));
+                    let width = ui.available_width().max(40.0);
+                    ui.add(Slider::new(v, 0.0..=2.0).width(width));
+                });
+            }
+            ui.ctx.theme.experimental_refraction = bend;
+            ui.ctx.theme.experimental_depth = depth;
         });
     }
 }

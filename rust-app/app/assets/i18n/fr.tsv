@@ -305,6 +305,8 @@ rs_exporting_as	Exportation en %s…
 rs_file_name_change	Nom du fichier : %s. Modifier
 rs_first_12_used	Seuls les 12 premiers fichiers ont été utilisés.
 rs_glass_clear	Transparent
+rs_glass_refraction	Réfraction
+rs_glass_thickness	Épaisseur
 rs_glass_tinted	Teinté
 rs_hide_category	Masquer cette catégorie
 rs_insert_page_after	Insérer une page après

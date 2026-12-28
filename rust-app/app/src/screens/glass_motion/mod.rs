@@ -100,6 +100,8 @@ fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
             let t = &mut ui.ctx.theme;
             t.experimental_glass = d.experimental_glass;
             t.experimental_tint = d.experimental_tint;
+            t.experimental_refraction = d.experimental_refraction;
+            t.experimental_depth = d.experimental_depth;
             t.glass_style = d.glass_style;
             t.glass_tint = d.glass_tint;
             t.adaptive = d.adaptive;

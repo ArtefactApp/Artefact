@@ -37,6 +37,9 @@ pub struct Look {
     pub experimental: bool,
     /// Clear to tinted under experimental glass, 0.5 being Apple's default.
     pub experimental_tint: f32,
+    /// Refraction and thickness under experimental glass, 1 being Apple's.
+    pub experimental_refraction: f32,
+    pub experimental_depth: f32,
     /// The materials tuned in the Material Lab, in [`GLASSES`] order. Kept
     /// while Advanced is off.
     pub custom: Glasses,
@@ -80,6 +83,8 @@ impl Default for Look {
             advanced: false,
             experimental: d.experimental_glass,
             experimental_tint: d.experimental_tint,
+            experimental_refraction: d.experimental_refraction,
+            experimental_depth: d.experimental_depth,
             custom: default_glasses(),
         }
     }
@@ -99,6 +104,8 @@ impl Look {
             advanced,
             experimental: theme.experimental_glass,
             experimental_tint: theme.experimental_tint,
+            experimental_refraction: theme.experimental_refraction,
+            experimental_depth: theme.experimental_depth,
             custom,
         }
     }
@@ -113,6 +120,8 @@ impl Look {
         theme.increase_contrast = self.increase_contrast;
         theme.experimental_glass = self.experimental;
         theme.experimental_tint = self.experimental_tint;
+        theme.experimental_refraction = self.experimental_refraction;
+        theme.experimental_depth = self.experimental_depth;
         put_glasses(theme, self.advanced, &self.custom);
     }
 
@@ -140,11 +149,14 @@ impl Look {
 glass_custom={}
 glass_experimental={}
 glass_experimental_tint={}
+glass_experimental_bend={},{}
 ",
             self.advanced as u8,
             self.custom.iter().map(material_line).collect::<Vec<_>>().join(";"),
             self.experimental as u8,
             self.experimental_tint,
+            self.experimental_refraction,
+            self.experimental_depth,
         )
     }
 
@@ -212,6 +224,13 @@ impl Prefs {
                 Some(("glass_more", v)) => p.look.parse_more(v),
                 Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
                 Some(("glass_experimental", v)) => p.look.experimental = v.trim() == "1",
+                Some(("glass_experimental_bend", v)) => {
+                    let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+                    if n.len() == 2 && n.iter().all(|x| x.is_finite()) {
+                        p.look.experimental_refraction = n[0].clamp(0.0, 2.0);
+                        p.look.experimental_depth = n[1].clamp(0.0, 2.0);
+                    }
+                }
                 Some(("glass_experimental_tint", v)) => {
                     if let Ok(t) = v.trim().parse::<f32>()
                         && t.is_finite()
@@ -544,7 +563,7 @@ mod tests {
         let d = dir("experimental");
         assert!(!Look::default().experimental, "off by default");
         assert_eq!(Look::default().experimental_tint, 0.5, "Apple's default");
-        let look = Look { style: GlassStyle::CRYSTAL, experimental: true, experimental_tint: 0.2, ..Look::default() };
+        let look = Look { style: GlassStyle::CRYSTAL, experimental: true, experimental_tint: 0.2, experimental_refraction: 1.5, ..Look::default() };
         Prefs { look, ..Prefs::default() }.save(&d);
         assert_eq!(Prefs::load(&d).look, look);
         let mut s = Soft::open(crate::shell::Route::GlassAndMotion);

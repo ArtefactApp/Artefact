@@ -305,6 +305,8 @@ rs_exporting_as	Export nach %s …
 rs_file_name_change	Dateiname: %s. Ändern
 rs_first_12_used	Nur die ersten 12 Dateien wurden verwendet.
 rs_glass_clear	Klar
+rs_glass_refraction	Brechung
+rs_glass_thickness	Dicke
 rs_glass_tinted	Getönt
 rs_hide_category	Diese Kategorie ausblenden
 rs_insert_page_after	Seite danach einfügen
