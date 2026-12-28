@@ -3424,3 +3424,32 @@ fn the_catalogs_perms_do_not_change_under_no_changes() {
         );
     }
 }
+
+/// A signed file cut short anywhere before its end, or with a byte changed inside what the
+/// signature covers, is never reported Valid; the same file saved again with a permitted change
+/// keeps the signature Valid.
+#[test]
+fn truncated_or_tampered_signed_files_are_never_valid() {
+    let id = pkcs12::open(&data("rsa-aes.p12"), "test").unwrap();
+    let trust = TrustStore { certs: vec![id.certificate.clone()] };
+    let signed = pdfcraft_sign::sign(&open(&fixture()), &id, &opts()).unwrap();
+    let valid = |bytes: &[u8]| {
+        let Ok(doc) = Document::open(Arc::new(bytes.to_vec())) else { return false };
+        signatures(&doc, bytes, &trust).into_iter().any(|s| s.signed && s.status == Status::Valid)
+    };
+    assert!(valid(&signed));
+    let len = signed.len();
+    for cut in [len - 1, len - 8, len - 40, len * 3 / 4, len / 2, len / 4, 64] {
+        assert!(!valid(&signed[..cut]), "cut to {cut} of {len} bytes");
+    }
+    // Inside the covered ranges: outside the /Contents hole.
+    let hole = contents_span(&signed);
+    for at in [20, hole.0 - 2, hole.1 + 2, len - 30] {
+        let mut tampered = signed.clone();
+        tampered[at] ^= 0x01;
+        assert!(!valid(&tampered), "byte {at} changed");
+    }
+    // A comment added and saved incrementally is permitted for an approval signature.
+    let commented = edit_after(&signed, add_comment);
+    assert!(valid(&commented), "a permitted change after signing kept the signature valid");
+}
