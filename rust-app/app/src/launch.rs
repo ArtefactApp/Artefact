@@ -32,6 +32,9 @@ pub struct Look {
     pub increase_contrast: bool,
     /// Advanced liquid glass is on: `custom` replaces the library's materials.
     pub advanced: bool,
+    /// Experimental liquid glass: Apple's glass as measured, in place of the
+    /// style and the materials, which are kept as they are.
+    pub experimental: bool,
     /// The materials tuned in the Material Lab, in [`GLASSES`] order. Kept
     /// while Advanced is off.
     pub custom: Glasses,
@@ -73,6 +76,7 @@ impl Default for Look {
             reduce_motion: d.reduce_motion,
             increase_contrast: d.increase_contrast,
             advanced: false,
+            experimental: d.experimental_glass,
             custom: default_glasses(),
         }
     }
@@ -90,6 +94,7 @@ impl Look {
             reduce_motion: theme.reduce_motion,
             increase_contrast: theme.increase_contrast,
             advanced,
+            experimental: theme.experimental_glass,
             custom,
         }
     }
@@ -102,6 +107,7 @@ impl Look {
         theme.reduce_transparency = self.reduce_transparency;
         theme.reduce_motion = self.reduce_motion;
         theme.increase_contrast = self.increase_contrast;
+        theme.experimental_glass = self.experimental;
         put_glasses(theme, self.advanced, &self.custom);
     }
 
@@ -127,9 +133,11 @@ impl Look {
         ) + &format!(
             "glass_advanced={}
 glass_custom={}
+glass_experimental={}
 ",
             self.advanced as u8,
-            self.custom.iter().map(material_line).collect::<Vec<_>>().join(";")
+            self.custom.iter().map(material_line).collect::<Vec<_>>().join(";"),
+            self.experimental as u8,
         )
     }
 
@@ -196,6 +204,7 @@ impl Prefs {
                 }
                 Some(("glass_more", v)) => p.look.parse_more(v),
                 Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
+                Some(("glass_experimental", v)) => p.look.experimental = v.trim() == "1",
                 Some(("glass_custom", v)) => {
                     let parts: Vec<&str> = v.split(';').collect();
                     if parts.len() == 5 {
@@ -512,6 +521,26 @@ mod tests {
         // A damaged file leaves the defaults.
         std::fs::write(d.join(FILE), "glass=1,2,x\nglass_more=\n").unwrap();
         assert_eq!(Prefs::load(&d).look, Look::default());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn experimental_glass_is_kept_and_leaves_the_style_alone() {
+        use crate::soft::Soft;
+        let d = dir("experimental");
+        assert!(!Look::default().experimental, "off by default");
+        let look = Look { style: GlassStyle::CRYSTAL, experimental: true, ..Look::default() };
+        Prefs { look, ..Prefs::default() }.save(&d);
+        assert_eq!(Prefs::load(&d).look, look);
+        let mut s = Soft::open(crate::shell::Route::GlassAndMotion);
+        look.put_on(&mut s.ctx.theme);
+        s.wait(2);
+        assert!(s.ctx.theme.experimental_glass);
+        // The style under it is kept for when it is turned off.
+        assert_eq!(s.ctx.theme.glass_style, GlassStyle::CRYSTAL);
+        s.ctx.theme.experimental_glass = false;
+        s.wait(2);
+        assert_eq!(s.ctx.theme.glass_style, GlassStyle::CRYSTAL);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

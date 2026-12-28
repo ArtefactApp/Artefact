@@ -306,6 +306,9 @@ rs_err_no_space	Not enough storage space to save this file.
 rs_err_permission	Permission denied. Couldn't access this file.
 rs_err_signed	Signed PDFs can't be changed this way.
 rs_err_try_again	Something went wrong. Please try again.
+rs_experimental_glass	Experimental liquid glass
+rs_experimental_glass_note	Matches Apple's Liquid Glass. Turns off the Material lab, fine-tune and glass profiles.
+rs_experimental_glass_on	Off while Experimental liquid glass is on.
 rs_export_voice_note	Export voice note
 rs_exporting_as	Exporting to %s…
 rs_file_name_change	File name: %s. Change

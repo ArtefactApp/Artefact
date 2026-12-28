@@ -297,6 +297,9 @@ rs_err_no_space	存储空间不足,无法保存此文件。
 rs_err_permission	权限被拒绝,无法访问此文件。
 rs_err_signed	已签名的 PDF 无法这样修改。
 rs_err_try_again	出了点问题,请重试。
+rs_experimental_glass	实验性液态玻璃
+rs_experimental_glass_note	与 Apple 的液态玻璃一致。将关闭材质实验室、细节设置和玻璃配置。
+rs_experimental_glass_on	实验性液态玻璃开启时不可用。
 rs_export_voice_note	导出语音笔记
 rs_exporting_as	正在导出为 %s…
 rs_file_name_change	文件名:%s。点按更改

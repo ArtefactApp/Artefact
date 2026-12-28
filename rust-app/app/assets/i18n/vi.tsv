@@ -297,6 +297,9 @@ rs_err_no_space	Không đủ dung lượng để lưu tệp này.
 rs_err_permission	Bị từ chối quyền. Không thể truy cập tệp này.
 rs_err_signed	Không thể thay đổi PDF đã ký theo cách này.
 rs_err_try_again	Đã xảy ra lỗi. Vui lòng thử lại.
+rs_experimental_glass	Kính lỏng thử nghiệm
+rs_experimental_glass_note	Giống Liquid Glass của Apple. Tắt phòng thí nghiệm vật liệu, tinh chỉnh và các hồ sơ kính.
+rs_experimental_glass_on	Tắt khi kính lỏng thử nghiệm đang bật.
 rs_export_voice_note	Xuất ghi chú thoại
 rs_exporting_as	Đang xuất sang %s…
 rs_file_name_change	Tên tệp: %s. Đổi

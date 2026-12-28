@@ -297,6 +297,9 @@ rs_err_no_space	Pas assez d'espace de stockage pour enregistrer ce fichier.
 rs_err_permission	Autorisation refusée. Impossible d'accéder à ce fichier.
 rs_err_signed	Les PDF signés ne peuvent pas être modifiés ainsi.
 rs_err_try_again	Un problème est survenu. Réessayez.
+rs_experimental_glass	Verre liquide expérimental
+rs_experimental_glass_note	Reproduit le Liquid Glass d'Apple. Désactive le labo de matériaux, le réglage fin et les profils de verre.
+rs_experimental_glass_on	Désactivé tant que le verre liquide expérimental est activé.
 rs_export_voice_note	Exporter la note vocale
 rs_exporting_as	Exportation en %s…
 rs_file_name_change	Nom du fichier : %s. Modifier

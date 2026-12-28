@@ -301,6 +301,9 @@ rs_err_no_space	Недостаточно места для сохранения 
 rs_err_permission	Доступ запрещён. Не удалось открыть файл.
 rs_err_signed	Подписанные PDF нельзя изменить таким образом.
 rs_err_try_again	Что-то пошло не так. Попробуйте ещё раз.
+rs_experimental_glass	Экспериментальное жидкое стекло
+rs_experimental_glass_note	Повторяет Liquid Glass от Apple. Отключает лабораторию материалов, тонкую настройку и профили стекла.
+rs_experimental_glass_on	Отключено, пока включено экспериментальное жидкое стекло.
 rs_export_voice_note	Экспортировать голосовую заметку
 rs_exporting_as	Экспорт в %s…
 rs_file_name_change	Имя файла: %s. Изменить

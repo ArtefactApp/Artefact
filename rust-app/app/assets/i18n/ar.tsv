@@ -305,6 +305,9 @@ rs_err_no_space	لا توجد مساحة تخزين كافية لحفظ هذا �
 rs_err_permission	تم رفض الإذن. تعذر الوصول إلى هذا الملف.
 rs_err_signed	لا يمكن تغيير ملفات PDF الموقّعة بهذه الطريقة.
 rs_err_try_again	حدث خطأ ما. حاول مرة أخرى.
+rs_experimental_glass	زجاج سائل تجريبي
+rs_experimental_glass_note	يطابق الزجاج السائل من Apple. يوقف مختبر المواد والضبط الدقيق وملفات الزجاج.
+rs_experimental_glass_on	متوقف أثناء تشغيل الزجاج السائل التجريبي.
 rs_export_voice_note	تصدير الملاحظة الصوتية
 rs_exporting_as	جارٍ التصدير إلى %s…
 rs_file_name_change	اسم الملف: %s. تغيير

@@ -297,6 +297,9 @@ rs_err_no_space	Spazio insufficiente per salvare questo file.
 rs_err_permission	Permesso negato. Impossibile accedere a questo file.
 rs_err_signed	I PDF firmati non si possono modificare così.
 rs_err_try_again	Qualcosa è andato storto. Riprova.
+rs_experimental_glass	Vetro liquido sperimentale
+rs_experimental_glass_note	Riproduce il Liquid Glass di Apple. Disattiva il laboratorio materiali, la regolazione fine e i profili del vetro.
+rs_experimental_glass_on	Disattivato finché il vetro liquido sperimentale è attivo.
 rs_export_voice_note	Esporta nota vocale
 rs_exporting_as	Esportazione in %s…
 rs_file_name_change	Nome del file: %s. Cambia

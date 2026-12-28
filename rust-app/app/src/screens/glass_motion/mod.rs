@@ -42,14 +42,18 @@ pub fn legacy_style() -> GlassStyle {
 }
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
-    if data.glass_legacy {
+    // Experimental liquid glass ignores the style, so Legacy has nothing to
+    // put back while it is on (and Increase Contrast is Apple's).
+    let experimental = ctx.theme.experimental_glass;
+    if data.glass_legacy && !experimental {
         lab::enforce_legacy(ctx);
     }
     let phone = area.width() < PHONE;
     if header::page(ctx, area, "glass and motion page", "Liquid glass & motion", |ui| {
+        lab::experimental_section(ui);
         stage(state, ui);
         lab::glass_section(&mut state.lab, ui, &mut data.glass_legacy);
-        lab::accessibility_section(ui, data.glass_legacy);
+        lab::accessibility_section(ui, data.glass_legacy && !ui.ctx.theme.experimental_glass);
         lab::material_section(
             &mut state.lab,
             ui,
@@ -94,6 +98,7 @@ fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
             data.glass_custom = crate::launch::default_glasses();
             let d = Theme::default();
             let t = &mut ui.ctx.theme;
+            t.experimental_glass = d.experimental_glass;
             t.glass_style = d.glass_style;
             t.glass_tint = d.glass_tint;
             t.adaptive = d.adaptive;

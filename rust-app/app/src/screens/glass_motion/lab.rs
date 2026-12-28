@@ -100,9 +100,42 @@ impl Lab {
     }
 }
 
+/// Experimental liquid glass, the first row of the page: Apple's iOS 26 glass
+/// as measured, in place of the glass style, its fine-tune and the Material
+/// lab, which stay as they were and are greyed while it is on.
+pub fn experimental_section(ui: &mut Ui) {
+    ui.space(4.0);
+    rows::panel(ui, |ui, list| {
+        let mut on = ui.ctx.theme.experimental_glass;
+        let row = Row::new(tr("rs_experimental_glass"))
+            .icon(Icon::Layers, Color::BLUE)
+            .note(tr("rs_experimental_glass_note"))
+            .tint(Color::TEAL);
+        if list.toggle(ui, row, &mut on) {
+            ui.ctx.theme.experimental_glass = on;
+        }
+    });
+}
+
 /// The glass style of every glass: the four presets, a fold with the numbers
-/// behind them to tune by hand, and Adapt glass to background.
+/// behind them to tune by hand, and Adapt glass to background. Experimental
+/// liquid glass greys the style and the fine-tune.
 pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
+    let experimental = ui.ctx.theme.experimental_glass;
+    ui.add_enabled(!experimental, |ui| style_section(lab, ui, legacy, experimental));
+    rows::panel(ui, |ui, list| {
+        let mut adaptive = ui.ctx.theme.adaptive;
+        let row = Row::new("Adapt glass to background")
+            .icon(Icon::Drop, Color::YELLOW)
+            .note("Glass turns light or dark to suit what is behind it.")
+            .tint(Color::TEAL);
+        if list.toggle(ui, row, &mut adaptive) {
+            ui.ctx.theme.adaptive = adaptive;
+        }
+    });
+}
+
+fn style_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool, experimental: bool) {
     let custom = if *legacy {
         ui.ctx.theme.glass_style != LEGACY
     } else {
@@ -113,6 +146,9 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
             ui,
             "The glass every control, bar and sheet is made of. Lite draws fastest. Legacy is the Kotlin app's Crystal glass, with only the settings that app had.",
         );
+        if experimental {
+            hint(ui, tr("rs_experimental_glass_on"));
+        }
         ui.caption("Glass style of every glass");
         let width = ui.available_width();
         let names = ["Default", tr("settings_glass_frosted"), tr("settings_glass_crystal"), tr("settings_glass_lite"), "Legacy"];
@@ -182,17 +218,6 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
             ui.ctx.theme.glass_style = style;
         });
     });
-
-    rows::panel(ui, |ui, list| {
-        let mut adaptive = ui.ctx.theme.adaptive;
-        let row = Row::new("Adapt glass to background")
-            .icon(Icon::Drop, Color::YELLOW)
-            .note("Glass turns light or dark to suit what is behind it.")
-            .tint(Color::TEAL);
-        if list.toggle(ui, row, &mut adaptive) {
-            ui.ctx.theme.adaptive = adaptive;
-        }
-    });
 }
 
 /// A hairline between the rows of a list that starts `inset` points in, where
@@ -238,9 +263,14 @@ pub fn material_section(
     custom: &mut Glasses,
 ) {
     text::section_heading(ui, "Material lab", false);
-    if legacy {
+    let experimental = ui.ctx.theme.experimental_glass;
+    if experimental {
+        hint(ui, tr("rs_experimental_glass_on"));
+    } else if legacy {
         hint(ui, "Not in Legacy: the Kotlin app has no material lab.");
     }
+    // Experimental liquid glass takes over as Legacy does.
+    let legacy = legacy || experimental;
     ui.add_enabled(!legacy, |ui| {
         rows::panel(ui, |ui, list| {
             let row = Row::new("Advanced liquid glass")

@@ -297,6 +297,9 @@ rs_err_no_space	Nicht genug Speicherplatz, um diese Datei zu speichern.
 rs_err_permission	Zugriff verweigert. Die Datei ist nicht erreichbar.
 rs_err_signed	Signierte PDFs lassen sich so nicht ändern.
 rs_err_try_again	Etwas ist schiefgelaufen. Bitte versuche es erneut.
+rs_experimental_glass	Experimentelles Liquid Glass
+rs_experimental_glass_note	Entspricht Apples Liquid Glass. Schaltet Material-Labor, Feinabstimmung und Glasprofile aus.
+rs_experimental_glass_on	Aus, solange Experimentelles Liquid Glass an ist.
 rs_export_voice_note	Sprachnotiz exportieren
 rs_exporting_as	Export nach %s …
 rs_file_name_change	Dateiname: %s. Ändern

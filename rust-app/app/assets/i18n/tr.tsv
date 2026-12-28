@@ -298,6 +298,9 @@ rs_err_no_space	Bu dosyayı kaydetmek için yeterli alan yok.
 rs_err_permission	İzin reddedildi. Bu dosyaya erişilemedi.
 rs_err_signed	İmzalı PDF'ler bu şekilde değiştirilemez.
 rs_err_try_again	Bir sorun oluştu. Lütfen tekrar deneyin.
+rs_experimental_glass	Deneysel sıvı cam
+rs_experimental_glass_note	Apple'ın Liquid Glass'ına uyar. Malzeme laboratuvarını, ince ayarı ve cam profillerini kapatır.
+rs_experimental_glass_on	Deneysel sıvı cam açıkken kapalı.
 rs_export_voice_note	Sesli notu dışa aktar
 rs_exporting_as	%s olarak dışa aktarılıyor…
 rs_file_name_change	Dosya adı: %s. Değiştir

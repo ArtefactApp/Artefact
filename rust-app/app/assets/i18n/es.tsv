@@ -297,6 +297,9 @@ rs_err_no_space	No hay espacio suficiente para guardar este archivo.
 rs_err_permission	Permiso denegado. No se pudo acceder a este archivo.
 rs_err_signed	Los PDF firmados no se pueden cambiar así.
 rs_err_try_again	Algo salió mal. Inténtalo de nuevo.
+rs_experimental_glass	Cristal líquido experimental
+rs_experimental_glass_note	Imita el Liquid Glass de Apple. Desactiva el laboratorio de materiales, el ajuste fino y los perfiles de cristal.
+rs_experimental_glass_on	Desactivado mientras el cristal líquido experimental esté activado.
 rs_export_voice_note	Exportar nota de voz
 rs_exporting_as	Exportando a %s…
 rs_file_name_change	Nombre del archivo: %s. Cambiar
