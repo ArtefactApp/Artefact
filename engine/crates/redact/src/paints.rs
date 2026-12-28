@@ -3,7 +3,7 @@
 //! marked page's patterns and soft masks lose all their text: on copies, so that other pages keep
 //! the originals.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use pdfcraft_content::{Op, serialize_ops};
 use pdfcraft_cos::{CosError, Dict, Document, ObjRef, Object, Stream};
@@ -16,7 +16,8 @@ struct Strip<'a> {
     retired: &'a mut Vec<Object>,
     doomed: &'a mut Vec<ObjRef>,
     done: HashMap<(ObjRef, bool), Option<ObjRef>>,
-    open: HashSet<ObjRef>,
+    /// Streams being copied: the number their copy will have, and whether a cycle already uses it.
+    open: HashMap<(ObjRef, bool), (ObjRef, bool)>,
 }
 
 fn refused(detail: &str) -> CosError {
@@ -26,7 +27,7 @@ fn refused(detail: &str) -> CosError {
 /// Point every pattern and soft mask reachable from `res` that holds text at a copy without it.
 /// Returns whether `res` changed.
 pub(crate) fn strip_text(doc: &mut Document, res: &mut Dict, retired: &mut Vec<Object>, doomed: &mut Vec<ObjRef>) -> Result<bool, CosError> {
-    Strip { doc, retired, doomed, done: HashMap::new(), open: HashSet::new() }.resources(res, false)
+    Strip { doc, retired, doomed, done: HashMap::new(), open: HashMap::new() }.resources(res, false)
 }
 
 impl Strip<'_> {
@@ -92,9 +93,16 @@ impl Strip<'_> {
         if subtype.is_some_and(|t| t != b"Form") {
             return Ok(None);
         }
-        if self.open.len() >= MAX_DEPTH || !self.open.insert(r) {
+        // A resource dictionary may list the stream it belongs to: that entry gets the copy too.
+        if let Some((copy, used)) = self.open.get_mut(&(r, text)) {
+            *used = true;
+            return Ok(Some(*copy));
+        }
+        if self.open.len() >= MAX_DEPTH {
             return Err(refused("they nest too deeply"));
         }
+        let reserved = self.doc.add(Object::Null);
+        self.open.insert((r, text), (reserved, false));
         let mut dict = s.dict.clone();
         let mut resources = self.entries(&dict, b"Resources");
         let new_resources = self.resources(&mut resources, text)?;
@@ -120,7 +128,9 @@ impl Strip<'_> {
                 data = Some(serialize_ops(&ops));
             }
         }
-        let copy = if data.is_none() && !new_resources {
+        let used = self.open.remove(&(r, text)).is_some_and(|(_, used)| used);
+        // A number left null is unreachable, so the save drops it.
+        let copy = if data.is_none() && !new_resources && !used {
             None
         } else {
             if new_resources {
@@ -135,9 +145,9 @@ impl Strip<'_> {
                 }
                 None => Stream { dict, raw: s.raw.clone() },
             };
-            Some(self.doc.add(Object::Stream(stream)))
+            self.doc.set(reserved, Object::Stream(stream));
+            Some(reserved)
         };
-        self.open.remove(&r);
         self.done.insert((r, text), copy);
         Ok(copy)
     }
