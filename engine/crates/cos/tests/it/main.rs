@@ -4,5 +4,6 @@ mod bounded_writer;
 mod corpus;
 mod encryption;
 mod proptests;
+mod repair_unlinked_update;
 mod shared_streams;
 mod writer;

@@ -25,6 +25,8 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   path no longer lets the path escape (d25b3b284).
   Text after a Q inside a text object is placed where it is drawn (0457aa88f, #4831).
   A page whose content can't be fully parsed is refused (#6882: f2d64ca13).
+- Damaged files: a last update without /Prev is rebuilt with all its pages (#6561: 6847b1ea7,
+  7de85d520); a negative trailer /Size is ignored when saving (2289b5755, #5566).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
