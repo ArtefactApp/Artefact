@@ -2919,7 +2919,7 @@ fn a_failure_on_a_later_page_leaves_the_document_unchanged() {
     dct.set(b"Filter".to_vec(), Object::name("DCTDecode"));
     let bad = doc.add(Object::Stream(Stream::from_raw(dct, b"garbage".to_vec())));
     doc.update_dict(second, |d| d.set(b"Contents".to_vec(), Object::Ref(bad))).unwrap();
-    mark(&mut doc, 0, &[[0.0, 0.0, 300.0, 300.0]], "");
+    mark(&mut doc, 0, &[[0.0, 0.0, 299.0, 299.0]], "");
     mark(&mut doc, 1, &[[0.0, 0.0, 50.0, 50.0]], "");
     let before: Vec<Object> = [first, second, parent].iter().map(|r| (*doc.get(*r)).clone()).collect();
     let text = content(&doc, 0);
@@ -2969,7 +2969,7 @@ fn do_acts_on_the_operand_before_the_operator_like_the_renderer() {
     // `/Missing /Im Do`: the renderer draws /Im, so redaction must find the image there.
     let img = stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", b"\x00");
     let mut doc = one_page(b"q 100 0 0 100 10 10 cm /Missing /Im Do Q", "/XObject << /Im 7 0 R >>", vec![img]);
-    mark(&mut doc, 0, &[[0.0, 0.0, 300.0, 300.0]], "");
+    mark(&mut doc, 0, &[[0.0, 0.0, 299.0, 299.0]], "");
     let r = apply(&mut doc, None).unwrap();
     assert_eq!(r.images_removed, 1, "{r:?}");
 }
