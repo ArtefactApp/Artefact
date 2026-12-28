@@ -493,7 +493,7 @@ impl App for ArtefactApp {
         );
         // The rename and delete dialogs of the file menu, from any page, and
         // the welcome's wave, finishing over the desk.
-        screens::files::overlays(ctx, nav, data);
+        screens::files::overlays(ctx, data);
         screens::folders::overlays(ctx, nav, data);
         screens::onboarding::overlay(&mut screens.onboarding, ctx);
         screens::qr::overlays(&mut screens.qr, ctx, data);

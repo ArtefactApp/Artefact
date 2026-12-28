@@ -1,6 +1,9 @@
 app_style_clean_detail	Superficies opacas
 app_style_glass	Cristal líquido
 app_style_glass_detail	Predeterminado · Superficies translúcidas
+comments_add	Añadir comentario
+comments_copy_text	Copiar texto
+comments_edit	Editar comentario
 common_back	Atrás
 common_cancel	Cancelar
 common_create	Crear
@@ -17,9 +20,11 @@ common_share	Compartir
 common_sign	Firmar
 common_today	Hoy
 common_tool_combine	Combinar archivos
+common_tool_comment	Comentar
 common_tool_compress	Comprimir PDF
 common_tool_create_pdf	Crear PDF
 common_tool_crop	Recortar páginas
+common_tool_draw	Dibujar
 common_tool_edit_pdf	Editar PDF
 common_tool_export	Exportar PDF
 common_tool_fill_sign	Rellenar y firmar
@@ -74,6 +79,7 @@ files_menu_reverse	Orden inverso
 files_this_week	Esta semana
 fill_tab_image	Imagen
 folder_add	Añadir a una carpeta
+folder_change_icon	Cambiar icono
 folder_delete	Eliminar carpeta
 folder_delete_title	¿Eliminar esta carpeta?
 folder_move	Mover a una carpeta
@@ -232,13 +238,15 @@ notes_add_item	Añadir un elemento
 notes_body_hint	Toca aquí para seguir…
 notes_list_empty	Aún no tiene nada
 notes_list_title_hint	Nombre de la lista
-notes_pin	Fijar arriba
 notes_unpin	No fijar
 ocr_import_hint	Selecciona srp.traineddata o srp_latn.traineddata de la colección oficial tessdata_fast de Tesseract.
 ocr_import_model	Importar archivo de idioma
 ocr_language	Idioma del reconocimiento de texto
 ocr_remove_model	Eliminar %1$s
+office_export_pdf	Exportar como PDF
+pages_extract	Extraer
 pages_rotate_left	Izquierda
+pages_rotate_right	Derecha
 photo_adjust	Ajustar
 photo_blacks	Negros
 photo_blur	Desenfocar
@@ -255,6 +263,7 @@ photo_font_unusable	Ese archivo no es una fuente que Artefact pueda usar
 photo_free	Libre
 photo_highlights	Luces
 photo_original	Original
+photo_preview	Vista previa
 photo_rotate	Girar
 photo_saturation	Saturación
 photo_shadows	Sombras
@@ -276,27 +285,47 @@ read_aloud_stop_reading	Dejar de leer
 read_aloud_voice_settings	Ajustes de voz
 root_skip	Omitir
 rs_archive_n	Archivo (%d)
+rs_arrange_categories	Ordenar categorías
+rs_category_hidden	Su categoría está oculta
 rs_choose_pages_export	Elige las páginas para exportar como %s
 rs_completed_at	Completada el %s
 rs_completion_unknown	Hora de finalización desconocida
+rs_copy	Copiar
+rs_deselect	Deseleccionar
 rs_err_cant_read	No se pudo leer este archivo.
 rs_err_no_space	No hay espacio suficiente para guardar este archivo.
 rs_err_permission	Permiso denegado. No se pudo acceder a este archivo.
 rs_err_signed	Los PDF firmados no se pueden cambiar así.
 rs_err_try_again	Algo salió mal. Inténtalo de nuevo.
+rs_export_voice_note	Exportar nota de voz
 rs_exporting_as	Exportando a %s…
 rs_file_name_change	Nombre del archivo: %s. Cambiar
 rs_first_12_used	Solo se usaron los primeros 12 archivos.
+rs_hide_category	Ocultar esta categoría
+rs_insert_page_after	Insertar página después
 rs_level_high	Alta
 rs_level_low	Baja
 rs_level_medium	Media
+rs_my_qr	Mi QR
 rs_new_password	Contraseña nueva
 rs_ocr_about	Lee las palabras de las páginas escaneadas y añade una capa de texto invisible para que puedas buscar, copiar y marcar.
 rs_ocr_done	Texto reconocido. Ya se puede seleccionar, copiar y buscar.
 rs_ocr_skip	Omitir páginas que ya tienen texto
 rs_ocr_title	PDF con búsqueda
+rs_open_recent	Abrir recientes
+rs_pin	Fijar
+rs_plus_menu	Menú +
+rs_plus_menu_empty	El menú está vacío, así que + abre esta lista. Activa un elemento.
+rs_plus_menu_hint	Activa o desactiva elementos. Arrastra los puntos para reordenar.
+rs_plus_menu_note	Qué elementos muestra y en qué orden
+rs_qr_scanner	Escáner de QR
+rs_reorder	Reordenar %s
 rs_repeat_password	Repite la contraseña
+rs_rotate_left	Girar a la izquierda
+rs_rotate_right	Girar a la derecha
 rs_saved_n_downloads	%s guardado en Descargas
+rs_select	Seleccionar
+rs_select_pages	Seleccionar páginas
 rs_split_pdf	Dividir PDF
 rs_split_saved	Partes guardadas en Descargas
 rs_texture	Textura
@@ -427,6 +456,9 @@ trash_erase	Eliminar definitivamente
 trash_restore	Restaurar
 ui_hide_password	Ocultar contraseña
 ui_show_password	Mostrar contraseña
+viewer_add_comment	Añadir comentario
+viewer_add_image	Añadir imagen
+viewer_add_text	Añadir texto
 viewer_copy_text	Copiar texto
 voice_export	Guardar en Descargas
 voice_export_name	Nota de voz
@@ -518,3 +550,4 @@ whatsnew_x_retyped	El texto reescrito en un PDF ya no se vuelve invisible.
 whatsnew_x_rotate	El texto del PDF se ve nítido al girar a horizontal.
 whatsnew_x_tabs	Los nombres largos de hojas quedan dentro de sus pestañas.
 whatsnew_x_wallpaper	El texto se lee bien sobre fondos de pantalla personalizados.
+word_edit	Editar documento

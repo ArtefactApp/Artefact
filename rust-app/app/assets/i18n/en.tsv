@@ -3,6 +3,9 @@ app_style_glass	Liquid Glass
 app_style_glass_detail	Default · Translucent surfaces
 code_about	Create a QR code for a link, contact or message.
 code_title	QR Toolkit
+comments_add	Add comment
+comments_copy_text	Copy text
+comments_edit	Edit comment
 common_back	Back
 common_cancel	Cancel
 common_create	Create
@@ -19,9 +22,11 @@ common_share	Share
 common_sign	Sign
 common_today	Today
 common_tool_combine	Combine files
+common_tool_comment	Comment
 common_tool_compress	Compress PDF
 common_tool_create_pdf	Create PDF
 common_tool_crop	Crop pages
+common_tool_draw	Draw
 common_tool_edit_pdf	Edit PDF
 common_tool_export	Export PDF
 common_tool_fill_sign	Fill & Sign
@@ -78,6 +83,7 @@ files_menu_reverse	Reverse order
 files_this_week	This week
 fill_tab_image	Image
 folder_add	Add to folder
+folder_change_icon	Change icon
 folder_delete	Delete folder
 folder_delete_title	Delete this folder?
 folder_move	Move to folder
@@ -239,13 +245,15 @@ notes_add_item	Add an item
 notes_body_hint	Tap here to continue…
 notes_list_empty	Nothing on it yet
 notes_list_title_hint	List name
-notes_pin	Pin to the top
 notes_unpin	Unpin
 ocr_import_hint	Choose srp.traineddata or srp_latn.traineddata from the official Tesseract tessdata_fast collection.
 ocr_import_model	Import language file
 ocr_language	Text recognition language
 ocr_remove_model	Remove %1$s
+office_export_pdf	Export as PDF
+pages_extract	Extract
 pages_rotate_left	Left
+pages_rotate_right	Right
 photo_adjust	Adjust
 photo_blacks	Blacks
 photo_blur	Blur
@@ -262,6 +270,7 @@ photo_font_unusable	That file isn't a font Artefact can use
 photo_free	Free
 photo_highlights	Highlights
 photo_original	Original
+photo_preview	Preview
 photo_rotate	Rotate
 photo_saturation	Saturation
 photo_shadows	Shadows
@@ -285,27 +294,47 @@ read_aloud_stop_reading	Stop reading
 read_aloud_voice_settings	Voice settings
 root_skip	Skip
 rs_archive_n	Archive (%d)
+rs_arrange_categories	Arrange categories
+rs_category_hidden	Its category is hidden
 rs_choose_pages_export	Choose pages to export as %s
 rs_completed_at	Completed %s
 rs_completion_unknown	Completion time unknown
+rs_copy	Copy
+rs_deselect	Deselect
 rs_err_cant_read	Couldn't read this file.
 rs_err_no_space	Not enough storage space to save this file.
 rs_err_permission	Permission denied. Couldn't access this file.
 rs_err_signed	Signed PDFs can't be changed this way.
 rs_err_try_again	Something went wrong. Please try again.
+rs_export_voice_note	Export voice note
 rs_exporting_as	Exporting to %s…
 rs_file_name_change	File name: %s. Change
 rs_first_12_used	Only the first 12 files were used.
+rs_hide_category	Hide this category
+rs_insert_page_after	Insert page after
 rs_level_high	High
 rs_level_low	Low
 rs_level_medium	Medium
+rs_my_qr	My QR
 rs_new_password	New password
 rs_ocr_about	Reads words on scanned pages and adds an invisible text layer so you can search, copy, and mark them up.
 rs_ocr_done	Text recognized. It can now be selected, copied and searched.
 rs_ocr_skip	Skip pages that already have text
 rs_ocr_title	Searchable PDF
+rs_open_recent	Open Recent
+rs_pin	Pin
+rs_plus_menu	+ menu
+rs_plus_menu_empty	Nothing is on the menu, so + opens this list. Switch an item on.
+rs_plus_menu_hint	Switch items on or off. Drag the dots to reorder.
+rs_plus_menu_note	Which items it shows, and their order
+rs_qr_scanner	QR scanner
+rs_reorder	Reorder %s
 rs_repeat_password	Repeat the password
+rs_rotate_left	Rotate left
+rs_rotate_right	Rotate right
 rs_saved_n_downloads	Saved %s to Downloads
+rs_select	Select
+rs_select_pages	Select pages
 rs_split_pdf	Split PDF
 rs_split_saved	Saved the parts to Downloads
 rs_texture	Texture
@@ -436,6 +465,9 @@ trash_erase	Delete permanently
 trash_restore	Restore
 ui_hide_password	Hide password
 ui_show_password	Show password
+viewer_add_comment	Add comment
+viewer_add_image	Add image
+viewer_add_text	Add text
 viewer_copy_text	Copy text
 voice_export	Save to Downloads
 voice_export_name	Voice note
@@ -453,7 +485,6 @@ voice_stop_recording	Stop recording
 voice_too_short	Too short to keep. Hold on a little longer.
 web_copy	Copy link
 web_open	Open in browser
-web_preview	Preview link
 welcome_card_overview	Daily overview
 welcome_desk_accent	together.
 welcome_desk_body	PDFs, notes, to-do lists, photos and voice notes live side by side, each on its own card.
@@ -530,3 +561,4 @@ whatsnew_x_retyped	Retyped PDF text no longer goes invisible.
 whatsnew_x_rotate	PDF text stays sharp after you turn to landscape.
 whatsnew_x_tabs	Long sheet names stay inside their tabs.
 whatsnew_x_wallpaper	Text reads clearly over custom wallpapers.
+word_edit	Edit document

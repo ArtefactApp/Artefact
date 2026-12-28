@@ -243,7 +243,7 @@ fn pages_long_press_menu() -> Result<(), String> {
         shoot(&r, &format!("menu{tag}"))?;
         // Choose "Select pages": organizing, with that page ticked. The title,
         // the lead button and the bar change over, frame by frame.
-        r.click(vec2(195.0, 197.0));
+        r.click(vec2(171.0, 242.0));
         // The choice runs once the menu has folded back into its place.
         r.wait(16);
         let mut frames = Vec::new();

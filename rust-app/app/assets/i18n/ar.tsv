@@ -1,6 +1,9 @@
 app_style_clean_detail	أسطح معتمة
 app_style_glass	الزجاج السائل
 app_style_glass_detail	الافتراضي · أسطح شبه شفافة
+comments_add	إضافة تعليق
+comments_copy_text	نسخ النص
+comments_edit	تحرير التعليق
 common_back	رجوع
 common_cancel	إلغاء
 common_create	إنشاء
@@ -17,9 +20,11 @@ common_share	مشاركة
 common_sign	توقيع
 common_today	اليوم
 common_tool_combine	دمج الملفات
+common_tool_comment	تعليق
 common_tool_compress	ضغط PDF
 common_tool_create_pdf	إنشاء PDF
 common_tool_crop	اقتصاص الصفحات
+common_tool_draw	رسم
 common_tool_edit_pdf	تحرير PDF
 common_tool_export	تصدير PDF
 common_tool_fill_sign	تعبئة وتوقيع
@@ -78,6 +83,7 @@ files_menu_reverse	عكس الترتيب
 files_this_week	هذا الأسبوع
 fill_tab_image	صورة
 folder_add	إضافة إلى مجلد
+folder_change_icon	تغيير الأيقونة
 folder_delete	حذف المجلد
 folder_delete_title	حذف هذا المجلد؟
 folder_move	نقل إلى مجلد
@@ -240,13 +246,15 @@ notes_add_item	إضافة عنصر
 notes_body_hint	انقر هنا للمتابعة…
 notes_list_empty	لا شيء فيها بعد
 notes_list_title_hint	اسم القائمة
-notes_pin	تثبيت في الأعلى
 notes_unpin	إلغاء التثبيت
 ocr_import_hint	اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.
 ocr_import_model	استيراد ملف لغة
 ocr_language	لغة التعرّف على النص
 ocr_remove_model	إزالة %1$s
+office_export_pdf	تصدير بصيغة PDF
+pages_extract	استخراج
 pages_rotate_left	يسار
+pages_rotate_right	يمين
 photo_adjust	ضبط
 photo_blacks	الأسود
 photo_blur	تمويه
@@ -263,6 +271,7 @@ photo_font_unusable	هذا الملف ليس خطًا يمكن لـ Artefact ا�
 photo_free	حر
 photo_highlights	الإضاءات
 photo_original	الأصل
+photo_preview	معاينة
 photo_rotate	تدوير
 photo_saturation	التشبع
 photo_shadows	الظلال
@@ -284,27 +293,47 @@ read_aloud_stop_reading	إيقاف القراءة
 read_aloud_voice_settings	إعدادات الصوت
 root_skip	تخطي
 rs_archive_n	الأرشيف (%d)
+rs_arrange_categories	ترتيب الفئات
+rs_category_hidden	فئته مخفية
 rs_choose_pages_export	اختر الصفحات لتصديرها بصيغة %s
 rs_completed_at	اكتملت في %s
 rs_completion_unknown	وقت الإكمال غير معروف
+rs_copy	نسخ
+rs_deselect	إلغاء التحديد
 rs_err_cant_read	تعذرت قراءة هذا الملف.
 rs_err_no_space	لا توجد مساحة تخزين كافية لحفظ هذا الملف.
 rs_err_permission	تم رفض الإذن. تعذر الوصول إلى هذا الملف.
 rs_err_signed	لا يمكن تغيير ملفات PDF الموقّعة بهذه الطريقة.
 rs_err_try_again	حدث خطأ ما. حاول مرة أخرى.
+rs_export_voice_note	تصدير الملاحظة الصوتية
 rs_exporting_as	جارٍ التصدير إلى %s…
 rs_file_name_change	اسم الملف: %s. تغيير
 rs_first_12_used	تم استخدام أول 12 ملفًا فقط.
+rs_hide_category	إخفاء هذه الفئة
+rs_insert_page_after	إدراج صفحة بعدها
 rs_level_high	مرتفع
 rs_level_low	منخفض
 rs_level_medium	متوسط
+rs_my_qr	رمز QR الخاص بي
 rs_new_password	كلمة مرور جديدة
 rs_ocr_about	يقرأ الكلمات في الصفحات الممسوحة ويضيف طبقة نص غير مرئية لتتمكن من البحث فيها ونسخها ووضع علامات عليها.
 rs_ocr_done	تم التعرف على النص. يمكنك الآن تحديده ونسخه والبحث فيه.
 rs_ocr_skip	تخطَّ الصفحات التي تحتوي نصًا بالفعل
 rs_ocr_title	PDF قابل للبحث
+rs_open_recent	فتح الأخيرة
+rs_pin	تثبيت
+rs_plus_menu	قائمة +
+rs_plus_menu_empty	القائمة فارغة، لذا يفتح الزر + هذه اللائحة. شغّل أحد العناصر.
+rs_plus_menu_hint	شغّل العناصر أو أوقفها. اسحب النقاط لإعادة الترتيب.
+rs_plus_menu_note	العناصر التي تظهر فيها وترتيبها
+rs_qr_scanner	ماسح QR
+rs_reorder	إعادة ترتيب %s
 rs_repeat_password	أعد كتابة كلمة المرور
+rs_rotate_left	تدوير لليسار
+rs_rotate_right	تدوير لليمين
 rs_saved_n_downloads	تم حفظ %s في التنزيلات
+rs_select	تحديد
+rs_select_pages	تحديد الصفحات
 rs_split_pdf	تقسيم PDF
 rs_split_saved	تم حفظ الأجزاء في التنزيلات
 rs_texture	الملمس
@@ -435,6 +464,9 @@ trash_erase	حذف نهائي
 trash_restore	استعادة
 ui_hide_password	إخفاء كلمة المرور
 ui_show_password	إظهار كلمة المرور
+viewer_add_comment	إضافة تعليق
+viewer_add_image	إضافة صورة
+viewer_add_text	إضافة نص
 viewer_copy_text	نسخ النص
 voice_export	حفظ في التنزيلات
 voice_export_name	ملاحظة صوتية
@@ -526,3 +558,4 @@ whatsnew_x_retyped	لم يعد نص PDF المُعاد كتابته يختفي.
 whatsnew_x_rotate	يبقى نص PDF واضحًا بعد التدوير إلى الوضع الأفقي.
 whatsnew_x_tabs	تبقى أسماء الأوراق الطويلة داخل علاماتها.
 whatsnew_x_wallpaper	يُقرأ النص بوضوح فوق الخلفيات المخصصة.
+word_edit	تعديل المستند

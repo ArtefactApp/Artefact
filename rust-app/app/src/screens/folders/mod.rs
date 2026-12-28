@@ -14,9 +14,11 @@ use rust_glass::widgets::dialog::{alert, modal, sheet};
 use rust_glass::widgets::menu::{MenuButton, MenuItem, context_menu};
 use rust_glass::widgets::press::flat_press;
 
+use crate::i18n::tr;
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
 use crate::kit::mascot::{self, Mood};
+use crate::kit::menu::{MenuActions, menu_divider};
 use crate::kit::rows;
 use crate::kit::text::{backdrop_dark, hero_text};
 use crate::mock::{Data, FOLDER_ICONS, FolderId};
@@ -154,27 +156,43 @@ pub fn ask_new(ctx: &mut Context) {
     });
 }
 
-/// The rows of a folder's menu: on its own page, ways to make something in it
-/// first; on the desk, Open. Returns true when a row was chosen.
+/// The rows of a folder's menu: the most used side by side (on its own page,
+/// ways to make something in it; on the desk, Open, Rename and Change icon),
+/// then the rest, Delete last. Returns true when something was chosen.
 pub fn folder_menu(ui: &mut Ui, id: FolderId, nav: &mut Nav, on_page: bool) -> bool {
     let mut close = false;
+    let (mut rename, mut icon) = (false, false);
     if on_page {
-        for (label, icon, what) in [
-            ("New note", Icon::Pencil, 0u8),
-            ("New to-do list", Icon::Check, 1),
-            ("New mind map", Icon::Layers, 2),
-        ] {
-            if ui.add(MenuItem::new(label).icon(icon)).clicked() {
-                with(ui.ctx, |a| a.picking = None);
-                ui.ctx.set(Id::new("artefact folders make"), Some((id, what)));
+        let make = [
+            (Icon::Pencil, tr("create_note")),
+            (Icon::Check, tr("create_list")),
+            (Icon::Layers, tr("mindmap_title")),
+        ];
+        if let Some(what) = MenuActions::new(&make).show(ui) {
+            with(ui.ctx, |a| a.picking = None);
+            ui.ctx.set(Id::new("artefact folders make"), Some((id, what as u8)));
+            close = true;
+        }
+        menu_divider(ui);
+        rename = ui.add(MenuItem::new(tr("common_rename")).icon(Icon::Pencil)).clicked();
+        icon = ui.add(MenuItem::new(tr("folder_change_icon")).icon(Icon::Palette).chevron()).clicked();
+    } else {
+        let quick = [
+            (Icon::Folder, tr("common_open")),
+            (Icon::Pencil, tr("common_rename")),
+            (Icon::Palette, tr("folder_change_icon")),
+        ];
+        match MenuActions::new(&quick).show(ui) {
+            Some(0) => {
+                nav.push(Route::Folder(id));
                 close = true;
             }
+            Some(1) => rename = true,
+            Some(_) => icon = true,
+            None => {}
         }
-    } else if ui.add(MenuItem::new("Open").icon(Icon::Folder)).clicked() {
-        nav.push(Route::Folder(id));
-        close = true;
     }
-    if ui.add(MenuItem::new("Rename").icon(Icon::Pencil)).clicked() {
+    if rename {
         with(ui.ctx, |a| {
             a.naming = Naming::Rename(id);
             a.name.clear();
@@ -182,12 +200,12 @@ pub fn folder_menu(ui: &mut Ui, id: FolderId, nav: &mut Nav, on_page: bool) -> b
         });
         close = true;
     }
-    if ui.add(MenuItem::new("Change icon").icon(Icon::Palette)).clicked() {
+    if icon {
         with(ui.ctx, |a| a.icon_for = Some(id));
         close = true;
     }
-    ui.separator();
-    if ui.add(MenuItem::new("Delete folder").icon(Icon::Trash).destructive()).clicked() {
+    menu_divider(ui);
+    if ui.add(MenuItem::new(tr("folder_delete")).icon(Icon::Trash).destructive()).clicked() {
         with(ui.ctx, |a| a.deleting = Some(id));
         close = true;
     }
@@ -713,17 +731,18 @@ fn grid(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data, fid: Fol
         context_menu(ui.ctx, &hit, 230.0, |ui| {
             let menu = hit.id.with("ctx");
             let mut close = false;
-            if ui.add(MenuItem::new("Open").icon(Icon::Window)).clicked() {
+            if ui.add(MenuItem::new(tr("common_open")).icon(Icon::Window)).clicked() {
                 crate::screens::home::open(*card, crate::mock::Category::All, nav, data, &mut None, &mut None);
                 close = true;
             }
+            menu_divider(ui);
             if let Card::Doc(d) = card {
-                if ui.add(MenuItem::new("Take out of folder").icon(Icon::Minus)).clicked() {
+                if ui.add(MenuItem::new(tr("folder_take_out")).icon(Icon::Minus)).clicked() {
                     let name = data.doc(*d).map_or_else(String::new, |d| d.name.clone());
                     data.put_file_in_folder(crate::mock::FolderFile { name, ..Default::default() }, None);
                     close = true;
                 }
-            } else if ui.add(MenuItem::new("Move to folder").icon(Icon::Folder)).clicked() {
+            } else if ui.add(MenuItem::new(tr("folder_move")).icon(Icon::Folder).chevron()).clicked() {
                 pick_for(ui.ctx, key.clone());
                 close = true;
             }

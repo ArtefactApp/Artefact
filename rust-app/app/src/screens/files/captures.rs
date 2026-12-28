@@ -220,7 +220,7 @@ fn files_actions() -> Result<(), String> {
     assert!(rig.app.screens.files.sort_by_name, "sort by name");
     rig.click(MORE);
     rig.wait(80);
-    rig.click(vec2(260.0, 116.0));
+    rig.click(vec2(260.0, 170.0));
     rig.settle(2.0);
     println!("kind: {:?}", rig.app.screens.files.kind);
     assert_eq!(rig.app.screens.files.kind, super::model::Kind::Pdfs);
@@ -232,7 +232,7 @@ fn files_actions() -> Result<(), String> {
     // The quick action Rename opens its dialog a moment after the menu closes.
     rig.click(ROW_MORE);
     rig.wait(90);
-    rig.click(vec2(213.0, 360.0));
+    rig.click(vec2(248.0, 321.0));
     rig.settle(2.0);
     assert!(actions::with(&mut rig.host.ctx, |s| s.dialog_open()), "rename dialog open");
     rig.key(Key::Escape);
@@ -242,7 +242,7 @@ fn files_actions() -> Result<(), String> {
     let before = rig.app.data.documents.len();
     rig.click(ROW_MORE);
     rig.wait(90);
-    rig.click(vec2(140.0, 741.0));
+    rig.click(vec2(174.0, 854.0));
     rig.settle(2.0);
     assert!(actions::with(&mut rig.host.ctx, |s| s.dialog_open()), "delete alert open");
     shoot(&rig, "dialog-delete-from-menu")?;

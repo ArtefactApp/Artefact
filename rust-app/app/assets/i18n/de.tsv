@@ -1,6 +1,9 @@
 app_style_clean_detail	Deckende Flächen
 app_style_glass	Flüssiges Glas
 app_style_glass_detail	Standard · Durchscheinende Flächen
+comments_add	Kommentar hinzufügen
+comments_copy_text	Text kopieren
+comments_edit	Kommentar bearbeiten
 common_back	Zurück
 common_cancel	Abbrechen
 common_create	Erstellen
@@ -17,9 +20,11 @@ common_share	Teilen
 common_sign	Unterschreiben
 common_today	Heute
 common_tool_combine	Dateien zusammenführen
+common_tool_comment	Kommentieren
 common_tool_compress	PDF komprimieren
 common_tool_create_pdf	PDF erstellen
 common_tool_crop	Seiten zuschneiden
+common_tool_draw	Zeichnen
 common_tool_edit_pdf	PDF bearbeiten
 common_tool_export	PDF exportieren
 common_tool_fill_sign	Ausfüllen und unterschreiben
@@ -74,6 +79,7 @@ files_menu_reverse	Umgekehrte Reihenfolge
 files_this_week	Diese Woche
 fill_tab_image	Bild
 folder_add	Zu Ordner hinzufügen
+folder_change_icon	Symbol ändern
 folder_delete	Ordner löschen
 folder_delete_title	Diesen Ordner löschen?
 folder_move	In Ordner verschieben
@@ -232,13 +238,15 @@ notes_add_item	Eintrag hinzufügen
 notes_body_hint	Hier tippen, um weiterzuschreiben…
 notes_list_empty	Noch nichts drauf
 notes_list_title_hint	Name der Liste
-notes_pin	Oben anheften
 notes_unpin	Lösen
 ocr_import_hint	Wähle srp.traineddata oder srp_latn.traineddata aus der offiziellen Sammlung tessdata_fast von Tesseract.
 ocr_import_model	Sprachdatei importieren
 ocr_language	Sprache der Texterkennung
 ocr_remove_model	%1$s entfernen
+office_export_pdf	Als PDF exportieren
+pages_extract	Extrahieren
 pages_rotate_left	Links
+pages_rotate_right	Rechts
 photo_adjust	Anpassen
 photo_blacks	Schwarz
 photo_blur	Weichzeichnen
@@ -255,6 +263,7 @@ photo_font_unusable	Diese Datei ist keine Schrift, die Artefact verwenden kann
 photo_free	Frei
 photo_highlights	Lichter
 photo_original	Original
+photo_preview	Vorschau
 photo_rotate	Drehen
 photo_saturation	Sättigung
 photo_shadows	Tiefen
@@ -276,27 +285,47 @@ read_aloud_stop_reading	Vorlesen beenden
 read_aloud_voice_settings	Spracheinstellungen
 root_skip	Überspringen
 rs_archive_n	Archiv (%d)
+rs_arrange_categories	Kategorien anordnen
+rs_category_hidden	Seine Kategorie ist ausgeblendet
 rs_choose_pages_export	Seiten für den Export als %s wählen
 rs_completed_at	Erledigt am %s
 rs_completion_unknown	Zeitpunkt unbekannt
+rs_copy	Kopieren
+rs_deselect	Abwählen
 rs_err_cant_read	Diese Datei konnte nicht gelesen werden.
 rs_err_no_space	Nicht genug Speicherplatz, um diese Datei zu speichern.
 rs_err_permission	Zugriff verweigert. Die Datei ist nicht erreichbar.
 rs_err_signed	Signierte PDFs lassen sich so nicht ändern.
 rs_err_try_again	Etwas ist schiefgelaufen. Bitte versuche es erneut.
+rs_export_voice_note	Sprachnotiz exportieren
 rs_exporting_as	Export nach %s …
 rs_file_name_change	Dateiname: %s. Ändern
 rs_first_12_used	Nur die ersten 12 Dateien wurden verwendet.
+rs_hide_category	Diese Kategorie ausblenden
+rs_insert_page_after	Seite danach einfügen
 rs_level_high	Hoch
 rs_level_low	Niedrig
 rs_level_medium	Mittel
+rs_my_qr	Mein QR
 rs_new_password	Neues Passwort
 rs_ocr_about	Liest Wörter auf gescannten Seiten und fügt eine unsichtbare Textebene hinzu, damit du suchen, kopieren und markieren kannst.
 rs_ocr_done	Text erkannt. Er lässt sich jetzt auswählen, kopieren und durchsuchen.
 rs_ocr_skip	Seiten mit vorhandenem Text überspringen
 rs_ocr_title	Durchsuchbares PDF
+rs_open_recent	Zuletzt verwendet öffnen
+rs_pin	Anheften
+rs_plus_menu	+-Menü
+rs_plus_menu_empty	Das Menü ist leer, daher öffnet + diese Liste. Schalte einen Eintrag ein.
+rs_plus_menu_hint	Einträge ein- oder ausschalten. Zum Sortieren an den Punkten ziehen.
+rs_plus_menu_note	Welche Einträge es zeigt und in welcher Reihenfolge
+rs_qr_scanner	QR-Scanner
+rs_reorder	%s verschieben
 rs_repeat_password	Passwort wiederholen
+rs_rotate_left	Nach links drehen
+rs_rotate_right	Nach rechts drehen
 rs_saved_n_downloads	%s in Downloads gespeichert
+rs_select	Auswählen
+rs_select_pages	Seiten auswählen
 rs_split_pdf	PDF teilen
 rs_split_saved	Teile in Downloads gespeichert
 rs_texture	Textur
@@ -427,6 +456,9 @@ trash_erase	Endgültig löschen
 trash_restore	Wiederherstellen
 ui_hide_password	Passwort ausblenden
 ui_show_password	Passwort anzeigen
+viewer_add_comment	Kommentar hinzufügen
+viewer_add_image	Bild hinzufügen
+viewer_add_text	Text hinzufügen
 viewer_copy_text	Text kopieren
 voice_export	In Downloads speichern
 voice_export_name	Sprachnotiz
@@ -518,3 +550,4 @@ whatsnew_x_retyped	Neu geschriebener PDF-Text wird nicht mehr unsichtbar.
 whatsnew_x_rotate	PDF-Text bleibt scharf, wenn du ins Querformat drehst.
 whatsnew_x_tabs	Lange Tabellennamen bleiben in ihren Tabs.
 whatsnew_x_wallpaper	Text ist über eigenen Hintergrundbildern gut lesbar.
+word_edit	Dokument bearbeiten

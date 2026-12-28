@@ -1,6 +1,9 @@
 app_style_clean_detail	实色表面
 app_style_glass	液态玻璃
 app_style_glass_detail	默认 · 半透明表面
+comments_add	添加批注
+comments_copy_text	复制文本
+comments_edit	编辑批注
 common_back	返回
 common_cancel	取消
 common_create	新建
@@ -17,9 +20,11 @@ common_share	分享
 common_sign	签名
 common_today	今天
 common_tool_combine	合并文件
+common_tool_comment	批注
 common_tool_compress	压缩 PDF
 common_tool_create_pdf	创建 PDF
 common_tool_crop	裁剪页面
+common_tool_draw	绘制
 common_tool_edit_pdf	编辑 PDF
 common_tool_export	导出 PDF
 common_tool_fill_sign	填写和签名
@@ -74,6 +79,7 @@ files_menu_reverse	倒序
 files_this_week	本周
 fill_tab_image	图片
 folder_add	添加到文件夹
+folder_change_icon	更换图标
 folder_delete	删除文件夹
 folder_delete_title	删除此文件夹？
 folder_move	移到文件夹
@@ -232,13 +238,15 @@ notes_add_item	添加事项
 notes_body_hint	轻点这里继续写…
 notes_list_empty	还没有待办事项
 notes_list_title_hint	清单名称
-notes_pin	置顶
 notes_unpin	取消置顶
 ocr_import_hint	请选择 Tesseract 官方 tessdata_fast 模型库中的 srp.traineddata 或 srp_latn.traineddata。
 ocr_import_model	导入语言文件
 ocr_language	文字识别语言
 ocr_remove_model	移除%1$s
+office_export_pdf	导出为 PDF
+pages_extract	提取
 pages_rotate_left	左转
+pages_rotate_right	右转
 photo_adjust	调整
 photo_blacks	黑色色阶
 photo_blur	模糊
@@ -255,6 +263,7 @@ photo_font_unusable	该文件不是 Artefact 可用的字体
 photo_free	自由裁剪
 photo_highlights	高光
 photo_original	原图
+photo_preview	预览
 photo_rotate	旋转
 photo_saturation	饱和度
 photo_shadows	阴影
@@ -276,27 +285,47 @@ read_aloud_stop_reading	停止朗读
 read_aloud_voice_settings	语音设置
 root_skip	跳过
 rs_archive_n	归档 (%d)
+rs_arrange_categories	排列类别
+rs_category_hidden	其类别已隐藏
 rs_choose_pages_export	选择要导出为 %s 的页面
 rs_completed_at	完成于 %s
 rs_completion_unknown	完成时间未知
+rs_copy	复制
+rs_deselect	取消选择
 rs_err_cant_read	无法读取此文件。
 rs_err_no_space	存储空间不足,无法保存此文件。
 rs_err_permission	权限被拒绝,无法访问此文件。
 rs_err_signed	已签名的 PDF 无法这样修改。
 rs_err_try_again	出了点问题,请重试。
+rs_export_voice_note	导出语音笔记
 rs_exporting_as	正在导出为 %s…
 rs_file_name_change	文件名:%s。点按更改
 rs_first_12_used	仅使用了前 12 个文件。
+rs_hide_category	隐藏此类别
+rs_insert_page_after	在其后插入页面
 rs_level_high	高
 rs_level_low	低
 rs_level_medium	中
+rs_my_qr	我的二维码
 rs_new_password	新密码
 rs_ocr_about	识别扫描页面上的文字,并添加不可见的文字层,方便搜索、复制和标注。
 rs_ocr_done	文字已识别,现在可以选择、复制和搜索。
 rs_ocr_skip	跳过已有文字的页面
 rs_ocr_title	可搜索的 PDF
+rs_open_recent	打开最近使用
+rs_pin	置顶
+rs_plus_menu	+ 菜单
+rs_plus_menu_empty	菜单中没有任何项目，因此 + 会打开此列表。请开启一个项目。
+rs_plus_menu_hint	开启或关闭项目。拖动圆点可调整顺序。
+rs_plus_menu_note	显示哪些项目及其顺序
+rs_qr_scanner	二维码扫描器
+rs_reorder	调整顺序：%s
 rs_repeat_password	重复密码
+rs_rotate_left	向左旋转
+rs_rotate_right	向右旋转
 rs_saved_n_downloads	已将 %s 保存到“下载”
+rs_select	选择
+rs_select_pages	选择页面
 rs_split_pdf	拆分 PDF
 rs_split_saved	各部分已保存到“下载”
 rs_texture	纹理
@@ -427,6 +456,9 @@ trash_erase	永久删除
 trash_restore	恢复
 ui_hide_password	隐藏密码
 ui_show_password	显示密码
+viewer_add_comment	添加批注
+viewer_add_image	添加图片
+viewer_add_text	添加文本
 viewer_copy_text	复制文本
 voice_export	保存到下载文件夹
 voice_export_name	语音笔记
@@ -518,3 +550,4 @@ whatsnew_x_retyped	重新输入的 PDF 文字不再消失。
 whatsnew_x_rotate	横屏后 PDF 文字依然清晰。
 whatsnew_x_tabs	较长的工作表名称不再超出标签页。
 whatsnew_x_wallpaper	自定义壁纸上的文字清晰可读。
+word_edit	编辑文档

@@ -1,9 +1,9 @@
-//! The two menus of the screen: the file menu (a header with the file, four
-//! round quick actions and the rest as rows) and the ⋯ menu of the header.
+//! The two menus of the screen: the file menu (a header with the file, its
+//! quick actions and the rest in groups of rows) and the ⋯ menu of the header.
 
 use crate::i18n::tr;
+use crate::kit::menu::{self, MenuActions, menu_divider};
 use rust_glass::prelude::*;
-use rust_glass::widgets::press::PressEffect;
 
 use super::actions::{self, Act};
 use super::glyphs::{self, Glyph, Mark};
@@ -14,6 +14,12 @@ use crate::shell::Nav;
 
 /// The width of the file menu.
 pub const WIDTH: f32 = 292.0;
+
+/// [`WIDTH`], or more where the words under the quick actions need it.
+pub fn width(ctx: &mut Context) -> f32 {
+    let words = [tr("common_share"), tr("common_rename"), tr("home_duplicate")];
+    menu::width_for(ctx, &words, WIDTH)
+}
 
 /// A menu row: the label, and its icon at the end of the row. Returns whether
 /// it was chosen.
@@ -39,14 +45,14 @@ pub fn doc_menu(
     nav: &mut Nav,
 ) {
     let menu = target.id.with("ctx");
-    context_menu(ctx, target, WIDTH, |ui| file_menu(ui, menu, doc, recent, data, nav));
+    let width = width(ctx);
+    context_menu(ctx, target, width, |ui| file_menu(ui, menu, doc, recent, data, nav));
 }
 
 /// The file menu of `doc`: put it in the rows of a popup or a context menu
 /// (`menu` is the id of that popup). `recent` offers "Remove from recent".
-/// A choice runs once the menu has folded back; the quick actions at the top
-/// run a moment after it is closed. Call [`super::overlays`] every frame too,
-/// for the dialogs Rename and Delete open.
+/// A choice runs once the menu has folded back. Call [`super::overlays`] every
+/// frame too, for the dialogs Rename and Delete open.
 pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Data, nav: &mut Nav) {
     let Some(d) = data.doc(doc).cloned() else { return };
     ui.space(2.0);
@@ -81,82 +87,59 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
         m.starred = !m.starred;
     }
 
-    // Four round quick actions.
-    ui.space(4.0);
+    // The most used, side by side.
+    menu_divider(ui);
     let quick = [
-        (Act::Share, tr("common_share"), Color::BLUE),
-        (Act::Rename, tr("common_rename"), Color::PURPLE),
-        (Act::Print, tr("home_print"), Color::TEAL),
-        (Act::OpenWith, tr("home_open_with"), Color::ORANGE),
+        (Act::Share, Icon::Share, tr("common_share")),
+        (Act::Rename, Icon::Pencil, tr("common_rename")),
+        (Act::Duplicate, Icon::Layers, tr("home_duplicate")),
     ];
-    ui.spacing = 4.0;
-    ui.grid(4, 4.0, |ui, i| {
-        let (act, label, color) = quick[i];
-        if quick_action(ui, menu.with(("quick", i)), label, actions::mark(act), color) {
-            actions::perform_soon(ui.ctx, doc, act);
-            ui.ctx.set_popup(menu, false);
-        }
-    });
-    ui.spacing = 2.0;
-    ui.space(6.0);
-    ui.separator();
-    ui.space(2.0);
+    let cells = quick.map(|(_, icon, label)| (icon, label));
+    if let Some(i) = MenuActions::new(&cells).show(ui) {
+        actions::perform(ui.ctx, nav, data, doc, quick[i].0);
+    }
 
-    // The rest, as rows.
+    // The rest, in groups: opening, the file itself, what leads further, and
+    // what takes it away.
     let wide = ui.ctx.screen.width() >= 600.0;
-    let mut tools: Vec<(Act, &str, bool)> = Vec::new();
+    let mut open = vec![(Act::OpenWith, tr("home_open_with"))];
     if wide {
-        tools.push((Act::NewWindow, tr("home_open_in_new_window"), false));
+        open.push((Act::NewWindow, tr("home_open_in_new_window")));
     }
-    tools.extend([
-        (Act::CopyFilename, tr("home_copy_filename"), false),
-        (Act::EditPdf, tr("common_tool_edit_pdf"), false),
-        (Act::ReadAloud, tr("common_tool_read_aloud"), false),
-        (Act::Export, tr("home_export_as"), false),
-        (Act::Compress, tr("common_tool_compress"), false),
-        (Act::SetPassword, tr("common_tool_set_password"), false),
-        (Act::AddToFolder, tr("folder_add"), false),
-        (Act::Duplicate, tr("home_duplicate"), false),
-        (Act::SaveCopy, tr("common_save_copy"), false),
-        (Act::AddToFolder, tr("folder_add"), false),
-    ]);
+    open.push((Act::Print, tr("home_print")));
+    let file = vec![
+        (Act::EditPdf, tr("common_tool_edit_pdf")),
+        (Act::ReadAloud, tr("common_tool_read_aloud")),
+        (Act::CopyFilename, tr("home_copy_filename")),
+        (Act::SaveCopy, tr("common_save_copy")),
+    ];
+    let further = vec![
+        (Act::AddToFolder, tr("folder_add")),
+        (Act::Export, tr("home_export_as")),
+        (Act::Compress, tr("common_tool_compress")),
+        (Act::SetPassword, tr("common_tool_set_password")),
+    ];
+    let mut away = Vec::new();
     if recent {
-        tools.push((Act::RemoveFromRecent, tr("home_remove_from_recent"), false));
+        away.push((Act::RemoveFromRecent, tr("home_remove_from_recent")));
     }
-    tools.push((Act::Delete, tr("common_delete"), true));
-    for (act, label, destructive) in tools {
-        if row(ui, label, actions::mark(act), destructive) {
-            actions::perform(ui.ctx, nav, data, doc, act);
+    away.push((Act::Delete, tr("common_delete")));
+    for group in [open, file, further, away] {
+        menu_divider(ui);
+        for (act, label) in group {
+            let more = matches!(
+                act,
+                Act::OpenWith | Act::AddToFolder | Act::Export | Act::Compress | Act::SetPassword
+            );
+            let row = menu::Row::new(label, actions::mark(act))
+                .chevron(more)
+                .destructive(act == Act::Delete);
+            if row.show(ui) {
+                actions::perform(ui.ctx, nav, data, doc, act);
+            }
         }
     }
     ui.space(2.0);
-}
-
-/// A round quick action: a tinted disc with its icon, and its name below.
-fn quick_action(ui: &mut Ui, id: Id, label: &str, mark: Mark, color: Color) -> bool {
-    let w = ui.available_width();
-    let r = ui.allocate_response(vec2(w, 74.0), Sense::Click);
-    let _ = id;
-    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, r.rect) {
-        n.label(label);
-    }
-    if r.hovered {
-        ui.ctx.cursor = rust_glass::context::Cursor::Pointer;
-    }
-    let disc = Rect::from_center_size(vec2(r.rect.center().x, r.rect.min.y + 6.0 + 22.0), Vec2::splat(44.0));
-    let gel = PressEffect::update(ui.ctx, &Response { rect: disc, ..r }, 1.0);
-    let dark = ui.surface.darkness() > 0.5;
-    let tint = if dark { color.lerp(Color::WHITE, 0.25) } else { color };
-    let name =
-        ui.layout_text(label, &TextStyle::new(ui.ctx.theme.caption_size).weight(Weight::Medium).truncate(w));
-    let ink = ui.surface.text_color();
-    {
-        let mut p = ui.painter();
-        p.fill(gel.rect, Corner::Capsule, tint.alpha(0.22 + 0.10 * gel.hover));
-        p.text(vec2(r.rect.center().x - name.size.x * 0.5, disc.max.y + 6.0), &name, ink);
-    }
-    glyphs::draw(ui, gel.rect.center(), 21.0 * gel.scale, mark, tint);
-    r.clicked
 }
 
 /// What the ⋯ menu of the header asks the screen to do.

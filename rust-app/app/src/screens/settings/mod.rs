@@ -347,7 +347,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             .tint(Color::TEAL);
         list.toggle(ui, row, &mut data.prefs.dock_search);
         dock_page::row(ui, list, data);
-        let row = Row::new("+ menu").icon(Icon::Plus, Color::GREEN).note("Which items it shows, and their order").chevron();
+        let row = Row::new(tr("rs_plus_menu")).icon(Icon::Plus, Color::GREEN).note(tr("rs_plus_menu_note")).chevron();
         if list.nav(ui, row).clicked {
             create_menu::request(ui.ctx);
         }

@@ -6,6 +6,7 @@
 use crate::i18n::tr;
 use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
+use rust_glass::widgets::menu::{MenuActions, menu_divider};
 
 use super::graphs::{self, Play};
 use super::util::{card, end_of_row, hint, row, section, value_label};
@@ -45,12 +46,11 @@ impl Motion {
 
 /// The rows of the test menus.
 fn rows(ui: &mut Ui, picked: &mut &'static str) {
-    for (icon, name) in [(Icon::Folder, "New Folder"), (Icon::Copy, tr("home_duplicate")), (Icon::Share, tr("common_share"))] {
-        if ui.add(MenuItem::new(name).icon(icon)).clicked {
-            *picked = name;
-        }
+    let quick = [(Icon::Folder, "New Folder"), (Icon::Copy, tr("home_duplicate")), (Icon::Share, tr("common_share"))];
+    if let Some(i) = MenuActions::new(&quick).show(ui) {
+        *picked = quick[i].1;
     }
-    ui.separator();
+    menu_divider(ui);
     if ui.add(MenuItem::new(tr("common_delete")).icon(Icon::Trash).destructive()).clicked {
         *picked = tr("common_delete");
     }

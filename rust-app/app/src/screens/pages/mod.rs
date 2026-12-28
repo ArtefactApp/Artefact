@@ -20,7 +20,7 @@
 mod bar;
 mod export;
 mod grid;
-mod icons;
+pub(crate) mod icons;
 mod insert;
 mod menu;
 mod thumbs;

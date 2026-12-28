@@ -13,7 +13,7 @@ mod actions;
 #[cfg(test)]
 mod captures;
 mod empty;
-mod glyphs;
+pub(crate) mod glyphs;
 mod menu;
 mod model;
 mod rows;
@@ -139,7 +139,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 ui.padded(vec2(margin, 0.0), |ui| content(state, ui, nav, data, &groups, &ticked));
             });
     });
-    overlays(ctx, nav, data);
+    overlays(ctx, data);
 
     // Back steps out of the selection, then out of the search, then leaves.
     if selection > 0 && ctx.input.take_key(Key::Escape) {

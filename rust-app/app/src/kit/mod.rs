@@ -15,6 +15,7 @@ pub mod line_group;
 pub mod line_icons;
 pub mod mascot;
 pub mod mascot_bodies;
+pub mod menu;
 pub mod pager;
 pub mod qr;
 pub mod rows;

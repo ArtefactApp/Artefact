@@ -10,10 +10,6 @@ use crate::kit::rows;
 use crate::mock::{Data, DocId, DocKind, Document, Stamp};
 use crate::shell::{Nav, Route, ToolKind};
 
-/// How long after a quick action was chosen it runs: the menu has folded
-/// back by then.
-const AFTER_FOLD: f64 = 0.22;
-
 /// A thing to do to one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
@@ -36,14 +32,6 @@ pub enum Act {
     Delete,
 }
 
-/// An action waiting for the menu to fold away.
-#[derive(Clone, Copy, Debug)]
-struct Pending {
-    due: f64,
-    doc: DocId,
-    act: Act,
-}
-
 /// The state shared by every screen that shows the file menu.
 #[derive(Clone, Default)]
 pub struct Shared {
@@ -61,7 +49,6 @@ pub struct Shared {
     /// Until when the closed Recently Deleted sheet is still drawn, to leave.
     trash_until: f64,
     purge_id: Option<(String, String)>,
-    pending: Option<Pending>,
     /// The frame the overlays were last drawn in.
     drawn_in: u64,
 }
@@ -158,13 +145,6 @@ fn tool_on(nav: &mut Nav, data: &mut Data, doc: DocId, kind: ToolKind) {
     nav.push(Route::ToolScreen(kind));
 }
 
-/// Runs `act` once the menu has folded away.
-pub fn perform_soon(ctx: &mut Context, doc: DocId, act: Act) {
-    let due = ctx.time + AFTER_FOLD;
-    with(ctx, |s| s.pending = Some(Pending { due, doc, act }));
-    ctx.request_repaint_after(std::time::Duration::from_secs_f64(AFTER_FOLD + 0.01));
-}
-
 /// Opens a document in its viewer, and it moves to the top of Recent.
 pub fn open(nav: &mut Nav, data: &mut Data, doc: DocId) {
     data.touch_recent(doc);
@@ -208,7 +188,7 @@ fn renamed(d: &Document, title: &str) -> String {
 /// Draws the dialogs of the file actions and runs the actions waiting for
 /// their menu to fold. It does so once a frame, whoever calls it, so the
 /// screen that shows a menu and the shell can both call it.
-pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
+pub fn overlays(ctx: &mut Context, data: &mut Data) {
     let mut s: Shared = ctx.get(key());
     if s.drawn_in == ctx.frame {
         return;
@@ -217,17 +197,6 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
     // The documents a dialog was about may be gone.
     s.selection.retain(|id| data.doc(*id).is_some());
     ctx.set(key(), s.clone());
-
-    // An action waiting for its menu to fold.
-    if let Some(p) = s.pending {
-        if ctx.time >= p.due {
-            with(ctx, |s| s.pending = None);
-            perform(ctx, nav, data, p.doc, p.act);
-            s = ctx.get(key());
-        } else {
-            ctx.request_repaint();
-        }
-    }
 
     super::to_folder::overlays(ctx, data);
 

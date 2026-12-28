@@ -21,6 +21,7 @@ use crate::kit::field::Field;
 use crate::kit::fonts::Face;
 use crate::kit::header;
 use crate::kit::line_icons::{self, Line};
+use crate::kit::menu::{MenuActions, menu_divider};
 use crate::mock::{Data, Stamp, Voice, VoiceId};
 use crate::shell::Nav;
 use crate::voice::{Player, Recorded, Recorder, note_path};
@@ -374,19 +375,17 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                     ui.in_rect(("voice menu", v.id.0), menu_rect, |ui| {
                         let mut close = false;
                         let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(220.0).show(ui, |ui| {
-                            if ui.add(MenuItem::new(crate::i18n::tr("common_rename")).icon(Icon::Pencil)).clicked() {
-                                act = Some((v.id, 0));
+                            let pin = if v.pinned { crate::i18n::tr("notes_unpin") } else { crate::i18n::tr("rs_pin") };
+                            let quick = [
+                                (Icon::Pencil, crate::i18n::tr("common_rename")),
+                                (Icon::Star, pin),
+                                (Icon::Download, crate::i18n::tr("tools_export_action")),
+                            ];
+                            if let Some(i) = MenuActions::new(&quick).show(ui) {
+                                act = Some((v.id, [0, 2, 1][i]));
                                 close = true;
                             }
-                            if ui.add(MenuItem::new(crate::i18n::tr("voice_export")).icon(Icon::Download)).clicked() {
-                                act = Some((v.id, 1));
-                                close = true;
-                            }
-                            let pin = if v.pinned { "Unpin" } else { "Pin" };
-                            if ui.add(MenuItem::new(pin).icon(Icon::Star)).clicked() {
-                                act = Some((v.id, 2));
-                                close = true;
-                            }
+                            menu_divider(ui);
                             if ui.add(MenuItem::new(crate::i18n::tr("common_delete")).icon(Icon::Trash).destructive()).clicked() {
                                 act = Some((v.id, 3));
                                 close = true;

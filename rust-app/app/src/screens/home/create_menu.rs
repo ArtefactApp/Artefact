@@ -13,7 +13,7 @@ use rust_glass::widgets::dialog::sheet;
 use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
 use super::dock::{Face, ITEMS, Item};
-use crate::i18n::tt;
+use crate::i18n::{tr, trf, tt};
 use crate::kit::glyphs;
 use crate::kit::tool_icons::{self, ToolGlyph};
 use crate::mock::{Data, SettingsPrefs};
@@ -102,12 +102,12 @@ pub fn overlay(ctx: &mut Context, data: &mut Data) {
         let ink = ui.surface.text_color();
         let soft = ui.surface.secondary_color();
         let head = ui.allocate(vec2(ui.available_width(), 40.0));
-        let title = ui.layout_text("+ menu", &TextStyle::new(20.0).weight(Weight::Bold));
+        let title = ui.layout_text(tr("rs_plus_menu"), &TextStyle::new(20.0).weight(Weight::Bold));
         ui.painter().text(vec2(head.min.x + 4.0, head.center().y - title.size.y * 0.5), &title, ink);
         let reset = Rect::from_min_size(vec2(head.max.x - 92.0, head.min.y), vec2(92.0, head.height()));
         let changed = !data.prefs.create_order.is_empty() || !data.prefs.create_switched.is_empty();
         let pressed = ui.in_rect("create menu reset", reset, |ui| {
-            ui.add_enabled(changed, |ui| ui.add(Button::new("Reset").small().width(92.0))).clicked()
+            ui.add_enabled(changed, |ui| ui.add(Button::new(tr("tools_reset")).small().width(92.0))).clicked()
         });
         if pressed {
             data.prefs.create_order.clear();
@@ -121,8 +121,8 @@ pub fn overlay(ctx: &mut Context, data: &mut Data) {
         let k = ui.ctx.animate_bool(id.with("none"), none, Tuning::SNAP).clamp(0.0, 1.0);
         let line = ui.allocate(vec2(ui.available_width(), 40.0));
         let hints = [
-            ("Switch items on or off. Drag the dots to reorder.", 1.0 - 2.0 * k),
-            ("Nothing is on the menu, so + opens this list. Switch an item on.", 2.0 * k - 1.0),
+            (tr("rs_plus_menu_hint"), 1.0 - 2.0 * k),
+            (tr("rs_plus_menu_empty"), 2.0 * k - 1.0),
         ];
         for (words, alpha) in hints {
             if alpha > 0.01 {
@@ -216,7 +216,7 @@ fn rows(ui: &mut Ui, data: &mut Data, work: &mut Work, view: Rect) {
             ui.ctx.cursor = Cursor::Grab;
         }
         if let Some(node) = ui.access(r.id, rust_glass::accessibility::Role::Button, grip) {
-            node.label(format!("Reorder {}", tt(item.label)));
+            node.label(trf("rs_reorder", &[&tt(item.label)]));
         }
         if r.pressed && carried.is_none() {
             picked = pointer.map(|p| (item.key, p.y - rect.min.y));
@@ -250,7 +250,7 @@ fn rows(ui: &mut Ui, data: &mut Data, work: &mut Work, view: Rect) {
         let name = ui.layout_text(tt(item.label), &TextStyle::new(ui.ctx.theme.body_size).truncate(text_w));
         let note = (!used).then(|| {
             let style = TextStyle::new(ui.ctx.theme.caption_size).truncate(text_w);
-            ui.layout_text("Its category is hidden", &style)
+            ui.layout_text(tr("rs_category_hidden"), &style)
         });
         let h = name.size.y + note.as_ref().map_or(0.0, |n| n.size.y);
         ui.painter().text(vec2(text_x, cy - h * 0.5), &name, if on && used { ink } else { soft });

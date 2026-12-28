@@ -1,6 +1,9 @@
 app_style_clean_detail	Bề mặt đặc
 app_style_glass	Kính lỏng
 app_style_glass_detail	Mặc định · Bề mặt trong suốt
+comments_add	Thêm nhận xét
+comments_copy_text	Sao chép văn bản
+comments_edit	Sửa nhận xét
 common_back	Quay lại
 common_cancel	Hủy
 common_create	Tạo
@@ -17,9 +20,11 @@ common_share	Chia sẻ
 common_sign	Ký
 common_today	Hôm nay
 common_tool_combine	Gộp tệp
+common_tool_comment	Nhận xét
 common_tool_compress	Nén PDF
 common_tool_create_pdf	Tạo PDF
 common_tool_crop	Cắt trang
+common_tool_draw	Vẽ
 common_tool_edit_pdf	Chỉnh sửa PDF
 common_tool_export	Xuất PDF
 common_tool_fill_sign	Điền và ký
@@ -74,6 +79,7 @@ files_menu_reverse	Đảo thứ tự
 files_this_week	Tuần này
 fill_tab_image	Hình ảnh
 folder_add	Thêm vào thư mục
+folder_change_icon	Đổi biểu tượng
 folder_delete	Xóa thư mục
 folder_delete_title	Xóa thư mục này?
 folder_move	Chuyển vào thư mục
@@ -232,13 +238,15 @@ notes_add_item	Thêm mục
 notes_body_hint	Chạm vào đây để tiếp tục…
 notes_list_empty	Chưa có gì
 notes_list_title_hint	Tên danh sách
-notes_pin	Ghim lên đầu
 notes_unpin	Bỏ ghim
 ocr_import_hint	Chọn srp.traineddata hoặc srp_latn.traineddata từ bộ tessdata_fast chính thức của Tesseract.
 ocr_import_model	Nhập tệp ngôn ngữ
 ocr_language	Ngôn ngữ nhận dạng văn bản
 ocr_remove_model	Xóa %1$s
+office_export_pdf	Xuất dưới dạng PDF
+pages_extract	Trích xuất
 pages_rotate_left	Trái
+pages_rotate_right	Phải
 photo_adjust	Điều chỉnh
 photo_blacks	Màu đen
 photo_blur	Làm mờ
@@ -255,6 +263,7 @@ photo_font_unusable	Tệp đó không phải phông chữ Artefact dùng đượ
 photo_free	Tự do
 photo_highlights	Vùng sáng
 photo_original	Gốc
+photo_preview	Xem trước
 photo_rotate	Xoay
 photo_saturation	Độ bão hòa
 photo_shadows	Vùng tối
@@ -276,27 +285,47 @@ read_aloud_stop_reading	Dừng đọc
 read_aloud_voice_settings	Cài đặt giọng đọc
 root_skip	Bỏ qua
 rs_archive_n	Lưu trữ (%d)
+rs_arrange_categories	Sắp xếp danh mục
+rs_category_hidden	Danh mục của mục này đang ẩn
 rs_choose_pages_export	Chọn trang để xuất thành %s
 rs_completed_at	Hoàn thành %s
 rs_completion_unknown	Không rõ thời điểm hoàn thành
+rs_copy	Sao chép
+rs_deselect	Bỏ chọn
 rs_err_cant_read	Không thể đọc tệp này.
 rs_err_no_space	Không đủ dung lượng để lưu tệp này.
 rs_err_permission	Bị từ chối quyền. Không thể truy cập tệp này.
 rs_err_signed	Không thể thay đổi PDF đã ký theo cách này.
 rs_err_try_again	Đã xảy ra lỗi. Vui lòng thử lại.
+rs_export_voice_note	Xuất ghi chú thoại
 rs_exporting_as	Đang xuất sang %s…
 rs_file_name_change	Tên tệp: %s. Đổi
 rs_first_12_used	Chỉ 12 tệp đầu tiên được sử dụng.
+rs_hide_category	Ẩn danh mục này
+rs_insert_page_after	Chèn trang phía sau
 rs_level_high	Cao
 rs_level_low	Thấp
 rs_level_medium	Trung bình
+rs_my_qr	QR của tôi
 rs_new_password	Mật khẩu mới
 rs_ocr_about	Đọc chữ trên các trang đã quét và thêm lớp văn bản vô hình để bạn tìm kiếm, sao chép và đánh dấu.
 rs_ocr_done	Đã nhận dạng văn bản. Giờ bạn có thể chọn, sao chép và tìm kiếm.
 rs_ocr_skip	Bỏ qua trang đã có văn bản
 rs_ocr_title	PDF có thể tìm kiếm
+rs_open_recent	Mở mục gần đây
+rs_pin	Ghim
+rs_plus_menu	Menu +
+rs_plus_menu_empty	Menu đang trống nên nút + mở danh sách này. Hãy bật một mục.
+rs_plus_menu_hint	Bật hoặc tắt các mục. Kéo các chấm để sắp xếp lại.
+rs_plus_menu_note	Các mục hiển thị và thứ tự của chúng
+rs_qr_scanner	Trình quét QR
+rs_reorder	Sắp xếp lại %s
 rs_repeat_password	Nhập lại mật khẩu
+rs_rotate_left	Xoay trái
+rs_rotate_right	Xoay phải
 rs_saved_n_downloads	Đã lưu %s vào Tải xuống
+rs_select	Chọn
+rs_select_pages	Chọn trang
 rs_split_pdf	Tách PDF
 rs_split_saved	Đã lưu các phần vào Tải xuống
 rs_texture	Kết cấu
@@ -427,6 +456,9 @@ trash_erase	Xóa vĩnh viễn
 trash_restore	Khôi phục
 ui_hide_password	Ẩn mật khẩu
 ui_show_password	Hiện mật khẩu
+viewer_add_comment	Thêm nhận xét
+viewer_add_image	Thêm hình ảnh
+viewer_add_text	Thêm văn bản
 viewer_copy_text	Sao chép văn bản
 voice_export	Lưu vào Downloads
 voice_export_name	Ghi chú giọng nói
@@ -518,3 +550,4 @@ whatsnew_x_retyped	Chữ PDF được gõ lại không còn bị ẩn.
 whatsnew_x_rotate	Chữ trong PDF vẫn sắc nét khi xoay ngang.
 whatsnew_x_tabs	Tên trang tính dài nằm gọn trong thẻ.
 whatsnew_x_wallpaper	Chữ dễ đọc trên hình nền tùy chỉnh.
+word_edit	Sửa tài liệu

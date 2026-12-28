@@ -22,7 +22,9 @@ use super::model::*;
 use super::pickers;
 use super::suggest;
 use super::{Annotator, Goto};
+use crate::i18n::tr;
 use crate::kit::field::Field;
+use crate::kit::menu::menu_divider;
 use crate::voice::player::Player;
 
 /// The state of the comment panel.
@@ -564,17 +566,20 @@ impl Annotator {
         let mut act = None;
         popup(ctx, id.with("menu"), anchor, 230.0, |ui| {
             let Some(a) = &target else { return };
-            if !a.text.trim().is_empty() && ui.add(MenuItem::new("Copy text").icon(Icon::Copy)).clicked {
+            if !a.text.trim().is_empty() && ui.add(MenuItem::new(tr("comments_copy_text")).icon(Icon::Copy)).clicked {
                 act = Some(0);
             }
             if !a.text.trim().is_empty()
                 && !a.locked
-                && ui.add(MenuItem::new("Edit comment").icon(Icon::Pencil)).clicked
+                && ui.add(MenuItem::new(tr("comments_edit")).icon(Icon::Pencil)).clicked
             {
                 act = Some(1);
             }
-            if !a.locked && ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked {
-                act = Some(2);
+            if !a.locked {
+                menu_divider(ui);
+                if ui.add(MenuItem::new(tr("common_delete")).icon(Icon::Trash).destructive()).clicked {
+                    act = Some(2);
+                }
             }
         });
         if let (Some(a), Some(act)) = (target, act) {
@@ -890,19 +895,20 @@ impl Annotator {
         let mut act = None;
         popup(ctx, id.with("menu"), anchor, 230.0, |ui| {
             let Some(a) = &target else { return };
-            if !a.text.trim().is_empty() && ui.add(MenuItem::new("Copy text").icon(Icon::Copy)).clicked {
+            if !a.text.trim().is_empty() && ui.add(MenuItem::new(tr("comments_copy_text")).icon(Icon::Copy)).clicked {
                 act = Some(0);
             }
             if can_edit && !a.locked {
                 let label = if a.text.trim().is_empty() && a.reply_to.is_none() {
-                    "Add comment"
+                    tr("comments_add")
                 } else {
-                    "Edit comment"
+                    tr("comments_edit")
                 };
                 if ui.add(MenuItem::new(label).icon(Icon::Pencil)).clicked {
                     act = Some(1);
                 }
-                if ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive()).clicked {
+                menu_divider(ui);
+                if ui.add(MenuItem::new(tr("common_delete")).icon(Icon::Trash).destructive()).clicked {
                     act = Some(2);
                 }
             }

@@ -14,7 +14,7 @@
 #![allow(dead_code, unused_imports)]
 
 use artefact_app::mock::{Data, DocId};
-use artefact_app::{backend, host, kit, mock, voice};
+use artefact_app::{backend, host, i18n, kit, mock, voice};
 use rust_glass::headless::Headless;
 use rust_glass::input::{Event, Key, TouchPhase};
 use rust_glass::prelude::*;

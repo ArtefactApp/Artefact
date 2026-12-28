@@ -264,7 +264,8 @@ pub fn file_row(
             }
         }
         let doc_id = doc.id;
-        popup(ui.ctx, menu_id, more, menu::WIDTH, |ui| {
+        let width = menu::width(ui.ctx);
+        popup(ui.ctx, menu_id, more, width, |ui| {
             menu::file_menu(ui, menu_id, doc_id, recent, data, nav)
         });
     }

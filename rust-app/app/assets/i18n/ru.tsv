@@ -1,6 +1,9 @@
 app_style_clean_detail	Непрозрачные панели
 app_style_glass	Жидкое стекло
 app_style_glass_detail	По умолчанию · Полупрозрачные панели
+comments_add	Добавить комментарий
+comments_copy_text	Копировать текст
+comments_edit	Изменить комментарий
 common_back	Назад
 common_cancel	Отмена
 common_create	Создать
@@ -17,9 +20,11 @@ common_share	Поделиться
 common_sign	Подписать
 common_today	Сегодня
 common_tool_combine	Объединить файлы
+common_tool_comment	Комментарий
 common_tool_compress	Сжать PDF
 common_tool_create_pdf	Создать PDF
 common_tool_crop	Обрезать страницы
+common_tool_draw	Рисовать
 common_tool_edit_pdf	Изменить PDF
 common_tool_export	Экспорт PDF
 common_tool_fill_sign	Заполнить и подписать
@@ -76,6 +81,7 @@ files_menu_reverse	Обратный порядок
 files_this_week	На этой неделе
 fill_tab_image	Изображение
 folder_add	Добавить в папку
+folder_change_icon	Сменить значок
 folder_delete	Удалить папку
 folder_delete_title	Удалить эту папку?
 folder_move	Переместить в папку
@@ -236,13 +242,15 @@ notes_add_item	Добавить пункт
 notes_body_hint	Нажмите, чтобы продолжить…
 notes_list_empty	Пока пусто
 notes_list_title_hint	Название списка
-notes_pin	Закрепить сверху
 notes_unpin	Открепить
 ocr_import_hint	Выберите srp.traineddata или srp_latn.traineddata из официальной коллекции tessdata_fast проекта Tesseract.
 ocr_import_model	Импортировать языковой файл
 ocr_language	Язык распознавания текста
 ocr_remove_model	Удалить %1$s
+office_export_pdf	Экспорт в PDF
+pages_extract	Извлечь
 pages_rotate_left	Влево
+pages_rotate_right	Вправо
 photo_adjust	Настройка
 photo_blacks	Чёрные
 photo_blur	Размытие
@@ -259,6 +267,7 @@ photo_font_unusable	Этот файл не является шрифтом, ко
 photo_free	Свободно
 photo_highlights	Светлые участки
 photo_original	Оригинал
+photo_preview	Предпросмотр
 photo_rotate	Повернуть
 photo_saturation	Насыщенность
 photo_shadows	Тени
@@ -280,27 +289,47 @@ read_aloud_stop_reading	Остановить чтение
 read_aloud_voice_settings	Настройки голоса
 root_skip	Пропустить
 rs_archive_n	Архив (%d)
+rs_arrange_categories	Порядок категорий
+rs_category_hidden	Его категория скрыта
 rs_choose_pages_export	Выберите страницы для экспорта в %s
 rs_completed_at	Выполнено %s
 rs_completion_unknown	Время выполнения неизвестно
+rs_copy	Копировать
+rs_deselect	Снять выделение
 rs_err_cant_read	Не удалось прочитать файл.
 rs_err_no_space	Недостаточно места для сохранения файла.
 rs_err_permission	Доступ запрещён. Не удалось открыть файл.
 rs_err_signed	Подписанные PDF нельзя изменить таким образом.
 rs_err_try_again	Что-то пошло не так. Попробуйте ещё раз.
+rs_export_voice_note	Экспортировать голосовую заметку
 rs_exporting_as	Экспорт в %s…
 rs_file_name_change	Имя файла: %s. Изменить
 rs_first_12_used	Использованы только первые 12 файлов.
+rs_hide_category	Скрыть эту категорию
+rs_insert_page_after	Вставить страницу после
 rs_level_high	Высокое
 rs_level_low	Низкое
 rs_level_medium	Среднее
+rs_my_qr	Мой QR
 rs_new_password	Новый пароль
 rs_ocr_about	Распознаёт слова на отсканированных страницах и добавляет невидимый слой текста для поиска, копирования и пометок.
 rs_ocr_done	Текст распознан. Его можно выделять, копировать и искать.
 rs_ocr_skip	Пропускать страницы с текстом
 rs_ocr_title	PDF с поиском
+rs_open_recent	Открыть недавние
+rs_pin	Закрепить
+rs_plus_menu	Меню «+»
+rs_plus_menu_empty	Меню пусто, поэтому кнопка + открывает этот список. Включите пункт.
+rs_plus_menu_hint	Включайте и выключайте пункты. Перетаскивайте за точки, чтобы изменить порядок.
+rs_plus_menu_note	Какие пункты показывать и в каком порядке
+rs_qr_scanner	Сканер QR
+rs_reorder	Переместить: %s
 rs_repeat_password	Повторите пароль
+rs_rotate_left	Повернуть влево
+rs_rotate_right	Повернуть вправо
 rs_saved_n_downloads	%s сохранён в «Загрузки»
+rs_select	Выбрать
+rs_select_pages	Выбрать страницы
 rs_split_pdf	Разделить PDF
 rs_split_saved	Части сохранены в «Загрузки»
 rs_texture	Текстура
@@ -431,6 +460,9 @@ trash_erase	Удалить навсегда
 trash_restore	Восстановить
 ui_hide_password	Скрыть пароль
 ui_show_password	Показать пароль
+viewer_add_comment	Добавить комментарий
+viewer_add_image	Добавить изображение
+viewer_add_text	Добавить текст
 viewer_copy_text	Копировать текст
 voice_export	Сохранить в Загрузки
 voice_export_name	Голосовая заметка
@@ -522,3 +554,4 @@ whatsnew_x_retyped	Переписанный текст PDF больше не с�
 whatsnew_x_rotate	Текст PDF остаётся чётким после поворота в альбомный режим.
 whatsnew_x_tabs	Длинные названия листов остаются внутри вкладок.
 whatsnew_x_wallpaper	Текст хорошо читается поверх своих обоев.
+word_edit	Изменить документ

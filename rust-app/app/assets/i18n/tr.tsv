@@ -1,6 +1,9 @@
 app_style_clean_detail	Düz yüzeyler
 app_style_glass	Sıvı Cam
 app_style_glass_detail	Varsayılan · Yarı saydam yüzeyler
+comments_add	Yorum ekle
+comments_copy_text	Metni kopyala
+comments_edit	Yorumu düzenle
 common_back	Geri
 common_cancel	İptal
 common_create	Oluştur
@@ -17,9 +20,11 @@ common_share	Paylaş
 common_sign	İmzala
 common_today	Bugün
 common_tool_combine	Dosyaları birleştir
+common_tool_comment	Yorum
 common_tool_compress	PDF'i sıkıştır
 common_tool_create_pdf	PDF oluştur
 common_tool_crop	Sayfaları kırp
+common_tool_draw	Çiz
 common_tool_edit_pdf	PDF'i düzenle
 common_tool_export	PDF'i dışa aktar
 common_tool_fill_sign	Doldur ve İmzala
@@ -76,6 +81,7 @@ files_menu_reverse	Ters sıra
 files_this_week	Bu hafta
 fill_tab_image	Görüntü
 folder_add	Klasöre ekle
+folder_change_icon	Simgeyi değiştir
 folder_delete	Klasörü sil
 folder_delete_title	Bu klasör silinsin mi?
 folder_move	Klasöre taşı
@@ -236,9 +242,11 @@ notes_add_item	Madde ekle
 notes_body_hint	Devam etmek için buraya dokunun…
 notes_list_empty	Henüz içinde bir şey yok
 notes_list_title_hint	Liste adı
-notes_pin	En üste sabitle
 notes_unpin	Sabitlemeyi kaldır
+office_export_pdf	PDF olarak dışa aktar
+pages_extract	Ayıkla
 pages_rotate_left	Sol
+pages_rotate_right	Sağ
 photo_adjust	Ayarla
 photo_blacks	Siyahlar
 photo_blur	Bulanıklaştır
@@ -278,27 +286,47 @@ read_aloud_stop_reading	Okumayı durdur
 read_aloud_voice_settings	Ses ayarları
 root_skip	Atla
 rs_archive_n	Arşiv (%d)
+rs_arrange_categories	Kategorileri düzenle
+rs_category_hidden	Kategorisi gizli
 rs_choose_pages_export	%s olarak dışa aktarılacak sayfaları seçin
 rs_completed_at	Tamamlandı: %s
 rs_completion_unknown	Tamamlanma zamanı bilinmiyor
+rs_copy	Kopyala
+rs_deselect	Seçimi kaldır
 rs_err_cant_read	Bu dosya okunamadı.
 rs_err_no_space	Bu dosyayı kaydetmek için yeterli alan yok.
 rs_err_permission	İzin reddedildi. Bu dosyaya erişilemedi.
 rs_err_signed	İmzalı PDF'ler bu şekilde değiştirilemez.
 rs_err_try_again	Bir sorun oluştu. Lütfen tekrar deneyin.
+rs_export_voice_note	Sesli notu dışa aktar
 rs_exporting_as	%s olarak dışa aktarılıyor…
 rs_file_name_change	Dosya adı: %s. Değiştir
 rs_first_12_used	Yalnızca ilk 12 dosya kullanıldı.
+rs_hide_category	Bu kategoriyi gizle
+rs_insert_page_after	Sonrasına sayfa ekle
 rs_level_high	Yüksek
 rs_level_low	Düşük
 rs_level_medium	Orta
+rs_my_qr	QR kodum
 rs_new_password	Yeni parola
 rs_ocr_about	Taranmış sayfalardaki kelimeleri okur ve arama, kopyalama ve işaretleme için görünmez bir metin katmanı ekler.
 rs_ocr_done	Metin tanındı. Artık seçilebilir, kopyalanabilir ve aranabilir.
 rs_ocr_skip	Metni olan sayfaları atla
 rs_ocr_title	Aranabilir PDF
+rs_open_recent	Son kullanılanları aç
+rs_pin	Sabitle
+rs_plus_menu	+ menüsü
+rs_plus_menu_empty	Menüde hiçbir şey yok, bu yüzden + bu listeyi açar. Bir öğeyi açın.
+rs_plus_menu_hint	Öğeleri açıp kapatın. Sıralamak için noktaları sürükleyin.
+rs_plus_menu_note	Hangi öğelerin hangi sırayla gösterileceği
+rs_qr_scanner	QR tarayıcı
+rs_reorder	Yeniden sırala: %s
 rs_repeat_password	Parolayı tekrarlayın
+rs_rotate_left	Sola döndür
+rs_rotate_right	Sağa döndür
 rs_saved_n_downloads	%s İndirilenler'e kaydedildi
+rs_select	Seç
+rs_select_pages	Sayfaları seç
 rs_split_pdf	PDF'yi böl
 rs_split_saved	Parçalar İndirilenler'e kaydedildi
 rs_texture	Doku
@@ -422,6 +450,9 @@ trash_erase	Kalıcı olarak sil
 trash_restore	Geri yükle
 ui_hide_password	Şifreyi gizle
 ui_show_password	Şifreyi göster
+viewer_add_comment	Yorum ekle
+viewer_add_image	Görüntü ekle
+viewer_add_text	Metin ekle
 viewer_copy_text	Metni kopyala
 voice_export	İndirilenler'e kaydet
 voice_export_name	Sesli not
@@ -439,7 +470,6 @@ voice_stop_recording	Kaydı durdur
 voice_too_short	Saklamak için çok kısa. Biraz daha uzun basılı tutun.
 web_copy	Bağlantıyı kopyala
 web_open	Tarayıcıda aç
-web_preview	Bağlantıyı önizle
 welcome_card_overview	Günlük özet
 welcome_desk_accent	bir arada.
 welcome_desk_body	PDF'ler, notlar, yapılacaklar listeleri, fotoğraflar ve sesli notlar, her biri kendi kartında, yan yana durur.
@@ -516,3 +546,4 @@ whatsnew_x_retyped	Yeniden yazılan PDF metni artık görünmez olmuyor.
 whatsnew_x_rotate	PDF metni yatay moda geçince net kalıyor.
 whatsnew_x_tabs	Uzun sayfa adları sekmelerinin içinde kalıyor.
 whatsnew_x_wallpaper	Metin özel duvar kâğıtlarının üzerinde rahatça okunuyor.
+word_edit	Belgeyi düzenle

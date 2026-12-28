@@ -11,6 +11,7 @@ use crate::i18n::tr;
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
 use crate::kit::mascot::{self, Mood};
+use crate::kit::menu::{MenuActions, menu_divider};
 use crate::kit::rows::{self, Row};
 use crate::kit::text::hero_text;
 use crate::mock::Data;
@@ -224,6 +225,7 @@ fn body(ui: &mut Ui, a: &mut Ask, data: &mut Data) {
                     a.focus = 0;
                     close = true;
                 }
+                menu_divider(ui);
                 if ui.add(MenuItem::new(tr("folder_delete")).icon(Icon::Trash).destructive()).clicked() {
                     a.dlg = Dlg::DeleteFolder(f.id.clone());
                     close = true;
@@ -240,30 +242,40 @@ fn body(ui: &mut Ui, a: &mut Ask, data: &mut Data) {
             }
             more(ui, r.rect, ("link more", l.id.as_str()), |ui| {
                 let mut close = false;
-                if ui.add(MenuItem::new(tr("web_preview")).icon(Icon::Search)).clicked() {
-                    a.dlg = Dlg::Preview(l.url.clone());
-                    close = true;
+                let quick = [
+                    (Icon::Search, tr("photo_preview")),
+                    (Icon::Copy, tr("rs_copy")),
+                    (Icon::Pencil, tr("preview_edit")),
+                ];
+                match MenuActions::new(&quick).show(ui) {
+                    Some(0) => {
+                        a.dlg = Dlg::Preview(l.url.clone());
+                        close = true;
+                    }
+                    Some(1) => {
+                        ui.ctx.copy_text(l.url.clone());
+                        ui.ctx.toast(Some(Icon::Copy), tr("msg_copied"));
+                        close = true;
+                    }
+                    Some(_) => {
+                        a.dlg = Dlg::Edit(Some(l.id.clone()));
+                        a.url = l.url.clone();
+                        a.name = l.title.clone();
+                        a.focus = 0;
+                        close = true;
+                    }
+                    None => {}
                 }
-                if ui.add(MenuItem::new(tr("web_copy")).icon(Icon::Copy)).clicked() {
-                    ui.ctx.copy_text(l.url.clone());
-                    ui.ctx.toast(Some(Icon::Copy), tr("msg_copied"));
-                    close = true;
-                }
-                if ui.add(MenuItem::new(tr("home_open_with")).icon(Icon::Share)).clicked() {
+                menu_divider(ui);
+                if ui.add(MenuItem::new(tr("home_open_with")).icon(Icon::Share).chevron()).clicked() {
                     open_with(ui.ctx, &l.url);
                     close = true;
                 }
-                if ui.add(MenuItem::new(tr("preview_edit")).icon(Icon::Pencil)).clicked() {
-                    a.dlg = Dlg::Edit(Some(l.id.clone()));
-                    a.url = l.url.clone();
-                    a.name = l.title.clone();
-                    a.focus = 0;
-                    close = true;
-                }
-                if ui.add(MenuItem::new(tr("folder_move")).icon(Icon::Folder)).clicked() {
+                if ui.add(MenuItem::new(tr("folder_move")).icon(Icon::Folder).chevron()).clicked() {
                     a.dlg = Dlg::Move(l.id.clone());
                     close = true;
                 }
+                menu_divider(ui);
                 if ui.add(MenuItem::new(tr("common_delete")).icon(Icon::Trash).destructive()).clicked() {
                     a.dlg = Dlg::DeleteLink(l.id.clone());
                     close = true;

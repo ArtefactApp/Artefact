@@ -13,6 +13,7 @@ pub(crate) mod model;
 mod pages;
 
 use crate::i18n::tr;
+use crate::kit::menu::{MenuActions, menu_divider};
 use rust_glass::input::Key;
 use rust_glass::motion::{self, fluid, tween};
 use rust_glass::prelude::*;
@@ -497,11 +498,13 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             if *c != Category::All {
                 context_menu(ui.ctx, &r, 230.0, |ui| {
                     let mut close = false;
-                    if ui.add(MenuItem::new("Hide this category").icon(Icon::Eye)).clicked() {
+                    let label = tr("rs_hide_category");
+                    if ui.add(MenuItem::new(label).icon(Icon::Eye)).clicked() {
                         hide = Some(*c);
                         close = true;
                     }
-                    if ui.add(MenuItem::new("Arrange categories").icon(Icon::Sliders)).clicked() {
+                    let label = tr("rs_arrange_categories");
+                    if ui.add(MenuItem::new(label).icon(Icon::Sliders).chevron()).clicked() {
                         arrange = true;
                         close = true;
                     }
@@ -908,90 +911,117 @@ fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut
         let mut close = false;
         match card {
             Card::Recent => {
-                if ui.add(MenuItem::new("Open Recent").icon(Icon::Folder)).clicked() {
+                if ui.add(MenuItem::new(tr("rs_open_recent")).icon(Icon::Folder).chevron()).clicked() {
                     nav.push(Route::Files);
                     close = true;
                 }
             }
             Card::Folder(id) => close = crate::screens::folders::folder_menu(ui, id, nav, false),
-            _ => {
-                if ui.add(MenuItem::new(crate::i18n::tr("common_open")).icon(Icon::Window)).clicked() {
-                    open(card, Category::All, nav, data, &mut None, &mut None);
-                    close = true;
-                }
-                let pinned = is_pinned(data, card);
-                if ui
-                    .add(MenuItem::new(if pinned { crate::i18n::tr("notes_unpin") } else { crate::i18n::tr("notes_pin") }).icon(Icon::Heart))
-                    .clicked()
-                {
-                    set_pinned(data, card, !pinned);
-                    close = true;
-                }
-                if let Card::Voice(v) = card
-                    && ui.add(MenuItem::new(crate::i18n::tr("common_rename")).icon(Icon::Pencil)).clicked()
-                {
-                    let title = data.voice(v).map(|x| x.title.clone()).unwrap_or_default();
-                    ui.ctx.set(Id::new("voice rename"), (Some(v), title));
-                    close = true;
-                }
-                if let Card::Note(n) | Card::Picture(n) = card {
-                    let locked = data.note(n).is_some_and(|x| x.locked);
-                    if ui
-                        .add(MenuItem::new(if locked { crate::i18n::tr("lock_note_unlock") } else { crate::i18n::tr("lock_note_lock") }).icon(Icon::Eye))
-                        .clicked()
-                    {
-                        if let Some(x) = data.note_mut(n) {
-                            x.locked = !locked;
-                        }
-                        close = true;
-                    }
-                    if let Some(p) = data.note(n).and_then(|x| x.pictures.first().copied())
-                        && ui.add(MenuItem::new(crate::i18n::tr("tool_edit_photo")).icon(Icon::Photo)).clicked()
-                    {
-                        nav.push(Route::PhotoEditor(p));
-                        close = true;
-                    }
-                }
-                if let Card::Voice(v) = card {
-                    let path = crate::voice::note_path(v.0);
-                    if ui.add(MenuItem::new("Export voice note").icon(Icon::Share)).clicked() {
-                        if path.exists() {
-                            let name = crate::screens::audio::voice_file_name(data.voice(v).map_or(tr("voice_export_name"), |x| x.title.as_str()), &path, false);
-                            crate::host::hand_file(ui.ctx, data.data_dir.as_deref(), &path, &name, crate::host::Hand::Share);
-                        } else {
-                            ui.ctx.toast(Some(Icon::Warning), "No recording to export");
-                        }
-                        close = true;
-                    }
-                }
-                let in_folder = data.folder_holding(&card.key()).is_some();
-                if !matches!(card, Card::Picture(_))
-                    && ui
-                        .add(MenuItem::new(if in_folder { crate::i18n::tr("folder_move") } else { crate::i18n::tr("folder_add") }).icon(Icon::Folder))
-                        .clicked()
-                {
-                    crate::screens::folders::pick_for(ui.ctx, card.key());
-                    close = true;
-                }
-                if let Some(text) = copy_text_of(data, card)
-                    && ui.add(MenuItem::new(crate::i18n::tr("viewer_copy_text")).icon(Icon::Copy)).clicked()
-                {
-                    ui.ctx.copy_text(text);
-                    ui.ctx.toast(Some(Icon::Copy), tr("msg_copied"));
-                    close = true;
-                }
-                ui.separator();
-                if ui.add(MenuItem::new(crate::i18n::tr("common_delete")).icon(Icon::Trash).destructive()).clicked() {
-                    ui.ctx.haptic(Feel::Reject);
-                    delete(data, card);
-                    close = true;
-                }
-            }
+            _ => close = note_menu(ui, card, data, nav),
         }
         if close {
             ui.ctx.set_popup(menu, false);
         }
     });
+}
+
+/// What a quick action of a card's menu does.
+#[derive(Clone, Copy)]
+enum Quick {
+    Open,
+    Pin,
+    Rename,
+    Copy,
+}
+
+/// The menu of a note, picture, list, map or voice note: open, pin and copy or
+/// rename on top, then what else it can do, and Delete. Returns true when
+/// something was chosen.
+fn note_menu(ui: &mut Ui, card: Card, data: &mut Data, nav: &mut Nav) -> bool {
+    let mut close = false;
+    let pinned = is_pinned(data, card);
+    let text = copy_text_of(data, card);
+    let mut quick = vec![
+        (Quick::Open, Icon::Window, tr("common_open")),
+        (Quick::Pin, Icon::Heart, if pinned { tr("notes_unpin") } else { tr("rs_pin") }),
+    ];
+    if matches!(card, Card::Voice(_)) {
+        quick.push((Quick::Rename, Icon::Pencil, tr("common_rename")));
+    }
+    if text.is_some() {
+        quick.push((Quick::Copy, Icon::Copy, tr("rs_copy")));
+    }
+    let cells: Vec<(Icon, &str)> = quick.iter().map(|q| (q.1, q.2)).collect();
+    if let Some(i) = MenuActions::new(&cells).show(ui) {
+        match quick[i].0 {
+            Quick::Open => open(card, Category::All, nav, data, &mut None, &mut None),
+            Quick::Pin => set_pinned(data, card, !pinned),
+            Quick::Rename => {
+                if let Card::Voice(v) = card {
+                    let title = data.voice(v).map(|x| x.title.clone()).unwrap_or_default();
+                    ui.ctx.set(Id::new("voice rename"), (Some(v), title));
+                }
+            }
+            Quick::Copy => {
+                if let Some(text) = text {
+                    ui.ctx.copy_text(text);
+                    ui.ctx.toast(Some(Icon::Copy), tr("msg_copied"));
+                }
+            }
+        }
+        close = true;
+    }
+    menu_divider(ui);
+
+    let mut middle = false;
+    if let Card::Note(n) | Card::Picture(n) = card {
+        middle = true;
+        let locked = data.note(n).is_some_and(|x| x.locked);
+        let label = if locked { tr("lock_note_unlock") } else { tr("lock_note_lock") };
+        if ui.add(MenuItem::new(label).icon(Icon::Eye)).clicked() {
+            if let Some(x) = data.note_mut(n) {
+                x.locked = !locked;
+            }
+            close = true;
+        }
+        if let Some(p) = data.note(n).and_then(|x| x.pictures.first().copied())
+            && ui.add(MenuItem::new(tr("tool_edit_photo")).icon(Icon::Photo)).clicked()
+        {
+            nav.push(Route::PhotoEditor(p));
+            close = true;
+        }
+    }
+    if let Card::Voice(v) = card {
+        middle = true;
+        let path = crate::voice::note_path(v.0);
+        if ui.add(MenuItem::new(tr("rs_export_voice_note")).icon(Icon::Share)).clicked() {
+            if path.exists() {
+                let name = crate::screens::audio::voice_file_name(data.voice(v).map_or(tr("voice_export_name"), |x| x.title.as_str()), &path, false);
+                crate::host::hand_file(ui.ctx, data.data_dir.as_deref(), &path, &name, crate::host::Hand::Share);
+            } else {
+                ui.ctx.toast(Some(Icon::Warning), "No recording to export");
+            }
+            close = true;
+        }
+    }
+    if !matches!(card, Card::Picture(_)) {
+        middle = true;
+        let in_folder = data.folder_holding(&card.key()).is_some();
+        let label = if in_folder { tr("folder_move") } else { tr("folder_add") };
+        if ui.add(MenuItem::new(label).icon(Icon::Folder).chevron()).clicked() {
+            crate::screens::folders::pick_for(ui.ctx, card.key());
+            close = true;
+        }
+    }
+    if middle {
+        menu_divider(ui);
+    }
+    if ui.add(MenuItem::new(tr("common_delete")).icon(Icon::Trash).destructive()).clicked() {
+        ui.ctx.haptic(Feel::Reject);
+        delete(data, card);
+        close = true;
+    }
+    close
 }
 
 fn is_pinned(data: &Data, card: Card) -> bool {

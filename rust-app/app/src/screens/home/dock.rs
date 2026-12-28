@@ -174,7 +174,7 @@ pub(super) const ITEMS: [Item; 10] = [
     },
     Item {
         face: Face::Glyph(Glyph::QrScan),
-        label: "QR scanner",
+        label: tk("rs_qr_scanner"),
         color: Color::BLUE,
         action: 4,
         key: "qr_scan",
@@ -182,7 +182,7 @@ pub(super) const ITEMS: [Item; 10] = [
     },
     Item {
         face: Face::Glyph(Glyph::UserRound),
-        label: "My QR",
+        label: tk("rs_my_qr"),
         color: Color::TEAL,
         action: 5,
         key: "my_qr",
