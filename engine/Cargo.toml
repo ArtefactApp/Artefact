@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/a11y", "crates/annot", "crates/audit", "crates/automation", "crates/compare", "crates/content", "crates/cos", "crates/create", "crates/crypt", "crates/edit", "crates/engine", "crates/export", "crates/filters", "crates/fonts", "crates/forms", "crates/geom", "crates/js", "crates/measure", "crates/model", "crates/ocr", "crates/optimize", "crates/oracle", "crates/organize", "crates/platform", "crates/preflight", "crates/print", "crates/redact", "crates/render", "crates/sign", "crates/testkit", "crates/xfa", "crates/xfdf", "mobile", "mobile/bindgen"]
+members = ["crates/a11y", "crates/annot", "crates/audit", "crates/automation", "crates/compare", "crates/content", "crates/cos", "crates/create", "crates/crypt", "crates/edit", "crates/engine", "crates/export", "crates/filters", "crates/fonts", "crates/forms", "crates/geom", "crates/js", "crates/measure", "crates/model", "crates/ocr", "crates/optimize", "crates/oracle", "crates/organize", "crates/platform", "crates/preflight", "crates/print", "crates/redact", "crates/render", "crates/sign", "crates/testkit", "crates/xfa", "crates/xfdf", "mobile", "mobile/bindgen", "desktop"]
 exclude = ["vendor"]
 
 [workspace.package]
@@ -164,3 +164,9 @@ gridcraft-pdf = { path = "vendor/gridcraft-pdf" }
 # deckcraft crates we carry a patch for (see vendor/README.md).
 [patch."https://github.com/storytold/deckcraft"]
 deckcraft-fonts = { path = "vendor/deckcraft-fonts" }
+
+# the Mac app's distributable build: release speed without the hour-long single-codegen-unit link
+[profile.dist]
+inherits = "release"
+lto = "off"
+codegen-units = 16

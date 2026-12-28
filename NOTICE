@@ -63,7 +63,7 @@ Third-party material
 This product bundles third-party material under its own licenses, listed below. The per-file
 list (author, source, license) is in ATTRIBUTION.md.
 
-- Lucide icons (engine/assets/icons/*.svg) — ISC License. See engine/assets/icons/LICENSE-lucide.txt.
+- Lucide icons (engine/assets/icons/*.svg, engine/desktop/assets/icons/*.svg) — ISC License. See engine/assets/icons/LICENSE-lucide.txt.
   The Android app turns them into Compose path data at build time.
 - Inter typeface (engine/assets/fonts/Inter-*.ttf) — SIL Open Font License 1.1. See engine/assets/fonts/OFL-Inter.txt.
 - JetBrains Mono typeface (engine/assets/fonts/JetBrainsMono-*.ttf) — SIL Open Font License 1.1. See engine/assets/fonts/OFL-JetBrainsMono.txt.
