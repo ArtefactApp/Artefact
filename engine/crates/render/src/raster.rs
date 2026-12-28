@@ -473,6 +473,16 @@ impl PageRenderer {
             .map_err(|e| format!("text extraction failed: {}", panic_message(&e)))?
     }
 
+    /// The text of one page with the glyphs outside its CropBox too, which search and copy leave
+    /// out because they are not shown, but which are still in the file: redaction finds and checks
+    /// text with this. Never rasterizes or panics.
+    pub fn uncropped_text(&mut self, page: usize) -> Result<crate::PageText, String> {
+        let pdf = self.pdf.as_ref().ok_or("the document could not be parsed")?;
+        self.stats.text_interpretations = self.stats.text_interpretations.saturating_add(1);
+        catch_unwind(AssertUnwindSafe(|| crate::text::extract_page_uncropped(pdf, page, &self.settings)))
+            .map_err(|e| format!("text extraction failed: {}", panic_message(&e)))?
+    }
+
     /// Render one page. Never panics.
     pub fn render(&mut self, req: RenderRequest) -> RenderedPage {
         let start = Stopwatch::start();

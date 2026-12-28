@@ -2183,6 +2183,33 @@ impl Automation {
             .collect()
     }
 
+    /// The text of `pages` as redaction searches it: with the glyphs outside each page's CropBox,
+    /// which search and copy leave out but the file still holds. Not cached: the cache holds the
+    /// text as search and copy see it.
+    pub(crate) fn redaction_texts(&mut self, id: DocId, pages: &[usize]) -> Result<Vec<Arc<PageText>>> {
+        let doc = self.session.get(id).ok_or_else(|| failed("no such document"))?;
+        let (bytes, n) = (doc.bytes.clone(), doc.info.pages.len());
+        let password: Option<Arc<str>> = doc.password.as_deref().map(Arc::from);
+        if let Some(p) = pages.iter().find(|p| **p >= n) {
+            return Err(failed(format!("page {}: page is out of range", p + 1)));
+        }
+        let mut unique = pages.to_vec();
+        unique.sort_unstable();
+        unique.dedup();
+        let found: HashMap<usize, std::result::Result<Arc<PageText>, String>> =
+            extract_parallel_with(&bytes, password, &unique, |r, p| r.uncropped_text(p).map(Arc::new)).into_iter().collect();
+        pages
+            .iter()
+            .map(|p| {
+                found
+                    .get(p)
+                    .cloned()
+                    .unwrap_or_else(|| Err("text extraction returned no result".into()))
+                    .map_err(|e| failed(format!("page {}: {e}", p + 1)))
+            })
+            .collect()
+    }
+
     /// Keep per-page failures until the caller chooses strict or partial-result semantics.
     fn page_text_results(
         &mut self,
@@ -2824,13 +2851,22 @@ fn encode_png(width: u32, height: u32, premultiplied: &[u8]) -> Result<Vec<u8>> 
 
 /// Extract the text of `pages` (0-based) with one renderer per worker thread.
 fn extract_parallel(bytes: &Arc<Vec<u8>>, password: Option<Arc<str>>, pages: &[usize]) -> PageTexts {
-    let extract = |r: &mut PageRenderer, p: usize| {
+    extract_parallel_with(bytes, password, pages, |r, p| {
         let out = r.render(RenderRequest { page: p, kind: RequestKind::Text, tile: None, scale: 1.0, tag: 0, preview: false });
         match out.error {
             Some(e) => Err(e),
             None => Ok(out.text.unwrap_or_default()),
         }
-    };
+    })
+}
+
+/// [`extract_parallel`] with `extract` reading each page's text.
+fn extract_parallel_with(
+    bytes: &Arc<Vec<u8>>,
+    password: Option<Arc<str>>,
+    pages: &[usize],
+    extract: impl Fn(&mut PageRenderer, usize) -> std::result::Result<Arc<PageText>, String> + Sync,
+) -> PageTexts {
     let config = RenderConfig { password, ..Default::default() };
     let workers = if cfg!(target_arch = "wasm32") { 1 } else { std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get).min(8) };
     // Small jobs aren't worth a second parse of the document.

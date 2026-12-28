@@ -748,6 +748,16 @@ pub(crate) fn extract_page(pdf: &Pdf, page: usize, settings: &InterpreterSetting
 }
 
 pub(crate) fn extract_page_filtered(pdf: &Pdf, page: usize, settings: &InterpreterSettings, filter: TextFilter) -> Result<PageText, String> {
+    extract_page_within(pdf, page, settings, filter, true)
+}
+
+/// The text of one page with the glyphs outside its CropBox too. Search and copy leave those out
+/// (nobody sees them), but they are still in the file, so redaction must find and check them.
+pub(crate) fn extract_page_uncropped(pdf: &Pdf, page: usize, settings: &InterpreterSettings) -> Result<PageText, String> {
+    extract_page_within(pdf, page, settings, TextFilter::default(), false)
+}
+
+fn extract_page_within(pdf: &Pdf, page: usize, settings: &InterpreterSettings, filter: TextFilter, crop: bool) -> Result<PageText, String> {
     let pages = pdf.pages();
     let p = pages.get(page).ok_or("the page could not be read")?;
     let (w, h) = p.render_dimensions();
@@ -759,7 +769,9 @@ pub(crate) fn extract_page_filtered(pdf: &Pdf, page: usize, settings: &Interpret
     let c = p.intersected_crop_box();
     let mut ctx = Context::new(initial, Rect::new(0.0, 0.0, f64::from(w), f64::from(h)), &cache, p.xref(), settings);
     let mut dev = TextDevice::new();
-    dev.page = initial.transform_rect_bbox(Rect::new(c.x0, c.y0, c.x1, c.y1));
+    if crop {
+        dev.page = initial.transform_rect_bbox(Rect::new(c.x0, c.y0, c.x1, c.y1));
+    }
     dev.filter = filter;
     interpret_page(p, &mut ctx, &mut dev);
     // A replacement the content never closed ends with the page.
