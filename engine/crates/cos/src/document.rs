@@ -1518,6 +1518,45 @@ impl Document {
         }
     }
 
+    /// The generations a reference to `num` carries when it names the object this slot holds,
+    /// sorted: none for a free or unknown slot, else the slot's own generation (an object stream
+    /// member's is 0) and, for a file slot whose `N G obj` header names another generation than
+    /// its cross-reference row, that one too (a damaged file: the page renderer accepts both).
+    /// [`Self::get`] takes any generation, but a generation-keyed reader does not: a reference with
+    /// another generation reaches nothing there, or an older revision's object. Code comparing
+    /// revisions (signature validation) uses this to tell whether references that reached an
+    /// object in one revision still reach the same slot in another.
+    pub fn accepted_generations(&self, num: u32) -> Vec<u16> {
+        let mut generations = match self.overlay.get(&num) {
+            Some(Slot::Set(generation, _)) => vec![*generation],
+            Some(Slot::Freed(_)) => Vec::new(),
+            None => match self.entries.lookup(num, &self.data) {
+                Some(XrefEntry::InFile { offset, generation }) => std::iter::once(generation).chain(self.header_generation(num, offset)).collect(),
+                Some(XrefEntry::InStream { .. }) => vec![0],
+                None | Some(XrefEntry::Free { .. }) => Vec::new(),
+            },
+        };
+        generations.sort_unstable();
+        generations.dedup();
+        generations
+    }
+
+    /// The generation in the `num G obj` header the cross-reference row's `offset` locates (as
+    /// [`Self::xref_entry_is_exact`] reads offsets), when that header is object `num`'s.
+    fn header_generation(&self, num: u32, offset: u64) -> Option<u16> {
+        let at = |off: usize| -> Option<u16> {
+            let mut lx = Lexer::new(&self.data, off);
+            lx.skip_ws();
+            let n = std::str::from_utf8(lx.token()).ok()?.parse::<u32>().ok()?;
+            lx.skip_ws();
+            let g = std::str::from_utf8(lx.token()).ok()?.parse::<u16>().ok()?;
+            lx.skip_ws();
+            (n == num && lx.token() == b"obj").then_some(g)
+        };
+        let off = usize::try_from(offset).ok()?;
+        at(off).or_else(|| if self.header_offset == 0 { None } else { at(off.saturating_add(self.header_offset)) })
+    }
+
     pub(crate) fn overlay_entries(&self) -> impl Iterator<Item = (u32, u16, Option<Arc<Object>>)> + '_ {
         self.overlay.iter().map(|(n, s)| match s {
             Slot::Set(g, o) => (*n, *g, Some(o.clone())),
