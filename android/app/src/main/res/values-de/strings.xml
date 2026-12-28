@@ -1383,7 +1383,7 @@
     <string name="sheet_open_link">Link öffnen</string>
     <string name="msg_link_not_followed">Dieser Link führt zu einer Datei, die Artefact von hier aus nicht öffnen kann</string>
     <string name="read_aloud_stop_reading">Vorlesen beenden</string>
-    <string name="read_aloud_system_default">Systemstandard (%1$s)</string>
+    <string name="read_aloud_system_default">Systemstandard</string>
     <string name="read_aloud_language_selected">Ausgewählt</string>
     <string name="read_aloud_languages_loading">Verfügbare Sprachen werden geladen…</string>
     <string name="settings_read_aloud_language">Sprache zum Vorlesen</string>

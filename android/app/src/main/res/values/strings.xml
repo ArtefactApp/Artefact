@@ -466,7 +466,7 @@
     <string name="read_aloud_back_15">Back 15 seconds</string>
     <string name="read_aloud_forward_15">Forward 15 seconds</string>
     <string name="read_aloud_stop_reading">Stop reading</string>
-    <string name="read_aloud_system_default">System default (%1$s)</string>
+    <string name="read_aloud_system_default">System default</string>
     <string name="read_aloud_language_selected">Selected</string>
     <string name="read_aloud_languages_loading">Loading available languages…</string>
     <string name="settings_read_aloud_language">Read aloud language</string>
