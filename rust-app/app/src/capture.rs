@@ -241,6 +241,21 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             rig.wait(30);
             save(&rig, "glass-lab")
         }
+        // Experimental liquid glass against the glass as it is: the desk with
+        // its dock, and the top of Liquid glass & motion with the switch.
+        "experimental-glass" => {
+            for (on, tag) in [(false, "classic"), (true, "experimental")] {
+                let mut rig = rig_at(Route::Home, dark, size)?;
+                rig.host.ctx.theme.experimental_glass = on;
+                rig.settle(2.5);
+                save(&rig, &format!("home-{tag}"))?;
+                let mut rig = rig_at(Route::GlassAndMotion, dark, size)?;
+                rig.host.ctx.theme.experimental_glass = on;
+                rig.settle(2.5);
+                save(&rig, &format!("glass-page-{tag}"))?;
+            }
+            Ok(())
+        }
         "home" => {
             let mut rig = rig_at(Route::Home, dark, size)?;
             save(&rig, "home")?;
