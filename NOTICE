@@ -31,6 +31,9 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   strings and whole reals are no change (eb3cfd4ff, 715c310f5, 44428b36d); a widget taken off a
   page is never a comment change (583ae2959). Adapted to Artefact's cos, which reads any
   generation: Document::accepted_generations names the generations a slot holds.
+- Certification: only the signature the catalog's /Perms /DocMDP names certifies, and changes
+  after a signed revision that holds no matching signature are not permitted (72311bc10, in
+  v0.21.1, with its tests).
 - Form actions: Reset and Hide read the fields they name by reference, a widget or a child field
   included, by their full names (a22bede98, in v0.21.1, with its test).
 
