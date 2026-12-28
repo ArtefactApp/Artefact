@@ -65,6 +65,7 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
 - Export: Word and HTML name the document's language (a699e1330, a427cd2de, 561cc0d70, 0cae1c518).
 - Export: a PDF can be exported as Markdown (bcaead540, 20d396d18).
 - Export: no empty Markdown or HTML runs, and HTML headings stop at h6 (5d3f3a2e4, ccda1b0a1).
+- Annotations: adding, deleting or answering a comment drops Apple Markup's stale private copy of the page, so iOS stops drawing a Markup signature twice (4a83ec87f, #2829).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
