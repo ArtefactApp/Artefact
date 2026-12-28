@@ -5843,6 +5843,7 @@ dependencies = [
  "ocrs",
  "pdfcraft-fonts",
  "rten",
+ "rten-imageproc",
  "thiserror 2.0.21",
 ]
 
@@ -7133,6 +7134,7 @@ dependencies = [
 [[package]]
 name = "rust-glass"
 version = "0.5.0"
+source = "git+https://github.com/ArtefactApp/rust-glass?branch=app-features#a627ff382589f2984675a7270ed8b32339356e52"
 dependencies = [
  "accesskit",
  "accesskit_winit",

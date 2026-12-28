@@ -46,6 +46,25 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   leads to no object, is no permitted change (febd6dc2b, in v0.22.0, with its tests).
 - Form actions: Reset and Hide read the fields they name by reference, a widget or a child field
   included, by their full names (a22bede98, in v0.21.1, with its test).
+- OCR: the first and last letters of a line are no longer clipped from the image
+  that is read (886490379, in v0.21.0).
+- OCR: small print on a large page is found by detecting the page in tiles
+  (bff4be14c, in v0.22).
+- OCR: a word found twice, in two overlapping lines, is kept once (c7e8cf86a).
+- Export: the export crate's Word, HTML, RTF and layout code is that of v0.21.1, with its table and
+  wrapped-line code taken past it; the Excel and PowerPoint writers stay Artefact's.
+- Export: an italic or bold word stays inside its sentence's paragraph (58d368f1f, in v0.15.0).
+- Export: a wrapped paragraph stays one paragraph and a bulleted list is not read as a table
+  (ce12a1278, b98b20633, 79e260f94, in v0.20.0); Chinese and Japanese lines join without a space
+  (78b8dfbae, in v0.20.0); split list markers and sentence ends are seen across runs (282559c5e).
+- Export: multi-column and turned pages come out in reading order (27f5537ae, in v0.20.0), slides
+  included.
+- Export: ruled tables are told from lined-up text and keep their borders (f75058981, edc5c757d).
+- Export: paragraphs far from a table stay out of it, and a table's bands join only once
+  (f3e60d725, ecc8bfd65, c544cbd00, 90ef341b0, 892b0ff77, f654aa7da).
+- Export: Word and HTML name the document's language (a699e1330, a427cd2de, 561cc0d70, 0cae1c518).
+- Export: a PDF can be exported as Markdown (bcaead540, 20d396d18).
+- Export: no empty Markdown or HTML runs, and HTML headings stop at h6 (5d3f3a2e4, ccda1b0a1).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its

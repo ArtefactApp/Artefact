@@ -11,11 +11,12 @@ use crate::mock::{Data, Document};
 use crate::shell::Nav;
 
 /// The document formats: label and extension.
-const DOCUMENTS: [(&str, &str); 5] = [
+const DOCUMENTS: [(&str, &str); 6] = [
     ("Word (docx)", "docx"),
     ("Rich Text Format (rtf)", "rtf"),
     ("Excel (xlsx)", "xlsx"),
     ("PowerPoint (pptx)", "pptx"),
+    ("Markdown (md)", "md"),
     ("Plain text (txt)", "txt"),
 ];
 /// The picture formats.
