@@ -8,6 +8,7 @@
 //! - comments, links and form fields whose rectangle overlaps a mark;
 //! - under a mark covering all the page shows, everything the page holds, wherever it lies;
 //! - a marked page's thumbnail, and the patterns and soft masks it no longer paints with;
+//! - all text inside the patterns and soft masks a marked page still has (see `paints`);
 //! - the marks themselves, replaced by boxes in their fill colour (with their overlay text)
 //!   drawn into the page.
 //!
@@ -24,6 +25,7 @@ pub mod codes;
 mod image;
 mod interp;
 mod overlay;
+mod paints;
 pub mod patterns;
 pub mod sanitize;
 mod tags;
@@ -568,6 +570,14 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
 
             for (old, new, changed, empty) in out.tag_changes {
                 report.tags += tags::clean(doc, page.obj, Some((old, new)), &changed, &empty)?;
+            }
+
+            // Patterns and soft masks draw text of their own, which the above doesn't read.
+            let own = doc.get(page.obj).as_dict().and_then(|d| d.get(b"Resources").cloned()).or_else(|| page.dict.get(b"Resources").cloned());
+            if let Some(mut res) = own.and_then(|r| doc.resolve(&r).as_dict().cloned())
+                && paints::strip_text(doc, &mut res, &mut retired_resources, &mut doomed_xobjects)?
+            {
+                doc.update_dict(page.obj, |d| d.set(b"Resources".to_vec(), Object::Dict(res)))?;
             }
         }
 
