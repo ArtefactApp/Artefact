@@ -10,7 +10,9 @@
 //! - link and GoTo destinations that target a copied page point at the copy. Links to pages that
 //!   were not copied are dropped, so they don't dangle;
 //! - form-field widgets keep their field hierarchy, and the top-level fields are registered in the
-//!   destination `/AcroForm`;
+//!   destination `/AcroForm`. When only some of a document's pages are copied, a field brings only
+//!   the kids that lead to a widget on those pages: the rest of the form stays behind with its
+//!   values;
 //! - structure-tree links (`/StructParent(s)`) and article beads (`/B`) are removed, because the
 //!   source structure tree is not copied;
 //! - named destinations are resolved against the source's name tree and become explicit ones;
@@ -18,6 +20,7 @@
 //!   `/OCProperties`, keeping their default on/off state.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use pdfcraft_cos::{Dict, Document, ObjRef, Object};
 
@@ -78,11 +81,15 @@ struct Copier<'a> {
     fields: Vec<ObjRef>,
     /// Optional content groups copied: (source, destination).
     ocgs: Vec<(ObjRef, ObjRef)>,
+    /// When only some pages are copied: the annotations on them and the fields above each, the
+    /// only kids a copied field keeps (see `fields_on`). `None` keeps every kid. Shared, so the
+    /// copiers made for a repeated page or an action don't each copy it.
+    kept: Option<Rc<HashSet<ObjRef>>>,
 }
 
 impl<'a> Copier<'a> {
     fn new(src: &'a Document, map: HashMap<ObjRef, ObjRef>, pages: HashMap<ObjRef, ObjRef>) -> Self {
-        Copier { src, depth: 0, map, pages, annots: Vec::new(), fields: Vec::new(), ocgs: Vec::new() }
+        Copier { src, depth: 0, map, pages, annots: Vec::new(), fields: Vec::new(), ocgs: Vec::new(), kept: None }
     }
 
     /// Copy an indirect object (once), returning its destination reference.
@@ -115,6 +122,9 @@ impl<'a> Copier<'a> {
         if !matches!(o, Object::Ref(_) | Object::Array(_) | Object::Dict(_) | Object::Stream(_)) {
             return Ok(o.clone());
         }
+        if self.acts_on_none(o) {
+            return Ok(Object::Null);
+        }
         self.descend()?;
         let copied = match o {
             Object::Ref(r) => self.copy_ref(dst, *r).map(Object::Ref),
@@ -134,6 +144,8 @@ impl<'a> Copier<'a> {
     fn copy_dict(&mut self, dst: &mut Document, d: &Dict, this: Option<ObjRef>) -> Result<Dict, OrganizeError> {
         let is_annot = d.name(b"Type") == Some(b"Annot") || (d.contains(b"Subtype") && d.contains(b"Rect") && !d.contains(b"Type"));
         let is_field = d.contains(b"FT") || (d.contains(b"T") && d.contains(b"Kids"));
+        // A form action lists the fields it submits, resets or hides.
+        let lists_fields = matches!(d.name(b"S"), Some(b"SubmitForm" | b"ResetForm" | b"Hide"));
         let mut out = Dict::new();
         for (k, v) in d.iter() {
             if is_annot && SKIP_ON_ANNOT.contains(&k.as_slice()) {
@@ -142,6 +154,34 @@ impl<'a> Copier<'a> {
             // Destinations are rewritten afterwards (they may target pages copied later).
             if is_annot && (k.as_slice() == b"Dest" || k.as_slice() == b"A") {
                 out.set(k.clone(), v.clone());
+                continue;
+            }
+            if is_field
+                && k.as_slice() == b"Kids"
+                && let Some(kept) = &self.kept
+            {
+                let kids: Vec<Object> = self
+                    .src
+                    .resolve(v)
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|kid| kid.as_ref().is_none_or(|r| kept.contains(&r)))
+                    .cloned()
+                    .collect();
+                out.set(k.clone(), self.copy_value(dst, &Object::Array(kids), None)?);
+                continue;
+            }
+            // Of some of the pages, an action lists only the fields on them: one left behind would
+            // come along with its value. Fields named by text stay.
+            if lists_fields
+                && matches!(k.as_slice(), b"Fields" | b"T")
+                && let Some(kept) = &self.kept
+            {
+                let listed = self.src.resolve(v);
+                let entries = listed.as_array().cloned().unwrap_or_else(|| vec![v.clone()]);
+                let entries: Vec<Object> = entries.into_iter().filter(|e| e.as_ref().is_none_or(|r| kept.contains(&r))).collect();
+                out.set(k.clone(), self.copy_value(dst, &Object::Array(entries), None)?);
                 continue;
             }
             out.set(k.clone(), self.copy_value(dst, v, None)?);
@@ -156,6 +196,34 @@ impl<'a> Copier<'a> {
             }
         }
         Ok(out)
+    }
+
+    /// Whether `o` is a reset or submit action that names only fields left behind (see `kept`).
+    /// Its copy would list none, and readers (ours too) may take an empty list for every field,
+    /// which is what an omitted one means (ISO 32000-2 §12.7.6). So it is not copied, nor are the
+    /// actions after it, as with a link to a page left behind. A list of fields to leave out
+    /// (Include/Exclude flag set) loses nothing.
+    fn acts_on_none(&self, o: &Object) -> bool {
+        let Some(kept) = &self.kept else { return false };
+        let held;
+        let action = match o {
+            // One copied already is not such an action, and needn't be fetched again.
+            Object::Ref(r) if !self.map.contains_key(r) => {
+                held = self.src.resolve(o);
+                held.as_dict()
+            }
+            Object::Dict(d) => Some(d),
+            _ => None,
+        };
+        let Some(a) = action.filter(|a| matches!(a.name(b"S"), Some(b"ResetForm" | b"SubmitForm"))) else { return false };
+        if a.get(b"Flags").and_then(|f| self.src.resolve(f).as_int()).is_some_and(|f| f & 1 != 0) {
+            return false;
+        }
+        let Some(v) = a.get(b"Fields") else { return false };
+        let listed = self.src.resolve(v);
+        // As `copy_dict` reads the list: a lone entry stands for a list of one.
+        let entries = listed.as_array().map_or(std::slice::from_ref(v), Vec::as_slice);
+        !entries.is_empty() && entries.iter().all(|e| e.as_ref().is_some_and(|r| !kept.contains(&r)))
     }
 
     /// Map a source destination (explicit array or reference to one) to the destination
@@ -218,11 +286,13 @@ impl<'a> Copier<'a> {
                                 d.remove(b"A");
                             }
                         }
+                    } else if self.acts_on_none(&action) {
+                        d.remove(b"A");
                     } else {
                         // Other actions (URI, Launch, JavaScript…) carry no page references. The
                         // copier lends its map out and takes it back with the new copies in it,
                         // so actions sharing an object share its one copy.
-                        let mut c = Copier::new(self.src, std::mem::take(&mut self.map), HashMap::new());
+                        let mut c = Copier { kept: self.kept.clone(), ..Copier::new(self.src, std::mem::take(&mut self.map), HashMap::new()) };
                         let copied = c.copy_value(dst, &Object::Dict(ad.clone()), None);
                         self.map = c.map;
                         d.set(b"A".to_vec(), copied?);
@@ -302,8 +372,8 @@ fn added_objects(dst: &Document, before: &HashSet<u32>) -> Vec<ObjRef> {
 /// Insert Pages from File: [`import_pages_with`], and the inserted file's bookmarks come along
 /// under one new bookmark titled `title` (the file's name) at its first inserted page, as Combine
 /// Files does for each file. That bookmark goes among the top-level bookmarks where the pages went:
-/// before the first one that points after them. Bookmarks to pages left out lose their destination;
-/// a file without bookmarks adds none.
+/// before the first one that points after them. Bookmarks to pages left out stay behind, unless a
+/// bookmark below them leads to an inserted page; a file without bookmarks adds none.
 pub fn insert_file_pages(
     dst: &mut Document,
     src: &Document,
@@ -373,6 +443,27 @@ struct Imported {
     renamed_fields: Vec<(String, String)>,
 }
 
+/// The annotations on `pages` and, above each widget among them, its fields up to the top one.
+/// A field copied with those pages keeps only these kids: its other kids sit on pages left behind,
+/// and carry their own values and appearances.
+fn fields_on(src: &Document, pages: impl IntoIterator<Item = ObjRef>) -> HashSet<ObjRef> {
+    let mut kept = HashSet::new();
+    for page in pages {
+        let page = src.get(page);
+        let Some(annots) = page.as_dict().and_then(|d| d.get(b"Annots")).map(|a| src.resolve(a)) else { continue };
+        for a in annots.as_array().into_iter().flatten() {
+            let mut at = a.as_ref().or_else(|| src.resolve(a).as_dict().and_then(|d| d.reference(b"Parent")));
+            // Up the field tree, as deep as a copy may go, and once: a node seen already has its
+            // fields above it in the set.
+            for _ in 0..MAX_COPY_DEPTH {
+                let Some(r) = at.filter(|r| kept.insert(*r)) else { break };
+                at = src.get(r).as_dict().and_then(|d| d.reference(b"Parent"));
+            }
+        }
+    }
+    kept
+}
+
 /// `import_pages`, also returning what was copied from where.
 fn import_pages_mapped(
     dst: &mut Document,
@@ -401,6 +492,9 @@ fn import_pages_mapped(
             (*page, new, inherited.clone())
         })
         .collect();
+    if src_pages.iter().collect::<HashSet<_>>().len() < source.len() {
+        copier.kept = Some(Rc::new(fields_on(src, copier.pages.keys().copied())));
+    }
     let mut annot_pages = HashMap::new();
     let mut new_pages = Vec::new();
     let mut done: HashMap<ObjRef, ObjRef> = HashMap::new();
@@ -410,7 +504,11 @@ fn import_pages_mapped(
         // popup, a widget's place). Destinations still map to the pages copied.
         let repeat = done.contains_key(&page);
         let new = if repeat { dst.add(Object::Null) } else { new };
-        let mut own = repeat.then(|| Copier::new(src, HashMap::new(), copier.pages.clone()));
+        let mut own = repeat.then(|| {
+            let mut c = Copier::new(src, HashMap::new(), copier.pages.clone());
+            c.kept = copier.kept.clone();
+            c
+        });
         let src_dict = src.get(page).as_dict().cloned().unwrap_or_default();
         let resources = resources_with_ancestors(src, &src_dict);
         let mut d = Dict::new();
@@ -979,9 +1077,13 @@ fn register_fields(dst: &mut Document, fields: &[ObjRef]) -> Result<(), Organize
 /// go to the copied pages.
 pub fn extract_pages(src: &Document, pages: &[usize]) -> Result<Document, OrganizeError> {
     let mut out = Document::new_empty();
+    let mut labels = Vec::new();
+    let mut has_labels = false;
+    crate::labels::collect_page_labels(src, pages, 0, &mut labels, &mut has_labels)?;
     // One source: nothing to deduplicate. Its fields keep their names (a source with two
     // same-named field roots stays one field, as it was), so Extract and Split never rename.
     let imported = import_pages_mapped(&mut out, src, pages, 0, FieldConflicts::Merge)?;
+    crate::labels::finish_page_labels(&mut out, &labels, has_labels)?;
     // The bookmarks of these pages come along, mapped to the copies (#4020).
     let outline = kept_bookmarks(source_outline(src, imported.page_map));
     if !outline.is_empty() {
@@ -1067,7 +1169,8 @@ pub fn combine_with(sources: &[(&str, &Document)], conflicts: FieldConflicts) ->
 }
 
 /// Combine Files with chosen pages: each source contributes `pages` (0-based, in that order;
-/// `None` for all of them). Bookmarks that point at pages left out lose their destination.
+/// `None` for all of them). A source whose pages are not all used brings only the bookmarks that
+/// lead to its copied pages (and those above them), and none of its attachments.
 pub fn combine_selected(sources: &[(&str, &Document, Option<&[usize]>)]) -> Result<Document, OrganizeError> {
     combine_selected_with(sources, FieldConflicts::Rename).map(|o| o.doc)
 }
@@ -1090,6 +1193,8 @@ pub struct Combiner {
     out: Document,
     marks: Vec<Mark>,
     attachments: Vec<(Vec<u8>, Object)>,
+    labels: Vec<crate::LabelRange>,
+    has_labels: bool,
     /// The first source's print standard, and what its pages brought along.
     standard: Option<Standard>,
     /// Whether every source so far declares the first source's print standard.
@@ -1127,6 +1232,8 @@ impl Combiner {
             out: Document::new_empty(),
             marks: Vec::new(),
             attachments: Vec::new(),
+            labels: Vec::new(),
+            has_labels: false,
             standard: None,
             agreed: true,
             field_conflicts,
@@ -1153,13 +1260,22 @@ impl Combiner {
             None => (0..n).collect(),
         };
         let at = crate::page_count(&self.out)?;
+        let mut labels = self.labels.clone();
+        let mut has_labels = self.has_labels;
+        crate::labels::collect_page_labels(src, &pages, at, &mut labels, &mut has_labels)?;
         let imported = import_pages_mapped(&mut self.out, src, &pages, at, self.field_conflicts)?;
+        self.labels = labels;
+        self.has_labels = has_labels;
         self.renamed_fields.extend(imported.renamed_fields);
         if let Some(first) = imported.pages.first() {
             let outline = source_outline(src, imported.page_map);
             self.marks.push(Mark { title: title.to_string(), page: *first, outline });
         }
-        collect_attachments(&mut self.out, src, &mut self.attachments)?;
+        // Attachments belong to the whole file: they come along with all of its pages, not with a
+        // selection of them.
+        if pages.iter().collect::<HashSet<_>>().len() == n {
+            collect_attachments(&mut self.out, src, &mut self.attachments)?;
+        }
         let declared = crate::pdfx::PrintStandard::of(src);
         match self.standard.as_ref().map(|first| first.declared.same_as(&declared)) {
             Some(same) => self.agreed &= same,
@@ -1179,13 +1295,14 @@ impl Combiner {
 
     /// [`Combiner::finish`] reporting what the combine renamed.
     pub fn finish_with_renames(self) -> Result<CombineOutcome, OrganizeError> {
-        let Combiner { mut out, marks, attachments, standard, agreed, renamed_fields, .. } = self;
+        let Combiner { mut out, marks, attachments, labels, has_labels, standard, agreed, renamed_fields, .. } = self;
         if let Some(first) = standard.filter(|_| agreed) {
             crate::pdfx::carry(&mut out, first.source.as_ref(), &first.declared, first.objects)?;
         }
         // Sources often share fonts, images and profiles (or are the same file): store them once.
         let all: Vec<ObjRef> = out.object_numbers().into_iter().map(|n| ObjRef::new(n, out.generation(n))).collect();
         crate::dedupe::dedupe_resources(&mut out, &all, false);
+        crate::labels::finish_page_labels(&mut out, &labels, has_labels)?;
         add_outline(&mut out, &marks)?;
         set_attachments(&mut out, attachments)?;
         Ok(CombineOutcome { doc: out, renamed_fields })
@@ -1199,9 +1316,10 @@ pub type Run<'a> = (usize, &'a str, &'a Document, Option<&'a [usize]>);
 
 /// Combine Files where a file's pages may be split into several runs with other files' pages
 /// between them. Each file (group) is copied once, all its pages together, then the pages are put
-/// in the runs' order: its links between its own pages, its form fields and its attachments stay
-/// whole, and it gets one top-level bookmark (the title of its first run) at its first page, its
-/// own bookmarks nested. Otherwise as [`combine_selected`] (print standard, shared resources).
+/// in the runs' order: its links between its own pages and its form fields stay whole across its
+/// runs, its attachments come along when its runs use all of its pages, and it gets one top-level
+/// bookmark (the title of its first run) at its first page, its own bookmarks nested. Otherwise as
+/// [`combine_selected`] (print standard, shared resources).
 pub fn combine_grouped(runs: &[Run<'_>]) -> Result<Document, OrganizeError> {
     combine_grouped_with(runs, FieldConflicts::Rename).map(|o| o.doc)
 }
@@ -1253,7 +1371,10 @@ pub fn combine_grouped_with(runs: &[Run<'_>], conflicts: FieldConflicts) -> Resu
         if let Some(first) = imported.pages.first() {
             marks.push(Mark { title: file.title.to_string(), page: *first, outline: source_outline(file.src, imported.page_map) });
         }
-        collect_attachments(&mut out, file.src, &mut attachments)?;
+        // Attachments come along with all of a file's pages, not with a selection of them.
+        if file.pages.iter().collect::<HashSet<_>>().len() == crate::page_count(file.src)? {
+            collect_attachments(&mut out, file.src, &mut attachments)?;
+        }
         let declared = crate::pdfx::PrintStandard::of(file.src);
         match &standard {
             None => standard = Some((declared, file.src, imported.objects)),
@@ -1263,9 +1384,18 @@ pub fn combine_grouped_with(runs: &[Run<'_>], conflicts: FieldConflicts) -> Resu
     // The pages in the runs' order. A file's first run comes before its others, and its pages
     // were copied in run order, so its bookmark (its first copied page) is its first page shown.
     let mut order: Vec<(ObjRef, Dict)> = Vec::new();
+    let mut labels = Vec::new();
+    let mut has_labels = false;
     for (file, start, len) in slices {
-        let run = copies.get(file).and_then(|c| c.get(start..start.saturating_add(len))).unwrap_or_default();
+        let end = start.saturating_add(len);
+        let at = order.len();
+        let run = copies.get(file).and_then(|c| c.get(start..end)).unwrap_or_default();
         order.extend(run.iter().map(|r| (*r, Dict::new())));
+        if let Some((_, f)) = files.get(file)
+            && let Some(pages) = f.pages.get(start..end)
+        {
+            crate::labels::collect_page_labels(f.src, pages, at, &mut labels, &mut has_labels)?;
+        }
     }
     rebuild(&mut out, &order)?;
     if let Some((declared, src, objects)) = standard.filter(|_| agreed) {
@@ -1273,6 +1403,7 @@ pub fn combine_grouped_with(runs: &[Run<'_>], conflicts: FieldConflicts) -> Resu
     }
     let all: Vec<ObjRef> = out.object_numbers().into_iter().map(|n| ObjRef::new(n, out.generation(n))).collect();
     crate::dedupe::dedupe_resources(&mut out, &all, false);
+    crate::labels::finish_page_labels(&mut out, &labels, has_labels)?;
     add_outline(&mut out, &marks)?;
     set_attachments(&mut out, attachments)?;
     Ok(CombineOutcome { doc: out, renamed_fields })
@@ -1375,9 +1506,13 @@ fn source_outline(src: &Document, pages: HashMap<ObjRef, ObjRef>) -> Vec<Outline
         .and_then(|r| src.get(r).as_dict().cloned())
         .and_then(|c| c.get(b"Outlines").map(|o| src.resolve(o)))
         .and_then(|o| o.as_dict().and_then(|d| d.reference(b"First")));
+    let whole = crate::page_count(src).is_ok_and(|n| pages.len() >= n);
     let mapper = Copier::new(src, HashMap::new(), pages);
     let mut budget = 10_000usize;
-    outline_level(&mapper, first, 0, &mut budget)
+    let outline = outline_level(&mapper, first, 0, &mut budget);
+    // Of some of the pages, only the bookmarks that lead to a copied page and those above them:
+    // the others would carry their titles along into a file without their pages.
+    if whole { outline } else { kept_bookmarks(outline) }
 }
 
 /// `nodes` without the bookmarks whose page was not copied (no destination left), unless a bookmark

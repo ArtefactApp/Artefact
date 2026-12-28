@@ -14,6 +14,10 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
 - Text extraction and search: CropBox clipping (PdfCraft commits 644f7ab68, c6bf3d0db and
   d76516219, in v0.16.1); lines with footnote references kept in reading order (22ec11cd2,
   341e006b9, 22064736c and 2512b49f8, in v0.16.1); small stamps over words (f4010e379).
+- Copying and cropping pages: form fields of pages left behind are not carried (d76bbd28f);
+  bookmarks and attachments when only some pages are combined or inserted (18a4cd117); page labels
+  kept when extracting, splitting and combining (938f56989); crop box removal and boxes outside
+  the page (cf07ece17). All in v0.20.0.
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
