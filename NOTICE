@@ -34,6 +34,8 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
 - Certification: only the signature the catalog's /Perms /DocMDP names certifies, and changes
   after a signed revision that holds no matching signature are not permitted (72311bc10, in
   v0.21.1, with its tests).
+- Changes after signing: a body appended without a cross-reference entry for it, or an entry that
+  leads to no object, is no permitted change (febd6dc2b, in v0.22.0, with its tests).
 - Form actions: Reset and Hide read the fields they name by reference, a widget or a child field
   included, by their full names (a22bede98, in v0.21.1, with its test).
 
