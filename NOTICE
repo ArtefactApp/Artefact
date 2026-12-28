@@ -25,6 +25,7 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   path no longer lets the path escape (d25b3b284).
   Text after a Q inside a text object is placed where it is drawn (0457aa88f, #4831).
   A page whose content can't be fully parsed is refused (#6882: f2d64ca13).
+  A redacted or sanitized copy gets a new file identifier (60f60fc0a, #3734).
 - Damaged files: a last update without /Prev is rebuilt with all its pages (#6561: 6847b1ea7,
   7de85d520); a negative trailer /Size is ignored when saving (2289b5755, #5566).
 

@@ -2602,6 +2602,7 @@ fn unused_descriptions_in_shared_or_inherited_resources_are_retired() {
 mod descriptions;
 mod inline_images;
 mod limits;
+mod new_identifier;
 mod paths;
 mod property_retirement;
 mod q_restore;
