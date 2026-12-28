@@ -1,0 +1,13 @@
+[package]
+name = "gridcraft-chart"
+version = "0.20.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "GridCraft charts: data resolution, layout into toolkit-free primitives, sparklines and a small rasteriser"
+
+[dependencies]
+gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
+gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
+gridcraft-calc = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
+gridcraft-numfmt = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
+serde = { version = "1", features = ["derive", "rc"] }
