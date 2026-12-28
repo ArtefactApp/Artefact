@@ -75,7 +75,7 @@ fn pdf() -> Vec<u8> {
         stream("/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "SECRETTHUMB"),
         // 17, 18
         stream(
-            "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 20] /XStep 50 /YStep 20              /Resources << /Font << /F1 5 0 R >> /XObject << /In 21 0 R >> >>",
+            "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 20] /XStep 50 /YStep 20              /Resources << /Font << /F1 5 0 R >> /XObject << /In 21 0 R >> /Pattern << /Again 17 0 R >> >>",
             "BT /F1 8 Tf 1 1 Td (SECRETPATTERN) Tj ET /In Do",
         ),
         pattern("PUBLICPATTERN"),
