@@ -304,6 +304,8 @@ rs_export_voice_note	Sprachnotiz exportieren
 rs_exporting_as	Export nach %s …
 rs_file_name_change	Dateiname: %s. Ändern
 rs_first_12_used	Nur die ersten 12 Dateien wurden verwendet.
+rs_glass_clear	Klar
+rs_glass_tinted	Getönt
 rs_hide_category	Diese Kategorie ausblenden
 rs_insert_page_after	Seite danach einfügen
 rs_level_high	Hoch

@@ -35,6 +35,8 @@ pub struct Look {
     /// Experimental liquid glass: Apple's glass as measured, in place of the
     /// style and the materials, which are kept as they are.
     pub experimental: bool,
+    /// Clear to tinted under experimental glass, 0.5 being Apple's default.
+    pub experimental_tint: f32,
     /// The materials tuned in the Material Lab, in [`GLASSES`] order. Kept
     /// while Advanced is off.
     pub custom: Glasses,
@@ -77,6 +79,7 @@ impl Default for Look {
             increase_contrast: d.increase_contrast,
             advanced: false,
             experimental: d.experimental_glass,
+            experimental_tint: d.experimental_tint,
             custom: default_glasses(),
         }
     }
@@ -95,6 +98,7 @@ impl Look {
             increase_contrast: theme.increase_contrast,
             advanced,
             experimental: theme.experimental_glass,
+            experimental_tint: theme.experimental_tint,
             custom,
         }
     }
@@ -108,6 +112,7 @@ impl Look {
         theme.reduce_motion = self.reduce_motion;
         theme.increase_contrast = self.increase_contrast;
         theme.experimental_glass = self.experimental;
+        theme.experimental_tint = self.experimental_tint;
         put_glasses(theme, self.advanced, &self.custom);
     }
 
@@ -134,10 +139,12 @@ impl Look {
             "glass_advanced={}
 glass_custom={}
 glass_experimental={}
+glass_experimental_tint={}
 ",
             self.advanced as u8,
             self.custom.iter().map(material_line).collect::<Vec<_>>().join(";"),
             self.experimental as u8,
+            self.experimental_tint,
         )
     }
 
@@ -205,6 +212,13 @@ impl Prefs {
                 Some(("glass_more", v)) => p.look.parse_more(v),
                 Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
                 Some(("glass_experimental", v)) => p.look.experimental = v.trim() == "1",
+                Some(("glass_experimental_tint", v)) => {
+                    if let Ok(t) = v.trim().parse::<f32>()
+                        && t.is_finite()
+                    {
+                        p.look.experimental_tint = t.clamp(0.0, 1.0);
+                    }
+                }
                 Some(("glass_custom", v)) => {
                     let parts: Vec<&str> = v.split(';').collect();
                     if parts.len() == 5 {
@@ -529,13 +543,15 @@ mod tests {
         use crate::soft::Soft;
         let d = dir("experimental");
         assert!(!Look::default().experimental, "off by default");
-        let look = Look { style: GlassStyle::CRYSTAL, experimental: true, ..Look::default() };
+        assert_eq!(Look::default().experimental_tint, 0.5, "Apple's default");
+        let look = Look { style: GlassStyle::CRYSTAL, experimental: true, experimental_tint: 0.2, ..Look::default() };
         Prefs { look, ..Prefs::default() }.save(&d);
         assert_eq!(Prefs::load(&d).look, look);
         let mut s = Soft::open(crate::shell::Route::GlassAndMotion);
         look.put_on(&mut s.ctx.theme);
         s.wait(2);
         assert!(s.ctx.theme.experimental_glass);
+        assert_eq!(s.ctx.theme.experimental_tint, 0.2);
         // The style under it is kept for when it is turned off.
         assert_eq!(s.ctx.theme.glass_style, GlassStyle::CRYSTAL);
         s.ctx.theme.experimental_glass = false;

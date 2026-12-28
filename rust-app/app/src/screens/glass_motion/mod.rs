@@ -99,6 +99,7 @@ fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
             let d = Theme::default();
             let t = &mut ui.ctx.theme;
             t.experimental_glass = d.experimental_glass;
+            t.experimental_tint = d.experimental_tint;
             t.glass_style = d.glass_style;
             t.glass_tint = d.glass_tint;
             t.adaptive = d.adaptive;

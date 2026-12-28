@@ -304,6 +304,8 @@ rs_export_voice_note	Exportar nota de voz
 rs_exporting_as	Exportando para %s…
 rs_file_name_change	Nome do arquivo: %s. Alterar
 rs_first_12_used	Apenas os primeiros 12 arquivos foram usados.
+rs_glass_clear	Transparente
+rs_glass_tinted	Colorido
 rs_hide_category	Ocultar esta categoria
 rs_insert_page_after	Inserir página depois
 rs_level_high	Alta

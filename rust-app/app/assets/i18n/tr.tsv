@@ -305,6 +305,8 @@ rs_export_voice_note	Sesli notu dışa aktar
 rs_exporting_as	%s olarak dışa aktarılıyor…
 rs_file_name_change	Dosya adı: %s. Değiştir
 rs_first_12_used	Yalnızca ilk 12 dosya kullanıldı.
+rs_glass_clear	Şeffaf
+rs_glass_tinted	Renkli
 rs_hide_category	Bu kategoriyi gizle
 rs_insert_page_after	Sonrasına sayfa ekle
 rs_level_high	Yüksek

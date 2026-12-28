@@ -254,6 +254,14 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                 rig.settle(2.5);
                 save(&rig, &format!("glass-page-{tag}"))?;
             }
+            // Its clear to tinted slider at both ends and in the middle.
+            for tint in [0.0, 0.5, 1.0] {
+                let mut rig = rig_at(Route::GlassAndMotion, dark, size)?;
+                rig.host.ctx.theme.experimental_glass = true;
+                rig.host.ctx.theme.experimental_tint = tint;
+                rig.settle(2.5);
+                save(&rig, &format!("glass-page-tint-{tint:.1}"))?;
+            }
             Ok(())
         }
         "home" => {

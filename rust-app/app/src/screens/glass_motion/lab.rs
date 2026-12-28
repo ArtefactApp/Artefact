@@ -115,6 +115,21 @@ pub fn experimental_section(ui: &mut Ui) {
             ui.ctx.theme.experimental_glass = on;
         }
     });
+    if ui.ctx.theme.experimental_glass {
+        // Clear to tinted, as iOS 27's Liquid Glass setting; live while dragged.
+        card(ui, |ui| {
+            let mut tint = ui.ctx.theme.experimental_tint;
+            ui.horizontal(|ui| {
+                let style = TextStyle::new(ui.ctx.theme.caption_size);
+                let right = ui.layout_text(tr("rs_glass_tinted"), &style).size.x;
+                ui.caption(tr("rs_glass_clear"));
+                let width = (ui.available_width() - right - ui.spacing).max(40.0);
+                ui.add(Slider::new(&mut tint, 0.0..=1.0).width(width));
+                ui.caption(tr("rs_glass_tinted"));
+            });
+            ui.ctx.theme.experimental_tint = tint;
+        });
+    }
 }
 
 /// The glass style of every glass: the four presets, a fold with the numbers

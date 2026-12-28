@@ -308,6 +308,8 @@ rs_export_voice_note	Экспортировать голосовую замет�
 rs_exporting_as	Экспорт в %s…
 rs_file_name_change	Имя файла: %s. Изменить
 rs_first_12_used	Использованы только первые 12 файлов.
+rs_glass_clear	Прозрачное
+rs_glass_tinted	Тонированное
 rs_hide_category	Скрыть эту категорию
 rs_insert_page_after	Вставить страницу после
 rs_level_high	Высокое

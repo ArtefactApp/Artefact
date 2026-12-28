@@ -313,6 +313,8 @@ rs_export_voice_note	Export voice note
 rs_exporting_as	Exporting to %s…
 rs_file_name_change	File name: %s. Change
 rs_first_12_used	Only the first 12 files were used.
+rs_glass_clear	Clear
+rs_glass_tinted	Tinted
 rs_hide_category	Hide this category
 rs_insert_page_after	Insert page after
 rs_level_high	High
