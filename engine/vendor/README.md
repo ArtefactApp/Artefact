@@ -177,13 +177,21 @@ last-resort face on Android, and a deck's fonts all looked replaced (GitHub issu
 
 ## GridCraft (Excel PDF export)
 
-`gridcraft-pdf` is storytold/gridcraft's `crates/pdf` at `6a8eb4ff42cfa88b5bdd3eec13c6db3874d95214`
-(the revision the other gridcraft crates are pinned to), a `[patch."https://github.com/storytold/gridcraft"]`
-entry. Upstream sets text WinAnsiEncoding lacks in a non-embedded Adobe CID font, which a phone's PDF
-viewer cannot draw: a Cyrillic or Greek sheet exported with its text missing. `Artefact patch:` in
-`src/embed.rs` and `src/lib.rs` sets such text in Source Sans 3 (Regular, Bold, Italic from
-`engine/assets/fonts`, SIL OFL), embedded as a subset (`subsetter`, `skrifa`) with a CIDToGIDMap and a
-ToUnicode map, and measures it with the face's real widths. Scripts Source Sans lacks (CJK, Arabic,
-Indic) still use the old fallback. Covered by `gridcraft-pdf`'s `cyrillic_text_is_embedded_and_measured`
-and `cjk_text_still_uses_the_fallback`, and `artefact-mobile`'s
-`a_sheet_with_cyrillic_text_exports_to_a_pdf_that_shows_it`.
+`gridcraft-pdf` is storytold/gridcraft's `crates/pdf` at `fc9fd456b70041e7beced6d295085b83349c3ea3`
+(tag v0.20.0, the revision the other gridcraft crates are pinned to), a
+`[patch."https://github.com/storytold/gridcraft"]` entry. Upstream shapes Arabic with a system font and
+sets other text WinAnsiEncoding lacks in a non-embedded Adobe CID font, which a phone's PDF viewer
+cannot draw: a Cyrillic or Greek sheet exported with its text missing. `Artefact patch:` in
+`src/embed.rs`, `src/lib.rs` and `src/arabic.rs` sets such text in Source Sans 3 (Regular, Bold, Italic
+from `engine/assets/fonts`, SIL OFL), embedded as a subset (`subsetter`, `skrifa`) with a CIDToGIDMap
+and a ToUnicode map, and measures it with the face's real widths, also beside shaped Arabic. On
+Android, Latin Extended-A is embedded the same way (upstream uses the unembedded standard font with a
+/Differences encoding, which desktop viewers draw). `src/arabic.rs` also looks for Arabic faces in
+Android's font folders. Scripts Source Sans lacks (CJK, Indic) still use the old fallback. Covered by
+`gridcraft-pdf`'s `cyrillic_text_is_embedded_and_measured`, `cjk_text_still_uses_the_fallback`,
+`cyrillic_beside_arabic_is_embedded` and (on Android) `latin_extended_is_embedded_on_android`, and
+`artefact-mobile`'s `a_sheet_with_cyrillic_text_exports_to_a_pdf_that_shows_it`.
+
+`gridcraft-chart` is `crates/chart` at the same revision, patched in the same way. An `Artefact patch:`
+in `src/render/frame.rs`: a chart whose title has no text of its own is read as "Chart Title"; with one
+series, the series' name is drawn, as Excel does. The workbook and what it saves are not changed.

@@ -1,13 +1,21 @@
 [package]
 name = "gridcraft-pdf"
-version = "0.16.0"
+version = "0.20.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "GridCraft's tiny self-contained PDF 1.7 writer (standard 14 fonts, vector drawing, RGBA images)"
+description = "GridCraft PDF 1.7 writer with shaped Arabic text, vector drawing and RGBA images"
 readme = "README.md"
 
-# Artefact patch: embeds subsets of Source Sans 3 for text the standard fonts cannot show
-# (Cyrillic, Greek, Latin Extended, Vietnamese...), so the viewer can draw it.
 [dependencies]
-skrifa = "0.47"
+craft-pdf = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21", version = "0.1.0", default-features = false }
+craft-stream-codecs = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21", version = "0.1.0" }
+harfrust = "=0.12.0"
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
+unicode-bidi = "=0.3.18"
+# Artefact patch: embeds subsets of Source Sans 3 for text the standard fonts cannot show
+# (Cyrillic, Greek...), so the viewer can draw it.
 subsetter = "0.2"
+
+[build-dependencies]
+sha2 = { version = "0.11", default-features = false }
+skrifa = { version = "0.44", default-features = false, features = ["std"] }

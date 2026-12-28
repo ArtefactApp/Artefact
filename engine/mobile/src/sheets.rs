@@ -172,6 +172,19 @@ fn rgb(c: Option<[u8; 3]>) -> Option<u32> {
     c.map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
 }
 
+/// Leaves every cell with the value the file saved for it, and no formula.
+fn drop_formulas(wb: &mut gridcraft_engine::model::Workbook) {
+    for i in 0..wb.sheets.len() {
+        let Some(sheet) = wb.sheet_mut(i) else { continue };
+        let with_formula: Vec<_> = sheet.cells.iter().filter(|(_, c)| c.formula.is_some()).map(|(at, _)| at).collect();
+        for at in with_formula {
+            if let Some(cell) = sheet.cells.get_mut(at) {
+                cell.formula = None;
+            }
+        }
+    }
+}
+
 impl SheetBook {
     pub(crate) fn open(path: &str, ext: &str, bytes: &[u8], password: Option<&str>) -> Result<SheetBook, MobileError> {
         let name = crate::office::file_name(path);
@@ -182,6 +195,12 @@ impl SheetBook {
         // GridCraft's .xls reader leaves pictures and charts out: they are read here
         if matches!(ext, "xls" | "xlt") && !encrypted {
             crate::xls_art::import(bytes, &mut wb);
+        }
+        // GridCraft reads an .xlsb's formulas but not the tables or number formats they rely on, so
+        // recalculating can turn good values into #REF!: the values the file saved are kept instead
+        let binary = gridcraft_xlsx::sniff(bytes) == gridcraft_xlsx::Format::Xlsb || (encrypted && ext == "xlsb");
+        if binary {
+            drop_formulas(&mut wb);
         }
         // the desktop app's document: computed on open (values the file left stale are brought up to
         // date), with its selection and undo history

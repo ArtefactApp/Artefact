@@ -41,6 +41,8 @@ Ubuntu Light (Canonical Ltd. / Dalton Maag, Ubuntu Font Licence 1.0), from epain
 Workbooks: the engine of GridCraft (https://github.com/storytold/gridcraft) and pictures: the
 codecs, develop settings and CPU pipeline of LightCraft (https://github.com/storytold/lightcraft),
 both by storytold and their contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml).
+GridCraft's PDF and chart crates are vendored with Artefact's patches (engine/vendor/gridcraft-pdf,
+engine/vendor/gridcraft-chart), keeping their licence files.
 
 Liquid glass: the backdrop library from AndroidLiquidGlass by Kyant0
 (https://github.com/Kyant0/AndroidLiquidGlass), Apache-2.0, adapted. The velocity squash-and-stretch
