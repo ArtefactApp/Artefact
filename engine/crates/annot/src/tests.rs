@@ -2254,3 +2254,28 @@ fn adding_to_an_apple_markup_page_drops_apples_stale_copy() {
     let all = list(&doc, 0);
     assert_eq!(all[0].get(b"F").and_then(Object::as_int), Some(644));
 }
+
+/// A colour written `[r g b null]` is read as CMYK with the null as 0 (PdfCraft b07a84f00, #6503),
+/// so a Square without an appearance is drawn; a reference among four entries is not read as 0.
+#[test]
+fn a_four_entry_colour_with_a_null_is_drawn_as_cmyk() {
+    let page = |colour: &[u8]| {
+        let annot = [&b"<< /Type /Annot /Subtype /Square /Rect [5 5 45 35] /C "[..], colour, b" >>"].concat();
+        document_of(&[
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 50 40] >>",
+            b"<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            &annot,
+            b"6",
+        ])
+    };
+    let doc = page(b"[1 0 0 null]");
+    let display = with_missing_appearances(&doc).expect("the square gets a fallback appearance");
+    let content = ap_content(&display, &list(&display, 0).remove(0));
+    // CMYK (1 0 0 0) is cyan.
+    assert!(content.contains("0 1 1 RG"), "{content}");
+    let doc = page(b"[1 0 0 5 0 R]");
+    let display = with_missing_appearances(&doc);
+    let content = display.map(|d| ap_content(&d, &list(&d, 0).remove(0))).unwrap_or_default();
+    assert!(!content.contains("0 1 1 RG"), "a reference is not read as 0: {content}");
+}
