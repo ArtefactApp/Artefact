@@ -25,7 +25,7 @@ use work_queue::{ResultReceiver, WorkQueue};
 
 use hayro::hayro_interpret::font::{FontData, FontQuery};
 use hayro::hayro_interpret::hayro_cmap::CidFamily;
-use hayro::hayro_interpret::{InterpreterSettings, InterpreterWarning};
+use hayro::hayro_interpret::{ExtendedWarning, InterpreterSettings, InterpreterWarning};
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::AlphaColor;
 use hayro::vello_cpu::color::palette::css::{TRANSPARENT, WHITE};
@@ -351,6 +351,7 @@ fn render_page<'a>(
                     y_offset: t.y as f32,
                     bg_color,
                     color_replacement,
+                    ..Default::default()
                 }
             }
             None => {
@@ -404,17 +405,29 @@ fn finish(req: RenderRequest, start: Stopwatch, r: Result<Output, (String, bool)
 }
 
 fn warning_settings(settings: &InterpreterSettings, warnings: Arc<Mutex<Vec<RenderWarning>>>) -> InterpreterSettings {
-    let target = warnings;
+    let target = warnings.clone();
+    let extended_target = warnings;
     InterpreterSettings {
         warning_sink: Arc::new(move |warning| {
             // Nested forms, Type 3 glyphs and patterns are interpreted again and each reports the
-            // exhausted budget, or the colours that fell back: once per page is enough.
+            // exhausted budget: once per page is enough.
             let warning = match warning {
                 InterpreterWarning::ContentTruncated => RenderWarning::ContentTruncated,
-                InterpreterWarning::ColorFallback => RenderWarning::ColourFallback,
                 InterpreterWarning::UnsupportedFont | InterpreterWarning::ImageDecodeFailure => return,
             };
             let mut warnings = lock(&target);
+            if !warnings.contains(&warning) {
+                warnings.push(warning);
+            }
+        }),
+        // The refreshed hayro reports colours that fell back through its extended sink. Malformed
+        // indexed images and Type 3 fonts without `/Widths` are drawn recovered and not reported.
+        extended_warning_sink: Arc::new(move |warning| {
+            let warning = match warning {
+                ExtendedWarning::ColorFallback => RenderWarning::ColourFallback,
+                ExtendedWarning::MalformedIndexedImage | ExtendedWarning::Type3WidthsMissing => return,
+            };
+            let mut warnings = lock(&extended_target);
             if !warnings.contains(&warning) {
                 warnings.push(warning);
             }
@@ -1836,16 +1849,16 @@ mod tests {
         use hayro_syntax::object::{FromBytes, Object};
 
         let mut data = "<< /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >>".to_owned();
-        for _ in 1..64 {
+        for _ in 1..31 {
             data = format!("<< /FunctionType 3 /Domain [0 1] /Functions [{data}] /Bounds [] /Encode [0 1] >>");
         }
         let object = Object::from_bytes(data.as_bytes()).unwrap();
         assert_eq!(Function::new(&object).unwrap().eval([0.5].into_iter().collect()).unwrap().as_slice(), &[0.5]);
-        let over = format!("<< /FunctionType 3 /Domain [0 1] /Functions [{data}] /Bounds [] /Encode [0 1] >>");
-        // The 64 functions above nest exactly 128 levels (each dictionary and its /Functions
-        // array, then the leaf's /Domain array), the parser's nesting cap. 65 nest 130, so the
-        // parser refuses them before the function-depth guard sees them (a refusal either way).
-        // `function_limits_depth_guard_refuses_a_chain_of_references` tests the guard itself.
+        let mut over = data;
+        for _ in 0..2 {
+            over = format!("<< /FunctionType 3 /Domain [0 1] /Functions [{over}] /Bounds [] /Encode [0 1] >>");
+        }
+        // `craft-libs` hayro-syntax caps direct container nesting at 64 levels.
         assert!(Object::from_bytes(over.as_bytes()).is_none(), "the parser refuses direct nesting past its cap");
 
         // One root plus 10,000 leaves is one node past the common budget. This input remains
@@ -3712,14 +3725,14 @@ trailer << /Root 1 0 R >>
         for (case, pattern_a) in cases {
             let pdf = format!(
                 "%PDF-1.7\n\
-                 1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
-                 2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 40 40] >> endobj\n\
-                 3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Pattern << /P1 5 0 R /P2 6 0 R >> /XObject << /F 7 0 R >> >> >> endobj\n\
-                 4 0 obj << /Length {} >> stream\n{page_content}\nendstream endobj\n\
-                 5 0 obj << /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Length {} >> stream\n{pattern_a}\nendstream endobj\n\
-                 6 0 obj << /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Length {} >> stream\n{pattern_b}\nendstream endobj\n\
-                 7 0 obj << /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length {} >> stream\n{form}\nendstream endobj\n\
-                 trailer << /Root 1 0 R >>\n%%EOF",
+                     1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+                     2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 40 40] >> endobj\n\
+                     3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Pattern << /P1 5 0 R /P2 6 0 R >> /XObject << /F 7 0 R >> >> >> endobj\n\
+                     4 0 obj << /Length {} >> stream\n{page_content}\nendstream endobj\n\
+                     5 0 obj << /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Resources << /Pattern << /P1 5 0 R /P2 6 0 R >> /XObject << /F 7 0 R >> >> /Length {} >> stream\n{pattern_a}\nendstream endobj\n\
+                     6 0 obj << /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Length {} >> stream\n{pattern_b}\nendstream endobj\n\
+                     7 0 obj << /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length {} >> stream\n{form}\nendstream endobj\n\
+                     trailer << /Root 1 0 R >>\n%%EOF",
                 page_content.len(),
                 pattern_a.len(),
                 pattern_b.len(),
@@ -4620,12 +4633,12 @@ trailer << /Root 1 0 R >>
             // Run the crash reproducer first, so the unpatched red state is a stack overflow.
             let page = nesting_render(pdf(&nested(100_000, kind), paint));
             assert_eq!(&page.rgba[((38 * 40 + 1) * 4)..][..4], &[255, 0, 0, 255], "{kind}: repaired trailer");
-            for depth in [20, 128, 129] {
+            for depth in [20, 64, 65] {
                 let value = nested(depth, kind);
                 let siblings = format!("{value} [] []");
                 let mut reader = Reader::new(siblings.as_bytes());
-                assert_eq!(reader.skip::<Object<'_>>(false).is_some(), depth <= 128, "{kind}: depth {depth}");
-                if depth > 128 {
+                assert_eq!(reader.skip::<Object<'_>>(false).is_some(), depth <= 64, "{kind}: depth {depth}");
+                if depth > 64 {
                     assert_eq!(reader.offset(), 0, "failed skips restore the offset");
                     reader.jump(value.len());
                 }
@@ -4646,13 +4659,13 @@ trailer << /Root 1 0 R >>
             }
         }
         // Content-stream arrays take the Object path, rather than MaybeRef<Object>.
-        for depth in [100_000, 20, 128, 129] {
+        for depth in [100_000, 20, 64, 65] {
             let value = nested(depth, "array");
             let mut reader = Reader::new(value.as_bytes());
-            assert_eq!(reader.skip::<Object<'_>>(true).is_some(), depth <= 128, "content: depth {depth}");
+            assert_eq!(reader.skip::<Object<'_>>(true).is_some(), depth <= 64, "content: depth {depth}");
             let content = format!("{value} discard {paint}");
             let page = nesting_render(pdf("null", &content));
-            if depth <= 128 {
+            if depth <= 64 {
                 assert_eq!(&page.rgba[((38 * 40 + 1) * 4)..][..4], &[255, 0, 0, 255], "content: depth {depth}");
             }
         }
@@ -4698,8 +4711,8 @@ trailer << /Root 1 0 R >>
         use hayro_syntax::object::{FromBytes, Object};
         use hayro_syntax::reader::{Reader, ReaderExt};
         let (red, blue, white) = ([255, 0, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]);
-        for depth in [128, 129] {
-            let within = depth <= 128;
+        for depth in [64, 65] {
+            let within = depth <= 64;
             let value = keyless(depth, true);
             assert_eq!(Object::from_bytes(value.as_bytes()).is_some(), within, "object: {depth}");
             assert_eq!(Reader::new(value.as_bytes()).read_without_context::<Object<'_>>().is_some(), within, "operand: {depth}");
@@ -4732,12 +4745,12 @@ trailer << /Root 1 0 R >>
         use hayro_syntax::reader::{Reader, ReaderExt};
         let worker = std::thread::Builder::new().stack_size(512 * 1024).spawn(|| {
             // (kind, arrays and dictionaries `{:?}` shows, levels walked down to the end)
-            for (kind, arrays, dicts, levels) in [("array", 128, 0, 129), ("dict", 0, 128, 129), ("mixed", 64, 64, 129), ("keyless", 0, 1, 1)] {
-                let value = if kind == "keyless" { keyless(128, true) } else { nested(128, kind) };
+            for (kind, arrays, dicts, levels) in [("array", 64, 0, 65), ("dict", 0, 64, 65), ("mixed", 32, 32, 65), ("keyless", 0, 1, 1)] {
+                let value = if kind == "keyless" { keyless(64, true) } else { nested(64, kind) };
                 assert!(Reader::new(value.as_bytes()).skip::<Object<'_>>(false).is_some(), "{kind}: skip");
                 assert!(Reader::new(value.as_bytes()).skip::<Object<'_>>(true).is_some(), "{kind}: skip in content");
                 assert!(Reader::new(value.as_bytes()).read_without_context::<Object<'_>>().is_some(), "{kind}: operand");
-                let object = Object::from_bytes(value.as_bytes()).expect("the cap admits 128 levels");
+                let object = Object::from_bytes(value.as_bytes()).expect("the cap admits 64 levels");
                 let shown = format!("{object:?}");
                 assert_eq!((shown.matches("Array(").count(), shown.matches("Dict(").count()), (arrays, dicts), "{kind}: {{:?}}");
                 let (mut walked, mut next) = (0, Some(object));
@@ -6189,25 +6202,30 @@ trailer << /Root 1 0 R >>
     }
 
     #[test]
-    fn non_integer_minification_samples_the_same_columns() {
-        // Ten columns drawn six pixels wide: centre sampling reads columns 0, 2, 4, 5, 7 and 9.
+    fn non_integer_minification_averages_the_columns_each_pixel_covers() {
+        // Ten columns drawn six pixels wide: each pixel covers 10/6 columns. Pixel 0 is 60% of
+        // column 0 and 40% of column 1 (0.6 × 10 + 0.4 × 20 = 14), pixel 1 is 20% of column 1,
+        // all of column 2's 60% and 20% of column 3 (30), and so on. Nearest-neighbour read whole
+        // columns 0, 2, 4, 5, 7 and 9 instead, dropping the four others.
         let ramp = [10u8, 20, 30, 40, 50, 60, 70, 80, 90, 100];
         let page = draw_minified_image("DeviceGray", (10, 1), None, &ramp, None, (6, 1));
         let grays: Vec<u8> = page.rgba.as_chunks::<4>().0.iter().map(|px| px[0]).collect();
-        assert_eq!(grays, [10, 30, 50, 60, 80, 100]);
+        assert_eq!(grays, [14, 30, 46, 64, 80, 96]);
     }
 
     #[test]
-    fn non_integer_minification_samples_colour_and_mask_from_the_same_columns() {
-        // Ten gray columns with a soft mask, drawn six pixels wide: columns 0, 2, 4, 5, 7 and 9 are
-        // sampled, so the mask must pick the same columns as the colours.
+    fn non_integer_minification_averages_colour_and_mask_together() {
+        // Ten gray columns with a soft mask, drawn six pixels wide. Colours are averaged
+        // premultiplied, over the same columns as the mask, and composited over the white page.
+        // Pixel 0: 60% of column 0 (gray 10, opaque) and 40% of column 1 (transparent) is
+        // premultiplied gray 6 at alpha 153, so 6 + 255 × (1 − 153/255) = 108. Pixels 1 and 4
+        // cover only transparent columns and show the page.
         let ramp = [10u8, 20, 30, 40, 50, 60, 70, 80, 90, 100];
         let mask = [255u8, 0, 0, 0, 255, 255, 0, 0, 0, 255];
         let page = draw_minified_image("DeviceGray", (10, 1), None, &ramp, Some(&mask), (6, 1));
-        // Opaque columns keep their gray; transparent columns show the white page.
         assert_eq!(
             page.rgba.as_chunks::<4>().0.to_vec(),
-            vec![[10, 10, 10, 255], [255, 255, 255, 255], [50, 50, 50, 255], [60, 60, 60, 255], [255, 255, 255, 255], [100, 100, 100, 255]]
+            vec![[108, 108, 108, 255], [255, 255, 255, 255], [132, 132, 132, 255], [138, 138, 138, 255], [255, 255, 255, 255], [162, 162, 162, 255]]
         );
     }
 
@@ -6650,8 +6668,8 @@ trailer << /Root 1 0 R >>
                 let bytes = raw_crop_unit_pdf(unit, 0, [0.0, 0.0, side, side], None);
                 let pdf = Pdf::new(Arc::new(bytes)).expect("existing degenerate-page fallback");
                 let page = pdf.pages().first().expect("one page");
-                // Existing A4 raw fallback remains raw A4, then scales by the page unit.
-                let expected = (595.2755905511812_f64 as f32, 841.8897637795277_f64 as f32);
+                // The raw fallback is US Letter (hayro-syntax patch 44), then scales by the page unit.
+                let expected = (612.0, 792.0);
                 assert_eq!(page.base_dimensions(), expected, "unit={unit}, raw side={side}");
                 assert_eq!(page.render_dimensions(), (expected.0 * unit as f32, expected.1 * unit as f32));
             }

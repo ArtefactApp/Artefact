@@ -5,6 +5,42 @@ licence files unchanged. Every patch is marked `PdfCraft patch:` in the source, 
 PdfCraft test, and should be proposed upstream. Remove the vendored copy once upstream releases
 the fix. Vendoring copyleft code is never allowed (plan/adr/0001).
 
+## Refresh from upstream (2026-12-28)
+
+`hayro`, `hayro-interpret`, `hayro-syntax`, `hayro-jbig2`, `hayro-cmap` and `hayro-postscript` are
+storytold/craft-libs's `vendor/` copies at `7c33613bb36839aa0d4a471174e29d14babd4b26`, the revision
+storytold/pdfcraft `main` patches them to (PdfCraft moved its patched hayro to craft-libs in
+November 2026). `vello_cpu` and `vello_common` are storytold/pdfcraft's `vendor/` copies at
+`f746ab592`. Crate versions are unchanged, and so are the assets (fonts, colour profile, CMaps).
+This brings in PdfCraft's renderer patches after v0.14.0: hayro-interpret 69 to 103 and later
+(CJK text without a usable ToUnicode, CID ToUnicode CMaps, non-embedded Times New Roman, Arial
+and Symbol, TrueType with a bad `loca` format, Type 3 caching and widths, widgets drawn after the
+other annotations, CMYK transparency groups, layer auto state, …), hayro 30 on, hayro-syntax 29
+to 45, hayro-jbig2 5 to 17 and hayro-cmap 3. They are described in storytold/pdfcraft's v0.21.1
+`vendor/README.md` and in the craft-libs history. The table below lists the patches as of
+PdfCraft v0.14.0. craft-libs's `SOURCE.json` provenance files are not copied: two files differ
+from them because of the Artefact patches below.
+
+Two Artefact patches are applied on top, marked `PdfCraft patch (67, Artefact)` and
+`(68, Artefact)` in `hayro-interpret`: (67) `StandardFont::win_ansi_width`, the standard-14
+advance widths by WinAnsiEncoding code, for pdfcraft-create's Office conversion; (68)
+`InterpreterSettings::hide_notes`, which skips sticky notes (`/Text` annotations) for the Android
+viewer, which draws its own note icons. Upstream has neither.
+
+Two PdfCraft behaviours craft-libs's copy dropped are restored (marked `restored by Artefact`),
+and their regression tests pass again (upstream marks them `#[ignore]`): patch (64), a Type 3
+glyph under `7 Tr` is reported as clipping text but not painted and adds nothing to the clip
+(`interpret/text.rs`, `type3_text_clip` tests); and #3574, a form XObject without `/Resources`
+names its `/Properties` (optional content memberships) from the page, not from the form drawing
+it (`Resources::for_form_scope` in hayro-syntax, used for every form in hayro-interpret's
+`x_object.rs`; `named_form_properties` tests). Two upstream behaviour changes are kept, with their
+tests updated as upstream updated them: an own `/Resources` dictionary of a form, pattern or page
+replaces the inherited one whole instead of falling back name by name (ISO 32000-2 §7.7.3.4,
+§7.8.3; pdf.js reads it the same way), so a form's own dictionary without `/ColorSpace` no longer
+draws in the page's `/DefaultRGB`; and direct objects nest at most 64 levels (was 128).
+`pdfcraft-render` maps the `ExtendedWarning::ColorFallback` that hayro now reports separately to
+`RenderWarning::ColourFallback` as before.
+
 A PdfCraft patch in `hayro-syntax::Page::base_dimensions` expresses the existing one-point floor as a raw reciprocal of `/UserUnit`, rounded upward only when f32 multiplication would fall below one point. Five `pdfcraft-render` regressions with prefix `raster::tests::raw_crop_` cover the observed dimensions, origins and rotations, units 41/47, bounded vector rasters and unchanged nearly-zero A4 fallback. Accepted page-unit policy and licences are unchanged.
 
 In `hayro-interpret`, Type 3 glyph bounding boxes are transformed to device space before intersecting clip and shading bounds; `raster::tests::shaded_type3_glyph_draws_at_multiple_positions` covers translated glyphs (#3178).
