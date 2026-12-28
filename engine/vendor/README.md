@@ -163,11 +163,14 @@ is pinned to (`engine/Cargo.toml`). Their upstream manifests are kept as `Cargo.
 ## DeckCraft (presentations)
 
 `deckcraft-fonts` is storytold/deckcraft's `crates/fonts` at
-`159ed07eb3f0522a5dc97d7cf1858242a6638659` (the revision `deckcraft-model`, `-pptx` and `-render` are
-pinned to), with the same Android font-folder patch as `wordcraft-fonts` in `system_font_dirs()`
-(marked `Artefact patch:`; drafted in `docs/upstream/wordcraft-android.md`). It is a
+`fc21937dcc043c6bff4f3e393521539db1ef3edc` (v0.21.0, the revision `deckcraft-model`, `-pptx`,
+`-render` and `-pdf` are pinned to). It finds installed fonts through craft-libs' `font-catalog`,
+which leaves two sets of folders to the app, so an `Artefact patch:` in `FontDb::global()`
+(`src/fontdb.rs`) gives the catalogue Office's own font folders (where desktop Office keeps Aptos
+and other downloaded faces) and, on Android, where it scans no folders, `/system/fonts`,
+`/product/fonts` and `/system/product/fonts`. It is a
 `[patch."https://github.com/storytold/deckcraft"]` entry. Its last-resort face is Ubuntu Light from
-`epaint_default_fonts` 0.37 (crates.io). No deckcraft engine, media or PDF crate is in the build.
+`epaint_default_fonts` 0.37 (crates.io).
 
 A second `Artefact patch:` in `substitutes()` and `face()` (`src/fontdb.rs`) ends each family's list
 of stand-ins in a face a phone has: Source Sans 3, Source Serif 4, Inter and JetBrains Mono (the

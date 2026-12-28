@@ -1,15 +1,19 @@
-# Vendored from storytold/deckcraft crates/fonts at 159ed07eb3f0522a5dc97d7cf1858242a6638659
+# Vendored from storytold/deckcraft crates/fonts at fc21937dcc043c6bff4f3e393521539db1ef3edc
 # (Cargo.toml.orig is its manifest; the workspace inheritance is written out here).
-# Artefact patch: system_font_dirs() also lists Android's font folders (see ../README.md).
+# Artefact patch: Android's font folders are scanned, and substitutes end in phone faces (../README.md).
 [package]
 name = "deckcraft-fonts"
-version = "0.15.0"
+version = "0.21.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/storytold/deckcraft"
 description = "DeckCraft fonts: font database (craft-fonts + system), substitutes for Office fonts, metrics, outlines, shaping"
 
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+craft = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", version = "0.1.0", features = ["platform"] }
+
 [dependencies]
+craft = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", version = "0.1.0", features = ["font-catalog"] }
 kurbo = { version = "0.13", features = ["serde"] }
 skrifa = "0.47"
 harfrust = "0.13"

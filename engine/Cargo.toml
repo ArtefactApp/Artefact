@@ -64,14 +64,14 @@ wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "729cd
 
 # PowerPoint (.pptx): storytold/deckcraft's reader, model and slide renderer, pinned to one revision.
 # Viewing needs no deckcraft-engine (and so none of its video codecs).
-deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "159ed07eb3f0522a5dc97d7cf1858242a6638659", version = "0.15.0" }
-deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "159ed07eb3f0522a5dc97d7cf1858242a6638659", version = "0.15.0" }
-deckcraft-render = { git = "https://github.com/storytold/deckcraft", rev = "159ed07eb3f0522a5dc97d7cf1858242a6638659", version = "0.15.0" }
+deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "fc21937dcc043c6bff4f3e393521539db1ef3edc", version = "0.21.0" }
+deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "fc21937dcc043c6bff4f3e393521539db1ef3edc", version = "0.21.0" }
+deckcraft-render = { git = "https://github.com/storytold/deckcraft", rev = "fc21937dcc043c6bff4f3e393521539db1ef3edc", version = "0.21.0" }
 # the slides' font database (vendored, see [patch] below): the app adds its bundled faces to it, so
 # a deck's Calibri, Arial or Times New Roman has a close stand-in on a phone that has none of them
-deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "159ed07eb3f0522a5dc97d7cf1858242a6638659", version = "0.15.0" }
+deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "fc21937dcc043c6bff4f3e393521539db1ef3edc", version = "0.21.0" }
 # slides to PDF (craft-pdf through the krilla fork patched in below)
-deckcraft-pdf = { git = "https://github.com/storytold/deckcraft", rev = "159ed07eb3f0522a5dc97d7cf1858242a6638659", version = "0.15.0" }
+deckcraft-pdf = { git = "https://github.com/storytold/deckcraft", rev = "fc21937dcc043c6bff4f3e393521539db1ef3edc", version = "0.21.0" }
 
 # Excel (.xlsx, .xlsb, .ods, .csv): storytold/gridcraft's engine (formulas, number formats), pinned.
 gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
