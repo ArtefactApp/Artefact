@@ -24,6 +24,13 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   one unsigned-attribute set (5ee4a8587); OCSP responseStatus read as ENUMERATED, a nine-byte
   INTEGER past 64 bits refused, redundant RSA key zeros dropped (1e2526033); signed and empty OID
   arcs refused (fdaa502f2). In v0.21.1, with their tests.
+- Changes after signing: the classifier of PdfCraft v0.21.1 (crates/sign/src/pdf/changes.rs), with
+  its tests: changes judged by the role each object had when signed, and by generation (ce3857c2e,
+  de344a4bb, ddeca878d, 560c68db8); only invisible document timestamps after a no-changes
+  certification, whose /Perms is compared by content (e1a3c033a, fbe079c95); key order, hex
+  strings and whole reals are no change (eb3cfd4ff, 715c310f5, 44428b36d); a widget taken off a
+  page is never a comment change (583ae2959). Adapted to Artefact's cos, which reads any
+  generation: Document::accepted_generations names the generations a slot holds.
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
