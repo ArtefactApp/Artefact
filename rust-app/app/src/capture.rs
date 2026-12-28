@@ -264,6 +264,45 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // The dock's recorder, frame by frame, with the glass as it is and
+        // with Experimental liquid glass: start, cancel, start again, stop.
+        "dock-record" => {
+            let (w, h, d) = (412.0, 892.0 - 18.0, 52.0);
+            let plus = vec2(w * 0.5 - (d * 2.0 + 8.0) * 0.5 + d * 0.5, h - 18.0 - 6.0 - d * 0.5);
+            let mic = plus + vec2(d + 8.0, 0.0);
+            let cross = vec2(w * 0.5 - 330.0 * 0.5 + d * 0.5, mic.y);
+            let stop = vec2(w * 0.5 + 330.0 * 0.5 - d * 0.5, mic.y);
+            for (on, tag) in [(false, "off"), (true, "on")] {
+                let mut app = crate::ArtefactApp::at(Route::Home);
+                app.data.onboarded = true;
+                app.data.home_shortcut = 0;
+                if dark {
+                    app.data.theme = crate::mock::ThemeChoice::Dark;
+                }
+                let mut rig = Rig::new(app, size)?;
+                rig.host.ctx.theme.experimental_glass = on;
+                rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+                rig.settle(2.5);
+                let mut frames = Vec::new();
+                let film = |rig: &mut Rig, n: usize, frames: &mut Vec<image::RgbaImage>| {
+                    for _ in 0..n {
+                        rig.wait(3);
+                        frames.push(rig.grab(780.0, 0.5));
+                    }
+                };
+                rig.click(mic);
+                film(&mut rig, 16, &mut frames);
+                rig.click(cross);
+                film(&mut rig, 16, &mut frames);
+                rig.settle(1.0);
+                rig.click(mic);
+                film(&mut rig, 16, &mut frames);
+                rig.click(stop);
+                film(&mut rig, 16, &mut frames);
+                sheet(&frames, 8, &format!("{dir}/dock-record-{tag}.png"))?;
+            }
+            Ok(())
+        }
         "home" => {
             let mut rig = rig_at(Route::Home, dark, size)?;
             save(&rig, "home")?;
