@@ -41,9 +41,10 @@ pub struct Player {
     host_ms: AtomicU64,
     host_playing: AtomicBool,
     duration: u32,
-    /// Android: the loudest of each 50 ms of the file, for `level`.
+    /// Android: the loudest of each 50 ms of the file, for `level`, read
+    /// from the file on a thread of its own so opening does not wait for it.
     #[cfg(target_os = "android")]
-    peaks: Vec<f32>,
+    peaks: std::sync::Arc<std::sync::Mutex<Vec<f32>>>,
 }
 
 impl Default for Player {
@@ -63,7 +64,7 @@ impl Player {
             host_playing: AtomicBool::new(false),
             duration: 0,
             #[cfg(target_os = "android")]
-            peaks: Vec::new(),
+            peaks: Default::default(),
         }
     }
 
@@ -81,19 +82,25 @@ impl Player {
         // The levels come from the file, the sound from the activity's
         // MediaPlayer, which also plays what is not a WAV (an imported MP3,
         // M4A...): that has no levels.
-        let w = super::wav::read(path).ok();
-        self.peaks = match &w {
-            Some(w) => {
-                let step = (w.rate as usize * w.channels as usize / 20).max(1);
-                w.samples
-                    .chunks(step)
-                    .map(|c| (c.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0) as f32 / 32768.0 * 2.5).min(1.0))
-                    .collect()
+        // Reading the whole file took long enough to hold up the first tap,
+        // so it happens on a thread; `level` is 0 until it is done.
+        let peaks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        self.peaks = peaks.clone();
+        let file = path.to_path_buf();
+        std::thread::spawn(move || {
+            let Ok(w) = super::wav::read(&file) else { return };
+            let step = (w.rate as usize * w.channels as usize / 20).max(1);
+            let p: Vec<f32> = w
+                .samples
+                .chunks(step)
+                .map(|c| (c.iter().map(|&s| (s as i32).abs()).max().unwrap_or(0) as f32 / 32768.0 * 2.5).min(1.0))
+                .collect();
+            if let Ok(mut out) = peaks.lock() {
+                *out = p;
             }
-            None => Vec::new(),
-        };
+        });
         let ms = super::bridge::play_open(&path.to_string_lossy()).ok_or("the player could not open it")?;
-        self.duration = ms.max(w.map_or(0, |w| w.duration_ms()));
+        self.duration = ms;
         Ok(())
     }
 
@@ -183,7 +190,7 @@ impl Player {
         if self.duration > 0 {
             super::bridge::ask("play-close", &[]);
             super::bridge::play_set(0, false);
-            self.peaks.clear();
+            self.peaks = Default::default();
         }
         self.duration = 0;
         self.host_playing.store(false, Ordering::Relaxed);
@@ -273,7 +280,8 @@ impl Player {
         {
             let (ms, playing) = super::bridge::play_state();
             if playing {
-                return self.peaks.get(ms as usize / 50).copied().unwrap_or(0.0);
+                // Never waits for the thread that reads the file.
+                return self.peaks.try_lock().ok().and_then(|p| p.get(ms as usize / 50).copied()).unwrap_or(0.0);
             }
         }
         0.0

@@ -775,10 +775,11 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
             s.amp += (target - s.amp) * (1.0 - (-dt * 9.0).exp());
             if !on && s.amp < 0.01 {
                 s.amp = 0.0;
+                // Played to the end: the card rests at the start, and the
+                // player stays open, so playing it again starts at once from
+                // the top instead of opening the file anew.
                 if s.id == Some(id) && s.pos_ms >= v.duration_ms as f32 - 1.0 {
-                    s.id = None;
                     s.pos_ms = 0.0;
-                    s.player.close();
                 }
             }
         }
