@@ -24,6 +24,7 @@ use crate::pkcs12::DigitalId;
 use crate::x509::{Certificate, build_chain, build_chain_noted};
 
 mod changes;
+mod locks;
 
 use changes::classify_changes;
 #[cfg(test)]
@@ -242,12 +243,16 @@ pub mod kind {
     pub const STRUCTURE: &str = "document structure";
     pub const PAGES: &str = "pages added or removed";
     pub const OTHER: &str = "other changes";
+    /// A change to a field the signature locks (its field's `/Lock`, or a FieldMDP reference in its
+    /// value), whatever else the change would count as.
+    pub const LOCKED_FIELD: &str = "locked field";
     /// Not a change but the reason there is nothing to compare: the signed revision itself could not
     /// be read, or does not hold the signature, so what came after it cannot be allowed.
     pub const UNREADABLE: &str = "the signed version could not be read";
 
     /// Every word above, for an interface to translate.
-    pub const ALL: &[&str] = &[PAGE_CONTENT, FORM_FILL, COMMENTS, SIGNATURE, SECURITY_STORE, METADATA, LINKS, STRUCTURE, PAGES, OTHER, UNREADABLE];
+    pub const ALL: &[&str] =
+        &[PAGE_CONTENT, FORM_FILL, COMMENTS, SIGNATURE, SECURITY_STORE, METADATA, LINKS, STRUCTURE, PAGES, OTHER, LOCKED_FIELD, UNREADABLE];
 }
 
 /// Changes made after signing.
@@ -697,6 +702,10 @@ fn mk_rotation(doc: &Document, widget: &Dict) -> i64 {
     r.map(|r| r.rem_euclid(360)).filter(|q| matches!(q, 90 | 180 | 270)).unwrap_or(0)
 }
 
+/// Most signature fields whose locks are compared for a signature that is not listed under any of
+/// the fields ending its signed revision; past it the locks are left undecided.
+const MAX_UNBOUND_CANDIDATES: usize = 4;
+
 /// Validate one signature dictionary.
 pub fn validate(doc: &Document, bytes: &[u8], trust: &TrustStore, field: &str) -> Option<SignatureInfo> {
     list(doc, bytes, trust).into_iter().find(|s| s.field == field)
@@ -948,6 +957,7 @@ fn finish_validation(
     let revocation = check_dss_revocation(doc, signer.as_ref(), &at, info);
     let revoked = revocation == DssRevocation::Revoked;
     // Changes after signing.
+    let mut locks = locks::Locked::Kept;
     info.modification = if covered == bytes.len() || bytes[covered..].iter().all(|b| b.is_ascii_whitespace() || *b == 0) {
         Modification::None
     } else {
@@ -956,16 +966,46 @@ fn finish_validation(
         // revision that holds no such signature does not say which permissions apply, so what
         // came after it is judged as when the revision cannot be read: not permitted.
         let old = cache.revision(doc, bytes, covered);
-        let signed = old.as_ref().and_then(|old| {
-            sig_fields(old)
-                .iter()
-                .filter_map(|f| f.signature(old))
-                .find(|v| nums(old, v, b"ByteRange").is_some_and(|b| b.len() == 4 && b[2] + b[3] == covered as f64))
-        });
-        match (old, signed) {
-            (Some(old), Some(v)) => {
-                set_certification(&old, &v, info);
-                classify_changes(doc, Some(old), info.certify)
+        // Every field of the signed revision whose signature ends it; the one this signature is
+        // listed under, when it is there, is the one it was made in.
+        let mut ending: Vec<(Field, Dict)> = old
+            .as_ref()
+            .map(|old| {
+                sig_fields(old)
+                    .into_iter()
+                    .filter_map(|f| {
+                        let v = f.signature(old)?;
+                        nums(old, &v, b"ByteRange").is_some_and(|b| b.len() == 4 && b[2] + b[3] == covered as f64).then_some((f, v))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let bound = ending.iter().position(|(f, _)| f.name == info.field);
+        let candidates = match bound {
+            Some(i) => vec![ending.swap_remove(i)],
+            None => std::mem::take(&mut ending),
+        };
+        match (old, candidates.first()) {
+            (Some(old), Some((field, v))) => {
+                set_certification(&old, v, info);
+                // The fields this signature locks, as the signed revision has them, against the
+                // document now (PdfCraft d5bcb4109, #6757). Its locks are its own field's: when that
+                // field is not among those ending the revision, a lock on any candidate leaves the
+                // check undecided rather than borrowing another field's.
+                locks = match bound {
+                    Some(_) => locks::locked_fields(doc, &old, field, v),
+                    None if candidates.len() > MAX_UNBOUND_CANDIDATES => locks::Locked::Unchecked,
+                    None if candidates.iter().any(|(f, v)| locks::locked_fields(doc, &old, f, v) != locks::Locked::Kept) => locks::Locked::Unchecked,
+                    None => locks::Locked::Kept,
+                };
+                match classify_changes(doc, Some(old), info.certify) {
+                    Modification::Allowed(_) if locks == locks::Locked::Changed => Modification::Disallowed(vec![kind::LOCKED_FIELD]),
+                    Modification::Disallowed(mut kinds) if locks == locks::Locked::Changed => {
+                        kinds.push(kind::LOCKED_FIELD);
+                        Modification::Disallowed(kinds)
+                    }
+                    m => m,
+                }
             }
             _ => classify_changes(doc, None, info.certify),
         }
@@ -988,6 +1028,18 @@ fn finish_validation(
             info.details.push(said);
             problems = true;
         }
+    }
+    // A lock that could not be read or compared proves nothing either way: the changes may touch
+    // a field it locks, so the signature is not Valid.
+    if locks == locks::Locked::Unchecked && !problems {
+        info.details.push(Detail::of(
+            "The signature could not be checked ({}).",
+            Fill::Reason("the fields this signature locks could not all be compared with the signed version".into()),
+        ));
+        if !revoked {
+            info.status = Status::Unknown;
+        }
+        problems = true;
     }
     if revocation == DssRevocation::Incomplete {
         if !problems {

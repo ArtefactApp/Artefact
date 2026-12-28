@@ -266,8 +266,7 @@ fn only_invisible_timestamps_added(doc: &Document, old: &Document) -> bool {
     /// A widget shows nothing: no `/Rect` enclosing a positive area, or Hidden (2) / NoView (32).
     fn invisible(doc: &Document, w: &Dict) -> bool {
         let flags = w.get(b"F").and_then(|o| doc.resolve(o).as_int()).unwrap_or(0);
-        let area =
-            super::nums(doc, w, b"Rect").filter(|r| r.len() == 4).is_some_and(|r| (r[0] - r[2]).abs() > 0.5 && (r[1] - r[3]).abs() > 0.5);
+        let area = super::nums(doc, w, b"Rect").filter(|r| r.len() == 4).is_some_and(|r| (r[0] - r[2]).abs() > 0.5 && (r[1] - r[3]).abs() > 0.5);
         !area || flags & (2 | 32) != 0
     }
     for num in doc.object_numbers() {

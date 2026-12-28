@@ -916,7 +916,8 @@ pub fn build(d: &Dict) -> Option<Stream> {
                 };
                 if inter {
                     // A line of spaces has no outline, and `f` needs a path.
-                    let path = if with_faces { pdfcraft_fonts::runtime::outline_path(&line, size, x, y, &faces) } else { inter_path(&line, size, x, y) };
+                    let path =
+                        if with_faces { pdfcraft_fonts::runtime::outline_path(&line, size, x, y, &faces) } else { inter_path(&line, size, x, y) };
                     if !path.is_empty() {
                         out.extend(path.bytes());
                         out.extend_from_slice(b"f\n");

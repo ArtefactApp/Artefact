@@ -66,6 +66,7 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
 - Export: a PDF can be exported as Markdown (bcaead540, 20d396d18).
 - Export: no empty Markdown or HTML runs, and HTML headings stop at h6 (5d3f3a2e4, ccda1b0a1).
 - Annotations: adding, deleting or answering a comment drops Apple Markup's stale private copy of the page, so iOS stops drawing a Markup signature twice (4a83ec87f, #2829).
+- Signatures: a change to a field the signature locks (/Lock, FieldMDP) makes it invalid (d5bcb4109, #6757; engine/crates/sign/src/pdf/locks.rs).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its

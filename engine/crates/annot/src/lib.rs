@@ -1413,7 +1413,8 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
             if let Shape::TextBox { fonts, .. } = &new.shape
                 && !fonts.is_empty()
             {
-                let files = fonts.iter().map(|f| Object::Array(vec![Object::String(PdfString::text(&f.path)), Object::Int(i64::from(f.index))])).collect();
+                let files =
+                    fonts.iter().map(|f| Object::Array(vec![Object::String(PdfString::text(&f.path)), Object::Int(i64::from(f.index))])).collect();
                 d.set(b"PCFonts".to_vec(), Object::Array(files));
             }
             let size = if font_size.is_finite() && *font_size > 0.0 { font_size.clamp(1.0, 400.0) } else { 12.0 };
