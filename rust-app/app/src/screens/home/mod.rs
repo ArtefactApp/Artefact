@@ -181,6 +181,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // The ⋯ menu too: its glass then reads that picture, not the cards.
     let menu = state.header_menu.is_some_and(|id| ctx.popup_open(id) || popup_progress(ctx, id) > 0.001);
     let held = if state.dock.holds_still() || menu { 0.998 } else { 1.0 };
+    // Read before the desk, which lets go of both as the finger lifts.
+    let holding = state.drag.is_some() || state.press.as_ref().is_some_and(|p| p.long);
     ctx.cached_layer("home page", Vec2::ZERO, held, |ctx| {
         region(ctx, "home", page, |ui| {
             state.desk_region = Some(ui.id);
@@ -215,7 +217,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             });
         });
     });
-    swipe_shelf(state, ctx, area, data);
+    swipe_shelf(state, ctx, area, data, holding);
     voice_rename(ctx, data);
     imported_audio(ctx, data);
     dock::show(&mut state.dock, ctx, Rect { min: area.min, max: area.max }, nav, data);
@@ -223,12 +225,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
 /// A swipe sideways over the cards moves to the next or the previous shelf,
 /// as in the Kotlin app. A card being carried, or held for its long press,
-/// is not a swipe.
-fn swipe_shelf(state: &mut State, ctx: &mut Context, area: Rect, data: &Data) {
-    if !ctx.input.released || state.drag.is_some() || state.dock.holds_still() {
-        return;
-    }
-    if state.press.as_ref().is_some_and(|p| p.long) {
+/// is not a swipe. `holding` says so as of the start of the frame: the desk
+/// forgets both in the frame the finger lifts.
+fn swipe_shelf(state: &mut State, ctx: &mut Context, area: Rect, data: &Data, holding: bool) {
+    if !ctx.input.released || holding || state.dock.holds_still() {
         return;
     }
     let (Some(end), origin) = (ctx.input.pointer, ctx.input.press_origin) else { return };

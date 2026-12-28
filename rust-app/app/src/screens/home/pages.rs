@@ -879,17 +879,14 @@ fn note_card(ui: &mut Ui, data: &Data, id: NoteId, rect: Rect, nav: &mut Nav, ta
             px += w + 14.0;
         }
     }
-    // The pencil.
-    let pencil =
-        Rect::from_center_size(vec2(rect.max.x - 18.0 - 22.0, rect.min.y + 22.0 + 22.0), Vec2::splat(44.0));
-    let pr = ui.interact(ui.make_id(("thought pencil", id.0)), pencil, Sense::Click);
-    let s = flat_press(ui.ctx, &pr);
-    let pencil = pencil.scale_from_center(s, s);
-    let mut p = ui.painter();
-    p.shadow(pencil.translate(vec2(0.0, 2.0)), Corner::Capsule, 6.0, Color::black(0.14));
-    p.fill(pencil, Corner::Capsule, Color::WHITE);
-    p.icon(pencil.center(), 20.0, Icon::Pencil, Color::gray(0.1));
-    if pr.clicked || tapped {
+    // The pencil, at the 44 point touch size.
+    let side = 44.0;
+    let usual = std::mem::replace(&mut ui.ctx.theme.control_height, side);
+    let pencil = Rect::from_min_size(vec2(rect.max.x - 16.0 - side, rect.min.y + 16.0), Vec2::splat(side));
+    let button = Button::icon_only(Icon::Pencil).id(ui.make_id(("thought pencil", id.0)));
+    let edit = ui.in_rect("thought pencil", pencil, |ui| ui.add(button).clicked);
+    ui.ctx.theme.control_height = usual;
+    if edit || tapped {
         nav.push(Route::Note(id));
     }
 }
