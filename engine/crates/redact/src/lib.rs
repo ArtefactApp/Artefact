@@ -6,6 +6,7 @@
 //!   marks cover; images and vectors partly under a mark lose the covered part;
 //! - content inside form XObjects (rewritten as new objects, so pages sharing them keep theirs);
 //! - comments, links and form fields whose rectangle overlaps a mark;
+//! - under a mark covering all the page shows, everything the page holds, wherever it lies;
 //! - the marks themselves, replaced by boxes in their fill colour (with their overlay text)
 //!   drawn into the page.
 //!
@@ -359,6 +360,41 @@ fn localize_resources(doc: &mut Document, selected: &[usize]) -> Result<(), pdfc
     Ok(())
 }
 
+/// Whether the mark `r` covers all of `crop`, what a page shows. Such a mark redacts the whole
+/// page: what lies outside the crop box, or off the page altogether, goes too. The half unit allows
+/// for marks placed from single-precision view coordinates.
+fn covers(r: &[f64; 4], crop: [f64; 4]) -> bool {
+    r[0] <= crop[0] + 0.5 && r[1] <= crop[1] + 0.5 && r[2] >= crop[2] - 0.5 && r[3] >= crop[3] - 0.5
+}
+
+/// The page dictionary entries a wholly redacted page keeps: its place in the tree and its
+/// geometry. Everything else (content, resources, annotations, thumbnail, metadata, private data,
+/// actions, keys of other programs) can hold what was on the page.
+const BLANK_PAGE_KEYS: [&[u8]; 9] = [b"Type", b"Parent", b"MediaBox", b"CropBox", b"BleedBox", b"TrimBox", b"ArtBox", b"Rotate", b"UserUnit"];
+
+/// Every XObject and property list `resources` names, following forms into their own resources.
+fn named_by(doc: &Document, resources: &Dict) -> (Vec<ObjRef>, Vec<Object>) {
+    let entries = |res: &Dict, key: &[u8]| res.get(key).and_then(|o| doc.resolve(o).as_dict().cloned()).unwrap_or_default();
+    let (mut xobjects, mut properties) = (Vec::new(), Vec::new());
+    let mut seen = HashSet::new();
+    let mut pending = vec![resources.clone()];
+    while let Some(res) = pending.pop() {
+        properties.extend(entries(&res, b"Properties").iter().map(|(_, v)| v.clone()));
+        for r in entries(&res, b"XObject").iter().filter_map(|(_, v)| v.as_ref()) {
+            if !seen.insert(r) {
+                continue;
+            }
+            xobjects.push(r);
+            if let Object::Stream(s) = &*doc.get(r)
+                && s.dict.name(b"Subtype") == Some(b"Form")
+            {
+                pending.push(entries(&s.dict, b"Resources"));
+            }
+        }
+    }
+    (xobjects, properties)
+}
+
 /// Apply every redaction mark (or only those on `pages`, 0-based). Irreversible for the saved
 /// file; callers keep the previous document for undo.
 ///
@@ -420,100 +456,112 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
         let page = pdfcraft_model::pages(doc).swap_remove(pi);
         let rects: Vec<[f64; 4]> = page_marks.iter().flat_map(|m| m.rects.iter().copied()).collect();
 
-        // 1. Content.
-        let mut budget = pdfcraft_cos::DecodeBudget::page();
-        let (list, data) = page_streams_within(doc, &page.dict, pi, &mut budget)?;
-        let resources = page.dict.get(b"Resources").and_then(|r| doc.resolve(r).as_dict().cloned()).unwrap_or_default();
-        let out = {
-            let mut scope = Scope::new(&rects, Mode::Apply, &mut report, budget);
-            process(doc, &mut scope, &data, &resources, pdfcraft_content::Matrix::IDENTITY)
-        };
-        // Fail closed: the interpreter lays vertical-writing text out horizontally, so it cannot
-        // tell whether those glyphs lie under a mark. Rather than report success and possibly
-        // leave the text in place, refuse the whole operation (the caller keeps the previous
-        // document). The error does not claim the text was under the mark. Full vertical-text
-        // removal is a future enhancement.
-        if let Some(error) = out.error {
-            return Err(error.into());
-        }
-        if out.vertical {
-            return Err(RedactError::VerticalText(pi + 1));
-        }
-        // A path under a mark left open by other content: where its paint is, and so whether it
-        // goes, can't be followed.
-        if out.open_path {
-            return Err(RedactError::Unreadable(pi + 1));
-        }
-        // An inline image the renderer reads no image for (no `EI` it accepts, or parameters it
-        // can't read): where the page's operators resume after it is a guess, so neither removal
-        // nor the verify pass can be trusted on this page. Likewise bytes the parser can't read in
-        // what the walk read, the page's content or a form under a mark: text they hide is neither
-        // found nor removed, and other readers may draw it.
-        if out.ambiguous || out.unparsed {
-            return Err(RedactError::Unreadable(pi + 1));
-        }
-        doomed_xobjects.extend_from_slice(&out.doomed);
-        retired_properties.extend(out.retired_properties);
-        let mut new_list = list.clone();
-        let mut changed = false;
-        for (i, new) in out.streams.into_iter().enumerate() {
-            let Some(bytes) = new else { continue };
-            let mut dict = match &*doc.resolve(&list[i]) {
-                Object::Stream(s) => s.dict.clone(),
-                _ => Dict::new(),
-            };
-            dict.remove(b"Length");
-            // Edit ▸ Add content keeps an added item's source text in `/PCAdded`; once its glyphs
-            // are redacted, keeping it would leave the redacted text in the file. The item stays
-            // as plain drawn content but is no longer editable.
-            dict.remove(b"PCAdded");
-            // A new object: the original may be shared with other pages.
-            new_list[i] = Object::Ref(doc.add(Object::Stream(Stream::flate(dict, &bytes))));
-            changed = true;
-        }
-        if changed || !out.xobjects.is_empty() || !out.replaced.is_empty() {
-            let mut res = resources.clone();
-            if !out.xobjects.is_empty() || !out.replaced.is_empty() {
-                let mut xo = res.get(b"XObject").and_then(|x| doc.resolve(x).as_dict().cloned()).unwrap_or_default();
-                // A full save keeps whatever is still referenced: unlink the originals this page no
-                // longer draws so the removed image or form bytes cannot survive in the saved file.
-                let page_content: Vec<Vec<u8>> = new_list
-                    .iter()
-                    .map(|o| match &*doc.resolve(o) {
-                        Object::Stream(s) => s.decoded().unwrap_or_default(),
-                        _ => Vec::new(),
-                    })
-                    .collect();
-                interp::prune(&mut xo, &out.replaced, &page_content);
-                for (n, r) in &out.xobjects {
-                    xo.set(n.clone(), Object::Ref(*r));
-                }
-                res.set(b"XObject".to_vec(), Object::Dict(xo));
-            }
-            let (_, cleaned_data) = page_streams(
-                doc,
-                &{
-                    let mut cleaned_page = page.dict.clone();
-                    cleaned_page.set(b"Contents".to_vec(), Object::Array(new_list.clone()));
-                    cleaned_page
-                },
-                pi,
-            )?;
-            retired_properties.extend(interp::prune_properties(doc, &mut res, &cleaned_data)?);
-            doc.update_dict(page.obj, |d| {
-                d.set(b"Contents".to_vec(), Object::Array(new_list));
-                d.set(b"Resources".to_vec(), Object::Dict(res));
-            })?;
-            // Tags must not keep what the page no longer shows.
-            let after = doc.get(page.obj).as_dict().cloned().unwrap_or_default();
-            let (_, new_data) = page_streams(doc, &after, pi)?;
-            let (changed_ids, empty_ids) =
-                tags::touched(doc, &resources, pdfcraft_content::Pieces::join(&data).data(), pdfcraft_content::Pieces::join(&new_data).data());
-            report.tags += tags::clean(doc, page.obj, None, &changed_ids, &empty_ids)?;
-        }
+        let crop = page.crop(doc);
+        let whole = rects.iter().any(|r| covers(r, crop));
 
-        for (old, new, changed, empty) in out.tag_changes {
-            report.tags += tags::clean(doc, page.obj, Some((old, new)), &changed, &empty)?;
+        // 1. Content. A wholly redacted page loses all of it, unread (the page is emptied below,
+        // once its annotations are gone); what it names is unlinked from shared resources too.
+        if whole {
+            let resources = page.dict.get(b"Resources").and_then(|r| doc.resolve(r).as_dict().cloned()).unwrap_or_default();
+            let (xobjects, properties) = named_by(doc, &resources);
+            doomed_xobjects.extend(xobjects);
+            retired_properties.extend(properties);
+            report.tags += tags::clear_page(doc, page.obj)?;
+        } else {
+            let mut budget = pdfcraft_cos::DecodeBudget::page();
+            let (list, data) = page_streams_within(doc, &page.dict, pi, &mut budget)?;
+            let resources = page.dict.get(b"Resources").and_then(|r| doc.resolve(r).as_dict().cloned()).unwrap_or_default();
+            let out = {
+                let mut scope = Scope::new(&rects, Mode::Apply, &mut report, budget);
+                process(doc, &mut scope, &data, &resources, pdfcraft_content::Matrix::IDENTITY)
+            };
+            // Fail closed: the interpreter lays vertical-writing text out horizontally, so it cannot
+            // tell whether those glyphs lie under a mark. Rather than report success and possibly
+            // leave the text in place, refuse the whole operation (the caller keeps the previous
+            // document). The error does not claim the text was under the mark. Full vertical-text
+            // removal is a future enhancement.
+            if let Some(error) = out.error {
+                return Err(error.into());
+            }
+            if out.vertical {
+                return Err(RedactError::VerticalText(pi + 1));
+            }
+            // A path under a mark left open by other content: where its paint is, and so whether it
+            // goes, can't be followed.
+            if out.open_path {
+                return Err(RedactError::Unreadable(pi + 1));
+            }
+            // An inline image the renderer reads no image for (no `EI` it accepts, or parameters it
+            // can't read): where the page's operators resume after it is a guess, so neither removal
+            // nor the verify pass can be trusted on this page. Likewise bytes the parser can't read in
+            // what the walk read, the page's content or a form under a mark: text they hide is neither
+            // found nor removed, and other readers may draw it.
+            if out.ambiguous || out.unparsed {
+                return Err(RedactError::Unreadable(pi + 1));
+            }
+            doomed_xobjects.extend_from_slice(&out.doomed);
+            retired_properties.extend(out.retired_properties);
+            let mut new_list = list.clone();
+            let mut changed = false;
+            for (i, new) in out.streams.into_iter().enumerate() {
+                let Some(bytes) = new else { continue };
+                let mut dict = match &*doc.resolve(&list[i]) {
+                    Object::Stream(s) => s.dict.clone(),
+                    _ => Dict::new(),
+                };
+                dict.remove(b"Length");
+                // Edit ▸ Add content keeps an added item's source text in `/PCAdded`; once its glyphs
+                // are redacted, keeping it would leave the redacted text in the file. The item stays
+                // as plain drawn content but is no longer editable.
+                dict.remove(b"PCAdded");
+                // A new object: the original may be shared with other pages.
+                new_list[i] = Object::Ref(doc.add(Object::Stream(Stream::flate(dict, &bytes))));
+                changed = true;
+            }
+            if changed || !out.xobjects.is_empty() || !out.replaced.is_empty() {
+                let mut res = resources.clone();
+                if !out.xobjects.is_empty() || !out.replaced.is_empty() {
+                    let mut xo = res.get(b"XObject").and_then(|x| doc.resolve(x).as_dict().cloned()).unwrap_or_default();
+                    // A full save keeps whatever is still referenced: unlink the originals this page no
+                    // longer draws so the removed image or form bytes cannot survive in the saved file.
+                    let page_content: Vec<Vec<u8>> = new_list
+                        .iter()
+                        .map(|o| match &*doc.resolve(o) {
+                            Object::Stream(s) => s.decoded().unwrap_or_default(),
+                            _ => Vec::new(),
+                        })
+                        .collect();
+                    interp::prune(&mut xo, &out.replaced, &page_content);
+                    for (n, r) in &out.xobjects {
+                        xo.set(n.clone(), Object::Ref(*r));
+                    }
+                    res.set(b"XObject".to_vec(), Object::Dict(xo));
+                }
+                let (_, cleaned_data) = page_streams(
+                    doc,
+                    &{
+                        let mut cleaned_page = page.dict.clone();
+                        cleaned_page.set(b"Contents".to_vec(), Object::Array(new_list.clone()));
+                        cleaned_page
+                    },
+                    pi,
+                )?;
+                retired_properties.extend(interp::prune_properties(doc, &mut res, &cleaned_data)?);
+                doc.update_dict(page.obj, |d| {
+                    d.set(b"Contents".to_vec(), Object::Array(new_list));
+                    d.set(b"Resources".to_vec(), Object::Dict(res));
+                })?;
+                // Tags must not keep what the page no longer shows.
+                let after = doc.get(page.obj).as_dict().cloned().unwrap_or_default();
+                let (_, new_data) = page_streams(doc, &after, pi)?;
+                let (changed_ids, empty_ids) =
+                    tags::touched(doc, &resources, pdfcraft_content::Pieces::join(&data).data(), pdfcraft_content::Pieces::join(&new_data).data());
+                report.tags += tags::clean(doc, page.obj, None, &changed_ids, &empty_ids)?;
+            }
+
+            for (old, new, changed, empty) in out.tag_changes {
+                report.tags += tags::clean(doc, page.obj, Some((old, new)), &changed, &empty)?;
+            }
         }
 
         // 2. Annotations: the marks, and whatever lies under them (with their pop-ups).
@@ -530,10 +578,10 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
                 }
                 continue;
             }
-            if subtype == b"Popup" {
+            if subtype == b"Popup" && !whole {
                 continue;
             }
-            if rect_of(doc, d.get(b"Rect")).is_some_and(|b| rects.iter().any(|x| pdfcraft_content::overlaps(*x, b, 0.0))) {
+            if whole || rect_of(doc, d.get(b"Rect")).is_some_and(|b| rects.iter().any(|x| pdfcraft_content::overlaps(*x, b, 0.0))) {
                 removed.push(r);
                 if subtype == b"Widget" {
                     if let Some((_, field)) = widget_owner.iter().find(|(w, _)| *w == r)
@@ -572,6 +620,14 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
                 break;
             }
         }
+        // A widget on a wholly redacted page takes its field even if `/Annots` doesn't list it.
+        if whole {
+            for field in pdfcraft_forms::fields(doc) {
+                if field.widgets.iter().any(|w| w.page == Some(pi)) && !doomed_fields.contains(&field.obj) {
+                    doomed_fields.push(field.obj);
+                }
+            }
+        }
         removed_everywhere.extend(removed.iter().copied());
         // Pop-ups dropped with their parent below count too: a reply on another page may answer one.
         for a in &annots {
@@ -583,7 +639,7 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
         let kept: Vec<Object> = annots
             .into_iter()
             .filter(|a| {
-                let Some(r) = a.as_ref() else { return true };
+                let Some(r) = a.as_ref() else { return !whole };
                 if removed.contains(&r) {
                     return false;
                 }
@@ -599,6 +655,15 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
                 d.set(b"Annots".to_vec(), Object::Array(kept));
             }
         })?;
+        if whole {
+            doc.update_dict(page.obj, |d| {
+                let dropped: Vec<Vec<u8>> = d.iter().map(|(k, _)| k.to_vec()).filter(|k| !BLANK_PAGE_KEYS.contains(&k.as_slice())).collect();
+                for key in dropped {
+                    d.remove(&key);
+                }
+                d.set(b"Resources".to_vec(), Object::Dict(Dict::new()));
+            })?;
+        }
     }
 
     // 2b. Replies and pop-ups of a removed annotation can be listed on another page than their

@@ -145,6 +145,23 @@ fn mcid_of(doc: &Document, o: &Object, page: Option<ObjRef>, target: ObjRef, str
     }
 }
 
+/// The MCID of `o` when it is marked content on `target`, in its own content or a form's.
+fn mcid_on(doc: &Document, o: &Object, page: Option<ObjRef>, target: ObjRef) -> Option<i64> {
+    match &*doc.resolve(o) {
+        Object::Int(n) if page == Some(target) => Some(*n),
+        Object::Dict(m) if m.name(b"Type") == Some(b"MCR") => {
+            (m.get(b"Pg").and_then(Object::as_ref).or(page) == Some(target)).then(|| m.int(b"MCID")).flatten()
+        }
+        _ => None,
+    }
+}
+
+/// A wholly redacted `page`: every element owning marked content on it, or describing it with no
+/// kids at all, loses its descriptions and that content. Returns how many changed.
+pub(crate) fn clear_page(doc: &mut Document, page: ObjRef) -> Result<usize, RedactError> {
+    clean_elements(doc, page, None, &HashSet::new(), &HashSet::new(), true, MAX_STRUCT_REFS)
+}
+
 /// Clean the elements owning `changed` marked content on `page`; returns how many changed.
 pub(crate) fn clean(
     doc: &mut Document,
@@ -172,6 +189,19 @@ pub(crate) fn clean_within(
     if changed.is_empty() && stream.is_none() {
         return Ok(0);
     }
+    clean_elements(doc, page, stream, changed, empty, false, limit)
+}
+
+/// The walk behind [`clean_within`] and [`clear_page`]; `whole` takes all of `page`'s content.
+fn clean_elements(
+    doc: &mut Document,
+    page: ObjRef,
+    stream: Option<(ObjRef, ObjRef)>,
+    changed: &HashSet<i64>,
+    empty: &HashSet<i64>,
+    whole: bool,
+    limit: usize,
+) -> Result<usize, RedactError> {
     let Some(root) = doc
         .root()
         .and_then(|r| doc.get(r).as_dict().cloned())
@@ -191,6 +221,9 @@ pub(crate) fn clean_within(
     let mut hits: Vec<(ObjRef, Dict, Option<ObjRef>, bool)> = Vec::new();
     // Whether marked content `x` (a kid on page `pg`) is one this cleanup must change.
     let touches = |doc: &Document, x: &Object, pg: Option<ObjRef>| {
+        if whole {
+            return mcid_on(doc, x, pg, page).is_some();
+        }
         mcid_of(doc, x, pg, page, stream).is_some_and(|m| stream.is_some() || changed.contains(&m) || empty.contains(&m))
     };
     while let Some((k, pg, above)) = todo.pop() {
@@ -236,7 +269,11 @@ pub(crate) fn clean_within(
                     None => inherited_page(doc, &d, &mut pages)?,
                 };
                 let kids = kids_of(doc, &d);
-                let sensitive = kids.iter().any(|x| mcid_of(doc, x, pg, page, stream).is_some_and(|m| changed.contains(&m)));
+                let sensitive = if whole {
+                    kids.iter().any(|x| mcid_on(doc, x, pg, page).is_some()) || (kids.is_empty() && pg == Some(page))
+                } else {
+                    kids.iter().any(|x| mcid_of(doc, x, pg, page, stream).is_some_and(|m| changed.contains(&m)))
+                };
                 let remap = stream.is_some() && kids.iter().any(|x| mcid_of(doc, x, pg, page, stream).is_some());
                 if sensitive || remap {
                     hits.push((r, d.clone(), pg, sensitive));
@@ -259,7 +296,7 @@ pub(crate) fn clean_within(
         let mut keep = Vec::new();
         for mut kid in list {
             let mcid = mcid_of(doc, &kid, pg, page, stream);
-            if mcid.is_some_and(|m| empty.contains(&m)) {
+            if mcid.is_some_and(|m| empty.contains(&m)) || (whole && mcid_on(doc, &kid, pg, page).is_some()) {
                 continue;
             }
             if let Some((original, replacement)) = stream.filter(|_| mcid.is_some()) {
@@ -283,6 +320,10 @@ pub(crate) fn clean_within(
             if sensitive {
                 for key in [&b"Alt"[..], b"ActualText", b"E"] {
                     e.remove(key);
+                }
+                // A title can spell out what the element held.
+                if whole {
+                    e.remove(b"T");
                 }
             }
             if array {
