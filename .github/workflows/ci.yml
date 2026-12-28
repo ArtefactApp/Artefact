@@ -126,6 +126,14 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: markdown-rtl-shots
+          path: android/app/build/screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
         with:
           name: debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
