@@ -219,7 +219,8 @@ pub fn files(ui: &mut Ui, key: &str, card: Rect) {
         );
         // The front panel: frosted glass over all of it.
         let front = a.front.translate(o);
-        ui.glass(id, front, Corner::Circular(FRONT_RADIUS), glass, false);
+        // Part of the card: kept as it is under Experimental liquid glass.
+        ui.glass_element(id, Glass::new(front, Corner::Circular(FRONT_RADIUS), glass).classic(), false);
         let mut p = ui.painter();
         // Bright frosted glass hides what is behind it, so on light the
         // sheets are drawn once more, faintly, inside the panel.

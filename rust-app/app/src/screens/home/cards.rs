@@ -131,7 +131,13 @@ fn tone_glass(ui: &mut Ui, tone: Color) -> Material {
 fn glass_card(ui: &mut Ui, key: &str, rect: Rect, tone: Color) -> Surface {
     let id = ui.make_id(("desk card", key));
     let material = tone_glass(ui, tone);
-    ui.glass(id, rect, RADIUS, material, false)
+    card_glass(ui, id, rect, material)
+}
+
+/// A desk card's glass: kept as it is under Experimental liquid glass, which
+/// changes only the buttons and chips on it.
+fn card_glass(ui: &mut Ui, id: Id, rect: Rect, material: Material) -> Surface {
+    ui.glass_element(id, Glass::new(rect, RADIUS, material).classic(), false)
 }
 
 /// The fill of a plain (paper) card.
@@ -732,7 +738,7 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
         Some(_) => ui.ctx.theme.card,
         None => ui.ctx.theme.card.tinted(Color::INDIGO.lerp(Color::PURPLE, 0.35).alpha(0.82)),
     };
-    ui.glass(gid, rect, RADIUS, m, false);
+    card_glass(ui, gid, rect, m);
     let ink = plain.map_or(Color::WHITE, |t| t.ink);
     let bar_ink = plain.map_or(Color::WHITE, |t| t.accent);
     let inner = rect.width() - 30.0;
