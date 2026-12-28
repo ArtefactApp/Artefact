@@ -61,6 +61,13 @@ struct Gs {
     scale: f64,
     leading: f64,
     rise: f64,
+    /// The stroke parameters that widen a painted path beyond its construction points (`w`, `M`,
+    /// `j`, and `/LW`, `/ML`, `/LJ` through `gs`).
+    line_width: f64,
+    miter_limit: f64,
+    line_join: i64,
+    /// `J` / ExtGState `/LC`: a projecting square cap (2) reaches past the endpoint's corner.
+    line_cap: i64,
 }
 
 /// What processing a scope produced.
@@ -90,6 +97,9 @@ pub(crate) struct Output {
     /// ([`pdfcraft_content::Parsed::ambiguous_images`]): what this scope placed after it may not
     /// be what the page shows, so a redaction must not trust it.
     pub ambiguous: bool,
+    /// A path under a mark was left open by an operator that is neither path construction nor
+    /// painting: where its paint is, and so whether it goes, can't be followed. Apply refuses it.
+    pub open_path: bool,
     pub tag_changes: Vec<(ObjRef, ObjRef, HashSet<i64>, HashSet<i64>)>,
     pub error: Option<CosError>,
 }
@@ -770,6 +780,50 @@ fn extgstate_font(
     Some((metrics, vertical, size))
 }
 
+/// Follow a line-state operator (`w`, `M`, `j`, `J`), or the `/LW`, `/ML`, `/LJ` and `/LC` of the
+/// ExtGState a `gs` selects. The operand is read from the end, as the renderer reads it: `1 12 w`
+/// is a width of 12.
+fn line_state(doc: &Document, ext_gstates: &Dict, gs: &mut Gs, op: &Op) {
+    let last = op.nums::<1>().map(|[v]| v).filter(|v| v.is_finite());
+    match op.op.as_slice() {
+        b"w" => gs.line_width = last.unwrap_or(gs.line_width),
+        b"M" => gs.miter_limit = last.unwrap_or(gs.miter_limit),
+        b"j" => gs.line_join = last.map_or(gs.line_join, |j| j as i64),
+        b"J" => gs.line_cap = last.map_or(gs.line_cap, |j| j as i64),
+        b"gs" => {
+            let Some(state) = op.last_name().and_then(|n| ext_gstates.get(n)).and_then(|s| doc.resolve(s).as_dict().cloned()) else { return };
+            let num = |key: &[u8]| state.get(key).and_then(|v| doc.resolve(v).as_f64()).filter(|v| v.is_finite());
+            gs.line_width = num(b"LW").unwrap_or(gs.line_width);
+            gs.miter_limit = num(b"ML").unwrap_or(gs.miter_limit);
+            gs.line_join = num(b"LJ").map_or(gs.line_join, |j| j as i64);
+            gs.line_cap = num(b"LC").map_or(gs.line_cap, |j| j as i64);
+        }
+        _ => {}
+    }
+}
+
+/// The box a stroke of `path` can paint, grown from its construction box `b` (in user space) by
+/// what the pen adds (PdfCraft #5876): half the line width (a width of 0 is one device pixel, taken
+/// as one unit) scaled by the CTM's largest stretch, and never less than half a unit (a renderer
+/// paints a hairline, or a line a CTM shrinks, about a device pixel wide); times the miter limit
+/// when the path has joins and they are mitred (a rectangle has four), or √2 for a projecting
+/// square cap. Caps and joins never reach further, so a hit test on it is conservative, and a
+/// horizontal or vertical line no longer has a box of no area that overlaps nothing.
+fn stroke_box(gs: &Gs, path: &[Op], b: [f64; 4]) -> [f64; 4] {
+    let m = gs.ctm.0;
+    let scale = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2] + m[3] * m[3]).sqrt();
+    let joins = path.iter().filter(|op| matches!(op.op.as_slice(), b"l" | b"c" | b"v" | b"y" | b"h" | b"re")).count() >= 2
+        || path.iter().any(|op| op.is("re"));
+    let miter = if joins && gs.line_join == 0 { gs.miter_limit.max(1.0) } else { 1.0 };
+    let reach = if gs.line_cap == 2 { miter.max(std::f64::consts::SQRT_2) } else { miter };
+    let pad = (gs.line_width.max(1.0) / 2.0 * scale).max(0.5) * reach;
+    if pad.is_finite() {
+        [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]
+    } else {
+        [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY]
+    }
+}
+
 /// One glyph of a shown string.
 struct Glyph {
     bytes: std::ops::Range<usize>,
@@ -791,6 +845,10 @@ pub(crate) fn process(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<
         scale: 1.0,
         leading: 0.0,
         rise: 0.0,
+        line_width: 1.0,
+        miter_limit: 10.0,
+        line_join: 0,
+        line_cap: 0,
     };
     process_from(doc, scope, streams, resources, gs)
 }
@@ -810,6 +868,10 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
     let mut path: Vec<Op> = Vec::new();
     let mut path_box: Option<[f64; 4]> = None;
     let mut clip = false;
+    // Line-state and colour operators met while a path is open: they apply to the paint that ends
+    // it (renderers read them so), so the path stays whole for the hit test. They are written
+    // after it, and kept even when the path goes.
+    let mut pending: Vec<Op> = Vec::new();
     let mut forced_change = false;
 
     // The streams are one content stream in pieces, which may be split between any two tokens
@@ -873,53 +935,66 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
                 continue;
             }
             if matches!(o, b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"n") {
+                let strokes = matches!(o, b"S" | b"s" | b"B" | b"B*" | b"b" | b"b*");
+                // A `W`/`W*` makes the path as constructed the clip; the stroke's width only widens
+                // what the painting itself covers.
+                let constructed = path_box.take();
+                let bbox = constructed.map(|b| if strokes { stroke_box(&gs, &path, b) } else { b });
                 let body = std::mem::take(&mut path);
-                let bbox = path_box.take();
                 let clips = std::mem::replace(&mut clip, false);
+                let after = std::mem::take(&mut pending);
                 let hit = scope.mode == Mode::Apply && o != b"n" && bbox.is_some_and(|b| scope.hits(b));
                 if !hit {
                     ops.extend(body);
+                    ops.extend(after);
                     ops.push(op);
                     continue;
                 }
-                let b = bbox.unwrap_or_default();
                 changed = true;
-                if scope.covered(b) {
-                    scope.report.paths_removed += 1;
-                    if clips {
-                        // Keep the clipping, drop the painting.
-                        ops.extend(body);
-                        ops.push(Op::new("n", vec![]));
-                    }
-                } else if clips {
-                    // A clip-and-paint path can't be wrapped in q/Q without losing its clip:
-                    // paint it clipped, then set its clip with a no-op path.
-                    scope.report.paths_clipped += 1;
-                    if let Some(c) = clip_out(scope.rects, &gs.ctm, b) {
-                        let plain: Vec<Op> = body.iter().filter(|p| !p.is("W") && !p.is("W*")).cloned().collect();
-                        ops.push(Op::new("q", vec![]));
-                        ops.extend(c);
-                        ops.extend(plain);
-                        ops.push(op);
-                        ops.push(Op::new("Q", vec![]));
-                    }
-                    ops.extend(body);
+                // A hit path goes whole (PdfCraft F-008, #4577): clipping the regions out would keep
+                // its drawing commands, outlined text or any other confidential shape, in the file.
+                scope.report.paths_removed += 1;
+                ops.extend(after);
+                if clips && constructed.is_some_and(|b| scope.covered(b)) {
+                    // Everything this clip lets through is under a mark, so an empty clip hides the
+                    // same content; the original outline must not stay in the stream (#6996).
+                    ops.push(Op::new("re", vec![num(0.0); 4]));
+                    ops.push(Op::new("W", vec![]));
                     ops.push(Op::new("n", vec![]));
-                } else {
-                    scope.report.paths_clipped += 1;
-                    if let Some(c) = clip_out(scope.rects, &gs.ctm, b) {
-                        ops.push(Op::new("q", vec![]));
-                        ops.extend(c);
-                        ops.extend(body);
-                        ops.push(op);
-                        ops.push(Op::new("Q", vec![]));
-                    }
                 }
                 continue;
             }
+            if !path.is_empty() && matches!(o, b"w" | b"M" | b"j" | b"J" | b"d" | b"gs") {
+                line_state(doc, &ext_gstates, &mut gs, &op);
+                if o == b"gs"
+                    && let Some((font, vertical, size)) = op.name(0).and_then(|n| extgstate_font(doc, scope, &ext_gstates, n, &fallback))
+                {
+                    (gs.font, gs.vertical, gs.size) = (font, vertical, size);
+                }
+                pending.push(op);
+                continue;
+            }
+            if !path.is_empty() && matches!(o, b"g" | b"rg" | b"k" | b"G" | b"RG" | b"K" | b"cs" | b"CS" | b"sc" | b"SC" | b"scn" | b"SCN") {
+                // Renderers read a colour operator inside a path as the colour of the paint that
+                // ends it; ending the path here would write it out and leave that paint with
+                // nothing to remove.
+                pending.push(op);
+                continue;
+            }
             if !path.is_empty() {
-                // A path not ended by a painting operator: pass it through.
+                // A path not ended by a painting operator: pass it through, unless it lies under a
+                // mark, whose paint after it could then draw what the mark covers.
+                if let Some(b) = path_box
+                    && scope.hits(stroke_box(&gs, &path, b))
+                {
+                    if scope.mode == Mode::Apply {
+                        out.open_path = true;
+                    } else {
+                        out.residue += 1;
+                    }
+                }
                 ops.append(&mut path);
+                ops.append(&mut pending);
                 path_box = None;
                 clip = false;
             }
@@ -958,7 +1033,9 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
                     if let Some((font, vertical, size)) = op.name(0).and_then(|n| extgstate_font(doc, scope, &ext_gstates, n, &fallback)) {
                         (gs.font, gs.vertical, gs.size) = (font, vertical, size);
                     }
+                    line_state(doc, &ext_gstates, &mut gs, &op);
                 }
+                b"w" | b"M" | b"j" | b"J" => line_state(doc, &ext_gstates, &mut gs, &op),
                 b"Tc" => gs.char_spacing = op.num(0).unwrap_or(0.0),
                 b"Tw" => gs.word_spacing = op.num(0).unwrap_or(0.0),
                 b"Tz" => gs.scale = op.num(0).unwrap_or(100.0) / 100.0,
@@ -1074,6 +1151,7 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
         }
         if !path.is_empty() {
             ops.append(&mut path);
+            ops.append(&mut pending);
         }
         processed.push((ops, changed));
     }
@@ -1343,6 +1421,7 @@ fn xobject(
             out.residue += inner.residue;
             out.vertical |= inner.vertical;
             out.ambiguous |= inner.ambiguous;
+            out.open_path |= inner.open_path;
             out.doomed.extend_from_slice(&inner.doomed);
             out.retired_properties.extend(inner.retired_properties);
             out.tag_changes.extend(inner.tag_changes);

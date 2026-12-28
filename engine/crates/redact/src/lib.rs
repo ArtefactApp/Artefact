@@ -439,6 +439,11 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
         if out.vertical {
             return Err(RedactError::VerticalText(pi + 1));
         }
+        // A path under a mark left open by other content: where its paint is, and so whether it
+        // goes, can't be followed.
+        if out.open_path {
+            return Err(RedactError::Unreadable(pi + 1));
+        }
         // An inline image the renderer reads no image for (no `EI` it accepts, or parameters it
         // can't read): where the page's operators resume after it is a guess, so neither removal
         // nor the verify pass can be trusted on this page.

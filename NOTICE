@@ -20,6 +20,9 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   the page (cf07ece17). All in v0.20.0.
 - Compressing: downsampling never enlarges an image, whatever target resolution is asked for
   (9c9b65437, in v0.20.0, with its tests).
+- Redaction: a path a mark reaches is removed whole, its outline included (833cd63c8, F-008, and
+  f44ea8380); a stroke is tested by the ink it paints (80e26e674); a colour operator inside a
+  path no longer lets the path escape (d25b3b284).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
