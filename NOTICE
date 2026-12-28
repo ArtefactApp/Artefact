@@ -18,6 +18,8 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   bookmarks and attachments when only some pages are combined or inserted (18a4cd117); page labels
   kept when extracting, splitting and combining (938f56989); crop box removal and boxes outside
   the page (cf07ece17). All in v0.20.0.
+- Compressing: downsampling never enlarges an image, whatever target resolution is asked for
+  (9c9b65437, in v0.20.0, with its tests).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
