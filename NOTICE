@@ -46,6 +46,11 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
   leads to no object, is no permitted change (febd6dc2b, in v0.22.0, with its tests).
 - Form actions: Reset and Hide read the fields they name by reference, a widget or a child field
   included, by their full names (a22bede98, in v0.21.1, with its test).
+- OCR: the first and last letters of a line are no longer clipped from the image
+  that is read (886490379, in v0.21.0).
+- OCR: small print on a large page is found by detecting the page in tiles
+  (bff4be14c, in v0.22).
+- OCR: a word found twice, in two overlapping lines, is kept once (c7e8cf86a).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
