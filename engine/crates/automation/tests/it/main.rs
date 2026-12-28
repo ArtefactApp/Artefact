@@ -10,3 +10,4 @@ mod hostile_args;
 mod optimize_content_boundaries;
 mod redact_outside_crop;
 mod redact_text_after_q;
+mod redact_whole_page;
