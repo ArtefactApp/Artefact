@@ -87,7 +87,7 @@ pub(crate) struct Output {
     pub doomed: Vec<ObjRef>,
     /// Original property values retired by this scope or a nested form. Other resource holders
     /// may still name them; unlink only entries no surviving content uses.
-    pub retired_properties: Vec<Object>,
+    pub retired_resources: Vec<Object>,
     /// Glyphs / inline images still overlapping a region (verify mode).
     pub residue: usize,
     /// Apply mode met vertical-writing text (which it cannot remove) while a redaction region was
@@ -489,10 +489,10 @@ fn content_draws(doc: &Document, content: &[Vec<u8>], xo: &Dict, name: &[u8], de
 /// An entry goes unless a page that draws through that dictionary still draws the name (the same
 /// image shown on another page, or again outside a mark). A dictionary that loses an entry is
 /// replaced by a private copy on its node, so a dictionary object shared with other nodes is
-/// left as it is for them. Retired properties are likewise unlinked only when none of the
-/// holder's pages or inheriting forms names them. Fails closed when use cannot be determined.
-pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_properties: &[Object]) -> Result<(), RedactError> {
-    if doomed.is_empty() && retired_properties.is_empty() {
+/// left as it is for them. `retired` resources (see [`RETIRABLE`]) are likewise unlinked only
+/// when none of the holder's pages or inheriting forms names them. Fails closed when use cannot be determined.
+pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired: &[Object]) -> Result<(), RedactError> {
+    if doomed.is_empty() && retired.is_empty() {
         return Ok(());
     }
     let doomed: HashSet<ObjRef> = doomed.iter().copied().collect();
@@ -529,9 +529,7 @@ pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_prope
         };
         let mut xo = res_dict(doc, &res, b"XObject");
         let names: Vec<Vec<u8>> = xo.iter().filter(|(_, v)| v.as_ref().is_some_and(|r| doomed.contains(&r))).map(|(n, _)| n.to_vec()).collect();
-        let properties = res_dict(doc, &res, b"Properties");
-        let property_names: Vec<Vec<u8>> = properties.iter().filter(|(_, v)| retired_properties.contains(v)).map(|(n, _)| n.to_vec()).collect();
-        if names.is_empty() && property_names.is_empty() {
+        if names.is_empty() && !names_any(doc, &res, retired) {
             continue;
         }
         let mut contents = Vec::with_capacity(users.len());
@@ -561,7 +559,7 @@ pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_prope
         if pruned {
             res.set(b"XObject".to_vec(), Object::Dict(xo));
         }
-        pruned |= prune_retired_properties(doc, &mut res, &property_names, &contents)?;
+        pruned |= prune_retired(doc, &mut res, retired, &contents)?;
         if pruned {
             doc.update_dict(node, |d| d.set(b"Resources".to_vec(), Object::Dict(res)))?;
         }
@@ -569,44 +567,78 @@ pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_prope
     // A surviving form can own the same old resource dictionary as a rewritten page. Its
     // unused descriptions and doomed XObjects remain reachable too, even after every page
     // holder is cleaned.
-    unlink_from_forms(doc, &holder_nodes, &doomed, retired_properties)?;
+    unlink_from_forms(doc, &holder_nodes, &doomed, retired)?;
     Ok(())
 }
 
-/// Retire only properties removed from a rewritten scope, preserving names still used by any
+/// The resource categories, besides XObjects, whose entries can hold text of their own: property
+/// lists, tiling patterns, and graphics states with a soft mask (drawn by a form).
+const RETIRABLE: [&[u8]; 3] = [b"Properties", b"Pattern", b"ExtGState"];
+
+/// The entry of `category` that `op` uses.
+fn used_name<'a>(op: &'a Op, category: &[u8]) -> Option<&'a [u8]> {
+    match (category, op.op.as_slice()) {
+        (b"Properties", b"BDC" | b"DP") => op.name(1),
+        (b"Pattern", b"scn" | b"SCN") | (b"ExtGState", b"gs") => op.last_name(),
+        _ => None,
+    }
+}
+
+/// Whether the entry `value` of `category` can hold text.
+fn holds_content(doc: &Document, category: &[u8], value: &Object) -> bool {
+    match category {
+        b"Pattern" => matches!(&*doc.resolve(value), Object::Stream(_)),
+        b"ExtGState" => doc.resolve(value).as_dict().and_then(|d| d.get(b"SMask")).is_some_and(|m| doc.resolve(m).as_dict().is_some()),
+        _ => true,
+    }
+}
+
+/// Whether `res` names any of the `retired` resources.
+fn names_any(doc: &Document, res: &Dict, retired: &[Object]) -> bool {
+    RETIRABLE.iter().any(|c| res_dict(doc, res, c).iter().any(|(_, v)| retired.contains(v)))
+}
+
+/// Remove from `res` the entries of `category` that `gone` picks and `ops` never use; returns
+/// their values.
+fn remove_unused(doc: &Document, res: &mut Dict, category: &[u8], ops: &[Op], gone: impl Fn(&Object) -> bool) -> Vec<Object> {
+    let mut entries = res_dict(doc, res, category);
+    let names: Vec<Vec<u8>> = entries.iter().filter(|(_, v)| gone(v)).map(|(n, _)| n.to_vec()).collect();
+    let mut removed = Vec::new();
+    for name in names {
+        if !ops.iter().any(|op| used_name(op, category) == Some(name.as_slice()))
+            && let Some(value) = entries.remove(&name)
+        {
+            removed.push(value);
+        }
+    }
+    if !removed.is_empty() {
+        if entries.is_empty() {
+            res.remove(category);
+        } else {
+            res.set(category.to_vec(), Object::Dict(entries));
+        }
+    }
+    removed
+}
+
+/// Retire only resources removed from a rewritten scope, preserving names still used by any
 /// content sharing this holder. Different pages' streams must never be concatenated together.
-fn prune_retired_properties(doc: &Document, res: &mut Dict, names: &[Vec<u8>], contents: &[Vec<Vec<u8>>]) -> Result<bool, CosError> {
-    if names.is_empty() {
+fn prune_retired(doc: &Document, res: &mut Dict, retired: &[Object], contents: &[Vec<Vec<u8>>]) -> Result<bool, CosError> {
+    if !names_any(doc, res, retired) {
         return Ok(false);
     }
-    let mut used = HashSet::new();
+    let mut ops = Vec::new();
     for content in contents {
-        for op in resource_ops(doc, res, content)? {
-            if matches!(op.op.as_slice(), b"BDC" | b"DP")
-                && let Some(name) = op.name(1)
-            {
-                used.insert(name.to_vec());
-            }
-        }
+        ops.extend(resource_ops(doc, res, content)?);
     }
-    let mut properties = res_dict(doc, res, b"Properties");
     let mut pruned = false;
-    for name in names {
-        if !used.contains(name) {
-            pruned |= properties.remove(name).is_some();
-        }
-    }
-    if pruned {
-        if properties.is_empty() {
-            res.remove(b"Properties");
-        } else {
-            res.set(b"Properties".to_vec(), Object::Dict(properties));
-        }
+    for category in RETIRABLE {
+        pruned |= !remove_unused(doc, res, category, &ops, |v| retired.contains(v)).is_empty();
     }
     Ok(pruned)
 }
 
-/// Unlink retired properties and `doomed` XObjects from the resources of the forms reachable from
+/// Unlink `retired` resources and `doomed` XObjects from the resources of the forms reachable from
 /// the page-tree `holders`, each unless the form's own content (or a form inheriting its
 /// resources) still uses the name. Fails closed when that cannot be determined.
 fn unlink_from_forms(doc: &mut Document, holders: &[ObjRef], doomed: &HashSet<ObjRef>, retired: &[Object]) -> Result<(), CosError> {
@@ -633,12 +665,10 @@ fn unlink_from_forms(doc: &mut Document, holders: &[ObjRef], doomed: &HashSet<Ob
                 continue;
             }
             let Some(mut res) = form.dict.get(b"Resources").and_then(|r| doc.resolve(r).as_dict().cloned()) else { continue };
-            let names: Vec<Vec<u8>> =
-                res_dict(doc, &res, b"Properties").iter().filter(|(_, value)| retired.contains(value)).map(|(name, _)| name.to_vec()).collect();
             let mut xo = res_dict(doc, &res, b"XObject");
             let doomed_names: Vec<Vec<u8>> =
                 xo.iter().filter(|(_, v)| v.as_ref().is_some_and(|r| doomed.contains(&r))).map(|(n, _)| n.to_vec()).collect();
-            if names.is_empty() && doomed_names.is_empty() {
+            if doomed_names.is_empty() && !names_any(doc, &res, retired) {
                 pending.push(res);
                 continue;
             }
@@ -647,7 +677,7 @@ fn unlink_from_forms(doc: &mut Document, holders: &[ObjRef], doomed: &HashSet<Ob
             if pruned {
                 res.set(b"XObject".to_vec(), Object::Dict(xo));
             }
-            pruned |= prune_retired_properties(doc, &mut res, &names, &[vec![data]])?;
+            pruned |= prune_retired(doc, &mut res, retired, &[vec![data]])?;
             if pruned {
                 doc.update_dict(reference, |d| d.set(b"Resources".to_vec(), Object::Dict(res.clone())))?;
             }
@@ -721,25 +751,18 @@ fn resource_ops(doc: &Document, res: &Dict, content: &[Vec<u8>]) -> Result<Vec<O
     Ok(ops)
 }
 
-pub(crate) fn prune_properties(doc: &Document, res: &mut Dict, content: &[Vec<u8>]) -> Result<Vec<Object>, CosError> {
-    let mut properties = res_dict(doc, res, b"Properties");
-    if properties.is_empty() {
+/// Drop the [`RETIRABLE`] entries of `res` that the rewritten `content` no longer uses, and return
+/// them so [`unlink_doomed`] takes them out of shared dictionaries too.
+pub(crate) fn prune_unused(doc: &Document, res: &mut Dict, content: &[Vec<u8>]) -> Result<Vec<Object>, CosError> {
+    if RETIRABLE.iter().all(|c| res_dict(doc, res, c).is_empty()) {
         return Ok(Vec::new());
     }
-    let mut retired = Vec::new();
     let ops = resource_ops(doc, res, content)?;
-    let names: Vec<Vec<u8>> = properties.iter().map(|(n, _)| n.to_vec()).collect();
-    for name in names {
-        if !ops.iter().any(|op| matches!(op.op.as_slice(), b"BDC" | b"DP") && op.name(1) == Some(&name))
-            && let Some(value) = properties.remove(&name)
-        {
-            retired.push(value);
-        }
-    }
-    if properties.is_empty() {
-        res.remove(b"Properties");
-    } else {
-        res.set(b"Properties".to_vec(), Object::Dict(properties));
+    let mut retired = Vec::new();
+    for category in RETIRABLE {
+        let candidates: Vec<Object> =
+            res_dict(doc, res, category).iter().map(|(_, v)| v.clone()).filter(|v| holds_content(doc, category, v)).collect();
+        retired.extend(remove_unused(doc, res, category, &ops, |v| candidates.contains(v)));
     }
     Ok(retired)
 }
@@ -1434,7 +1457,7 @@ fn xobject(
             out.unparsed |= inner.unparsed;
             out.open_path |= inner.open_path;
             out.doomed.extend_from_slice(&inner.doomed);
-            out.retired_properties.extend(inner.retired_properties);
+            out.retired_resources.extend(inner.retired_resources);
             out.tag_changes.extend(inner.tag_changes);
             out.error = inner.error.or(out.error.take());
             if scope.mode == Mode::Verify {
@@ -1461,8 +1484,8 @@ fn xobject(
             }
             if let Some(data) = &new_data {
                 let content = std::slice::from_ref(data);
-                match prune_properties(doc, &mut cleaned_res, content) {
-                    Ok(retired) => out.retired_properties.extend(retired),
+                match prune_unused(doc, &mut cleaned_res, content) {
+                    Ok(retired) => out.retired_resources.extend(retired),
                     Err(error) => {
                         out.error = Some(error);
                         return None;

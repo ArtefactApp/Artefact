@@ -7,6 +7,7 @@
 //! - content inside form XObjects (rewritten as new objects, so pages sharing them keep theirs);
 //! - comments, links and form fields whose rectangle overlaps a mark;
 //! - under a mark covering all the page shows, everything the page holds, wherever it lies;
+//! - a marked page's thumbnail, and the patterns and soft-masked states it no longer uses;
 //! - the marks themselves, replaced by boxes in their fill colour (with their overlay text)
 //!   drawn into the page.
 //!
@@ -372,14 +373,16 @@ fn covers(r: &[f64; 4], crop: [f64; 4]) -> bool {
 /// actions, keys of other programs) can hold what was on the page.
 const BLANK_PAGE_KEYS: [&[u8]; 9] = [b"Type", b"Parent", b"MediaBox", b"CropBox", b"BleedBox", b"TrimBox", b"ArtBox", b"Rotate", b"UserUnit"];
 
-/// Every XObject and property list `resources` names, following forms into their own resources.
+/// Every XObject, property list, pattern and graphics state `resources` names, following forms into their own resources.
 fn named_by(doc: &Document, resources: &Dict) -> (Vec<ObjRef>, Vec<Object>) {
     let entries = |res: &Dict, key: &[u8]| res.get(key).and_then(|o| doc.resolve(o).as_dict().cloned()).unwrap_or_default();
     let (mut xobjects, mut properties) = (Vec::new(), Vec::new());
     let mut seen = HashSet::new();
     let mut pending = vec![resources.clone()];
     while let Some(res) = pending.pop() {
-        properties.extend(entries(&res, b"Properties").iter().map(|(_, v)| v.clone()));
+        for category in [&b"Properties"[..], b"Pattern", b"ExtGState"] {
+            properties.extend(entries(&res, category).iter().map(|(_, v)| v.clone()));
+        }
         for r in entries(&res, b"XObject").iter().filter_map(|(_, v)| v.as_ref()) {
             if !seen.insert(r) {
                 continue;
@@ -446,7 +449,7 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
     let mut doomed_fields: Vec<ObjRef> = Vec::new();
     // The original image and form XObjects the rewrite drops or replaces, on any page.
     let mut doomed_xobjects: Vec<ObjRef> = Vec::new();
-    let mut retired_properties = Vec::new();
+    let mut retired_resources = Vec::new();
     let widget_owner: Vec<(ObjRef, ObjRef)> =
         pdfcraft_forms::fields(doc).into_iter().flat_map(|f| f.widgets.iter().map(|w| (w.obj, f.obj)).collect::<Vec<_>>()).collect();
     let listed_before = listed_annotations(doc);
@@ -465,9 +468,13 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
             let resources = page.dict.get(b"Resources").and_then(|r| doc.resolve(r).as_dict().cloned()).unwrap_or_default();
             let (xobjects, properties) = named_by(doc, &resources);
             doomed_xobjects.extend(xobjects);
-            retired_properties.extend(properties);
+            retired_resources.extend(properties);
             report.tags += tags::clear_page(doc, page.obj)?;
         } else {
+            // The thumbnail pictures the page as it was, marked areas included.
+            doc.update_dict(page.obj, |d| {
+                d.remove(b"Thumb");
+            })?;
             let mut budget = pdfcraft_cos::DecodeBudget::page();
             let (list, data) = page_streams_within(doc, &page.dict, pi, &mut budget)?;
             let resources = page.dict.get(b"Resources").and_then(|r| doc.resolve(r).as_dict().cloned()).unwrap_or_default();
@@ -500,7 +507,7 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
                 return Err(RedactError::Unreadable(pi + 1));
             }
             doomed_xobjects.extend_from_slice(&out.doomed);
-            retired_properties.extend(out.retired_properties);
+            retired_resources.extend(out.retired_resources);
             let mut new_list = list.clone();
             let mut changed = false;
             for (i, new) in out.streams.into_iter().enumerate() {
@@ -546,7 +553,7 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
                     },
                     pi,
                 )?;
-                retired_properties.extend(interp::prune_properties(doc, &mut res, &cleaned_data)?);
+                retired_resources.extend(interp::prune_unused(doc, &mut res, &cleaned_data)?);
                 doc.update_dict(page.obj, |d| {
                     d.set(b"Contents".to_vec(), Object::Array(new_list));
                     d.set(b"Resources".to_vec(), Object::Dict(res));
@@ -746,7 +753,7 @@ fn apply_to(doc: &mut Document, pages: Option<&[usize]>) -> Result<Report, Redac
 
     // A removed image or form must not stay reachable through another resource dictionary (an
     // inherited or shared /Resources): a full save keeps whatever is still referenced.
-    interp::unlink_doomed(doc, &doomed_xobjects, &retired_properties)?;
+    interp::unlink_doomed(doc, &doomed_xobjects, &retired_resources)?;
 
     // 5. Verify: nothing readable may remain under a region.
     let mut residue = 0;
