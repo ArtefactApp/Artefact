@@ -2604,6 +2604,7 @@ mod inline_images;
 mod limits;
 mod paths;
 mod property_retirement;
+mod q_restore;
 mod surviving_references;
 mod text_state;
 
