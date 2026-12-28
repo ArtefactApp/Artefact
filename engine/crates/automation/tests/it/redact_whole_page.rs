@@ -35,8 +35,8 @@ fn pdf() -> Vec<u8> {
                  BT /F1 12 Tf 100 20 Td (SECRETBELOW) Tj ET \
                  BT /F1 12 Tf 900 900 Td (SECRETBEYOND) Tj ET \
                  /P << /MCID 0 >> BDC BT /F1 12 Tf -500 -500 Td (SECRETTAGGED) Tj ET EMC \
-                 q /Fm1 Do Q                  q /Pattern cs /P1 scn 100 180 50 20 re f Q                  q /G1 gs 100 100 50 20 re f Q";
-    let second = "BT /F1 12 Tf 100 200 Td (PUBLICTEXT) Tj ET q /Fm2 Do Q q /Pattern cs /P2 scn 100 180 50 20 re f Q";
+                 q /Fm1 Do Q                  q /Pattern cs /P1 scn 100 180 50 20 re f Q                  q /G1 gs 100 100 50 20 re f Q                  q /Pattern cs /P3 scn 100 150 50 20 re f Q";
+    let second = "BT /F1 12 Tf 100 200 Td (PUBLICTEXT) Tj ET q /Fm2 Do Q q /Pattern cs /P2 scn 100 180 50 20 re f Q q /Pattern cs /P3 scn 100 150 50 20 re f Q";
     let objects = [
         // 1
         "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [13 0 R] >> /StructTreeRoot 14 0 R /MarkInfo << /Marked true >> >>".to_owned(),
@@ -51,7 +51,7 @@ fn pdf() -> Vec<u8> {
         // 5
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
         // 6
-        "<< /Font << /F1 5 0 R >> /XObject << /Fm1 9 0 R /Fm2 10 0 R >> /Pattern << /P1 17 0 R /P2 18 0 R >> /ExtGState << /G1 19 0 R >> >>"
+        "<< /Font << /F1 5 0 R >> /XObject << /Fm1 9 0 R /Fm2 10 0 R >> /Pattern << /P1 17 0 R /P2 18 0 R /P3 22 0 R >> /ExtGState << /G1 19 0 R >> >>"
             .to_owned(),
         // 7
         "<< /Type /Page /Parent 2 0 R /Contents 8 0 R /Resources 6 0 R >>".to_owned(),
@@ -74,7 +74,10 @@ fn pdf() -> Vec<u8> {
         // 16
         stream("/Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", "SECRETTHUMB"),
         // 17, 18
-        pattern("SECRETPATTERN"),
+        stream(
+            "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 50 20] /XStep 50 /YStep 20              /Resources << /Font << /F1 5 0 R >> /XObject << /In 21 0 R >> >>",
+            "BT /F1 8 Tf 1 1 Td (SECRETPATTERN) Tj ET /In Do",
+        ),
         pattern("PUBLICPATTERN"),
         // 19: a soft mask drawn by a form.
         "<< /Type /ExtGState /SMask << /S /Luminosity /G 20 0 R >> >>".to_owned(),
@@ -83,6 +86,10 @@ fn pdf() -> Vec<u8> {
             "/Type /XObject /Subtype /Form /BBox [0 0 400 400] /Group << /S /Transparency /CS /DeviceGray >> /Resources << /Font << /F1 5 0 R >> >>",
             "BT /F1 12 Tf 100 100 Td (SECRETMASK) Tj ET",
         ),
+        // 21: drawn by pattern 17.
+        form("SECRETNESTED"),
+        // 22: painted by both pages.
+        pattern("PUBLICSHARED"),
     ];
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offsets = Vec::new();
@@ -132,8 +139,10 @@ fn readable(file: &[u8]) -> Vec<u8> {
 }
 
 /// Every "SECRET" word the file holds, by what follows "SECRET".
-const ALL: [&str; 16] =
-    ["SHOWN", "LEFT", "BELOW", "BEYOND", "TAGGED", "FORM", "NOTE", "LINK", "FIELD", "ALT", "ACTUAL", "TITLE", "PIECE", "THUMB", "PATTERN", "MASK"];
+const ALL: [&str; 17] = [
+    "SHOWN", "LEFT", "BELOW", "BEYOND", "TAGGED", "FORM", "NOTE", "LINK", "FIELD", "ALT", "ACTUAL", "TITLE", "PIECE", "THUMB", "PATTERN", "MASK",
+    "NESTED",
+];
 
 /// Mark page 1 with `mark`, apply, save, and check what is left in the file.
 fn redact_first_page(name: &str, mark: Value, gone: &[&str]) {
@@ -151,9 +160,12 @@ fn redact_first_page(name: &str, mark: Value, gone: &[&str]) {
     let all = readable(&std::fs::read(dir.join("out.pdf")).unwrap());
     let left: Vec<String> = gone.iter().map(|w| format!("SECRET{w}")).filter(|w| find(&all, w.as_bytes(), 0).is_some()).collect();
     assert!(left.is_empty(), "still in the saved file: {left:?}");
-    for kept in ["PUBLICTEXT", "PUBLICFORM", "PUBLICPATTERN"] {
+    for kept in ["PUBLICTEXT", "PUBLICFORM", "PUBLICPATTERN", "PUBLICSHARED"] {
         assert!(find(&all, kept.as_bytes(), 0).is_some(), "{kept} of the other page is gone");
     }
+    // Only page 2 still writes it: page 1 has a copy without text, or nothing.
+    let shared = all.windows(12).filter(|w| *w == b"PUBLICSHARED").count();
+    assert_eq!(shared, 1, "PUBLICSHARED");
     let reopened = ok(&mut a, "doc_open", json!({ "path": "out.pdf" }))["doc"].clone();
     let text = ok(&mut a, "text_extract", json!({ "doc": reopened, "pages": [2] }))["pages"][0]["text"].as_str().unwrap().to_owned();
     assert!(text.contains("PUBLICTEXT") && text.contains("PUBLICFORM"), "{text:?}");
@@ -176,4 +188,11 @@ fn a_mark_over_all_the_page_shows_removes_everything_it_holds() {
 #[test]
 fn a_partial_redaction_removes_the_thumbnail_and_the_patterns_it_leaves_unused() {
     redact_first_page("part", json!({ "page": 1, "rect": [40, 110, 210, 250] }), &["SHOWN", "THUMB", "PATTERN", "MASK"]);
+}
+
+/// A mark over part of shapes filled with a pattern and drawn through a soft mask: they stay
+/// painted, but neither keeps text of its own.
+#[test]
+fn a_pattern_or_soft_mask_still_painted_on_a_marked_page_keeps_no_text() {
+    redact_first_page("painted", json!({ "page": 1, "rect": [40, 140, 30, 100] }), &["THUMB", "PATTERN", "MASK", "NESTED"]);
 }
