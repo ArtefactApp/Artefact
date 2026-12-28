@@ -2903,6 +2903,7 @@ version = "0.3.0"
 dependencies = [
  "fearless_simd",
  "hayro-ccitt",
+ "image",
 ]
 
 [[package]]
@@ -4710,6 +4711,7 @@ dependencies = [
 name = "pdfcraft-redact"
 version = "0.14.0"
 dependencies = [
+ "hayro-jbig2 0.3.0",
  "pdfcraft-annot",
  "pdfcraft-content",
  "pdfcraft-cos",

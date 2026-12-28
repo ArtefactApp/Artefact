@@ -3010,3 +3010,55 @@ fn a_reply_on_another_page_to_a_removed_popup_goes_too() {
         assert!(!bytes.windows(gone.len()).any(|w| w == gone), "{} survived", String::from_utf8_lossy(gone));
     }
 }
+
+/// An 8×8 all-white JBIG2 page in the embedded organisation: a page information segment and an
+/// immediate generic region coded as MMR (every row "same as above": one 1 bit each).
+fn jbig2_white_8x8() -> Vec<u8> {
+    fn segment(number: u32, kind: u8, data: &[u8]) -> Vec<u8> {
+        let mut s = number.to_be_bytes().to_vec();
+        s.extend([kind, 0, 1]);
+        s.extend((data.len() as u32).to_be_bytes());
+        s.extend(data);
+        s
+    }
+    let mut page = Vec::new();
+    page.extend(8u32.to_be_bytes());
+    page.extend(8u32.to_be_bytes());
+    page.extend([0u8; 8]);
+    page.extend([0, 0, 0]);
+    let mut region = Vec::new();
+    region.extend(8u32.to_be_bytes());
+    region.extend(8u32.to_be_bytes());
+    region.extend([0u8; 8]);
+    region.push(0);
+    region.push(1); // generic region flags: MMR
+    region.push(0xFF);
+    let mut out = segment(0, 48, &page);
+    out.extend(segment(1, 38, &region));
+    out
+}
+
+#[test]
+fn a_jbig2_scan_has_its_covered_pixels_cleared_instead_of_the_image_removed() {
+    let data = jbig2_white_8x8();
+    let mut d = pdfcraft_cos::Dict::new();
+    for (k, v) in [("Type", "XObject"), ("Subtype", "Image"), ("ColorSpace", "DeviceGray"), ("Filter", "JBIG2Decode")] {
+        d.set(k.as_bytes().to_vec(), Object::name(v));
+    }
+    d.set(b"Width".to_vec(), Object::Int(8));
+    d.set(b"Height".to_vec(), Object::Int(8));
+    d.set(b"BitsPerComponent".to_vec(), Object::Int(1));
+    let img = Object::Stream(pdfcraft_cos::Stream::from_raw(d, data.clone()));
+    let mut doc = one_page(b"q 80 0 0 80 100 100 cm /Im Do Q", "/XObject << /Im 7 0 R >>", vec![]);
+    doc.add(img);
+    mark(&mut doc, 0, &[[100.0, 100.0, 140.0, 180.0]], "");
+    let r = apply(&mut doc, None).unwrap();
+    assert_eq!((r.images_removed, r.images_cleared), (0, 1), "{r:?}");
+    let doc = reopen(&doc);
+    let p = pdfcraft_model::pages(&doc).swap_remove(0);
+    let res = doc.resolve(p.dict.get(b"Resources").unwrap()).as_dict().cloned().unwrap();
+    let xo = doc.resolve(res.get(b"XObject").unwrap()).as_dict().cloned().unwrap();
+    let new = xo.iter().find(|(k, _)| k.starts_with(b"PCRedacted")).map(|(_, v)| v.clone()).expect("a cleared copy");
+    let Object::Stream(s) = &*doc.resolve(&new) else { panic!() };
+    assert_eq!(s.decoded().unwrap(), [0x0F; 8], "the left four columns are cleared, the rest still white");
+}

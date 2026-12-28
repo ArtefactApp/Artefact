@@ -1,8 +1,9 @@
 //! Clearing the pixels of an image under redaction regions. The image is decoded, every pixel
 //! whose footprint intersects a region is set to zero (no ink for image masks), and the result is
 //! written as a new Flate image; the original object is untouched (other pages may use it).
-//! Images whose codec PdfCraft can't decode (DCT, JPX, JBIG2, CCITT) return `None`, and the
-//! caller removes the whole image instead; that is fail-closed.
+//! A JBIG2 scan is decoded and cleared like the rest (PdfCraft #5461). Images whose codec can't be
+//! decoded here (DCT, JPX, CCITT) return `None`, and the caller removes the whole image instead;
+//! that is fail-closed.
 
 use pdfcraft_content::{Matrix, overlaps};
 use pdfcraft_cos::{Document, Object, Stream};
@@ -40,6 +41,69 @@ pub(crate) fn clear(doc: &Document, s: &Stream, ctm: &Matrix, rects: &[[f64; 4]]
     decode_and_clear(doc, s, ctm, rects).ok_or(())
 }
 
+/// The one filter of `s`, when the chain is a single JBIG2Decode.
+fn is_jbig2(s: &Stream) -> bool {
+    match s.dict.get(b"Filter") {
+        Some(Object::Name(n)) => n == b"JBIG2Decode",
+        Some(Object::Array(a)) => a.len() == 1 && a[0].as_name() == Some(b"JBIG2Decode"),
+        _ => false,
+    }
+}
+
+/// Collects a JBIG2 page as PDF's JBIG2Decode filter gives it: 1 bit a pixel, rows padded to bytes,
+/// 0 for black.
+struct Bits {
+    out: Vec<u8>,
+    row: Vec<bool>,
+    width: usize,
+}
+
+impl hayro_jbig2::Decoder for Bits {
+    fn push_pixel(&mut self, black: bool) {
+        self.row.push(black);
+    }
+    fn push_pixel_chunk(&mut self, black: bool, chunk_count: u32) {
+        let n = (chunk_count as usize).saturating_mul(8).min(self.width.saturating_add(8));
+        self.row.extend(std::iter::repeat_n(black, n));
+    }
+    fn next_line(&mut self) {
+        for chunk in self.row.chunks(8) {
+            let mut b = 0xFFu8;
+            for (i, black) in chunk.iter().enumerate() {
+                if *black {
+                    b &= !(0x80 >> i);
+                }
+            }
+            self.out.push(b);
+        }
+        self.row.clear();
+    }
+}
+
+/// The decoded samples of a single-filter JBIG2 image of `w` by `h`, or `None` when it can't be read
+/// or is not the size it says (the image is then removed whole).
+fn decode_jbig2(doc: &Document, s: &Stream, w: usize, h: usize) -> Option<Vec<u8>> {
+    let globals = match s.dict.get(b"DecodeParms") {
+        Some(Object::Dict(d)) => Some(d.clone()),
+        Some(Object::Array(a)) => a.first().and_then(Object::as_dict).cloned(),
+        _ => None,
+    }
+    .and_then(|d| {
+        d.get(b"JBIG2Globals").map(|g| doc.resolve(g)).and_then(|g| match &*g {
+            Object::Stream(g) => g.decoded_within(64 << 20).ok(),
+            _ => None,
+        })
+    });
+    let data: &[u8] = &s.raw;
+    let image = hayro_jbig2::Image::new_embedded_with_limits(data, globals.as_deref(), hayro_jbig2::Limits::with_max_pixels(MAX_PIXELS)).ok()?;
+    if image.width() as usize != w || image.height() as usize != h {
+        return None;
+    }
+    let mut bits = Bits { out: Vec::new(), row: Vec::new(), width: w };
+    image.decode(&mut bits).ok()?;
+    (bits.out.len() == w.div_ceil(8) * h).then_some(bits.out)
+}
+
 fn decode_and_clear(doc: &Document, s: &Stream, ctm: &Matrix, rects: &[[f64; 4]]) -> Option<Option<Stream>> {
     // Separate masks can retain the original image data.
     if s.dict.contains(b"SMask") || s.dict.contains(b"Mask") {
@@ -51,12 +115,14 @@ fn decode_and_clear(doc: &Document, s: &Stream, ctm: &Matrix, rects: &[[f64; 4]]
             b"FlateDecode" | b"Fl" | b"LZWDecode" | b"LZW" | b"ASCII85Decode" | b"A85" | b"ASCIIHexDecode" | b"AHx" | b"RunLengthDecode" | b"RL"
         )
     };
-    let ok = match s.dict.get(b"Filter") {
-        None => true,
-        Some(Object::Name(n)) => supported(n),
-        Some(Object::Array(a)) => a.iter().all(|f| f.as_name().is_some_and(supported)),
-        _ => false,
-    };
+    let jbig2 = is_jbig2(s);
+    let ok = jbig2
+        || match s.dict.get(b"Filter") {
+            None => true,
+            Some(Object::Name(n)) => supported(n),
+            Some(Object::Array(a)) => a.iter().all(|f| f.as_name().is_some_and(supported)),
+            _ => false,
+        };
     if !ok {
         return None;
     }
@@ -81,7 +147,14 @@ fn decode_and_clear(doc: &Document, s: &Stream, ctm: &Matrix, rects: &[[f64; 4]]
     // twice it (ASCIIHex text under Flate) plus a PNG predictor's byte per row. Data past that
     // can only be a decompression bomb; the image is then removed whole.
     let allowance = bytes.checked_add(h)?.checked_mul(2)?.checked_add(4096)?;
-    let mut data = s.decoded_within(allowance).ok()?;
+    let mut data = if jbig2 {
+        if ncomp != 1 || bpc != 1 {
+            return None;
+        }
+        decode_jbig2(doc, s, w, h)?
+    } else {
+        s.decoded_within(allowance).ok()?
+    };
     if data.len() < bytes {
         return None;
     }
