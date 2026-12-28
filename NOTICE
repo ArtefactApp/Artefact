@@ -69,6 +69,7 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
 - Signatures: a change to a field the signature locks (/Lock, FieldMDP) makes it invalid (d5bcb4109, #6757; engine/crates/sign/src/pdf/locks.rs).
 - Redaction: a JBIG2 scan has the pixels under a mark cleared instead of the whole image removed (idea of #5461; decoded with the vendored hayro-jbig2, written as Flate).
 - Redaction: unused Type 3 glyph programs and fonts are unlinked from the saved file (32a9af4d0, F-011; engine/crates/redact/src/type3.rs, type3_tables.rs).
+- Forms: a read-only radio button is not picked or left, and radio buttons sharing an on state turn on one at a time (1e91e8a93, #6038).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its

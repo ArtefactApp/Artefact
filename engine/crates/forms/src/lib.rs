@@ -1098,6 +1098,9 @@ fn write_value(doc: &mut Document, f: &Field, value: &FieldValue, scripts: &mut 
             if choice.is_none() && f.has(flags::NO_TOGGLE_TO_OFF) && !f.value.is_empty() {
                 return invalid(format!("{:?} must keep one option selected", f.name));
             }
+            if radio_change_blocked(f, choice.as_deref()) {
+                return Err(FormError::ReadOnly(f.name.clone()));
+            }
             set_states(doc, f, choice.as_deref())
         }
         (FieldKind::Combo | FieldKind::List, FieldValue::Choice(_) | FieldValue::Text(_)) => {
@@ -1175,13 +1178,49 @@ fn write_value(doc: &mut Document, f: &Field, value: &FieldValue, scripts: &mut 
     }
 }
 
+/// The one widget of an exclusive radio group that turns on when `on` is chosen (the one already on
+/// when several share the state, else the first); `None` when `on` is `None` or the group turns
+/// every widget with that state on together (RadiosInUnison), as a check box does. At most one
+/// radio button is on (ISO 32000-2 Table 229, §12.7.5.2.3).
+fn chosen_widget(f: &Field, on: Option<&str>) -> Option<usize> {
+    let exclusive = f.kind == FieldKind::Radio && !f.has(flags::RADIOS_IN_UNISON);
+    on.filter(|_| exclusive).and_then(|c| {
+        let has = |i: &usize| f.widgets.get(*i).is_some_and(|w| w.on_state.as_deref() == Some(c));
+        let n = f.widgets.len();
+        (0..n).filter(has).find(|&i| f.widgets[i].state.as_deref() == Some(c)).or_else(|| (0..n).find(has))
+    })
+}
+
+/// Whether setting a radio group to `on` would turn a read-only button on or off: such a button
+/// can't be picked, and a selected one can't be switched off by picking another (PdfCraft 1e91e8a93,
+/// #6038). Judged per widget, by the state `set_states` would give it; the group's `/V` stands for
+/// the selection only when no button sharing the state is on by its own `/AS`.
+fn radio_change_blocked(f: &Field, on: Option<&str>) -> bool {
+    let chosen = chosen_widget(f, on);
+    let sharing = |x: &Widget, s: &str| x.on_state.as_deref() == Some(s);
+    let before = |i: usize, w: &Widget| {
+        let Some(s) = w.on_state.as_deref() else { return false };
+        if w.state.as_deref() == Some(s) {
+            return true;
+        }
+        f.value.first().map(String::as_str) == Some(s)
+            && !f.widgets.iter().any(|x| sharing(x, s) && x.state.as_deref() == Some(s))
+            && f.widgets.iter().position(|x| sharing(x, s)) == Some(i)
+    };
+    f.widgets.iter().enumerate().any(|(i, w)| {
+        let after = on.is_some() && w.on_state.as_deref() == on && chosen.is_none_or(|k| k == i);
+        w.read_only && before(i, w) != after
+    })
+}
+
 /// Check boxes and radio buttons: `/V` on the field, `/AS` on each widget.
 fn set_states(doc: &mut Document, f: &Field, on: Option<&str>) -> Result<(), FormError> {
     let v = on.unwrap_or("Off");
     doc.update_dict(f.obj, |d| d.set(b"V".to_vec(), name_obj(v)))?;
-    for w in &f.widgets {
+    let chosen = chosen_widget(f, on);
+    for (i, w) in f.widgets.iter().enumerate() {
         let state = match (on, w.on_state.as_deref()) {
-            (Some(c), Some(s)) if c == s => s,
+            (Some(c), Some(s)) if c == s && chosen.is_none_or(|k| k == i) => s,
             _ => "Off",
         };
         // A widget without appearances for its states gets PdfCraft's own.
@@ -1699,8 +1738,13 @@ pub fn reset(doc: &mut Document, names: Option<&[String]>) -> Result<usize, Form
         // A reset is not blocked by NoToggleToOff: go through the writer directly.
         let mut tmp = f.clone();
         tmp.flags &= !flags::NO_TOGGLE_TO_OFF;
-        write_value(doc, &tmp, &v, &mut NoScripts)?;
-        changed += 1;
+        match write_value(doc, &tmp, &v, &mut NoScripts) {
+            Ok(()) => changed += 1,
+            // a read-only button of the group holds the value: this field is left as it is, and
+            // the rest of the form is still cleared
+            Err(FormError::ReadOnly(_)) => {}
+            Err(e) => return Err(e),
+        }
     }
     recalculate(doc)?;
     Ok(changed)

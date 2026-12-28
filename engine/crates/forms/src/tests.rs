@@ -4396,3 +4396,47 @@ fn comb_fields_show_their_cells() {
     let plain = saved_look(&doc, "d");
     assert!(!plain.contains(" m ") && plain.contains("(A) Tj"), "{plain}");
 }
+
+fn lock_widget(doc: &mut Document, num: u32) {
+    doc.update_dict(ObjRef::new(num, 0), |d| d.set(b"Ff".to_vec(), Object::Int(1))).unwrap();
+}
+
+/// A radio button that is read-only on its own (its own `/Ff`) can't be picked, and a selected one
+/// can't be switched away from, though the group as a whole is writable (PdfCraft 1e91e8a93).
+#[test]
+fn a_read_only_radio_button_is_neither_picked_nor_left() {
+    let mut doc = fixture();
+    lock_widget(&mut doc, 22); // L
+    assert!(matches!(set_value(&mut doc, "size", &FieldValue::Radio(Some("L".into()))), Err(FormError::ReadOnly(_))));
+    set_value(&mut doc, "size", &FieldValue::Radio(Some("S".into()))).expect("an unlocked button is picked");
+    // S is selected now and locked: the group stays on it.
+    lock_widget(&mut doc, 21);
+    assert!(matches!(set_value(&mut doc, "size", &FieldValue::Radio(Some("L".into()))), Err(FormError::ReadOnly(_))));
+    assert_eq!(field(&fields(&doc), "size").value, ["S"]);
+}
+
+#[test]
+fn clearing_the_form_goes_on_past_a_group_held_by_a_read_only_button() {
+    let mut doc = fixture();
+    set_value(&mut doc, "size", &FieldValue::Radio(Some("L".into()))).unwrap();
+    lock_widget(&mut doc, 22);
+    set_value(&mut doc, "name", &FieldValue::Text("Bob".into())).unwrap();
+    assert!(reset(&mut doc, None).is_ok());
+    let all = fields(&doc);
+    assert_eq!(field(&all, "size").value, ["L"], "the locked selection stays");
+}
+
+/// Two buttons sharing one on state: picking it turns on exactly one (radio exclusivity).
+#[test]
+fn radio_buttons_sharing_an_on_state_turn_on_one_at_a_time() {
+    let mut doc = fixture();
+    let all = fields(&doc);
+    let size = field(&all, "size");
+    // Give the second button the first's on state.
+    let first = doc.get(size.widgets[0].obj).as_dict().and_then(|d| d.get(b"AP").cloned()).unwrap();
+    doc.update_dict(size.widgets[1].obj, |d| d.set(b"AP".to_vec(), first)).unwrap();
+    set_value(&mut doc, "size", &FieldValue::Radio(Some("S".into()))).unwrap();
+    let all = fields(&doc);
+    let on = field(&all, "size").widgets.iter().filter(|w| w.state.as_deref() == Some("S")).count();
+    assert_eq!(on, 1, "only one of the buttons sharing the state is on");
+}
