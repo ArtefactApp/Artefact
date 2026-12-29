@@ -784,15 +784,13 @@ fn title<A: Copy>(
         }
         // The menu drops from the title where Preview's does: its edge 61
         // points before the title, its top level with the title's text. It
-        // grows out of the title and its chevron as a drop of glass, and
-        // folds back into them, clearing as it lands.
+        // grows out of the chevron as a drop of glass, and
+        // folds back into it, clearing as it lands.
         let x0 = (room.min.x - MENU_LEAD).max(ui.ctx.screen.min.x + 8.0);
         let cy = room.center().y;
         let anchor = Rect { min: vec2(x0, cy - 11.0), max: vec2(x0 + 120.0, cy + 11.0) };
-        let home = Rect {
-            min: vec2(room.min.x - TITLE_PAD, cy - BUTTON * 0.5),
-            max: vec2(room.min.x + w + TITLE_PAD, cy + BUTTON * 0.5),
-        };
+        // The arrow is where the glass comes from and goes back to; the whole title still takes the tap.
+        let home = disc;
         ui.ctx.set(id.with("shape"), Some((ui.ctx.frame, home)));
         if hand_over(ui.ctx, id) {
             publish_plain(ui.ctx, id);
