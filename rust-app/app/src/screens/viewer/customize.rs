@@ -1,4 +1,4 @@
-//! Customize toolbar (Kotlin `CustomizeDock`): the tools the dock holds, on a
+//! Customize toolbar (Kotlin `CustomizeDock`): the tools the bar holds, on a
 //! capsule where they jiggle; drag one along it to move it, tap one to take it
 //! off; the rest wait below as tiles, tap one to put it on (a full dock drops
 //! its last tool). The tick keeps the arrangement, the cross leaves it. The
@@ -24,7 +24,7 @@ pub fn arrangement(prefs: &ViewerPrefs) -> (Vec<QuickTool>, Vec<QuickTool>) {
     }
     let every = all();
     let bar: Vec<QuickTool> =
-        prefs.bar.iter().filter_map(|n| every.iter().copied().find(|t| t.label() == n)).collect();
+        prefs.bar.iter().filter_map(|n| every.iter().copied().find(|t| t.key() == n)).collect();
     let more = every.iter().copied().filter(|t| !bar.contains(t)).collect();
     (bar, more)
 }
@@ -213,7 +213,7 @@ impl Customize {
         self.drag = drag;
         if save {
             // The tools beyond the bar's room keep their place after it.
-            let mut kept: Vec<String> = self.bar.iter().map(|t| t.label().to_string()).collect();
+            let mut kept: Vec<String> = self.bar.iter().map(|t| t.key().to_string()).collect();
             if self.bar == PDF_BAR[..PDF_BAR.len().min(slots)] {
                 kept.clear();
             }

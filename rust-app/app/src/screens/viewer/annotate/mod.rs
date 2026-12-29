@@ -410,6 +410,11 @@ impl State {
         }
     }
 
+    /// The tool that is on.
+    pub fn tool(&self) -> Option<Tool> {
+        self.tools.tool()
+    }
+
     /// Starts a tool, as from the quick toolbar. Tapping the active tool
     /// leaves it.
     pub fn start(&mut self, tool: Tool) {

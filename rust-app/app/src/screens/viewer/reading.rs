@@ -171,7 +171,7 @@ pub fn show(
         state.generation = generation;
     }
     let dark = ctx.theme.dark;
-    let desk = if dark { Color::rgb(0.035, 0.04, 0.094) } else { Color::rgb(0.863, 0.89, 0.933) };
+    let desk = super::canvas::desk(dark);
     let (paper, ink) = if night {
         (Color::hex(0x1E1E1E), Color::hex(0xE6E6E6))
     } else {

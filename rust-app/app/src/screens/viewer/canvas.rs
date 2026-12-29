@@ -55,8 +55,17 @@ const FRICTION_PAST_END: f32 = 24.0;
 /// A sideways throw faster than this (points per second) always turns a
 /// page in single page mode.
 const SNAP_SPEED: f32 = 220.0;
-/// Space between pages, in pixels.
+/// Space between pages, in pixels (two pages and single page).
 const GAP_PX: f32 = 4.0;
+/// Continuous pages, as Preview's: a margin each side and the gap between
+/// them, in points.
+const MARGIN: f32 = 3.0;
+const GAP: f32 = 7.0;
+
+/// The colour around the pages, as Preview's grouped background.
+pub fn desk(dark: bool) -> Color {
+    if dark { Color::hex(0x101012) } else { Color::hex(0xF2F2F2) }
+}
 /// Tiles are kept up to this many bytes.
 const BUDGET: usize = 160 << 20;
 
@@ -406,6 +415,11 @@ impl Canvas {
     }
 
     /// When the pages last moved (scroll or zoom), in `ctx.time` seconds.
+    /// The picture of `page` drawn this frame, if it is on screen.
+    pub fn image_of(&self, page: usize) -> Option<ImageId> {
+        self.drawn.iter().find(|d| d.0 == page).map(|d| d.2)
+    }
+
     pub fn moved_at(&self) -> f64 {
         self.moved_at
     }
@@ -648,7 +662,7 @@ impl Canvas {
         match self.mode {
             Mode::Continuous => {
                 let widest = self.sizes.iter().map(|s| s.x).fold(1.0, f32::max);
-                let s = v.x / widest;
+                let s = (v.x - 2.0 * MARGIN).max(1.0) / widest;
                 let mut y = top;
                 for size in &self.sizes {
                     let w = size.x * s;
@@ -719,8 +733,13 @@ impl Canvas {
         self.view = area.size();
         self.pads = pads;
         // Gaps are whole pixels: 4, or 3 on Night Mode's dark paper.
-        let px = if self.night { GAP_PX - 1.0 } else { GAP_PX };
-        self.layout(px / ctx.pixels_per_point.max(0.5));
+        let ppp = ctx.pixels_per_point.max(0.5);
+        let px = match self.mode {
+            Mode::Continuous => (GAP * ppp).round(),
+            _ if self.night => GAP_PX - 1.0,
+            _ => GAP_PX,
+        };
+        self.layout(px / ppp);
         self.laid_out = Some(key);
         if self.mode == Mode::Single {
             self.zoom = 1.0;
@@ -1178,7 +1197,7 @@ impl Canvas {
         let frame = ui.ctx.frame;
         let dark = ui.ctx.theme.dark;
         let area = self.area;
-        let desk = if dark { Color::rgb(0.035, 0.04, 0.094) } else { Color::rgb(0.863, 0.89, 0.933) };
+        let desk = desk(dark);
         let paper = if self.night { Color::BLACK } else { Color::WHITE };
         let edge = if dark || self.night { Color::TRANSPARENT } else { Color::black(0.12) };
         ui.painter().fill(area.expand(2.0), 0.0, desk);

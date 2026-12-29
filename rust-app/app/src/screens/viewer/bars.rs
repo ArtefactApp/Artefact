@@ -1,65 +1,64 @@
-//! The glass over the pages: the top bar (Back, the title pill with the page
-//! and Find, Undo, Share, More), the page scrubbers and the file-name chip.
-//! Each returns what was asked for as an [`Action`]; the screen does it.
-//!
-//! The bars slide away and back as one finished picture
-//! (`ctx.cached_layer`), so their glass is not blurred again on every frame
-//! of the slide.
+//! The viewer's bars, on the shared shell (`kit::doc_shell`), as Preview's:
+//! Thumbnails, Back, the title with its document menu and More at the top;
+//! the document's tools and Info, Share, Find in two groups at the bottom;
+//! and the page scrubbers. Each returns what was asked for as an
+//! [`Action`]; the screen does it.
 
 use rust_glass::accessibility::Role;
-use rust_glass::context::Cursor;
-use rust_glass::geometry::smoothstep;
 use rust_glass::prelude::*;
-use rust_glass::widgets::button::tinted;
-use rust_glass::widgets::popup::popup_progress;
-use rust_glass::widgets::press::PressEffect;
+use rust_glass::widgets::menu::menu_divider;
 
-use super::icons::{self, Glyph};
-use super::quick::QuickTool;
+use super::quick::{self, QuickTool};
+use crate::kit::doc_shell::{self as shell, Item, MenuOf, Metrics, Placement, Symbol};
+use crate::screens::viewer::icons::Glyph;
 
-/// A round button of the bars.
+pub use crate::kit::doc_shell::Swap;
+
+/// A round button of the modes' bars (Find, Measure, Add link).
 pub const BUTTON: f32 = 42.0;
-/// The title pill.
-pub const PILL: f32 = 50.0;
-/// The top bar's row, below the status bar.
+/// The modes' top row, below the status bar.
 pub const TOP_H: f32 = 64.0;
-/// Space between the bars and the screen's sides.
+/// Space between the modes' bars and the screen's sides.
 pub const SIDE: f32 = 12.0;
+/// The menus' width, as Preview's.
+const MENU_W: f32 = 250.0;
 
 /// What a bar asks the screen for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Back,
-    /// The title pill: the document's info.
+    /// The page thumbnails (the Pages screen for now).
+    Thumbnails,
     Info,
     Find,
     Share,
-    /// Open another file (Settings puts it in Share's place).
+    /// Open another file.
     Open,
-    /// The tabs button: the sheet of open PDFs.
-    Tabs,
     Undo,
     Redo,
     Menu(MenuAction),
-    /// A tool of the dock or of More tools.
+    /// A tool of the bar or of More ▸ Tools.
     Tool(QuickTool),
-    /// More tools ▸ Customize toolbar.
+    /// More ▸ Customize Toolbar.
     Customize,
-    /// The page indicator was tapped: Go to page.
+    /// Go to Page.
     GoTo,
     /// The scrubber was dragged to this fraction of the document.
     Scrub(f32),
     /// The sideways scrubber was dragged onto this page.
     ScrubPage(usize),
+    /// The More button (it opens a menu; never asked for).
+    More,
 }
 
-/// The rows of the More menu.
+/// The rows of the document menu and of More.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuAction {
     Star,
+    Rename,
+    Move,
     Bookmark,
     ReadAloud,
-    EditPdf,
     Present,
     SlideNotes,
     Print,
@@ -75,13 +74,14 @@ pub enum MenuAction {
     ExportAs,
     Compress,
     Combine,
+    Split,
     SetPassword,
     SaveCopy,
     Undo,
     Redo,
 }
 
-/// Runs `f` with the bars' button size.
+/// Runs `f` with the modes' button size.
 pub fn sized<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
     let saved = ui.ctx.theme.control_height;
     ui.ctx.theme.control_height = BUTTON;
@@ -90,75 +90,295 @@ pub fn sized<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
     out
 }
 
-// ------------------------------------------------------------------ buttons
+/// What the bars show.
+pub struct Bars<'a> {
+    pub title: &'a str,
+    pub pdf: bool,
+    pub slides: bool,
+    /// Under the name in the document menu: "PDF · 2.4 MB · 19 pages".
+    pub about: &'a str,
+    /// A page of the document, for the document menu.
+    pub thumb: Option<ImageId>,
+    /// Undo and Redo, with what they would do.
+    pub undo: Option<&'a str>,
+    pub redo: Option<&'a str>,
+    /// Open PDF tabs.
+    pub tabs: usize,
+    /// The document menu offers Open Another File (Settings).
+    pub open: bool,
+    pub starred: bool,
+    pub bookmarked: bool,
+    pub night: bool,
+    /// The document has files attached.
+    pub attachments: bool,
+    /// Copying is allowed: Export Highlights.
+    pub highlights: bool,
+    /// The document's tools on the bar, and those More ▸ Tools lists.
+    pub tools: &'a [QuickTool],
+    pub more_tools: &'a [QuickTool],
+    /// The tool that is on.
+    pub active: Option<QuickTool>,
+    /// Find in the bottom group (not in Reading Mode).
+    pub find: bool,
+    /// Customize Toolbar in More (PDFs).
+    pub customize: bool,
+    /// The title and More, fading while Find takes the row.
+    pub content: f32,
+}
 
-/// A round glass button with one of the viewer's glyphs, like
-/// `Button::icon_only`: the same glass, press, haptic and focus ring.
-pub fn glyph_button(
-    ui: &mut Ui,
-    rect: Rect,
-    id: Id,
-    glyph: Glyph,
-    label: &str,
-    tint: Option<Color>,
-) -> Response {
-    let r = ui.interact(id, rect, Sense::Click);
-    let gel = PressEffect::update(ui.ctx, &r, 1.0);
-    if r.clicked {
+// ------------------------------------------------------------------ top
+
+/// The top bar `shown` (0 away, 1 in place).
+pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut Swap, out: &mut Vec<Action>) {
+    let items = [
+        Item::new(Action::Thumbnails, "Thumbnails", Symbol::Glyph(Glyph::Sidebar), Placement::Leading)
+            .priority(60),
+        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::Back), Placement::Leading).back().priority(100),
+        Item::new(Action::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W).priority(100),
+    ];
+    let top =
+        shell::Top { items: &items, title: bars.title, title_menu: Some(MENU_W), content: bars.content };
+    let mut picked = Vec::new();
+    let hit = shell::top_bar(ctx, m, shown, &top, swap, &mut |ui, which| match which {
+        MenuOf::Title => doc_menu(ui, bars, &mut picked),
+        MenuOf::Item(_) => more_menu(ui, bars, &mut picked),
+    });
+    if let Some(a) = hit {
+        out.push(a);
+    }
+    out.append(&mut picked);
+}
+
+/// The top bar before the document is open (loading, a password, a file
+/// that won't open): Back and the name, Thumbnails dimmed in its place.
+pub fn not_open(ctx: &mut Context, m: &Metrics, title: &str, swap: &mut Swap, out: &mut Vec<Action>) {
+    let items = [
+        Item::new(Action::Thumbnails, "Thumbnails", Symbol::Glyph(Glyph::Sidebar), Placement::Leading)
+            .enabled(false),
+        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::Back), Placement::Leading).back(),
+    ];
+    let top = shell::Top { items: &items, title, title_menu: None, content: 1.0 };
+    if let Some(a) = shell::top_bar(ctx, m, 1.0, &top, swap, &mut |_, _| false) {
+        out.push(a);
+    }
+}
+
+/// Whether More ▸ Tools is open, and the frame More was last drawn.
+#[derive(Clone, Copy, Default)]
+struct ToolsOpen {
+    open: bool,
+    frame: u64,
+}
+
+/// More: View, Navigate, Read, Review, Tools, then Undo, Redo and
+/// Customize Toolbar. Returns true when a row was picked.
+fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
+    let key = Id::new("viewer more tools");
+    let mut tools: ToolsOpen = ui.ctx.get(key);
+    if tools.frame + 1 < ui.ctx.frame {
+        tools.open = false;
+    }
+    tools.frame = ui.ctx.frame;
+    let mut chosen = None;
+    let c = &mut chosen;
+    row(ui, c, "Go to Page\u{2026}", Icon::Hash, Action::GoTo);
+    if ui.add(MenuItem::new("Night Mode").icon(Icon::Moon).checked(bars.night)).clicked() {
+        *c = Some(Action::Menu(MenuAction::Night));
+    }
+    row(ui, c, "View Options\u{2026}", Icon::Eye, Action::Menu(MenuAction::ViewSettings));
+    menu_divider(ui);
+    row(ui, c, "Contents & Bookmarks\u{2026}", Icon::List, Action::Menu(MenuAction::Bookmarks));
+    let mark = if bars.bookmarked { "Remove Bookmark" } else { "Add Bookmark" };
+    row(ui, c, mark, Icon::Bookmark, Action::Menu(MenuAction::Bookmark));
+    row(ui, c, "Organize Pages", Icon::Grid, Action::Menu(MenuAction::Pages));
+    menu_divider(ui);
+    row(ui, c, "Read Aloud", Icon::Volume, Action::Menu(MenuAction::ReadAloud));
+    if bars.slides {
+        row(ui, c, "Present", Icon::Play, Action::Menu(MenuAction::Present));
+        row(ui, c, "Slide Notes", Icon::Info, Action::Menu(MenuAction::SlideNotes));
+    }
+    if bars.pdf {
+        menu_divider(ui);
+        row(ui, c, "Comments\u{2026}", Icon::Bubble, Action::Menu(MenuAction::Comments));
+        row(ui, c, "Signatures\u{2026}", Icon::Signature, Action::Menu(MenuAction::Signatures));
+        if bars.highlights {
+            row(
+                ui,
+                c,
+                "Export Highlights\u{2026}",
+                Icon::Download,
+                Action::Menu(MenuAction::ExportHighlights),
+            );
+        }
+        if bars.attachments {
+            row(ui, c, "Attachments\u{2026}", Icon::Paperclip, Action::Menu(MenuAction::Attachments));
+        }
+    }
+    if !bars.more_tools.is_empty() {
+        menu_divider(ui);
+        if ui.add(MenuItem::new("Tools").icon(Icon::Wrench).expands(tools.open)).clicked() {
+            tools.open = !tools.open;
+        }
+        if tools.open {
+            for t in bars.more_tools {
+                row(ui, c, t.title(), t.icon(), Action::Tool(*t));
+            }
+        }
+    }
+    let end = bars.undo.is_some() || bars.redo.is_some() || bars.customize;
+    if end {
+        menu_divider(ui);
+    }
+    if let Some(u) = bars.undo {
+        let label = format!("Undo {u}");
+        row(ui, c, label.trim(), Icon::Undo, Action::Undo);
+    }
+    if let Some(r) = bars.redo {
+        let label = format!("Redo {r}");
+        row(ui, c, label.trim(), Icon::Redo, Action::Redo);
+    }
+    if bars.customize {
+        row(ui, c, "Customize Toolbar\u{2026}", Icon::Sliders, Action::Customize);
+    }
+    ui.ctx.set(key, tools);
+    if let Some(a) = chosen {
+        out.push(a);
+        return true;
+    }
+    false
+}
+
+/// The document menu, out of the title: the document (a page of it, its
+/// name, kind and size, Share), then what acts on the file as a whole.
+fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
+    let mut chosen = None;
+    if doc_header(ui, bars) {
+        out.push(Action::Share);
+        return true;
+    }
+    let c = &mut chosen;
+    let star = if bars.starred { "Remove from Starred" } else { "Add to Starred" };
+    row(ui, c, star, Icon::Star, Action::Menu(MenuAction::Star));
+    menu_divider(ui);
+    row(ui, c, "Rename\u{2026}", Icon::Pencil, Action::Menu(MenuAction::Rename));
+    row(ui, c, "Move\u{2026}", Icon::Folder, Action::Menu(MenuAction::Move));
+    row(ui, c, "Duplicate", Icon::Copy, Action::Menu(MenuAction::SaveCopy));
+    menu_divider(ui);
+    row(ui, c, "Export\u{2026}", Icon::Share, Action::Menu(MenuAction::ExportAs));
+    if bars.pdf {
+        row(ui, c, "Compress\u{2026}", Icon::Archive, Action::Menu(MenuAction::Compress));
+        row(ui, c, "Combine With\u{2026}", Icon::Layers, Action::Menu(MenuAction::Combine));
+        row(ui, c, "Split\u{2026}", Icon::Scissors, Action::Menu(MenuAction::Split));
+        menu_divider(ui);
+        row(ui, c, "Lock\u{2026}", Icon::Lock, Action::Menu(MenuAction::SetPassword));
+    } else {
+        menu_divider(ui);
+    }
+    row(ui, c, "Print\u{2026}", Icon::Printer, Action::Menu(MenuAction::Print));
+    let tabs = bars.pdf && bars.tabs > 0;
+    if tabs || bars.open {
+        menu_divider(ui);
+    }
+    if tabs {
+        let label = format!("Tabs ({})\u{2026}", bars.tabs);
+        row(ui, c, &label, Icon::Window, Action::Menu(MenuAction::Tabs));
+    }
+    if bars.open {
+        row(ui, c, "Open Another File\u{2026}", Icon::Document, Action::Open);
+    }
+    if let Some(a) = chosen {
+        out.push(a);
+        return true;
+    }
+    false
+}
+
+/// The document menu's head: a page, the name, what it is, and Share.
+/// True when Share was tapped.
+fn doc_header(ui: &mut Ui, bars: &Bars) -> bool {
+    let w = ui.available_width();
+    let r = ui.allocate(vec2(w, 70.0));
+    let ink = ui.surface.text_color();
+    let sec = ui.surface.secondary_color();
+    let page = Rect::from_min_size(r.min + vec2(13.4, 11.8), vec2(20.2, 26.0));
+    let mut p = ui.painter();
+    p.shadow(page, 2.0, 3.0, Color::black(0.12));
+    p.fill(page, 2.0, Color::WHITE);
+    if let Some(img) = bars.thumb {
+        p.image(page, 2.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    }
+    p.stroke(page, 2.0, 0.5, Color::black(0.14));
+    let share = Rect::from_center_size(vec2(r.max.x - 24.6, r.min.y + 27.0), Vec2::splat(34.0));
+    let x = r.min.x + 47.5;
+    let room = (share.min.x - 8.0 - x).max(24.0);
+    let name = ui.layout_text(bars.title, &TextStyle::new(17.0).weight(Weight::Semibold).truncate(room));
+    let about = ui.layout_text(bars.about, &TextStyle::new(15.0).truncate(room));
+    ui.painter().text(vec2(x, r.min.y + 18.9 - name.size.y * 0.5), &name, ink);
+    ui.painter().text(vec2(x, r.min.y + 38.5 - about.size.y * 0.5), &about, sec);
+    let id = ui.make_id("doc menu share");
+    let res = ui.interact(id, share, Sense::Click);
+    let held = ui.ctx.animate_bool(id, res.held, Tuning::new(0.12, 1.0));
+    let fill = ui.surface.fill_color();
+    ui.painter().fill(share, Corner::Capsule, fill.fade(1.6 + 0.8 * held));
+    ui.painter().icon(share.center() - vec2(0.0, 0.5), 19.0, Icon::Share, ink);
+    if let Some(n) = ui.access(id, Role::Button, share) {
+        n.label("Share");
+    }
+    if res.clicked {
         ui.ctx.haptic(Feel::Tap);
     }
-    if let Some(n) = ui.access(id, Role::Button, rect) {
-        n.label(label);
-    }
-    ui.ctx.focusable(id);
-    if r.hovered {
-        ui.ctx.cursor = Cursor::Pointer;
-    }
-    let mut m = ui.ctx.theme.regular;
-    if let Some(c) = tint {
-        m = tinted(m, c);
-    }
-    let mut g = Glass::new(gel.rect, Corner::Capsule, m);
-    let a = ui.ctx.prepare_glass(id, &mut g, true);
-    gel.apply(&mut g);
-    ui.painter().glass(&g);
-    let ink = if tint.is_some() { Color::WHITE } else { a.surface().text_color() };
-    icons::draw(ui, gel.rect.center(), 20.0 * gel.scale, glyph, ink, 0.0);
-    ui.focus_ring(id, gel.rect, Corner::Capsule);
-    r
+    res.clicked
 }
 
-/// A round morph-menu button showing one of the viewer's glyphs: the
-/// library's `MenuButton` (its drip morph, its rows), with the glyph drawn
-/// over it, fading as the menu forms and turning by `turn` radians while it
-/// is out.
-pub fn glyph_menu(
-    ui: &mut Ui,
-    glyph: Glyph,
-    tint: Option<Color>,
-    width: f32,
-    turn: f32,
-    f: impl FnOnce(&mut Ui),
-) -> Response {
-    let mut b = MenuButton::new("").menu_width(width);
-    if let Some(c) = tint {
-        b = b.tinted(c);
+/// A row of a menu with an icon: a pick sets `chosen`.
+fn row(ui: &mut Ui, chosen: &mut Option<Action>, label: &str, icon: Icon, a: Action) {
+    if ui.add(MenuItem::new(label).icon(icon)).clicked() {
+        *chosen = Some(a);
     }
-    let r = b.show(ui, f);
-    let t = popup_progress(ui.ctx, r.id);
-    let gone = if tint.is_some() { 0.4 } else { 0.22 };
-    let fade = 1.0 - smoothstep(0.0, gone, t);
-    if fade > 0.001 {
-        let ink = if tint.is_some() { Color::WHITE } else { ui.ctx.theme.text_color() };
-        // The glass under it reads what is behind; take its ink.
-        let ink = if tint.is_none() { adaptive_ink(ui, r.rect).unwrap_or(ink) } else { ink };
-        icons::draw(ui, r.rect.center(), 21.0, glyph, ink.fade(fade), turn * t.clamp(0.0, 1.0));
-    }
-    if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
-        n.label(glyph.name());
-    }
-    r
 }
+
+// ------------------------------------------------------------------ bottom
+
+/// The bottom groups `shown`: the document's tools, and Info, Share, Find.
+pub fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, out: &mut Vec<Action>) {
+    let mut items: Vec<Item<Action>> = Vec::with_capacity(6);
+    for (i, t) in bars.tools.iter().enumerate() {
+        let mut item =
+            Item::new(Action::Tool(*t), t.label(), Symbol::Glyph(t.glyph()), Placement::BottomLeading)
+                .priority(70 - i as u8 * 5)
+                .active(bars.active == Some(*t));
+        if *t == QuickTool::Markup {
+            item = item.menu(230.0).active(bars.active.is_some_and(|a| quick::MARKUP.contains(&a)));
+        }
+        items.push(item);
+    }
+    let trail = Placement::BottomTrailing;
+    items.push(Item::new(Action::Info, "Info", Symbol::Glyph(Glyph::InfoMark), trail).priority(60));
+    items.push(Item::new(Action::Share, "Share", Symbol::Glyph(Glyph::ShareBox), trail).priority(90));
+    if bars.find {
+        items.push(Item::new(Action::Find, "Find", Symbol::Glyph(Glyph::Search), trail).priority(80));
+    }
+    let mut picked = Vec::new();
+    let (hit, _dropped) = shell::bottom_bar(ctx, m, shown, &items, &mut |ui, _| {
+        let mut chosen = None;
+        for t in quick::MARKUP {
+            if ui.add(MenuItem::new(t.title()).icon(t.icon())).clicked() {
+                chosen = Some(t);
+            }
+        }
+        if let Some(t) = chosen {
+            picked.push(Action::Tool(t));
+            return true;
+        }
+        false
+    });
+    if let Some(a) = hit {
+        out.push(a);
+    }
+    out.append(&mut picked);
+}
+
+// ------------------------------------------------------------------ scrubbers
 
 /// The ink the library gives glass over `rect`, from the backdrop.
 fn adaptive_ink(ui: &mut Ui, rect: Rect) -> Option<Color> {
@@ -167,305 +387,9 @@ fn adaptive_ink(ui: &mut Ui, rect: Rect) -> Option<Color> {
     Some(ui.ctx.prepare_glass(id, &mut g, true).surface().text_color())
 }
 
-// ------------------------------------------------------------------ text swap
-
-/// A line of text that changes now and then (the page): the old one slides
-/// up and is gone within a tenth of a second, the new one comes in from
-/// below. Nothing is ever left half faded.
-#[derive(Default)]
-pub struct Swap {
-    now: String,
-    old: String,
-    at: f64,
-}
-
-const SWAP: f64 = 0.2;
-
-impl Swap {
-    /// Sets the text; a change starts the swap.
-    pub fn set(&mut self, ctx: &Context, text: &str) {
-        if self.now != text {
-            if ctx.time - self.at > SWAP * 0.5 {
-                self.old = std::mem::take(&mut self.now);
-            }
-            self.now.clear();
-            self.now.push_str(text);
-            self.at = if self.old.is_empty() { f64::NEG_INFINITY } else { ctx.time };
-        }
-    }
-
-    /// Draws it with its top left at `at`.
-    pub fn draw(&self, ui: &mut Ui, at: Vec2, style: &TextStyle, color: Color) {
-        let t = ((ui.ctx.time - self.at) / SWAP).clamp(0.0, 1.0) as f32;
-        if t < 1.0 {
-            ui.ctx.request_repaint();
-        }
-        let new = ui.layout_text(&self.now, style);
-        if t < 0.5 {
-            let old = ui.layout_text(&self.old, style);
-            let a = 1.0 - t * 2.0;
-            ui.painter().text(at - vec2(0.0, 5.0 * t), &old, color.fade(a * a));
-        }
-        let a = smoothstep(0.25, 1.0, t);
-        ui.painter().text(at + vec2(0.0, 5.0 * (1.0 - a)), &new, color.fade(a));
-    }
-}
-
-// ------------------------------------------------------------------ top bar
-
-/// What the top bar shows.
-pub struct Top<'a> {
-    pub title: &'a str,
-    /// "Page 3 of 12".
-    pub subtitle: &'a str,
-    /// Find in the pill (not in Reading Mode).
-    pub find: bool,
-    /// Undo is possible: the Undo button, with its menu of undo and redo.
-    pub undo: Option<&'a str>,
-    pub redo: Option<&'a str>,
-    pub pdf: bool,
-    /// Open PDF tabs.
-    pub tabs: usize,
-    /// The Share button is Open (Settings); holding it shares.
-    pub open_button: bool,
-    pub slides: bool,
-    pub starred: bool,
-    pub bookmarked: bool,
-    pub night: bool,
-    /// Share's place holds Open; holding it shares.
-    pub open: bool,
-    /// The document has files attached; More offers them.
-    pub attachments: bool,
-    /// Copying is allowed; More offers Export highlights.
-    pub highlights: bool,
-    /// Fading the pill, Undo, Share and More while Find takes the bar.
-    pub content: f32,
-}
-
-/// Draws the top bar `shown` (0 away, 1 in place) under `area.min.y`.
-pub fn top(ctx: &mut Context, area: Rect, shown: f32, bar: &Top, swap: &mut Swap, out: &mut Vec<Action>) {
-    if shown <= 0.002 {
-        return;
-    }
-    let row = Rect::from_min_size(area.min, vec2(area.width(), TOP_H));
-    // Up and away, as far as the bar and what is above it.
-    let away = (1.0 - shown).max(0.0);
-    let over = (shown - 1.0).max(0.0) * 10.0;
-    let offset = vec2(0.0, -(away * (TOP_H + area.min.y - ctx.screen.min.y) * 0.8) + over);
-    ctx.cached_layer("viewer top bar", offset, shown.clamp(0.0, 1.0), |ctx| {
-        let id = Id::new("viewer top bar");
-        let layer = ctx.layer(id, Order::Bar);
-        let mut ui = Ui::new(ctx, layer, id, row);
-        sized(&mut ui, |ui| top_row(ui, row, bar, swap, out));
-    });
-}
-
-fn top_row(ui: &mut Ui, row: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec<Action>) {
-    let cy = row.center().y;
-    let b = Vec2::splat(BUTTON);
-    let back = Rect::from_center_size(vec2(row.min.x + SIDE + BUTTON * 0.5, cy), b);
-    let mut right = row.max.x - SIDE;
-    let more = Rect::from_center_size(vec2(right - BUTTON * 0.5, cy), b);
-    right = more.min.x - 8.0;
-    let share = Rect::from_center_size(vec2(right - BUTTON * 0.5, cy), b);
-    right = share.min.x - 8.0;
-    let tabs = (bar.tabs >= 2 && bar.pdf).then(|| {
-        let r = Rect::from_center_size(vec2(right - BUTTON * 0.5, cy), b);
-        right = r.min.x - 8.0;
-        r
-    });
-    let undo = bar.undo.map(|_| {
-        let r = Rect::from_center_size(vec2(right - BUTTON * 0.5, cy), b);
-        right = r.min.x - 8.0;
-        r
-    });
-    let pill = Rect { min: vec2(back.max.x + 8.0, cy - PILL * 0.5), max: vec2(right, cy + PILL * 0.5) };
-
-    ui.in_rect("back", back, |ui| {
-        if ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked() {
-            out.push(Action::Back);
-            ui.ctx.request_repaint();
-            ui.ctx.request_relayout();
-        }
-    });
-    let c = bar.content;
-    ui.opacity = c;
-    if c > 0.01 {
-        title_pill(ui, pill, bar, swap, out);
-        if let Some(r) = undo {
-            ui.in_rect("undo", r, |ui| {
-                let mut chosen = None;
-                let m = glyph_menu(ui, Glyph::Undo, None, 240.0, 0.0, |ui| {
-                    let undo = format!("Undo {}", bar.undo.unwrap_or_default());
-                    if ui.add(MenuItem::new(undo.trim())).clicked() {
-                        chosen = Some(Action::Undo);
-                    }
-                    if let Some(r) = bar.redo {
-                        let redo = format!("Redo {r}");
-                        if ui.add(MenuItem::new(redo.trim())).clicked() {
-                            chosen = Some(Action::Redo);
-                        }
-                    }
-                });
-                if let Some(a) = chosen {
-                    ui.ctx.set_popup(m.id, false);
-                    out.push(a);
-                }
-            });
-        }
-        if let Some(r) = tabs {
-            ui.in_rect("tabs", r, |ui| {
-                let label = bar.tabs.to_string();
-                if ui.add(Button::new(&label).width(BUTTON)).clicked() {
-                    out.push(Action::Tabs);
-                }
-            });
-        }
-        if bar.open {
-            let id = ui.make_id("open another");
-            let r = glyph_button(ui, share, id, Glyph::Folder, "Open another file", None);
-            if ui.ctx.claim_after_long_press(&r) {
-                ui.ctx.haptic(Feel::Bloom);
-                out.push(Action::Share);
-            } else if r.clicked {
-                out.push(Action::Open);
-            }
-        } else {
-            ui.in_rect("share", share, |ui| {
-                if ui.add(Button::icon_only(Icon::Share)).clicked() {
-                    out.push(Action::Share);
-                }
-            });
-        }
-        ui.in_rect("more", more, |ui| more_menu(ui, bar, out));
-    }
-    ui.opacity = 1.0;
-}
-
-/// The title, the page under it, and Find, on a capsule of glass. A tap on
-/// it opens the document's info.
-fn title_pill(ui: &mut Ui, rect: Rect, bar: &Top, swap: &mut Swap, out: &mut Vec<Action>) {
-    let id = ui.make_id("title pill");
-    let r = ui.interact(id, rect, Sense::Click);
-    let gel = PressEffect::update(ui.ctx, &r, 0.5);
-    let mut g = Glass::new(gel.rect, Corner::Capsule, ui.ctx.theme.regular);
-    let a = ui.ctx.prepare_glass(id, &mut g, true);
-    gel.apply(&mut g);
-    ui.painter().glass(&g);
-    let s = a.surface();
-    let ink = s.text_color();
-    let find_w = if bar.find { 40.0 } else { 0.0 };
-    let room = (rect.width() - 18.0 - 8.0 - find_w).max(24.0);
-    let title = ui.layout_text(bar.title, &TextStyle::new(16.0).weight(Weight::Bold).truncate(room));
-    let sub_style = TextStyle::new(12.0);
-    let sub_h = ui.layout_text("Page", &sub_style).size.y;
-    let total = title.size.y + sub_h - 1.0;
-    let x = rect.min.x + 18.0;
-    let y = rect.center().y - total * 0.5;
-    ui.painter().text(vec2(x, y), &title, ink);
-    swap.set(ui.ctx, bar.subtitle);
-    swap.draw(ui, vec2(x, y + title.size.y - 1.0), &sub_style, ink.fade(0.72));
-    if r.clicked && bar.content > 0.5 {
-        out.push(Action::Info);
-    }
-    if let Some(n) = ui.access(id, Role::Button, rect) {
-        n.label(format!("{}, {}", bar.title, bar.subtitle));
-    }
-    if bar.find {
-        let f = Rect::from_center_size(vec2(rect.max.x - 8.0 - 18.0, rect.center().y), vec2(36.0, 36.0));
-        let fid = id.with("find");
-        let fr = ui.interact(fid, f, Sense::Click);
-        let press = ui.ctx.animate_bool(fid, fr.held, Tuning::new(0.18, 1.0));
-        if fr.clicked && bar.content > 0.5 {
-            ui.ctx.haptic(Feel::Tap);
-            out.push(Action::Find);
-        }
-        if let Some(n) = ui.access(fid, Role::Button, f) {
-            n.label("Find in document");
-        }
-        icons::draw(ui, f.center(), 19.0 * (1.0 - 0.12 * press), Glyph::Search, ink, 0.0);
-    }
-}
-
-/// Where the More menu's id is kept, so a sheet's back arrow can open it again.
-pub const MORE_ID: &str = "viewer more id";
-
-/// The More menu, out of its button.
-fn more_menu(ui: &mut Ui, bar: &Top, out: &mut Vec<Action>) {
-    let mut chosen = None;
-    let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(270.0).show(ui, |ui| {
-        let mut row = |ui: &mut Ui, label: &str, icon: Option<Icon>, a: MenuAction| {
-            let mut item = MenuItem::new(label);
-            if let Some(i) = icon {
-                item = item.icon(i);
-            }
-            if ui.add(item).clicked() {
-                chosen = Some(a);
-            }
-        };
-        row(ui, if bar.starred { "Remove star" } else { "Add a star" }, Some(Icon::Star), MenuAction::Star);
-        row(
-            ui,
-            if bar.bookmarked { "Remove bookmark" } else { "Add bookmark" },
-            Some(Icon::Flash),
-            MenuAction::Bookmark,
-        );
-        row(ui, "Read aloud", Some(Icon::Volume), MenuAction::ReadAloud);
-        if bar.slides {
-            row(ui, "Present", Some(Icon::Play), MenuAction::Present);
-            row(ui, "Slide notes", Some(Icon::Info), MenuAction::SlideNotes);
-        } else if bar.pdf {
-            row(ui, "Edit PDF", Some(Icon::Pencil), MenuAction::EditPdf);
-        }
-        row(ui, "Print", Some(Icon::Download), MenuAction::Print);
-        row(ui, "View settings", Some(Icon::Gear), MenuAction::ViewSettings);
-        row(
-            ui,
-            if bar.night { "Night mode on" } else { "Night mode off" },
-            Some(Icon::Moon),
-            MenuAction::Night,
-        );
-        if bar.pdf && bar.tabs > 0 {
-            let label = format!("PDF tabs ({})", bar.tabs);
-            row(ui, &label, Some(Icon::Copy), MenuAction::Tabs);
-        }
-        row(ui, "Pages", Some(Icon::Grid), MenuAction::Pages);
-        row(ui, "Bookmarks & Table of Contents", Some(Icon::Layers), MenuAction::Bookmarks);
-        if bar.attachments {
-            row(ui, "Attachments", Some(Icon::Link), MenuAction::Attachments);
-        }
-        if bar.highlights {
-            row(ui, "Export highlights", Some(Icon::Download), MenuAction::ExportHighlights);
-        }
-        if bar.pdf {
-            row(ui, "Comment List", Some(Icon::Mail), MenuAction::Comments);
-            row(ui, "Signatures", Some(Icon::Check), MenuAction::Signatures);
-            row(ui, "Export as...", Some(Icon::Share), MenuAction::ExportAs);
-            row(ui, "Compress PDF", Some(Icon::Drop), MenuAction::Compress);
-            row(ui, "Combine files", Some(Icon::Copy), MenuAction::Combine);
-            row(ui, "Set password", Some(Icon::Eye), MenuAction::SetPassword);
-            row(ui, "Save a copy", Some(Icon::Folder), MenuAction::SaveCopy);
-        }
-        if let Some(u) = bar.undo {
-            let label = format!("Undo {u}");
-            row(ui, label.trim(), None, MenuAction::Undo);
-        }
-        if let Some(r) = bar.redo {
-            let label = format!("Redo {r}");
-            row(ui, label.trim(), None, MenuAction::Redo);
-        }
-    });
-    ui.ctx.set(Id::new(MORE_ID), m.id);
-    if let Some(a) = chosen {
-        ui.ctx.set_popup(m.id, false);
-        out.push(Action::Menu(a));
-    }
-}
-
-// ------------------------------------------------------------------ scrubbers
-
-/// The page scrubber at the right edge (continuous): a pill with the page
-/// number, flush with the screen, that rides the document's length.
+/// The page scrubber at the right edge (continuous): a slim grip of glass,
+/// flush with the screen, that rides the document's length while the pages
+/// move, and grows into a pill with the page number while it is dragged.
 /// `track` is where it may go; `alpha` its fade.
 pub fn scrubber(
     ctx: &mut Context,
@@ -483,22 +407,30 @@ pub fn scrubber(
     let held: Option<f32> = ctx.try_get::<Option<f32>>(id.with("drag")).flatten();
     let layer = ctx.layer(id, Order::Bar);
     let mut ui = Ui::new(ctx, layer, id, track);
+    let grow = ui.ctx.animate_bool(id.with("grow"), held.is_some(), Tuning::new(0.22, 0.9));
     let label = format!("{}", page + 1);
-    let w = if page + 1 >= 100 { 54.0 } else { 44.0 };
+    let full = if page + 1 >= 100 { 54.0 } else { 44.0 };
+    let w = 10.0 + (full - 10.0) * grow;
     let h = 34.0;
     let y = track.min.y + held.unwrap_or(progress).clamp(0.0, 1.0) * (track.height() - h);
     // Its right half is off the screen: only the left end is round.
     let pill = Rect::from_min_size(vec2(track.max.x - w, y), vec2(w + h, h));
-    let hit = Rect::from_min_size(vec2(track.max.x - w - 12.0, y - 8.0), vec2(w + 12.0, h + 16.0));
+    let hit = Rect::from_min_size(vec2(track.max.x - full - 12.0, y - 8.0), vec2(full + 12.0, h + 16.0));
     let r = ui.interact(id, hit, Sense::Drag);
     ui.ctx.claim_touch(id);
     let mut g = Glass::new(pill, Corner::Capsule, ui.ctx.theme.regular).presence(alpha);
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     ui.painter().glass(&g);
-    let l = ui.layout_text(&label, &TextStyle::new(15.0).weight(Weight::Semibold));
-    let tx = track.max.x - w + (w - l.size.x) * 0.5 - 1.0;
-    ui.painter().text(vec2(tx, y + (h - l.size.y) * 0.5), &l, a.surface().text_color().fade(alpha));
-    if let Some(n) = ui.access(id, Role::Button, pill) {
+    if grow > 0.01 {
+        let l = ui.layout_text(&label, &TextStyle::new(15.0).weight(Weight::Semibold));
+        let tx = track.max.x - w + (w - l.size.x) * 0.5 - 1.0;
+        ui.painter().text(
+            vec2(tx, y + (h - l.size.y) * 0.5),
+            &l,
+            a.surface().text_color().fade(alpha * grow),
+        );
+    }
+    if let Some(n) = ui.access(id, Role::Slider, pill) {
         n.label(format!("Page {} of {}", page + 1, count));
     }
     // Drag: the pill follows the finger, the document follows the pill.
@@ -524,7 +456,8 @@ pub fn scrubber(
 /// A release near where the press went down (a claimed press never reports
 /// `clicked`).
 fn tapped(ui: &Ui, r: &Response) -> bool {
-    (r.released && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0) || (r.clicked && !r.released)
+    (r.released && (r.pointer.unwrap_or(Vec2::ZERO) - ui.ctx.input.press_origin).length() < 8.0)
+        || (r.clicked && !r.released)
 }
 
 /// The scrubber of single page mode: a pill on a hairline along the bottom,
@@ -590,34 +523,4 @@ pub fn page_scrubber(
     if let Some(n) = ui.access(id, Role::Slider, pill) {
         n.label(format!("Page {} of {}", page + 1, count));
     }
-}
-
-// ------------------------------------------------------------------ chip
-
-/// The file's name on a small glass chip under the top bar, for a moment
-/// after the document opens.
-pub fn file_chip(ctx: &mut Context, at: Vec2, alpha: f32, name: &str, kind: &str) {
-    if alpha <= 0.004 {
-        return;
-    }
-    let id = Id::new("viewer file chip");
-    let layer = ctx.layer(id, Order::Bar);
-    let mut ui = Ui::new(ctx, layer, id, Rect::from_center_size(at, vec2(400.0, 40.0)));
-    let name_l = ui.layout_text(name, &TextStyle::new(13.0).weight(Weight::Medium).truncate(260.0));
-    let kind_l = ui.layout_text(kind, &TextStyle::new(11.0).weight(Weight::Semibold));
-    let w = name_l.size.x + 6.0 + kind_l.size.x + 24.0;
-    let r = Rect::from_center_size(at + vec2(0.0, 16.0), vec2(w, 32.0));
-    let lift = 1.0 - alpha;
-    let r = r.translate(vec2(0.0, -6.0 * lift));
-    let mut g = Glass::new(r, Corner::Capsule, ui.ctx.theme.regular).presence(alpha);
-    let a = ui.ctx.prepare_glass(id, &mut g, true);
-    ui.painter().glass(&g);
-    let ink = a.surface().text_color().fade(alpha);
-    let y = r.center().y;
-    ui.painter().text(vec2(r.min.x + 12.0, y - name_l.size.y * 0.5), &name_l, ink);
-    ui.painter().text(
-        vec2(r.min.x + 12.0 + name_l.size.x + 6.0, y - kind_l.size.y * 0.5),
-        &kind_l,
-        ink.fade(0.7),
-    );
 }
