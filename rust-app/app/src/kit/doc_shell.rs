@@ -35,7 +35,7 @@ pub const TITLE: f32 = 17.0;
 /// The bottom groups stay this far from the screen's sides, and above its
 /// foot.
 const GROUP_SIDE: f32 = 28.0;
-const GROUP_FOOT: f32 = 28.0;
+const GROUP_FOOT: f32 = 28.5;
 /// The top bar sits at the safe area, as Preview's, but never this close to
 /// a screen with no inset at all: its circles stay clear of rounded corners.
 const MIN_TOP: f32 = 12.0;
@@ -308,16 +308,17 @@ pub fn top_bar<A: Copy>(
     if shown <= 0.002 {
         return None;
     }
-    let row = m.top_row();
+    // It slides drawn live, not as a cached picture: cached glass reads the
+    // window's wallpaper while it moves, not the pages under it.
     let away = (1.0 - shown).max(0.0);
     let over = (shown - 1.0).max(0.0) * 10.0;
-    let offset = vec2(0.0, -away * (row.max.y - m.screen.min.y) * 0.8 + over);
-    ctx.cached_layer("doc shell top", offset, shown.clamp(0.0, 1.0), |ctx| {
-        let id = Id::new("doc shell top");
-        let layer = ctx.layer(id, Order::Bar);
-        let mut ui = Ui::new(ctx, layer, id, row);
-        top_row(&mut ui, m, top, swap, menus)
-    })
+    let mut m = *m;
+    m.top += -away * (m.top + BUTTON - m.screen.min.y) * 0.8 + over;
+    let id = Id::new("doc shell top");
+    let layer = ctx.layer(id, Order::Bar);
+    let mut ui = Ui::new(ctx, layer, id, m.top_row());
+    ui.opacity = shown.clamp(0.0, 1.0);
+    top_row(&mut ui, &m, top, swap, menus)
 }
 
 fn top_row<A: Copy>(
@@ -336,7 +337,8 @@ fn top_row<A: Copy>(
         }
     }
     let c = top.content;
-    ui.opacity = c;
+    let base = ui.opacity;
+    ui.opacity = base * c;
     if c > 0.01 {
         let left =
             if lead.is_empty() { m.screen.min.x + m.side } else { m.leading(lead.len() - 1).max.x + GAP };
@@ -351,7 +353,7 @@ fn top_row<A: Copy>(
             }
         }
     }
-    ui.opacity = 1.0;
+    ui.opacity = base;
     hit
 }
 
@@ -673,23 +675,22 @@ pub fn bottom_bar<'a, A: Copy>(
             .collect()
     };
     let (kl, kt) = (kept(&lead, true), kept(&trail, false));
-    let row = m.bottom_row();
+    // Drawn live as it slides, as the top bar.
     let away = (1.0 - shown).max(0.0);
     let over = (shown - 1.0).max(0.0) * 10.0;
-    let offset = vec2(0.0, away * (m.screen.max.y - row.min.y) * 0.8 - over);
-    let hit = ctx.cached_layer("doc shell bottom", offset, shown.clamp(0.0, 1.0), |ctx| {
-        let id = Id::new("doc shell bottom");
-        let layer = ctx.layer(id, Order::Bar);
-        let mut ui = Ui::new(ctx, layer, id, row);
-        let mut hit = None;
-        if let Some((r, c)) = &layout.lead {
-            hit = group(&mut ui, "lead", *r, &kl, c, menus).or(hit);
-        }
-        if let Some((r, c)) = &layout.trail {
-            hit = group(&mut ui, "trail", *r, &kt, c, menus).or(hit);
-        }
-        hit
-    });
+    let dy = away * (m.screen.max.y - m.bottom_row().min.y) * 0.8 - over;
+    let row = m.bottom_row().translate(vec2(0.0, dy));
+    let id = Id::new("doc shell bottom");
+    let layer = ctx.layer(id, Order::Bar);
+    let mut ui = Ui::new(ctx, layer, id, row);
+    ui.opacity = shown.clamp(0.0, 1.0);
+    let mut hit = None;
+    if let Some((r, c)) = &layout.lead {
+        hit = group(&mut ui, "lead", r.translate(vec2(0.0, dy)), &kl, c, menus).or(hit);
+    }
+    if let Some((r, c)) = &layout.trail {
+        hit = group(&mut ui, "trail", r.translate(vec2(0.0, dy)), &kt, c, menus).or(hit);
+    }
     (hit, dropped)
 }
 
@@ -907,7 +908,7 @@ mod tests {
         // Measured on the owner's iPhone: 27.65..204.8 and 241.2..400.0.
         assert!((lr.min.x - 28.0).abs() < 0.5 && (lr.max.x - 204.8).abs() < 2.0, "{lr:?}");
         assert!((tr.max.x - 400.0).abs() < 0.5 && (tr.min.x - 241.2).abs() < 2.0, "{tr:?}");
-        assert!((lr.height() - 48.0).abs() < 0.01 && (926.0 - lr.max.y - 28.0).abs() < 0.01);
+        assert!((lr.height() - 48.0).abs() < 0.01 && (926.0 - lr.max.y - 28.5).abs() < 0.01);
         assert!((lc[1] - 115.7).abs() < 1.5 && (tc[1] - 319.0).abs() < 1.5, "{lc:?} {tc:?}");
         assert!(b.dropped.is_empty());
     }
@@ -927,7 +928,7 @@ mod tests {
     #[test]
     fn the_foot_keeps_clear_of_the_navigation_bar() {
         let m = metrics(412.0, 892.0, 28.0, 48.0);
-        assert!((m.bottom - (892.0 - 56.0)).abs() < 0.01);
+        assert!((m.bottom - (892.0 - 56.0)).abs() < 0.01, "{}", m.bottom);
         // At the safe area; a hidden status bar with no cutout still leaves room.
         assert!((m.top - 28.0).abs() < 0.01);
         assert!((metrics(412.0, 892.0, 0.0, 20.0).top - MIN_TOP).abs() < 0.01);

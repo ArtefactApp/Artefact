@@ -380,6 +380,10 @@ fn viewer_shell_rest() -> Result<(), String> {
     pump(&mut rig, 1.0);
     assert!(!rig.app.screens.viewer.bars_shown());
     save(&rig, "51-hidden-428")?;
+    // Coming back, the glass reads the pages as it slides, never the wallpaper.
+    tap(&mut rig, vec2(214.0, 500.0));
+    rig.wait(22);
+    save(&rig, "51b-sliding-back-428")?;
 
     // Thumbnails, Info and Find do what they say.
     let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
