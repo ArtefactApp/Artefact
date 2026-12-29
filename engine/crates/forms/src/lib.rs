@@ -356,15 +356,35 @@ fn qualified_name(doc: &Document, r: ObjRef) -> Option<String> {
         if seen.len() > 64 || !seen.insert(c) {
             break;
         }
-        let obj = doc.get(c);
+        // An object that is only a reference to another is followed, as `Document::resolve` does.
+        let obj = follow(doc, c);
         let d = obj.as_dict()?;
         if let Some(t) = d.get(b"T").and_then(|o| text_of(&doc.resolve(o))) {
             parts.push(t);
         }
-        cur = d.get(b"Parent").and_then(|p| p.as_ref());
+        cur = parent_of(doc, d);
     }
     parts.reverse();
     (!parts.is_empty()).then(|| parts.join("."))
+}
+
+/// The field `d` names as its `/Parent`, when that is a dictionary. A reference to an object the
+/// file doesn't hold reads as `null`, and a `null` entry is the same as an absent one (ISO
+/// 32000-2 §7.3.9): the field is then a root, as if it named no parent.
+fn parent_of(doc: &Document, d: &Dict) -> Option<ObjRef> {
+    d.reference(b"Parent").filter(|p| follow(doc, *p).as_dict().is_some())
+}
+
+/// The object at `r`, following objects that are only a reference to another (at most 8 hops).
+fn follow(doc: &Document, r: ObjRef) -> std::sync::Arc<Object> {
+    let mut obj = doc.get(r);
+    for _ in 0..8 {
+        match &*obj {
+            Object::Ref(next) => obj = doc.get(*next),
+            _ => break,
+        }
+    }
+    obj
 }
 
 /// JavaScript streams one reading of the form (its fields, or its document scripts) may decode
@@ -566,13 +586,19 @@ fn enumerate(doc: &Document) -> (Vec<Field>, usize) {
     let af = acroform(doc);
     let mut page_of = std::collections::HashMap::new();
     let mut annot_index = std::collections::HashMap::new();
+    let mut by_parent: std::collections::HashMap<ObjRef, Vec<ObjRef>> = std::collections::HashMap::new();
     let pages = page_refs(doc);
     for (i, p) in pages.iter().enumerate() {
         if let Some(a) = doc.get(*p).as_dict().and_then(|d| d.get(b"Annots").cloned()) {
             for (k, e) in doc.resolve(&a).as_array().into_iter().flatten().enumerate() {
-                if let Some(r) = e.as_ref() {
-                    page_of.entry(r).or_insert(i);
-                    annot_index.entry(r).or_insert(k);
+                if let Some(r) = e.as_ref()
+                    && let std::collections::hash_map::Entry::Vacant(slot) = page_of.entry(r)
+                {
+                    slot.insert(i);
+                    annot_index.insert(r, k);
+                    if let Some(parent) = widget_parent(doc, r) {
+                        by_parent.entry(parent).or_default().push(r);
+                    }
                 }
             }
         }
@@ -586,13 +612,36 @@ fn enumerate(doc: &Document) -> (Vec<Field>, usize) {
         None => Inherited::default(),
     };
     let mut out = Vec::new();
-    let mut seen = Seen { fields: std::collections::HashSet::new(), widgets: std::collections::HashSet::new(), scripts: script_budget() };
-    if let Some(af) = &af {
-        for f in af.get(b"Fields").map(|o| doc.resolve(o)).and_then(|o| o.as_array().cloned()).unwrap_or_default() {
-            if let Some(r) = f.as_ref() {
-                walk(doc, r, &base, &page_of, &mut seen, &mut out, 0);
+    let listed_roots: Vec<ObjRef> = af
+        .as_ref()
+        .and_then(|af| af.get(b"Fields").map(|o| doc.resolve(o)).and_then(|o| o.as_array().cloned()))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Object::as_ref)
+        .collect();
+    let mut seen = Seen {
+        fields: std::collections::HashSet::new(),
+        widgets: std::collections::HashSet::new(),
+        roots: listed_roots.iter().copied().collect(),
+        path: Vec::new(),
+        by_parent,
+        scripts: script_budget(),
+    };
+    for r in listed_roots {
+        // A `/Fields` entry that is a nameless kid of a field `/Fields` doesn't list is read
+        // through that field, which names it (ISO 32000-2 §12.7.4.2). A kid a field already read
+        // has claimed as its widget is not read again as a nameless field; one its parent's
+        // `/Kids` omits is still read on its own.
+        let nameless_kid = doc.get(r).as_dict().is_some_and(|d| !d.contains(b"T") && d.contains(b"Parent"));
+        if nameless_kid {
+            if let Some(root) = unlisted_root(doc, r, &seen.fields) {
+                walk(doc, root, &base, &page_of, &mut seen, &mut out, 0);
+            }
+            if seen.widgets.contains(&r) {
+                continue;
             }
         }
+        walk(doc, r, &base, &page_of, &mut seen, &mut out, 0);
     }
     let listed = out.len();
     adopt_page_fields(doc, &pages, &base, &page_of, &mut seen, &mut out);
@@ -643,7 +692,7 @@ fn unlisted_root(doc: &Document, r: ObjRef, seen: &std::collections::HashSet<Obj
     let mut top = r;
     let mut visited = std::collections::HashSet::from([r]);
     loop {
-        let parent = doc.get(top).as_dict().and_then(|d| d.reference(b"Parent"));
+        let parent = doc.get(top).as_dict().and_then(|d| parent_of(doc, d));
         let Some(p) = parent else {
             return if seen.contains(&top) { None } else { Some(top) };
         };
@@ -766,7 +815,34 @@ struct Seen {
     fields: std::collections::HashSet<ObjRef>,
     /// A widget belongs to the first field that lists it, however often it is listed.
     widgets: std::collections::HashSet<ObjRef>,
+    /// The fields the form lists at its top (`/Fields`): a `/Kids` entry that is one of them is a
+    /// root, not a child, unless it names the field that lists it as its `/Parent`.
+    roots: std::collections::HashSet<ObjRef>,
+    /// The fields being walked, outermost first, whose `/Kids` are being read.
+    path: Vec<ObjRef>,
+    /// The page widgets (no `/T`) that name each field as their `/Parent`, in page-annotation order.
+    by_parent: std::collections::HashMap<ObjRef, Vec<ObjRef>>,
     scripts: DecodeBudget,
+}
+
+/// The field a page widget `r` names as its `/Parent`, when `r` is a widget and not a field of its
+/// own (no `/T`).
+fn widget_parent(doc: &Document, r: ObjRef) -> Option<ObjRef> {
+    let obj = doc.get(r);
+    let d = obj.as_dict()?;
+    if d.name(b"Subtype") != Some(b"Widget") || d.contains(b"T") {
+        return None;
+    }
+    d.reference(b"Parent")
+}
+
+/// Whether `k`, listed in the `/Kids` of field `r`, is not a child of `r` after all: `r` itself or
+/// a field `r` descends from (a loop), or a root field (one `/Fields` lists) that doesn't name `r`
+/// as its `/Parent`. Root fields have no ancestors (ISO 32000-2 §12.7.3, Table 224), and a child
+/// names its parent (§12.7.4.1, Table 226): only the `/Kids` entry says otherwise, so the field is
+/// read as the root it is, and `r` keeps its other kids.
+fn not_a_child(doc: &Document, seen: &Seen, r: ObjRef, k: ObjRef) -> bool {
+    k == r || seen.path.contains(&k) || (seen.roots.contains(&k) && doc.get(k).as_dict().and_then(|d| d.reference(b"Parent")) != Some(r))
 }
 
 /// Read the field at `r` and the fields under it into `out`, with what they inherit from
@@ -815,12 +891,32 @@ fn walk(
     let kids: Vec<ObjRef> =
         d.get(b"Kids").map(|k| doc.resolve(k)).and_then(|k| k.as_array().cloned()).unwrap_or_default().iter().filter_map(|k| k.as_ref()).collect();
     // Kids with /T are fields; kids without are this field's widgets.
-    let field_kids: Vec<ObjRef> = kids.iter().copied().filter(|k| doc.get(*k).as_dict().is_some_and(|kd| kd.contains(b"T"))).collect();
+    let (field_kids, mut kids): (Vec<ObjRef>, Vec<ObjRef>) =
+        kids.into_iter().partition(|k| doc.get(*k).as_dict().is_some_and(|kd| kd.contains(b"T")));
+    let field_kids: Vec<ObjRef> = field_kids.into_iter().filter(|k| !not_a_child(doc, seen, r, *k)).collect();
     if !field_kids.is_empty() {
+        seen.path.push(r);
         for k in field_kids {
-            walk(doc, k, &inh, page_of, seen, out, depth + 1);
+            // A fully qualified name is built up the field's own `/Parent` chain (ISO 32000-2
+            // §12.7.4.2). A kid that doesn't name this field as its `/Parent` is named from its
+            // own chain, as other readers name it; it still inherits this field's attributes.
+            let parent = doc.get(k).as_dict().and_then(|kd| kd.reference(b"Parent"));
+            if parent == Some(r) {
+                walk(doc, k, &inh, page_of, seen, out, depth + 1);
+            } else {
+                let mut own = inh.clone();
+                own.name = parent.and_then(|p| qualified_name(doc, p)).unwrap_or_default();
+                walk(doc, k, &own, page_of, seen, out, depth + 1);
+            }
         }
-        return;
+        seen.path.pop();
+        // "A field's children in the hierarchy may also include widget annotations" (ISO 32000-2
+        // §12.7.4): widget annotations listed beside named kids are still this field's widgets,
+        // read as a field of this name next to the named kids.
+        kids.retain(|k| doc.get(*k).as_dict().is_some_and(|kd| kd.name(b"Subtype") == Some(b"Widget")));
+        if kids.is_empty() {
+            return;
+        }
     }
     // A field of no kind this reads is skipped before it claims widgets or scripts, which a later
     // field listing them then reads.
@@ -835,7 +931,17 @@ fn walk(
         Some(b"Sig") => FieldKind::Signature,
         _ => return,
     };
-    let widget_refs: Vec<ObjRef> = if d.contains(b"Rect") { vec![r] } else { kids };
+    // A child names its parent (ISO 32000-2 §12.7.4.1, Table 226): a page widget naming this field
+    // is one of its widgets even when its `/Kids` leave it out. A field's widgets are its widget
+    // kids; the field dictionary is its own widget only when it has none (a merged field and
+    // widget has a single annotation, §12.7.4), so a merged dictionary that also lists widget kids
+    // is a field whose buttons are those kids, not one more (often zero-area) button.
+    let has_widget_kids = kids.iter().any(|k| doc.get(*k).as_dict().is_some_and(|kd| kd.name(b"Subtype") == Some(b"Widget")));
+    let widget_refs: Vec<ObjRef> = if d.contains(b"Rect") && !has_widget_kids {
+        vec![r]
+    } else {
+        kids.into_iter().chain(seen.by_parent.get(&r).into_iter().flatten().copied()).collect()
+    };
     let widget_refs: Vec<ObjRef> = widget_refs.into_iter().filter(|w| seen.widgets.insert(*w)).collect();
     let actions = actions_of(doc, d, &widget_refs, &mut seen.scripts);
     let button = (inh.ft.as_deref() == Some(b"Btn") && inh.ff.unwrap_or(0) & flags::PUSH_BUTTON != 0)
@@ -923,7 +1029,19 @@ pub fn set_value_with(doc: &mut Document, name: &str, value: &FieldValue, script
     if all.is_empty() {
         return Err(FormError::NoForm);
     }
-    let f = all.iter().find(|f| f.name == name).ok_or_else(|| FormError::NoSuchField(name.into()))?;
+    let mut f = all.iter().find(|f| f.name == name).ok_or_else(|| FormError::NoSuchField(name.into()))?;
+    // Radio buttons sharing a name are one group (§12.7.4.2), whichever fields hold them: a choice
+    // that is an option of another field of the name is made there, and the rest go off.
+    if f.kind == FieldKind::Radio
+        && let FieldValue::Radio(Some(choice)) | FieldValue::Text(choice) = value
+        && f.state_for(choice).is_none()
+        && !f.widgets.iter().any(|w| w.on_state.as_deref() == Some(choice.as_str()))
+        && let Some(holder) = all
+            .iter()
+            .find(|o| o.name == name && o.kind == FieldKind::Radio && (o.state_for(choice).is_some() || o.widgets.iter().any(|w| w.on_state.as_deref() == Some(choice.as_str()))))
+    {
+        f = holder;
+    }
     if f.read_only() {
         return Err(FormError::ReadOnly(name.into()));
     }
@@ -939,8 +1057,57 @@ pub fn set_value_with(doc: &mut Document, name: &str, value: &FieldValue, script
             share_value(doc, f.obj, t, &taken, scripts)?;
         }
     }
+    // The fields that list these as their kids, and share their name, hold the value too.
+    if f.kind == FieldKind::Radio {
+        let taken = fields(doc).into_iter().find(|x| x.obj == f.obj).and_then(|x| x.value.first().cloned());
+        let kids: Vec<ObjRef> = all.iter().filter(|t| t.name == name && t.kind == FieldKind::Radio).map(|t| t.obj).collect();
+        for holder in listing_fields_named(doc, name, &kids) {
+            doc.update_dict(holder, |d| match &taken {
+                Some(c) => d.set(b"V".to_vec(), name_obj(c)),
+                None => d.set(b"V".to_vec(), name_obj("Off")),
+            })?;
+        }
+    }
     recalculate_with(doc, scripts)?;
     Ok(())
+}
+
+/// The fields of the form's tree whose `/Kids` list one of `kids` and whose own fully qualified
+/// name is `name`: a field listing kids that don't name it as their `/Parent`, and so share its
+/// name rather than extend it. Each node is visited once, at most 64 levels down.
+fn listing_fields_named(doc: &Document, name: &str, kids: &[ObjRef]) -> Vec<ObjRef> {
+    let mut out = Vec::new();
+    let Some(af) = acroform(doc) else { return out };
+    let top = af.get(b"Fields").map(|f| doc.resolve(f)).and_then(|f| f.as_array().cloned()).unwrap_or_default();
+    let mut stack: Vec<(ObjRef, usize)> = top.iter().filter_map(Object::as_ref).map(|r| (r, 0)).collect();
+    let mut seen = std::collections::HashSet::new();
+    while let Some((r, depth)) = stack.pop() {
+        if depth > 64 || !seen.insert(r) {
+            continue;
+        }
+        let obj = doc.get(r);
+        let Some(d) = obj.as_dict() else { continue };
+        let list: Vec<ObjRef> = d
+            .get(b"Kids")
+            .map(|k| doc.resolve(k))
+            .and_then(|k| k.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Object::as_ref)
+            .collect();
+        if list.iter().any(|k| kids.contains(k)) && qualified_name(doc, r).as_deref() == Some(name) {
+            out.push(r);
+        }
+        let next = depth.saturating_add(1);
+        stack.extend(list.into_iter().filter(|k| doc.get(*k).as_dict().is_some_and(|kd| kd.contains(b"T"))).map(|k| (k, next)));
+    }
+    out
+}
+
+/// Whether a field above `obj` (its `/Parent` chain) holds `key`: removing the key from `obj` would
+/// bring that value back through inheritance, so a field that clears it holds an empty one.
+pub(crate) fn inherits(doc: &Document, obj: ObjRef, key: &[u8]) -> bool {
+    field_chain(doc, obj).iter().skip(1).any(|a| doc.get(*a).as_dict().is_some_and(|d| d.contains(key)))
 }
 
 /// Give `twin` the value `source` holds: its `/V` (and a choice's `/I`), drawn in the twin's own
@@ -953,7 +1120,12 @@ fn share_value(doc: &mut Document, source: ObjRef, twin: &Field, value: &[String
         }
         FieldKind::Radio => {
             let choice = value.first().filter(|c| twin.widgets.iter().any(|w| w.on_state.as_deref() == Some(c.as_str())));
-            set_states(doc, twin, choice.map(String::as_str))
+            set_states(doc, twin, choice.map(String::as_str))?;
+            // Every field of the name has the same value (§12.7.4.2), even one with no button for it.
+            if let Some(c) = value.first().filter(|_| choice.is_none()) {
+                doc.update_dict(twin.obj, |d| d.set(b"V".to_vec(), name_obj(c)))?;
+            }
+            Ok(())
         }
         FieldKind::Text | FieldKind::Combo | FieldKind::List => {
             let src = doc.get(source).as_dict().cloned().unwrap_or_default();
@@ -1049,8 +1221,11 @@ fn write_value(doc: &mut Document, f: &Field, value: &FieldValue, scripts: &mut 
             let t = &af::keystroke(&f.actions.format, &f.name, t).map_err(FormError::Format)?;
             af::validate(&f.actions.validate, t).map_err(FormError::Invalid)?;
             let t = &scripting::accept(doc, f, t, scripts)?;
+            let keep_empty = t.is_empty() && inherits(doc, f.obj, b"V");
             doc.update_dict(f.obj, |d| {
-                if t.is_empty() {
+                if keep_empty {
+                    d.set(b"V".to_vec(), PdfString::text(""));
+                } else if t.is_empty() {
                     d.remove(b"V");
                 } else {
                     d.set(b"V".to_vec(), PdfString::text(t));
@@ -1141,8 +1316,10 @@ fn write_value(doc: &mut Document, f: &Field, value: &FieldValue, scripts: &mut 
                 }),
                 _ => None,
             };
+            let keep_empty = exports.is_empty() && inherits(doc, f.obj, b"V");
             doc.update_dict(f.obj, |d| {
                 match exports.as_slice() {
+                    [] if keep_empty => d.set(b"V".to_vec(), PdfString::text("")),
                     [] => {
                         d.remove(b"V");
                     }
@@ -1363,29 +1540,75 @@ fn password_fields(doc: &Document) -> Vec<Field> {
 /// again only makes the answer cautious. It reads only `/Ff`, `/Kids` and `/Parent`, so a save
 /// or recovery snapshot of a form without such a field doesn't build every [`Field`]. Like
 /// [`fields`], it looks at the form's field tree and at the widgets on the pages, which may be
-/// missing from `/Fields`. Each dictionary is visited once and at most 64 levels deep.
+/// missing from `/Fields`, together with the whole tree above and below them that [`fields`]
+/// adopts. Each dictionary is visited once.
+///
+/// It must never answer `false` for a form whose [`fields`] include a password field, or a typed
+/// password would be saved. So where it can't look as far as [`fields`] may (a branch deeper than
+/// the field walk's limit, which depends on the order the tree is visited in, or a `/Parent`
+/// chain too long to follow), it answers `true` and the caller reads every field.
 fn has_password_flag(doc: &Document) -> bool {
+    const MAX_FIELD_DEPTH: usize = 64;
     let sets_it = |r: ObjRef| doc.get(r).as_dict().and_then(|d| field_flags(doc, d)).is_some_and(|ff| ff & flags::PASSWORD != 0);
-    let top = acroform(doc).and_then(|af| af.get(b"Fields").map(|o| doc.resolve(o)).and_then(|o| o.as_array().cloned())).unwrap_or_default();
-    let mut stack: Vec<(Object, usize)> = top.into_iter().map(|o| (o, 0)).collect();
+    let kids_of =
+        |r: ObjRef| doc.get(r).as_dict().and_then(|d| d.get(b"Kids").map(|k| doc.resolve(k)).and_then(|k| k.as_array().cloned())).unwrap_or_default();
     let mut seen = std::collections::HashSet::new();
-    while let Some((o, depth)) = stack.pop() {
-        let Object::Ref(r) = o else { continue };
-        if depth > 64 || !seen.insert(r) {
-            continue;
+    // Whether a dictionary below `start` sets the flag, or the walk was cut short.
+    let subtree = |start: Vec<Object>, seen: &mut std::collections::HashSet<ObjRef>| {
+        let mut stack: Vec<(Object, usize)> = start.into_iter().map(|o| (o, 0)).collect();
+        while let Some((o, depth)) = stack.pop() {
+            let Object::Ref(r) = o else { continue };
+            if !seen.insert(r) {
+                continue;
+            }
+            if depth > MAX_FIELD_DEPTH || sets_it(r) {
+                return true;
+            }
+            stack.extend(kids_of(r).into_iter().map(|k| (k, depth + 1)));
         }
-        if sets_it(r) {
+        false
+    };
+    let top = acroform(doc).and_then(|af| af.get(b"Fields").map(|o| doc.resolve(o)).and_then(|o| o.as_array().cloned())).unwrap_or_default();
+    let top_refs: Vec<ObjRef> = top.iter().filter_map(Object::as_ref).collect();
+    if subtree(top, &mut seen) {
+        return true;
+    }
+    // A `/Fields` entry may itself name a field above it through `/Parent` (one `fields` adopts when
+    // the entry has no name of its own), whether or not a page lists it.
+    for r in top_refs {
+        let chain = field_chain(doc, r);
+        if chain.len() >= MAX_FIELD_DEPTH || chain.iter().copied().any(sets_it) {
             return true;
         }
-        let kids = doc.get(r).as_dict().and_then(|d| d.get(b"Kids").map(|k| doc.resolve(k)).and_then(|k| k.as_array().cloned())).unwrap_or_default();
-        stack.extend(kids.into_iter().map(|k| (k, depth + 1)));
+        if subtree(vec![Object::Ref(field_root(doc, &chain, r))], &mut seen) {
+            return true;
+        }
     }
-    // Widgets on the pages, and the fields above them.
-    page_refs(doc).into_iter().any(|p| {
+    // Widgets on the pages, the fields above them, and the fields below the topmost one.
+    for p in page_refs(doc) {
         let annots =
             doc.get(p).as_dict().and_then(|d| d.get(b"Annots").map(|a| doc.resolve(a)).and_then(|a| a.as_array().cloned())).unwrap_or_default();
-        annots.iter().filter_map(Object::as_ref).filter(|r| !seen.contains(r)).any(|r| field_chain(doc, r).into_iter().any(sets_it))
-    })
+        // Every widget's `/Parent` chain is read, even one already reached from `/Fields`: the
+        // field walk can adopt it under a different parent there. Each chain is at most
+        // MAX_FIELD_DEPTH long, and `subtree` returns at once for a root it has seen.
+        for r in annots.iter().filter_map(Object::as_ref) {
+            let chain = field_chain(doc, r);
+            if chain.len() >= MAX_FIELD_DEPTH || chain.iter().copied().any(sets_it) {
+                return true;
+            }
+            let root = field_root(doc, &chain, r);
+            if subtree(vec![Object::Ref(root)], &mut seen) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The topmost dictionary of `chain` (from [`field_chain`]): a `/Parent` that is not a dictionary
+/// ends the field tree, so the walk below it starts at the last one that is.
+fn field_root(doc: &Document, chain: &[ObjRef], r: ObjRef) -> ObjRef {
+    chain.iter().rev().copied().find(|c| doc.get(*c).as_dict().is_some()).unwrap_or(r)
 }
 
 /// Whether any text field with the Password flag holds a value in `doc`.

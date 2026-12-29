@@ -757,7 +757,12 @@ fn detach(doc: &mut Document, field: ObjRef) -> Result<(), FormError> {
         Ok(())
     };
     match parent {
-        Some(p) => remove_from(doc, p, b"Kids")?,
+        Some(p) => {
+            remove_from(doc, p, b"Kids")?;
+            // The `/Parent` can be stale: the `/Kids` the reader reads the field through may be
+            // another node's, which names no such parent.
+            remove_stray_kids(doc, field)?;
+        }
         None => {
             let root = doc.root().ok_or(FormError::NoForm)?;
             match doc.get(root).as_dict().and_then(|d| d.get(b"AcroForm").cloned()) {
@@ -771,9 +776,74 @@ fn detach(doc: &mut Document, field: ObjRef) -> Result<(), FormError> {
                 }
                 _ => {}
             }
+            remove_stray_kids(doc, field)?;
         }
     }
     Ok(())
+}
+
+/// Take `field` out of every `/Kids` that still lists it. A damaged file can name a kid without
+/// giving it the matching `/Parent` back-pointer (ISO 32000-2 §12.7.4), so the owner never came
+/// up as the parent above: without this the reader would keep listing the kid and Delete Field
+/// would report success while the field stayed in the form. The walk covers what the reader
+/// reads: it starts from the `/Fields` entries and the page widgets it adopts when `/Fields`
+/// leaves them out, and from each node it also follows the `/Parent` up. Loops end at the seen
+/// set.
+fn remove_stray_kids(doc: &mut Document, field: ObjRef) -> Result<(), FormError> {
+    let mut stack = reader_roots(doc);
+    let mut seen = std::collections::HashSet::new();
+    while let Some(o) = stack.pop() {
+        let Some(r) = o.as_ref() else { continue };
+        if !seen.insert(r) {
+            continue;
+        }
+        let Some(mut d) = doc.get(r).as_dict().cloned() else { continue };
+        let mut up = d.reference(b"Parent");
+        let mut chain = std::collections::HashSet::new();
+        while let Some(p) = up.filter(|p| chain.insert(*p) && chain.len() <= 64) {
+            stack.push(Object::Ref(p));
+            up = doc.get(p).as_dict().and_then(|pd| pd.reference(b"Parent"));
+        }
+        if let Some(kids_obj) = d.get(b"Kids").cloned() {
+            let kids = doc.resolve(&kids_obj).as_array().cloned().unwrap_or_default();
+            if kids.iter().any(|k| k.as_ref() == Some(field)) {
+                let kept: Vec<Object> = kids.iter().filter(|k| k.as_ref() != Some(field)).cloned().collect();
+                d.set(b"Kids".to_vec(), Object::Array(kept));
+                doc.set(r, Object::Dict(d));
+            }
+            stack.extend(kids);
+        }
+    }
+    Ok(())
+}
+
+/// The nodes a form walk starts from: the `/Fields` entries, and the page widgets the reader
+/// adopts when `/Fields` leaves them out. A catalog without `/AcroForm` still has the page
+/// widgets, and the reader adopts them without a form dictionary.
+fn reader_roots(doc: &Document) -> Vec<Object> {
+    let mut roots: Vec<Object> = Vec::new();
+    if let Some(af) = doc.root().and_then(|root| doc.get(root).as_dict().and_then(|d| d.get(b"AcroForm").cloned())) {
+        roots = doc
+            .resolve(&af)
+            .as_dict()
+            .and_then(|d| d.get(b"Fields").cloned())
+            .map(|f| doc.resolve(&f).as_array().cloned().unwrap_or_default())
+            .unwrap_or_default();
+    }
+    for p in page_refs(doc) {
+        let Some(a) = doc.get(p).as_dict().and_then(|d| d.get(b"Annots").cloned()) else { continue };
+        for e in doc.resolve(&a).as_array().cloned().unwrap_or_default() {
+            let adopted = e.as_ref().is_some_and(|w| {
+                let obj = doc.get(w);
+                obj.as_dict()
+                    .is_some_and(|d| d.name(b"Subtype") == Some(b"Widget") && (d.contains(b"FT") || d.contains(b"T") || d.contains(b"Parent")))
+            });
+            if adopted {
+                roots.push(e);
+            }
+        }
+    }
+    roots
 }
 
 /// The first free "<base>N" name: not a field's, and not held by a node at the top of the field
@@ -1315,6 +1385,8 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
     if props.check_style.is_some() && !matches!(f.kind, FieldKind::CheckBox | FieldKind::Radio) {
         return invalid("only check boxes and radio buttons have a check style");
     }
+    let inherits_max_len = crate::inherits(doc, f.obj, b"MaxLen");
+    let inherits_dv = crate::inherits(doc, f.obj, b"DV");
     doc.update_dict(f.obj, |d| {
         d.set(b"Ff".to_vec(), Object::Int(ff as i64));
         if let Some(t) = &props.tooltip {
@@ -1327,6 +1399,9 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
         if let Some(m) = props.max_len {
             match m {
                 Some(m) => d.set(b"MaxLen".to_vec(), Object::Int(m as i64)),
+                // A kid that clears its limit holds a zero of its own: removing it would bring
+                // back the limit of a field above.
+                None if inherits_max_len => d.set(b"MaxLen".to_vec(), Object::Int(0)),
                 None => {
                     d.remove(b"MaxLen");
                 }
@@ -1361,6 +1436,8 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
             // Buttons name their default state; text and choices hold a string.
             Some(Some(v)) if matches!(f.kind, FieldKind::CheckBox | FieldKind::Radio) => d.set(b"DV".to_vec(), Object::Name(crate::name_bytes(v))),
             Some(Some(v)) => d.set(b"DV".to_vec(), PdfString::text(v)),
+            Some(None) if inherits_dv && matches!(f.kind, FieldKind::CheckBox | FieldKind::Radio) => d.set(b"DV".to_vec(), Object::name("Off")),
+            Some(None) if inherits_dv => d.set(b"DV".to_vec(), PdfString::text("")),
             Some(None) => {
                 d.remove(b"DV");
             }
@@ -1580,6 +1657,31 @@ pub fn delete_field_object(doc: &mut Document, obj: ObjRef) -> Result<(), FormEr
 
 fn delete_found_field(doc: &mut Document, f: Field) -> Result<(), FormError> {
     let widgets: std::collections::HashSet<ObjRef> = f.widgets.iter().map(|w| w.obj).collect();
+    drop_from_pages(doc, &widgets)?;
+    let mut parent = doc.get(f.obj).as_dict().and_then(|d| d.reference(b"Parent"));
+    detach(doc, f.obj)?;
+    // Out of the calculation order too: a `/CO` entry would keep the field, its value and its
+    // widgets reachable for a full save.
+    drop_from_calculation_order(doc, |r| r == f.obj || widgets.contains(&r))?;
+    // An ancestor left with no kids would become a field of its own, and keep the `/V` and `/DV`
+    // the deleted field inherited from it: it goes too, up the chain.
+    let mut gone = std::collections::HashSet::new();
+    while let Some(p) = parent.filter(|p| gone.len() < 64 && !gone.contains(p)) {
+        let Some(d) = doc.get(p).as_dict().cloned() else { break };
+        let empty = d.get(b"Kids").map(|o| doc.resolve(o)).and_then(|o| o.as_array().map(Vec::is_empty)) == Some(true);
+        if !empty {
+            break;
+        }
+        parent = d.reference(b"Parent");
+        gone.insert(p);
+        drop_from_pages(doc, &std::iter::once(p).collect())?;
+        detach(doc, p)?;
+    }
+    drop_from_calculation_order(doc, |r| gone.contains(&r))
+}
+
+/// Take the annotations `widgets` off every page's `/Annots`, held directly or by reference.
+fn drop_from_pages(doc: &mut Document, widgets: &std::collections::HashSet<ObjRef>) -> Result<(), FormError> {
     for p in page_refs(doc) {
         let Some(a) = doc.get(p).as_dict().and_then(|d| d.get(b"Annots").cloned()) else { continue };
         let list = doc.resolve(&a).as_array().cloned().unwrap_or_default();
@@ -1591,10 +1693,7 @@ fn delete_found_field(doc: &mut Document, f: Field) -> Result<(), FormError> {
             }
         }
     }
-    detach(doc, f.obj)?;
-    // Out of the calculation order too: a `/CO` entry would keep the field, its value and its
-    // widgets reachable for a full save.
-    drop_from_calculation_order(doc, |r| r == f.obj || widgets.contains(&r))
+    Ok(())
 }
 
 /// Remove the `/CO` entries `gone` matches, whether the form and the array are held directly or
