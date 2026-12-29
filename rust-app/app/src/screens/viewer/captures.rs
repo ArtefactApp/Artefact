@@ -74,6 +74,33 @@ fn swipe(rig: &mut Rig, from: Vec2, to: Vec2, frames: usize) {
     rig.step(&[finger(7, Ended, to), Event::PointerUp]);
 }
 
+#[test]
+#[ignore = "offscreen tablet capture"]
+fn selection_handles_cross() -> Result<(), String> {
+    let mut rig = start_sized(1, false, (1024, 720), 24.0, 18.0, None)?;
+    let crate::backend::Fetch::Ready(text) = rig.app.data.backend.page_text(DocId(1), 0) else {
+        panic!("sample text missing");
+    };
+    let map = rig.app.screens.viewer.canvas.map();
+    let bounds = |i: usize| {
+        let r = text.glyphs[i].rect;
+        map.rect_to_screen(0, Rect::from_min_size(vec2(r.x0, r.y0), vec2(r.width(), r.height())))
+    };
+    let start = text.lines().nth(1).unwrap().start;
+    let at = bounds(start + 2).center();
+    let handle = bounds(start).min - Vec2::splat(9.0);
+    let target = handle + (bounds(start + 12).center() - bounds(start).center());
+    hold(&mut rig, at, 40);
+    rig.step(&[finger(9, Ended, at), Event::PointerUp]);
+    rig.wait(30);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().as_deref(), Some("Artefact"));
+    save(&rig, "handles-before")?;
+    swipe(&mut rig, handle, target, 12);
+    rig.wait(30);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().unwrap().trim(), "keep");
+    save(&rig, "handles-crossed")
+}
+
 /// Two fingers about `center` from `d0` apart to `d1` apart.
 fn pinch(rig: &mut Rig, center: Vec2, d0: f32, d1: f32, frames: usize, lift: bool) {
     let (a0, b0) = (center - vec2(0.0, d0 * 0.5), center + vec2(0.0, d0 * 0.5));
