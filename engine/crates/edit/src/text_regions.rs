@@ -774,6 +774,26 @@ fn paragraph_marker(block: &TextBlock, lines: &[TextLine], ops: &[Op]) -> Option
     Some((start, None, after_text))
 }
 
+/// The source run each part of `draft` keeps the style of: what `style.sources` names, when it
+/// covers the draft in order with the paragraph's own runs, else worked out from how the text
+/// changed.
+fn draft_sources(block: &TextBlock, draft: &str, style: &BlockStyle) -> Result<Vec<(std::ops::Range<usize>, usize)>, EditError> {
+    if style.sources.is_empty() {
+        return Ok(block.edited_spans(draft));
+    }
+    let mut at = 0;
+    for (range, source) in &style.sources {
+        if range.start != at || range.start >= range.end || draft.get(range.clone()).is_none() || !block.lines.contains(source) {
+            return Err(EditError::Invalid("the text's style sources must cover it in order with the paragraph's own runs".into()));
+        }
+        at = range.end;
+    }
+    if at != draft.len() {
+        return Err(EditError::Invalid("the text's style sources must cover it in order with the paragraph's own runs".into()));
+    }
+    Ok(style.sources.clone())
+}
+
 pub(super) fn rewrite_styled_block(
     doc: &mut Document,
     page: usize,
@@ -836,7 +856,7 @@ pub(super) fn rewrite_styled_block(
     // runs slanted by their matrix (synthetic italic).
     let mut own_variant = std::collections::HashSet::new();
     let mut slant = std::collections::HashSet::new();
-    for (span, source) in block.edited_spans(draft) {
+    for (span, source) in draft_sources(block, draft, style)? {
         let mut edges = vec![span.start, span.end];
         for r in &ranges {
             for edge in [r.range.start, r.range.end] {
@@ -1491,7 +1511,7 @@ pub(super) fn rewrite_styled_block(
     let ops = pieces.parse().ops;
     // A row the edit doesn't reach keeps its source operators, so its kerning, TJ word gaps and
     // glyph widths stay exactly as they were instead of being rebuilt from the text state.
-    let plain = BlockStyle { ranges: Vec::new(), ..style.clone() } == BlockStyle::default();
+    let plain = BlockStyle { ranges: Vec::new(), sources: Vec::new(), ..style.clone() } == BlockStyle::default();
     let mut kept = if style_only && rows.len() == block.rows.len() {
         // The rows are the source's own: one with nothing styled in it keeps its operators, so
         // its words don't shift (rebuilt from the text state they lost their kerning and gaps).

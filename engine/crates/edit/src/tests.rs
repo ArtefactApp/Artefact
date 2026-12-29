@@ -11051,3 +11051,33 @@ fn reflow_text_rejoins_soft_wraps_and_keeps_typed_breaks() {
     assert_eq!(block.reflow_text, "One two three four five six\nTail");
 }
 
+
+/// A replacement through the run sources must leave the rows it does not reach as they were.
+#[test]
+fn replace_keeps_untouched_rows() {
+    let mut doc = text_page("BT /F1 10 Tf 12 TL 100 700 Td [(Hello) -300 (World)] TJ T* (second row here) Tj ET");
+    let block = text::text_blocks(&doc, 0).unwrap().swap_remove(0);
+    let start = block.editor_text.find("here").expect("the second row's word is in the paragraph");
+    let (text, sources) = block.replaced(std::slice::from_ref(&(start..start + 4)), "there").expect("the range is on boundaries");
+    let style = BlockStyle { sources, ..Default::default() };
+    text::rewrite_block(&mut doc, 0, 0, Some(&text), &style).unwrap();
+    let after = String::from_utf8_lossy(&page_content_bytes(&doc, 0)).into_owned();
+    assert!(after.contains("-300"), "the first row keeps its TJ kerning: {after}");
+}
+
+/// The rewrite keeps every space typed, so a deleted word must not leave its two neighbouring
+/// spaces behind; a run of spaces the paragraph had is left as it was.
+#[test]
+fn a_deleted_word_leaves_one_space() {
+    let doc = text_page("BT /F1 10 Tf 100 700 Td (one two  three) Tj ET");
+    let block = text::text_blocks(&doc, 0).unwrap().swap_remove(0);
+    assert_eq!(block.editor_text, "one two  three");
+    let two = block.editor_text.find("two").unwrap();
+    let (text, _) = block.replaced(std::slice::from_ref(&(two..two + 3)), "").unwrap();
+    assert_eq!(text, "one  three");
+    let one = block.editor_text.find("one").unwrap();
+    let (text, _) = block.replaced(std::slice::from_ref(&(one..one + 3)), "").unwrap();
+    assert_eq!(text, " two  three");
+    let (text, _) = block.replaced(std::slice::from_ref(&(two..two + 3)), "2").unwrap();
+    assert_eq!(text, "one 2  three");
+}
