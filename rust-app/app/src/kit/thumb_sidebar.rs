@@ -432,7 +432,8 @@ impl Sidebar {
                 ctx.set_popup(menu_id, false);
                 out.push(Out::Menu(slot, a));
             }
-            let idle = !ctx.popup_open(menu_id) && popup_progress(ctx, menu_id) <= 0.0;
+            // Drawn until the fold has landed, or the ••• never gets its glass back.
+            let idle = !hand_over(ctx, menu_id);
             self.menu_idle = if idle { self.menu_idle.saturating_add(1) } else { 0 };
             if self.menu_idle >= 3 {
                 self.menu = None;
@@ -492,6 +493,7 @@ impl Sidebar {
         let down = ui.ctx.input.down;
         let dark = ui.ctx.theme.dark;
         let menu_id = Id::new("thumb sidebar menu");
+        let menu_drawn = self.menu.is_some();
         let groups = v.menu.len();
         let rows: usize = v.menu.iter().map(|g| g.len()).sum();
 
@@ -568,7 +570,7 @@ impl Sidebar {
             }
             let veil = sp.value.clamp(0.0, 1.0);
             card(ui, rect, pictures(ui.ctx, s), veil, 0.0, dark);
-            if veil > 0.01 && rows > 0 && dots(ui, menu_id, rect.center(), veil, s, s == hl) {
+            if veil > 0.01 && rows > 0 && dots(ui, menu_id, rect.center(), veil, s, s == hl, menu_drawn) {
                 self.open_menu(ui.ctx, s, rect, rows, groups, v.below + BELOW_BAR);
             }
         }
@@ -704,7 +706,7 @@ fn card(ui: &mut Ui, rect: Rect, picture: Option<(ImageId, f32)>, veil: f32, lif
 /// The ••• of the current page: a small circle of glass whose menu morphs
 /// out of it. Returns true when tapped. One that is leaving (`live` false)
 /// only fades.
-fn dots(ui: &mut Ui, id: Id, center: Vec2, alpha: f32, page: usize, live: bool) -> bool {
+fn dots(ui: &mut Ui, id: Id, center: Vec2, alpha: f32, page: usize, live: bool, menu_drawn: bool) -> bool {
     if !live {
         let shape = Rect::from_center_size(center, Vec2::splat(DOTS));
         let mut g = Glass::new(shape, Corner::Capsule, ui.ctx.theme.regular);
@@ -724,7 +726,7 @@ fn dots(ui: &mut Ui, id: Id, center: Vec2, alpha: f32, page: usize, live: bool) 
     let gel = PressEffect::update(ui.ctx, &r, 1.0);
     let shape = Rect::from_center_size(center, Vec2::splat(DOTS * gel.scale));
     ui.ctx.set(id.with("shape"), Some((ui.ctx.frame, shape)));
-    let handed = hand_over(ui.ctx, id);
+    let handed = menu_drawn && hand_over(ui.ctx, id);
     let m = ui.ctx.theme.regular;
     let mut g = Glass::new(shape, Corner::Capsule, m);
     let look = ui.ctx.prepare_glass(id, &mut g, true);
