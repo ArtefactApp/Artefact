@@ -756,6 +756,13 @@ fn rank_tabs(doc: &Document, pages: &[ObjRef], annot_index: &std::collections::H
             }
         }
     }
+    // A document bound on the right (`/ViewerPreferences /Direction /R2L`) reads right to left:
+    // mirroring the boxes makes rows and columns run that way.
+    if right_to_left(doc) {
+        for i in &mut items {
+            i.3 = [-i.3[2], i.3[1], -i.3[0], i.3[3]];
+        }
+    }
     let mut ordered: Vec<(usize, usize)> = Vec::with_capacity(items.len());
     for (pi, p) in pages.iter().enumerate() {
         let mut on: Vec<_> = items.iter().filter(|i| i.0 == pi).collect();
@@ -803,6 +810,13 @@ fn rank_tabs(doc: &Document, pages: &[ObjRef], annot_index: &std::collections::H
     for (rank, (fi, wi)) in ordered.into_iter().enumerate() {
         out[fi].widgets[wi].tab = rank;
     }
+}
+
+/// Whether the document is bound on the right (`/ViewerPreferences /Direction /R2L`).
+fn right_to_left(doc: &Document) -> bool {
+    let Some(root) = doc.root() else { return false };
+    let Some(prefs) = doc.get(root).as_dict().and_then(|c| c.get(b"ViewerPreferences")).map(|o| doc.resolve(o)) else { return false };
+    prefs.as_dict().and_then(|p| p.get(b"Direction")).map(|o| doc.resolve(o)).is_some_and(|d| d.as_name() == Some(b"R2L"))
 }
 
 /// Set the tab order of pages (0-based).
@@ -1964,13 +1978,16 @@ pub fn reset(doc: &mut Document, names: Option<&[String]>) -> Result<usize, Form
     if all.is_empty() {
         return Err(FormError::NoForm);
     }
-    if let Some(n) = names
-        && let Some(missing) = n.iter().find(|n| !all.iter().any(|f| &f.name == *n))
-    {
-        return Err(FormError::NoSuchField(missing.clone()));
+    // Looked up in sets, so a reset costs the same per field however many are named.
+    if let Some(n) = names {
+        let existing: std::collections::HashSet<&str> = all.iter().map(|f| f.name.as_str()).collect();
+        if let Some(missing) = n.iter().find(|n| !existing.contains(n.as_str())) {
+            return Err(FormError::NoSuchField(missing.clone()));
+        }
     }
+    let wanted: Option<std::collections::HashSet<&str>> = names.map(|n| n.iter().map(String::as_str).collect());
     let mut changed = 0;
-    for f in all.iter().filter(|f| names.is_none_or(|n| n.contains(&f.name))) {
+    for f in all.iter().filter(|f| wanted.as_ref().is_none_or(|n| n.contains(f.name.as_str()))) {
         if f.value == f.default {
             continue;
         }

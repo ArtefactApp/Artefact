@@ -1243,20 +1243,14 @@ fn empty_box(doc: &Document, w: &Widget) -> Stream {
     form_stream(place, c.into_bytes(), Dict::new())
 }
 
-/// Swap width and height, keeping the center. `None` when that is not a usable widget.
-fn swapped_around_center(r: [f64; 4]) -> Option<[f64; 4]> {
-    if !r.iter().all(|v| v.is_finite()) {
-        return None;
-    }
-    let (x0, y0, x1, y1) = (r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3]));
-    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-    let (nw, nh) = (y1 - y0, x1 - x0);
-    let out = [cx - nw / 2.0, cy - nh / 2.0, cx + nw / 2.0, cy + nh / 2.0];
-    (out.iter().all(|v| v.is_finite()) && out[2] - out[0] >= MIN_FIELD_SIDE && out[3] - out[1] >= MIN_FIELD_SIDE).then_some(out)
-}
-
 /// Change a field's properties (General and Options tabs) and redraw it.
 pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<String, FormError> {
+    // Refused here, before anything is written, rather than stored as a different formula.
+    if let Some(crate::af::Calculate::Notation(n)) = &props.calculate
+        && !crate::af::notation_storable(n)
+    {
+        return invalid(crate::af::NOTATION_NOT_STORABLE);
+    }
     if props.font_size.is_some_and(|size| !size.is_finite() || size < 0.0) {
         return invalid("font size must be a finite, non-negative number");
     }
@@ -1287,12 +1281,11 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
         let Some(w) = f.widgets.get(wi) else {
             return invalid(format!("{name} has no widget {}", wi.saturating_add(1)));
         };
-        let axis_change = (w.rotation % 180 == 0) != (rot % 180 == 0);
+        let _ = w;
+        // The field keeps its place (#4296): turned a quarter, its text is laid out along the long
+        // side of its box and turned onto the field (the appearance box is as wide as the field is
+        // tall), where the box used to swap its sides.
         rotated_rect = Some(None);
-        if axis_change && props.rect.is_none() {
-            let Some(rect) = swapped_around_center(w.rect) else { return invalid("the field is too small") };
-            rotated_rect = Some(Some(rect));
-        }
     }
     // A locked field only takes unlocking (Acrobat greys its properties out).
     if f.locked() && props.locked != Some(false) && *props != (FieldProps { locked: props.locked, ..FieldProps::default() }) {
@@ -1633,6 +1626,35 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
         let mut mk = doc.get(w.obj).as_dict().and_then(|d| d.get(b"MK").map(|m| doc.resolve(m).as_dict().cloned())).flatten().unwrap_or_default();
         mk.set(b"CA".to_vec(), PdfString::text(caption));
         doc.update_dict(w.obj, |d| d.set(b"MK".to_vec(), Object::Dict(mk)))?;
+    }
+    // A kid widget's own `/Q`, which the drawing reads first, takes the new alignment too.
+    if let Some(q) = props.quadding {
+        for w in f.widgets.iter().filter(|w| w.obj != f.obj) {
+            if doc.get(w.obj).as_dict().is_some_and(|d| d.contains(b"Q")) {
+                doc.update_dict(w.obj, |d| d.set(b"Q".to_vec(), Object::Int(q)))?;
+            }
+        }
+    }
+    // A list box's top row follows the size and the items set in this same edit: at a larger
+    // size fewer rows fit, so it scrolls further to keep the selection in view.
+    if f.kind == FieldKind::List && (props.options.is_some() || props.font_size.is_some() || props.look.is_some() || props.rect.is_some()) {
+        let now = fields(doc).into_iter().find(|g| g.obj == f.obj);
+        if let Some(g) = now
+            && let Some(w) = g.widgets.first()
+            && let Some(rows) = w.list
+        {
+            let height = if matches!(w.rotation, 90 | 270) { w.rect[2] - w.rect[0] } else { w.rect[3] - w.rect[1] };
+            let picked: Vec<usize> = g.value.iter().filter_map(|v| g.options.iter().position(|(e, _)| e == v)).collect();
+            let top = crate::appearance::ListRows::top_showing(rows.top, &picked, rows.visible(height), g.options.len());
+            if top != rows.top {
+                doc.update_dict(g.obj, |d| d.set(b"TI".to_vec(), Object::Int(i64::try_from(top).unwrap_or(0))))?;
+                for w in g.widgets.iter().filter(|w| w.obj != g.obj) {
+                    if doc.get(w.obj).as_dict().is_some_and(|d| d.contains(b"TI")) {
+                        doc.update_dict(w.obj, |d| d.set(b"TI".to_vec(), Object::Int(i64::try_from(top).unwrap_or(0))))?;
+                    }
+                }
+            }
+        }
     }
     // A label-only edit must not replace another widget's custom appearances.
     let only = props.caption.as_ref().filter(|_| *props == (FieldProps { caption: props.caption.clone(), ..Default::default() })).map(|(wi, _)| *wi);
