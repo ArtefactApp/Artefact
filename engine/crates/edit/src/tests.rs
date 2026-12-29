@@ -11029,3 +11029,13 @@ fn image_sizes_given_by_reference_are_listed() {
     }
 }
 
+
+#[test]
+fn zz_debug_row() {
+    let src = "BT /F1 12 Tf 14.4 TL 1 0 0 1 72 700 Tm (Alpha paragraph, first row of text.) Tj T* (Alpha paragraph, second row.) Tj ET \
+               BT /F1 12 Tf 14.4 TL 1 0 0 1 72 650 Tm (Bravo paragraph, a single row.) Tj ET";
+    let mut doc = text_page(src);
+    text::replace_block(&mut doc, 0, 0, "Alpha paragraph, first row of text.\nAlpha paragraph, second row.\nAlpha paragraph, a third row.").unwrap();
+    println!("{}", String::from_utf8_lossy(&page_content_bytes(&doc, 0)));
+    for l in text::text_lines(&doc, 0).unwrap() { println!("{:?} base={}", l.text, l.origin_baseline()); }
+}

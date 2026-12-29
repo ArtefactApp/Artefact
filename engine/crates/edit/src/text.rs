@@ -1845,7 +1845,7 @@ fn interpret(
                 if pending < -thr {
                     in_word = false;
                 }
-                carry.gap_space = gap_space;
+                carry.gap_space = gap_space && glyph_count > 0;
                 let _ = in_word;
                 tm = Matrix([1.0, 0.0, 0.0, 1.0, x_text, y_text]).then(&tm);
                 let end = tm.then(&ts.ctm).apply(0.0, ts.rise);
@@ -2403,7 +2403,17 @@ fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine>, bool), E
 }
 
 /// Text → the runs that show it: each run's font resource name and the bytes shown in that font.
-type Encoder = Box<dyn Fn(&str) -> Option<Vec<(String, Vec<u8>)>>>;
+type Encoder = Box<dyn Fn(&str) -> Option<Vec<(String, Vec<u8>, Option<f64>)>>>;
+
+/// A Unicode variation selector (U+FE00..U+FE0F): it picks a variant of the character before it
+/// and has no glyph of its own. The Type 3 fallback gives it an empty zero-width glyph instead of
+/// failing the edit on it.
+fn is_variation_selector(ch: char) -> bool {
+    matches!(u32::from(ch), 0xFE00..=0xFE0F)
+}
+
+/// A variation selector's glyph procedure: nothing painted, zero advance.
+const SELECTOR_GLYPH_PROC: &[u8] = b"0 0 0 0 0 0 d1\n";
 
 fn is_win_ansi_char(c: char) -> bool {
     c == '\t' || pdfcraft_fonts::win_ansi_byte(c).is_some()
@@ -2790,7 +2800,13 @@ fn type3_font(
     // The faces differ in coverage (e.g. of Cyrillic), so use the best face that has every
     // character. When none has them all, the best face reports the character it lacks. Hebrew
     // text keeps the Hebrew face and takes each character it lacks from the next face that has it.
-    let face = if hebrew { faces.first().copied() } else { fallback_face(&faces, &chars, |face, ch| japanese_glyph_from(face, ch).is_ok()) }
+    // A variation selector has no outline anywhere: it takes a glyph slot of its own below, so the
+    // face is chosen by the characters that have outlines.
+    let named: Vec<char> = chars.iter().copied().filter(|ch| !is_variation_selector(*ch)).collect();
+    if named.is_empty() {
+        return Err(EditError::Invalid("replacement text is empty".into()));
+    }
+    let face = if hebrew { faces.first().copied() } else { fallback_face(&faces, &named, |face, ch| japanese_glyph_from(face, ch).is_ok()) }
         .ok_or_else(|| no_fallback_font(text))?;
     let others: &[&CraftFont] = if hebrew { faces.get(1..).unwrap_or_default() } else { &[] };
     // Every outline is read before the document is touched, so a character that fails leaves it
@@ -2800,7 +2816,7 @@ fn type3_font(
     for (i, ch) in chars.into_iter().enumerate() {
         // The chosen face first, then the faces after it (Hebrew text takes a character the Hebrew
         // face lacks from the next face that has it); a character no face draws is reported once.
-        let mut drawn = type3_glyph(face, ch)?;
+        let mut drawn = if is_variation_selector(ch) { Some((SELECTOR_GLYPH_PROC.to_vec(), 0.0)) } else { type3_glyph(face, ch)? };
         for f in others.iter().copied() {
             if drawn.is_some() {
                 break;
@@ -2908,16 +2924,21 @@ fn add_type3_font(doc: &mut Document, fonts_res: &mut Dict, face: &CraftFont, he
 
 /// The runs that show `text` in the fallback: consecutive characters in one font form one run, so
 /// a font is switched only where the text moves to another font. `None` if a character has no code.
-fn type3_encode(fallback: &Type3Fallback, text: &str) -> Option<Vec<(String, Vec<u8>)>> {
-    let mut runs: Vec<(usize, Vec<u8>)> = Vec::new();
+fn type3_encode(fallback: &Type3Fallback, text: &str) -> Option<Vec<(String, Vec<u8>, Option<f64>)>> {
+    let mut runs: Vec<(usize, Vec<u8>, Option<f64>)> = Vec::new();
     for ch in text.chars() {
         let (font, code) = *fallback.codes.get(&ch)?;
+        // A variation selector forms a run of its own, shown at character spacing zero.
+        if is_variation_selector(ch) {
+            runs.push((font, vec![code], Some(0.0)));
+            continue;
+        }
         match runs.last_mut() {
-            Some((last, bytes)) if *last == font => bytes.push(code),
-            _ => runs.push((font, vec![code])),
+            Some((last, bytes, None)) if *last == font => bytes.push(code),
+            _ => runs.push((font, vec![code], None)),
         }
     }
-    runs.into_iter().map(|(font, bytes)| Some((fallback.names.get(font)?.clone(), bytes))).collect()
+    runs.into_iter().map(|(font, bytes, spacing)| Some((fallback.names.get(font)?.clone(), bytes, spacing))).collect()
 }
 
 /// The source font's own TrueType/OpenType program, when the document embeds a complete one whose
@@ -3168,9 +3189,15 @@ fn replace_line_inlined(doc: &mut Document, page: usize, line: usize, text: &str
                 let runs = type3_encode(&fallback, &fallback_shown)
                     .ok_or_else(|| EditError::Invalid(format!("\"{text}\" can't be shown by the {} fallback", fallback.family)))?;
                 let size = font_size_before(&ops, first).unwrap_or(target.size);
-                for (name, bytes) in runs {
+                for (name, bytes, spacing) in runs {
                     replacement.push(Op::new("Tf", vec![Object::name(&name), pdfcraft_content::num(size)]));
+                    if let Some(tc) = spacing {
+                        replacement.push(Op::new("Tc", vec![pdfcraft_content::num(tc)]));
+                    }
                     replacement.push(Op::new("Tj", vec![Object::String(PdfString::literal(bytes))]));
+                    if spacing.is_some() {
+                        replacement.push(Op::new("Tc", vec![pdfcraft_content::num(target.origin.state.char_spacing)]));
+                    }
                 }
                 replacement.push(Op::new("Tf", vec![Object::name(&target.font), pdfcraft_content::num(size)]));
                 substituted = Some(format!("{} Type3", fallback.family));
@@ -3844,9 +3871,9 @@ fn rewrite_block_from(
                     *count = count.saturating_add(1);
                 }
                 fallback.widths.iter().map(|(ch, width)| counts.get(ch).copied().unwrap_or(0) as f64 * width * size).sum::<f64>()
-                    + s.chars().count() as f64 * o_state.char_spacing
+                    + s.chars().filter(|c| !is_variation_selector(*c)).count() as f64 * o_state.char_spacing
             }
-            _ => std_width(s, size) + s.chars().count() as f64 * o_state.char_spacing,
+            _ => std_width(s, size) + s.chars().filter(|c| !is_variation_selector(*c)).count() as f64 * o_state.char_spacing,
         };
         t * o_state.scale * k
     };
@@ -3880,7 +3907,7 @@ fn rewrite_block_from(
     let new_font = !reuse;
     let (show_font, encode): (String, Encoder) = if let Some(m) = metrics.clone().filter(|_| reuse) {
         let name = font_name.clone();
-        (font_name.clone(), Box::new(move |s: &str| m.encode(s).map(|bytes| vec![(name.clone(), bytes)])))
+        (font_name.clone(), Box::new(move |s: &str| m.encode(s).map(|bytes| vec![(name.clone(), bytes, None)])))
     } else if let Some(fallback) = type3.clone() {
         substituted = Some(format!("{} Type3", fallback.family));
         let first = fallback.names.first().cloned().ok_or_else(no_japanese_font)?;
@@ -3905,7 +3932,7 @@ fn rewrite_block_from(
             substituted = Some(base.to_string());
         }
         let shown = name.clone();
-        (name, Box::new(move |s: &str| Some(vec![(shown.clone(), pdfcraft_fonts::win_ansi(s))])))
+        (name, Box::new(move |s: &str| Some(vec![(shown.clone(), pdfcraft_fonts::win_ansi(s), None)])))
     };
     // Line spacing in text space: the paragraph's own (scaled with the size), or 1.2 × the size.
     let lead = match style.line_spacing {
@@ -4028,12 +4055,18 @@ fn rewrite_block_from(
                 let indic_piece = if metrics.visual_order { crate::indic::to_visual(piece) } else { piece.to_owned() };
                 block_ops.extend(source_show(metrics, &indic_piece, size, space, o_state.char_spacing, tw)?);
             } else {
-                for (font, bytes) in encode(piece).ok_or_else(|| EditError::Invalid(format!("\"{line}\" can't be shown")))? {
+                for (font, bytes, spacing) in encode(piece).ok_or_else(|| EditError::Invalid(format!("\"{line}\" can't be shown")))? {
                     if font != shown_font {
                         block_ops.push(Op::new("Tf", vec![Object::name(&font), n(size)]));
                         shown_font = font;
                     }
+                    if let Some(tc) = spacing {
+                        block_ops.push(Op::new("Tc", vec![n(tc)]));
+                    }
                     block_ops.push(Op::new("Tj", vec![Object::String(PdfString::literal(bytes))]));
+                    if spacing.is_some() {
+                        block_ops.push(Op::new("Tc", vec![n(o_state.char_spacing)]));
+                    }
                 }
             }
             if stretch > 0.0 && piece.ends_with(' ') {

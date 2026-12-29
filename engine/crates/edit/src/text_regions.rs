@@ -281,6 +281,38 @@ fn starts_list_item(row: &[usize], lines: &[TextLine]) -> bool {
     row.iter().filter_map(|i| lines.get(*i)).map(|l| l.text.trim_start()).find(|t| !t.is_empty()).is_some_and(opens_with_marker)
 }
 
+/// The size most of a row's width is set in.
+fn dominant_size(row: &[usize], lines: &[TextLine]) -> Option<f64> {
+    let mut widths: Vec<(f64, f64)> = Vec::new();
+    for line in row.iter().filter_map(|index| lines.get(*index)) {
+        let width = (line.rect[2] - line.rect[0]).max(0.0);
+        match widths.iter_mut().find(|(size, _)| (size - line.size).abs() < 0.01) {
+            Some((_, total)) => *total += width,
+            None => widths.push((line.size, width)),
+        }
+    }
+    widths.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|(size, _)| size)
+}
+
+/// Whether `row` opens a body paragraph under a larger heading `above`: `row` is set distinctly
+/// smaller, the `next` row continues it in the same size from the same left edge, and the step
+/// between those two (the body's leading) differs from `gap`, the step down from the heading.
+fn heading_over_body(above: &[usize], row: &[usize], next: Option<&Vec<usize>>, gap: f64, lines: &[TextLine]) -> bool {
+    let (Some(heading), Some(body), Some(next)) = (dominant_size(above, lines), dominant_size(row, lines), next) else { return false };
+    let Some(following) = dominant_size(next, lines) else { return false };
+    let (Some(first), Some(nfirst)) = (row.first().and_then(|i| lines.get(*i)), next.first().and_then(|i| lines.get(*i))) else { return false };
+    let (Some(frame), Some(nframe)) = (frame_row_rect(row, lines), frame_row_rect(next, lines)) else { return false };
+    let leading = first.frame_origin().1 - nfirst.frame_origin().1;
+    let scale = gap.abs().max(leading.abs());
+    body < heading * 0.9
+        && body.min(following) >= body.max(following) * 0.9
+        && same_plane(first, nfirst)
+        && (nframe[0] - frame[0]).abs() < heading.max(1.0)
+        && leading > body * 0.8
+        && leading < body * 2.05
+        && (leading - gap).abs() > scale * 0.08 + 0.5
+}
+
 fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
     let mut rows: Vec<Vec<usize>> = Vec::new();
     for (i, line) in lines.iter().enumerate() {
@@ -322,7 +354,8 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
         }
     }
     let mut blocks: Vec<TextBlock> = Vec::new();
-    for row in rows {
+    for row_at in 0..rows.len() {
+        let Some(row) = rows.get(row_at).cloned() else { continue };
         let Some(first) = row.first().and_then(|i| lines.get(*i)) else { continue };
         let (Some(rect), Some(frame)) = (row_rect(&row, lines), frame_row_rect(&row, lines)) else { continue };
         let joins = blocks.last().is_some_and(|block| {
@@ -336,22 +369,69 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
             let Some(prev) = prev_row.first().and_then(|i| lines.get(*i)) else { return false };
             let Some(pr) = frame_row_rect(prev_row, lines) else { return false };
             let gap = prev.frame_origin().1 - first.frame_origin().1;
+            let tol = prev.size.max(first.size).max(1.0);
+            // Once a paragraph has two rows, its own leading is the measured baseline gap. A
+            // blank line is about twice that, so a wider gap is the next paragraph (#2517). A
+            // single row uses the text object's TL when it has one: a gap equal to that TL
+            // joins, and a gap of twice the TL does not. A step that repeats on the following
+            // row is that leading; one large gap, with no second step to compare, stays a break.
+            let above = block.rows.len().checked_sub(2).and_then(|i| block.rows.get(i));
+            let above_first = above.and_then(|row| row.first()).and_then(|i| lines.get(*i));
+            let own_leading = above_first.map(|line| (line.frame_origin().1 - prev.frame_origin().1).abs());
+            // A producer can write each body paragraph as a separate multi-line text object. A
+            // little extra space at that boundary is significant even below the blank-line
+            // threshold.
+            if first.scope.is_none()
+                && first.origin.bt_op != prev.origin.bt_op
+                && let Some(above_first) = above_first
+                && above_first.origin.bt_op == prev.origin.bt_op
+                && let Some(lead) = own_leading.filter(|lead| *lead > tol * 0.8)
+                && gap > lead * 1.15
+            {
+                return false;
+            }
             // Once a block has a line pitch, a clearly wider step is the space between two
             // paragraphs (browsers set paragraphs a margin apart at the same pitch inside).
             // Reading splits at a smaller step than editing does. Only rows of one size have a
             // pitch: a card whose rows grow (a label over a heading) steps wider as it grows.
             let same_size = |a: &TextLine, b: &TextLine| (a.size - b.size).abs() <= a.size.max(b.size) * 0.05;
-            let pitch = block
-                .rows
-                .len()
-                .checked_sub(2)
-                .and_then(|i| block.rows.get(i))
-                .and_then(|r| r.first())
-                .and_then(|i| lines.get(*i))
-                .filter(|l| same_size(l, prev) && same_size(prev, first))
-                .map(|l| l.frame_origin().1 - prev.frame_origin().1);
             let step = if mixed { 1.25 } else { 1.15 };
-            if pitch.is_some_and(|p| p > 0.0 && gap > p * step + 0.5) {
+            if above_first.is_some_and(|a| same_size(a, prev) && same_size(prev, first))
+                && own_leading.is_some_and(|p| p > 0.0 && gap > p * step + 0.5)
+            {
+                return false;
+            }
+            let stated = (prev.origin.state.leading > 0.0).then(|| prev.wrap_leading()).filter(|lead| lead.is_finite() && *lead > tol * 0.4);
+            // The next row is not in this block yet. Its gap is only a leading when it matches
+            // this one: a blank line is a single wider gap and has no matching step after it.
+            let repeated = rows.get(row_at.saturating_add(1)).and_then(|next| {
+                let nfirst = next.first().and_then(|i| lines.get(*i))?;
+                let nframe = frame_row_rect(next, lines)?;
+                let ngap = first.frame_origin().1 - nfirst.frame_origin().1;
+                let same = same_plane(first, nfirst)
+                    && (mixed || same_style(first, nfirst))
+                    && first.size.min(nfirst.size) >= first.size.max(nfirst.size) * 0.4
+                    && (nframe[0] - frame[0]).abs() < tol;
+                let scale = gap.abs().max(ngap.abs());
+                if same && ngap > tol * 0.8 && scale < tol * 4.0 && (ngap - gap).abs() <= scale * 0.08 + 0.5 { Some(gap) } else { None }
+            });
+            // A lone row with none of those: the step to the row after it is the leading of the
+            // paragraph it opens, and the gap above it is a heading's or a blank line's when it
+            // is much wider (#3577).
+            let following = rows.get(row_at.saturating_add(1)).and_then(|next| {
+                let nfirst = next.first().and_then(|i| lines.get(*i))?;
+                let ngap = first.frame_origin().1 - nfirst.frame_origin().1;
+                (same_plane(first, nfirst) && ngap > tol * 0.8 && ngap < tol * 2.05).then_some(ngap)
+            });
+            let max_gap = own_leading
+                .filter(|lead| *lead > tol * 0.4)
+                .or(stated)
+                .or(repeated)
+                .map_or_else(|| following.map_or(tol * 2.05, |lead| (lead * 1.35).min(tol * 2.05)), |lead| lead * 1.5);
+            // A heading over its body (#1756): this row is distinctly smaller than the one above,
+            // and opens rows of its own size at a leading of their own, which the step down from
+            // the larger row is not (a heading's space after it).
+            if heading_over_body(prev_row, &row, rows.get(row_at.saturating_add(1)), gap, lines) {
                 return false;
             }
             // A row half the size of the one above, or one well under two thirds of it in another
@@ -363,7 +443,6 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
             if mixed && (ratio < 0.5 || (family && ratio < 0.6)) {
                 return false;
             }
-            let tol = prev.size.max(first.size).max(1.0);
             // The block opens with a list marker and this row sits further right: the item's text
             // is at a hanging indent, so the row it wrapped onto continues it (#2564). A row at
             // the block's own left edge is already covered by the match on `pr[0]`. Both boxes are
@@ -384,7 +463,7 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
                 && aligned
                 && first.size.min(prev.size) >= first.size.max(prev.size) * 0.4
                 && gap > first.size.min(prev.size) * 0.8
-                && gap < first.size.max(prev.size) * 2.5
+                && gap < max_gap
         });
         if !joins {
             blocks.push(TextBlock {
