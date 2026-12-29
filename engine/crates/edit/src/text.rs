@@ -622,6 +622,11 @@ pub struct TextBlock {
     pub rows: Vec<Vec<usize>>,
     /// Text for the inline editor, with a newline only between visual rows.
     pub editor_text: String,
+    /// The text a width change should reflow: `editor_text` with the rows a rewrite wrapped
+    /// (`/PCSoft`) rejoined, each by the separators the wrap consumed, and the breaks it kept
+    /// (`/PCHard`) as newlines. A row not marked rejoins only where it reaches the paragraph's
+    /// right edge like a wrapped body line.
+    pub reflow_text: String,
     /// Byte ranges in `editor_text` and their source line indexes.
     pub spans: Vec<(std::ops::Range<usize>, usize)>,
     /// Each visual row's baseline height in user space, top row first.
@@ -4644,6 +4649,7 @@ mod tests {
             lines: Vec::new(),
             rows: Vec::new(),
             editor_text: text.into(),
+            reflow_text: text.into(),
             spans: Vec::new(),
             baselines: Vec::new(),
             invisible: false,

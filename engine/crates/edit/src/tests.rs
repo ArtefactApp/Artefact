@@ -11036,3 +11036,16 @@ fn image_sizes_given_by_reference_are_listed() {
 
 
 
+
+/// A rewrite's wraps rejoin when the box widens, and the breaks typed stay: `reflow_text` reads
+/// the `/PCSoft` and `/PCHard` markers the rewrite wrote.
+#[test]
+fn reflow_text_rejoins_soft_wraps_and_keeps_typed_breaks() {
+    let mut doc = text_page("BT /F1 10 Tf 12 TL 72 700 Td (Old) Tj ET");
+    let style = text::BlockStyle { width: Some(60.0), align: Some(added::Align::Left), ..Default::default() };
+    text::rewrite_block(&mut doc, 0, 0, Some("One two three four five six\nTail"), &style).unwrap();
+    let doc = reopen(&doc);
+    let block = &text::text_blocks(&doc, 0).unwrap()[0];
+    assert!(block.editor_text.matches('\n').count() > 1, "the first row wrapped: {:?}", block.editor_text);
+    assert_eq!(block.reflow_text, "One two three four five six\nTail");
+}
