@@ -327,12 +327,12 @@ mod tests {
         // The owner's iPhone, 428 by 926: 19.7 to 407.7 across, 805.1 to
         // 905.2 down.
         let screen = rust_glass::rect(0.0, 0.0, 428.0, 926.0);
-        let area = rust_glass::rect(0.0, 47.0, 428.0, 906.0);
+        let area = rust_glass::rect(0.0, 47.0, 428.0, 859.0);
         let r = place(screen, area);
         assert!((r.min.x - 20.0).abs() < 0.5 && (r.max.x - 408.0).abs() < 0.5, "{r:?}");
         assert!((r.max.y - 905.0).abs() < 0.5 && (r.height() - 100.0).abs() < 0.5, "{r:?}");
         // Clear of a three button navigation bar.
-        let area = rust_glass::rect(0.0, 28.0, 412.0, 844.0);
+        let area = rust_glass::rect(0.0, 28.0, 412.0, 816.0);
         let r = place(rust_glass::rect(0.0, 0.0, 412.0, 892.0), area);
         assert!((r.max.y - 836.0).abs() < 0.5, "{r:?}");
     }
