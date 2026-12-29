@@ -824,11 +824,22 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
             size = rows.size;
             let line = rows.row;
             let mut y = height - rows.inset;
-            for (export, display) in f.options.iter().skip(rows.top) {
+            // `/I` (Table 233) names the selected options by position, which tells apart options
+            // that share an export value; it counts where each position's export is a value.
+            let by_position: Option<Vec<usize>> = fobj
+                .as_dict()
+                .and_then(|d| d.get(b"I"))
+                .and_then(|i| doc.resolve(i).as_array().map(|a| a.iter().filter_map(|o| doc.resolve(o).as_int()).filter_map(|i| usize::try_from(i).ok()).collect::<Vec<_>>()))
+                .filter(|idx| !idx.is_empty() && idx.iter().all(|&i| f.options.get(i).is_some_and(|(e, _)| values.contains(e))));
+            for (position, (export, display)) in f.options.iter().enumerate().skip(rows.top) {
                 if y - line < 0.0 {
                     break;
                 }
-                if values.contains(export) {
+                let selected = match &by_position {
+                    Some(idx) => idx.contains(&position),
+                    None => values.contains(export),
+                };
+                if selected {
                     c.push_str(&format!("0.6 0.75 0.86 rg\n{} {} {} {} re f\n", n(bw), n(y - line), n(width - 2.0 * bw), n(line)));
                 }
                 show(&mut body, pad, y - line + size * 0.25, display, size);

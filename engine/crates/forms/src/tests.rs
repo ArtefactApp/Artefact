@@ -4464,3 +4464,24 @@ fn need_appearances_draws_a_check_box_from_its_mk_caption() {
     let copy = with_field_appearances(&plain).expect("fields to draw");
     assert_eq!(e(&copy), e(&plain), "without /MK the box keeps its own");
 }
+
+/// A list box whose options share an export value highlights the one `/I` names, not every twin.
+#[test]
+fn a_list_box_with_duplicate_exports_highlights_the_option_i_names() {
+    let make = |extra: &str| {
+        document(&[
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >>".into(),
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>".into(),
+            "<< /Fields [5 0 R] /NeedAppearances true /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 6 0 R >> >> >>".into(),
+            format!("<< /Type /Annot /Subtype /Widget /FT /Ch /T (dup) /Opt [[(1) (One)] [(1) (Uno)] [(2) (Two)]] {extra} /DA (/Helv 12 Tf 0 g) /Rect [50 600 200 680] /P 3 0 R >>"),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        ])
+    };
+    let rows = |doc: &Document| {
+        let copy = with_field_appearances(doc).expect("drawn");
+        ap(&copy, &field(&fields(&copy), "dup").widgets[0]).matches("0.6 0.75 0.86 rg").count()
+    };
+    assert_eq!(rows(&make("/V (1) /I [1]")), 1, "only the second option");
+    assert_eq!(rows(&make("/V (1)")), 2, "without /I both twins show");
+}

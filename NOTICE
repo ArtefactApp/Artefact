@@ -72,6 +72,8 @@ Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT 
 - Redaction: unused Type 3 glyph programs and fonts are unlinked from the saved file (32a9af4d0, F-011; engine/crates/redact/src/type3.rs, type3_tables.rs).
 - Forms: a read-only radio button is not picked or left, and radio buttons sharing an on state turn on one at a time (1e91e8a93, #6038).
 - Signing: the first signature drops /NeedAppearances so Acrobat recognises it, after the engine has drawn the fields (a62633e90, d4b8c94a0, 82c2009d0, #5939).
+- Annotations: separate line, fill and text opacity (/CA, /ca, /PCTextOpacity) after pdfcraft at d79145e (annot/src/appearance.rs part_opacity); cloudy squares and circles; a text markup past /Rect widens its box (pdfcraft point_reach idea, own code).
+- Forms: with /NeedAppearances a check box or radio button with an /MK is drawn from its caption, and a list box with duplicate export values highlights the option /I names (pdfcraft at d79145e, own code).
 
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
