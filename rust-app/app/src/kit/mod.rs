@@ -21,6 +21,7 @@ pub mod pager;
 pub mod qr;
 pub mod rows;
 pub mod text;
+pub mod thumb_sidebar;
 pub mod tiles;
 pub mod tone;
 pub mod tool_icons;
