@@ -1755,8 +1755,41 @@ fn touch(d: &mut Dict, meta: &Meta) {
     }
 }
 
-/// Delete a comment together with its pop-up and its replies (and theirs), as Acrobat does.
+/// Delete a comment together with its pop-up and its replies (and theirs), as Acrobat does. The
+/// members of a group it is primary of (`/RT /Group`) stay, each a comment of its own (§12.5.6.2
+/// lists deletion among the operations on the entire group, but Acrobat deletes by member).
+/// A locked comment, or a locked reply that would go with it, is refused.
 pub fn delete_annotation(doc: &mut Document, page: usize, index: usize) -> Result<(), AnnotError> {
+    let (p, list, doomed, released) = deletion(doc, page, index)?;
+    let kept: Vec<Object> = list.into_iter().enumerate().filter(|(i, e)| *i != index && !goes_with(e, &doomed)).map(|(_, e)| e).collect();
+    for r in released {
+        // Left without its primary the member reads as a comment of its own: `/RT /Group` stays.
+        doc.update_dict(r, |d| {
+            d.remove(b"IRT");
+        })?;
+    }
+    change_annots(doc, p, kept)
+}
+
+/// Whether [`delete_annotation`] would delete the comment at `page` and `index`, without doing it.
+pub fn deletable(doc: &Document, page: usize, index: usize) -> Result<(), AnnotError> {
+    deletion(doc, page, index).map(|_| ())
+}
+
+/// A Replace Text caret: `/IT /Replace`, grouped under its strikeout.
+fn is_replace_caret(d: &Dict) -> bool {
+    d.name(b"Subtype") == Some(b"Caret") && d.name(b"RT") == Some(b"Group")
+}
+
+/// A Replace Text strikeout (`/IT /StrikeOutTextEdit`).
+fn is_text_edit_strikeout(d: &Dict) -> bool {
+    d.name(b"Subtype") == Some(b"StrikeOut") && d.name(b"IT") == Some(b"StrikeOutTextEdit")
+}
+
+type Deletion = (ObjRef, Vec<Object>, HashSet<ObjRef>, Vec<ObjRef>);
+
+/// What deleting a comment takes with it, and the group members it leaves.
+fn deletion(doc: &Document, page: usize, index: usize) -> Result<Deletion, AnnotError> {
     let p = page_ref(doc, page)?;
     let list = annots(doc, p);
     let target = list.get(index).cloned().ok_or(AnnotError::NoSuchAnnotation { page, index })?;
@@ -1765,9 +1798,20 @@ pub fn delete_annotation(doc: &mut Document, page: usize, index: usize) -> Resul
     }
     // An inline comment has no reference to collect; the pop-up it names still goes.
     let seed = target.as_ref().or_else(|| target.as_dict().and_then(|d| d.reference(b"Popup")));
-    let doomed = with_replies_and_popups(doc, &list, seed);
-    let kept: Vec<Object> = list.into_iter().enumerate().filter(|(i, e)| *i != index && !goes_with(e, &doomed)).map(|(_, e)| e).collect();
-    change_annots(doc, p, kept)
+    // Replace Text is one comment: its caret and its strikeout go together, whichever is deleted.
+    let mut seeds: Vec<ObjRef> = seed.into_iter().collect();
+    if let Some(d) = target.as_ref().map(|r| annot_dict(doc, r)).filter(is_replace_caret)
+        && let Some(strike) = d.reference(b"IRT")
+        && is_text_edit_strikeout(&annot_dict(doc, strike))
+    {
+        seeds.push(strike);
+    }
+    let (doomed, released) = replies_popups_and_released(doc, &list, seeds);
+    // A locked reply can't be deleted, so it doesn't go with what it answers either.
+    if doomed.iter().any(|r| Some(*r) != target.as_ref() && flags(doc, *r) & FLAG_LOCKED != 0) {
+        return Err(AnnotError::Invalid("a reply to it is locked".into()));
+    }
+    Ok((p, list, doomed, released))
 }
 
 /// Whether the `/Annots` entry `entry` goes with `going` (from [`with_replies_and_popups`]): it is
@@ -1809,6 +1853,41 @@ pub fn with_replies_and_popups(doc: &Document, list: &[Object], doomed: impl Int
         todo.extend(doc.get(r).as_dict().and_then(|d| d.reference(b"Popup")));
     }
     going
+}
+
+/// [`with_replies_and_popups`] for a deletion: a member of a group (`/RT /Group`) whose primary
+/// goes is not among them but released: it is returned apart, to lose its `/IRT`.
+fn replies_popups_and_released(doc: &Document, list: &[Object], doomed: impl IntoIterator<Item = ObjRef>) -> (HashSet<ObjRef>, Vec<ObjRef>) {
+    let mut hanging: HashMap<ObjRef, Vec<(ObjRef, bool)>> = HashMap::new();
+    for e in list {
+        let obj = doc.resolve(e);
+        let Some(d) = obj.as_dict() else { continue };
+        let Some(goes) = e.as_ref().or_else(|| d.reference(b"Popup")) else { continue };
+        if let Some(on) = d.reference(b"IRT") {
+            hanging.entry(on).or_default().push((goes, d.name(b"RT") == Some(b"Group") && e.as_ref().is_some() && !is_replace_caret(d)));
+        }
+        if let Some(on) = d.reference(b"Parent") {
+            hanging.entry(on).or_default().push((goes, false));
+        }
+    }
+    let mut going = HashSet::new();
+    let mut released = Vec::new();
+    let mut todo: Vec<ObjRef> = doomed.into_iter().collect();
+    while let Some(r) = todo.pop() {
+        if !going.insert(r) {
+            continue;
+        }
+        for (child, member) in hanging.get(&r).into_iter().flatten() {
+            if *member {
+                released.push(*child);
+            } else {
+                todo.push(*child);
+            }
+        }
+        todo.extend(doc.get(r).as_dict().and_then(|d| d.reference(b"Popup")));
+    }
+    released.retain(|r| !going.contains(r));
+    (going, released)
 }
 
 /// Change a comment's text. Text boxes are redrawn to show it, and their rectangle follows the
@@ -2475,6 +2554,13 @@ fn final_ref(doc: &Document, mut r: ObjRef) -> ObjRef {
         }
     }
     r
+}
+
+impl Summary {
+    /// Whether this comment is a member of a group: `/RT /Group` with a primary that is there.
+    pub fn is_group_member(&self) -> bool {
+        self.grouped && self.parent.is_some()
+    }
 }
 
 /// Every comment (see [`is_comment_subtype`]), ordered by page and then top edge.
