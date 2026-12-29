@@ -19,6 +19,23 @@ pub(super) fn hint(ctx: &mut Context, label: &'static str, with_keys: &'static s
     if ctx.get::<bool>(Id::new("viewer key hints")) { with_keys } else { label }
 }
 
+#[cfg(test)]
+mod help_tests {
+    use super::*;
+
+    #[test]
+    fn help_leaves_plain_slashes_alone() {
+        let mut ctx = Context::new();
+        let slash = Key::Char('/');
+        ctx.input.keys.push((slash, Modifiers::default()));
+        assert!(!take_help(&mut ctx));
+        assert!(ctx.input.key(slash));
+        ctx.input.keys = vec![(slash, Modifiers { ctrl: true, ..Default::default() })];
+        assert!(take_help(&mut ctx));
+        assert!(!ctx.input.key(slash));
+    }
+}
+
 /// What a key does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
@@ -69,18 +86,6 @@ pub(super) fn handle(state: &mut State, ctx: &mut Context, data: &mut Data, doc:
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn help_leaves_plain_slashes_alone() {
-        let mut ctx = Context::new();
-        let slash = Key::Char('/');
-        ctx.input.keys.push((slash, Modifiers::default()));
-        assert!(!take_help(&mut ctx));
-        assert!(ctx.input.key(slash));
-        ctx.input.keys = vec![(slash, Modifiers { ctrl: true, ..Default::default() })];
-        assert!(take_help(&mut ctx));
-        assert!(!ctx.input.key(slash));
-    }
 
     #[test]
     fn the_kotlin_shortcuts() {
