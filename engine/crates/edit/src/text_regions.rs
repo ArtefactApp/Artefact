@@ -907,7 +907,11 @@ pub(super) fn rewrite_styled_block(
             }
             let s = ch.to_string();
             let name = if let Some(resource) = overrides.get(&index).and_then(|r| r.resource.as_ref()).or(style.resource.as_ref()) {
-                if !metrics.get(resource).is_some_and(|m| source_encodes(m, &s)) {
+                // A character the font's encoding lacks but its complete program draws (a combining
+                // mark) is shaped in that program.
+                let shaped = pdfcraft_fonts::source_shaping::required(&s)
+                    && source_program(doc, &fonts, resource).is_some_and(|bytes| pdfcraft_fonts::embedding::covers(&bytes, &s));
+                if !shaped && !metrics.get(resource).is_some_and(|m| source_encodes(m, &s)) {
                     return Err(EditError::Invalid(format!("the selected font resource {resource} cannot show U+{:04X}", u32::from(ch))));
                 }
                 resource.clone()

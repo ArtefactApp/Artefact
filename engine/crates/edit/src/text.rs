@@ -3866,7 +3866,7 @@ fn rewrite_block_from(
     // own text space below; the styled region path lays rows out along the page's x axis.
     let upright = members.iter().all(|line| line.upright());
     if !upright && (!style.ranges.is_empty() || style.resource.is_some()) {
-        return Err(EditError::Invalid("formatting part of turned text, or choosing a document font for it, isn't supported yet".into()));
+        return Err(EditError::Invalid("formatting part of turned text, or choosing a document font for it, needs text that is upright on the displayed page".into()));
     }
     let visual_indic = members.iter().any(|line| line.visual_order);
     if upright
