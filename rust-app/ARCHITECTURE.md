@@ -112,6 +112,19 @@ wiring work):
   symbols' ink widths, items of least priority dropped when room runs out), `edge_bands`,
   `page_indicator` and `Swap` (text that changes without ghosting). Menus are drawn by the caller's
   `menus` callback inside the library's morph menu. The PDF viewer builds its items in `viewer/bars.rs`.
+- `kit/thumb_sidebar.rs` — the thumbnail sidebar, after Preview's on the owner's iPhone: a column 134.5 pt
+  wide (thumbnails 111 wide, 12 in and 12 apart, the first 22 below the top bar, corners of 8) that slides
+  in from the leading edge on a critically damped spring and pushes the pages aside (Reduce Motion: the
+  pages move at once, the column fades). It is content, no glass; the current page wears a black veil at
+  0.2 and a 20 pt glass ••• whose page menu (titled "Page N", rows given by the caller) morphs out of it.
+  Tap goes to a page, touch and hold opens the menu, hold then move carries the page (the others slide
+  aside, the column scrolls near its ends). Only the rows on screen are laid out; `visible()` says which
+  pictures to ask for. `push()` is the width the pages give up; `open_now()` keeps it as a still column
+  (tablets). The shell takes it into account: `Top::sidebar` moves the Thumbnails circle to the column's
+  corner and fades Back, `bottom_bar`'s `cover` makes the leading group give way from its leading end.
+  The viewer's use is `viewer/sidebar.rs` (pictures, page menu, page edits with Undo toasts); the canvas
+  holds new tiles and keeps zoomed pages' size while the column slides (`Canvas::set_resizing`), and a
+  pinch that spreads the pages by an eighth puts the column away.
 - `screens/viewer/` — the document viewer: `mod.rs` (screen, bars), `canvas.rs` (pages: tiles, zoom,
   pinch, fling, scroll modes). It exposes a `PageMap` (page rect on screen <-> page points) and an
   overlay hook so other modules draw and take input on top of pages.

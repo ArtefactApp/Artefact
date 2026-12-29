@@ -19,7 +19,7 @@ use rust_glass::geometry::smoothstep;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::{BEAT, tinted};
-use rust_glass::widgets::popup::{popup, popup_progress};
+use rust_glass::widgets::popup::{hand_over, popup, popup_from, popup_progress, publish_plain};
 use rust_glass::widgets::press::PressEffect;
 
 use crate::screens::viewer::icons::{self, Glyph};
@@ -28,6 +28,8 @@ use crate::screens::viewer::icons::{self, Glyph};
 pub const BUTTON: f32 = 44.0;
 /// Between two circles, and between the last leading circle and the title.
 pub const GAP: f32 = 12.0;
+/// The bottom groups may close up to this before a tool gives way.
+const MIN_GAP: f32 = 8.0;
 /// The bottom groups' height.
 pub const GROUP_H: f32 = 48.0;
 /// The title's size (iOS Headline).
@@ -51,6 +53,8 @@ const CHEVRON: f32 = 17.4;
 const CHEVRON_GAP: f32 = 8.0;
 /// The document menu's edge, before the title's.
 const MENU_LEAD: f32 = 61.1;
+/// The title's menu grows out of a capsule this far round its text.
+const TITLE_PAD: f32 = 10.0;
 
 // ------------------------------------------------------------------ metrics
 
@@ -288,6 +292,10 @@ pub struct Top<'a, A> {
     /// The title and the trailing circles, 0 to 1: they fade while
     /// something else (Find) takes the row.
     pub content: f32,
+    /// How far the thumbnail sidebar is in, 0 to 1: the first leading
+    /// circle moves to the column's corner and the others make way, as
+    /// Preview's Back does.
+    pub sidebar: f32,
 }
 
 /// Which menu `menus` is asked to draw.
@@ -333,13 +341,33 @@ fn top_row<A: Copy>(
     let mut hit = None;
     let lead: Vec<&Item<A>> = top.items.iter().filter(|i| i.placement == Placement::Leading).collect();
     let trail: Vec<&Item<A>> = top.items.iter().filter(|i| i.placement == Placement::Trailing).collect();
-    for (k, item) in lead.iter().enumerate() {
-        if let Some(a) = circle_item(ui, m.leading(k), item, menus) {
+    let base = ui.opacity;
+    let side = top.sidebar.clamp(0.0, 1.0);
+    // While the first circle travels, the ones it passes are drawn under it.
+    let order: Vec<usize> = if side > 0.0 { (0..lead.len()).rev().collect() } else { (0..lead.len()).collect() };
+    for k in order {
+        let item = lead[k];
+        let mut rect = m.leading(k);
+        let mut shown = 1.0;
+        if side > 0.0 && lead.len() > 1 {
+            if k == 0 {
+                rect = rect.translate(vec2((m.leading(1).min.x - rect.min.x) * side, 0.0));
+            } else {
+                // Gone before the first circle reaches it, back after it left.
+                shown = 1.0 - smoothstep(0.0, 0.5, side);
+                rect = rect.scale_from_center(1.0 - 0.2 * (1.0 - shown), 1.0 - 0.2 * (1.0 - shown));
+            }
+        }
+        if shown <= 0.01 {
+            continue;
+        }
+        ui.opacity = base * shown;
+        if let Some(a) = circle_item(ui, rect, item, menus).filter(|_| shown > 0.5) {
             hit = Some(a);
         }
     }
+    ui.opacity = base;
     let c = top.content;
-    let base = ui.opacity;
     ui.opacity = base * c;
     if c > 0.01 {
         let left =
@@ -543,12 +571,22 @@ fn title<A: Copy>(
             ui.ctx.set_popup(id, true);
         }
         // The menu drops from the title where Preview's does: its edge 61
-        // points before the title, its top level with the title's text.
+        // points before the title, its top level with the title's text. It
+        // grows out of the title and its chevron as a drop of glass, and
+        // folds back into them, clearing as it lands.
         let x0 = (room.min.x - MENU_LEAD).max(ui.ctx.screen.min.x + 8.0);
         let cy = room.center().y;
         let anchor = Rect { min: vec2(x0, cy - 11.0), max: vec2(x0 + 120.0, cy + 11.0) };
+        let home = Rect {
+            min: vec2(room.min.x - TITLE_PAD, cy - BUTTON * 0.5),
+            max: vec2(room.min.x + w + TITLE_PAD, cy + BUTTON * 0.5),
+        };
+        ui.ctx.set(id.with("shape"), Some((ui.ctx.frame, home)));
+        if hand_over(ui.ctx, id) {
+            publish_plain(ui.ctx, id);
+        }
         let mut close = false;
-        popup(ui.ctx, id, anchor, width, |ui| close = menus(ui, MenuOf::Title));
+        popup_from(ui.ctx, id, anchor, home, width, |ui| close = menus(ui, MenuOf::Title));
         if close {
             ui.ctx.set_popup(id, false);
         }
@@ -601,7 +639,11 @@ fn centres(inks: &[f32], k: f32, x0: f32) -> Vec<f32> {
 }
 
 /// Lays out the groups of symbols whose inks are `lead` and `trail` wide,
-/// with `priority` per item, on a screen `m`.
+/// with `priority` per item, on a screen `m`. As Apple's bars across iPhone
+/// sizes: the groups keep their margins, symbols and spacing, and only the
+/// room between the groups changes; where even that runs out, the document's
+/// tools of least priority go (to the overflow menu), and only when none is
+/// left do the margins and the spacing close up.
 pub fn bottom_layout(m: &Metrics, lead: &[(f32, u8)], trail: &[(f32, u8)]) -> BottomLayout {
     let w = m.screen.width();
     let mut kept_l: Vec<usize> = (0..lead.len()).collect();
@@ -613,15 +655,21 @@ pub fn bottom_layout(m: &Metrics, lead: &[(f32, u8)], trail: &[(f32, u8)]) -> Bo
         let both = !il.is_empty() && !it.is_empty();
         let gap = if both { GAP } else { 0.0 };
         let need = natural(&il, 1.0) + natural(&it, 1.0) + gap;
-        // Wide margins first, then down to the top bar's, then closer symbols.
         let mut side = GROUP_SIDE;
         let mut k = 1.0;
-        if need > w - 2.0 * side {
-            side = ((w - need) * 0.5).max(m.side);
+        let least = need - gap + if both { MIN_GAP } else { 0.0 };
+        if least > w - 2.0 * side && !kept_l.is_empty() {
+            let worst = kept_l.iter().enumerate().min_by_key(|(_, i)| lead[**i].1).map_or(0, |(p, _)| p);
+            dropped.push((true, kept_l.remove(worst)));
+            continue;
         }
-        if need > w - 2.0 * side {
-            let fixed = natural(&il, 0.0) + natural(&it, 0.0) + gap;
-            k = ((w - 2.0 * side - fixed) / (need - fixed)).max(0.0);
+        // No tool left to give up: down to the top bar's margins, then closer.
+        if least > w - 2.0 * side {
+            side = ((w - least) * 0.5).max(m.side);
+        }
+        if least > w - 2.0 * side {
+            let fixed = least - natural(&il, 1.0) - natural(&it, 1.0) + natural(&il, 0.0) + natural(&it, 0.0);
+            k = ((w - 2.0 * side - fixed) / (least - fixed)).max(0.0);
         }
         if k >= 0.7 || (kept_l.len() + kept_t.len()) <= 1 {
             let k = k.max(0.7);
@@ -648,13 +696,35 @@ pub fn bottom_layout(m: &Metrics, lead: &[(f32, u8)], trail: &[(f32, u8)]) -> Bo
     }
 }
 
+/// Where the leading group starts and how much of each of its symbols shows
+/// while something covers the screen up to `cover` (the thumbnail sidebar):
+/// the capsule gives way from its leading end, the symbols it leaves fade,
+/// and the whole group fades when not even its last symbol has room. Out of
+/// `rect` and its symbols' middles: the capsule's start, the group's
+/// opacity, each symbol's.
+fn give_way(rect: Rect, centres: &[f32], cover: f32) -> (f32, f32, Vec<f32>) {
+    let Some(&last) = centres.last() else { return (rect.min.x, 0.0, Vec::new()) };
+    let edge = cover + GAP;
+    if edge <= rect.min.x {
+        return (rect.min.x, 1.0, vec![1.0; centres.len()]);
+    }
+    // The room the last symbol's own end of the capsule keeps.
+    let end = (rect.max.x - last).max(1.0);
+    let start = edge.min(last - end).max(rect.min.x);
+    let group = smoothstep(2.0, 10.0, last - end - cover);
+    let each = centres.iter().map(|c| ((c - start) / end).clamp(0.0, 1.0)).collect();
+    (start, group, each)
+}
+
 /// Draws the bottom groups `shown` (0 away, 1 in place). Returns the item
-/// tapped, and the items left out for want of room.
+/// tapped, and the items left out for want of room. The leading group gives
+/// way to whatever covers the screen up to `cover` (see [`give_way`]).
 pub fn bottom_bar<'a, A: Copy>(
     ctx: &mut Context,
     m: &Metrics,
     shown: f32,
     items: &'a [Item<'a, A>],
+    cover: f32,
     menus: &mut dyn FnMut(&mut Ui, A) -> bool,
 ) -> (Option<A>, Vec<A>) {
     let lead: Vec<&'a Item<'a, A>> =
@@ -687,10 +757,18 @@ pub fn bottom_bar<'a, A: Copy>(
     ui.opacity = shown.clamp(0.0, 1.0);
     let mut hit = None;
     if let Some((r, c)) = &layout.lead {
-        hit = group(&mut ui, "lead", r.translate(vec2(0.0, dy)), &kl, c, menus).or(hit);
+        let (start, alpha, each) = give_way(*r, c, cover);
+        if alpha > 0.01 {
+            let base = ui.opacity;
+            ui.opacity = base * alpha;
+            let r = Rect { min: vec2(start, r.min.y + dy), max: vec2(r.max.x, r.max.y + dy) };
+            hit = group(&mut ui, "lead", r, &kl, c, &each, menus).filter(|_| alpha > 0.5).or(hit);
+            ui.opacity = base;
+        }
     }
     if let Some((r, c)) = &layout.trail {
-        hit = group(&mut ui, "trail", r.translate(vec2(0.0, dy)), &kt, c, menus).or(hit);
+        let all = vec![1.0; c.len()];
+        hit = group(&mut ui, "trail", r.translate(vec2(0.0, dy)), &kt, c, &all, menus).or(hit);
     }
     (hit, dropped)
 }
@@ -698,12 +776,14 @@ pub fn bottom_bar<'a, A: Copy>(
 /// One capsule of symbols: each cell presses on its own and the capsule
 /// swells around it, as the library's button group does. The active item
 /// sits on a tinted pill.
+#[allow(clippy::too_many_arguments)]
 fn group<A: Copy>(
     ui: &mut Ui,
     key: &str,
     rect: Rect,
     items: &[Item<A>],
     centres: &[f32],
+    shown: &[f32],
     menus: &mut dyn FnMut(&mut Ui, A) -> bool,
 ) -> Option<A> {
     let id = ui.make_id(("doc shell group", key));
@@ -712,23 +792,31 @@ fn group<A: Copy>(
     let mut press: f32 = 0.0;
     let mut gels = Vec::with_capacity(items.len());
     let mut cells = Vec::with_capacity(items.len());
+    let first = shown.iter().position(|a| *a > 0.01).unwrap_or(items.len());
     for (i, item) in items.iter().enumerate() {
-        let x0 = if i == 0 { rect.min.x } else { (centres[i - 1] + centres[i]) * 0.5 };
+        let x0 = if i <= first { rect.min.x } else { (centres[i - 1] + centres[i]) * 0.5 };
         let x1 = if i + 1 == items.len() { rect.max.x } else { (centres[i] + centres[i + 1]) * 0.5 };
-        let cell = Rect { min: vec2(x0, rect.min.y), max: vec2(x1, rect.max.y) };
+        let cell = Rect { min: vec2(x0, rect.min.y), max: vec2(x1.max(x0), rect.max.y) };
         let cid = id.with((i, item.title));
-        let res = ui.interact(cid, cell, Sense::Click);
-        if let Some(n) = ui.access(res.id, Role::Button, cell) {
+        let res = if shown[i] > 0.5 {
+            ui.interact(cid, cell, Sense::Click)
+        } else {
+            ui.interact(cid, cell, Sense::Hover)
+        };
+        let live = shown[i] > 0.5;
+        if live && let Some(n) = ui.access(res.id, Role::Button, cell) {
             n.label(item.title);
             if item.active {
                 n.selected(true);
             }
         }
-        ui.ctx.focusable(res.id);
-        if res.hovered {
+        if live {
+            ui.ctx.focusable(res.id);
+        }
+        if res.hovered && live {
             ui.ctx.cursor = Cursor::Pointer;
         }
-        if res.clicked && item.enabled {
+        if res.clicked && item.enabled && live {
             ui.ctx.haptic(Feel::Tap);
             match item.kind {
                 Kind::Menu(_) => ui.ctx.set_popup(cid.with("menu"), true),
@@ -750,8 +838,11 @@ fn group<A: Copy>(
     ui.painter().glass(&g);
     let ink = a.surface().text_color();
     for (i, item) in items.iter().enumerate() {
+        if shown[i] <= 0.01 {
+            continue;
+        }
         let c = vec2(centres[i] + (gels[i].rect.center().x - cells[i].1.center().x), rect.center().y);
-        let on = ui.ctx.animate_bool(id.with(("on", i)), item.active, Tuning::new(0.2, 1.0));
+        let on = ui.ctx.animate_bool(id.with(("on", i)), item.active, Tuning::new(0.2, 1.0)) * shown[i];
         if on > 0.001 {
             let w = (item.symbol.ink() + 20.0).max(BUTTON) * gels[i].scale;
             let pill = Rect::from_center_size(c, vec2(w, (GROUP_H - 10.0) * gels[i].scale));
@@ -770,7 +861,7 @@ fn group<A: Copy>(
         }
         // A held item's symbol sinks a little, back to full when let go.
         let held = ui.ctx.animate_bool(id.with(("held", i)), gels[i].amount > 0.001, Tuning::new(0.18, 1.0));
-        let color = ink.lerp(Color::WHITE, on).fade(fade * if item.enabled { 1.0 } else { 0.35 });
+        let color = ink.lerp(Color::WHITE, on).fade(shown[i] * fade * if item.enabled { 1.0 } else { 0.35 });
         item.symbol.draw(ui, c, gels[i].scale * (1.0 - 0.1 * held), color);
     }
     clicked
@@ -915,15 +1006,23 @@ mod tests {
     }
 
     #[test]
-    fn a_narrow_phone_closes_the_groups_up() {
-        let m = metrics(360.0, 780.0, 24.0, 16.0);
+    fn narrower_phones_keep_the_sizes_and_give_up_a_tool() {
         let (l, t) = preview();
-        let b = bottom_layout(&m, &l, &t);
-        let (lr, _) = b.lead.unwrap();
-        let (tr, _) = b.trail.unwrap();
-        assert!(lr.min.x >= 16.0 - 0.01 && tr.max.x <= 344.0 + 0.01);
-        assert!(tr.min.x - lr.max.x >= GAP - 0.01, "{lr:?} {tr:?}");
-        assert!(b.dropped.is_empty());
+        // As on the iPhone: margins, symbols and spacing stay; only the room
+        // between the groups changes.
+        for (w, tools) in [(428.0, 3), (412.0, 3), (402.0, 3), (392.0, 2), (360.0, 2), (320.0, 1)] {
+            let m = metrics(w, 860.0, 24.0, 16.0);
+            let b = bottom_layout(&m, &l, &t);
+            let (lr, lc) = b.lead.clone().unwrap();
+            let (tr, tc) = b.trail.clone().unwrap();
+            assert_eq!(lc.len(), tools, "{w}: {b:?}");
+            assert_eq!(tc.len(), 3, "{w}");
+            assert!((lr.min.x - 28.0).abs() < 0.01 && (w - tr.max.x - 28.0).abs() < 0.01, "{w}: {lr:?} {tr:?}");
+            assert!(tr.min.x - lr.max.x >= MIN_GAP - 0.01, "{w}: {lr:?} {tr:?}");
+            assert!((tr.width() - 159.75).abs() < 0.5, "{w}: the spacing stays: {tr:?}");
+            // What goes is the tools of least priority, last first.
+            assert!(b.dropped.iter().all(|d| d.0), "{w}: {b:?}");
+        }
     }
 
     #[test]
@@ -936,11 +1035,30 @@ mod tests {
     }
 
     #[test]
+    fn the_sidebar_leaves_the_last_tool_as_preview_leaves_selection() {
+        let m = metrics(428.0, 926.0, 47.0, 20.0);
+        let (l, t) = preview();
+        let (r, c) = bottom_layout(&m, &l, &t).lead.unwrap();
+        let (start, group, each) = give_way(r, &c, 134.5);
+        // Preview keeps its last tool, Selection, 134 to 204 points across.
+        assert!(group > 0.99 && (start - 146.5).abs() < 0.01, "{start} {group}");
+        assert!(each[0] < 0.01 && each[1] < 0.01 && each[2] > 0.99, "{each:?}");
+        // Nothing covers: all of it.
+        assert_eq!(give_way(r, &c, 0.0), (r.min.x, 1.0, vec![1.0; 3]));
+        // On a narrow phone what is left never reaches under the column.
+        let m = metrics(360.0, 780.0, 24.0, 16.0);
+        let (r, c) = bottom_layout(&m, &l, &t).lead.unwrap();
+        let (start, group, _) = give_way(r, &c, 134.5);
+        assert!(group < 0.01 || start >= 134.5, "{start} {group} {r:?} {c:?}");
+    }
+
+    #[test]
     fn too_little_room_drops_the_least_needed() {
         let m = metrics(200.0, 700.0, 24.0, 16.0);
         let (l, t) = preview();
         let b = bottom_layout(&m, &l, &t);
         assert!(!b.dropped.is_empty());
-        assert_eq!(b.dropped[0], (false, 0), "Info goes first");
+        assert_eq!(b.dropped[0], (true, 2), "the tool of least priority goes first");
+        assert!(b.trail.is_some(), "Info, Share and Find stay");
     }
 }

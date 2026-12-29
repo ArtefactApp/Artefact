@@ -23,7 +23,7 @@ mod grid;
 pub(crate) mod icons;
 mod insert;
 mod menu;
-mod thumbs;
+pub(crate) mod thumbs;
 mod undo;
 
 #[cfg(test)]
@@ -105,6 +105,18 @@ pub fn take_insert_scan_at(doc: DocId) -> Option<usize> {
     let at = o.scan_at.take().filter(|s| s.0 == doc).map(|s| s.1);
     OUTBOX.set(o);
     at
+}
+
+/// Asks for the pages of a scan to go into `doc` at `at` (0-based), from a
+/// screen other than this one (the viewer's thumbnails); push Scan after.
+/// That screen takes them with [`take_queued`] once Scan is back.
+pub fn request_scan(doc: DocId, at: usize) {
+    leave(|o| o.scan_at = Some((doc, at)));
+}
+
+/// A scanned file that is to go into `doc`, once: the file and the index.
+pub fn take_queued(doc: DocId) -> Option<(PathBuf, usize)> {
+    QUEUED.with_borrow_mut(|q| q.take_if(|q| q.0 == doc)).map(|q| (q.1, q.2))
 }
 
 /// The document a scan's pages are to go into (Pages ▸ Insert ▸ From a scan),
@@ -1118,7 +1130,7 @@ fn strip_extension(name: &str) -> String {
 }
 
 /// `share/` of the app's files: what the platform may hand on.
-fn share_dir(data_dir: Option<&std::path::Path>) -> PathBuf {
+pub(crate) fn share_dir(data_dir: Option<&std::path::Path>) -> PathBuf {
     data_dir.map_or_else(|| std::env::temp_dir().join("Artefact").join("Share"), |d| d.join("share"))
 }
 

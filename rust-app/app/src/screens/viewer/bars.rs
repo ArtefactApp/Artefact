@@ -27,7 +27,7 @@ const MENU_W: f32 = 250.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Back,
-    /// The page thumbnails (the Pages screen for now).
+    /// The thumbnail sidebar, in or out.
     Thumbnails,
     Info,
     Find,
@@ -125,6 +125,9 @@ pub struct Bars<'a> {
     pub customize: bool,
     /// The title and More, fading while Find takes the row.
     pub content: f32,
+    /// How far the thumbnail sidebar is in, and where it ends on screen.
+    pub sidebar: f32,
+    pub cover: f32,
 }
 
 // ------------------------------------------------------------------ top
@@ -139,8 +142,13 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
             .priority(100),
         Item::new(Action::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W).priority(100),
     ];
-    let top =
-        shell::Top { items: &items, title: bars.title, title_menu: Some(MENU_W), content: bars.content };
+    let top = shell::Top {
+        items: &items,
+        title: bars.title,
+        title_menu: Some(MENU_W),
+        content: bars.content,
+        sidebar: bars.sidebar,
+    };
     let mut picked = Vec::new();
     let hit = shell::top_bar(ctx, m, shown, &top, swap, &mut |ui, which| match which {
         MenuOf::Title => doc_menu(ui, bars, &mut picked),
@@ -160,7 +168,7 @@ pub fn not_open(ctx: &mut Context, m: &Metrics, title: &str, swap: &mut Swap, ou
             .enabled(false),
         Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back(),
     ];
-    let top = shell::Top { items: &items, title, title_menu: None, content: 1.0 };
+    let top = shell::Top { items: &items, title, title_menu: None, content: 1.0, sidebar: 0.0 };
     if let Some(a) = shell::top_bar(ctx, m, 1.0, &top, swap, &mut |_, _| false) {
         out.push(a);
     }
@@ -345,13 +353,29 @@ fn row(ui: &mut Ui, chosen: &mut Option<Action>, label: &str, icon: Icon, a: Act
 
 // ------------------------------------------------------------------ bottom
 
+/// How many of the document's tools the bottom groups hold on this screen,
+/// at their own size; the rest go to More ▸ Tools.
+pub fn tools_that_fit(m: &Metrics, tools: &[QuickTool], find: bool) -> usize {
+    let lead: Vec<(f32, u8)> = tools
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (Symbol::Glyph(t.glyph()).ink(), 70u8.saturating_sub(i as u8 * 5)))
+        .collect();
+    let mut trail = vec![(Symbol::Glyph(Glyph::InfoMark).ink(), 60), (Symbol::Glyph(Glyph::ShareBox).ink(), 90)];
+    if find {
+        trail.push((Symbol::Glyph(Glyph::Magnifier).ink(), 80));
+    }
+    let gone = shell::bottom_layout(m, &lead, &trail).dropped.iter().filter(|d| d.0).count();
+    tools.len() - gone
+}
+
 /// The bottom groups `shown`: the document's tools, and Info, Share, Find.
 pub fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, out: &mut Vec<Action>) {
     let mut items: Vec<Item<Action>> = Vec::with_capacity(6);
     for (i, t) in bars.tools.iter().enumerate() {
         let mut item =
             Item::new(Action::Tool(*t), t.label(), Symbol::Glyph(t.glyph()), Placement::BottomLeading)
-                .priority(70 - i as u8 * 5)
+                .priority(70u8.saturating_sub(i as u8 * 5))
                 .active(bars.active == Some(*t));
         if *t == QuickTool::Markup {
             item = item.menu(230.0).active(bars.active.is_some_and(|a| quick::MARKUP.contains(&a)));
@@ -365,7 +389,7 @@ pub fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, out: &mut
         items.push(Item::new(Action::Find, "Find", Symbol::Glyph(Glyph::Magnifier), trail).priority(80));
     }
     let mut picked = Vec::new();
-    let (hit, _dropped) = shell::bottom_bar(ctx, m, shown, &items, &mut |ui, _| {
+    let (hit, _dropped) = shell::bottom_bar(ctx, m, shown, &items, bars.cover, &mut |ui, _| {
         let mut chosen = None;
         for t in quick::MARKUP {
             if ui.add(MenuItem::new(t.title()).icon(t.icon())).clicked() {

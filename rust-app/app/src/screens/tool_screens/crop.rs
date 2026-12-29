@@ -177,6 +177,9 @@ pub fn show(
 ) {
     let info = data.backend.info(doc.id).ready();
     let pages = info.as_ref().map_or(doc.pages, |i| i.page_count()).max(1) as i32;
+    if let Some(p) = data.tool_page.take() {
+        state.page = p as i32 + 1;
+    }
     state.page = state.page.clamp(1, pages);
     // The page's own shape and picture.
     let mut ratio = RATIO;

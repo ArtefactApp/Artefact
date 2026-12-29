@@ -304,10 +304,14 @@ pub struct Canvas {
     press: Option<Press>,
     glide: [Glide; 2],
     zoom_to: Option<ZoomTo>,
-    /// The zoom the fingers ask for while pinching, past the limits too.
+    /// The zoom the fingers ask for while pinching, past the limits too,
+    /// and the zoom when they began.
     pinch_zoom: Option<f32>,
     /// The pinch is two fingers, not ctrl and the wheel.
     pinch_touch: bool,
+    pinch_from: f32,
+    /// Something slides beside the pages and resizes them each frame.
+    resizing: bool,
     pending_tap: Option<(f64, Vec2)>,
     pending_page: Option<usize>,
     events: Vec<Event>,
@@ -349,6 +353,8 @@ impl Canvas {
             zoom_to: None,
             pinch_zoom: None,
             pinch_touch: false,
+            pinch_from: 1.0,
+            resizing: false,
             pending_tap: None,
             pending_page: None,
             events: Vec::new(),
@@ -405,6 +411,19 @@ impl Canvas {
 
     pub fn night(&self) -> bool {
         self.night
+    }
+
+    /// While something slides beside the pages (the thumbnail sidebar) and
+    /// resizes them every frame: no new tiles are asked for, the ones held
+    /// stretch, and the sharp ones come once it rests; zoomed in, the pages
+    /// keep their size rather than their share of the width.
+    pub fn set_resizing(&mut self, on: bool) {
+        self.resizing = on;
+    }
+
+    /// While two fingers pinch, how much they have zoomed since they began.
+    pub fn pinch_growth(&self) -> Option<f32> {
+        self.pinch_zoom.filter(|_| self.pinch_touch).map(|_| self.zoom / self.pinch_from.max(1e-3))
     }
 
     // ------------------------------------------------------------ reading
@@ -728,6 +747,7 @@ impl Canvas {
         }
         let anchor = if self.laid_out.is_some() { self.anchor() } else { None };
         let old_mode = self.laid_out.map(|k| k.1);
+        let old_fit = self.scales.first().copied();
         self.view = area.size();
         self.pads = pads;
         // Gaps are whole pixels: 4, or 3 on Night Mode's dark paper.
@@ -741,6 +761,19 @@ impl Canvas {
         self.laid_out = Some(key);
         if self.mode == Mode::Single {
             self.zoom = 1.0;
+        }
+        // Resized by a sidebar while zoomed in: the pages keep their size,
+        // down to fitting the width.
+        if let (true, Some(old), Some(&new)) = (self.resizing, old_fit, self.scales.first())
+            && old_mode == Some(self.mode)
+            && self.mode != Mode::Single
+            && self.zoom > 1.001
+        {
+            let z = (self.zoom * old / new.max(1e-6)).max(1.0);
+            if let Some(p) = &mut self.pinch_zoom {
+                *p *= z / self.zoom;
+            }
+            self.zoom = z;
         }
         self.stop();
         if let Some(page) = self.pending_page.take() {
@@ -827,6 +860,7 @@ impl Canvas {
             self.stop();
             self.pending_tap = None;
             self.pinch_zoom = Some(self.zoom);
+            self.pinch_from = self.zoom;
         }
         let raw = self.pinch_zoom.unwrap_or(self.zoom) * p.scale_delta;
         self.pinch_zoom = Some(raw);
@@ -1238,7 +1272,9 @@ impl Canvas {
             let page = i as u32;
             let generation_now = self.generation;
             let base_key = TileKey { page, scale: base, rect: None, generation: generation_now };
-            self.tiles.want(base_key, frame);
+            if !self.resizing {
+                self.tiles.want(base_key, frame);
+            }
             // The base, or any other base of the page still here.
             let mut base_img = self.tiles.get(&base_key, frame);
             if base_img.is_none() {
@@ -1287,7 +1323,7 @@ impl Canvas {
                 if count > 48.0 {
                     continue;
                 }
-                let wanted = Some(s) == detail;
+                let wanted = Some(s) == detail && !self.resizing;
                 let scale = s.get();
                 let tiles = &mut self.tiles;
                 let detail_list = &mut self.detail;
@@ -1309,6 +1345,9 @@ impl Canvas {
         }
         for key in std::mem::take(&mut self.detail) {
             self.tiles.want(key, frame);
+        }
+        if self.resizing {
+            return;
         }
         // Pages near the screen, so a scroll finds them drawn.
         let ahead = if self.zoom < 0.6 { 0.5 } else { 1.5 };
