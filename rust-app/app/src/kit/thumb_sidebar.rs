@@ -51,6 +51,9 @@ const DIVIDER_H: f32 = 21.4;
 const MENU_PAD: f32 = 9.0;
 const ROWS: &str = "thumb sidebar rows";
 
+/// The picture of a page, if it is in, and how far it has faded in.
+pub type Pictures<'a> = &'a dyn Fn(&Context, usize) -> Option<(ImageId, f32)>;
+
 /// One row of the page menu.
 #[derive(Clone, Copy)]
 pub struct MenuRow<'a, A> {
@@ -303,7 +306,7 @@ impl Sidebar {
         ctx: &mut Context,
         screen: Rect,
         v: &View<A>,
-        pictures: &dyn Fn(&Context, usize) -> Option<(ImageId, f32)>,
+        pictures: Pictures,
     ) -> Vec<Out<A>> {
         let mut out = Vec::new();
         let menu_id = Id::new("thumb sidebar menu");
@@ -401,7 +404,6 @@ impl Sidebar {
             .show(&mut ui, |ui| {
                 menu_card = self.rows(ui, v, current, hl, pictures, &mut out);
             });
-        drop(ui);
         self.measured = true;
 
         // The page menu, out of the ••• of its page.
@@ -477,7 +479,7 @@ impl Sidebar {
         v: &View<A>,
         current: usize,
         hl: usize,
-        pictures: &dyn Fn(&Context, usize) -> Option<(ImageId, f32)>,
+        pictures: Pictures,
         out: &mut Vec<Out<A>>,
     ) -> Option<Rect> {
         let n = self.base.len();
@@ -622,7 +624,7 @@ impl Sidebar {
         v: &View<A>,
         origin: Vec2,
         hl: usize,
-        pictures: &dyn Fn(&Context, usize) -> Option<(ImageId, f32)>,
+        pictures: Pictures,
     ) -> Option<(usize, usize, f32)> {
         let d = self.drag.as_mut()?;
         let n = d.order.len();
