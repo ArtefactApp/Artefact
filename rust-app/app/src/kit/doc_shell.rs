@@ -20,7 +20,7 @@ use rust_glass::material::GlassShape;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::{BEAT, tinted};
-use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_look, publish_plain};
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_fill, publish_look};
 use rust_glass::widgets::press::PressEffect;
 
 use crate::screens::viewer::icons::{self, Glyph};
@@ -761,12 +761,11 @@ fn title<A: Copy>(
     if let Some(width) = top.title_menu {
         let c = vec2(room.min.x + l.size.x + CHEVRON_GAP + CHEVRON * 0.5, room.center().y);
         let disc = Rect::from_center_size(c, Vec2::splat(CHEVRON));
+        // Handed to the menu while it is out; back together with it as it lands.
+        let shade = if dark { Color::white(0.14) } else { Color::black(0.095) };
+        let shown = glyph_alpha(ui.ctx, id, 0.22);
         let mut p = ui.painter();
-        p.fill(
-            disc,
-            Corner::Capsule,
-            if dark { Color::white(0.14) } else { Color::black(0.095) }.fade(1.0 - 0.45 * held),
-        );
+        p.fill(disc, Corner::Capsule, shade.fade((1.0 - 0.45 * held) * shown));
         let grey = if dark { Color::white(0.6) } else { Color::black(0.46) };
         let a = c + vec2(-3.9, -1.0);
         let b = c + vec2(0.0, 2.7);
@@ -777,7 +776,7 @@ fn title<A: Copy>(
         path.line_to(e);
         use rust_glass::path::{LineCap, LineJoin, Stroke};
         let pen = Stroke::new(1.6).cap(LineCap::Round).join(LineJoin::Round);
-        p.stroke_path(&path, &pen, grey.fade(1.0 - 0.45 * held));
+        p.stroke_path(&path, &pen, grey.fade((1.0 - 0.45 * held) * shown));
         if r.clicked && top.content > 0.5 && roomy > 0.5 && !ui.ctx.popup_open(id) {
             ui.ctx.haptic(Feel::Tap);
             ui.ctx.set_popup(id, true);
@@ -793,7 +792,7 @@ fn title<A: Copy>(
         let home = disc;
         ui.ctx.set(id.with("shape"), Some((ui.ctx.frame, home)));
         if hand_over(ui.ctx, id) {
-            publish_plain(ui.ctx, id);
+            publish_fill(ui.ctx, id, shade);
         }
         let mut close = false;
         popup_from(ui.ctx, id, anchor, home, width, |ui| close = menus(ui, MenuOf::Title));
