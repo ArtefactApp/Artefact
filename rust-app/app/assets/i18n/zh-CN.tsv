@@ -31,6 +31,7 @@ common_tool_fill_sign	填写和签名
 common_tool_highlight	高亮
 common_tool_organize	整理页面
 common_tool_read_aloud	朗读
+viewer_read_from_here	从这里开始朗读
 common_tool_recognize_text	识别文字
 common_tool_scan	扫描
 common_tool_set_password	设置密码

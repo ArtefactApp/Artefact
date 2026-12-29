@@ -31,6 +31,7 @@ common_tool_fill_sign	Ausfüllen und unterschreiben
 common_tool_highlight	Hervorheben
 common_tool_organize	Seiten organisieren
 common_tool_read_aloud	Vorlesen
+viewer_read_from_here	Ab hier vorlesen
 common_tool_recognize_text	Text erkennen
 common_tool_scan	Scannen
 common_tool_set_password	Passwort festlegen

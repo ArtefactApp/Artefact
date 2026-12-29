@@ -70,6 +70,7 @@ enum Item {
     Translate,
     Share,
     Read,
+    ReadFrom,
 }
 
 impl Item {
@@ -84,7 +85,8 @@ impl Item {
             Item::Copy => "Copy text",
             Item::Translate => "Translate",
             Item::Share => "Share",
-            Item::Read => "Read aloud",
+            Item::Read => crate::i18n::tr("common_tool_read_aloud"),
+            Item::ReadFrom => crate::i18n::tr("viewer_read_from_here"),
         }
     }
 
@@ -97,6 +99,7 @@ impl Item {
             Item::Translate => glyph::draw(ui, c, size, Mark::Translate, ink),
             Item::Bold => line_icons::draw(ui, c, size, Line::Bold, ink),
             Item::EditText => line_icons::draw(ui, c, size, Line::EditDoc, ink),
+            Item::ReadFrom => line_icons::draw(ui, c, size, Line::Play, ink),
             Item::Read => line_icons::draw(ui, c, size, Line::Speech, ink),
             Item::Copy => ui.painter().icon(c, size, Icon::Copy, ink),
             Item::Share => ui.painter().icon(c, size, Icon::Share, ink),
@@ -123,7 +126,7 @@ fn text_rows(p: &Perms) -> Vec<Item> {
     if p.copy {
         v.extend([Item::Copy, Item::Translate, Item::Share]);
     }
-    v.push(Item::Read);
+    v.extend([Item::Read, Item::ReadFrom]);
     v
 }
 
@@ -154,6 +157,7 @@ pub enum Ask {
     Mark(MarkupKind, usize, Vec<Rect>),
     /// A comment on the selection.
     Comment(usize, Vec<Rect>),
+    ReadSelection(usize, Range<usize>),
     /// Read aloud from the selection's first glyph: page, glyph.
     Read(usize, usize),
     /// Edit PDF at the selection's first line: page, a point of it (page points).
@@ -181,7 +185,6 @@ pub struct Select {
     magnified: bool,
     /// A tool of the page has the pointer: no selecting by mouse.
     no_mouse: bool,
-    reading: bool,
 }
 
 fn rect(r: &PtRect) -> Rect {
@@ -217,11 +220,6 @@ impl Select {
         }
     }
 
-    /// Read aloud is running: its row says "Read from here".
-    pub fn set_reading(&mut self, on: bool) {
-        self.reading = on;
-    }
-
     /// Turns mouse selection off while Edit PDF is on.
     pub fn set_mouse_select(&mut self, on: bool) {
         self.no_mouse = !on;
@@ -244,6 +242,12 @@ impl Select {
     fn text(&self) -> Option<String> {
         let s = self.sel?;
         Some(self.texts.get(&s.page)?.text(s.range()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn read_row(&self) -> Vec2 {
+        let r = self.shot.as_ref().unwrap().rect;
+        vec2(r.center().x, r.max.y - PAD - ROW_H * 1.5)
     }
 
     /// The menu card: unfolds out of the selection on the glass spring
@@ -306,7 +310,7 @@ impl Select {
                 mu.painter().fill(r.shrink2(vec2(6.0, 1.0)), 12.0, ink.fade(0.07 * wash));
             }
             item.draw(&mut mu, vec2(r.min.x + 30.0, r.center().y), 20.0, ink);
-            let label = if *item == Item::Read && self.reading { "Read from here" } else { item.label() };
+            let label = item.label();
             let t = mu.layout_text(label, &TextStyle::new(16.0));
             mu.painter().text(vec2(r.min.x + 54.0, r.center().y - t.size.y * 0.5), &t, ink);
             if let Some(n) = mu.access(res.id, Role::Button, r) {
@@ -338,7 +342,8 @@ impl Select {
                 crate::host::share_text(ui.ctx, &words);
                 self.clear();
             }
-            Item::Read => self.asks.push(Ask::Read(sel.page, sel.range().start)),
+            Item::Read => self.asks.push(Ask::ReadSelection(sel.page, sel.range())),
+            Item::ReadFrom => self.asks.push(Ask::Read(sel.page, sel.range().start)),
         }
     }
 }
@@ -453,7 +458,20 @@ impl Overlay for Select {
             let y = up.max(area.min.y + 64.0).min((max_bottom - h).max(area.min.y + 8.0));
             (y, false)
         };
-        let x = (cx - MENU_W * 0.5).clamp(area.min.x + 8.0, (area.max.x - MENU_W - 8.0).max(area.min.x + 8.0));
+        // In landscape the extra row can leave too little space above and
+        // below. Slide the card beside the selection when that fits.
+        let min_x = area.min.x + 8.0;
+        let max_x = (area.max.x - MENU_W - 8.0).max(min_x);
+        let mut x = (cx - MENU_W * 0.5).clamp(min_x, max_x);
+        if y + h > top - MENU_GAP && y < below {
+            let right = rects.iter().map(|r| r.max.x).fold(f32::MIN, f32::max) + MENU_GAP;
+            let left = rects.iter().map(|r| r.min.x).fold(f32::MAX, f32::min) - MENU_GAP - MENU_W;
+            if right <= max_x {
+                x = right;
+            } else if left >= min_x {
+                x = left;
+            }
+        }
         self.shot = Some(Shot {
             rect: Rect::from_min_size(vec2(x, y), vec2(MENU_W, h)),
             down,
@@ -516,10 +534,10 @@ mod tests {
     fn the_menu_follows_the_permissions() {
         let all = Perms::default();
         assert_eq!(icon_row(&all).len(), 5);
-        assert_eq!(text_rows(&all).len(), 5);
+        assert_eq!(text_rows(&all).len(), 6);
         let locked = Perms { copy: false, annotate: false, edit: false };
         assert!(icon_row(&locked).iter().all(|(_, ok)| !ok));
-        assert_eq!(text_rows(&locked), vec![Item::Read]);
+        assert_eq!(text_rows(&locked), vec![Item::Read, Item::ReadFrom]);
         assert!(menu_height(&locked) < menu_height(&all));
     }
 }

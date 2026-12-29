@@ -31,6 +31,7 @@ common_tool_fill_sign	Compila e firma
 common_tool_highlight	Evidenzia
 common_tool_organize	Organizza pagine
 common_tool_read_aloud	Leggi ad alta voce
+viewer_read_from_here	Leggi da qui
 common_tool_recognize_text	Riconosci testo
 common_tool_scan	Scansiona
 common_tool_set_password	Imposta password

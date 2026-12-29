@@ -76,12 +76,13 @@ final class VoiceBridge {
     private boolean mediaPaused;
     /** The notification's title (the document's name), from Rust. */
     private String title;
+    private boolean canSkip = true;
     private final Runnable idle = this::onIdle;
     private final Runnable idleEnd = this::onIdleEnd;
 
     private void onIdle() {
         if (speaking == 0 && !mediaPaused && ReadAloudService.running) {
-            ReadAloudService.show(activity, title, false);
+            ReadAloudService.show(activity, title, false, canSkip);
         }
     }
 
@@ -134,7 +135,7 @@ final class VoiceBridge {
                 if (speaking != 0 && tts != null) {
                     mediaPaused = true;
                     tts.stop();
-                    ReadAloudService.show(activity, title, false);
+                    ReadAloudService.show(activity, title, false, canSkip);
                 }
                 break;
             case "play":
@@ -262,8 +263,9 @@ final class VoiceBridge {
                 break;
             case "tts-title":
                 title = uri.getQueryParameter("title");
+                canSkip = !"0".equals(uri.getQueryParameter("skip"));
                 if (ReadAloudService.running) {
-                    ReadAloudService.show(activity, title, speaking != 0 && !mediaPaused);
+                    ReadAloudService.show(activity, title, speaking != 0 && !mediaPaused, canSkip);
                 }
                 break;
             case "tts-end":
@@ -419,7 +421,7 @@ final class VoiceBridge {
         wordAt = from;
         main.removeCallbacks(idle);
         main.removeCallbacks(idleEnd);
-        ReadAloudService.show(activity, title, true);
+        ReadAloudService.show(activity, title, true, canSkip);
         int base = from;
         int chunk = 0;
         boolean first = true;
