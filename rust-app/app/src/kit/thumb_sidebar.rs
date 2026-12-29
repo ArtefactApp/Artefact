@@ -23,7 +23,7 @@ use rust_glass::geometry::smoothstep;
 use rust_glass::motion::{glass, spring};
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::menu_divider;
-use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_look};
+use rust_glass::widgets::popup::{fold_offset, glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_look};
 use rust_glass::widgets::press::{PressEffect, TOUCH_SLOP};
 use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
@@ -726,6 +726,8 @@ fn dots(ui: &mut Ui, id: Id, center: Vec2, alpha: f32, page: usize, live: bool, 
     let hit = Rect::from_center_size(center, Vec2::splat(TARGET));
     let r = ui.interact(id, hit, Sense::Click);
     let gel = PressEffect::update(ui.ctx, &r, 1.0);
+    // It takes the folding menu's nudge with it and settles back with it.
+    let center = center + fold_offset(ui.ctx, id);
     let shape = Rect::from_center_size(center, Vec2::splat(DOTS * gel.scale));
     ui.ctx.set(id.with("shape"), Some((ui.ctx.frame, shape)));
     let handed = menu_drawn && hand_over(ui.ctx, id);
