@@ -454,3 +454,36 @@ fn viewer_shell_captures() -> Result<(), String> {
     save(&rig, "36-add-link")?;
     Ok(())
 }
+
+/// Zoom on a desktop, now that no buttons float over the pages: ctrl and the
+/// wheel, then ctrl + and ctrl - (Settings ▸ Keyboard shortcuts).
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_desktop_zoom() -> Result<(), String> {
+    use rust_glass::input::Modifiers;
+    let mut rig = start_sized(1, false, (428, 926), 47.0, 20.0, None)?;
+    rig.app.data.prefs.shortcuts = true;
+    rig.step(&[Event::Touch(false), Event::PointerMoved(vec2(214.0, 450.0))]);
+    let ctrl = Modifiers { ctrl: true, ..Default::default() };
+    rig.step(&[Event::Modifiers(ctrl)]);
+    for _ in 0..6 {
+        rig.step(&[Event::Scroll(vec2(0.0, 40.0))]);
+    }
+    rig.step(&[Event::Modifiers(Modifiers::default())]);
+    pump(&mut rig, 1.0);
+    let z = rig.app.screens.viewer.canvas().zoom();
+    assert!((z - 1.0).abs() > 0.1, "ctrl and the wheel zoom: {z}");
+    assert!(!rig.app.screens.viewer.canvas().is_moving(), "a wheel zoom comes to rest");
+    save(&rig, "53-desktop-wheel-zoom")?;
+    rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('='))]);
+    rig.step(&[Event::Modifiers(Modifiers::default())]);
+    pump(&mut rig, 1.0);
+    let z1 = rig.app.screens.viewer.canvas().zoom();
+    assert!(z1 > z + 0.1, "ctrl + zooms in: {z} to {z1}");
+    rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('-'))]);
+    rig.step(&[Event::Modifiers(Modifiers::default())]);
+    pump(&mut rig, 1.0);
+    let z2 = rig.app.screens.viewer.canvas().zoom();
+    assert!(z2 < z1 - 0.1, "ctrl - zooms out: {z1} to {z2}");
+    Ok(())
+}

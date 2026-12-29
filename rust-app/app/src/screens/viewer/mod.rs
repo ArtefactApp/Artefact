@@ -30,7 +30,6 @@ pub mod select;
 pub mod source;
 pub mod tiles;
 pub mod toolbar;
-pub mod zoom;
 
 #[cfg(test)]
 mod captures;
@@ -113,7 +112,6 @@ pub struct State {
     password_wrong: bool,
     unlocking: bool,
     sheets: sheets::Sheets,
-    zoom_buttons: zoom::Buttons,
     measure: measure::Measure,
     link: link::LinkTool,
     notes_open: bool,
@@ -680,9 +678,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
 
     bars::top(ctx, &m, shown, &bars, &mut state.swap, &mut actions);
-    if state.view == View::Pages && !tool_bars {
-        state.zoom_buttons.ui(ctx, area, &mut state.canvas, !state.hidden);
-    }
     if state.view == View::Pages && !tool_bars {
         let left = m.leading(1).max.x + 8.0;
         if state.find.bar(ctx, m.top_row(), left) {

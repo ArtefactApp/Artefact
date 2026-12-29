@@ -289,10 +289,6 @@ pub fn slots(_width: f32) -> usize {
     3
 }
 
-/// Room the bottom bar takes over the pages (the desktop zoom buttons keep
-/// above it).
-pub const DOCK_H: f32 = 76.0;
-
 #[cfg(test)]
 mod tests {
     use super::*;

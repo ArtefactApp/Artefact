@@ -306,6 +306,8 @@ pub struct Canvas {
     zoom_to: Option<ZoomTo>,
     /// The zoom the fingers ask for while pinching, past the limits too.
     pinch_zoom: Option<f32>,
+    /// The pinch is two fingers, not ctrl and the wheel.
+    pinch_touch: bool,
     pending_tap: Option<(f64, Vec2)>,
     pending_page: Option<usize>,
     events: Vec<Event>,
@@ -346,6 +348,7 @@ impl Canvas {
             glide: [Glide::Rest; 2],
             zoom_to: None,
             pinch_zoom: None,
+            pinch_touch: false,
             pending_tap: None,
             pending_page: None,
             events: Vec::new(),
@@ -577,11 +580,6 @@ impl Canvas {
     pub fn zoom_step(&mut self, ctx: &Context, dir: i32) {
         let z1 = (self.zoom + ZOOM_STEP * dir as f32).clamp(self.min_zoom(), MAX_ZOOM);
         self.animate_zoom(ctx, z1, self.view * 0.5);
-    }
-
-    /// Whether a zoom step in (`dir` > 0) or out would change anything.
-    pub fn can_zoom(&self, dir: i32) -> bool {
-        if dir > 0 { self.zoom < MAX_ZOOM - 0.01 } else { self.zoom > self.min_zoom() + 0.01 }
     }
 
     /// Moves the view by a share of its size (the arrow keys).
@@ -824,6 +822,7 @@ impl Canvas {
 
     /// Follows one frame of two fingers.
     fn follow_pinch(&mut self, ctx: &Context, p: &Pinch) {
+        self.pinch_touch = p.touch;
         if self.pinch_zoom.is_none() {
             self.stop();
             self.pending_tap = None;
@@ -1119,6 +1118,15 @@ impl Canvas {
         let r = (!tool).then(|| ui.interact(id, area, Sense::Drag));
         let pinch = ui.pinch(id.with("pinch"), area);
         let mut event = None;
+        // A zoom by ctrl and the wheel has no end of its own: it ends with
+        // its last step, and settles within the limits.
+        if pinch.is_none() && self.pinch_zoom.is_some() && !self.pinch_touch && !ui.ctx.pinching() {
+            self.pinch_zoom = None;
+            let z = self.zoom.clamp(self.min_zoom(), MAX_ZOOM);
+            if (z - self.zoom).abs() > 1e-4 {
+                self.animate_zoom(ui.ctx, z, self.view * 0.5);
+            }
+        }
         if let Some(p) = pinch {
             self.press = None;
             self.follow_pinch(ui.ctx, &p);
