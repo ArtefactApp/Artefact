@@ -608,3 +608,28 @@ fn viewer_desktop_zoom() -> Result<(), String> {
     assert!(z2 < z1 - 0.1, "ctrl - zooms out: {z1} to {z2}");
     Ok(())
 }
+
+/// The document menu grows out of the title and its chevron, and folds back
+/// into them: frames of the opening and of the dismissal.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_doc_menu_morph() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let mut rig = start_sized(1, false, (428, 926), 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(170.0, 69.0));
+    rig.park_pointer();
+    let mut seen = 0;
+    for (i, at) in [1usize, 3, 5, 8, 12, 40].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("70-doc-menu-open-{i}"))?;
+    }
+    rig.key(Key::Escape);
+    let mut seen = 0;
+    for (i, at) in [2usize, 6, 10, 15, 22, 40].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("71-doc-menu-close-{i}"))?;
+    }
+    Ok(())
+}

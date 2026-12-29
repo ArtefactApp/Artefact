@@ -19,7 +19,7 @@ use rust_glass::geometry::smoothstep;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::{BEAT, tinted};
-use rust_glass::widgets::popup::{popup, popup_progress};
+use rust_glass::widgets::popup::{hand_over, popup, popup_from, popup_progress, publish_plain};
 use rust_glass::widgets::press::PressEffect;
 
 use crate::screens::viewer::icons::{self, Glyph};
@@ -51,6 +51,8 @@ const CHEVRON: f32 = 17.4;
 const CHEVRON_GAP: f32 = 8.0;
 /// The document menu's edge, before the title's.
 const MENU_LEAD: f32 = 61.1;
+/// The title's menu grows out of a capsule this far round its text.
+const TITLE_PAD: f32 = 10.0;
 
 // ------------------------------------------------------------------ metrics
 
@@ -567,12 +569,22 @@ fn title<A: Copy>(
             ui.ctx.set_popup(id, true);
         }
         // The menu drops from the title where Preview's does: its edge 61
-        // points before the title, its top level with the title's text.
+        // points before the title, its top level with the title's text. It
+        // grows out of the title and its chevron as a drop of glass, and
+        // folds back into them, clearing as it lands.
         let x0 = (room.min.x - MENU_LEAD).max(ui.ctx.screen.min.x + 8.0);
         let cy = room.center().y;
         let anchor = Rect { min: vec2(x0, cy - 11.0), max: vec2(x0 + 120.0, cy + 11.0) };
+        let home = Rect {
+            min: vec2(room.min.x - TITLE_PAD, cy - BUTTON * 0.5),
+            max: vec2(room.min.x + w + TITLE_PAD, cy + BUTTON * 0.5),
+        };
+        ui.ctx.set(id.with("shape"), Some((ui.ctx.frame, home)));
+        if hand_over(ui.ctx, id) {
+            publish_plain(ui.ctx, id);
+        }
         let mut close = false;
-        popup(ui.ctx, id, anchor, width, |ui| close = menus(ui, MenuOf::Title));
+        popup_from(ui.ctx, id, anchor, home, width, |ui| close = menus(ui, MenuOf::Title));
         if close {
             ui.ctx.set_popup(id, false);
         }
