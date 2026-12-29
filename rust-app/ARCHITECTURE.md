@@ -106,8 +106,8 @@ wiring work):
 ## The viewer and editors
 - `kit/doc_shell.rs` — the shell every document viewer shares, after iOS 27 Preview: toolbar items as
   data (`Item`: title, symbol, group, placement, priority, kind, active, enabled), `Metrics` (sizes
-  measured from the owner's iPhone: 44 pt circles 16 or 20 pt in, 48 pt bottom groups 28 pt from the
-  sides and the foot, never closer than the navigation bar + 8), `top_bar` (leading circles, the plain
+  measured from the owner's iPhone: 44 pt circles 16 or 20 pt in at the safe area, 48 pt bottom groups
+  28 pt from the sides and 28.5 from the foot, never closer than the navigation bar + 8), `top_bar` (leading circles, the plain
   title with its document menu, trailing circles), `bottom_bar` (two glass groups laid out from their
   symbols' ink widths, items of least priority dropped when room runs out), `edge_bands`,
   `page_indicator` and `Swap` (text that changes without ghosting). Menus are drawn by the caller's

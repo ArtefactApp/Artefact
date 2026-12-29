@@ -134,7 +134,9 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
     let items = [
         Item::new(Action::Thumbnails, "Thumbnails", Symbol::Glyph(Glyph::Sidebar), Placement::Leading)
             .priority(60),
-        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back().priority(100),
+        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading)
+            .back()
+            .priority(100),
         Item::new(Action::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W).priority(100),
     ];
     let top =

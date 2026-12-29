@@ -327,7 +327,8 @@ type Cache = HashMap<Glyph, std::rc::Rc<Vec<(Path, f32)>>>;
 fn paths(ctx: &mut Context, glyph: Glyph) -> std::rc::Rc<Vec<(Path, f32)>> {
     let id = Id::new("viewer glyph paths");
     let mut cache: Cache = ctx.take(id);
-    let out = cache.entry(glyph).or_insert_with(|| std::rc::Rc::new(glyph.data().iter().map(|d| styled(d)).collect())).clone();
+    let parse_all = || std::rc::Rc::new(glyph.data().iter().map(|d| styled(d)).collect());
+    let out = cache.entry(glyph).or_insert_with(parse_all).clone();
     ctx.set(id, cache);
     out
 }
