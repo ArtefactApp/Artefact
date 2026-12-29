@@ -1028,12 +1028,21 @@ fn walk(
             other => text_of(other).map(|t| (t.clone(), t)),
         })
         .collect();
+    // A list box without MultiSelect selects one option: "if clear, at most one item shall be
+    // selected" (ISO 32000-2 Table 233). Given an array `/V` or `/DV` anyway, it holds the first
+    // value only, and shows and resets to it; the file keeps its entries until the field is filled.
+    let mut value = values_of(doc, inh.v.as_ref());
+    let mut default = values_of(doc, inh.dv.as_ref());
+    if kind == FieldKind::List && ff & flags::MULTI_SELECT == 0 {
+        value.truncate(1);
+        default.truncate(1);
+    }
     out.push(Field {
         name: inh.name.clone(),
         obj: r,
         kind,
-        value: values_of(doc, inh.v.as_ref()),
-        default: values_of(doc, inh.dv.as_ref()),
+        value,
+        default,
         flags: ff,
         max_len: inh.max_len,
         options,
@@ -1781,15 +1790,25 @@ pub fn with_field_appearances_cached(doc: &Document, cache: &mut FieldAppearance
                 }
                 _ => None,
             };
+            // What the widget draws is a stream: `/N` itself, or the entry of its `/AS` in a
+            // dictionary of states. An entry that is no stream (a form lacking its data, a
+            // dictionary where a stream belongs) draws nothing, so it is drawn like no appearance.
+            let stream_in = |states: &Dict, name: &[u8]| states.get(name).is_some_and(|o| matches!(&*doc.resolve(o), Object::Stream(_)));
+            let as_name = widget.as_dict().and_then(|d| d.name(b"AS")).map(<[u8]>::to_vec);
+            let draws = match normal.as_deref() {
+                Some(Object::Stream(_)) => true,
+                Some(Object::Dict(states)) => as_name.as_deref().is_some_and(|a| stream_in(states, a)),
+                _ => false,
+            };
             let missing = match f.kind {
-                FieldKind::Text | FieldKind::Combo | FieldKind::List => normal.is_none() || all,
-                FieldKind::PushButton => normal.is_none(),
+                FieldKind::Text | FieldKind::Combo | FieldKind::List => !draws || all,
+                FieldKind::PushButton => !draws,
                 FieldKind::CheckBox | FieldKind::Radio => match (normal.as_deref(), state.as_deref()) {
                     (None, _) => true,
                     // With /NeedAppearances a button that has an /MK is shown drawn from it (its
                     // caption, background and border), over the appearance the file carries.
                     _ if all && widget.as_dict().is_some_and(|d| d.get(b"MK").is_some_and(|m| doc.resolve(m).as_dict().is_some())) => true,
-                    (Some(Object::Dict(states)), Some(s)) => s != "Off" && !states.contains(&name_bytes(s)),
+                    (Some(Object::Dict(states)), Some(s)) => s != "Off" && !stream_in(states, &name_bytes(s)),
                     _ => false,
                 },
                 FieldKind::Signature => false,
