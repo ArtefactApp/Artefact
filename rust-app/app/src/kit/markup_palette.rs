@@ -240,7 +240,9 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
                             ui.layout_text(&format!("{o}"), &TextStyle::new(9.5).weight(Weight::Semibold))
                         });
                         let mut pt = ui.painter();
-                        tool_art::draw(&mut pt, slot.art, x, top, body.max.y, &slot.look, text);
+                        // Cut off at the panel's own outline, as Preview cuts them.
+                        let inside = pt.add_mask(body, Corner::Radius(corner), false, Default::default());
+                        pt.with_mask(inside, |pt| tool_art::draw(pt, slot.art, x, top, body.max.y, &slot.look, text));
                         rects.push(Rect { min: vec2(x - 24.0, top), max: vec2(x + 24.0, body.max.y) });
                     }
                 });
