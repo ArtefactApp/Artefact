@@ -92,6 +92,27 @@ mod bridge {
         host::shortcut(character, ctrl, shift, down)
     }
 
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_ArtefactActivity_nativeCanPaste(
+        _env: EnvUnowned<'_>,
+        _class: JClass<'_>,
+    ) -> jboolean {
+        host::can_paste()
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_ArtefactActivity_nativePaste<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        text: jni::objects::JString<'l>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            host::paste(text.try_to_string(env)?);
+            Ok(())
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
     struct PhoneFontsRef {
         vm: jni::JavaVM,
         class: Global<JClass<'static>>,

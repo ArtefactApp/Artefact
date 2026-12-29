@@ -346,6 +346,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     state.canvas.set_night(ctx, state.night);
     let kind = info.kind;
     let count = state.sizes.len();
+    ctx.set(Id::new("viewer key hints"), data.prefs.shortcuts && kind == DocKind::Pdf);
     remember::sync(state, data, doc);
     aloud::take_start(state);
     if data.viewer_prefs.brightness > 0.0 {
@@ -791,6 +792,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
+    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !markup
+        && !state.busy() && ctx.ime_area.is_none() && keys::take_help(ctx)
+    {
+        state.sheets.shortcuts = true;
+        ctx.request_repaint();
+    }
     page_menu(state, ctx, nav, data, doc, &info);
     add_image(state, ctx, data, doc, &info);
     saved(state, ctx, data, doc);

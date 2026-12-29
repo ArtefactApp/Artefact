@@ -92,6 +92,29 @@ fn pinch(rig: &mut Rig, center: Vec2, d0: f32, d1: f32, frames: usize, lift: boo
 }
 
 #[test]
+#[ignore = "renders the tablet viewer offscreen"]
+fn tablet_guide() -> Result<(), String> {
+    use rust_glass::input::Modifiers;
+    for dark in [false, true] {
+        let mut rig = start_sized(1, dark, (1024, 720), 24.0, 18.0, None)?;
+        rig.app.data.prefs.shortcuts = true;
+        let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
+        rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('/')), Event::Modifiers(Modifiers::default())]);
+        rig.wait(55);
+        assert!(rig.app.screens.viewer.sheets.shortcuts);
+        if dark {
+            rig.key(Key::PageDown);
+            rig.wait(25);
+        }
+        save(&rig, if dark { "tablet-guide-dark" } else { "tablet-guide" })?;
+        rig.key(Key::Escape);
+        rig.wait(20);
+        assert!(!rig.app.screens.viewer.sheets.shortcuts);
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "renders on the GPU and writes rust-app/captures"]
 fn viewer_captures() -> Result<(), String> {
     std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;

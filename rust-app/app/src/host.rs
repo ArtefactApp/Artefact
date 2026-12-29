@@ -204,10 +204,14 @@ mod hardware {
     struct Keyboard {
         enabled: bool,
         find: bool,
+        typing: bool,
+        paste: String,
         keys: Vec<(Key, Modifiers)>,
     }
 
-    static KEYS: Mutex<Keyboard> = Mutex::new(Keyboard { enabled: false, find: false, keys: Vec::new() });
+    static KEYS: Mutex<Keyboard> = Mutex::new(Keyboard {
+        enabled: false, find: false, typing: false, paste: String::new(), keys: Vec::new(),
+    });
 
     pub fn shortcut(character: i32, ctrl: bool, shift: bool, down: bool) -> bool {
         let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
@@ -216,7 +220,7 @@ mod hardware {
         }
         let key = match char::from_u32(character as u32) {
             Some('\n') if input.find && !ctrl => Key::Enter,
-            Some(' ') if !ctrl => Key::Space,
+            Some(' ') if !ctrl && !input.typing => Key::Space,
             Some(c) if ctrl && "acfgopswxyz012/=-+".contains(c) => Key::Char(c),
             _ => return false,
         };
@@ -228,21 +232,42 @@ mod hardware {
         true
     }
 
-    pub(crate) fn route_keys(enabled: bool, find: bool) {
+    /// The Android clipboard is read only on a paste gesture in a focused editor.
+    pub fn can_paste() -> bool {
+        let input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        input.enabled && input.typing
+    }
+
+    pub fn paste(text: String) {
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        if input.enabled && input.typing {
+            input.paste = text;
+            drop(input);
+            wake();
+        }
+    }
+
+    pub(crate) fn route_keys(enabled: bool, find: bool, typing: bool) {
         let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         input.enabled = enabled;
         input.find = find;
+        input.typing = typing;
+        if !enabled || !typing {
+            input.paste.clear();
+        }
         if !enabled {
             input.keys.clear();
         }
     }
 
     pub(crate) fn drain_keys(ctx: &mut Context) {
-        ctx.input.keys.append(&mut KEYS.lock().unwrap_or_else(|e| e.into_inner()).keys);
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        ctx.input.keys.append(&mut input.keys);
+        ctx.input.text.push_str(&std::mem::take(&mut input.paste));
     }
 }
 #[cfg(target_os = "android")]
-pub use hardware::shortcut;
+pub use hardware::{can_paste, paste, shortcut};
 #[cfg(target_os = "android")]
 pub(crate) use hardware::{drain_keys, route_keys};
 

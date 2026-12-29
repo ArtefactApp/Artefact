@@ -13,6 +13,7 @@ common_file_unreadable	تعذّرت قراءة الملف.
 common_open	فتح
 common_password	كلمة المرور
 common_post	نشر
+common_redo	إعادة
 common_rename	إعادة تسمية
 common_save	حفظ
 common_save_copy	حفظ نسخة
@@ -34,6 +35,7 @@ common_tool_read_aloud	القراءة بصوت عالٍ
 common_tool_recognize_text	التعرّف على النص
 common_tool_scan	مسح ضوئي
 common_tool_set_password	تعيين كلمة مرور
+common_undo	تراجع
 common_wrong_password	كلمة المرور غير صحيحة.
 common_yesterday	أمس
 common_your_name	اسمك
@@ -141,7 +143,6 @@ home_just_now	الآن
 home_keep_screen_on	إبقاء الشاشة مضاءة
 home_keep_screen_on_body	تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.
 home_keyboard_shortcuts	اختصارات لوحة المفاتيح
-home_keyboard_shortcuts_body	عند توصيل لوحة مفاتيح: N أو Page Down للصفحة التالية، وP أو Page Up للسابقة، والأسهم للتمرير، وCtrl+P للطباعة، وCtrl مع + أو − للتكبير والتصغير.
 home_leaving_body	سيُفتح موقع في متصفحك.
 home_leaving_title	مغادرة Artefact
 home_legal_notice	بُني Artefact على محرك Rust الخاص بـ PdfCraft من storytold، وعلى PdfCraft لأندرويد من فريق ArtCraft. MIT OR Apache-2.0. لا يرتبط Artefact بشركة Adobe؛ وAcrobat علامة تجارية لشركة Adobe Inc.
@@ -317,6 +318,7 @@ rs_glass_refraction	الانكسار
 rs_glass_thickness	السماكة
 rs_glass_tinted	ملوّن
 rs_hide_category	إخفاء هذه الفئة
+rs_home_keyboard_shortcuts_body	اضغط Ctrl+/ في ملف PDF لعرض اختصارات لوحة المفاتيح.
 rs_insert_page_after	إدراج صفحة بعدها
 rs_level_high	مرتفع
 rs_level_low	منخفض
@@ -341,6 +343,13 @@ rs_rotate_right	تدوير لليمين
 rs_saved_n_downloads	تم حفظ %s في التنزيلات
 rs_select	تحديد
 rs_select_pages	تحديد الصفحات
+rs_shortcut_actual	الحجم الفعلي
+rs_shortcut_first	الصفحة الأولى
+rs_shortcut_last	الصفحة الأخيرة
+rs_shortcut_reset	إعادة ضبط التكبير
+rs_shortcut_scroll	تمرير
+rs_shortcut_select	تحديد نص الصفحة
+rs_shortcut_width	ملاءمة العرض
 rs_split_pdf	تقسيم PDF
 rs_split_saved	تم حفظ الأجزاء في التنزيلات
 rs_texture	الملمس
@@ -410,6 +419,7 @@ settings_wallpaper_liquid	سائل
 settings_your_name	اسمك
 settings_your_name_hint	يظهر فوق تحية اليوم
 sheet_open_link	فتح الرابط
+sheet_print	طباعة
 sign_password_mismatch	كلمتا المرور غير متطابقتين.
 thought_title	فكرة اليوم
 thoughts_audios	صوتيات
@@ -448,10 +458,12 @@ tools_filter_grayscale	تدرّج رمادي
 tools_filter_light_text	نص فاتح
 tools_filter_original	الأصل
 tools_filter_whiteboard	سبورة بيضاء
+tools_next_page	الصفحة التالية
 tools_or_make_new	أو أنشئ ملفًا جديدًا
 tools_page_number	الصفحة %1$d
 tools_page_of	الصفحة %1$d من %2$d
 tools_password_rule	استخدم من ٦ إلى ١٢٨ حرفًا ورقمًا ورمزًا، دون مسافات.
+tools_previous_page	الصفحة السابقة
 tools_reset	إعادة ضبط
 tools_scan_document	مسح مستند
 tools_set_password_body	حفظ نسخة تطلب كلمة مرور قبل فتحها
@@ -474,7 +486,14 @@ ui_show_password	إظهار كلمة المرور
 viewer_add_comment	إضافة تعليق
 viewer_add_image	إضافة صورة
 viewer_add_text	إضافة نص
+viewer_close	إغلاق
 viewer_copy_text	نسخ النص
+viewer_find_in_document	بحث في المستند
+viewer_find_next	التالي
+viewer_find_previous	السابق
+viewer_go_to_page	الانتقال إلى صفحة
+viewer_zoom_in	تكبير
+viewer_zoom_out	تصغير
 voice_export	حفظ في التنزيلات
 voice_export_name	ملاحظة صوتية
 voice_import	استيراد صوت

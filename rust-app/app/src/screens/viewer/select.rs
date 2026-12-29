@@ -307,6 +307,11 @@ impl Select {
             }
             item.draw(&mut mu, vec2(r.min.x + 30.0, r.center().y), 20.0, ink);
             let label = if *item == Item::Read && self.reading { "Read from here" } else { item.label() };
+            let label = if *item == Item::Copy {
+                super::keys::hint(mu.ctx, label, "Copy text    Ctrl+C")
+            } else {
+                label
+            };
             let t = mu.layout_text(label, &TextStyle::new(16.0));
             mu.painter().text(vec2(r.min.x + 54.0, r.center().y - t.size.y * 0.5), &t, ink);
             if let Some(n) = mu.access(res.id, Role::Button, r) {

@@ -447,7 +447,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             ),
             (
                 tr("home_keyboard_shortcuts"),
-                tr("home_keyboard_shortcuts_body"),
+                tr("rs_home_keyboard_shortcuts_body"),
                 Icon::Keyboard,
                 Color::INDIGO,
                 &mut s.shortcuts,

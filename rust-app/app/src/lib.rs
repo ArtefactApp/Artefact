@@ -519,6 +519,7 @@ impl App for ArtefactApp {
         host::route_keys(
             data.prefs.shortcuts && matches!(nav.current(), Route::Viewer(_)) && !screens::settings::locked(ctx),
             screens.viewer.find_open(),
+            ctx.ime_area.is_some(),
         );
         // The viewer's keyboard shortcuts, with a keyboard connected and no field typing.
         if data.prefs.shortcuts && matches!(nav.current(), Route::Viewer(_)) && ctx.ime_area.is_none() {

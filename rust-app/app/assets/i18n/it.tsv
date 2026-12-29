@@ -13,6 +13,7 @@ common_file_unreadable	Impossibile leggere il file.
 common_open	Apri
 common_password	Password
 common_post	Pubblica
+common_redo	Ripristina
 common_rename	Rinomina
 common_save	Salva
 common_save_copy	Salva una copia
@@ -34,6 +35,7 @@ common_tool_read_aloud	Leggi ad alta voce
 common_tool_recognize_text	Riconosci testo
 common_tool_scan	Scansiona
 common_tool_set_password	Imposta password
+common_undo	Annulla
 common_wrong_password	La password non è corretta.
 common_yesterday	Ieri
 common_your_name	Il tuo nome
@@ -137,7 +139,6 @@ home_just_now	Proprio ora
 home_keep_screen_on	Mantieni lo schermo acceso
 home_keep_screen_on_body	Mantiene lo schermo acceso durante la lettura, fino a 30 minuti senza interazioni.
 home_keyboard_shortcuts	Scorciatoie da tastiera
-home_keyboard_shortcuts_body	Con una tastiera collegata: N o PagGiù per la pagina successiva, P o PagSu per quella precedente, i tasti freccia per scorrere, Ctrl+P per stampare, Ctrl e + o − per modificare lo zoom.
 home_leaving_body	Verrà aperta una pagina web nel browser.
 home_leaving_title	Uscita da Artefact
 home_legal_notice	Artefact si basa sul motore Rust di PdfCraft di storytold e su PdfCraft per Android del team ArtCraft. MIT OR Apache-2.0. Artefact non è affiliato ad Adobe; Acrobat è un marchio di Adobe Inc.
@@ -309,6 +310,7 @@ rs_glass_refraction	Rifrazione
 rs_glass_thickness	Spessore
 rs_glass_tinted	Colorato
 rs_hide_category	Nascondi questa categoria
+rs_home_keyboard_shortcuts_body	Premi Ctrl+/ in un PDF per vedere le scorciatoie da tastiera.
 rs_insert_page_after	Inserisci pagina dopo
 rs_level_high	Alta
 rs_level_low	Bassa
@@ -333,6 +335,13 @@ rs_rotate_right	Ruota a destra
 rs_saved_n_downloads	%s salvato in Download
 rs_select	Seleziona
 rs_select_pages	Seleziona pagine
+rs_shortcut_actual	Dimensioni reali
+rs_shortcut_first	Prima pagina
+rs_shortcut_last	Ultima pagina
+rs_shortcut_reset	Reimposta zoom
+rs_shortcut_scroll	Scorri
+rs_shortcut_select	Seleziona testo della pagina
+rs_shortcut_width	Adatta alla larghezza
 rs_split_pdf	Dividi PDF
 rs_split_saved	Parti salvate in Download
 rs_texture	Texture
@@ -402,6 +411,7 @@ settings_wallpaper_liquid	Liquido
 settings_your_name	Il tuo nome
 settings_your_name_hint	Mostrato sopra il saluto di Oggi
 sheet_open_link	Apri link
+sheet_print	Stampa
 sign_password_mismatch	Le password non corrispondono.
 thought_title	Pensiero del giorno
 thoughts_audios	Audio
@@ -440,10 +450,12 @@ tools_filter_grayscale	Scala di grigi
 tools_filter_light_text	Testo chiaro
 tools_filter_original	Originale
 tools_filter_whiteboard	Lavagna bianca
+tools_next_page	Pagina successiva
 tools_or_make_new	Oppure creane uno nuovo
 tools_page_number	Pagina %1$d
 tools_page_of	Pagina %1$d di %2$d
 tools_password_rule	Usa da 6 a 128 caratteri: lettere, numeri e simboli, senza spazi.
+tools_previous_page	Pagina precedente
 tools_reset	Ripristina
 tools_scan_document	Scansiona un documento
 tools_set_password_body	Salva una copia che chiede una password prima di aprirsi
@@ -466,7 +478,14 @@ ui_show_password	Mostra password
 viewer_add_comment	Aggiungi commento
 viewer_add_image	Aggiungi immagine
 viewer_add_text	Aggiungi testo
+viewer_close	Chiudi
 viewer_copy_text	Copia testo
+viewer_find_in_document	Trova nel documento
+viewer_find_next	Successivo
+viewer_find_previous	Precedente
+viewer_go_to_page	Vai alla pagina
+viewer_zoom_in	Ingrandisci
+viewer_zoom_out	Riduci
 voice_export	Salva in Download
 voice_export_name	Nota vocale
 voice_import	Importa audio

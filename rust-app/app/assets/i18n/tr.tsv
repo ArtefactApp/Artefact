@@ -13,6 +13,7 @@ common_file_unreadable	Dosya okunamadı.
 common_open	Aç
 common_password	Şifre
 common_post	Gönder
+common_redo	Yinele
 common_rename	Yeniden adlandır
 common_save	Kaydet
 common_save_copy	Kopyasını kaydet
@@ -34,6 +35,7 @@ common_tool_read_aloud	Sesli oku
 common_tool_recognize_text	Metni tanı
 common_tool_scan	Tara
 common_tool_set_password	Şifre belirle
+common_undo	Geri al
 common_wrong_password	Şifre yanlış.
 common_yesterday	Dün
 common_your_name	Adınız
@@ -138,7 +140,6 @@ home_just_now	Az önce
 home_keep_screen_on	Ekranı açık tut
 home_keep_screen_on_body	Okurken, dokunulmadan 30 dakikaya kadar ekranı açık tutar.
 home_keyboard_shortcuts	Klavye kısayolları
-home_keyboard_shortcuts_body	Klavye bağlıyken: sonraki sayfa için N veya Page Down, önceki sayfa için P veya Page Up, kaydırmak için ok tuşları, yazdırmak için Ctrl+P, yakınlaştırıp uzaklaştırmak için Ctrl ile + veya −.
 home_leaving_body	Bu işlem tarayıcınızda bir web sayfası açar.
 home_leaving_title	Artefact'tan çıkılıyor
 home_legal_notice	Artefact, storytold'un geliştirdiği PdfCraft'ın Rust motoru ve ArtCraft Ekibi'nin geliştirdiği PdfCraft for Android üzerine kurulmuştur. MIT VEYA Apache-2.0. Artefact'ın Adobe ile bir bağlantısı yoktur; Acrobat, Adobe Inc.'in ticari markasıdır.
@@ -310,6 +311,7 @@ rs_glass_refraction	Kırılma
 rs_glass_thickness	Kalınlık
 rs_glass_tinted	Renkli
 rs_hide_category	Bu kategoriyi gizle
+rs_home_keyboard_shortcuts_body	PDF içinde klavye kısayollarını görmek için Ctrl+/ tuşlarına basın.
 rs_insert_page_after	Sonrasına sayfa ekle
 rs_level_high	Yüksek
 rs_level_low	Düşük
@@ -334,6 +336,13 @@ rs_rotate_right	Sağa döndür
 rs_saved_n_downloads	%s İndirilenler'e kaydedildi
 rs_select	Seç
 rs_select_pages	Sayfaları seç
+rs_shortcut_actual	Gerçek boyut
+rs_shortcut_first	İlk sayfa
+rs_shortcut_last	Son sayfa
+rs_shortcut_reset	Yakınlaştırmayı sıfırla
+rs_shortcut_scroll	Kaydır
+rs_shortcut_select	Sayfa metnini seç
+rs_shortcut_width	Genişliğe sığdır
 rs_split_pdf	PDF'yi böl
 rs_split_saved	Parçalar İndirilenler'e kaydedildi
 rs_texture	Doku
@@ -396,6 +405,7 @@ settings_wallpaper_liquid	Sıvı
 settings_your_name	Adınız
 settings_your_name_hint	Bugün ekranındaki selamlamanın üstünde görünür
 sheet_open_link	Bağlantıyı aç
+sheet_print	Yazdır
 sign_password_mismatch	Şifreler eşleşmiyor.
 thought_title	Günün düşüncesi
 thoughts_audios	Ses kayıtları
@@ -434,10 +444,12 @@ tools_filter_grayscale	Gri tonlamalı
 tools_filter_light_text	Açık renkli metin
 tools_filter_original	Orijinal
 tools_filter_whiteboard	Beyaz tahta
+tools_next_page	Sonraki sayfa
 tools_or_make_new	Ya da yeni bir tane oluşturun
 tools_page_number	Sayfa %1$d
 tools_page_of	Sayfa %1$d/%2$d
 tools_password_rule	6 ile 128 karakter arasında harf, rakam ve sembol kullanın; boşluk kullanmayın.
+tools_previous_page	Önceki sayfa
 tools_reset	Sıfırla
 tools_scan_document	Belge tara
 tools_set_password_body	Açılmadan önce şifre soran bir kopya kaydedin
@@ -460,7 +472,14 @@ ui_show_password	Şifreyi göster
 viewer_add_comment	Yorum ekle
 viewer_add_image	Görüntü ekle
 viewer_add_text	Metin ekle
+viewer_close	Kapat
 viewer_copy_text	Metni kopyala
+viewer_find_in_document	Belgede bul
+viewer_find_next	Sonraki
+viewer_find_previous	Önceki
+viewer_go_to_page	Sayfaya git
+viewer_zoom_in	Yakınlaştır
+viewer_zoom_out	Uzaklaştır
 voice_export	İndirilenler'e kaydet
 voice_export_name	Sesli not
 voice_import	Ses içe aktar

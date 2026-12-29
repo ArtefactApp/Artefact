@@ -40,6 +40,9 @@ public class ArtefactActivity extends GlassActivity {
 
     private static native boolean nativeShortcut(int character, boolean ctrl, boolean shift, boolean down);
 
+    private static native boolean nativeCanPaste();
+    private static native void nativePaste(String text);
+
     // winit on Android sends the logical key without a ModifiersChanged event.
     // Keep each chord together, including when Ctrl is released before the next frame.
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
@@ -48,7 +51,17 @@ public class ArtefactActivity extends GlassActivity {
             boolean shift = event.isShiftPressed();
             boolean ctrl = event.isCtrlPressed();
             int ch = 0;
-            if (key == KeyEvent.KEYCODE_F3 || (shift && key == KeyEvent.KEYCODE_ENTER)) {
+            if ((key == KeyEvent.KEYCODE_PASTE || (ctrl && key == KeyEvent.KEYCODE_V)) && nativeCanPaste()) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                    String text = glassPaste();
+                    if (text != null) nativePaste(text);
+                }
+                return true;
+            }
+            if (key == KeyEvent.KEYCODE_COPY || key == KeyEvent.KEYCODE_CUT) {
+                ch = key == KeyEvent.KEYCODE_COPY ? 'c' : 'x';
+                ctrl = true;
+            } else if (key == KeyEvent.KEYCODE_F3 || (shift && key == KeyEvent.KEYCODE_ENTER)) {
                 ch = '\n';
             } else if (shift && key == KeyEvent.KEYCODE_SPACE) {
                 ch = ' ';
