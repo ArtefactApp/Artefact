@@ -297,14 +297,19 @@ fn wrapped(t: &AddedText) -> Vec<(String, bool)> {
         let space = measure(" ");
         let (mut line, mut line_w) = (String::new(), 0.0);
         for word in para.split(' ') {
-            let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-            let candidate_w = if shaped { if line.is_empty() { measure(word) } else { line_w + space + measure(word) } } else { measure(&candidate) };
+            // Widths add up word by word (the space is the paragraph's own), so each word is
+            // appended and measured once rather than the whole line again for each word.
+            let word_w = measure(word);
+            let candidate_w = if line.is_empty() { word_w } else { line_w + space + word_w };
             if !line.is_empty() && candidate_w > width {
                 out.push((std::mem::take(&mut line), rtl));
-                line = word.to_string();
-                line_w = measure(word);
+                line.push_str(word);
+                line_w = word_w;
             } else {
-                line = candidate;
+                if !line.is_empty() {
+                    line.push(' ');
+                }
+                line.push_str(word);
                 line_w = candidate_w;
             }
         }
@@ -966,13 +971,22 @@ fn draw(doc: &mut Document, c: &Content, view: [f64; 6], taken: &Dict, existing:
     match c {
         Content::Text(t) => {
             let base = t.family.base_font(t.bold, t.italic);
-            let name = font_name(base);
+            let mut name = font_name(base);
             let mut font = Dict::new();
             font.set(b"Type".to_vec(), Object::name("Font"));
             font.set(b"Subtype".to_vec(), Object::name("Type1"));
             font.set(b"BaseFont".to_vec(), Object::name(base));
             if t.family != Family::Courier || !t.text.is_ascii() {
                 font.set(b"Encoding".to_vec(), Object::name("WinAnsiEncoding"));
+            }
+            // A font of the page under that name that isn't this one (another encoding, none, or
+            // an entry more) is another font: it stays, and this text takes a suffixed name.
+            let differs = |taken_name: &str| {
+                taken.get(taken_name.as_bytes()).is_some_and(|f| doc.resolve(f).as_dict().is_none_or(|d| *d != font))
+            };
+            if differs(&name) {
+                let stem = name.clone();
+                name = (1..).map(|i| format!("{stem}{i}")).find(|n| !differs(n) && !taken.contains(n.as_bytes())).unwrap_or(stem);
             }
             let mut fonts = Dict::new();
             fonts.set(name.clone().into_bytes(), Object::Dict(font));

@@ -107,6 +107,7 @@ wordcraft-fonts = { path = "../engine/vendor/wordcraft-fonts" }
 
 [patch."https://github.com/storytold/gridcraft"]
 gridcraft-pdf = { path = "../engine/vendor/gridcraft-pdf" }
+gridcraft-chart = { path = "../engine/vendor/gridcraft-chart" }
 
 [patch."https://github.com/storytold/deckcraft"]
 deckcraft-fonts = { path = "../engine/vendor/deckcraft-fonts" }

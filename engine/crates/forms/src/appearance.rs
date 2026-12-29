@@ -54,6 +54,17 @@ pub fn auto_text_size(text: &str, width: f64, height: f64, multiline: bool, widt
     )
 }
 
+/// The automatic font size of a comb field whose cells are `height` tall inside the padding: 4 to
+/// 12 pt, as only the height bounds a one-character cell. The page appearance and the on-screen
+/// editor share this.
+pub fn comb_auto_text_size(height: f64) -> f64 {
+    if height.is_finite() { (height / 1.15).clamp(4.0, 12.0) } else { 4.0 }
+}
+
+/// The tallest box single-line auto-size follows, as a sanity bound: the largest page side
+/// ISO 32000-1 Annex C recommends.
+pub(crate) const MAX_AUTO_HEIGHT: f64 = 14_400.0;
+
 /// [`auto_text_size`] with the text measured by the caller: `line_width(size)` is its width on
 /// one line, `wrapped_height(size)` its height wrapped at `width`. The screen measures in its
 /// own font, whose widths and line breaks differ from the page's.
@@ -67,7 +78,8 @@ pub fn auto_text_size_by(width: f64, height: f64, multiline: bool, line_width: i
         }
         return size;
     }
-    let size = (height / 1.15).clamp(4.0, 12.0);
+    // A single line fills the field's height (Acrobat's automatic size), shrinking to its width.
+    let size = (height.min(MAX_AUTO_HEIGHT) / 1.15).max(4.0);
     let tw = line_width(size);
     if tw.is_finite() && tw > width { (size * width / tw).max(4.0) } else { size }
 }
@@ -99,7 +111,7 @@ pub fn text_box(doc: &Document, f: &Field, w: &Widget) -> TextBox {
     let wd = wobj.as_dict().cloned().unwrap_or_default();
     let (page_w, page_h) = ((w.rect[2] - w.rect[0]).max(1.0), (w.rect[3] - w.rect[1]).max(1.0));
     let place = placement(mk_rotation(doc, &wd), page_w, page_h);
-    let da = parse_da(wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text())).as_deref().unwrap_or(&f.da));
+    let da = parse_da_raw(wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text())).as_deref().unwrap_or(&f.da));
     let pad = 2.0 + border_width(doc, &wd);
     let multiline = f.has(flags::MULTILINE);
     TextBox {
@@ -254,25 +266,61 @@ pub(crate) fn set_form_box(d: &mut Dict, place: Placement) {
 /// A parsed default appearance string: font resource name, size (0 = auto) and colour operator.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Da {
+    /// The font resource name. A name whose bytes are not UTF-8 is here as it is written in a
+    /// `/DA`, escaped (`A#FF`): that is not its `/DR` key and must not be used as one.
     pub font: String,
     pub size: f64,
     /// The colour operation as written (`0 g`, `1 0 0 rg`, `0 0 0 1 k`).
     pub color: String,
 }
 
-pub fn parse_da(da: &str) -> Da {
+/// A parsed default appearance string with the font resource key kept as raw PDF name bytes.
+struct ParsedDa {
+    font: Vec<u8>,
+    size: f64,
+    color: String,
+}
+
+fn parse_da_raw(da: &str) -> ParsedDa {
     let toks: Vec<&str> = da.split_whitespace().collect();
-    let mut out = Da { font: "Helv".into(), size: 0.0, color: "0 g".into() };
+    let mut out = ParsedDa { font: b"Helv".to_vec(), size: 0.0, color: "0 g".into() };
     for (i, t) in toks.iter().enumerate() {
         match *t {
             "Tf" if i >= 2 => {
-                out.font = toks[i - 2].trim_start_matches('/').to_string();
+                // A `/DA` is a string, so a name written in it keeps the `#xx` escapes a name in a
+                // dictionary loses: `ParsedDa::font` holds the decoded bytes as `/DR` indexes them.
+                let written = toks[i - 2].trim_start_matches('/');
+                out.font = crate::name_bytes(written);
                 out.size = toks[i - 1].parse::<f64>().ok().filter(|s| s.is_finite() && *s >= 0.0).unwrap_or(0.0).min(300.0);
             }
             "g" if i >= 1 && toks[i - 1].parse::<f64>().is_ok() => out.color = format!("{} g", toks[i - 1]),
             "rg" if i >= 3 && toks[i - 3..i].iter().all(|x| x.parse::<f64>().is_ok()) => out.color = format!("{} rg", toks[i - 3..i].join(" ")),
             "k" if i >= 4 && toks[i - 4..i].iter().all(|x| x.parse::<f64>().is_ok()) => out.color = format!("{} k", toks[i - 4..i].join(" ")),
             _ => {}
+        }
+    }
+    out
+}
+
+/// The font, size and colour a `/DA` sets. [`Da::font`] is for showing and comparing names: one
+/// whose bytes are not UTF-8 is returned escaped and must not be used as a `/DR` key.
+pub fn parse_da(da: &str) -> Da {
+    let raw = parse_da_raw(da);
+    let font = String::from_utf8(raw.font).unwrap_or_else(|e| name_token(&e.into_bytes()));
+    Da { font, size: raw.size, color: raw.color }
+}
+
+/// `name` as it is written after a `/` in a content stream or a `/DA`: every byte that is not a
+/// regular character escaped as `#xx` (ISO 32000-2 §7.3.5), which [`crate::name_bytes`] reads
+/// back. A font resource named `F x_1` must be written `/F#20x_1`, or its space ends the name, and
+/// non-UTF-8 bytes such as `A\xFF` are written `/A#FF`.
+pub(crate) fn name_token(name: &[u8]) -> String {
+    let mut out = String::with_capacity(name.len());
+    for &b in name {
+        if b.is_ascii_graphic() && !b"#()<>[]{}/%".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("#{b:02X}"));
         }
     }
     out
@@ -340,11 +388,11 @@ impl FontText {
 }
 
 /// The font resource for `name` from the form's `/DR`, if it is a font we can encode for.
-fn dr_font(doc: &Document, name: &str) -> Option<(Object, FontText)> {
+fn dr_font(doc: &Document, name: &[u8]) -> Option<(Object, FontText)> {
     let af = acroform(doc)?;
     let dr = doc.resolve(af.get(b"DR")?);
     let fonts = doc.resolve(dr.as_dict()?.get(b"Font")?);
-    let entry = fonts.as_dict()?.get(name.as_bytes())?.clone();
+    let entry = fonts.as_dict()?.get(name)?.clone();
     let font = doc.resolve(&entry);
     let fd = font.as_dict()?;
     match fd.name(b"Subtype") {
@@ -366,17 +414,17 @@ fn dr_font(doc: &Document, name: &str) -> Option<(Object, FontText)> {
 /// `/DA` asks for: the font from the form's `/DR`, else Helvetica, and the size `auto` when the
 /// `/DA` leaves it to the viewer (0). Returns the content operators, the font resource (name and
 /// object), and the first character drawn as `?` because the font can't show it.
-pub(crate) fn button_caption(doc: &Document, da: &str, caption: &str, width: f64, height: f64, auto: f64) -> (Vec<u8>, String, Object, Option<char>) {
-    let da = parse_da(da);
+pub(crate) fn button_caption(doc: &Document, da: &str, caption: &str, width: f64, height: f64, auto: f64) -> (Vec<u8>, Vec<u8>, Object, Option<char>) {
+    let da = parse_da_raw(da);
     let (name, font, enc) = match dr_font(doc, &da.font).filter(|(_, enc)| enc.can_encode(caption)) {
         Some((o, enc)) => (da.font.clone(), o, enc),
-        None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
+        None => (b"Helv".to_vec(), helvetica(), FontText::WinAnsi),
     };
     let missing = enc.first_unencodable(caption);
     let size = if da.size > 0.0 { da.size } else { auto };
     let tw = enc.width(caption, size);
     let mut out =
-        format!("BT /{name} {size:.2} Tf {} 1 0 0 1 {:.3} {:.3} Tm ", da.color, (width - tw) / 2.0, (height - size * 0.7) / 2.0).into_bytes();
+        format!("BT /{} {size:.2} Tf {} 1 0 0 1 {:.3} {:.3} Tm ", name_token(&name), da.color, (width - tw) / 2.0, (height - size * 0.7) / 2.0).into_bytes();
     out.extend(literal(&enc.encode(caption)));
     out.extend_from_slice(b" Tj ET\n");
     (out, name, font, missing)
@@ -394,8 +442,16 @@ fn helvetica() -> Object {
 }
 
 fn color_array(doc: &Document, mk: Option<&Dict>, key: &[u8]) -> Option<String> {
+    // An `/MK /BC` or `/BG` colour (Table 192) as a fill operator. A four-entry array with a
+    // non-number in it, such as `[1 0 0 null]`, is CMYK with that entry 0, as annotation `/C`
+    // colours are read.
     let a = doc.resolve(mk?.get(key)?);
-    let v: Vec<f64> = a.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();
+    let a = a.as_array()?;
+    let v: Vec<f64> = if a.len() == 4 {
+        a.iter().map(|x| doc.resolve(x).as_f64().unwrap_or(0.0)).collect()
+    } else {
+        a.iter().filter_map(|x| doc.resolve(x).as_f64()).collect()
+    };
     match v.as_slice() {
         [g] => Some(format!("{} g", n(*g))),
         [r, g, b] => Some(format!("{} {} {} rg", n(*r), n(*g), n(*b))),
@@ -753,7 +809,7 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
     let (page_w, page_h) = ((w.rect[2] - w.rect[0]).max(1.0), (w.rect[3] - w.rect[1]).max(1.0));
     let place = placement(mk_rotation(doc, &wd), page_w, page_h);
     let (width, height) = (place.layout_w, place.layout_h);
-    let da = parse_da(wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text())).as_deref().unwrap_or(&f.da));
+    let da = parse_da_raw(wd.get(b"DA").and_then(|o| doc.resolve(o).as_string().map(|s| s.to_text())).as_deref().unwrap_or(&f.da));
     let text: String = if f.kind == FieldKind::Combo {
         values.iter().map(|v| f.options.iter().find(|(e, _)| e == v).map_or(v.clone(), |(_, d)| d.clone())).collect::<Vec<_>>().join(", ")
     } else {
@@ -775,8 +831,8 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
     let (font_name, font_obj, enc) = match dr_font(doc, &da.font).filter(|(_, enc)| can_show(enc)) {
         Some((o, enc)) => (da.font.clone(), o, enc),
         // Helvetica can't hold it but Inter draws it all: paths, no font.
-        None if pdfcraft_fonts::needs_inter(&shown) => (String::new(), Object::Null, FontText::Inter),
-        None => ("Helv".to_string(), helvetica(), FontText::WinAnsi),
+        None if pdfcraft_fonts::needs_inter(&shown) => (Vec::new(), Object::Null, FontText::Inter),
+        None => (b"Helv".to_vec(), helvetica(), FontText::WinAnsi),
     };
     let inter = enc == FontText::Inter;
     let width_of = |text: &str, size: f64| enc.width(text, size);
@@ -824,11 +880,22 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
             size = rows.size;
             let line = rows.row;
             let mut y = height - rows.inset;
-            for (export, display) in f.options.iter().skip(rows.top) {
+            // `/I` (Table 233) names the selected options by position, which tells apart options
+            // that share an export value; it counts where each position's export is a value.
+            let by_position: Option<Vec<usize>> = fobj
+                .as_dict()
+                .and_then(|d| d.get(b"I"))
+                .and_then(|i| doc.resolve(i).as_array().map(|a| a.iter().filter_map(|o| doc.resolve(o).as_int()).filter_map(|i| usize::try_from(i).ok()).collect::<Vec<_>>()))
+                .filter(|idx| !idx.is_empty() && idx.iter().all(|&i| f.options.get(i).is_some_and(|(e, _)| values.contains(e))));
+            for (position, (export, display)) in f.options.iter().enumerate().skip(rows.top) {
                 if y - line < 0.0 {
                     break;
                 }
-                if values.contains(export) {
+                let selected = match &by_position {
+                    Some(idx) => idx.contains(&position),
+                    None => values.contains(export),
+                };
+                if selected {
                     c.push_str(&format!("0.6 0.75 0.86 rg\n{} {} {} {} re f\n", n(bw), n(y - line), n(width - 2.0 * bw), n(line)));
                 }
                 show(&mut body, pad, y - line + size * 0.25, display, size);
@@ -865,7 +932,7 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
                 if size == 0.0 {
                     // Comb cells hold one character each, so only the height limits them.
                     size = if comb {
-                        ((height - 2.0 * pad) / 1.15).clamp(4.0, 12.0)
+                        comb_auto_text_size(height - 2.0 * pad)
                     } else {
                         auto_text_size(&text, inner_w, height - 2.0 * pad, false, width_of)
                     };
@@ -907,11 +974,11 @@ fn field_appearance_fit(doc: &Document, f: &Field, w: &Widget, values: &[String]
         content.extend(body);
         content.extend_from_slice(b"Q\nEMC\n");
     } else {
-        content.extend(format!("{clip}BT\n/{} {} Tf\n{}\n", font_name, n(size), da.color).bytes());
+        content.extend(format!("{clip}BT\n/{} {} Tf\n{}\n", name_token(&font_name), n(size), da.color).bytes());
         content.extend(body);
         content.extend_from_slice(b"ET\nQ\nEMC\n");
         let mut fonts = Dict::new();
-        fonts.set(font_name.into_bytes(), font_obj);
+        fonts.set(font_name, font_obj);
         res.set(b"Font".to_vec(), Object::Dict(fonts));
     }
     let mut d = Dict::new();
@@ -1126,7 +1193,7 @@ pub(crate) fn push_button_shown(doc: &Document, f: &Field, w: &Widget) -> Stream
         let auto = ((height - 4.0) * 0.6).clamp(4.0, 14.0);
         let (ops, name, font, _) = button_caption(doc, da.as_deref().unwrap_or(&f.da), &caption, width, height, auto);
         content.extend(ops);
-        fonts.set(name.into_bytes(), font);
+        fonts.set(name, font);
     }
     let mut res = Dict::new();
     res.set(b"Font".to_vec(), Object::Dict(fonts));

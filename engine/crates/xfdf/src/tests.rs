@@ -1933,3 +1933,190 @@ fn annots_of(doc: &Document) -> Vec<Dict> {
         .filter(|d| d.get(b"Subtype") != Some(&Object::name("Widget")))
         .collect()
 }
+
+
+
+
+
+
+
+/// A pop-up's `/Open` may be a reference to the boolean (ISO 32000-2, 7.3.10). The export tested
+/// the entry unresolved, so such a pop-up left as `open="no"` and importing the file closed it.
+#[test]
+fn an_open_popup_exports_as_open_when_its_flag_is_a_reference() {
+    let xfdf = concat!(
+        r#"<xfdf xmlns="http://ns.adobe.com/xfdf/"><annots><text page="0" name="n1" rect="10,10,30,30"><contents>body</contents>"#,
+        r#"<popup page="0" rect="40,10,140,60" open="yes"/></text></annots></xfdf>"#,
+    );
+    let mut doc = blank();
+    import(&mut doc, xfdf.as_bytes()).unwrap();
+    assert!(export_xfdf(&doc, true, false, "a.pdf").contains(r#"open="yes""#), "a direct /Open true");
+    let note = find_by_name(&doc, "n1").unwrap();
+    let popup = doc.get(note).as_dict().and_then(|d| d.reference(b"Popup")).unwrap();
+    for (flag, exported) in [(true, r#"open="yes""#), (false, r#"open="no""#)] {
+        let flag = doc.add(Object::Bool(flag));
+        doc.update_dict(popup, |d| d.set(b"Open".to_vec(), Object::Ref(flag))).unwrap();
+        let out = export_xfdf(&doc, true, false, "a.pdf");
+        assert!(out.contains(exported), "{out}");
+    }
+}
+
+
+#[test]
+fn xfdf_ignores_non_finite_opacity_and_width() {
+    let xml = r#"<?xml version="1.0"?><xfdf xmlns="http://ns.adobe.com/xfdf/"><annots>
+        <square page="0" rect="10,10,50,50" name="a" opacity="nan" width="inf"/>
+        </annots></xfdf>"#;
+    let mut dst = blank();
+    import(&mut dst, xml.as_bytes()).unwrap();
+    for p in pdfcraft_model::pages(&dst) {
+        for a in p.dict.get(b"Annots").map(|a| dst.resolve(a)).and_then(|a| a.as_array().cloned()).unwrap_or_default() {
+            let d = dst.resolve(&a).as_dict().cloned().unwrap();
+            if let Some(ca) = d.get(b"CA").and_then(|o| o.as_f64()) {
+                assert!(ca.is_finite() && (0.0..=1.0).contains(&ca), "CA={ca}");
+            }
+            let bs = d.get(b"BS").map(|o| dst.resolve(o)).and_then(|o| o.as_dict().cloned());
+            if let Some(w) = bs.and_then(|bs| bs.get(b"W").and_then(|o| o.as_f64())) {
+                assert!(w.is_finite() && w >= 0.0, "W={w}");
+            }
+        }
+    }
+}
+
+
+
+
+
+
+/// An option that is two other options joined by ", " must not swallow them: a cell the old split
+/// reads entirely as options gives what the old split gave.
+#[test]
+fn multi_select_comma_option_does_not_shadow_a_plain_split() {
+    let mut doc = one_field();
+    let options = ["A", "B", "C", "A, B"].map(String::from).to_vec();
+    add_field(&mut doc, 0, [50.0, 500.0, 250.0, 600.0], &NewField::List { options, multi: true }, Some("L")).unwrap();
+    let r = import(&mut doc, b"L\n\"A, B, C\"\n").unwrap();
+    let got = fields(&doc).into_iter().find(|f| f.name == "L").unwrap().value;
+    assert_eq!(got, ["A", "B", "C"], "{r:?}");
+}
+
+
+/// A cell that is a run of the options in two ways (here also what an export of the other
+/// selection writes) isn't imported as either: it is split plainly and the field refused.
+#[test]
+fn multi_select_cell_with_two_readings_is_refused() {
+    let mut doc = one_field();
+    let options = ["A", "B, C", "A, B", "C"].map(String::from).to_vec();
+    add_field(&mut doc, 0, [50.0, 500.0, 250.0, 600.0], &NewField::List { options, multi: true }, Some("L")).unwrap();
+    let r = import(&mut doc, b"L\n\"A, B, C\"\n").unwrap();
+    assert_eq!(r.rejected, ["L"], "{r:?}");
+    assert!(fields(&doc).into_iter().find(|f| f.name == "L").unwrap().value.is_empty());
+}
+
+
+
+
+
+
+/// A leaf holding only `<value-richtext>` is not read by the import, so it must leave the field
+/// as it was rather than clear it like an empty `<field>`.
+#[test]
+fn a_richtext_only_field_in_xfdf_leaves_the_field_alone() {
+    let data = br#"<?xml version="1.0" encoding="UTF-8"?>
+<xfdf xmlns="http://ns.adobe.com/xfdf/"><fields><field name="Name"><value-richtext><body xmlns="http://www.w3.org/1999/xhtml"><p>Bo</p></body></value-richtext></field></fields></xfdf>"#;
+    let mut dst = one_field();
+    set_value(&mut dst, "Name", &FieldValue::Text("Ada".into())).unwrap();
+    let report = import(&mut dst, data);
+    assert_eq!(values(&dst), vec![("Name".to_string(), vec!["Ada".to_string()])], "{report:?}");
+}
+
+
+/// An FDF comment's pop-up is an annotation of its own (`/Popup` → a `/Subtype /Popup` object
+/// with `/Parent`). The import copied the pop-up's dictionary into the comment as a direct value,
+/// which ISO 32000-2 Table 172 says shall be an indirect reference to an annotation on the page.
+/// The import now places a pop-up of its own, as the XFDF import does, keeping its place and
+/// open state.
+#[test]
+fn an_fdf_comment_popup_is_not_copied_in_as_a_direct_dictionary() {
+    let fdf = fdf_with(
+        "/Annots [2 0 R 3 0 R]",
+        &[
+            "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /NM (n) /Page 0 /Contents (note) /Popup 3 0 R >>".into(),
+            "<< /Type /Annot /Subtype /Popup /Rect [40 10 140 60] /Parent 2 0 R /Page 0 /Open true >>".into(),
+        ],
+    );
+    let mut dst = blank();
+    assert_eq!(import(&mut dst, &fdf).unwrap().comments, 1);
+    let note = find_by_name(&dst, "n").unwrap();
+    let popup = dst.get(note).as_dict().unwrap().get(b"Popup").cloned();
+    let page = pdfcraft_model::pages(&dst)[0].dict.get(b"Annots").map(|a| dst.resolve(a)).and_then(|a| a.as_array().cloned()).unwrap();
+    let pr = popup.as_ref().and_then(Object::as_ref).filter(|r| page.contains(&Object::Ref(*r)));
+    let pr = pr.unwrap_or_else(|| panic!("/Popup must be a reference to an annotation on the page: {popup:?}"));
+    let pd = dst.get(pr).as_dict().cloned().unwrap();
+    assert_eq!(pd.name(b"Subtype"), Some(b"Popup".as_slice()));
+    assert_eq!(pd.get(b"Parent"), Some(&Object::Ref(note)));
+    assert_eq!(pd.get(b"Open"), Some(&Object::Bool(true)));
+    let rect: Vec<f64> = pd.get(b"Rect").and_then(Object::as_array).unwrap().iter().filter_map(Object::as_f64).collect();
+    assert_eq!(rect, [40.0, 10.0, 140.0, 60.0]);
+}
+
+
+/// A pop-up without a usable `/Rect` cannot be placed: the comment still imports, with no
+/// `/Popup` at all (neither the FDF's dictionary copied in nor a pop-up on the page).
+#[test]
+fn an_fdf_comment_popup_without_a_rect_is_dropped() {
+    let fdf = fdf_with(
+        "/Annots [2 0 R 3 0 R]",
+        &[
+            "<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /NM (n) /Page 0 /Contents (note) /Popup 3 0 R >>".into(),
+            "<< /Type /Annot /Subtype /Popup /Parent 2 0 R /Page 0 /Open true >>".into(),
+        ],
+    );
+    let mut dst = blank();
+    assert_eq!(import(&mut dst, &fdf).unwrap().comments, 1);
+    let note = find_by_name(&dst, "n").unwrap();
+    assert!(dst.get(note).as_dict().unwrap().get(b"Popup").is_none());
+    let page = pdfcraft_model::pages(&dst)[0].dict.get(b"Annots").map(|a| dst.resolve(a)).and_then(|a| a.as_array().cloned()).unwrap();
+    let popups = page.iter().filter(|a| dst.resolve(a).as_dict().is_some_and(|d| d.name(b"Subtype") == Some(b"Popup".as_slice()))).count();
+    assert_eq!(popups, 0);
+}
+
+
+
+
+/// Merging many files with many distinct names stays linear: every column once, in first-seen
+/// order, and a row looks its names up rather than scanning them.
+#[test]
+fn merge_csv_lists_each_column_once_in_order() {
+    let files: Vec<Vec<(String, Vec<String>)>> =
+        (0..3).map(|f| (0..4).map(|i| (format!("c{}", (i + f) % 5), vec![format!("{f}-{i}")])).collect()).collect();
+    let csv = merge_csv(&files);
+    let mut lines = csv.lines();
+    assert_eq!(lines.next(), Some("c0,c1,c2,c3,c4"));
+    assert_eq!(lines.next(), Some("0-0,0-1,0-2,0-3,"));
+    assert_eq!(lines.next(), Some(",1-0,1-1,1-2,1-3"));
+    assert_eq!(lines.next(), Some("2-3,,2-0,2-1,2-2"));
+}
+
+
+/// A long parent name is written into every descendant's full name: past the import's text
+/// bound the file is refused rather than expanded.
+#[test]
+fn xfdf_field_names_past_the_text_bound_are_refused() {
+    let parent = "p".repeat(1 << 20);
+    let kids: String = (0..100).map(|i| format!("<field name=\"k{i}\"><value>v</value></field>")).collect();
+    let xfdf =
+        format!("<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><fields><field name=\"{parent}\">{kids}</field></fields></xfdf>");
+    let mut doc = blank();
+    match import(&mut doc, xfdf.as_bytes()) {
+        Err(DataError::Malformed(m)) => assert!(m.contains("64 MiB"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+
+#[test]
+fn merge_csv_keeps_first_repeated_value() {
+    let rows = vec![("Name".into(), vec!["first".into()]), ("Name".into(), vec!["second".into()])];
+    assert_eq!(merge_csv(&[rows]), "Name\nfirst\n");
+}

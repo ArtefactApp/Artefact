@@ -117,6 +117,15 @@ const MAX_EI_LOOKAHEAD_STEPS: u32 = 256;
 pub trait ContentTokenizer<'a> {
     /// Return the next instruction, or `None` after the content stream ends or becomes invalid.
     fn next_instruction<'b>(&'b mut self) -> Option<Instruction<'b, 'a>>;
+
+    /// PdfCraft patch: whether this tokenizer is only judging whether bytes read as content, as
+    /// the look-ahead past a candidate `EI` does. Such a pass must not recover from a malformed
+    /// token: its whole purpose is to find out whether the bytes are content, and answering
+    /// "yes, once the bad parts are skipped" of an inline image's data would cut the image at a
+    /// false `EI` (#3636 review).
+    fn judging_only(&self) -> bool {
+        false
+    }
 }
 
 /// An iterator over operators in the PDF content streams, providing raw access to the
@@ -198,14 +207,28 @@ impl<'a> UntypedIter<'a> {
                     if self.undecided() {
                         return None;
                     }
-                    self.stack.push(object)?;
+                    self.stack.push(object);
                 } else if self.reader.read_without_context::<Operator<'_>>().is_some() {
                     if self.undecided() {
                         return None;
                     }
                     self.stack.clear();
+                } else if self.undecided() {
+                    return None;
+                } else if !self.lookahead && self.reader.peek_byte() == Some(b'/') && self.skip_bad_token() {
+                    // PdfCraft patch: a name the lexer cannot read -- a malformed `#` escape, as
+                    // in `/C#2 gs` -- used to end the stream, losing the rest of the page. Step
+                    // over it and carry on, as the edit reader and other readers do (#3568).
+                    //
+                    // Only a name. An operand that is well formed but refused by a resource cap
+                    // (a dictionary nested past the limit) still ends the stream, which is what
+                    // `dictionaries_nested_without_keys_are_read_up_to_the_nesting_cap` in
+                    // pdfcraft's renderer asserts: reading on there would draw a page whose
+                    // content was deliberately not parsed.
+                    warn!("skipped an unreadable name in content stream");
+                    self.stack.clear();
+                    continue;
                 } else {
-                    self.undecided();
                     return None;
                 }
             } else {
@@ -217,6 +240,13 @@ impl<'a> UntypedIter<'a> {
                         }
 
                         warn!("failed to read operator in content stream");
+
+                        // PdfCraft patch: a stray delimiter (`)`, say) ended the stream here, so
+                        // the rest of the page was lost. Step over it and carry on (#3568).
+                        if !self.lookahead && self.skip_bad_token() {
+                            self.stack.clear();
+                            continue;
+                        }
 
                         self.reader.jump_to_end();
                         return None;
@@ -253,7 +283,7 @@ impl<'a> UntypedIter<'a> {
 
                     // PdfCraft patch: an unfiltered inline image's byte length is determined by
                     // its parameters (and `/L` or `/Length` when present and consistent), so
-                    // `EI` inside its samples does not cut the image short (#3107).
+                    // `EI` inside its samples does not cut the image short (#3107, PR #3438).
                     match unfiltered_image_end(
                         stream_data,
                         &dict,
@@ -263,7 +293,7 @@ impl<'a> UntypedIter<'a> {
                         UnfilteredEnd::Found(end_data, end_after_ei) => {
                             let image_data = stream_data.get(..end_data)?;
                             let stream = Stream::new(image_data, dict.clone());
-                            self.stack.push(Object::Stream(stream))?;
+                            self.stack.push(Object::Stream(stream));
                             self.reader.read_bytes(end_after_ei)?;
                             self.reader.skip_white_spaces();
                             accepted = true;
@@ -281,8 +311,8 @@ impl<'a> UntypedIter<'a> {
                         self.reader.read_bytes(pos)?;
 
                         if self.reader.peek_bytes(2) == Some(b"EI") {
-                            // If the following character is a regular character, then the token
-                            // is not `EI` (white space and delimiters both end it).
+                            // PdfCraft patch: if the following character is a regular character,
+                            // then the token is not `EI` (white space and delimiters both end it).
                             if self
                                 .reader
                                 .peek_bytes(3)
@@ -425,7 +455,7 @@ impl<'a> UntypedIter<'a> {
                                 return None;
                             }
 
-                            self.stack.push(Object::Stream(stream))?;
+                            self.stack.push(Object::Stream(stream));
 
                             self.reader.read_bytes(2)?;
                             self.reader.skip_white_spaces();
@@ -484,6 +514,36 @@ impl<'a> UntypedIter<'a> {
         open_comment.unwrap_or(self.reader.offset())
     }
 
+    /// PdfCraft patch: step over one token the lexer could not read, so the rest of the stream is
+    /// still read instead of the page ending there. A delimiter stands alone; anything else runs
+    /// to the next delimiter or space. At least one byte is always consumed when this returns
+    /// true, so the loop in `next` cannot spin (#3568).
+    fn skip_bad_token(&mut self) -> bool {
+        let before = self.reader.offset();
+        match self.reader.peek_byte() {
+            None => return false,
+            // Never step over a good token: called where the blanks after the last one have not
+            // been skipped yet, there is nothing bad here to skip. Skipping ` BT` cost the page
+            // its second text object while this was being written.
+            Some(b) if is_white_space_character(b) || b == b'%' => {}
+            // A name reads to the next delimiter, malformed escapes included.
+            Some(b'/') => {
+                let _ = skip_name_like(&mut self.reader, true);
+            }
+            // A token of regular characters runs to the next delimiter or space.
+            Some(b) if is_regular_character(b) => {
+                self.reader.forward_while(is_regular_character);
+            }
+            // A delimiter stands alone. Consuming what follows it would eat the next operator:
+            // `)BT` cost the page its second text object while this was being written
+            // (#3636 review).
+            Some(_) => self.reader.forward(),
+        }
+        // Land on the next token, as the end of the loop in `next` does.
+        self.reader.skip_white_spaces_and_comments();
+        self.reader.offset() > before
+    }
+
     /// PdfCraft patch: whether the instruction being read ran into the end of a window, so it
     /// cannot be decided yet. Records that more data is needed.
     fn undecided(&mut self) -> bool {
@@ -498,6 +558,10 @@ impl<'a> UntypedIter<'a> {
 impl<'a> ContentTokenizer<'a> for UntypedIter<'a> {
     fn next_instruction<'b>(&'b mut self) -> Option<Instruction<'b, 'a>> {
         self.next()
+    }
+
+    fn judging_only(&self) -> bool {
+        self.lookahead
     }
 }
 
@@ -557,6 +621,8 @@ where
     /// Return the next typed instruction.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<TypedInstruction<'_, 'a>> {
+        // Read before the instruction borrows the tokenizer.
+        let judging = self.untyped.judging_only();
         let op = self.untyped.next_instruction()?;
         // TODO: Explore whether dispatching can be made more efficient.
         match TypedInstruction::dispatch(&op) {
@@ -565,22 +631,22 @@ where
             // operator was used, let's abort completely, otherwise we might end up drawing random stuff.
             // However, for other operators it could be worth it to just skip it but keep attempting
             // to read other content operators.
+            // PdfCraft patch: a path operator whose operands do not fit it contributes nothing to
+            // the path, so skipping it leaves the path as it was -- the same state the abort
+            // below used to leave it in, except that the rest of the page is still read. Ending
+            // the stream here lost every later operator, and with it the rest of the page, its
+            // text and anything a redaction search would have matched (#3568).
             None => {
-                if [
-                    &b"m"[..],
-                    &b"l"[..],
-                    &b"c"[..],
-                    &b"v"[..],
-                    &b"y"[..],
-                    &b"h"[..],
-                    &b"re"[..],
-                ]
-                .contains(&op.operator.0.deref())
+                // A pass that is only judging whether bytes read as content must still stop at a
+                // path operator it cannot dispatch: counting it as a step would let an inline
+                // image's data pass for a content stream and cut the image at a false `EI`
+                // (#3636 review).
+                if judging
+                    && [&b"m"[..], &b"l"[..], &b"c"[..], &b"v"[..], &b"y"[..], &b"h"[..], &b"re"[..]].contains(&op.operator.0.deref())
                 {
-                    None
-                } else {
-                    Some(TypedInstruction::Fallback(op.operator))
+                    return None;
                 }
+                Some(TypedInstruction::Fallback(op.operator))
             }
         }
     }
@@ -631,11 +697,16 @@ impl<'a> Stack<'a> {
     }
 
     /// PdfCraft patch (28): push an operand, dropping the oldest once `MAX_OPERANDS` are held
-    /// (see `MAX_OPERANDS`). Never fails: it used to, and the failure ended the content stream.
-    fn push(&mut self, operand: Object<'a>) -> Option<()> {
+    /// (see `MAX_OPERANDS`). It cannot fail: it used to, and the failure ended the content stream.
+    ///
+    /// The operands kept are the newest, so the ones nearest the operator -- which are its own.
+    /// No operator takes anywhere near `MAX_OPERANDS` of them (`scn` takes one per colourant, and
+    /// ISO 32000 allows a DeviceN space 32), so an instruction preceded by stray operands is
+    /// applied to its own and the strays fall off the back.
+    fn push(&mut self, operand: Object<'a>) {
         if self.data.len() < MAX_OPERANDS {
             self.data.push(operand);
-            return Some(());
+            return;
         }
 
         self.dropped = true;
@@ -643,7 +714,6 @@ impl<'a> Stack<'a> {
             *slot = operand;
         }
         self.oldest = (self.oldest + 1) % MAX_OPERANDS;
-        Some(())
     }
 
     /// PdfCraft patch (28): put the operands back in the order they were read, oldest first,
@@ -951,7 +1021,8 @@ fn unfiltered_image_len(dict: &Dict<'_>) -> Option<usize> {
         (b"BitsPerComponent", b"BPC"),
         (b"ImageMask", b"IM"),
     ] {
-        if let (Some(full), Some(short)) = (dict.get::<Object<'_>>(full), dict.get::<Object<'_>>(short))
+        if let (Some(full), Some(short)) =
+            (dict.get::<Object<'_>>(full), dict.get::<Object<'_>>(short))
             && full != short
         {
             return None;
@@ -1016,12 +1087,20 @@ fn unfiltered_image_len(dict: &Dict<'_>) -> Option<usize> {
         }
         (components, bits)
     };
-    let row = width.checked_mul(components)?.checked_mul(bits)?.div_ceil(8);
+    let row = width
+        .checked_mul(components)?
+        .checked_mul(bits)?
+        .div_ceil(8);
     row.checked_mul(height)
 }
 
 /// PdfCraft patch: locate the deterministic `EI` terminator of an unfiltered inline image (#3107).
-fn unfiltered_image_end(data: &[u8], dict: &Dict<'_>, complete: bool, header_bytes: usize) -> UnfilteredEnd {
+fn unfiltered_image_end(
+    data: &[u8],
+    dict: &Dict<'_>,
+    complete: bool,
+    header_bytes: usize,
+) -> UnfilteredEnd {
     let Some(end_data) = unfiltered_image_len(dict) else {
         return UnfilteredEnd::Fallback;
     };
@@ -1065,7 +1144,10 @@ fn unfiltered_image_end(data: &[u8], dict: &Dict<'_>, complete: bool, header_byt
     if second != b'I' {
         return UnfilteredEnd::Fallback;
     }
-    let Some(end_after_ei) = end_data.checked_add(separator).and_then(|ei| ei.checked_add(2)) else {
+    let Some(end_after_ei) = end_data
+        .checked_add(separator)
+        .and_then(|ei| ei.checked_add(2))
+    else {
         return UnfilteredEnd::Fallback;
     };
     match rest.get(2) {
@@ -1100,8 +1182,9 @@ mod tests {
     #[test]
     fn an_inline_image_ends_at_its_own_ei_when_later_text_holds_a_non_ascii_byte() {
         // `(Grüße)` in WinAnsi, then a word holding a capital "EI": both are everyday content,
-        // and the look-ahead used to read the non-ASCII bytes of the string as image data.
-        let data = b"BI /W 1 /H 1 /BPC 8 /CS /DeviceGray ID \x00 EI BT /F1 12 Tf (Gr\xFC\xDFe) Tj (EINGANG) Tj ET";
+        // and the look-ahead used to read the non-ASCII bytes of the string as image data. The
+        // image is filtered, so its length isn't known up front and the look-ahead decides.
+        let data = b"BI /W 1 /H 1 /BPC 8 /CS /DeviceGray /F /AHx ID 00> EI BT /F1 12 Tf (Gr\xFC\xDFe) Tj (EINGANG) Tj ET";
 
         assert_eq!(
             operators(data),
@@ -1321,13 +1404,21 @@ BT /F1 14 Tf 72 550 Td (After) Tj ET";
         );
         let expected = slice_instructions(data);
         for piece in 1..=data.len() {
-            assert_eq!(windowed_instructions(data, || piece), expected, "piece size {piece}");
+            assert_eq!(
+                windowed_instructions(data, || piece),
+                expected,
+                "piece size {piece}"
+            );
         }
     }
 
     #[test]
     fn oversized_unfiltered_inline_image_does_not_hold_following_content() {
-        for length in [crate::MAX_DECODED_STREAM - 1, crate::MAX_DECODED_STREAM, crate::MAX_DECODED_STREAM + 1] {
+        for length in [
+            crate::MAX_DECODED_STREAM - 1,
+            crate::MAX_DECODED_STREAM,
+            crate::MAX_DECODED_STREAM + 1,
+        ] {
             // The next BI supplies the existing EI heuristic's bounded look-ahead. The
             // stream is not exhausted: an impossible declaration must not pin this window.
             let data = format!(
@@ -1336,8 +1427,14 @@ BT /F1 14 Tf 72 550 Td (After) Tj ET";
             );
             let mut tokenizer = UntypedIter::new_window(data.as_bytes(), false);
             for expected in [b"BI".as_slice(), b"BT", b"Tj", b"ET"] {
-                let instruction = tokenizer.next_instruction().expect("following content survives");
-                assert_eq!(instruction.operator.as_ref(), expected, "declared length {length}");
+                let instruction = tokenizer
+                    .next_instruction()
+                    .expect("following content survives");
+                assert_eq!(
+                    instruction.operator.as_ref(),
+                    expected,
+                    "declared length {length}"
+                );
             }
         }
     }
@@ -1350,14 +1447,32 @@ BT /F1 14 Tf 72 550 Td (After) Tj ET";
             .expect("synthetic inline dictionary");
         let dict = inline.get_dict();
         let fits = crate::MAX_DECODED_STREAM - 5; // One sample + whitespace/EI/delimiter.
-        assert!(matches!(super::unfiltered_image_end(b"", dict, false, fits), super::UnfilteredEnd::NeedsMore));
-        assert!(matches!(super::unfiltered_image_end(b"x    ", dict, false, fits), super::UnfilteredEnd::Fallback));
-        assert!(matches!(super::unfiltered_image_end(b"x EI", dict, false, fits + 1), super::UnfilteredEnd::Fallback));
-        assert!(matches!(super::unfiltered_image_end(b"x EI", dict, true, usize::MAX), super::UnfilteredEnd::Found(1, 4)));
+        assert!(matches!(
+            super::unfiltered_image_end(b"", dict, false, fits),
+            super::UnfilteredEnd::NeedsMore
+        ));
+        assert!(matches!(
+            super::unfiltered_image_end(b"x    ", dict, false, fits),
+            super::UnfilteredEnd::Fallback
+        ));
+        assert!(matches!(
+            super::unfiltered_image_end(b"x EI", dict, false, fits + 1),
+            super::UnfilteredEnd::Fallback
+        ));
+        assert!(matches!(
+            super::unfiltered_image_end(b"x EI", dict, true, usize::MAX),
+            super::UnfilteredEnd::Found(1, 4)
+        ));
         for header in [fits + 1, usize::MAX] {
-            assert!(matches!(super::unfiltered_image_end(b"", dict, false, header), super::UnfilteredEnd::Fallback));
+            assert!(matches!(
+                super::unfiltered_image_end(b"", dict, false, header),
+                super::UnfilteredEnd::Fallback
+            ));
             // The guard is only for missing bytes, never a reason to reinterpret available samples.
-            assert!(matches!(super::unfiltered_image_end(b"x EI Q", dict, false, header), super::UnfilteredEnd::Found(1, 4)));
+            assert!(matches!(
+                super::unfiltered_image_end(b"x EI Q", dict, false, header),
+                super::UnfilteredEnd::Found(1, 4)
+            ));
         }
     }
 
@@ -1375,10 +1490,22 @@ BT /F1 14 Tf 72 550 Td (After) Tj ET";
         assert!(partial.next_instruction().is_none());
         assert!(partial.needs_more);
         assert_eq!(partial.committed, 0);
-        assert_eq!(operators(&data), [b"BI".to_vec(), b"BT".to_vec(), b"Tj".to_vec(), b"ET".to_vec()]);
+        assert_eq!(
+            operators(&data),
+            [
+                b"BI".to_vec(),
+                b"BT".to_vec(),
+                b"Tj".to_vec(),
+                b"ET".to_vec()
+            ]
+        );
         let expected = slice_instructions(&data);
         for piece in [4096, 64 << 10, data.len()] {
-            assert_eq!(windowed_instructions(&data, || piece), expected, "piece size {piece}");
+            assert_eq!(
+                windowed_instructions(&data, || piece),
+                expected,
+                "piece size {piece}"
+            );
         }
     }
 
@@ -1396,10 +1523,16 @@ BT /F1 14 Tf 72 550 Td (After) Tj ET";
         // and explicit /L matching computed length.
         let indexed_stream =
             b"BI /Width 5 /Height 2 /CS [/I /RGB 1 <000000ffffff>] /BPC 4 /L 6 ID 0EI Q! EI Q";
-        assert_eq!(operators(indexed_stream), vec![b"BI".to_vec(), b"Q".to_vec()]);
+        assert_eq!(
+            operators(indexed_stream),
+            vec![b"BI".to_vec(), b"Q".to_vec()]
+        );
         let expected_indexed = slice_instructions(indexed_stream);
         for piece in 1..=indexed_stream.len() {
-            assert_eq!(windowed_instructions(indexed_stream, || piece), expected_indexed);
+            assert_eq!(
+                windowed_instructions(indexed_stream, || piece),
+                expected_indexed
+            );
         }
 
         // Conflicting /W and /Width falls back to the heuristic scan; mismatched /L does not disrupt the verified layout.
@@ -1429,7 +1562,11 @@ BT /F1 14 Tf 72 550 Td (After) Tj ET";
             ("/W 15 /H 2 /CS /G /BPC 16 /L 60", 60),
             ("/W 47 /H 1 /CS /G /BPC 8 /L 5", 47),
         ] {
-            assert_eq!(operators(&case(params, len)), vec![b"BI".to_vec(), b"Q".to_vec()], "{params}");
+            assert_eq!(
+                operators(&case(params, len)),
+                vec![b"BI".to_vec(), b"Q".to_vec()],
+                "{params}"
+            );
         }
     }
 }

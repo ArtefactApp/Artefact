@@ -418,6 +418,8 @@ pub struct Document {
     /// `fill_xref_gaps`.
     located: Arc<BTreeMap<u32, (u64, u16)>>,
     repair_log: Arc<Vec<String>>,
+    /// See [`Self::rebuilt_unlinked_update`].
+    unlinked_update: bool,
     cache: Arc<Mutex<HashMap<u32, Arc<Object>>>>,
     objstms: Arc<Mutex<HashMap<u32, Arc<ObjStm>>>>,
     stream_limit: usize,
@@ -434,6 +436,9 @@ pub struct Document {
     encryption_changed: bool,
     /// Set by edits that must not leave earlier revisions in the file (redaction).
     full_save: bool,
+    /// The next full save also gives the file a new identifier (`/ID`), see
+    /// [`Document::require_full_save_with_new_id`].
+    new_id: bool,
     /// The handler and `/Encrypt` object number that saves use, when encryption changed.
     out_security: Option<Arc<pdfcraft_crypt::SecurityHandler>>,
     out_encrypt_num: Option<u32>,
@@ -593,6 +598,7 @@ impl Document {
             xref_oddities: Arc::default(),
             located: Arc::default(),
             repair_log: Arc::new(Vec::new()),
+            unlinked_update: false,
             cache: Arc::default(),
             objstms: Arc::default(),
             stream_limit: crate::object::MAX_DECODED,
@@ -604,6 +610,7 @@ impl Document {
             encrypt_num: None,
             encryption_changed: false,
             full_save: false,
+            new_id: false,
             out_security: None,
             out_encrypt_num: None,
         };
@@ -676,6 +683,7 @@ impl Document {
             xref_oddities: Arc::default(),
             located: Arc::default(),
             repair_log: Arc::new(Vec::new()),
+            unlinked_update: false,
             cache: Arc::default(),
             objstms: Arc::default(),
             stream_limit: stream_limit.min(crate::object::MAX_DECODED),
@@ -687,6 +695,7 @@ impl Document {
             encrypt_num: None,
             encryption_changed: false,
             full_save: false,
+            new_id: false,
             out_security: None,
             out_encrypt_num: None,
         };
@@ -696,6 +705,8 @@ impl Document {
         }
         let parsed = doc.read_xref_chain(&mut log);
         let mut authenticated = false;
+        // The newest section cut the page tree off from the chain (see `update_cuts_off_the_pages`).
+        let mut cut_off = false;
         let ok = match parsed {
             Ok((entries, trailer, revisions, oddities)) => {
                 doc.entries = Arc::new(entries);
@@ -709,17 +720,22 @@ impl Document {
                     doc.authenticate(&enc, &credentials)?;
                     authenticated = true;
                 }
-                doc.root_is_catalog()
+                let catalog = doc.root_is_catalog();
+                cut_off = catalog && doc.update_cuts_off_the_pages();
+                catalog && !cut_off
             }
             Err(e) => {
                 log.push(format!("cross-reference data unreadable ({e}); rebuilding from object headers"));
                 false
             }
         };
+        if cut_off {
+            log.push(UNLINKED_UPDATE.into());
+            doc.unlinked_update = true;
+        } else if !ok && !doc.entries.is_empty() {
+            log.push("cross-reference data does not lead to a valid catalog; rebuilding from object headers".into());
+        }
         if !ok {
-            if !doc.entries.is_empty() {
-                log.push("cross-reference data does not lead to a valid catalog; rebuilding from object headers".into());
-            }
             doc.reconstruct(&mut log)?;
         }
         doc.repair_log = Arc::new(log);
@@ -739,6 +755,23 @@ impl Document {
         }
         doc.next_num = max.saturating_add(1).max(size).max(1);
         Ok(doc)
+    }
+
+    /// Whether the chain of cross-reference sections ends at the newest one (no `/Prev`, or one
+    /// that isn't an offset) although the file holds earlier sections, and the catalog's `/Pages`
+    /// is not among the objects that one section reaches. ISO 32000-2 §7.5.6 and §7.5.8.2 require
+    /// the `/Prev`; without it the earlier revisions, page tree and all, are cut off, so the file
+    /// is rebuilt from its object headers as a damaged one is (the newest definition of each
+    /// object wins), and the repair log says why. Ported from PdfCraft (#6561).
+    fn update_cuts_off_the_pages(&self) -> bool {
+        if self.revisions.len() != 1 {
+            return false;
+        }
+        let Some(root) = self.root() else { return false };
+        let Ok(catalog) = self.try_get(root.num) else { return false };
+        let Object::Dict(catalog) = &*catalog else { return false };
+        // The page tree first: the scan for an earlier `startxref` reads the whole file.
+        !catalog.get(b"Pages").is_some_and(|pages| matches!(&*self.resolve(pages), Object::Dict(_))) && earlier_sections(&self.data)
     }
 
     fn authenticate(&mut self, enc: &Object, credentials: &Credentials<'_>) -> Result<(), CosError> {
@@ -818,9 +851,22 @@ impl Document {
         self.full_save = true;
     }
 
+    /// Like [`Document::require_full_save`], and the rewritten file also gets a new file identifier
+    /// (`/ID`), so that a redacted or sanitized copy never claims to be its source (ISO 32000-2
+    /// §14.4). An encrypted file keeps the first string of its identifier, which its key depends on.
+    pub fn require_full_save_with_new_id(&mut self) {
+        self.full_save = true;
+        self.new_id = true;
+    }
+
     /// The next save must rewrite the whole file (see [`Document::require_full_save`]).
     pub fn full_save_required(&self) -> bool {
         self.full_save
+    }
+
+    /// The next full save gives the file a new identifier (see [`Document::require_full_save_with_new_id`]).
+    pub fn new_id_required(&self) -> bool {
+        self.new_id
     }
 
     /// Security was set or removed since the document was opened (the next save applies it).
@@ -990,6 +1036,13 @@ impl Document {
         ends
     }
 
+    /// Whether the file was rebuilt from its object headers because its last update has no `/Prev`
+    /// and so cut its page tree off the cross-reference chain (ISO 32000-2 §7.5.6, §7.5.8.2). The
+    /// renderer rebuilds such a file under the same conditions, so the two read the same objects.
+    pub fn rebuilt_unlinked_update(&self) -> bool {
+        self.unlinked_update
+    }
+
     pub fn repair_log(&self) -> &[String] {
         &self.repair_log
     }
@@ -1070,6 +1123,33 @@ impl Document {
             Object::Ref(r) => self.get(*r),
             other => Arc::new(other.clone()),
         }
+    }
+
+    /// `stream` with its `/DecodeParms` read through any references: the entry itself, its items
+    /// when it is an array, and the values in each parameter dictionary (ISO 32000-2 §7.3.10). A
+    /// [`Stream`] has no document to follow them in, so a stream that gives them by reference
+    /// would be decoded without its predictor, and read with the predictor's tag bytes in it.
+    pub fn with_resolved_decode_parms(&self, stream: &crate::Stream) -> crate::Stream {
+        let Some(parms) = stream.dict.get(b"DecodeParms") else { return stream.clone() };
+        let one = |o: &Object| -> Object {
+            match self.resolve(o).as_ref() {
+                Object::Dict(d) => {
+                    let mut out = Dict::new();
+                    for (k, v) in d.iter() {
+                        out.set(k.clone(), self.resolve(v).as_ref().clone());
+                    }
+                    Object::Dict(out)
+                }
+                other => other.clone(),
+            }
+        };
+        let resolved = match self.resolve(parms).as_ref() {
+            Object::Array(items) => Object::Array(items.iter().map(one).collect()),
+            _ => one(parms),
+        };
+        let mut out = stream.clone();
+        out.dict.set(b"DecodeParms".to_vec(), resolved);
+        out
     }
 
     /// Resolve and return a dictionary (a stream's dictionary counts).
@@ -1463,6 +1543,45 @@ impl Document {
                 _ => 0,
             },
         }
+    }
+
+    /// The generations a reference to `num` carries when it names the object this slot holds,
+    /// sorted: none for a free or unknown slot, else the slot's own generation (an object stream
+    /// member's is 0) and, for a file slot whose `N G obj` header names another generation than
+    /// its cross-reference row, that one too (a damaged file: the page renderer accepts both).
+    /// [`Self::get`] takes any generation, but a generation-keyed reader does not: a reference with
+    /// another generation reaches nothing there, or an older revision's object. Code comparing
+    /// revisions (signature validation) uses this to tell whether references that reached an
+    /// object in one revision still reach the same slot in another.
+    pub fn accepted_generations(&self, num: u32) -> Vec<u16> {
+        let mut generations = match self.overlay.get(&num) {
+            Some(Slot::Set(generation, _)) => vec![*generation],
+            Some(Slot::Freed(_)) => Vec::new(),
+            None => match self.entries.lookup(num, &self.data) {
+                Some(XrefEntry::InFile { offset, generation }) => std::iter::once(generation).chain(self.header_generation(num, offset)).collect(),
+                Some(XrefEntry::InStream { .. }) => vec![0],
+                None | Some(XrefEntry::Free { .. }) => Vec::new(),
+            },
+        };
+        generations.sort_unstable();
+        generations.dedup();
+        generations
+    }
+
+    /// The generation in the `num G obj` header the cross-reference row's `offset` locates (as
+    /// [`Self::xref_entry_is_exact`] reads offsets), when that header is object `num`'s.
+    fn header_generation(&self, num: u32, offset: u64) -> Option<u16> {
+        let at = |off: usize| -> Option<u16> {
+            let mut lx = Lexer::new(&self.data, off);
+            lx.skip_ws();
+            let n = std::str::from_utf8(lx.token()).ok()?.parse::<u32>().ok()?;
+            lx.skip_ws();
+            let g = std::str::from_utf8(lx.token()).ok()?.parse::<u16>().ok()?;
+            lx.skip_ws();
+            (n == num && lx.token() == b"obj").then_some(g)
+        };
+        let off = usize::try_from(offset).ok()?;
+        at(off).or_else(|| if self.header_offset == 0 { None } else { at(off.saturating_add(self.header_offset)) })
     }
 
     pub(crate) fn overlay_entries(&self) -> impl Iterator<Item = (u32, u16, Option<Arc<Object>>)> + '_ {
@@ -2306,6 +2425,15 @@ fn prev_offset(data: &[u8], trailer: &Dict, off: u64, lookup: impl Fn(u32) -> Op
         }
         None => None,
     }
+}
+
+/// The repair-log line for a file rebuilt because its last update has no `/Prev`.
+const UNLINKED_UPDATE: &str = "the file's last update has no /Prev link to its earlier revisions, so their objects (the page tree among them) are unreachable through the cross-reference chain; rebuilding from object headers";
+
+/// Whether `data` has more than one `startxref`: an update was appended to it, or it is
+/// linearized (whose first-page section links to the main one).
+fn earlier_sections(data: &[u8]) -> bool {
+    find(data, b"startxref", 0, data.len()).and_then(|at| find(data, b"startxref", at.saturating_add(9), data.len())).is_some()
 }
 
 pub(crate) fn find(hay: &[u8], needle: &[u8], from: usize, to: usize) -> Option<usize> {

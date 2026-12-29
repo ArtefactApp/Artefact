@@ -12,8 +12,11 @@ workspace = true
 
 [dependencies]
 flate2.workspace = true
+# CCITT Group 4 encoding (ITU-T T.6). MIT.
+fax = "0.2.7"
 thiserror.workspace = true
 
 [dev-dependencies]
+hayro-jbig2 = { path = "../../vendor/hayro-jbig2", default-features = false, features = ["std"] }
 proptest.workspace = true
 weezl.workspace = true

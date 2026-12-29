@@ -4,7 +4,7 @@
 //! a picture and each detected table a real table, placed where they sit on the page (pages of
 //! another size are scaled to fit the slide and centred).
 
-use crate::{Block, Image, Page, Table, Zip, core_xml, esc, rgb8, rotated_size, tables};
+use crate::{Block, Image, Page, Table, Zip, core_xml, esc, reading_order, rgb8, rotated_size, tables};
 
 const XML_DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 const NS: &str = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
@@ -286,15 +286,15 @@ fn slide<'a>(page: &'a Page, size: [f64; 2], media_count: &mut usize) -> (String
         shapes.push_str(&picture(id, &rel, im, &f));
         media.push((rel, format!("image{media_count}.{}", im.ext), im));
     }
-    let (found, consumed) = tables(&page.blocks);
+    let (found, consumed) = tables(&page.blocks, &page.rules);
     for t in &found {
         id = id.saturating_add(1);
         shapes.push_str(&table(id, t, &f));
     }
-    for (i, b) in page.blocks.iter().enumerate() {
-        if consumed.get(i).copied().unwrap_or(false) || b.text.trim().is_empty() {
-            continue;
-        }
+    // Shape order is what a screen reader and Tab follow, so the boxes go in reading order,
+    // which is not always the order the file draws them in.
+    let loose = page.blocks.iter().enumerate().filter(|(i, b)| !consumed.get(*i).copied().unwrap_or(false) && !b.text.trim().is_empty());
+    for b in reading_order(page, loose.map(|(_, b)| (b.rect, b.size, b)).collect()) {
         id = id.saturating_add(1);
         shapes.push_str(&text_box(id, b, &f));
     }
