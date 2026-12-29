@@ -55,12 +55,12 @@ const W: f32 = 236.0;
 // The library's menu metrics, in points at the iOS body size.
 const PAD: f32 = 9.0;
 const ICONS_H: f32 = 49.0;
-const ROW_H: f32 = 37.5;
-const ICON_X: f32 = 35.0;
-const LABEL_X: f32 = 57.0;
+const ROW_H: f32 = 40.0;
+const ICON_X: f32 = 39.3;
+const LABEL_X: f32 = 64.2;
 const END_PAD: f32 = 20.0;
-const DIVIDER_H: f32 = 19.2;
-const DIVIDER_INSET: f32 = 22.0;
+const DIVIDER_H: f32 = 21.4;
+const DIVIDER_INSET: f32 = 24.3;
 
 impl PageMenu {
     pub fn show_at(&mut self, page: usize, pt: Vec2, screen: Vec2, allowed: Allowed) {

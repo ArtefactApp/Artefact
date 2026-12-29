@@ -97,8 +97,9 @@ pub struct Bars<'a> {
     pub slides: bool,
     /// Under the name in the document menu: "PDF · 2.4 MB · 19 pages".
     pub about: &'a str,
-    /// A page of the document, for the document menu.
+    /// A page of the document and its size in points, for the document menu.
     pub thumb: Option<ImageId>,
+    pub thumb_size: Vec2,
     /// Undo and Redo, with what they would do.
     pub undo: Option<&'a str>,
     pub redo: Option<&'a str>,
@@ -297,10 +298,13 @@ fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
 /// True when Share was tapped.
 fn doc_header(ui: &mut Ui, bars: &Bars) -> bool {
     let w = ui.available_width();
-    let r = ui.allocate(vec2(w, 70.0));
+    // Preview's first row starts 82.3 points below the menu's top.
+    let r = ui.allocate(vec2(w, 73.3));
     let ink = ui.surface.text_color();
     let sec = ui.surface.secondary_color();
-    let page = Rect::from_min_size(r.min + vec2(13.4, 11.8), vec2(20.2, 26.0));
+    // Preview's: 29 points wide, as tall as the page is, about the same middle.
+    let tall = (29.0 * bars.thumb_size.y / bars.thumb_size.x.max(1.0)).clamp(20.0, 40.0);
+    let page = Rect::from_center_size(r.min + vec2(9.3 + 14.5, 7.7 + 18.8), vec2(29.0, tall));
     let mut p = ui.painter();
     p.shadow(page, 2.0, 3.0, Color::black(0.12));
     p.fill(page, 2.0, Color::WHITE);

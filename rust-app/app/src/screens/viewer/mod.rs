@@ -623,6 +623,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         slides: kind == DocKind::Slides,
         about: &about,
         thumb: state.canvas.image_of(0).or_else(|| state.canvas.image_of(page)),
+        thumb_size: state.sizes.first().copied().unwrap_or(vec2(612.0, 792.0)),
         undo: undo.as_deref(),
         redo: redo.as_deref(),
         tabs: data.pdf_tabs.len(),

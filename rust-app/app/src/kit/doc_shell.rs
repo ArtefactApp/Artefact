@@ -49,6 +49,8 @@ const SPACE: f32 = 37.3;
 /// The title's chevron: the disc, and the room after the title.
 const CHEVRON: f32 = 17.4;
 const CHEVRON_GAP: f32 = 8.0;
+/// The document menu's edge, before the title's.
+const MENU_LEAD: f32 = 61.1;
 
 // ------------------------------------------------------------------ metrics
 
@@ -537,9 +539,11 @@ fn title<A: Copy>(
             ui.ctx.haptic(Feel::Tap);
             ui.ctx.set_popup(id, true);
         }
-        // The menu grows out of the title, lined up with the bar's circles.
-        let x0 = (room.min.x - GAP - BUTTON).max(ui.ctx.screen.min.x + 8.0);
-        let anchor = Rect { min: vec2(x0, room.min.y), max: hit.max };
+        // The menu drops from the title where Preview's does: its edge 61
+        // points before the title, its top level with the title's text.
+        let x0 = (room.min.x - MENU_LEAD).max(ui.ctx.screen.min.x + 8.0);
+        let cy = room.center().y;
+        let anchor = Rect { min: vec2(x0, cy - 11.0), max: vec2(x0 + 120.0, cy + 11.0) };
         let mut close = false;
         popup(ui.ctx, id, anchor, width, |ui| close = menus(ui, MenuOf::Title));
         if close {
