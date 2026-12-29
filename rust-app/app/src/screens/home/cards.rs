@@ -855,7 +855,8 @@ fn voice(ui: &mut Ui, data: &Data, id: VoiceId, key: &str, rect: Rect) -> Option
     }
     // Fifteen bars: a bell, with a little texture. Playing, they follow the level.
     let bars = 15;
-    let box_w = rect.width() * 0.46;
+    // Capped, or on a wide window the bars turn into discs.
+    let box_w = (rect.width() * 0.46).min(140.0);
     let box_h = 40.0;
     let area =
         Rect::from_center_size(vec2(rect.center().x, rect.max.y - 14.0 - box_h * 0.5), vec2(box_w, box_h));

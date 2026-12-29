@@ -2,6 +2,7 @@
 //! Thought of the day (a deck of notes to swipe through).
 
 use crate::i18n::tr;
+use crate::screens::photo_editor::thumb::{self, Thumb};
 use rust_glass::geometry::smoothstep;
 use rust_glass::motion;
 use rust_glass::prelude::*;
@@ -587,6 +588,9 @@ pub fn thoughts(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav,
                     }
                     close
                 });
+                // On a tablet or desktop the page stays a centred column; a phone has no room to spare.
+                let side = ((ui.available_width() - 640.0) * 0.5).max(0.0);
+                ui.padded(vec2(side, 0.0), |ui| {
                 ui.space(36.0);
                 centered(
                     ui,
@@ -614,6 +618,7 @@ the day",
                 ui.space(18.0);
                 create_new(&mut state.pages, ui, nav, data, &mut record);
                 ui.space(10.0);
+                });
             });
         });
     });
@@ -859,16 +864,27 @@ fn note_card(ui: &mut Ui, data: &Data, id: NoteId, rect: Rect, nav: &mut Nav, ta
     }
     if !n.pictures.is_empty() {
         y += 2.0;
-        let pics: Vec<u32> =
-            n.pictures.iter().take(2).filter_map(|p| data.photo(*p)).map(|p| p.seed).collect();
+        let pics: Vec<Thumb> =
+            n.pictures.iter().take(2).filter_map(|p| data.photo(*p)).map(|p| Thumb::of(data, p)).collect();
+        // The picture itself; the colours only stand in for a sample with no file.
+        let drawn: Vec<_> = pics.iter().map(|t| thumb::prepare(ui.ctx, t)).collect();
         let total = inner - 14.0 * (pics.len().saturating_sub(1)) as f32;
         let weights: Vec<f32> = if pics.len() == 2 { vec![226.0, 136.0] } else { vec![1.0] };
         let sum: f32 = weights.iter().sum();
         let mut px = x;
         let mut p = ui.painter();
-        for (seed, wgt) in pics.iter().zip(&weights) {
+        for ((pic, image), wgt) in pics.iter().zip(&drawn).zip(&weights) {
             let w = total * wgt / sum;
-            let h = (*seed as f32 * 0.137).fract();
+            if let Some((image, ratio)) = *image {
+                // Cover the slot, cropping the longer side.
+                let slot = w / 118.0;
+                let (du, dv) = if ratio > slot { (slot / ratio, 1.0) } else { (1.0, ratio / slot) };
+                let uv = rust_glass::rect((1.0 - du) * 0.5, (1.0 - dv) * 0.5, du, dv);
+                p.image(Rect::from_min_size(vec2(px, y), vec2(w, 118.0)), 16.0, image, uv, Color::WHITE);
+                px += w + 14.0;
+                continue;
+            }
+            let h = (pic.seed as f32 * 0.137).fract();
             p.gradient(
                 Rect::from_min_size(vec2(px, y), vec2(w, 118.0)),
                 16.0,

@@ -1131,9 +1131,15 @@ pub fn edge_bands(ctx: &mut Context, m: &Metrics, top: f32, bottom: f32) {
         let band = Rect { min: screen.min - vec2(0.0, 1.0), max: vec2(screen.max.x, end) };
         let feather = Feather { left: 0.0, top: 0.0, right: 0.0, bottom: soft };
         let mask = p.add_mask(band, 0.0, false, feather);
-        p.with_mask(mask, |p| p.blur(band, 0.0, 7.0 * top));
+        p.with_mask(mask, |p| p.blur(band, 0.0, 3.0 * top));
+        // Progressive: more blur the nearer the top edge.
+        for part in [0.7, 0.45] {
+            let inner = Rect { min: band.min, max: vec2(band.max.x, band.min.y + band.height() * part) };
+            let mask = p.add_mask(inner, 0.0, false, Feather { bottom: soft, ..feather });
+            p.with_mask(mask, |p| p.blur(inner, 0.0, 4.0 * top));
+        }
         let solid = Rect { min: band.min, max: vec2(band.max.x, end - soft) };
-        let wash = if dark { 0.62 } else { 0.72 } * top;
+        let wash = if dark { 0.38 } else { 0.42 } * top;
         p.fill(solid, 0.0, bg.fade(wash));
         let fade = Rect { min: vec2(band.min.x, end - soft), max: band.max };
         p.gradient(fade, 0.0, bg.fade(wash), bg.fade(0.0), vec2(0.0, 1.0));
