@@ -3912,6 +3912,11 @@ fn rewrite_block_from(
                 && style.family.is_none()
                 && style.bold.is_none())
     {
+        if style.align == Some(crate::added::Align::Justify)
+            && (b.rows.iter().any(|row| row.len() > 1) || members.iter().any(|line| line.font != first.font || line.size != first.size || line.color != first.color))
+        {
+            return Err(EditError::Invalid("justification of mixed-style existing paragraphs is not supported".into()));
+        }
         return rewrite_styled_block(doc, page, &b, &lines, text, style, max_glyphs);
     }
     let streams = content_streams(doc, &p.dict)?;
