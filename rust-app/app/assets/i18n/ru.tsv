@@ -286,6 +286,7 @@ quick_todo_add_tile	Плитка «Задачи» в быстрых настро
 quick_todo_new_list	Новый список
 read_aloud_language_selected	Выбрано
 read_aloud_stop_reading	Остановить чтение
+read_aloud_system_default	Как в системе
 read_aloud_voice_settings	Настройки голоса
 root_skip	Пропустить
 rs_archive_n	Архив (%d)

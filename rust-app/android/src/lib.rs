@@ -241,6 +241,7 @@ mod bridge {
         _class: JClass<'l>,
         ok: jbool,
         voices: JString<'l>,
+        default_tag: JString<'l>,
     ) {
         env.with_env(|env| -> jni::errors::Result<()> {
             let text = voices.try_to_string(env).unwrap_or_default();
@@ -251,7 +252,7 @@ mod bridge {
                     Some(VoiceInfo { id: p.next()?.into(), name: p.next()?.into(), lang: p.next()?.into() })
                 })
                 .collect();
-            bridge::on_tts(ok, list);
+            bridge::on_tts(ok, list, default_tag.try_to_string(env).unwrap_or_default());
             Ok(())
         })
         .resolve::<ThrowRuntimeExAndDefault>()

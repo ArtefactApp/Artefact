@@ -39,9 +39,6 @@ pub const VOICES: [&str; 14] = [
     "Spanish (United States)",
 ];
 
-/// The language the phone itself speaks.
-pub const SYSTEM_LANGUAGE: &str = "English (United States)";
-
 /// One open source work: its name, what it does here, its licence and
 /// authors, and where it lives.
 pub struct Credit {

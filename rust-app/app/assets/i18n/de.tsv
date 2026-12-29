@@ -282,6 +282,7 @@ quick_todo_add_tile	To-do-Kachel in den Schnelleinstellungen
 quick_todo_new_list	Neue Liste
 read_aloud_language_selected	Ausgewählt
 read_aloud_stop_reading	Vorlesen beenden
+read_aloud_system_default	Systemstandard
 read_aloud_voice_settings	Spracheinstellungen
 root_skip	Überspringen
 rs_archive_n	Archiv (%d)

@@ -376,11 +376,9 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         if list.nav(ui, row).clicked {
             state.page = Page::Ocr;
         }
-        let voice = data.prefs.voice.map_or_else(
-            || trf("settings_language_system", &[&data::SYSTEM_LANGUAGE]),
-            |i| data::VOICES[i].to_string(),
-        );
-        let row = Row::new(tr("settings_read_aloud_language")).icon(Icon::Volume, Color::INDIGO).note(&voice).chevron();
+        let voice = data.prefs.voice.and_then(|i| data::VOICES.get(i).copied())
+            .unwrap_or_else(|| tr("read_aloud_system_default"));
+        let row = Row::new(tr("settings_read_aloud_language")).icon(Icon::Volume, Color::INDIGO).note(voice).chevron();
         if list.nav(ui, row).clicked {
             state.page = Page::ReadAloud;
         }

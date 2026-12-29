@@ -282,6 +282,7 @@ quick_todo_add_tile	Mosaico Tarefas nas Definições rápidas
 quick_todo_new_list	Nova lista
 read_aloud_language_selected	Selecionado
 read_aloud_stop_reading	Parar a leitura
+read_aloud_system_default	Predefinição do sistema
 read_aloud_voice_settings	Definições de voz
 root_skip	Ignorar
 rs_archive_n	Arquivo (%d)

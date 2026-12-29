@@ -291,6 +291,7 @@ quick_todo_add_tile	To-do tile in Quick Settings
 quick_todo_new_list	New list
 read_aloud_language_selected	Selected
 read_aloud_stop_reading	Stop reading
+read_aloud_system_default	System default
 read_aloud_voice_settings	Voice settings
 root_skip	Skip
 rs_archive_n	Archive (%d)

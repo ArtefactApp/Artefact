@@ -282,6 +282,7 @@ quick_todo_add_tile	Vignette À faire dans les Réglages rapides
 quick_todo_new_list	Nouvelle liste
 read_aloud_language_selected	Sélectionnée
 read_aloud_stop_reading	Arrêter la lecture
+read_aloud_system_default	Par défaut du système
 read_aloud_voice_settings	Réglages de la voix
 root_skip	Passer
 rs_archive_n	Archives (%d)

@@ -282,6 +282,7 @@ quick_todo_add_tile	Icono de Tareas en Ajustes rápidos
 quick_todo_new_list	Nueva lista
 read_aloud_language_selected	Seleccionado
 read_aloud_stop_reading	Dejar de leer
+read_aloud_system_default	Predeterminado del sistema
 read_aloud_voice_settings	Ajustes de voz
 root_skip	Omitir
 rs_archive_n	Archivo (%d)

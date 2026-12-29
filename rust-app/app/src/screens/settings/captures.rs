@@ -95,3 +95,17 @@ fn settings_taps() -> Result<(), String> {
     assert_eq!(rig.app.nav.current(), Route::GlassAndMotion);
     Ok(())
 }
+
+#[test]
+#[ignore = "offscreen tablet capture"]
+fn speech_language_settings() -> Result<(), String> {
+    for (choice, tag) in [(None, "system"), (Some(0), "arabic")] {
+        let mut rig = rig_at(Route::Settings, choice.is_some(), (2048, 1440, 2.0))?;
+        rig.app.data.prefs.voice = choice;
+        rig.app.screens.settings.open_on(Page::ReadAloud);
+        rig.settle(2.0);
+        assert_eq!(crate::screens::audio::speech_lang(&rig.app.data), if choice.is_some() { "ar" } else { "" });
+        rig.save(&format!("{DIR}/voice-{tag}.png"))?;
+    }
+    Ok(())
+}

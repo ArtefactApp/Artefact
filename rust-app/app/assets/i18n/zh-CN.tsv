@@ -282,6 +282,7 @@ quick_todo_add_tile	快捷设置中的待办图块
 quick_todo_new_list	新建清单
 read_aloud_language_selected	使用中
 read_aloud_stop_reading	停止朗读
+read_aloud_system_default	跟随系统
 read_aloud_voice_settings	语音设置
 root_skip	跳过
 rs_archive_n	归档 (%d)
