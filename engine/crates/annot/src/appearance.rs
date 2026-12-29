@@ -601,9 +601,13 @@ pub fn build(d: &Dict) -> Option<Stream> {
             // `/RD` (left, top, right, bottom) gives the differences between `/Rect` and the
             // shape's own boundaries (Table 180); one that isn't four finite non-negative numbers,
             // or leaves no box, is ignored.
-            let rd = rd_of(d)
-                .filter(|r| rect[2] - rect[0] - r[0] - r[2] >= 1.0 && rect[3] - rect[1] - r[1] - r[3] >= 1.0)
-                .unwrap_or_else(|| vec![0.0; 4]);
+            let given = rd_of(d);
+            let fits = |r: &Vec<f64>| rect[2] - rect[0] - r[0] - r[2] >= 1.0 && rect[3] - rect[1] - r[1] - r[3] >= 1.0;
+            // A cloud whose `/RD` leaves no square inside `/Rect` can't be drawn (Table 180).
+            if cloudy && given.as_ref().is_some_and(|r| !fits(r)) {
+                return None;
+            }
+            let rd = given.filter(|r| fits(r)).unwrap_or_else(|| vec![0.0; 4]);
             // A cloud's bumps reach past its outline by half their step; the outline keeps that
             // much inside `/Rect`, so an `/RD` leaving less is widened to it.
             let margin = if cloudy {
