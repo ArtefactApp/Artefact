@@ -336,6 +336,185 @@ impl TextState {
     }
 }
 
+/// One point of a clipping path: the byte of the operator that added it (`m`, `l`, `c`, `v`, `y`, `re`
+/// as `r`), so a curve never equals line segments through the same points, and its page-space position.
+type Pt = (u8, f64, f64);
+
+/// The most points one clip shape keeps. Past this a path is left out and only the bounds keep
+/// telling clips apart, so a stream that builds huge paths cannot grow every run it shows.
+const MAX_SHAPE_POINTS: usize = 1024;
+
+/// The clipping paths (`W`/`W*`) in force: their intersected page-space bounding box, and each path's
+/// fill rule and points. Two shapes are the same cell only when every path agrees, since equal bounds
+/// can still show different parts of a cell. Beside [`Clip`], which only decides what is visible.
+#[derive(Clone, Debug, Default)]
+struct Shape {
+    bounds: Option<[f64; 4]>,
+    paths: Vec<(bool, Vec<Pt>)>,
+}
+
+/// Whether two numbers are the same clip coordinate. The same clip computes the same numbers, so
+/// only rounding noise is tolerated: a wider tolerance would join clips that are slivers apart.
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+/// Whether two clipping paths have the same fill rule and the same points.
+fn same_path(a: &(bool, Vec<Pt>), b: &(bool, Vec<Pt>)) -> bool {
+    a.0 == b.0 && a.1.len() == b.1.len() && a.1.iter().zip(&b.1).all(|(p, q)| p.0 == q.0 && near(p.1, q.1) && near(p.2, q.2))
+}
+
+impl PartialEq for Shape {
+    fn eq(&self, other: &Shape) -> bool {
+        let same_bounds = match (self.bounds, other.bounds) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.iter().zip(&b).all(|(x, y)| near(*x, *y)),
+            _ => false,
+        };
+        same_bounds && self.paths.len() == other.paths.len() && self.paths.iter().zip(&other.paths).all(|(a, b)| same_path(a, b))
+    }
+}
+
+/// The points a path-construction operator adds, in page space.
+fn path_points(op: &Op, ctm: &Matrix) -> Vec<Pt> {
+    let tag = if op.op.as_slice() == b"re" { b'r' } else { op.op.first().copied().unwrap_or(0) };
+    let pts: Vec<(f64, f64)> = match op.op.as_slice() {
+        b"re" => match op.nums::<4>() {
+            Some([x, y, w, h]) => vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)],
+            None => Vec::new(),
+        },
+        b"c" => op.nums::<6>().map_or_else(Vec::new, |[a, b, c, d, e, f]| vec![(a, b), (c, d), (e, f)]),
+        b"v" | b"y" => op.nums::<4>().map_or_else(Vec::new, |[a, b, c, d]| vec![(a, b), (c, d)]),
+        _ => op.nums::<2>().map_or_else(Vec::new, |[x, y]| vec![(x, y)]),
+    };
+    pts.into_iter().map(|(x, y)| ctm.apply(x, y)).map(|(x, y)| (tag, x, y)).collect()
+}
+
+/// A convex part of the page, in page space: the corners of a convex polygon, in order. With fewer
+/// than three corners it covers nothing.
+type Region = Vec<[f64; 2]>;
+
+/// A clip, as the union of the convex regions it leaves visible: one for each rectangle of its
+/// path. With no parts it leaves nothing visible.
+type Clip = Vec<Region>;
+
+/// The most corners a clip region keeps. Each intersection with a four-cornered clip can add
+/// corners, so past this a region becomes its bounding box: still all it held, and a stream that
+/// sets clip after clip stays bounded.
+const MAX_REGION_CORNERS: usize = 32;
+
+/// The most parts a clip keeps. Clips intersect part by part, so past this its parts become one,
+/// the box around them: still all they held, and the work stays bounded.
+const MAX_CLIP_PARTS: usize = 16;
+
+/// `r` (`[x0, y0, x1, y1]`, either way round) under `m`, keeping its shape when `m` turns or
+/// skews it. A rectangle of no area is a region that covers nothing, however thin a rectangle
+/// with area is; `None` when a corner, or its measure, is not finite.
+fn region(m: &Matrix, r: [f64; 4]) -> Option<Region> {
+    let corners: Region = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])]
+        .into_iter()
+        .map(|(x, y)| {
+            let (x, y) = m.apply(x, y);
+            [x, y]
+        })
+        .collect();
+    let finite = corners.iter().flatten().all(|v| v.is_finite()) && twice_area(&corners).is_finite() && perimeter(&corners).is_finite();
+    finite.then(|| if encloses_area(&corners) { corners } else { Vec::new() })
+}
+
+/// The polygon's signed area, doubled: positive when its corners run anticlockwise (y up).
+/// Measured from its first corner, so that far from the origin it keeps its precision.
+fn twice_area(p: &[[f64; 2]]) -> f64 {
+    let Some(o) = p.first() else { return 0.0 };
+    p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| (a[0] - o[0]) * (b[1] - o[1]) - (b[0] - o[0]) * (a[1] - o[1])).sum()
+}
+
+fn perimeter(p: &[[f64; 2]]) -> f64 {
+    p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1])).sum()
+}
+
+/// Whether the polygon encloses any area: its area against the square of its perimeter, so the
+/// answer is the same at any scale and a thin box still has one.
+fn encloses_area(p: &[[f64; 2]]) -> bool {
+    let around = perimeter(p);
+    p.len() >= 3 && twice_area(p).abs() > 1e-12 * around * around
+}
+
+/// The four corners of the box around `points`.
+fn bounding<'a>(points: impl Iterator<Item = &'a [f64; 2]>) -> Region {
+    let b = points.fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+    vec![[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]]
+}
+
+/// The part of `a` inside `b`, both convex (Sutherland-Hodgman: `a` cut by each edge of `b`). Clips
+/// in force intersect, so text shows only where all of them let it through. Regions that share no
+/// area (apart, or meeting only along an edge) leave an empty one, as does an empty `a` or `b`.
+fn intersect(a: &Region, b: &Region) -> Region {
+    if a.len() < 3 || b.len() < 3 {
+        return Vec::new();
+    }
+    let turn = twice_area(b).signum();
+    let mut out = a.clone();
+    for (p, q) in b.iter().zip(b.iter().cycle().skip(1)) {
+        // Positive on the side of the edge `p` → `q` that `b` lies on.
+        let inside = |v: &[f64; 2]| turn * ((q[0] - p[0]) * (v[1] - p[1]) - (q[1] - p[1]) * (v[0] - p[0]));
+        let cut = std::mem::take(&mut out);
+        for (s, e) in cut.iter().zip(cut.iter().cycle().skip(1)) {
+            let (ds, de) = (inside(s), inside(e));
+            if ds >= 0.0 {
+                out.push(*s);
+            }
+            // The edge crosses the line: `ds - de` is not zero, as one is negative and one is not.
+            if (ds >= 0.0) != (de >= 0.0) {
+                let t = ds / (ds - de);
+                out.push([s[0] + t * (e[0] - s[0]), s[1] + t * (e[1] - s[1])]);
+            }
+        }
+    }
+    if !encloses_area(&out) {
+        return Vec::new();
+    }
+    if out.len() > MAX_REGION_CORNERS {
+        out = bounding(out.iter());
+    }
+    out
+}
+
+/// The clip that leaves visible only what both `a` and `b` do: each part of one intersected with
+/// each part of the other.
+fn clip_within(a: &Clip, b: &Clip) -> Clip {
+    let mut out: Clip = a.iter().flat_map(|p| b.iter().map(move |q| intersect(p, q))).filter(|r| !r.is_empty()).collect();
+    if out.len() > MAX_CLIP_PARTS {
+        out = vec![bounding(out.iter().flatten())];
+    }
+    out
+}
+
+/// Whether the box `r` shows through `clip`: through any of its parts.
+fn clip_shows(r: [f64; 4], clip: &Clip) -> bool {
+    clip.iter().any(|part| shows(r, part))
+}
+
+/// Whether the box `r` (`[x0, y0, x1, y1]`) and `region` share some area, by the separating axis
+/// test: two convex shapes are apart exactly when their shadows on some axis, one of the box's or
+/// a normal of one of the region's edges, do not overlap. Touching is not sharing.
+fn shows(r: [f64; 4], region: &Region) -> bool {
+    if region.len() < 3 {
+        return false;
+    }
+    let corners = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+    let apart = |axis: [f64; 2]| {
+        let shadow = |points: &[[f64; 2]]| {
+            points.iter().map(|p| p[0] * axis[0] + p[1] * axis[1]).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+        };
+        let ((a0, a1), (b0, b1)) = (shadow(&corners), shadow(region));
+        a1 <= b0 || b1 <= a0
+    };
+    // An edge of no length (two corners in one place) has no normal to test.
+    let normals = region.iter().zip(region.iter().cycle().skip(1)).map(|(p, q)| [p[1] - q[1], q[0] - p[0]]).filter(|n| n[0] != 0.0 || n[1] != 0.0);
+    !([[1.0, 0.0], [0.0, 1.0]].into_iter().chain(normals).any(apart))
+}
+
 /// What a run is drawn in beyond its text state: the optional content groups of the `/OC`
 /// marked-content sequences around it, and the effective graphics state parameters (`gs`) in
 /// force. A rewrite writes a paragraph in its first run's place, so runs that differ here are
@@ -344,6 +523,8 @@ impl TextState {
 struct Paint {
     layers: Vec<Vec<u8>>,
     gs: Gs,
+    /// The clipping paths in force; text in different clips (table cells) is never one paragraph.
+    shape: Rc<Shape>,
 }
 
 /// The transparency parameters of the graphics state: what the `gs` operators have set, resolved,
@@ -698,6 +879,13 @@ pub struct LineEdit {
 #[derive(Clone)]
 struct Ts {
     ctm: Matrix,
+    /// The shapes of the clipping paths in force, which keep text of different table cells apart.
+    shape: Rc<Shape>,
+    /// The clip in force, if any, as what it leaves visible: the intersection of every
+    /// rectangular content-stream clip (`re` `W`/`W*` `n`, ISO 32000-2 §8.5.4) and every enclosing
+    /// form's `/BBox`, each in the shape its matrix gives it. `q`/`Q` save and restore it along
+    /// with the rest of `Ts`.
+    clip: Option<Clip>,
     /// The operators that set the current fill colour (`g`, `rg`, `k`, or `cs` + `sc`/`scn`).
     fill: Vec<Op>,
     font: Option<(Vec<u8>, Rc<Metrics>)>,
@@ -1155,7 +1343,7 @@ fn positioned_tracking(shown: &mut [Shown]) {
 /// stream), an unbalanced `q`, the font and the colour still apply in the streams after it.
 struct Carry {
     ts: Ts,
-    stack: Vec<Ts>,
+    stack: Vec<(Ts, Matrix, Matrix)>,
     marked: Vec<Option<usize>>,
     /// For each open marked-content sequence, the enclosing `/PCEdLine` one, if any.
     edited: Vec<Option<usize>>,
@@ -1174,6 +1362,8 @@ impl Carry {
     fn new() -> Self {
         let ts = Ts {
             ctm: Matrix::IDENTITY,
+            shape: Rc::default(),
+            clip: None,
             fill: Vec::new(),
             font: None,
             face: None,
@@ -1219,14 +1409,64 @@ fn interpret(
     let mut out: Vec<Shown> = Vec::new();
     let mut ts = carry.ts.clone();
     let mut at_bt = (0usize, ts.clone());
-    let mut stack: Vec<Ts> = std::mem::take(&mut carry.stack);
+    let mut stack: Vec<(Ts, Matrix, Matrix)> = std::mem::take(&mut carry.stack);
     let (mut tm, mut tlm) = (Matrix::IDENTITY, Matrix::IDENTITY);
     let mut bt = 0usize;
     let mut marked = std::mem::take(&mut carry.marked);
     let mut edited = std::mem::take(&mut carry.edited);
     let mut layers = std::mem::take(&mut carry.layers);
     let mut actual: Vec<Option<(usize, usize, String)>> = Vec::new();
+    // The path under construction (bounding box and points), and the fill rule when `W`/`W*` made it the next clip.
+    let mut path_box: Option<[f64; 4]> = None;
+    let mut path_pts: Vec<Pt> = Vec::new();
+    let mut shape_pending: Option<bool> = None;
+    // A pending path of `x y w h re`s, and whether a `W`/`W*` has marked it as the path that `n`
+    // turns into the new clip (ISO 32000-2 §8.5.4) -- the common "set a rectangular clip" idiom.
+    // The path is `Some(None)` once one of its rectangles can't be read, and then clips nothing.
+    // Each rectangle is a part of the clip; a path of more than `MAX_CLIP_PARTS` keeps the box
+    // around them, which still holds them all. Any other operator between `re` and `n` ends the
+    // idiom: the clip is not read then.
+    let mut pending_clip: Option<Option<Vec<[f64; 4]>>> = None;
+    let mut clip_pending = false;
     for (i, op) in ops.iter().enumerate() {
+        match op.op.as_slice() {
+            b"re" => {
+                let rect = op.nums::<4>().map(|[x, y, w, h]| [x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)]);
+                pending_clip = Some(match (pending_clip.take(), rect) {
+                    (None, Some(rect)) => Some(vec![rect]),
+                    (Some(Some(mut path)), Some(rect)) => {
+                        if path.len() >= MAX_CLIP_PARTS {
+                            path = vec![path.iter().fold(rect, |all, r| union(all, *r))];
+                        } else {
+                            path.push(rect);
+                        }
+                        Some(path)
+                    }
+                    _ => None,
+                });
+            }
+            b"W" | b"W*" => clip_pending = pending_clip.is_some(),
+            b"n" => {
+                if clip_pending && let Some(Some(path)) = pending_clip.take() {
+                    // A rectangle past what a matrix can hold leaves the clip unread. One of no
+                    // area is a part that shows nothing, so a clip of no area hides everything.
+                    let parts: Option<Clip> = path.iter().map(|r| region(&ts.ctm, *r)).collect();
+                    if let Some(parts) = parts {
+                        let new: Clip = parts.into_iter().filter(|part| !part.is_empty()).collect();
+                        ts.clip = Some(match &ts.clip {
+                            Some(old) => clip_within(old, &new),
+                            None => new,
+                        });
+                    }
+                }
+                pending_clip = None;
+                clip_pending = false;
+            }
+            _ => {
+                pending_clip = None;
+                clip_pending = false;
+            }
+        }
         match op.op.as_slice() {
             // No depth cap: every `EMC` pops, so a capped push would pair it with the enclosing
             // sequence (#3573). Both stacks stay bounded by the number of operators.
@@ -1288,16 +1528,41 @@ fn interpret(
                     }
                 }
             }
-            b"q" => stack.push(ts.clone()),
+            b"q" => stack.push((ts.clone(), tm, tlm)),
             b"Q" => {
-                if let Some(s) = stack.pop() {
-                    ts = s;
+                if let Some(saved) = stack.pop() {
+                    (ts, tm, tlm) = saved;
                 }
             }
             b"cm" => {
                 if let Some(m) = op.nums::<6>() {
                     ts.ctm = Matrix(m).then(&ts.ctm);
                 }
+            }
+            b"m" | b"l" | b"re" | b"c" | b"v" | b"y" => {
+                for (tag, x, y) in path_points(op, &ts.ctm) {
+                    path_box = Some(path_box.map_or([x, y, x, y], |b| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)]));
+                    if path_pts.len() < MAX_SHAPE_POINTS {
+                        path_pts.push((tag, x, y));
+                    }
+                }
+            }
+            b"W" => shape_pending = Some(false),
+            b"W*" => shape_pending = Some(true),
+            b"n" | b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" => {
+                if let (Some(even_odd), Some(b)) = (shape_pending, path_box) {
+                    let shape = Rc::make_mut(&mut ts.shape);
+                    shape.bounds = Some(shape.bounds.map_or(b, |c| [c[0].max(b[0]), c[1].max(b[1]), c[2].min(b[2]), c[3].min(b[3])]));
+                    // A path already in force cannot change the clip, so setting it again keeps the shape.
+                    let new_path = (even_odd, std::mem::take(&mut path_pts));
+                    let known = shape.paths.iter().any(|p| same_path(p, &new_path));
+                    if !known && shape.paths.iter().map(|(_, pts)| pts.len()).sum::<usize>() + new_path.1.len() <= MAX_SHAPE_POINTS {
+                        shape.paths.push(new_path);
+                    }
+                }
+                path_box = None;
+                path_pts.clear();
+                shape_pending = None;
             }
             b"BT" => {
                 tm = Matrix::IDENTITY;
@@ -1584,7 +1849,7 @@ fn interpret(
                     decodable,
                     edited: edited.last().copied().flatten(),
                     scope: marked.last().copied().flatten(),
-                    paint: Paint { layers: layers.iter().flatten().cloned().collect(), gs: ts.gs.clone() },
+                    paint: Paint { layers: layers.iter().flatten().cloned().collect(), gs: ts.gs.clone(), shape: ts.shape.clone() },
                     logical_order: false,
                     actual_text: false,
                     glyphs,
@@ -1890,6 +2155,18 @@ pub(crate) struct FormCall {
     pub(crate) data: Vec<u8>,
     pub(crate) resources: Dict,
     pub(crate) ctm: Matrix,
+    /// What the form's `/BBox` leaves visible, in page space (the form's own matrix applied); `None`
+    /// when it has none a reader can use.
+    pub(crate) bbox: Option<Clip>,
+}
+
+/// The clip a form's content is read in: its own `/BBox` within whatever clips the page had in
+/// force at the `Do`. The form starts with a stack of its own, so no `Q` of its own can lift it.
+fn form_clip(outer: &Option<Clip>, own: &Option<Clip>) -> Option<Clip> {
+    match (outer, own) {
+        (Some(outer), Some(own)) => Some(clip_within(outer, own)),
+        (outer, own) => outer.clone().or_else(|| own.clone()),
+    }
 }
 
 /// The form XObject `name` in `resources`, drawn with `ctm`. `None` for images, missing names
@@ -1939,7 +2216,19 @@ pub(crate) fn form_call(
         Err(_) => Vec::new(),
     };
     budget.visits = budget.visits.saturating_add(1);
-    Some(FormCall { obj, data, resources: own.unwrap_or_else(|| resources.clone()), ctm: m.map_or(ctm, |m| Matrix(m).then(&ctm)) })
+    let ctm = m.map_or(ctm, |m| Matrix(m).then(&ctm));
+    // The corners in either order: a `/BBox` of four finite numbers clips the form's content.
+    let bbox = s
+        .dict
+        .get(b"BBox")
+        .map(|b| doc.resolve(b))
+        .and_then(|b| {
+            let v: Vec<f64> = b.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();
+            <[f64; 4]>::try_from(v).ok()
+        })
+        .and_then(|[x0, y0, x1, y1]| region(&ctm, [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]))
+        .map(|part| if part.is_empty() { Vec::new() } else { vec![part] });
+    Some(FormCall { obj, data, resources: own.unwrap_or_else(|| resources.clone()), ctm, bbox })
 }
 
 /// The lines a page shows as it reads, including text drawn by form XObjects (which
@@ -1966,6 +2255,11 @@ fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine>, bool), E
             while let Some((_, name, ts)) = forms.next_if(|f| f.0 < s.op) {
                 enter(w, resources, &name, ts, &mut carry.text_left)?;
             }
+            // A run that the clips in force (forms' `/BBox`es and content-stream `re`/`W`/`n`
+            // clips, intersected) hide is not drawn, so it is not read either.
+            if s.state.clip.as_ref().is_some_and(|clip| !clip_shows(s.rect, clip)) {
+                continue;
+            }
             // Lines are made from the runs in `reading::lines_of`; text after a form, or from
             // another stream, starts a new one there.
             let color = reading::run_colour(w.doc, resources, &s.state.fill);
@@ -1986,7 +2280,8 @@ fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine>, bool), E
             w.gradients.push(gradient);
         }
         // The form starts with the graphics state at its `Do`, its own matrix applied.
-        let mut carry = Carry { ts: Ts { ctm: form.ctm, ..ts }, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), text_left: *text_left };
+        let clip = form_clip(&ts.clip, &form.bbox);
+        let mut carry = Carry { ts: Ts { ctm: form.ctm, clip, ..ts }, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), text_left: *text_left };
         let stream = w.next_stream;
         w.next_stream = w.next_stream.saturating_add(1);
         if let Some(r) = form.obj {
