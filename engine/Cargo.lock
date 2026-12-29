@@ -4573,7 +4573,9 @@ dependencies = [
 name = "pdfcraft-filters"
 version = "0.14.0"
 dependencies = [
+ "fax",
  "flate2",
+ "hayro-jbig2 0.3.0",
  "proptest",
  "thiserror 2.0.21",
  "weezl 0.2.1",
