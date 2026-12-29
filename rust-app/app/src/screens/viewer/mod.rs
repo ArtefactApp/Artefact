@@ -25,6 +25,7 @@ pub mod reading;
 mod remember;
 pub mod search;
 pub mod sheets;
+pub mod sidebar;
 pub mod tabs;
 pub mod select;
 pub mod source;
@@ -139,14 +140,22 @@ pub struct State {
     saving: Option<crate::backend::Ticket>,
     /// Read aloud, while its bar shows.
     aloud: Option<aloud::Aloud>,
+    /// The thumbnail sidebar.
+    thumbnails: sidebar::Thumbnails,
 }
 
 impl State {
-    fn open(&mut self, doc: DocId) {
+    fn open(&mut self, ctx: &mut Context, doc: DocId) {
         if self.doc != Some(doc) {
+            self.thumbnails.release(ctx);
             *self =
                 State { doc: Some(doc), annot: Some(annotate::State::for_doc(doc)), ..Default::default() };
         }
+    }
+
+    /// The thumbnail sidebar (captures and tests open it).
+    pub fn sidebar_mut(&mut self) -> &mut crate::kit::thumb_sidebar::Sidebar {
+        &mut self.thumbnails.bar
     }
 
     /// A sheet, dialog or typing has the keys and the taps.
@@ -286,7 +295,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         ctx.request_repaint();
         return;
     }
-    state.open(doc);
+    state.open(ctx, doc);
     // A document wears the night mode chosen last, here or in Settings.
     if state.seen_night != Some(data.prefs.night_mode) {
         state.seen_night = Some(data.prefs.night_mode);
@@ -347,7 +356,19 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if reveal < 1.0 {
         ctx.request_repaint();
     }
-    let pages_area = screen.translate(vec2(0.0, (1.0 - reveal) * 48.0));
+    // The thumbnail sidebar pushes the pages aside; a tool, Find, Reading
+    // Mode and Present have the whole screen.
+    let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
+    let sidebar_ok = state.view == View::Pages && !tooled && !state.find.is_shown();
+    if !sidebar_ok && state.thumbnails.bar.is_open() {
+        state.thumbnails.bar.set_open(false);
+    }
+    state.thumbnails.bar.step(ctx);
+    let push = state.thumbnails.bar.push(ctx);
+    let side = state.thumbnails.bar.progress();
+    state.canvas.set_resizing(!state.thumbnails.bar.settled());
+    let pages_area = Rect { min: vec2(screen.min.x + push, screen.min.y), max: screen.max }
+        .translate(vec2(0.0, (1.0 - reveal) * 48.0));
 
     // ----- the pages
     let mut events = Vec::new();
@@ -490,6 +511,32 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             }
         }
     }
+    // Two fingers spread on the pages put the sidebar away.
+    if state.thumbnails.bar.is_open() && state.canvas.pinch_growth().is_some_and(|g| g > 1.12) {
+        state.thumbnails.bar.set_open(false);
+    }
+    let edit_pages = kind == DocKind::Pdf && info.read_only.is_none();
+    let current = state.canvas.current_page();
+    let column = sidebar::Allowed { edit: edit_pages, pages: count };
+    let asks = state.thumbnails.show(
+        ctx,
+        nav,
+        data,
+        doc,
+        screen,
+        (m.top_row().max.y, below),
+        &state.sizes,
+        info.generation,
+        current,
+        column,
+        &title,
+    );
+    for a in asks {
+        match a {
+            sidebar::Ask::Go(p) => state.canvas.go_to_page(p),
+        }
+    }
+
     if state.view == View::Present {
         let mut tiles = DocTiles { backend: data.backend.as_mut(), doc };
         if present::show(&mut state.present, ctx, &state.sizes, info.generation, &mut tiles) {
@@ -517,9 +564,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     }
                 }
                 let c = &mut state.canvas;
-                let strip = (screen.width() * 0.18).min(150.0);
+                let strip = (pages_area.width() * 0.18).min(150.0);
                 let edge = state.view == View::Pages && c.mode() == Mode::Single && c.zoom() <= 1.01;
-                if edge && at.x < screen.min.x + strip {
+                if edge && at.x < pages_area.min.x + strip {
                     c.turn_page(-1);
                     state.set_bars(false);
                 } else if edge && at.x > screen.max.x - strip {
@@ -530,6 +577,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 }
             }
             Event::DoubleTap(_) if !locked => state.set_bars(false),
+            // With the sidebar in, the bars stay: its button is on them.
+            Event::Scrolled(_) if state.thumbnails.bar.is_open() => state.travel = 0.0,
             Event::Scrolled(d) if !locked => {
                 let dy =
                     if state.canvas.mode() == Mode::Single && state.view == View::Pages { d.x } else { d.y };
@@ -637,6 +686,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         find: state.view == View::Pages,
         customize: pdf,
         content: 1.0 - find_t,
+        sidebar: side,
+        cover: screen.min.x + push,
     };
     let mut actions = std::mem::take(&mut state.actions);
     actions.clear();
@@ -655,7 +706,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         let fade = if on { Tuning::new(0.15, 1.0) } else { Tuning::new(0.3, 1.0) };
         let alpha = ctx.animate_bool(Id::new("viewer indicator"), on, fade);
-        if doc_shell::page_indicator(ctx, &m, alpha * (1.0 - find_t), page, count) {
+        if doc_shell::page_indicator(ctx, &m, alpha * (1.0 - find_t) * (1.0 - side), page, count) {
             actions.push(Action::Thumbnails);
         }
         if count >= 3 {
@@ -663,7 +714,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 let foot = area.max.y + (m.bottom_row().min.y - area.max.y) * shown;
                 let y = foot - 12.0 - 18.0;
                 let track = Rect {
-                    min: vec2(screen.min.x + 24.0, y - 18.0),
+                    min: vec2(pages_area.min.x + 24.0, y - 18.0),
                     max: vec2(screen.max.x - 24.0, y + 18.0),
                 };
                 bars::page_scrubber(ctx, track, alpha, page, count, &mut actions);
@@ -787,7 +838,11 @@ fn act(
             }
         }
         Action::Info => state.sheets.info = true,
-        Action::Thumbnails => nav.push(Route::Pages(doc)),
+        Action::Thumbnails => {
+            if state.view == View::Pages && !state.page_tool() && !state.edit.is_on() {
+                state.thumbnails.bar.toggle();
+            }
+        }
         Action::More => {}
         Action::Find => {
             state.select.clear();

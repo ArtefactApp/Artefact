@@ -397,7 +397,7 @@ fn viewer_shell_rest() -> Result<(), String> {
     let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
     tap(&mut rig, vec2(42.0, 69.0));
     rig.wait(30);
-    assert!(matches!(rig.app.nav.current(), Route::Pages(_)), "Thumbnails opens the pages");
+    assert!(rig.app.screens.viewer.thumbnails.bar.is_open(), "Thumbnails opens the sidebar");
 
     // The password state keeps Back and the name.
     let rig = start_sized(99, false, iphone, 47.0, 20.0, None)?;
@@ -452,6 +452,127 @@ fn viewer_shell_captures() -> Result<(), String> {
     swipe(&mut rig, vec2(80.0, 250.0), vec2(280.0, 320.0), 10);
     rig.wait(50);
     save(&rig, "36-add-link")?;
+    Ok(())
+}
+
+/// The middle of slot `s`'s thumbnail in the sidebar, last frame.
+fn thumb_at(rig: &Rig, s: usize) -> Vec2 {
+    rig.app.screens.viewer.thumbnails.bar.card(s).map_or(Vec2::ZERO, |r| r.center())
+}
+
+/// A finger held on `at` for `frames` frames, not lifted.
+fn hold(rig: &mut Rig, at: Vec2, frames: usize) {
+    rig.step(&[finger(9, Started, at), Event::PointerMoved(at), Event::PointerDown]);
+    for _ in 0..frames {
+        rig.step(&[finger(9, Moved, at), Event::PointerMoved(at)]);
+    }
+}
+
+/// The thumbnail sidebar, to compare with the owner's iPhone (its O7 shot):
+/// half way in, open, a page chosen, its page menu out of the ••• and out of
+/// a long press, a page carried, pinched away; dark; a narrow phone; a long
+/// document.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_sidebar() -> Result<(), String> {
+    use crate::kit::thumb_sidebar::WIDTH;
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(42.0, 69.0));
+    rig.park_pointer();
+    rig.wait(7);
+    save(&rig, "60-sidebar-sliding-428")?;
+    let p = rig.app.screens.viewer.thumbnails.bar.progress();
+    assert!(p > 0.15 && p < 0.9, "half way in: {p}");
+    pump(&mut rig, 1.5);
+    save(&rig, "61-sidebar-428")?;
+    let area = rig.app.screens.viewer.canvas().map().area();
+    assert!((area.min.x - WIDTH).abs() < 0.5, "the pages moved aside: {area:?}");
+    let first = rig.app.screens.viewer.thumbnails.bar.card(0).unwrap_or(Rect::NOTHING);
+    println!("first thumbnail {first:?}");
+    assert!((first.min.x - 12.0).abs() < 0.5 && (first.min.y - 113.0).abs() < 0.5, "{first:?}");
+
+    // A tap on the third page goes there; its thumbnail takes the veil.
+    let at = thumb_at(&rig, 2);
+    tap(&mut rig, at);
+    rig.park_pointer();
+    pump(&mut rig, 1.0);
+    assert_eq!(rig.app.screens.viewer.canvas().current_page(), 2, "the tapped page");
+    save(&rig, "62-sidebar-page-3-428")?;
+
+    // Its ••• opens the page menu.
+    let at = thumb_at(&rig, 2);
+    tap(&mut rig, at);
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "63-sidebar-menu-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+
+    // Touch and hold another page: its menu; moved on, the page is carried.
+    let at = thumb_at(&rig, 1);
+    hold(&mut rig, at, 45);
+    rig.wait(0);
+    save(&rig, "64-sidebar-hold-428")?;
+    for i in 1..=24 {
+        let p = at + vec2(0.0, 14.0 * i as f32);
+        rig.step(&[finger(9, Moved, p), Event::PointerMoved(p)]);
+    }
+    assert!(rig.app.screens.viewer.thumbnails.bar.carrying(), "held and moved, the page is carried");
+    save(&rig, "64b-sidebar-carry-428")?;
+    let end = at + vec2(0.0, 14.0 * 24.0);
+    rig.step(&[finger(9, Ended, end), Event::PointerUp]);
+    rig.park_pointer();
+    pump(&mut rig, 1.5);
+    save(&rig, "64c-sidebar-moved-428")?;
+
+    // Two fingers spread on the pages put it away.
+    pinch(&mut rig, vec2(280.0, 480.0), 80.0, 240.0, 16, true);
+    pump(&mut rig, 1.5);
+    assert!(!rig.app.screens.viewer.thumbnails.bar.is_open(), "a spread puts the sidebar away");
+    save(&rig, "65-sidebar-pinched-away-428")?;
+
+    // The page count opens it too.
+    let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
+    rig.app.screens.viewer.sidebar_mut().set_open(true);
+    pump(&mut rig, 1.5);
+    save(&rig, "66-sidebar-428-dark")?;
+    let at = thumb_at(&rig, 0);
+    tap(&mut rig, at);
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "67-sidebar-menu-428-dark")?;
+
+    // A narrow phone.
+    let mut rig = start_sized(1, false, (360, 780), 24.0, 16.0, None)?;
+    tap(&mut rig, vec2(38.0, 46.0));
+    rig.park_pointer();
+    pump(&mut rig, 1.5);
+    assert!(rig.app.screens.viewer.thumbnails.bar.is_open());
+    save(&rig, "68-sidebar-360")?;
+
+    // A long document: only the thumbnails on screen are asked for.
+    let mut app = ArtefactApp::new();
+    if let Some(d) = app.data.documents.iter_mut().find(|d| d.id == DocId(1)) {
+        d.pages = 900;
+    }
+    app.data.backend = Box::new(crate::backend::MockBackend::with_documents(app.data.documents.clone()));
+    app.nav.push(Route::Viewer(DocId(1)));
+    let mut rig = Rig::new(app, (856, 1852, 2.0))?;
+    rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 0.0]);
+    rig.step(&[Event::Touch(true), Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+    pump(&mut rig, 2.0);
+    let n = rig.app.screens.viewer.canvas().page_count();
+    rig.app.screens.viewer.canvas_mut().go_to_page(n / 2);
+    rig.app.screens.viewer.sidebar_mut().set_open(true);
+    pump(&mut rig, 1.5);
+    let seen = rig.app.screens.viewer.thumbnails.bar.visible();
+    println!("{n} pages, thumbnails asked for: {seen:?}");
+    assert!(seen.len() <= 8 && seen.contains(&(n / 2)), "{seen:?} of {n}");
+    swipe(&mut rig, vec2(67.0, 700.0), vec2(67.0, 200.0), 8);
+    rig.wait(10);
+    save(&rig, "69-sidebar-long-428")?;
     Ok(())
 }
 
