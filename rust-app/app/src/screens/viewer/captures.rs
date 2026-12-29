@@ -169,16 +169,16 @@ fn viewer_captures() -> Result<(), String> {
     assert!((z - 2.5).abs() < 0.01, "double tap zooms to 2.5: {z}");
     save(&rig, "09-double-tap")?;
 
-    // The More menu, and the dock's More tools.
+    // The More menu, and Markup's tools.
     let mut rig = start(1, false)?;
-    tap(&mut rig, vec2(379.0, 60.0));
+    tap(&mut rig, vec2(374.0, 66.0));
     rig.wait(70);
     save(&rig, "10-more-menu")?;
     rig.key(Key::Escape);
     pump(&mut rig, 1.0);
-    tap(&mut rig, vec2(374.0, 836.0));
+    tap(&mut rig, vec2(56.0, 840.0));
     rig.wait(70);
-    save(&rig, "11-more-tools")?;
+    save(&rig, "11-markup-menu")?;
     rig.key(Key::Escape);
     pump(&mut rig, 1.0);
 
@@ -274,6 +274,103 @@ fn viewer_captures() -> Result<(), String> {
     rig.key(Key::Enter);
     pump(&mut rig, 2.0);
     save(&rig, "25-unlocked")?;
+    Ok(())
+}
+
+/// The viewer on a phone `w` by `h` points with the status bar `top` and the
+/// navigation bar `foot` points tall (20 is Android's gesture bar, 48 its
+/// three buttons).
+fn start_sized(
+    doc: u32,
+    dark: bool,
+    (w, h): (u32, u32),
+    top: f32,
+    foot: f32,
+    name: Option<&str>,
+) -> Result<Rig, String> {
+    let mut app = ArtefactApp::new();
+    if dark {
+        app.data.theme = crate::mock::ThemeChoice::Dark;
+    }
+    if let Some(n) = name
+        && let Some(d) = app.data.documents.iter_mut().find(|d| d.id == DocId(doc))
+    {
+        d.name = n.to_string();
+    }
+    app.nav.push(Route::Viewer(DocId(doc)));
+    let mut rig = Rig::new(app, (w * 2, h * 2, 2.0))?;
+    rig.host.ctx.set_insets([0.0, top, 0.0, foot, 0.0]);
+    rig.step(&[Event::Touch(true), Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+    pump(&mut rig, 3.5);
+    Ok(rig)
+}
+
+/// The viewer at rest, to compare one to one with the owner's iPhone
+/// screenshots (a 428 by 926 point screen), on the sizes Android phones have,
+/// in light and dark, with a long name, scrolled, and with its menus out.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_shell_rest() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    for (dark, name) in [(false, "40-rest-428"), (true, "41-rest-428-dark")] {
+        let rig = start_sized(1, dark, iphone, 47.0, 20.0, None)?;
+        save(&rig, name)?;
+    }
+    let rig = start_sized(1, false, (402, 874), 62.0, 34.0, None)?;
+    save(&rig, "42-rest-402")?;
+    let rig = start_sized(1, false, (360, 780), 24.0, 16.0, None)?;
+    save(&rig, "43-rest-360")?;
+    let long = "Quarterly budget review and forecast for 2026, final draft.pdf";
+    let rig = start_sized(1, false, (360, 780), 24.0, 16.0, Some(long))?;
+    save(&rig, "44-long-name-360")?;
+    let rig = start_sized(1, true, (412, 892), 28.0, 48.0, Some(long))?;
+    save(&rig, "45-long-name-412-dark-3button")?;
+
+    // Scrolled: the page indicator under the bar, the scrubber's grip.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    swipe(&mut rig, vec2(214.0, 600.0), vec2(214.0, 500.0), 8);
+    swipe(&mut rig, vec2(214.0, 500.0), vec2(214.0, 560.0), 8);
+    rig.wait(60);
+    save(&rig, "46-scrolled-428")?;
+    assert!(rig.app.screens.viewer.bars_shown(), "scrolling back brings the bars");
+
+    // The document menu out of the title, More, More ▸ Tools, Markup.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(170.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "47-doc-menu-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+    tap(&mut rig, vec2(386.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "48-more-menu-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+    tap(&mut rig, vec2(56.0, 874.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "49-markup-menu-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+    let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(386.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "50-more-menu-428-dark")?;
+
+    // A tap hides the bars and the bands with them.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(214.0, 500.0));
+    pump(&mut rig, 1.0);
+    assert!(!rig.app.screens.viewer.bars_shown());
+    save(&rig, "51-hidden-428")?;
+
+    // The password state keeps Back and the name.
+    let rig = start_sized(99, false, iphone, 47.0, 20.0, None)?;
+    save(&rig, "52-password-428")?;
     Ok(())
 }
 
