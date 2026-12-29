@@ -43,17 +43,98 @@ fn frame_row_rect(row: &[usize], lines: &[TextLine]) -> Option<[f64; 4]> {
 /// The left edge the rest of the page's text sits on, ignoring the rows of `block`. A single row
 /// that does not share it is not merely an indented or full-width left-aligned line, so its own
 /// centre is the only remaining explanation for where it sits.
-fn neighbour_left(lines: &[TextLine], block: &TextBlock) -> Option<f64> {
-    let mut edges: HashMap<i64, usize> = HashMap::new();
-    for (i, line) in lines.iter().enumerate() {
-        if block.lines.contains(&i) {
-            continue;
+fn neighbour_left(lines: &[TextLine], block: &TextBlock, size: f64) -> Option<f64> {
+    let own = Own { left: block.rect[0], centre: (block.rect[0] + block.rect[2]) / 2.0, tolerance: size };
+    let others =
+        lines.iter().enumerate().filter(|(i, _)| !block.lines.contains(i)).map(|(_, line)| (line.rect[0], (line.rect[0] + line.rect[2]) / 2.0));
+    commonest_edge(others, &own)
+}
+
+/// The paragraph a left edge is chosen for: its own left edge and centre, and how far another row's centre may be
+/// from it to count as the same centre.
+struct Own {
+    left: f64,
+    centre: f64,
+    tolerance: f64,
+}
+
+/// The left edge most of `rows` (each a left edge and a centre) share, in quarter-point buckets (equal edges found
+/// through different runs still agree). Edges as common as each other are told apart so the same page gives the same
+/// edge on every run (#9327; a hash map's order decided it before): a row centred on the paragraph's own centre is
+/// no evidence of a left edge, since a centred page has a different left edge on every row, so tied edges seen only
+/// through such rows are dropped, and when none is left the page has no left edge (`None`: the paragraph is
+/// centred, not aligned with any of them). Of the rest, the edge nearest the paragraph's own left edge wins, then
+/// the leftmost.
+fn commonest_edge(rows: impl Iterator<Item = (f64, f64)>, own: &Own) -> Option<f64> {
+    // Per bucket: how many rows, and how many of them share the paragraph's centre.
+    let mut edges: HashMap<i64, (usize, usize)> = HashMap::new();
+    for (left, centre) in rows {
+        let entry = edges.entry((left * 4.0).round() as i64).or_insert((0, 0));
+        entry.0 += 1;
+        if (centre - own.centre).abs() < own.tolerance {
+            entry.1 += 1;
         }
-        // Quarter-point buckets: equal edges found through different runs still agree.
-        *edges.entry((line.rect[0] * 4.0).round() as i64).or_insert(0) += 1;
     }
-    let (best, _) = edges.into_iter().max_by_key(|(_, count)| *count)?;
+    let most = edges.values().map(|(count, _)| *count).max()?;
+    let tied: Vec<i64> = edges.iter().filter(|(_, (count, _))| *count == most).map(|(edge, _)| *edge).collect();
+    if let [only] = tied.as_slice() {
+        return Some(*only as f64 / 4.0);
+    }
+    // The distance is from the paragraph's own edge as it is, not its bucket: an edge a tenth of a point nearer is nearer.
+    let distance = |edge: i64| (edge as f64 / 4.0 - own.left).abs();
+    let best = tied
+        .into_iter()
+        .filter(|edge| edges.get(edge).is_some_and(|(count, centred)| centred < count))
+        .min_by(|a, b| distance(*a).total_cmp(&distance(*b)).then_with(|| a.cmp(b)))?;
     Some(best as f64 / 4.0)
+}
+
+/// Where an alignment picked for a one-row paragraph is measured, as `[left, right]`: the column of
+/// text it sits in (an overlapping paragraph's left edge, to the furthest right its rows reach)
+/// when that column holds it, otherwise its own box. Of the columns that hold it, the narrowest is
+/// its own, the nearest on a tie: a heading across the whole page, even one closer than the body,
+/// is wider than the column the title sits in, and gives it no frame while a narrower one does. A lone row's own box is no frame
+/// to align in: left-aligning a title centred on the page left it where it was, and since a single
+/// row grows to the page's margin, centring it again moved it right each time. `None` when no
+/// alignment is asked for, when the paragraph is several rows, turned, or given a width or a move of
+/// its own, or when its `draft` text changes and no column holds it.
+pub(super) fn alignment_frame(lines: &[TextLine], blocks: &[TextBlock], block: &TextBlock, style: &BlockStyle, draft: &str) -> Option<[f64; 2]> {
+    // Every row of the draft is aligned, by its own alignment or the paragraph's: moving the
+    // paragraph to its column's edge would move a row that has none. Entries past the draft's
+    // rows name no row.
+    let asked = style.align.is_some();
+    if !asked || style.width.is_some() || style.offset.is_some() || block.rows.len() != 1 || block.rotation.abs() > 0.01 {
+        return None;
+    }
+    let own = [block.rect[0], block.rect[2]];
+    let tolerance = block.size.max(1.0) * 0.5;
+    let gap = |other: &TextBlock| (other.rect[1] - block.rect[3]).max(block.rect[1] - other.rect[3]).max(0.0);
+    // The column an overlapping paragraph makes, when it holds the row.
+    let column = |other: &TextBlock| -> Option<[f64; 2]> {
+        let left = other.rect[0];
+        // Whole rows, not their runs: a row of several styles reaches its last run's right edge.
+        let right = other
+            .rows
+            .iter()
+            .filter_map(|row| row_rect(row, lines))
+            .filter(|row| (row[0] - left).abs() < tolerance)
+            .map(|row| row[2])
+            .fold(f64::NEG_INFINITY, f64::max);
+        (right.is_finite() && right - left > own[1] - own[0] && own[0] >= left - tolerance && own[1] <= right + tolerance).then_some([left, right])
+    };
+    let frame = blocks
+        .iter()
+        .filter(|other| other.lines.iter().all(|i| !block.lines.contains(i)) && other.rect[2] > own[0] && other.rect[0] < own[1])
+        .filter_map(|other| column(other).map(|frame| (frame, gap(other))))
+        .min_by(|(a, near_a), (b, near_b)| (a[1] - a[0]).total_cmp(&(b[1] - b[0])).then(near_a.total_cmp(near_b)))
+        .map(|(frame, _)| frame);
+    // The row's own box, with no column to align in, is no width for new text to wrap at: edited,
+    // the row keeps the width it would have had without the alignment.
+    match frame {
+        Some(frame) => Some(frame),
+        None if draft != block.editor_text => None,
+        None => Some(own),
+    }
 }
 
 /// Whether a block reads as centred, and so must keep its centre when it grows or wraps.
@@ -74,7 +155,7 @@ pub(super) fn is_centred(block: &TextBlock, lines: &[TextLine], page_centre: f64
     }
     lefts
         .first()
-        .is_some_and(|left| (centre - page_centre).abs() < size && neighbour_left(lines, block).is_none_or(|edge| (*left - edge).abs() > size * 0.5))
+        .is_some_and(|left| (centre - page_centre).abs() < size && neighbour_left(lines, block, size).is_none_or(|edge| (*left - edge).abs() > size * 0.5))
 }
 
 pub(super) fn group_blocks(lines: &[TextLine]) -> Vec<TextBlock> {
