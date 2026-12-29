@@ -809,6 +809,15 @@ pub(crate) fn undrawable(c: char) -> EditError {
 
 /// The wording of the refusal for text with `c`, which the standard fonts can't draw.
 pub fn undrawable_message(c: char) -> String {
+    // Thai (U+0E01..U+0E5B) has its own face in builds that include craft-fonts; one without it
+    // says what to do, as the added-text path does.
+    if matches!(u32::from(c), 0x0E01..=0x0E5B) && pdfcraft_fonts::document_thai_font().is_none() {
+        return format!(
+            "\"{c}\" (U+{:04X}) needs PdfCraft's Thai fallback font, which this build doesn't include \
+             (official releases do; to build it in, set CRAFT_FONTS_DIR to a craft-fonts checkout)",
+            u32::from(c)
+        );
+    }
     format!("the standard fonts can't draw \"{c}\" (U+{:04X}); only Western European characters can be added as text for now", u32::from(c))
 }
 
