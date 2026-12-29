@@ -326,6 +326,10 @@ fn viewer_shell_rest() -> Result<(), String> {
     save(&rig, "44-long-name-360")?;
     let rig = start_sized(1, true, (412, 892), 28.0, 48.0, Some(long))?;
     save(&rig, "45-long-name-412-dark-3button")?;
+    // Documents hide the status bar: the bar keeps to the safe area (here a
+    // camera cutout), as Preview's.
+    let rig = start_sized(1, false, (412, 892), 26.0, 20.0, None)?;
+    save(&rig, "45b-no-status-bar-412")?;
 
     // Scrolled: the page indicator under the bar, the scrubber's grip.
     let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;

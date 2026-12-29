@@ -36,8 +36,9 @@ pub const TITLE: f32 = 17.0;
 /// foot.
 const GROUP_SIDE: f32 = 28.0;
 const GROUP_FOOT: f32 = 28.0;
-/// The top bar never sits higher than this from the screen's top.
-const MIN_TOP: f32 = 44.0;
+/// The top bar sits at the safe area, as Preview's, but never this close to
+/// a screen with no inset at all: its circles stay clear of rounded corners.
+const MIN_TOP: f32 = 12.0;
 /// Pages start this far below the top bar, and end this far above the
 /// groups.
 const CONTENT_GAP: f32 = 13.4;
@@ -923,7 +924,9 @@ mod tests {
     fn the_foot_keeps_clear_of_the_navigation_bar() {
         let m = metrics(412.0, 892.0, 28.0, 48.0);
         assert!((m.bottom - (892.0 - 56.0)).abs() < 0.01);
-        assert!((m.top - MIN_TOP).abs() < 0.01);
+        // At the safe area; a hidden status bar with no cutout still leaves room.
+        assert!((m.top - 28.0).abs() < 0.01);
+        assert!((metrics(412.0, 892.0, 0.0, 20.0).top - MIN_TOP).abs() < 0.01);
     }
 
     #[test]
