@@ -23,7 +23,7 @@ use rust_glass::geometry::smoothstep;
 use rust_glass::motion::{glass, spring};
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::menu_divider;
-use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup, popup_progress, publish_look};
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_look};
 use rust_glass::widgets::press::{PressEffect, TOUCH_SLOP};
 use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
@@ -415,7 +415,9 @@ impl Sidebar {
                 Rect { min: vec2(card.min.x, card.max.y + 6.0), max: vec2(card.max.x, card.max.y + 6.0 + DOTS) }
             };
             let mut chosen = None;
-            popup(ctx, menu_id, anchor, MENU_W, |ui| {
+            // Out of the ••• and back into it, though the menu sits beside the page.
+            let home = Rect::from_center_size(card.center(), Vec2::splat(DOTS));
+            popup_from(ctx, menu_id, anchor, home, MENU_W, |ui| {
                 menu_title(ui, &format!("Page {}", slot + 1));
                 for (g, group) in v.menu.iter().enumerate() {
                     if g > 0 {
