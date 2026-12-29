@@ -206,11 +206,25 @@ impl Automation {
         // checkmark belongs to the annotation its `/IRT` names (ISO 32000-2 §12.5.6.2), as in the
         // Comments panel: one set on a reply is not the comment's.
         let tops = pdfcraft_render::thread_tops(&all);
+        let by_position: HashMap<(usize, usize), &Annotation> = all.iter().map(|r| ((r.page, r.index), r)).collect();
         let mut threads: HashMap<(usize, usize), Vec<&Annotation>> = HashMap::new();
         for r in &all {
             let Some(&top) = tops.get(&(r.page, r.index)) else { continue };
             let key = match r.parent {
-                Some(parent) if r.state.is_some() => parent,
+                // A state reply chained to the reviewer's previous one belongs to the annotation
+                // that chain starts from.
+                Some(mut parent) if r.state.is_some() => {
+                    for _ in 0..64 {
+                        match by_position.get(&parent) {
+                            Some(p) if p.state.is_some() => match p.parent {
+                                Some(up) => parent = up,
+                                None => break,
+                            },
+                            _ => break,
+                        }
+                    }
+                    parent
+                }
                 _ => top,
             };
             threads.entry(key).or_default().push(r);

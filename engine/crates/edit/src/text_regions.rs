@@ -281,38 +281,6 @@ fn starts_list_item(row: &[usize], lines: &[TextLine]) -> bool {
     row.iter().filter_map(|i| lines.get(*i)).map(|l| l.text.trim_start()).find(|t| !t.is_empty()).is_some_and(opens_with_marker)
 }
 
-/// The size most of a row's width is set in.
-fn dominant_size(row: &[usize], lines: &[TextLine]) -> Option<f64> {
-    let mut widths: Vec<(f64, f64)> = Vec::new();
-    for line in row.iter().filter_map(|index| lines.get(*index)) {
-        let width = (line.rect[2] - line.rect[0]).max(0.0);
-        match widths.iter_mut().find(|(size, _)| (size - line.size).abs() < 0.01) {
-            Some((_, total)) => *total += width,
-            None => widths.push((line.size, width)),
-        }
-    }
-    widths.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|(size, _)| size)
-}
-
-/// Whether `row` opens a body paragraph under a larger heading `above`: `row` is set distinctly
-/// smaller, the `next` row continues it in the same size from the same left edge, and the step
-/// between those two (the body's leading) differs from `gap`, the step down from the heading.
-fn heading_over_body(above: &[usize], row: &[usize], next: Option<&Vec<usize>>, gap: f64, lines: &[TextLine]) -> bool {
-    let (Some(heading), Some(body), Some(next)) = (dominant_size(above, lines), dominant_size(row, lines), next) else { return false };
-    let Some(following) = dominant_size(next, lines) else { return false };
-    let (Some(first), Some(nfirst)) = (row.first().and_then(|i| lines.get(*i)), next.first().and_then(|i| lines.get(*i))) else { return false };
-    let (Some(frame), Some(nframe)) = (frame_row_rect(row, lines), frame_row_rect(next, lines)) else { return false };
-    let leading = first.frame_origin().1 - nfirst.frame_origin().1;
-    let scale = gap.abs().max(leading.abs());
-    body < heading * 0.9
-        && body.min(following) >= body.max(following) * 0.9
-        && same_plane(first, nfirst)
-        && (nframe[0] - frame[0]).abs() < heading.max(1.0)
-        && leading > body * 0.8
-        && leading < body * 2.05
-        && (leading - gap).abs() > scale * 0.08 + 0.5
-}
-
 fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
     let mut rows: Vec<Vec<usize>> = Vec::new();
     for (i, line) in lines.iter().enumerate() {
@@ -431,9 +399,8 @@ fn group_layout(lines: &[TextLine], mixed: bool) -> Vec<TextBlock> {
             // A heading over its body (#1756): this row is distinctly smaller than the one above,
             // and opens rows of its own size at a leading of their own, which the step down from
             // the larger row is not (a heading's space after it).
-            if heading_over_body(prev_row, &row, rows.get(row_at.saturating_add(1)), gap, lines) {
-                return false;
-            }
+            // (Artefact keeps a heading and the lines under it one paragraph, #144; upstream's
+            // `heading_over_body` split is not applied.)
             // A row half the size of the one above, or one well under two thirds of it in another
             // family (a large sans title over a serif subtitle), starts new text: a title and what
             // follows aren't one paragraph. Weight, slant and modest size changes, and a heading

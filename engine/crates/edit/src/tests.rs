@@ -11081,3 +11081,4 @@ fn a_deleted_word_leaves_one_space() {
     let (text, _) = block.replaced(std::slice::from_ref(&(two..two + 3)), "2").unwrap();
     assert_eq!(text, "one 2  three");
 }
+

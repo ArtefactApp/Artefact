@@ -1582,7 +1582,12 @@ impl<'a> Inspector<'a> {
             }
             info.annotations.push(annotation);
         }
-        info.annotations.sort_by(|a, b| a.page.cmp(&b.page).then(b.rect[3].total_cmp(&a.rect[3])));
+        // Reading order: by the top of what a markup marks (its quads), not of its /Rect, which a
+        // line's underline or squiggle makes taller than the text it sits under.
+        let top = |a: &Annotation| {
+            a.quads.iter().flat_map(|q| [q[1], q[3], q[5], q[7]]).fold(None, |t: Option<f32>, y| Some(t.map_or(y, |t| t.max(y)))).unwrap_or(a.rect[3])
+        };
+        info.annotations.sort_by(|a, b| a.page.cmp(&b.page).then(top(b).total_cmp(&top(a))));
         link_replies(&mut info.annotations);
     }
 
