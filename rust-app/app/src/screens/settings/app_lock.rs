@@ -20,6 +20,11 @@ struct Lock {
     waiting: bool,
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn locked(ctx: &mut Context) -> bool {
+    ctx.get::<Lock>(Id::new("artefact app lock")).locked
+}
+
 /// Call every frame after the screens. Puts the cover over the app while locked.
 pub fn cover(ctx: &mut Context, data: &Data) {
     let id = Id::new("artefact app lock");

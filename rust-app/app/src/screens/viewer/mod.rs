@@ -158,6 +158,11 @@ impl State {
         &mut self.thumbnails.bar
     }
 
+    #[cfg(target_os = "android")]
+    pub(crate) fn find_open(&self) -> bool {
+        self.find.is_shown()
+    }
+
     /// A sheet, dialog or typing has the keys and the taps.
     fn busy(&self) -> bool {
         self.go_to

@@ -485,6 +485,8 @@ impl App for ArtefactApp {
         host::follow_language(ctx, self.data.prefs.language);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
         let Self { shell, nav, screens, data, wallpaper, library, waking, last_touch, .. } = self;
+        #[cfg(target_os = "android")]
+        host::drain_keys(ctx);
         shell.update(
             ctx,
             nav,
@@ -513,6 +515,11 @@ impl App for ArtefactApp {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(KEEP_AWAKE - idle + 0.5));
             }
         }
+        #[cfg(target_os = "android")]
+        host::route_keys(
+            data.prefs.shortcuts && matches!(nav.current(), Route::Viewer(_)) && !screens::settings::locked(ctx),
+            screens.viewer.find_open(),
+        );
         // The viewer's keyboard shortcuts, with a keyboard connected and no field typing.
         if data.prefs.shortcuts && matches!(nav.current(), Route::Viewer(_)) && ctx.ime_area.is_none() {
             viewer_keys(ctx, data);

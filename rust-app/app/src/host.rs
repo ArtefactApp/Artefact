@@ -194,6 +194,58 @@ pub fn take_go() -> Vec<String> {
     std::mem::take(&mut *GO.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+/// Android delivers hardware key chords on the activity thread.
+#[cfg(target_os = "android")]
+mod hardware {
+    use super::*;
+    use rust_glass::input::{Key, Modifiers};
+
+    #[derive(Default)]
+    struct Keyboard {
+        enabled: bool,
+        find: bool,
+        keys: Vec<(Key, Modifiers)>,
+    }
+
+    static KEYS: Mutex<Keyboard> = Mutex::new(Keyboard { enabled: false, find: false, keys: Vec::new() });
+
+    pub fn shortcut(character: i32, ctrl: bool, shift: bool, down: bool) -> bool {
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        if !input.enabled {
+            return false;
+        }
+        let key = match char::from_u32(character as u32) {
+            Some('\n') if input.find && !ctrl => Key::Enter,
+            Some(' ') if !ctrl => Key::Space,
+            Some(c) if ctrl && "acfgopswxyz012/=-+".contains(c) => Key::Char(c),
+            _ => return false,
+        };
+        if down && input.keys.len() < 32 {
+            input.keys.push((key, Modifiers { ctrl, shift, command: ctrl, alt: false }));
+            drop(input);
+            wake();
+        }
+        true
+    }
+
+    pub(crate) fn route_keys(enabled: bool, find: bool) {
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        input.enabled = enabled;
+        input.find = find;
+        if !enabled {
+            input.keys.clear();
+        }
+    }
+
+    pub(crate) fn drain_keys(ctx: &mut Context) {
+        ctx.input.keys.append(&mut KEYS.lock().unwrap_or_else(|e| e.into_inner()).keys);
+    }
+}
+#[cfg(target_os = "android")]
+pub use hardware::shortcut;
+#[cfg(target_os = "android")]
+pub(crate) use hardware::{drain_keys, route_keys};
+
 /// Lets [`push_go`] wake the window.
 pub fn watch(ctx: &Context) {
     remember_waker(ctx);
