@@ -1000,9 +1000,9 @@ pub fn take_media() -> Vec<Media> {
 
 /// The notification shows `title` (the document's name). It comes up by
 /// itself while the voice speaks, and reads "Paused" when it stops.
-pub fn read_aloud_title(title: &str) {
+pub fn read_aloud_title(title: &str, can_skip: bool) {
     if ANDROID {
-        crate::voice::bridge::ask("tts-title", &[("title", title)]);
+        crate::voice::bridge::ask("tts-title", &[("title", title), ("skip", if can_skip { "1" } else { "0" })]);
     }
 }
 

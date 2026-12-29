@@ -11,6 +11,7 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -49,10 +50,15 @@ struct Loaded {
 }
 
 /// The page's text as paragraphs of words.
-fn blocks_of(t: &PageText) -> Vec<Block> {
+fn blocks_of(t: &PageText, range: Range<usize>) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
     let mut prev: Option<PtRect> = None;
     for line in t.lines() {
+        // Clip before collecting text and highlights, keeping page glyph indices.
+        let line = line.start.max(range.start)..line.end.min(range.end);
+        if line.is_empty() {
+            continue;
+        }
         let gl = &t.glyphs[line.clone()];
         let boxes: Vec<&PtRect> = gl.iter().filter(|g| !g.ch.is_whitespace()).map(|g| &g.rect).collect();
         let Some(first) = boxes.first() else { continue };
@@ -123,6 +129,7 @@ pub struct Aloud {
     shown: f32,
     /// Start at the block holding this glyph, once the page is in.
     start_glyph: Option<usize>,
+    selection: Option<Range<usize>>,
     /// Start at this paragraph and word of the page (a remembered place).
     start_at: Option<(usize, usize)>,
     /// The block the pages were last scrolled for.
@@ -181,6 +188,7 @@ impl Aloud {
             base: 0,
             shown: 0.0,
             start_glyph: glyph,
+            selection: None,
             start_at: None,
             followed: None,
             problem: None,
@@ -193,6 +201,16 @@ impl Aloud {
             fade: 0.0,
             faded_for: None,
         }
+    }
+
+    pub fn selection(page: usize, range: Range<usize>) -> Self {
+        let mut a = Self::new(page, None);
+        a.selection = Some(range);
+        a
+    }
+
+    pub fn is_selection(&self) -> bool {
+        self.selection.is_some()
     }
 
     /// Starts where the reading was left: `place` is page, paragraph, word.
@@ -220,6 +238,9 @@ impl Aloud {
     pub fn restart_at(&mut self, page: usize, glyph: usize) {
         self.speech.stop();
         self.live = false;
+        self.selection = None;
+        self.titled = false;
+        self.start_at = None;
         self.page = page;
         self.loaded = None;
         self.start_glyph = Some(glyph);
@@ -245,7 +266,7 @@ impl Aloud {
     /// The page is read: the next one with text, or the end.
     fn next_page(&mut self, count: usize) {
         self.halt();
-        if self.page + 1 < count {
+        if !self.is_selection() && self.page + 1 < count {
             self.page += 1;
             self.loaded = None;
             self.block = 0;
@@ -341,7 +362,7 @@ impl Aloud {
                 ctx.toast_with_action(None, "Reading on from where you stopped", "Start over", START_OVER);
             }
         }
-        if ctx.toast_taken(START_OVER) {
+        if ctx.toast_taken(START_OVER) && !self.is_selection() {
             self.halt();
             self.page = 0;
             self.loaded = None;
@@ -373,7 +394,7 @@ impl Aloud {
         }
         if !self.titled {
             self.titled = true;
-            crate::host::read_aloud_title(title);
+            crate::host::read_aloud_title(title, !self.is_selection());
         }
         if self.loaded.as_ref().is_none_or(|l| l.page != self.page) {
             match backend.page_text(doc, self.page as u32) {
@@ -383,7 +404,8 @@ impl Aloud {
                         Fetch::Ready(t) => t,
                         _ => Arc::new(PageText::default()),
                     };
-                    let blocks = blocks_of(&text);
+                    let range = self.selection.clone().unwrap_or(0..text.len());
+                    let blocks = blocks_of(&text, range);
                     self.block = 0;
                     self.word = 0;
                     if let Some((b, w)) = self.start_at.take() {
@@ -405,7 +427,7 @@ impl Aloud {
                     }
                     self.loaded = Some(Loaded { page: self.page, text, blocks });
                     self.followed = None;
-                    if canvas.current_page() != self.page {
+                    if !self.is_selection() && canvas.current_page() != self.page {
                         canvas.go_to_page(self.page);
                     }
                 }
@@ -417,10 +439,15 @@ impl Aloud {
             self.next_page(count);
         }
         self.pump(ctx.dt, count);
+        if self.is_selection() && self.finished {
+            return true;
+        }
         if self.playing {
             crate::host::keep_screen_on(true);
         }
-        self.follow(canvas, ctx.screen);
+        if !self.is_selection() {
+            self.follow(canvas, ctx.screen);
+        }
         let at = self.loaded.as_ref().map(|l| (l.page, self.block));
         if at != self.faded_for {
             self.faded_for = at;
@@ -460,7 +487,7 @@ impl Aloud {
             phase: (ctx.time as f32 * 2.0) % std::f32::consts::TAU,
             problem,
         };
-        let mut out = bar.show(ctx, area);
+        let mut out = if self.is_selection() { bar.show_selection(ctx, area) } else { bar.show(ctx, area) };
         // The notification's buttons (ReadAloudService) do what the bar's do.
         for m in crate::host::take_media() {
             use crate::host::Media;
@@ -489,10 +516,10 @@ impl Aloud {
             }
         }
         let n = ((SKIP_WORDS * SPEEDS[self.speed.min(6)]).round() as usize).max(1);
-        if out.back {
+        if out.back && !self.is_selection() {
             self.step(false, n, count);
         }
-        if out.forward {
+        if out.forward && !self.is_selection() {
             self.step(true, n, count);
         }
         if let Some(sp) = out.speed {
@@ -601,7 +628,7 @@ impl Aloud {
             word,
             fade: self.fade,
             texts,
-            tapped: Some(self.tapped.clone()),
+            tapped: (!self.is_selection()).then(|| self.tapped.clone()),
         })
     }
 }
@@ -655,5 +682,40 @@ impl Overlay for Highlight {
         let Some(word) = text.word_at(pt.x, pt.y, slop) else { return false };
         cell.set(Some((page, word.start)));
         true
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+    use crate::backend::Glyph;
+
+    #[test]
+    fn selected_text_and_highlights_stop_inside_words_across_paragraphs() {
+        let glyphs = "abcdeسلام".chars().enumerate().map(|(i, ch)| {
+            let x = (i % 5) as f32 * 10.0;
+            let y = if i < 5 { 0.0 } else { 30.0 };
+            Glyph { ch, rect: PtRect::new(x, y, x + 10.0, y + 10.0) }
+        }).collect();
+        let page = PageText::new(0, glyphs);
+        let blocks = blocks_of(&page, 2..8);
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0].text, "cde");
+        assert_eq!(blocks[1].text, "سلا");
+        assert_eq!(blocks[0].lines[0].x0, 20.0);
+        assert_eq!(blocks[1].lines[0].x1, 30.0);
+        assert_eq!(blocks[1].words[0].g, (5, 8));
+        assert!(blocks_of(&page, 3..3).is_empty());
+    }
+
+    #[test]
+    fn only_read_from_here_continues_to_another_page() {
+        let mut a = Aloud::selection(1, 5..12);
+        a.next_page(8);
+        assert!(a.finished && !a.playing);
+        a.restart_at(1, 5);
+        a.next_page(8);
+        assert_eq!(a.page, 2);
+        assert!(a.playing && !a.finished);
     }
 }

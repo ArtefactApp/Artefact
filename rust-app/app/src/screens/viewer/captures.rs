@@ -454,6 +454,33 @@ fn viewer_shell_captures() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+#[ignore = "offscreen tablet capture"]
+fn selection_playback() -> Result<(), String> {
+    let mut rig = start_sized(1, false, (1024, 720), 24.0, 18.0, None)?;
+    let crate::backend::Fetch::Ready(text) = rig.app.data.backend.page_text(DocId(1), 0) else {
+        panic!("sample text missing");
+    };
+    let key = super::remember::key(&rig.app.data, DocId(1));
+    let saved = vec![(key, [2, 1, 3])];
+    rig.app.data.viewer_prefs.aloud_pos = saved.clone();
+    let r = text.glyphs[text.lines().nth(1).unwrap().start].rect;
+    let at = rig.app.screens.viewer.canvas.map().to_screen(0, vec2(r.x0 + 1.0, r.y0 + 1.0));
+    hold(&mut rig, at, 40);
+    rig.step(&[finger(9, Ended, at), Event::PointerUp]);
+    rig.wait(30);
+    save(&rig, "read-options")?;
+    let row = rig.app.screens.viewer.select.read_row();
+    tap(&mut rig, row);
+    rig.wait(12);
+    assert!(rig.app.screens.viewer.aloud.as_ref().is_some_and(|a| a.is_selection()));
+    save(&rig, "read-selection")?;
+    rig.wait(80);
+    assert!(rig.app.screens.viewer.aloud.is_none());
+    assert_eq!(rig.app.data.viewer_prefs.aloud_pos, saved);
+    Ok(())
+}
+
 /// The middle of slot `s`'s thumbnail in the sidebar, last frame.
 fn thumb_at(rig: &Rig, s: usize) -> Vec2 {
     rig.app.screens.viewer.thumbnails.bar.card(s).map_or(Vec2::ZERO, |r| r.center())

@@ -46,7 +46,7 @@ pub(super) fn sync(state: &mut State, data: &mut Data, doc: DocId) {
         }
         _ => {}
     }
-    if let Some(a) = &state.aloud {
+    if let Some(a) = state.aloud.as_ref().filter(|a| !a.is_selection()) {
         let at = p.aloud_pos.iter().position(|(d, _)| *d == k);
         match (a.position(), at) {
             (Some(pos), Some(i)) => p.aloud_pos[i].1 = pos,

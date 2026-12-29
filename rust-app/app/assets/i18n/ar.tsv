@@ -31,6 +31,7 @@ common_tool_fill_sign	تعبئة وتوقيع
 common_tool_highlight	تمييز
 common_tool_organize	تنظيم الصفحات
 common_tool_read_aloud	القراءة بصوت عالٍ
+viewer_read_from_here	القراءة من هنا
 common_tool_recognize_text	التعرّف على النص
 common_tool_scan	مسح ضوئي
 common_tool_set_password	تعيين كلمة مرور

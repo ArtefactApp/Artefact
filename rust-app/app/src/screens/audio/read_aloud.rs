@@ -531,7 +531,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     crate::host::keep_screen_on(true);
     if st.started && st.title_sent != st.doc {
         st.title_sent = st.doc;
-        crate::host::read_aloud_title(&st.title);
+        crate::host::read_aloud_title(&st.title, true);
     }
     let mut media = (false, false, false, false, false);
     for m in crate::host::take_media() {

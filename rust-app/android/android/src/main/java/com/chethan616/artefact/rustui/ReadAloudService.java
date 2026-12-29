@@ -32,6 +32,7 @@ public final class ReadAloudService extends Service {
 
     private static String lastTitle = "";
     private static boolean lastPlaying;
+    private boolean canSkip = true;
     /** The notification is up: the voice is not stopped when the activity leaves the front. */
     static volatile boolean running;
 
@@ -126,13 +127,17 @@ public final class ReadAloudService extends Service {
         boolean playing = intent != null && intent.hasExtra(EXTRA_PLAYING) ? intent.getBooleanExtra(EXTRA_PLAYING, lastPlaying) : lastPlaying;
         lastTitle = title;
         lastPlaying = playing;
+        if (intent != null) {
+            canSkip = intent.getBooleanExtra("canSkip", canSkip);
+        }
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, "Read aloud")
                 .build());
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                        | PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_STOP)
+                        | PlaybackState.ACTION_STOP
+                        | (canSkip ? PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD : 0))
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                         PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
                 .build());
@@ -160,7 +165,7 @@ public final class ReadAloudService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, ArtefactActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this, CHANNEL)
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_read_aloud)
                 .setContentTitle(title)
                 .setContentText(playing ? "Reading aloud" : "Paused")
@@ -171,14 +176,19 @@ public final class ReadAloudService extends Service {
                 .setShowWhen(false)
                 .setContentIntent(open)
                 .setOngoing(playing)
-                .setDeleteIntent(service(ACTION_STOP))
-                .addAction(action(android.R.drawable.ic_media_rew, "Back", ACTION_BACK))
-                .addAction(playing
+                .setDeleteIntent(service(ACTION_STOP));
+        if (canSkip) {
+            builder.addAction(action(android.R.drawable.ic_media_rew, "Back", ACTION_BACK));
+        }
+        builder.addAction(playing
                         ? action(android.R.drawable.ic_media_pause, "Pause", ACTION_PAUSE)
-                        : action(android.R.drawable.ic_media_play, "Play", ACTION_PLAY))
-                .addAction(action(android.R.drawable.ic_media_ff, "Forward", ACTION_FORWARD))
-                .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "Stop", ACTION_STOP))
-                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2))
+                        : action(android.R.drawable.ic_media_play, "Play", ACTION_PLAY));
+        if (canSkip) {
+            builder.addAction(action(android.R.drawable.ic_media_ff, "Forward", ACTION_FORWARD));
+        }
+        return builder.addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "Stop", ACTION_STOP))
+                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
+                        .setShowActionsInCompactView(canSkip ? new int[]{0, 1, 2} : new int[]{0, 1}))
                 .build();
     }
 
@@ -202,8 +212,9 @@ public final class ReadAloudService extends Service {
     }
 
     /** Shows or updates the notification (starting the service the first time). */
-    static void show(Context context, String title, boolean playing) {
-        Intent i = new Intent(context, ReadAloudService.class).putExtra(EXTRA_PLAYING, playing);
+    static void show(Context context, String title, boolean playing, boolean canSkip) {
+        Intent i = new Intent(context, ReadAloudService.class).putExtra(EXTRA_PLAYING, playing)
+                .putExtra("canSkip", canSkip);
         if (title != null) {
             i.putExtra(EXTRA_TITLE, title);
         }

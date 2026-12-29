@@ -395,7 +395,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 let visible = state.canvas.map().visible();
                 state.select.prefetch(data.backend.as_mut(), doc, visible.clone(), info.generation);
                 state.select.set_mouse_select(!state.edit.is_on());
-                state.select.set_reading(state.aloud.is_some());
                 state.edit.prefetch(data.backend.as_mut(), doc, visible, info.generation);
                 let from = state.canvas.current_page();
                 state.find.update(ctx, data.backend.as_mut(), doc, from);
@@ -453,6 +452,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                                 ctx.haptic(Feel::Reject);
                                 ctx.toast(Some(Icon::Warning), "Copying isn't allowed in this document.");
                             }
+                            state.select.clear();
+                        }
+                        select::Ask::ReadSelection(page, range) => {
+                            state.aloud = Some(aloud::Aloud::selection(page, range));
                             state.select.clear();
                         }
                         select::Ask::Read(page, glyph) => {

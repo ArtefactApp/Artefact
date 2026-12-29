@@ -33,6 +33,7 @@ common_tool_fill_sign	Fill & Sign
 common_tool_highlight	Highlight
 common_tool_organize	Organize pages
 common_tool_read_aloud	Read aloud
+viewer_read_from_here	Read from here
 common_tool_recognize_text	Recognize text
 common_tool_scan	Scan
 common_tool_set_password	Set password

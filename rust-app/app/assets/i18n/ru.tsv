@@ -31,6 +31,7 @@ common_tool_fill_sign	Заполнить и подписать
 common_tool_highlight	Выделить
 common_tool_organize	Упорядочить страницы
 common_tool_read_aloud	Читать вслух
+viewer_read_from_here	Читать отсюда
 common_tool_recognize_text	Распознать текст
 common_tool_scan	Сканировать
 common_tool_set_password	Задать пароль
