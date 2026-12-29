@@ -2501,3 +2501,60 @@ fn deleting_a_primary_releases_its_subordinate() {
     let full = pdfcraft_cos::write_full(&doc, &SaveOptions { object_streams: false, ..SaveOptions::default() }).unwrap();
     assert!(!full.windows(19).any(|w| w == b"primary secret text"), "the deleted primary's text is not in a full save");
 }
+
+#[test]
+fn parts_of_a_comment_take_opacities_of_their_own() {
+    let mut doc = fixture();
+    let sq = add_annotation(&mut doc, &new(0, Shape::Rectangle { rect: [100.0, 100.0, 200.0, 200.0] }), &meta("sq")).unwrap();
+    set_fill(&mut doc, 0, sq, Some([1.0, 1.0, 0.0]), &meta("f")).unwrap();
+    set_part_opacity(&mut doc, 0, sq, Some(0.25), None, &meta("o")).unwrap();
+    let d = list(&doc, 0)[sq].clone();
+    assert_eq!(d.get(b"ca").and_then(|o| o.as_f64()), Some(0.25));
+    assert!(d.get(b"CA").is_none(), "the line stays opaque");
+    assert!(ap_content(&doc, &d).contains("/GS0 gs"));
+    assert!(set_part_opacity(&mut doc, 0, sq, None, Some(0.5), &meta("t")).is_err(), "a rectangle has no text of its own");
+    // Back to the fill following the line.
+    set_part_opacity(&mut doc, 0, sq, Some(1.0), None, &meta("o2")).unwrap();
+    assert!(list(&doc, 0)[sq].get(b"ca").is_none());
+}
+
+#[test]
+fn a_popup_is_opened_moved_and_made_for_a_comment_without_one() {
+    let mut doc = fixture();
+    let note = add_annotation(&mut doc, &new(0, Shape::Note { at: [100.0, 100.0], icon: NoteIcon::Comment }), &meta("n")).unwrap();
+    set_popup(&mut doc, 0, note, Some([300.0, 300.0, 400.0, 380.0]), Some(true)).unwrap();
+    let doc2 = reopen(&doc);
+    let all = list(&doc2, 0);
+    let pop = all.iter().find(|d| d.name(b"Subtype") == Some(b"Popup")).unwrap();
+    assert!(matches!(pop.get(b"Open"), Some(Object::Bool(true))));
+    // A square has none yet: it gets one beside it.
+    let mut doc = doc2;
+    let before = list(&doc, 0).len();
+    set_popup(&mut doc, 0, 0, None, Some(true)).unwrap();
+    assert_eq!(list(&doc, 0).len(), before + 1);
+    // A reply has no pop-up of its own.
+    let reply = add_reply(&mut doc, 0, 0, "x", "Bob", &meta("r")).unwrap();
+    assert!(set_popup(&mut doc, 0, reply, None, Some(true)).is_err());
+}
+
+#[test]
+fn set_quads_changes_the_marked_range_and_keeps_the_rest() {
+    let mut doc = fixture();
+    let quads = [[100.0, 720.0, 200.0, 720.0, 100.0, 706.0, 200.0, 706.0]];
+    let hl = add_annotation(&mut doc, &new(0, Shape::TextMarkup { kind: Markup::Highlight, quads: quads.to_vec() }), &meta("h")).unwrap();
+    // Perimeter order (counterclockwise from the bottom left) is stored in the drawn order.
+    let wider = [[100.0, 706.0, 300.0, 706.0, 300.0, 720.0, 100.0, 720.0]];
+    set_quads(&mut doc, 0, hl, &wider, &meta("m")).unwrap();
+    let d = reopen(&doc);
+    let h = list(&d, 0)[hl].clone();
+    let q: Vec<f64> = h.get(b"QuadPoints").and_then(|a| a.as_array()).unwrap().iter().filter_map(|o| o.as_f64()).collect();
+    assert_eq!(q, [100.0, 720.0, 300.0, 720.0, 100.0, 706.0, 300.0, 706.0]);
+    assert_eq!(text(&h, b"Contents"), "hello", "the rest is kept");
+    assert!(rect(&h)[2] >= 300.0);
+    // Refusals change nothing.
+    assert!(set_quads(&mut doc, 0, hl, &[], &meta("m")).is_err());
+    assert!(set_quads(&mut doc, 0, hl, &[[0.0; 8]], &meta("m")).is_err());
+    assert!(set_quads(&mut doc, 0, 0, &wider, &meta("m")).is_err(), "a square has no text range");
+    set_locked(&mut doc, 0, hl, true).unwrap();
+    assert!(set_quads(&mut doc, 0, hl, &quads, &meta("m")).is_err(), "locked");
+}

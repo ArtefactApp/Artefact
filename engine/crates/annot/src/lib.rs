@@ -1952,6 +1952,207 @@ fn fitted_box(doc: &Document, r: ObjRef, text: &str) -> Option<[f64; 4]> {
     Some([x0, top - lines * size * 1.2 - 2.0 * pad - 2.0, x0 + w, top])
 }
 
+/// Draw a rectangle's, oval's, polygon's or text box's fill, or a text box's text, at an opacity
+/// of its own (0–1), its line or border keeping the comment's (`/CA`), and redraw it. `None`
+/// leaves that part as it is drawn now. The fill goes in `/ca`, the text in `/PCTextOpacity`,
+/// each only where it differs from the one it would otherwise follow.
+pub fn set_part_opacity(doc: &mut Document, page: usize, index: usize, fill: Option<f64>, text: Option<f64>, meta: &Meta) -> Result<(), AnnotError> {
+    let (_, r) = annot_ref(doc, page, index)?;
+    unlocked(doc, r)?;
+    let d = annot_dict(doc, r);
+    let subtype = String::from_utf8_lossy(d.name(b"Subtype").unwrap_or_default()).into_owned();
+    if fill.is_some() && !fillable(&subtype) {
+        return Err(AnnotError::Invalid("only rectangles, ovals, polygons and text boxes have a fill of their own".into()));
+    }
+    if text.is_some() && subtype != "FreeText" {
+        return Err(AnnotError::Invalid("only text boxes, typewriter text and callouts have text of their own".into()));
+    }
+    if fill.into_iter().chain(text).any(|o| !o.is_finite()) {
+        return Err(AnnotError::Invalid("invalid opacity".into()));
+    }
+    // Check before changing anything: a stale appearance would contradict the new opacity.
+    if appearance::build(&d).is_none() {
+        return Err(AnnotError::Unsupported(subtype));
+    }
+    refuse_foreign_text(doc, &d)?;
+    let before = d;
+    doc.update_dict(r, |d| {
+        let mut parts = appearance::part_opacity(d);
+        if let Some(f) = fill {
+            parts.fill = f.clamp(0.0, 1.0);
+        }
+        if let Some(t) = text {
+            parts.text = t.clamp(0.0, 1.0);
+        }
+        set_part_keys(d, parts);
+        touch(d, meta);
+    })?;
+    redraw_or_restore(doc, r, before)
+}
+
+/// Write a comment's parts' opacities (see [`appearance::PartOpacity`]): the line's as `/CA`, the
+/// fill's as `/ca` and the text's as `/PCTextOpacity`, each only where it differs from the one it
+/// would otherwise follow, so a comment drawn at one opacity keeps just `/CA`.
+pub(crate) fn set_part_keys(d: &mut Dict, parts: appearance::PartOpacity) {
+    let appearance::PartOpacity { line, fill, text } = parts;
+    let mut put = |key: &[u8], value: f64, unless: f64| {
+        if value == unless {
+            d.remove(key);
+        } else {
+            d.set(key.to_vec(), Object::Real(value));
+        }
+    };
+    put(b"CA", line, 1.0);
+    put(b"ca", fill, line);
+    put(b"PCTextOpacity", text, fill);
+}
+
+/// Open, close or move a comment's pop-up window (Acrobat: double-click a comment to open it,
+/// drag its title bar to move it). `rect` is the pop-up's new `/Rect` in user space; `open` its
+/// `/Open`. A comment without a `/Popup` gets one, placed to the right of the comment. A text box,
+/// a Fill & Sign mark or a reply has no pop-up of its own. The lock does not apply: the window's
+/// place and state are not the comment, and the modification date is left alone.
+pub fn set_popup(doc: &mut Document, page: usize, index: usize, rect: Option<[f64; 4]>, open: Option<bool>) -> Result<(), AnnotError> {
+    let (p, r) = annot_ref(doc, page, index)?;
+    let d = annot_dict(doc, r);
+    let subtype = String::from_utf8_lossy(d.name(b"Subtype").unwrap_or_default()).into_owned();
+    if !is_comment_subtype(&subtype) || subtype == "FreeText" || is_fill_sign(doc, &d) || d.contains(b"IRT") {
+        return Err(AnnotError::Invalid(format!("{subtype} comments have no pop-up of their own")));
+    }
+    let rect = match rect.map(normalize) {
+        Some(rect) if !finite(&rect) || rect[2] - rect[0] < 1.0 || rect[3] - rect[1] < 1.0 => {
+            return Err(AnnotError::Invalid("invalid pop-up rectangle".into()));
+        }
+        other => other,
+    };
+    let own: Vec<f64> = d
+        .get(b"Rect")
+        .map(|o| doc.resolve(o))
+        .and_then(|o| o.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| doc.resolve(v).as_f64())
+        .collect();
+    let beside = match own[..] {
+        [_, _, x1, y1] if finite(&own) => [x1 + 10.0, y1 - 120.0, x1 + 210.0, y1],
+        _ => [0.0, 0.0, 200.0, 120.0],
+    };
+    // Only a pop-up that is this comment's: one whose `/Parent` is another annotation would move
+    // or open that one's, so the comment gets its own.
+    let existing = d.reference(b"Popup").filter(|pr| {
+        let pd = annot_dict(doc, *pr);
+        pd.name(b"Subtype") == Some(b"Popup") && pd.reference(b"Parent").is_none_or(|parent| final_ref(doc, parent) == r)
+    });
+    match existing {
+        Some(pr) => {
+            doc.update_dict(pr, |pd| {
+                if let Some(rect) = rect {
+                    pd.set(b"Rect".to_vec(), num_array(&rect));
+                }
+                if let Some(open) = open {
+                    pd.set(b"Open".to_vec(), Object::Bool(open));
+                }
+            })?;
+        }
+        None => {
+            let mut pd = Dict::new();
+            pd.set(b"Type".to_vec(), Object::name("Annot"));
+            pd.set(b"Subtype".to_vec(), Object::name("Popup"));
+            pd.set(b"Rect".to_vec(), num_array(&rect.unwrap_or(beside)));
+            pd.set(b"Parent".to_vec(), Object::Ref(r));
+            pd.set(b"Open".to_vec(), Object::Bool(open.unwrap_or(false)));
+            pd.set(b"F".to_vec(), Object::Int(FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
+            let pref = doc.add(Object::Dict(pd));
+            doc.update_dict(r, |d| d.set(b"Popup".to_vec(), Object::Ref(pref)))?;
+            let mut list = annots(doc, p);
+            list.push(Object::Ref(pref));
+            change_annots(doc, p, list)?;
+        }
+    }
+    Ok(())
+}
+
+/// Most text areas a markup may be given by [`set_quads`].
+const MAX_QUADS: usize = 50_000;
+
+/// `quad` with its corners in the order the appearance draws them (top left, top right, bottom
+/// left, bottom right): kept when already so, reordered from a perimeter order (see
+/// [`set_quads`]), `None` when its first two corners are opposite each other.
+fn z_order(quad: [f64; 8]) -> Option<[f64; 8]> {
+    let [x1, y1, x2, y2, x3, y3, x4, y4] = quad;
+    let (p1, p2, p3, p4) = ([x1, y1], [x2, y2], [x3, y3], [x4, y4]);
+    let side = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    // Compare signs, not a product, which underflows to zero for a tiny quad.
+    let opposite = |s: f64, t: f64| (s < 0.0 && t > 0.0) || (s > 0.0 && t < 0.0);
+    // Whether segments ab and cd cross at a point inside both.
+    let crosses = |a, b, c, d| opposite(side(a, b, c), side(a, b, d)) && opposite(side(c, d, a), side(c, d, b));
+    // The outline drawn from Z-order corners: 1, 2, 4, 3.
+    if !crosses(p1, p2, p4, p3) && !crosses(p2, p4, p3, p1) {
+        return Some(quad);
+    }
+    if crosses(p1, p2, p3, p4) || crosses(p2, p3, p4, p1) {
+        return None;
+    }
+    // Around the area: the text runs from corner 1 to corner 2 with the area on its left
+    // (counterclockwise, 1-2 the bottom edge) or on its right (clockwise, 1-2 the top edge).
+    let counterclockwise = side(p1, p2, p3) > 0.0;
+    let [tl, tr, bl, br] = if counterclockwise { [p4, p3, p1, p2] } else { [p1, p2, p4, p3] };
+    Some([tl[0], tl[1], tr[0], tr[1], bl[0], bl[1], br[0], br[1]])
+}
+
+/// Change the text a highlight, underline, strikeout or squiggly marks (Acrobat: drag its ends):
+/// the new text areas replace its quadrilaterals and the appearance is redrawn; the colour,
+/// opacity, contents, replies and every other entry are kept. A locked markup, another kind of
+/// comment, a redaction or an empty or non-finite area is refused, and nothing changes. Each
+/// quad's corners may come in the order Acrobat writes (top left, top right, bottom left, bottom
+/// right) or around the area as §12.5.6.10 describes it; the latter are stored in the former.
+pub fn set_quads(doc: &mut Document, page: usize, index: usize, quads: &[[f64; 8]], meta: &Meta) -> Result<(), AnnotError> {
+    if quads.len() > MAX_QUADS {
+        return Err(AnnotError::Invalid(format!("at most {MAX_QUADS} text areas")));
+    }
+    let bad_area = || AnnotError::Invalid("text areas need quadrilaterals with nonzero finite area".into());
+    if quads.is_empty() {
+        return Err(bad_area());
+    }
+    let mut stored = Vec::with_capacity(quads.len());
+    for quad in quads {
+        let [x0, y0, x1, y1, x2, y2, x3, y3] = *quad;
+        let (a, b, c) = ([x1 - x0, y1 - y0], [x2 - x0, y2 - y0], [x3 - x0, y3 - y0]);
+        let cross = |[ax, ay]: [f64; 2], [bx, by]: [f64; 2]| ax * by - ay * bx;
+        let areas = [cross(a, b), cross(a, c), cross(b, c)];
+        if !areas.iter().all(|area| area.is_finite()) || areas.iter().all(|area| *area == 0.0) {
+            return Err(bad_area());
+        }
+        stored.push(z_order(*quad).ok_or_else(|| AnnotError::Invalid("a text area's first two corners must be adjacent".into()))?);
+    }
+    // Read without promotion: an inline entry stays untouched when its lock or subtype refuses.
+    let mut d = annots(doc, page_ref(doc, page)?)
+        .get(index)
+        .and_then(|entry| doc.resolve(entry).as_dict().cloned())
+        .ok_or(AnnotError::NoSuchAnnotation { page, index })?;
+    if annotation_flags(doc, &d) & FLAG_LOCKED != 0 {
+        return Err(AnnotError::Invalid("the comment is locked".into()));
+    }
+    let subtype = String::from_utf8_lossy(d.name(b"Subtype").unwrap_or_default()).into_owned();
+    let kind = match subtype.as_str() {
+        "Highlight" => Markup::Highlight,
+        "Underline" => Markup::Underline,
+        "StrikeOut" => Markup::StrikeOut,
+        "Squiggly" => Markup::Squiggly,
+        other => return Err(AnnotError::Invalid(format!("{other} comments have no text range to change"))),
+    };
+    let rect = rect_for(&Shape::TextMarkup { kind, quads: stored.clone() }, &Style::default())?;
+    d.set(b"QuadPoints".to_vec(), num_array(&stored.concat()));
+    d.set(b"Rect".to_vec(), num_array(&rect));
+    touch(&mut d, meta);
+    // Build before promotion: a redraw refusal must not add an object or rewrite /Annots.
+    refuse_foreign_text(doc, &d)?;
+    let stream = build_appearance(doc, &d).ok_or(AnnotError::Unsupported(subtype))?;
+    let (_, r) = annot_ref(doc, page, index)?;
+    doc.set(r, Object::Dict(d.clone()));
+    apply_appearance(doc, r, &d, stream)
+}
+
 /// Reply to a comment; returns the reply's index in the page's `/Annots`.
 ///
 /// A reply is a text annotation with `/IRT` pointing at its parent (§12.5.6.2). It gets the
