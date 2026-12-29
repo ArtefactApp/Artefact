@@ -267,14 +267,16 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         // Legacy liquid glass over the desk: at rest, its menu opening and
         // closing frame by frame, and a chip held and dragged far.
         "legacy-glass" => {
+            for tag in ["legacy", "experimental"] {
             let mut app = crate::ArtefactApp::at(Route::Home);
             app.data.onboarded = true;
             app.data.home_shortcut = 0;
             let mut rig = Rig::new(app, size)?;
-            rig.host.ctx.theme.legacy_glass = true;
+            rig.host.ctx.theme.legacy_glass = tag == "legacy";
+            rig.host.ctx.theme.experimental_glass = tag == "experimental";
             rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
             rig.settle(2.5);
-            save(&rig, "legacy-home")?;
+            save(&rig, &format!("{tag}-home"))?;
             let menu = vec2(412.0 - 40.0, 40.0);
             let mut frames = Vec::new();
             for step in 0..2 {
@@ -294,7 +296,8 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             for (i, f) in frames.iter().enumerate() {
                 image::imageops::overlay(&mut sheet, f, (i as u32 % 12 * w) as i64, (i as u32 / 12 * h) as i64);
             }
-            sheet.save(format!("{dir}/legacy-morph.png")).map_err(|e| e.to_string())?;
+            sheet.save(format!("{dir}/{tag}-morph.png")).map_err(|e| e.to_string())?;
+            }
             Ok(())
         }
         // The dock's recorder, frame by frame, with the glass as it is and
