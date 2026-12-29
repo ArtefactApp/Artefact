@@ -3081,16 +3081,18 @@ fn partly_in_source(doc: &Document, fonts: &Dict, line: &TextLine, text: &str) -
     let Some(metrics) = fonts.get(line.font.as_bytes()).and_then(|f| doc.resolve(f).as_dict().cloned()).map(|f| Metrics::from_dict(doc, &f)) else {
         return false;
     };
-    let mut any = false;
-    let mut missing = false;
-    for c in text.chars().filter(|c| !c.is_whitespace()) {
-        if metrics.encode(&c.to_string()).is_some() {
-            any = true;
-        } else {
-            missing = true;
+    // Some word the source font shows whole, and some word that needs the Type 3 fallback: the
+    // first keeps the source font, only the second is drawn in the fallback.
+    let mut shown = false;
+    let mut fallback = false;
+    for word in text.split_whitespace() {
+        if metrics.encode(word).is_some() {
+            shown = true;
+        } else if word.chars().any(|c| needs_type3(&c.to_string()) && metrics.encode(&c.to_string()).is_none()) {
+            fallback = true;
         }
     }
-    any && missing
+    shown && fallback
 }
 
 /// A subset may contain all the letters but no space glyph: producers use another subset

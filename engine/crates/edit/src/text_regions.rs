@@ -893,7 +893,27 @@ pub(super) fn rewrite_styled_block(
     for (range, index) in styled_spans {
         let source = lines.get(index).unwrap_or(first);
         let start = range.start;
-        for (offset, ch) in draft.get(range).unwrap_or_default().char_indices() {
+        // A word with a character the source font can't show and only a Type 3 fallback draws goes
+        // to the fallback whole: one word is one font. The words it can show keep the source font.
+        let span = draft.get(range).unwrap_or_default();
+        let word_falls = {
+            let m = metrics.get(&source.font);
+            let chars: Vec<char> = span.chars().collect();
+            let mut falls = vec![false; chars.len()];
+            let mut at = 0;
+            while at < chars.len() {
+                let end = chars.get(at..).unwrap_or_default().iter().position(|c| c.is_whitespace()).map_or(chars.len(), |p| at + p);
+                if end > at {
+                    let word = chars.get(at..end).unwrap_or_default();
+                    if word.iter().any(|c| needs_type3(&c.to_string()) && !m.is_some_and(|m| source_encodes(m, &c.to_string()))) {
+                        falls.iter_mut().take(end).skip(at).for_each(|f| *f = true);
+                    }
+                }
+                at = end + 1;
+            }
+            falls
+        };
+        for (ci, (offset, ch)) in span.char_indices().enumerate() {
             if ch == '\n' {
                 chars.push((ch, index, source.font.clone()));
                 continue;
@@ -912,7 +932,9 @@ pub(super) fn rewrite_styled_block(
             let s = ch.to_string();
             // A subset with no space glyph draws its spaces as moves; with fallback runs in the
             // paragraph they are the fallback's own spaces instead.
-            let to_fallback = ch == ' '
+            let in_fallback_word = ch != ' ' && word_falls.get(ci).copied().unwrap_or(false);
+            let to_fallback = in_fallback_word
+                || ch == ' '
                 && fallback_spaces
                 && metrics.get(&source.font).is_some_and(|m| m.encode(" ").is_none() || space_is_gap(m))
                 && overrides.get(&index).and_then(|r| r.resource.as_ref()).or(style.resource.as_ref()).is_none();
@@ -986,7 +1008,7 @@ pub(super) fn rewrite_styled_block(
                 let family = source_family(&source.base_font);
                 // A space the source can't show goes with the fallback runs around it when the
                 // paragraph has any, so the fallback face's spaces separate its words.
-                if needs_type3(&s) || (ch == ' ' && fallback_spaces) {
+                if needs_type3(&s) || in_fallback_word || (ch == ' ' && fallback_spaces) {
                     let key = (source.base_font.clone(), source.bold, ch);
                     let group_index = if let Some(index) = fallback_names.get(&key) {
                         *index
@@ -1054,7 +1076,7 @@ pub(super) fn rewrite_styled_block(
             let (font, _) = fallback.codes.get(&item.0).ok_or_else(|| EditError::Invalid("the fallback glyph is missing".into()))?;
             item.2 = fallback.names.get(*font).cloned().ok_or_else(|| EditError::Invalid("the fallback font is missing".into()))?;
         }
-        substituted = Some(fallback.family.to_owned());
+        substituted = Some(format!("{} Type3", fallback.family));
     }
     let size_of = |source: &TextLine, index: usize| {
         overrides.get(&index).and_then(|r| r.size).or(style.size).unwrap_or(source.size).max(0.1) / source.origin.k.max(1e-6)
@@ -1420,6 +1442,12 @@ pub(super) fn rewrite_styled_block(
                 _ => 0.0,
             };
         let mut pos = 0;
+        // A row drawn in several fonts is marked as one line, so it reads back as one (see
+        // `continues_font`).
+        let marked = row.first().is_some_and(|first_item| row.iter().any(|item| item.2 != first_item.2));
+        if marked {
+            block_ops.push(Op::new("BMC", vec![Object::name("PCEdLine")]));
+        }
         while pos < row.len() {
             let Some(item) = row.get(pos) else { break };
             let source = lines.get(item.1).unwrap_or(first);
@@ -1550,6 +1578,9 @@ pub(super) fn rewrite_styled_block(
             block_ops.push(Op::new("Q", vec![]));
             x += segment_width;
             pos = end;
+        }
+        if marked {
+            block_ops.push(Op::new("EMC", vec![]));
         }
         baseline -= if style.line_spacing.is_none() && style.size.is_none() {
             source_leading
