@@ -316,7 +316,7 @@ fn doc_header(ui: &mut Ui, bars: &Bars) -> bool {
     ui.painter().text(vec2(x, r.min.y + 18.9 - name.size.y * 0.5), &name, ink);
     ui.painter().text(vec2(x, r.min.y + 38.5 - about.size.y * 0.5), &about, sec);
     let id = ui.make_id("doc menu share");
-    let res = ui.interact(id, share, Sense::Click);
+    let res = ui.interact(id, share.expand(5.0), Sense::Click);
     let held = ui.ctx.animate_bool(id, res.held, Tuning::new(0.12, 1.0));
     let fill = ui.surface.fill_color();
     ui.painter().fill(share, Corner::Capsule, fill.fade(1.6 + 0.8 * held));

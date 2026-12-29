@@ -377,6 +377,20 @@ fn viewer_shell_rest() -> Result<(), String> {
     assert!(!rig.app.screens.viewer.bars_shown());
     save(&rig, "51-hidden-428")?;
 
+    // Thumbnails, Info and Find do what they say.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(267.0, 874.0));
+    rig.wait(30);
+    assert!(rig.app.screens.viewer.sheets.info, "Info opens the document's info");
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(374.0, 874.0));
+    rig.wait(30);
+    assert!(rig.app.screens.viewer.find.is_shown(), "Find starts Find");
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(42.0, 69.0));
+    rig.wait(30);
+    assert!(matches!(rig.app.nav.current(), Route::Pages(_)), "Thumbnails opens the pages");
+
     // The password state keeps Back and the name.
     let rig = start_sized(99, false, iphone, 47.0, 20.0, None)?;
     save(&rig, "52-password-428")?;
