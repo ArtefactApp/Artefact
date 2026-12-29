@@ -2313,3 +2313,15 @@ fn a_comments_line_fill_and_text_have_their_own_opacity() {
     assert_eq!(gs0.get(b"CA").and_then(|o| o.as_f64()), Some(0.8));
     assert_eq!(gs0.get(b"ca").and_then(|o| o.as_f64()), Some(0.3));
 }
+
+#[test]
+fn a_text_markup_past_its_rect_is_drawn_whole() {
+    let mut d = pdfcraft_cos::Dict::new();
+    d.set(b"Subtype".to_vec(), Object::name("Highlight"));
+    d.set(b"Rect".to_vec(), Object::Array([10.0, 10.0, 20.0, 20.0].into_iter().map(Object::Real).collect()));
+    d.set(b"C".to_vec(), Object::Array([1.0, 1.0, 0.0].into_iter().map(Object::Real).collect()));
+    d.set(b"QuadPoints".to_vec(), Object::Array([10.0, 20.0, 80.0, 20.0, 10.0, 10.0, 80.0, 10.0].into_iter().map(Object::Real).collect()));
+    let ap = appearance::build(&d).expect("drawn");
+    let bbox: Vec<f64> = ap.dict.get(b"BBox").and_then(|b| b.as_array()).unwrap().iter().filter_map(|o| o.as_f64()).collect();
+    assert!(bbox[2] >= 80.0, "the box takes in the quad: {bbox:?}");
+}

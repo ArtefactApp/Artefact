@@ -1005,6 +1005,17 @@ pub fn build(d: &Dict) -> Option<Stream> {
     // A restyle regenerates the path and its value together.
     let mut out = c.into_bytes();
     out.extend(tail);
+    // Text markup whose quads reach past `/Rect` (a viewer that wrote a short one): the box grows
+    // to take them in, and `apply_appearance` makes `/Rect` the same, so nothing is clipped.
+    let mut bbox = rect;
+    if markup {
+        if let Some(q) = nums(d, b"QuadPoints").filter(|q| !q.is_empty() && q.len() % 8 == 0 && q.iter().all(|v| v.is_finite())) {
+            let reach = w.max(2.0);
+            for p in q.as_chunks::<2>().0 {
+                bbox = [bbox[0].min(p[0] - reach), bbox[1].min(p[1] - reach), bbox[2].max(p[0] + reach), bbox[3].max(p[1] + reach)];
+            }
+        }
+    }
     if let Some(value) = d.get(b"PCMeasureValue").and_then(Object::as_string) {
         let value = value.to_text();
         if value.chars().count() <= 256 && matches!(subtype.as_slice(), b"Line" | b"PolyLine" | b"Polygon") {
@@ -1019,7 +1030,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
             res.set(b"Font".to_vec(), helvetica_resource());
         }
     }
-    Some(form(rect, &out, res))
+    Some(form(bbox, &out, res))
 }
 
 /// The label and colour of a standard rubber stamp name (ISO 32000-2 Table 184), for a stamp

@@ -1568,6 +1568,7 @@ fn build_appearance(doc: &Document, d: &Dict) -> Option<Stream> {
 fn apply_appearance(doc: &mut Document, r: ObjRef, d: &Dict, stream: Stream) -> Result<(), AnnotError> {
     // Characters the standard fonts can't draw came out as `?`: mark the annotation with the first.
     let missing = appearance::undrawable_text(d).map(|(_, c)| c);
+    let bbox = stream.dict.get(b"BBox").cloned();
     let ap = doc.add(Object::Stream(stream));
     // A copy (a shared /AP is left alone) that keeps unknown entries; the old down and rollover
     // appearances would show the previous look on press or hover, so they go with the old /N.
@@ -1586,9 +1587,14 @@ fn apply_appearance(doc: &mut Document, r: ObjRef, d: &Dict, stream: Stream) -> 
             let (x, top) = (q[0].min(q[2]), q[1].max(q[3]));
             [x, top - NOTE_SIZE, x + NOTE_SIZE, top]
         });
+    // A text markup's box may have grown to take in quads past `/Rect`: `/Rect` follows it.
+    let widened = matches!(d.name(b"Subtype"), Some(b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly"))
+        .then(|| bbox.as_ref()?.as_array()?.iter().map(|o| o.as_f64()).collect::<Option<Vec<f64>>>())
+        .flatten()
+        .filter(|b| b.len() == 4 && finite(b));
     doc.update_dict(r, |d| {
         d.set(b"AP".to_vec(), Object::Dict(apd));
-        if let Some(rect) = icon_rect {
+        if let Some(rect) = icon_rect.or_else(|| widened.map(|b| [b[0], b[1], b[2], b[3]])) {
             d.set(b"Rect".to_vec(), num_array(&rect));
         }
         d.remove(b"AS");
