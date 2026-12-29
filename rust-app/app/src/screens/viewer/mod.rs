@@ -238,13 +238,12 @@ fn about_of(kind: DocKind, bytes: u64, pages: usize) -> String {
     format!("{} \u{b7} {} \u{b7} {pages} {unit}", kind.badge(), sheets::format_size(bytes))
 }
 
-/// The name a document is shown with: its title without the extension.
+/// The name a document is shown with.
 fn title_of(data: &Data, doc: DocId, info: Option<&DocInfo>) -> String {
-    if let Some(d) = data.doc(doc) {
-        return d.title();
-    }
-    let name = info.map_or("Document", |i| i.name.as_str());
-    name.rsplit_once('.').map_or(name, |(s, _)| s).replace('_', " ")
+    let name = data.doc(doc).map(|d| d.name.as_str()).or(info.map(|i| i.name.as_str()));
+    let name = name.unwrap_or("Document");
+    // As Preview: the file's own name, underscores and all, without its extension.
+    name.rsplit_once('.').map_or(name, |(s, _)| s).to_string()
 }
 
 /// The bookmarks of `doc`: page and name, by page.
