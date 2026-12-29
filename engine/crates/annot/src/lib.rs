@@ -1882,6 +1882,34 @@ pub fn add_reply(doc: &mut Document, page: usize, index: usize, text: &str, auth
     reply(doc, page, index, text, author, meta, None)
 }
 
+/// Where a state reply by `author` in `model` (`Review`, `Marked`) goes: it replies to that
+/// reviewer's latest state reply of the model on `parent` (ISO 32000-2 §12.5.6.3: "additional
+/// state changes shall be made by adding text annotations in reply to the previous reply for a
+/// given user"), else to `parent` itself. The chain is followed to its end whatever the order the
+/// replies are listed in; a loop or a very long chain ends where it was cut.
+fn state_chain_parent(doc: &Document, p: ObjRef, parent: ObjRef, author: &str, model: &str) -> ObjRef {
+    let author = author.trim();
+    let mine: Vec<(ObjRef, Dict)> = annots(doc, p)
+        .iter()
+        .filter_map(|o| o.as_ref())
+        .map(|r| (final_ref(doc, r), doc.get(final_ref(doc, r))))
+        .filter_map(|(r, o)| o.as_dict().cloned().map(|d| (r, d)))
+        .filter(|(_, d)| {
+            text_value(doc, d, b"StateModel").as_deref() == Some(model) && text_value(doc, d, b"T").as_deref().unwrap_or("") == author
+        })
+        .collect();
+    let replying_to = |target: ObjRef| mine.iter().find(|(r, d)| *r != target && d.reference(b"IRT").map(|t| final_ref(doc, t)) == Some(target));
+    let mut at = parent;
+    let mut seen = std::collections::HashSet::from([parent]);
+    while let Some((next, _)) = replying_to(at) {
+        if !seen.insert(*next) {
+            break;
+        }
+        at = *next;
+    }
+    at
+}
+
 /// Set a comment's review status (Acrobat: "Set status ▸ Accepted"…). Like Acrobat this adds a
 /// state reply (`/State`, `/StateModel /Review`) by `author`; the latest one wins.
 pub fn set_review_state(doc: &mut Document, page: usize, index: usize, state: ReviewState, author: &str, meta: &Meta) -> Result<usize, AnnotError> {
@@ -1906,8 +1934,11 @@ fn reply(
     let rect = pd.get(b"Rect").cloned().unwrap_or_else(|| num_array(&[0.0, 0.0, 0.0, 0.0]));
     let mut d = base_dict("Text", [0.0; 4], p, text, author, meta);
     d.set(b"Rect".to_vec(), rect);
-    d.set(b"IRT".to_vec(), Object::Ref(parent));
-    d.set(b"F".to_vec(), Object::Int(FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
+    // A state reply records a state, not a note: hidden, and chained to the reviewer's last one.
+    let irt = if state.is_some() { state_chain_parent(doc, p, parent, author, "Review") } else { parent };
+    d.set(b"IRT".to_vec(), Object::Ref(irt));
+    let hidden = if state.is_some() { FLAG_HIDDEN } else { 0 };
+    d.set(b"F".to_vec(), Object::Int(hidden | FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
     d.set(b"Name".to_vec(), Object::name("Comment"));
     if let Some(c) = pd.get(b"C") {
         d.set(b"C".to_vec(), c.clone());
@@ -1964,7 +1995,7 @@ pub fn set_marked(doc: &mut Document, page: usize, index: usize, marked: bool, a
     let text = format!("{state} set by {}", if author.is_empty() { "unknown" } else { author });
     let mut d = base_dict("Text", [0.0; 4], p, &text, author, meta);
     d.set(b"Rect".to_vec(), pd.get(b"Rect").cloned().unwrap_or_else(|| num_array(&[0.0; 4])));
-    d.set(b"IRT".to_vec(), Object::Ref(parent));
+    d.set(b"IRT".to_vec(), Object::Ref(state_chain_parent(doc, p, parent, author, "Marked")));
     d.set(b"F".to_vec(), Object::Int(FLAG_HIDDEN | FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
     d.set(b"State".to_vec(), PdfString::text(state));
     d.set(b"StateModel".to_vec(), PdfString::text("Marked"));
@@ -2523,7 +2554,12 @@ pub fn summaries(doc: &Document) -> Vec<Summary> {
                 grouped: d.name(b"RT") == Some(b"Group"),
                 rect,
                 color,
-                state: text_value(doc, d, b"State"),
+                state: text_value(doc, d, b"State").or_else(|| match text_value(doc, d, b"StateModel").as_deref() {
+                    // A state model without a state has the model's default (Table 175).
+                    Some("Review") => Some("None".to_string()),
+                    Some("Marked") => Some("Unmarked".to_string()),
+                    _ => None,
+                }),
                 quads,
                 locked: annotation_flags(doc, d) & FLAG_LOCKED != 0,
                 intent: d.get(b"IT").and_then(|o| doc.resolve(o).as_name().map(|n| String::from_utf8_lossy(n).into_owned())),
