@@ -104,6 +104,14 @@ wiring work):
   screen requests a repaint only while something is pending or moving.
 
 ## The viewer and editors
+- `kit/doc_shell.rs` — the shell every document viewer shares, after iOS 27 Preview: toolbar items as
+  data (`Item`: title, symbol, group, placement, priority, kind, active, enabled), `Metrics` (sizes
+  measured from the owner's iPhone: 44 pt circles 16 or 20 pt in, 48 pt bottom groups 28 pt from the
+  sides and the foot, never closer than the navigation bar + 8), `top_bar` (leading circles, the plain
+  title with its document menu, trailing circles), `bottom_bar` (two glass groups laid out from their
+  symbols' ink widths, items of least priority dropped when room runs out), `edge_bands`,
+  `page_indicator` and `Swap` (text that changes without ghosting). Menus are drawn by the caller's
+  `menus` callback inside the library's morph menu. The PDF viewer builds its items in `viewer/bars.rs`.
 - `screens/viewer/` — the document viewer: `mod.rs` (screen, bars), `canvas.rs` (pages: tiles, zoom,
   pinch, fling, scroll modes). It exposes a `PageMap` (page rect on screen <-> page points) and an
   overlay hook so other modules draw and take input on top of pages.

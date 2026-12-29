@@ -329,8 +329,9 @@ fn viewer_shell_rest() -> Result<(), String> {
 
     // Scrolled: the page indicator under the bar, the scrubber's grip.
     let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
-    swipe(&mut rig, vec2(214.0, 600.0), vec2(214.0, 500.0), 8);
-    swipe(&mut rig, vec2(214.0, 500.0), vec2(214.0, 560.0), 8);
+    swipe(&mut rig, vec2(214.0, 700.0), vec2(214.0, 420.0), 14);
+    pump(&mut rig, 0.5);
+    swipe(&mut rig, vec2(214.0, 420.0), vec2(214.0, 480.0), 10);
     rig.wait(60);
     save(&rig, "46-scrolled-428")?;
     assert!(rig.app.screens.viewer.bars_shown(), "scrolling back brings the bars");
@@ -347,14 +348,22 @@ fn viewer_shell_rest() -> Result<(), String> {
     rig.park_pointer();
     rig.wait(70);
     save(&rig, "48-more-menu-428")?;
+    // Tools opens in place, the menu stays out.
+    tap(&mut rig, vec2(250.0, 572.0));
+    rig.park_pointer();
+    rig.wait(40);
+    save(&rig, "48b-more-tools-428")?;
     rig.key(Key::Escape);
     pump(&mut rig, 1.0);
     tap(&mut rig, vec2(56.0, 874.0));
     rig.park_pointer();
     rig.wait(70);
     save(&rig, "49-markup-menu-428")?;
-    rig.key(Key::Escape);
+    // Draw, from Markup's menu, starts the pen.
+    tap(&mut rig, vec2(120.0, 758.0));
     pump(&mut rig, 1.0);
+    let tool = rig.app.screens.viewer.annot.as_ref().and_then(|a| a.tool());
+    assert_eq!(tool, Some(super::annotate::Tool::Draw), "Markup ▸ Draw starts the pen");
     let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
     tap(&mut rig, vec2(386.0, 69.0));
     rig.park_pointer();
