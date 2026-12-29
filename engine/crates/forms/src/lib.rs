@@ -583,6 +583,18 @@ pub fn fields_with_adopted(doc: &Document) -> Fields {
 }
 
 fn enumerate(doc: &Document) -> (Vec<Field>, usize) {
+    let (out, adopted, _) = enumerate_tracking(doc, None);
+    (out, adopted)
+}
+
+/// The ancestors that actually passed their entries to `field`, outermost first. For a move
+/// without a `/Parent` chain, use the same first visit as the reader, even for a field listed
+/// both in `/Fields` and among its parent's kids.
+pub(crate) fn listing_path(doc: &Document, field: ObjRef) -> Vec<ObjRef> {
+    enumerate_tracking(doc, Some(field)).2
+}
+
+fn enumerate_tracking(doc: &Document, track: Option<ObjRef>) -> (Vec<Field>, usize, Vec<ObjRef>) {
     let af = acroform(doc);
     let mut page_of = std::collections::HashMap::new();
     let mut annot_index = std::collections::HashMap::new();
@@ -624,6 +636,7 @@ fn enumerate(doc: &Document) -> (Vec<Field>, usize) {
         widgets: std::collections::HashSet::new(),
         roots: listed_roots.iter().copied().collect(),
         path: Vec::new(),
+        track: track.map(|t| (t, Vec::new())),
         by_parent,
         scripts: script_budget(),
     };
@@ -647,7 +660,7 @@ fn enumerate(doc: &Document) -> (Vec<Field>, usize) {
     adopt_page_fields(doc, &pages, &base, &page_of, &mut seen, &mut out);
     let adopted = out.len() - listed;
     rank_tabs(doc, &pages, &annot_index, &mut out);
-    (out, adopted)
+    (out, adopted, seen.track.map(|(_, path)| path).unwrap_or_default())
 }
 
 /// Widget annotations no `/Fields` entry reaches are adopted as fields, as Acrobat and the
@@ -820,6 +833,8 @@ struct Seen {
     roots: std::collections::HashSet<ObjRef>,
     /// The fields being walked, outermost first, whose `/Kids` are being read.
     path: Vec<ObjRef>,
+    /// Only for [`listing_path`]: the field whose first visit records its ancestors, and them.
+    track: Option<(ObjRef, Vec<ObjRef>)>,
     /// The page widgets (no `/T`) that name each field as their `/Parent`, in page-annotation order.
     by_parent: std::collections::HashMap<ObjRef, Vec<ObjRef>>,
     scripts: DecodeBudget,
@@ -858,6 +873,11 @@ fn walk(
 ) {
     if depth > 64 || !seen.fields.insert(r) {
         return;
+    }
+    if let Some((field, path)) = &mut seen.track
+        && *field == r
+    {
+        path.extend_from_slice(&seen.path);
     }
     let obj = doc.get(r);
     let Some(d) = obj.as_dict() else { return };

@@ -733,6 +733,35 @@ fn inherited(doc: &Document, field: ObjRef) -> Dict {
     add
 }
 
+/// Whether the form's `/Fields` lists `field`: the reader's roots.
+fn fields_root_listed(doc: &Document, field: ObjRef) -> bool {
+    let Some(af) = doc.root().and_then(|root| doc.get(root).as_dict().and_then(|d| d.get(b"AcroForm").cloned())) else { return false };
+    let Some(fields) = doc.resolve(&af).as_dict().and_then(|d| d.get(b"Fields").cloned()) else { return false };
+    doc.resolve(&fields).as_array().is_some_and(|a| a.iter().any(|o| o.as_ref() == Some(field)))
+}
+
+/// What a parentless `field` takes from the owner whose `/Kids` lists it, which its own `/Parent`
+/// chain can't supply: the owner's inheritable entries and those above it, resolved from the owner
+/// the way the reader gives them to a kid it lists. Keys `field` already holds are left to it.
+fn listed_inherited(doc: &Document, field: ObjRef) -> Dict {
+    let own = doc.get(field).as_dict().cloned().unwrap_or_default();
+    let mut add = Dict::new();
+    // A parentless field listed in `/Fields` can only be a root; otherwise take the actual path
+    // down `/Kids`: the owner can lack a `/Parent` too.
+    if !fields_root_listed(doc, field) {
+        for r in crate::listing_path(doc, field).into_iter().rev() {
+            let obj = doc.get(r);
+            let Some(d) = obj.as_dict() else { break };
+            for k in INHERITED_KEYS {
+                if let Some(v) = d.get(k).filter(|_| !own.contains(k) && !add.contains(k)) {
+                    add.set(k.to_vec(), v.clone());
+                }
+            }
+        }
+    }
+    add
+}
+
 /// Copy onto `field` what it inherits (`add`, from [`inherited`]), so it keeps it when it moves.
 fn own_inherited(doc: &mut Document, field: ObjRef, add: &Dict) -> Result<(), FormError> {
     if add.iter().next().is_some() {
@@ -1171,7 +1200,7 @@ pub(crate) fn button_appearance(doc: &Document, w: &Widget, field_da: &str) -> (
         let auto = ((height - 4.0) * 0.6).clamp(4.0, 14.0);
         let (ops, name, font, m) = appearance::button_caption(doc, da.as_deref().unwrap_or(field_da), &caption, width, height, auto);
         content.extend(ops);
-        fonts.set(name.into_bytes(), font);
+        fonts.set(name, font);
         missing = m;
     }
     let mut res = Dict::new();
@@ -1299,7 +1328,10 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
             }
             let af = ensure_form(doc)?;
             // Checked before anything changes, so a refused move leaves the field as it was.
-            let add = inherited(doc, f.obj);
+            let mut add = inherited(doc, f.obj);
+            if doc.get(f.obj).as_dict().is_some_and(|d| d.reference(b"Parent").is_none()) {
+                add = listed_inherited(doc, f.obj);
+            }
             check_place(doc, af, f.obj, &parts, &add)?;
             // From here a failure (a write that `check_place` couldn't foresee) would leave the
             // field half moved in `doc`. The engine runs every edit on a copy of the document and

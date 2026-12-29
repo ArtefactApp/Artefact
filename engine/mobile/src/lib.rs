@@ -630,6 +630,11 @@ impl MobileSession {
     /// The reader's language as a BCP 47 tag (`en-US`): documents that give no paper size (plain
     /// text, Markdown, HTML) open on that region's paper.
     pub fn set_locale(&self, tag: String) {
+        // Form date fields write month and weekday names in the reader's language too.
+        let tag_lc = tag.replace('_', "-").to_ascii_lowercase();
+        let base = tag_lc.split('-').next().unwrap_or("").to_string();
+        let code = if pdfcraft_engine::dates::date_language(&tag_lc).is_some() { tag_lc.clone() } else { base };
+        pdfcraft_engine::dates::use_form_date_language(&code);
         *self.locale.lock().unwrap_or_else(PoisonError::into_inner) = Some(tag);
     }
 
