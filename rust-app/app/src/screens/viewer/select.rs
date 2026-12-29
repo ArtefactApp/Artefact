@@ -1,5 +1,5 @@
 //! Text selection: a long press selects the word under the finger, two
-//! teardrop handles stretch it (a glass lens magnifies what is under the
+//! teardrop handles stretch it (the system magnifies what is under the
 //! finger meanwhile), and a glass menu card by it (an icon row, a divider,
 //! text rows) marks, copies, translates, shares or reads it. A tap anywhere
 //! clears it.
@@ -25,7 +25,6 @@ use super::annotate::glyph::{self, Mark};
 use crate::kit::line_icons::{self, Line};
 
 const KNOB: f32 = 9.0;
-const LENS: f32 = 96.0;
 
 /// The menu: its width, the room between it and the selection, its rows.
 const MENU_W: f32 = 236.0;
@@ -178,6 +177,8 @@ pub struct Select {
     shot: Option<Shot>,
     /// A mouse drag is selecting this frame: the menu waits.
     mouse_drag: bool,
+    /// The system magnifier is out.
+    magnified: bool,
     /// A tool of the page has the pointer: no selecting by mouse.
     no_mouse: bool,
     reading: bool,
@@ -429,15 +430,12 @@ impl Overlay for Select {
                 self.dragging = None;
             }
         }
-        // The lens: glass that magnifies what is under the finger.
+        // The system's own magnifier follows the finger; Windows has none.
         if let Some(at) = lens_at {
-            let layer = ui.ctx.layer(id.with("lens"), Order::Popup);
-            let c = at - vec2(0.0, LENS * 0.5 + 24.0);
-            let r = Rect::from_center_size(c, vec2(LENS * 1.3, LENS * 0.62));
-            let mut g = Glass::new(r, Corner::Capsule, ui.ctx.theme.lens);
-            ui.ctx.prepare_glass(id.with("lens"), &mut g, true);
-            ui.ctx.painter(layer, ui.ctx.screen).glass(&g);
-            ui.ctx.request_repaint();
+            ui.ctx.magnify(Some(at));
+            self.magnified = true;
+        } else if std::mem::take(&mut self.magnified) {
+            ui.ctx.magnify(None);
         }
         // Where the menu goes: below the selection when there is room, else above.
         let area = map.area();
