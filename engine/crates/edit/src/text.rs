@@ -3851,6 +3851,11 @@ fn rewrite_block_from(
     let first = members.first().copied().ok_or_else(|| EditError::Invalid("the paragraph has no source runs".into()))?;
     members.iter().try_for_each(|line| line.ensure_editable())?;
     let p = page_dict(doc, page)?;
+    // Revealed OCR text may go on top of the page (see `revealed_under_paint`): a page that can't
+    // take that is refused here, before either rewrite path changes anything.
+    if b.invisible {
+        crate::check_on_top(doc, &p.clone())?;
+    }
     let mut res = p.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
     let mut fonts_res = res.get(b"Font").map(|f| doc.resolve(f)).and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let registered_face = fonts_res.iter().any(|(name, _)| name.starts_with(b"PCFull"));
@@ -4113,6 +4118,14 @@ fn rewrite_block_from(
     // What the text after the paragraph expects, and what is in force where the paragraph is
     // drawn: the state at its BT (or where it was split).
     let after = if split { &emit.state } else { &emit.bt_state };
+    // Revealed OCR text that something is painted over goes on top of the page, where it starts
+    // from the initial state.
+    let at = if split { start } else { emit.bt_op };
+    let widest = wrapped.iter().map(|l| advance(l)).fold(width, f64::max);
+    let reach = crate::Reach { rect: b.rect, offset: [dx, dy], width: widest, rows: wrapped.len(), pitch: lead * k, upright };
+    let over = crate::revealed_under_paint(doc, page, b.invisible, reach.bounds(), &ops, at);
+    let initial = TextState::of(&Carry::new().ts);
+    let drawn_from = if over { &initial } else { after };
     // In its own graphics state, so a new colour (or anything else) stops at the paragraph.
     let mut block_ops = vec![Op::new("q", vec![])];
     block_ops.extend(reveal_ops(&b, &lines, style, emit.ctm)?);
@@ -4121,7 +4134,7 @@ fn rewrite_block_from(
         block_ops.push(Op::new("cm", vec![n(1.0), n(0.0), n(0.0), n(1.0), n(ax), n(ay)]));
     }
     // Painted as the paragraph was, including what its text object set before the first show.
-    block_ops.extend(o_state.paint_ops(after));
+    block_ops.extend(o_state.paint_ops(drawn_from));
     block_ops.push(Op::new("BT", vec![]));
     let mut state = o_state.clone();
     state.word_spacing = 0.0;
@@ -4252,6 +4265,7 @@ fn rewrite_block_from(
         block_ops.push(Op::new("Q", vec![]));
     }
     block_ops.push(Op::new("Q", vec![]));
+    let on_top = crate::lift_on_top(over, &mut block_ops);
     // the rewrite itself; then the state the rows left in force, which what follows them expects
     let drawn = block_ops.len();
     block_ops.extend(after.ops().into_iter().filter(|op| !op.is("Tf") || after.font.is_some()));
@@ -4259,7 +4273,6 @@ fn rewrite_block_from(
         block_ops.insert(0, Op::new("ET", vec![]));
         block_ops.extend(reopen_text_object(emit.tlm, emit.tm, after.font.as_ref().map(|(_, size)| *size), after.scale));
     }
-    let at = if split { start } else { emit.bt_op };
     // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
     let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
     let mut advances = dropped_advances(doc, &ops, &res, &drop);
@@ -4286,6 +4299,7 @@ fn rewrite_block_from(
             d.set(b"Resources".to_vec(), Object::Dict(res));
         }
     })?;
+    crate::draw_on_top(doc, &p, emit.ctm, &on_top)?;
     Ok(LineEdit { substituted })
 }
 

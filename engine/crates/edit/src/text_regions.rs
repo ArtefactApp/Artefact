@@ -1341,6 +1341,20 @@ pub(super) fn rewrite_styled_block(
         glyph_resources.insert(*key, resource);
     }
     let n = pdfcraft_content::num;
+    // Revealed OCR text that something is painted over goes on top of the page, where it starts
+    // from the initial state.
+    let at = if split { start } else { o.bt_op };
+    let reach = crate::Reach {
+        rect: block.rect,
+        offset: style.offset.unwrap_or([0.0, 0.0]),
+        width: style.width.unwrap_or(0.0).max(block.rect[2] - block.rect[0]),
+        rows: rows.len().max(1),
+        pitch: block.size * 1.2 * lead.origin.k.max(1e-6),
+        upright: members.iter().all(|l| l.upright()),
+    };
+    let over = crate::revealed_under_paint(doc, page, block.invisible, reach.bounds(), &ops, at);
+    let initial = TextState::of(&Carry::new().ts);
+    let drawn_from = if over { &initial } else { after };
     let mut block_ops = vec![Op::new("q", vec![])];
     block_ops.extend(reveal_ops(block, lines, style, o.ctm)?);
     let back = Matrix([o.ctm[0], o.ctm[1], o.ctm[2], o.ctm[3], 0.0, 0.0])
@@ -1430,7 +1444,7 @@ pub(super) fn rewrite_styled_block(
             // object (`gs`, stroke, line width, `Tr`; #3508/#3509) from the state the rewrite is
             // drawn in: a `gs` has no inverse, so one run's ExtGState would stay for the next.
             block_ops.push(Op::new("q", vec![]));
-            block_ops.extend(state.paint_ops(after));
+            block_ops.extend(state.paint_ops(drawn_from));
             if let Some((_, shaped, _)) = shaped_runs.get(&(row_index, pos)) {
                 let resource = glyph_resources.get(&(row_index, pos)).ok_or_else(|| EditError::Invalid("shaped font is missing".into()))?;
                 let mut properties = Dict::new();
@@ -1529,13 +1543,13 @@ pub(super) fn rewrite_styled_block(
     }
     block_ops.push(Op::new("Q", vec![]));
     // the rewrite itself; then the state the rows left in force, which what follows them expects
+    let on_top = crate::lift_on_top(over, &mut block_ops);
     let drawn = block_ops.len();
     block_ops.extend(after.ops());
     if split {
         block_ops.insert(0, Op::new("ET", vec![]));
         block_ops.extend(reopen_text_object(o.tlm, o.tm, after.font.as_ref().map(|(_, size)| *size), after.scale));
     }
-    let at = if split { start } else { o.bt_op };
     // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
     let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
     let mut advances = dropped_advances(doc, &ops, &res, &drop);
@@ -1557,5 +1571,6 @@ pub(super) fn rewrite_styled_block(
         d.set(b"Contents".to_vec(), contents);
         d.set(b"Resources".to_vec(), Object::Dict(res));
     })?;
+    crate::draw_on_top(doc, &p, o.ctm, &on_top)?;
     Ok(LineEdit { substituted })
 }
