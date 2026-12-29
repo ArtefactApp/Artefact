@@ -905,7 +905,18 @@ pub(super) fn rewrite_styled_block(
                 let end = chars.get(at..).unwrap_or_default().iter().position(|c| c.is_whitespace()).map_or(chars.len(), |p| at + p);
                 if end > at {
                     let word = chars.get(at..end).unwrap_or_default();
-                    if word.iter().any(|c| needs_type3(&c.to_string()) && !m.is_some_and(|m| source_encodes(m, &c.to_string()))) {
+                    // A character the source's own program or a matching full face draws stays out
+                    // of it: only what a Type 3 fallback would draw sends its word there.
+                    let program = source_program(doc, &fonts, &source.font);
+                    let faces = pdfcraft_fonts::embedding::matching_faces(&source.base_font);
+                    let fallback_only = |c: &char| {
+                        let s = c.to_string();
+                        needs_type3(&s)
+                            && !m.is_some_and(|m| source_encodes(m, &s))
+                            && !program.as_ref().is_some_and(|b| pdfcraft_fonts::embedding::covers(b, &s))
+                            && !faces.iter().any(|f| pdfcraft_fonts::embedding::covers(f.bytes, &s))
+                    };
+                    if word.iter().any(fallback_only) {
                         falls.iter_mut().take(end).skip(at).for_each(|f| *f = true);
                     }
                 }
