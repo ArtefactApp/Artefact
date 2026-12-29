@@ -6,7 +6,7 @@ use crate::i18n::tr;
 use rust_glass::haptics::Feel;
 use rust_glass::motion::{fluid, glass};
 use rust_glass::prelude::*;
-use rust_glass::widgets::popup::{popup, popup_progress};
+use rust_glass::widgets::popup::{popup};
 use rust_glass::widgets::press::LONG_PRESS;
 
 use super::actions;
@@ -250,8 +250,8 @@ pub fn file_row(
             ui.ctx.set_popup(menu_id, true);
         }
         let sink = ui.ctx.animate(b.id.with("sink"), if b.held { 0.85 } else { 1.0 }, fluid::press_in());
-        let gone = rust_glass::geometry::smoothstep(0.0, 0.22, popup_progress(ui.ctx, menu_id));
-        let dots_color = soft.fade(1.0 - gone);
+        let shown = rust_glass::widgets::popup::glyph_alpha(ui.ctx, menu_id, 0.22);
+        let dots_color = soft.fade(shown);
         let c = more.center();
         {
             let mut p = ui.painter();

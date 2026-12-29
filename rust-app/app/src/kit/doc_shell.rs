@@ -20,7 +20,7 @@ use rust_glass::material::GlassShape;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::{BEAT, tinted};
-use rust_glass::widgets::popup::{fill_alpha, glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_fill, publish_look};
+use rust_glass::widgets::popup::{fold_offset, fill_alpha, glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_fill, publish_look};
 use rust_glass::widgets::press::PressEffect;
 
 use crate::screens::viewer::icons::{self, Glyph};
@@ -526,6 +526,7 @@ fn mode_items<A: Copy>(
     }
 
     // More's menu grows out of the whole capsule, which is its button.
+    let a_shape = a_shape.translate(fold_offset(ui.ctx, mid));
     let handed = hand_over(ui.ctx, mid);
     let material = ui.ctx.theme.regular;
     let ink = {
@@ -765,8 +766,9 @@ fn title<A: Copy>(
         let shade = if dark { Color::white(0.14) } else { Color::black(0.095) };
         let shown = glyph_alpha(ui.ctx, id, 0.22);
         let under = fill_alpha(ui.ctx, id);
+        let nudge = fold_offset(ui.ctx, id);
         let mut p = ui.painter();
-        p.fill(disc, Corner::Capsule, shade.fade((1.0 - 0.45 * held) * under));
+        p.fill(disc.translate(nudge), Corner::Capsule, shade.fade((1.0 - 0.45 * held) * under));
         let grey = if dark { Color::white(0.6) } else { Color::black(0.46) };
         let a = c + vec2(-3.9, -1.0);
         let b = c + vec2(0.0, 2.7);

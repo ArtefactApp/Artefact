@@ -8,7 +8,7 @@ use rust_glass::accessibility::Role;
 use rust_glass::context::Cursor;
 use rust_glass::geometry::smoothstep;
 use rust_glass::prelude::*;
-use rust_glass::widgets::popup::{hand_over, over_morph, popup, popup_progress, publish_look};
+use rust_glass::widgets::popup::{fold_offset, glyph_alpha, hand_over, over_morph, popup, publish_look};
 use rust_glass::widgets::press::PressEffect;
 
 use super::icons::{self, Glyph};
@@ -38,8 +38,9 @@ pub fn show(ui: &mut Ui, undo: Option<&str>, redo: Option<&str>) -> Option<Choic
     if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
         n.label("Undo and redo").expanded(open);
     }
-    let t = popup_progress(ui.ctx, r.id);
-    let gel = PressEffect::update(ui.ctx, &r, 1.0);
+    let mut gel = PressEffect::update(ui.ctx, &r, 1.0);
+    // It takes the folding menu's nudge with it.
+    gel.rect = gel.rect.translate(fold_offset(ui.ctx, r.id));
     ui.ctx.set(r.id.with("shape"), Some((ui.ctx.frame, gel.rect)));
     // While its menu is out the button is the morph: it draws no glass.
     let handed = hand_over(ui.ctx, r.id);
@@ -52,7 +53,7 @@ pub fn show(ui: &mut Ui, undo: Option<&str>, redo: Option<&str>) -> Option<Choic
     }
     g.presence = if handed { 0.0 } else { 1.0 };
     ui.painter().glass(&g);
-    let glyph = 1.0 - smoothstep(0.0, 0.22, t);
+    let glyph = glyph_alpha(ui.ctx, r.id, 0.22);
     let ink = a.surface().text_color().fade(glyph);
     let glyph_kind = if undo.is_some() || redo.is_none() { Glyph::Undo } else { Glyph::Redo };
     let at = gel.rect.center();
