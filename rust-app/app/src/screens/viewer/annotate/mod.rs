@@ -514,6 +514,14 @@ impl State {
         self.tools.selected.is_some()
     }
 
+    pub(super) fn delete_selected(&mut self) {
+        let Some(id) = self.tools.selected else { return };
+        if self.host.can_annotate() && self.host.annots().iter().any(|a| a.id == id && !a.locked) {
+            self.host.delete(id);
+            self.tools.selected = None;
+        }
+    }
+
     /// What Markup asks of the viewer (a picture, Add Link).
     pub fn take_asks(&mut self) -> Vec<Ask> {
         std::mem::take(&mut self.tools.asks)

@@ -794,7 +794,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     page_menu(state, ctx, nav, data, doc, &info);
     add_image(state, ctx, data, doc, &info);
     saved(state, ctx, data, doc);
-    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !markup && !state.busy() {
+    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !markup && !state.busy() && ctx.ime_area.is_none() {
         keys::handle(state, ctx, data, doc);
     }
 
@@ -872,6 +872,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
+    // A tool's text fields and popups must see the keys before document shortcuts.
+    if data.prefs.shortcuts && state.view == View::Pages && !state.busy() && !ctx.input.keys.is_empty() {
+        let mut commands = Vec::new();
+        keys::editing(state, ctx, data, &info, &mut commands);
+        for action in commands {
+            act(state, ctx, nav, data, doc, kind, action);
+        }
+    }
     dialogs(state, ctx, nav, data, doc, &info, &title);
 }
 

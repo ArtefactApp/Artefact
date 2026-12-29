@@ -304,6 +304,28 @@ impl EditPdf {
         true
     }
 
+    /// The same command for the Delete key and both selection menus.
+    pub(super) fn delete_selected(&mut self, ctx: &mut Context) {
+        if self.typing.is_some() {
+            return;
+        }
+        if let Some(p) = &self.pic {
+            ctx.haptic(Feel::Reject);
+            self.tools.push((
+                "image_edit",
+                serde_json::json!({ "page": p.page + 1, "image": p.image.index, "action": "delete" }),
+            ));
+            self.pic = None;
+            self.pic_wait = None;
+            ctx.toast(Some(Icon::Trash), "Picture deleted");
+        } else if let Some(s) = &self.sel {
+            ctx.haptic(Feel::Reject);
+            self.edits.push((s.page, s.para.index, ParagraphEdit::text(""), s.para.font.clone()));
+            self.sel = None;
+            ctx.toast(Some(Icon::Trash), "Text deleted");
+        }
+    }
+
     /// The editor is open.
     pub fn is_typing(&self) -> bool {
         self.typing.is_some()
@@ -891,10 +913,7 @@ impl EditPdf {
             Some(0) => self.open_editor(false),
             Some(1) => self.open_editor(true),
             Some(2) => {
-                ui.ctx.haptic(Feel::Reject);
-                self.edits.push((s.page, s.para.index, ParagraphEdit::text(""), s.para.font.clone()));
-                self.sel = None;
-                ui.ctx.toast(Some(Icon::Trash), "Text deleted");
+                self.delete_selected(ui.ctx);
             }
             _ => {}
         }
@@ -1032,14 +1051,7 @@ impl EditPdf {
                 ));
             }
             Some(_) => {
-                ui.ctx.haptic(Feel::Reject);
-                self.tools.push((
-                    "image_edit",
-                    serde_json::json!({ "page": p.page + 1, "image": p.image.index, "action": "delete" }),
-                ));
-                self.pic = None;
-                self.pic_wait = None;
-                ui.ctx.toast(Some(Icon::Trash), "Picture deleted");
+                self.delete_selected(ui.ctx);
             }
             None => {}
         }

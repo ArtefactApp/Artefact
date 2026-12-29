@@ -1518,7 +1518,7 @@ impl Default for SettingsPrefs {
             keep_screen_on: false,
             status_bar: false,
             search_count: false,
-            shortcuts: false,
+            shortcuts: true,
             offer_suggestions: true,
             dock_search: false,
             create_order: Vec::new(),

@@ -871,3 +871,19 @@ fn viewer_markup() -> Result<(), String> {
 const ADD_TEXT_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0;
 const ADD_SHAPE_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 80.0;
 const ADD_RECTANGLE_Y: f32 = 799.0 - (9.0 * 2.0 + 13.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 200.0;
+
+#[test]
+#[ignore = "renders the tablet viewer offscreen"]
+fn tablet_copy() -> Result<(), String> {
+    use rust_glass::input::Modifiers;
+    let mut rig = start_sized(1, false, (1024, 720), 24.0, 18.0, None)?;
+    let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
+    rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('a'))]);
+    rig.wait(35);
+    assert!(rig.app.screens.viewer.select.is_active());
+    save(&rig, "tablet-select")?;
+    rig.step(&[Event::Key(Key::Char('c')), Event::Modifiers(Modifiers::default())]);
+    rig.wait(6);
+    assert!(!rig.app.screens.viewer.select.is_active());
+    save(&rig, "tablet-copy")
+}
