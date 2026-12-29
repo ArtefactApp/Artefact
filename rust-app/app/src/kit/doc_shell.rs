@@ -20,7 +20,7 @@ use rust_glass::material::GlassShape;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::{BEAT, tinted};
-use rust_glass::widgets::popup::{hand_over, popup, popup_from, popup_progress, publish_look, publish_plain};
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_look, publish_plain};
 use rust_glass::widgets::press::PressEffect;
 
 use crate::screens::viewer::icons::{self, Glyph};
@@ -560,7 +560,7 @@ fn mode_items<A: Copy>(
     if close {
         ui.ctx.set_popup(mid, false);
     }
-    let fold = 1.0 - smoothstep(0.0, 0.22, popup_progress(ui.ctx, mid));
+    let fold = glyph_alpha(ui.ctx, mid, 0.22);
 
     // The tinted button, coming in as the capsule widens.
     let base = ui.opacity;
@@ -709,8 +709,7 @@ pub fn menu_circle(
     ui.ctx.theme.control_height = BUTTON;
     let r = MenuButton::new("").menu_width(width).show(ui, f);
     ui.ctx.theme.control_height = saved;
-    let t = popup_progress(ui.ctx, r.id);
-    let fade = 1.0 - smoothstep(0.0, 0.22, t);
+    let fade = glyph_alpha(ui.ctx, r.id, 0.22);
     if fade > 0.001 {
         let ink = adaptive_ink(ui, r.rect);
         symbol.draw(ui, r.rect.center(), 1.0, ink.fade(fade));
@@ -1099,7 +1098,7 @@ fn group<A: Copy>(
             if close {
                 ui.ctx.set_popup(mid, false);
             }
-            fade = 1.0 - smoothstep(0.0, 0.22, popup_progress(ui.ctx, mid));
+            fade = glyph_alpha(ui.ctx, mid, 0.22);
         }
         // A held item's symbol sinks a little, back to full when let go.
         let held = ui.ctx.animate_bool(id.with(("held", i)), gels[i].amount > 0.001, Tuning::new(0.18, 1.0));

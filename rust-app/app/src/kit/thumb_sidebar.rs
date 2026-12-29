@@ -23,7 +23,7 @@ use rust_glass::geometry::smoothstep;
 use rust_glass::motion::{glass, spring};
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::menu_divider;
-use rust_glass::widgets::popup::{hand_over, popup, popup_progress, publish_look};
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup, popup_progress, publish_look};
 use rust_glass::widgets::press::{PressEffect, TOUCH_SLOP};
 use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
@@ -735,7 +735,7 @@ fn dots(ui: &mut Ui, id: Id, center: Vec2, alpha: f32, page: usize, live: bool, 
     }
     g.presence = if handed { 0.0 } else { alpha };
     ui.painter().glass(&g);
-    let fade = 1.0 - smoothstep(0.0, 0.22, popup_progress(ui.ctx, id));
+    let fade = glyph_alpha(ui.ctx, id, 0.22);
     let ink = look.surface().text_color().fade(alpha * fade);
     let mut p = ui.painter();
     for k in [-1.0, 0.0, 1.0] {
