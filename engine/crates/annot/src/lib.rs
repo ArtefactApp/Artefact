@@ -2092,8 +2092,15 @@ pub fn set_popup(doc: &mut Document, page: usize, index: usize, rect: Option<[f6
         .iter()
         .filter_map(|v| doc.resolve(v).as_f64())
         .collect();
-    let beside = match own[..] {
-        [_, _, x1, y1] if finite(&own) => [x1 + 10.0, y1 - 120.0, x1 + 210.0, y1],
+    // A text markup's pop-up is anchored to the text marked: beside its last line.
+    let last_line: Option<(f64, f64)> = d.get(b"QuadPoints").map(|q| doc.resolve(q)).and_then(|q| {
+        let v: Vec<f64> = q.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();
+        let last = v.chunks_exact(8).last()?;
+        Some((last.iter().step_by(2).copied().fold(f64::MIN, f64::max), last.iter().skip(1).step_by(2).copied().fold(f64::MIN, f64::max)))
+    });
+    let beside = match (last_line, &own[..]) {
+        (Some((x, y)), _) if x.is_finite() && y.is_finite() => [x + 10.0, y - 120.0, x + 210.0, y],
+        (_, &[_, _, x1, y1]) if finite(&own) => [x1 + 10.0, y1 - 120.0, x1 + 210.0, y1],
         _ => [0.0, 0.0, 200.0, 120.0],
     };
     // Only a pop-up that is this comment's: one whose `/Parent` is another annotation would move

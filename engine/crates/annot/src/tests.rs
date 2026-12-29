@@ -2669,3 +2669,15 @@ fn a_text_box_with_a_cloudy_border_is_drawn_as_a_cloud() {
     let e = path_extent(&content);
     assert!(e[0] >= 99.0 && e[2] <= 301.0 && e[1] >= 99.0 && e[3] <= 161.0, "{e:?}");
 }
+
+#[test]
+fn a_highlights_popup_is_anchored_beside_the_text_it_marks() {
+    let mut doc = fixture();
+    let quads = [[100.0, 720.0, 200.0, 720.0, 100.0, 706.0, 200.0, 706.0], [100.0, 700.0, 160.0, 700.0, 100.0, 686.0, 160.0, 686.0]];
+    let hl = add_annotation(&mut doc, &new(0, Shape::TextMarkup { kind: Markup::Highlight, quads: quads.to_vec() }), &meta("h")).unwrap();
+    set_popup(&mut doc, 0, hl, None, Some(true)).unwrap();
+    let all = list(&reopen(&doc), 0);
+    let pop = all.iter().find(|d| d.name(b"Subtype") == Some(b"Popup")).expect("a pop-up");
+    let r = rect(pop);
+    assert_eq!((r[0], r[3]), (170.0, 700.0), "beside the last marked line: {r:?}");
+}
