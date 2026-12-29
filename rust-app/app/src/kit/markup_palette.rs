@@ -240,7 +240,9 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
                             ui.layout_text(&format!("{o}"), &TextStyle::new(9.5).weight(Weight::Semibold))
                         });
                         let mut pt = ui.painter();
-                        tool_art::draw(&mut pt, slot.art, x, top, body.max.y, &slot.look, text);
+                        // Cut off at the panel's own outline, as Preview cuts them.
+                        let inside = pt.add_mask(body, Corner::Radius(corner), false, Default::default());
+                        pt.with_mask(inside, |pt| tool_art::draw(pt, slot.art, x, top, body.max.y, &slot.look, text));
                         rects.push(Rect { min: vec2(x - 24.0, top), max: vec2(x + 24.0, body.max.y) });
                     }
                 });
@@ -327,12 +329,12 @@ mod tests {
         // The owner's iPhone, 428 by 926: 19.7 to 407.7 across, 805.1 to
         // 905.2 down.
         let screen = rust_glass::rect(0.0, 0.0, 428.0, 926.0);
-        let area = rust_glass::rect(0.0, 47.0, 428.0, 906.0);
+        let area = rust_glass::rect(0.0, 47.0, 428.0, 859.0);
         let r = place(screen, area);
         assert!((r.min.x - 20.0).abs() < 0.5 && (r.max.x - 408.0).abs() < 0.5, "{r:?}");
         assert!((r.max.y - 905.0).abs() < 0.5 && (r.height() - 100.0).abs() < 0.5, "{r:?}");
         // Clear of a three button navigation bar.
-        let area = rust_glass::rect(0.0, 28.0, 412.0, 844.0);
+        let area = rust_glass::rect(0.0, 28.0, 412.0, 816.0);
         let r = place(rust_glass::rect(0.0, 0.0, 412.0, 892.0), area);
         assert!((r.max.y - 836.0).abs() < 0.5, "{r:?}");
     }
