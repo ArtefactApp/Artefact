@@ -2558,3 +2558,32 @@ fn set_quads_changes_the_marked_range_and_keeps_the_rest() {
     set_locked(&mut doc, 0, hl, true).unwrap();
     assert!(set_quads(&mut doc, 0, hl, &quads, &meta("m")).is_err(), "locked");
 }
+
+#[test]
+fn text_boxes_take_an_oval_or_a_circle_around_their_text() {
+    let mut doc = fixture();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 100.0, 300.0, 160.0], font_size: 12.0, fonts: Vec::new() }), &meta("t")).unwrap();
+    let before = rect(&list(&doc, 0)[t]);
+    set_border_shape(&mut doc, 0, t, BorderShape::Oval, &meta("o")).unwrap();
+    let d = list(&doc, 0)[t].clone();
+    let r = rect(&d);
+    assert!(r[0] < before[0] && r[2] > before[2] && r[1] < before[1] && r[3] > before[3], "the oval grows around the box: {r:?}");
+    assert_eq!(d.name(b"PCBorderShape"), Some(&b"Oval"[..]));
+    let rd: Vec<f64> = d.get(b"RD").and_then(|a| a.as_array()).unwrap().iter().filter_map(|o| o.as_f64()).collect();
+    let rounded = |v: &[f64]| v.iter().map(|x| x.round()).collect::<Vec<_>>();
+    assert_eq!(rounded(&[r[0] + rd[0], r[1] + rd[1], r[2] - rd[2], r[3] - rd[3]]), rounded(&before), "the text box keeps its place");
+    assert!(ap_content(&doc, &d).contains(" c\n"), "an ellipse is drawn");
+    // Back to a rectangle: the box as it was.
+    set_border_shape(&mut doc, 0, t, BorderShape::Rectangle, &meta("r")).unwrap();
+    let d = list(&doc, 0)[t].clone();
+    assert!(d.get(b"RD").is_none() && d.get(b"PCBorderShape").is_none());
+    assert_eq!(rounded(&rect(&d)), rounded(&before));
+    assert!(set_border_shape(&mut doc, 0, 0, BorderShape::Oval, &meta("x")).is_err(), "a square has no text box");
+    // A border colour of its own, kept in /DA.
+    set_border_color(&mut doc, 0, t, Some([0.0, 0.0, 1.0]), &meta("c")).unwrap();
+    let d = list(&doc, 0)[t].clone();
+    assert!(text(&d, b"DA").contains("0 0 1 RG"), "{}", text(&d, b"DA"));
+    assert!(ap_content(&doc, &d).contains("0 0 1 RG"));
+    set_border_color(&mut doc, 0, t, None, &meta("c2")).unwrap();
+    assert!(!text(&list(&doc, 0)[t], b"DA").contains("RG"));
+}

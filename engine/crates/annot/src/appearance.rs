@@ -273,6 +273,30 @@ fn rg_stroke(c: Rgb) -> String {
     format!("{} {} {} RG\n", n(c[0]), n(c[1]), n(c[2]))
 }
 
+/// The border colour a text box's `/DA` gives (`r g b RG`, or `g G`), if it has one.
+pub fn da_border(d: &Dict) -> Option<Rgb> {
+    let da = d.get(b"DA").and_then(|o| o.as_string()).map(|s| String::from_utf8_lossy(&s.bytes).into_owned()).unwrap_or_default();
+    let toks: Vec<&str> = da.split_whitespace().collect();
+    let num = |i: usize| toks.get(i).and_then(|t| t.parse::<f64>().ok());
+    let mut col = None;
+    for (i, t) in toks.iter().enumerate() {
+        match *t {
+            "RG" if i >= 3 => {
+                if let (Some(r), Some(g), Some(b)) = (num(i - 3), num(i - 2), num(i - 1)) {
+                    col = Some([r, g, b]);
+                }
+            }
+            "G" if i >= 1 => {
+                if let Some(g) = num(i - 1) {
+                    col = Some([g; 3]);
+                }
+            }
+            _ => {}
+        }
+    }
+    col.map(|c| c.map(|x| x.clamp(0.0, 1.0)))
+}
+
 /// `/DA` of a text box: (text colour, font size). Defaults to black 12 pt.
 pub fn parse_da(d: &Dict) -> (Rgb, f64) {
     let da = d.get(b"DA").and_then(|o| o.as_string()).map(|s| String::from_utf8_lossy(&s.bytes).into_owned()).unwrap_or_default();
@@ -924,14 +948,35 @@ pub fn build(d: &Dict) -> Option<Stream> {
                     return None;
                 }
             }
-            if let Some(bg) = bg {
-                c.push_str(&format!("{}{} {} {} {} re f\n", rg(bg), n(rect[0]), n(rect[1]), n(rect[2] - rect[0]), n(rect[3] - rect[1])));
+            let border_col = da_border(d).unwrap_or(text_color);
+            // An oval or a circle (`/PCBorderShape`) goes around the text box, which is `/Rect`
+            // inset by `/RD`; the fill and border follow the ellipse and the text stays in the box.
+            let round = crate::BorderShape::of(d) != crate::BorderShape::Rectangle;
+            if round {
+                let rd = nums(d, b"RD").filter(|r| r.len() == 4 && r.iter().all(|x| *x >= 0.0)).unwrap_or_else(|| vec![0.0; 4]);
+                let inner = [full[0] + rd[0], full[1] + rd[1], full[2] - rd[2], full[3] - rd[3]];
+                if inner[2] - inner[0] < 1.0 || inner[3] - inner[1] < 1.0 {
+                    return None;
+                }
+                let h = bw / 2.0;
+                let ell = ellipse(full[0] + h, full[1] + h, full[2] - h, full[3] - h);
+                if let Some(bg) = bg {
+                    c.push_str(&format!("{}{}f\n", rg(bg), ell));
+                }
+                if bw > 0.0 {
+                    c.push_str(&format!("{}{} w\n{}{}S\n[] 0 d\n", rg_stroke(border_col), n(bw), dash(d), ell));
+                }
+                rect = inner;
+            } else {
+                if let Some(bg) = bg {
+                    c.push_str(&format!("{}{} {} {} {} re f\n", rg(bg), n(rect[0]), n(rect[1]), n(rect[2] - rect[0]), n(rect[3] - rect[1])));
+                }
             }
-            if bw > 0.0 {
+            if bw > 0.0 && !round {
                 let h = bw / 2.0;
                 c.push_str(&format!(
                     "{}{} w\n{}{} {} {} {} re S\n[] 0 d\n",
-                    rg_stroke(text_color),
+                    rg_stroke(border_col),
                     n(bw),
                     dash(d),
                     n(rect[0] + h),

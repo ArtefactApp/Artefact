@@ -48,6 +48,65 @@ pub enum AnnotError {
 
 pub type Rgb = [f64; 3];
 
+/// The shape of a text box's or typewriter text's border (Artefact's `/PCBorderShape`, absent for
+/// a rectangle). An oval or a circle goes around the text box, which keeps its place: `/Rect`
+/// grows to hold it, centred on the text box, and `/RD` says where the text box is inside
+/// (§12.5.6.6), as for a callout. Other apps that redraw the comment draw a rectangle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BorderShape {
+    #[default]
+    Rectangle,
+    Oval,
+    Circle,
+}
+
+impl BorderShape {
+    pub const ALL: [BorderShape; 3] = [BorderShape::Rectangle, BorderShape::Oval, BorderShape::Circle];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BorderShape::Rectangle => "Rectangle",
+            BorderShape::Oval => "Oval",
+            BorderShape::Circle => "Circle",
+        }
+    }
+
+    /// `rectangle`, `oval` or `circle`, in any case.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.name().eq_ignore_ascii_case(s))
+    }
+
+    /// The border shape of FreeText `d`: always a rectangle for a callout.
+    pub fn of(d: &Dict) -> Self {
+        if d.contains(b"CL") {
+            return BorderShape::Rectangle;
+        }
+        match d.name(b"PCBorderShape") {
+            Some(b"Oval") => BorderShape::Oval,
+            Some(b"Circle") => BorderShape::Circle,
+            _ => BorderShape::Rectangle,
+        }
+    }
+
+    /// The rectangle this shape, with a border `width` wide, takes around text box `tb`, centred
+    /// on it: an ellipse through the text box's corners (`√2` its size) and a point clear of the
+    /// border; for a circle, the circle through them; the text box itself for a rectangle.
+    pub fn around(self, tb: [f64; 4], width: f64) -> [f64; 4] {
+        let tb = normalize(tb);
+        let (cx, cy, hx, hy) = ((tb[0] + tb[2]) / 2.0, (tb[1] + tb[3]) / 2.0, (tb[2] - tb[0]) / 2.0, (tb[3] - tb[1]) / 2.0);
+        let gap = width.max(0.0) + 1.0;
+        let (ax, ay) = match self {
+            BorderShape::Rectangle => return tb,
+            BorderShape::Oval => (hx * std::f64::consts::SQRT_2 + gap, hy * std::f64::consts::SQRT_2 + gap),
+            BorderShape::Circle => {
+                let r = hx.hypot(hy) + gap;
+                (r, r)
+            }
+        };
+        [cx - ax, cy - ay, cx + ax, cy + ay]
+    }
+}
+
 /// Text markup kinds (§12.5.6.10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Markup {
@@ -2153,6 +2212,95 @@ pub fn set_quads(doc: &mut Document, page: usize, index: usize, quads: &[[f64; 8
     apply_appearance(doc, r, &d, stream)
 }
 
+/// The text box of FreeText `d`: `/Rect` inset by `/RD` (a callout's, or an oval's or circle's).
+fn text_box_of(d: &Dict) -> Option<[f64; 4]> {
+    let nums = |key: &[u8]| -> Option<Vec<f64>> { d.get(key)?.as_array()?.iter().map(|o| o.as_f64()).collect() };
+    let rect = nums(b"Rect").filter(|v| v.len() == 4 && finite(v))?;
+    let rect = normalize([rect[0], rect[1], rect[2], rect[3]]);
+    match nums(b"RD").filter(|v| v.len() == 4 && v.iter().all(|x| *x >= 0.0)) {
+        Some(rd) => Some([rect[0] + rd[0], rect[1] + rd[1], rect[2] - rd[2], rect[3] - rd[3]]),
+        None => Some(rect),
+    }
+}
+
+/// Give a text box or typewriter text an oval, a circle or a rectangle for its border, and redraw
+/// it. Its text box keeps its place; the oval or circle goes around it.
+pub fn set_border_shape(doc: &mut Document, page: usize, index: usize, shape: BorderShape, meta: &Meta) -> Result<(), AnnotError> {
+    let (_, r) = annot_ref(doc, page, index)?;
+    unlocked(doc, r)?;
+    let d = annot_dict(doc, r);
+    if d.name(b"Subtype") != Some(b"FreeText") || d.contains(b"CL") {
+        return Err(AnnotError::Invalid("only text boxes and typewriter text have a border shape".into()));
+    }
+    let tb = text_box_of(&d).ok_or_else(|| AnnotError::Invalid("the text box can't be read".into()))?;
+    refuse_foreign_text(doc, &d)?;
+    let before = d;
+    let width = border_width_of(&before);
+    let outer = shape.around(tb, width);
+    doc.update_dict(r, |d| {
+        d.set(b"Rect".to_vec(), num_array(&outer));
+        if shape == BorderShape::Rectangle {
+            d.remove(b"RD");
+            d.remove(b"PCBorderShape");
+        } else {
+            d.set(b"RD".to_vec(), num_array(&[tb[0] - outer[0], tb[1] - outer[1], outer[2] - tb[2], outer[3] - tb[3]]));
+            d.set(b"PCBorderShape".to_vec(), Object::name(shape.name()));
+        }
+        touch(d, meta);
+    })?;
+    redraw_or_restore(doc, r, before)
+}
+
+/// Give a text box, typewriter text or callout a border colour of its own (`None`: the text's
+/// again), and redraw it. The colour is kept in `/DA` as `r g b RG`.
+pub fn set_border_color(doc: &mut Document, page: usize, index: usize, color: Option<Rgb>, meta: &Meta) -> Result<(), AnnotError> {
+    let (_, r) = annot_ref(doc, page, index)?;
+    unlocked(doc, r)?;
+    let d = annot_dict(doc, r);
+    if d.name(b"Subtype") != Some(b"FreeText") {
+        return Err(AnnotError::Invalid("only text boxes, typewriter text and callouts have a border colour".into()));
+    }
+    if color.is_some_and(|c| !finite(&c)) {
+        return Err(AnnotError::Invalid("invalid colour".into()));
+    }
+    refuse_foreign_text(doc, &d)?;
+    let da = d.get(b"DA").and_then(|o| o.as_string()).map(|s| String::from_utf8_lossy(&s.bytes).into_owned()).unwrap_or_default();
+    let toks: Vec<&str> = da.split_whitespace().collect();
+    // Without the old stroke colour (`r g b RG`, `g G`), with the new one before the font.
+    let mut kept: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if toks[i] == "RG" || toks[i] == "G" {
+            let operands = if toks[i] == "RG" { 3 } else { 1 };
+            let drop = operands.min(kept.len());
+            kept.truncate(kept.len() - drop);
+        } else {
+            kept.push(toks[i].to_string());
+        }
+        i += 1;
+    }
+    if let Some(c) = color {
+        let at = kept.iter().position(|t| t.starts_with('/')).unwrap_or(kept.len());
+        let c = c.map(|x| x.clamp(0.0, 1.0));
+        let stroke = [n_str(c[0]), n_str(c[1]), n_str(c[2]), "RG".to_string()];
+        for (k, t) in stroke.into_iter().enumerate() {
+            kept.insert(at + k, t);
+        }
+    }
+    let da = PdfString::literal(kept.join(" ").into_bytes());
+    let before = d;
+    doc.update_dict(r, |d| {
+        d.set(b"DA".to_vec(), Object::String(da));
+        touch(d, meta);
+    })?;
+    redraw_or_restore(doc, r, before)
+}
+
+fn n_str(v: f64) -> String {
+    let s = format!("{v:.4}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
 /// Reply to a comment; returns the reply's index in the page's `/Annots`.
 ///
 /// A reply is a text annotation with `/IRT` pointing at its parent (§12.5.6.2). It gets the
@@ -2471,11 +2619,17 @@ fn apply_text_box(doc: &mut Document, r: ObjRef, rect: [f64; 4], meta: &Meta, ne
         }
         None => (rect, None),
     };
+    // An oval or a circle goes around the text box: `/Rect` is the shape's, `/RD` the box inside.
+    let shape = BorderShape::of(&d);
+    let outer = if cl.is_none() && shape != BorderShape::Rectangle { shape.around(rect, border_width_of(&d)) } else { outer };
     doc.update_dict(r, |d| {
         d.set(b"Rect".to_vec(), num_array(&outer));
         match &cl {
             Some(l) => {
                 d.set(b"CL".to_vec(), num_array(l));
+                d.set(b"RD".to_vec(), num_array(&[rect[0] - outer[0], rect[1] - outer[1], outer[2] - rect[2], outer[3] - rect[3]]));
+            }
+            None if shape != BorderShape::Rectangle => {
                 d.set(b"RD".to_vec(), num_array(&[rect[0] - outer[0], rect[1] - outer[1], outer[2] - rect[2], outer[3] - rect[3]]));
             }
             None => {
