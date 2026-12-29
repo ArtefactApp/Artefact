@@ -80,10 +80,10 @@ gridcraft-chart = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd
 
 # Pictures (notes' photos): storytold/lightcraft's codecs, develop settings and CPU pipeline, pinned.
 # Not its engine (GPU, faces, catalog); no AVIF or JPEG XL encoders.
-lightcraft-codecs = { git = "https://github.com/storytold/lightcraft", rev = "8a0b91a95c30618b690374dd2db9d0684ebc9b23", version = "0.18.0", default-features = false, features = ["parallel"] }
-lightcraft-develop = { git = "https://github.com/storytold/lightcraft", rev = "8a0b91a95c30618b690374dd2db9d0684ebc9b23", version = "0.18.0" }
-lightcraft-pipeline = { git = "https://github.com/storytold/lightcraft", rev = "8a0b91a95c30618b690374dd2db9d0684ebc9b23", version = "0.18.0" }
-lightcraft-raster = { git = "https://github.com/storytold/lightcraft", rev = "8a0b91a95c30618b690374dd2db9d0684ebc9b23", version = "0.18.0" }
+lightcraft-codecs = { git = "https://github.com/storytold/lightcraft", rev = "f5cad466ce19602c5b8bb801eb59980c763b5317", version = "0.24.0", default-features = false, features = ["parallel"] }
+lightcraft-develop = { git = "https://github.com/storytold/lightcraft", rev = "f5cad466ce19602c5b8bb801eb59980c763b5317", version = "0.24.0" }
+lightcraft-pipeline = { git = "https://github.com/storytold/lightcraft", rev = "f5cad466ce19602c5b8bb801eb59980c763b5317", version = "0.24.0" }
+lightcraft-raster = { git = "https://github.com/storytold/lightcraft", rev = "f5cad466ce19602c5b8bb801eb59980c763b5317", version = "0.24.0" }
 
 # pdf
 hayro = "0.7.1"
