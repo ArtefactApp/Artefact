@@ -191,6 +191,11 @@ pub fn cloud_path(pts: &[(f64, f64)], r: f64) -> String {
     c
 }
 
+/// `/RD`: four finite non-negative numbers (left, top, right, bottom), else none.
+fn rd_of(d: &Dict) -> Option<Vec<f64>> {
+    nums(d, b"RD").filter(|r| r.len() == 4 && r.iter().all(|x| x.is_finite() && *x >= 0.0))
+}
+
 fn nums(d: &Dict, key: &[u8]) -> Option<Vec<f64>> {
     d.get(key)?.as_array()?.iter().map(|o| o.as_f64()).collect()
 }
@@ -484,7 +489,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
     let rect = [rect[0].min(rect[2]), rect[1].min(rect[3]), rect[0].max(rect[2]), rect[1].max(rect[3])];
     // Cloudy borders (§12.5.4) are drawn for polygons only.
     let cloudy = d.get(b"BE").and_then(|b| b.as_dict()).is_some_and(|b| b.name(b"S") == Some(b"C"));
-    if cloudy && !matches!(subtype.as_slice(), b"Polygon" | b"Square" | b"Circle") {
+    if cloudy && !matches!(subtype.as_slice(), b"Polygon" | b"Square" | b"Circle" | b"FreeText") {
         return None;
     }
     let parts = part_opacity(d);
@@ -593,8 +598,34 @@ pub fn build(d: &Dict) -> Option<Stream> {
             if stroke.is_none() && fill.is_none() {
                 return Some(form(rect, c.as_bytes(), res));
             }
-            let inset = w / 2.0;
-            let [x0, y0, x1, y1] = [rect[0] + inset, rect[1] + inset, rect[2] - inset, rect[3] - inset];
+            // `/RD` (left, top, right, bottom) gives the differences between `/Rect` and the
+            // shape's own boundaries (Table 180); one that isn't four finite non-negative numbers,
+            // or leaves no box, is ignored.
+            let rd = rd_of(d)
+                .filter(|r| rect[2] - rect[0] - r[0] - r[2] >= 1.0 && rect[3] - rect[1] - r[1] - r[3] >= 1.0)
+                .unwrap_or_else(|| vec![0.0; 4]);
+            // A cloud's bumps reach past its outline by half their step; the outline keeps that
+            // much inside `/Rect`, so an `/RD` leaving less is widened to it.
+            let margin = if cloudy {
+                let intensity = d.get(b"BE").and_then(|b| b.as_dict()).and_then(|b| b.get(b"I")).and_then(|i| i.as_f64()).unwrap_or(1.0);
+                let r = cloud_radius(w) * intensity.clamp(0.5, 2.0);
+                let mut bulge = r;
+                for _ in 0..4 {
+                    let m = w / 2.0 + bulge;
+                    let step = |len: f64| len / (len / (2.0 * r)).round().max(1.0);
+                    let widest = step((rect[2] - rect[0] - 2.0 * m).max(1.0)).max(step((rect[3] - rect[1] - 2.0 * m).max(1.0)));
+                    bulge = widest / 2.0;
+                }
+                w / 2.0 + bulge
+            } else {
+                w / 2.0
+            };
+            let side = |rd: f64| if cloudy { rd.max(margin) } else { rd + margin };
+            let mut shape = [rect[0] + side(rd[0]), rect[1] + side(rd[3]), rect[2] - side(rd[2]), rect[3] - side(rd[1])];
+            if shape[2] - shape[0] < 1.0 || shape[3] - shape[1] < 1.0 {
+                shape = [rect[0] + w / 2.0, rect[1] + w / 2.0, rect[2] - w / 2.0, rect[3] - w / 2.0];
+            }
+            let [x0, y0, x1, y1] = shape;
             if let Some(f) = fill {
                 c.push_str(&rg(f));
             }
@@ -967,12 +998,26 @@ pub fn build(d: &Dict) -> Option<Stream> {
                     c.push_str(&format!("{}{} w\n{}{}S\n[] 0 d\n", rg_stroke(border_col), n(bw), dash(d), ell));
                 }
                 rect = inner;
+            } else if cloudy && !d.contains(b"CL") {
+                // A cloudy border (Table 169) on a text box: bumps around the box, kept inside it.
+                let intensity = d.get(b"BE").and_then(|b| b.as_dict()).and_then(|b| b.get(b"I")).and_then(|i| i.as_f64()).unwrap_or(1.0);
+                let r = cloud_radius(bw) * intensity.clamp(0.5, 2.0);
+                let m = (bw / 2.0 + r * 1.5).min((rect[2] - rect[0]).min(rect[3] - rect[1]) / 4.0);
+                let pts = [(rect[0] + m, rect[1] + m), (rect[2] - m, rect[1] + m), (rect[2] - m, rect[3] - m), (rect[0] + m, rect[3] - m)];
+                let path = cloud_path(&pts, r);
+                let stroke = bw > 0.0;
+                if let Some(bg) = bg {
+                    c.push_str(&format!("{}{}f\n", rg(bg), path));
+                }
+                if stroke {
+                    c.push_str(&format!("{}{} w\n{}{}S\n[] 0 d\n", rg_stroke(border_col), n(bw), dash(d), path));
+                }
             } else {
                 if let Some(bg) = bg {
                     c.push_str(&format!("{}{} {} {} {} re f\n", rg(bg), n(rect[0]), n(rect[1]), n(rect[2] - rect[0]), n(rect[3] - rect[1])));
                 }
             }
-            if bw > 0.0 && !round {
+            if bw > 0.0 && !round && !(cloudy && !d.contains(b"CL")) {
                 let h = bw / 2.0;
                 c.push_str(&format!(
                     "{}{} w\n{}{} {} {} {} re S\n[] 0 d\n",

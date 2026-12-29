@@ -2587,3 +2587,85 @@ fn text_boxes_take_an_oval_or_a_circle_around_their_text() {
     set_border_color(&mut doc, 0, t, None, &meta("c2")).unwrap();
     assert!(!text(&list(&doc, 0)[t], b"DA").contains("RG"));
 }
+
+fn shape_dict(sub: &str, rect: [f64; 4], width: f64, extra: &[(&str, Vec<f64>)], cloud: bool) -> Dict {
+    let nums = |v: &[f64]| Object::Array(v.iter().map(|x| Object::Real(*x)).collect());
+    let mut d = Dict::new();
+    d.set(b"Subtype".to_vec(), Object::name(sub));
+    d.set(b"Rect".to_vec(), nums(&rect));
+    d.set(b"C".to_vec(), nums(&[1.0, 0.0, 0.0]));
+    let mut bs = Dict::new();
+    bs.set(b"W".to_vec(), Object::Real(width));
+    d.set(b"BS".to_vec(), Object::Dict(bs));
+    if cloud {
+        let mut be = Dict::new();
+        be.set(b"S".to_vec(), Object::name("C"));
+        be.set(b"I".to_vec(), Object::Real(1.0));
+        d.set(b"BE".to_vec(), Object::Dict(be));
+    }
+    for (k, v) in extra {
+        d.set(k.as_bytes().to_vec(), nums(v));
+    }
+    d
+}
+
+/// The extent of a path's points and its curves' midpoints (a bump's peak), not control points.
+fn path_extent(content: &str) -> [f64; 4] {
+    let mut e = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    let mut at = [0.0, 0.0];
+    let mut add = |p: [f64; 2], e: &mut [f64; 4]| *e = [e[0].min(p[0]), e[1].min(p[1]), e[2].max(p[0]), e[3].max(p[1])];
+    for line in content.lines() {
+        let t: Vec<f64> = line.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if (line.ends_with(" m") || line.ends_with(" l")) && t.len() == 2 {
+            at = [t[0], t[1]];
+            add(at, &mut e);
+        } else if line.ends_with(" c") && t.len() == 6 {
+            let mid = [(at[0] + 3.0 * t[0] + 3.0 * t[2] + t[4]) / 8.0, (at[1] + 3.0 * t[1] + 3.0 * t[3] + t[5]) / 8.0];
+            add(mid, &mut e);
+            at = [t[4], t[5]];
+            add(at, &mut e);
+        }
+    }
+    e
+}
+
+/// ISO 32000-2 Table 180: `/RD` (left, top, right, bottom) gives the differences between `/Rect`
+/// and the shape's own boundaries, so a plain square is drawn inside `/Rect` less `/RD`; a cloud
+/// stays inside `/Rect` too, its bumps on the inner box, which an `/RD` leaving too little room is
+/// widened to.
+#[test]
+fn squares_and_circles_follow_rd_and_clouds_stay_inside_rect() {
+    let stream = |d: &Dict| String::from_utf8_lossy(&appearance::build(d).expect("drawn").decoded().unwrap()).into_owned();
+    let plain = stream(&shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 3.0, &[("RD", vec![15.0, 15.0, 15.0, 15.0])], false));
+    assert!(plain.contains("116.5 116.5 67 67 re"), "{plain}");
+    let uneven = stream(&shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 2.0, &[("RD", vec![10.0, 40.0, 20.0, 30.0])], false));
+    assert!(uneven.contains("111 131 68 28 re"), "left 10, top 40, right 20, bottom 30: {uneven}");
+    let ignored = stream(&shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 2.0, &[("RD", vec![60.0, 0.0, 60.0, 0.0])], false));
+    assert!(ignored.contains("101 101 98 98 re"), "an /RD that leaves no box is ignored: {ignored}");
+    for side in [40.0, 48.8, 60.0, 82.0] {
+        for sub in ["Square", "Circle"] {
+            let d = shape_dict(sub, [100.0, 100.0, 100.0 + side, 100.0 + side], 2.0, &[], true);
+            let e = path_extent(&stream(&d));
+            assert!(e[0] >= 99.0 && e[1] >= 99.0 && e[2] <= 101.0 + side && e[3] <= 101.0 + side, "{sub} side {side}: {e:?}");
+        }
+    }
+    let small = shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 2.0, &[("RD", vec![1.0, 1.0, 1.0, 1.0])], true);
+    let e = path_extent(&stream(&small));
+    assert!(e[0] >= 99.0 && e[1] >= 99.0 && e[2] <= 201.0 && e[3] <= 201.0, "/RD [1 1 1 1] keeps the cloud inside /Rect: {e:?}");
+    let inner = shape_dict("Square", [100.0, 100.0, 300.0, 300.0], 1.0, &[("RD", vec![20.0, 40.0, 30.0, 25.0])], true);
+    let ops = stream(&inner);
+    for corner in ["120 125", "270 125", "270 260", "120 260"] {
+        assert!(ops.contains(corner), "corner {corner} in {ops}");
+    }
+}
+
+#[test]
+fn a_text_box_with_a_cloudy_border_is_drawn_as_a_cloud() {
+    let mut d = shape_dict("FreeText", [100.0, 100.0, 300.0, 160.0], 2.0, &[], true);
+    d.set(b"DA".to_vec(), PdfString::literal(b"0 g /Helv 12 Tf".to_vec()));
+    d.set(b"Contents".to_vec(), PdfString::text("cloud"));
+    let content = String::from_utf8_lossy(&appearance::build(&d).expect("drawn").decoded().unwrap()).into_owned();
+    assert!(content.matches(" c\n").count() > 8, "{content}");
+    let e = path_extent(&content);
+    assert!(e[0] >= 99.0 && e[2] <= 301.0 && e[1] >= 99.0 && e[3] <= 161.0, "{e:?}");
+}
