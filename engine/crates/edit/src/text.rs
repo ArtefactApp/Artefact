@@ -3075,6 +3075,24 @@ fn source_program_completes(doc: &Document, fonts: &Dict, line: &TextLine, text:
     !missing.is_empty() && source_program(doc, fonts, &line.font).is_some_and(|bytes| pdfcraft_fonts::embedding::covers(&bytes, &missing))
 }
 
+/// Whether the source font shows some of `text`'s letters and not all: the ones it has keep it,
+/// and only the others are drawn in a fallback (see [`rewrite_styled_block`]).
+fn partly_in_source(doc: &Document, fonts: &Dict, line: &TextLine, text: &str) -> bool {
+    let Some(metrics) = fonts.get(line.font.as_bytes()).and_then(|f| doc.resolve(f).as_dict().cloned()).map(|f| Metrics::from_dict(doc, &f)) else {
+        return false;
+    };
+    let mut any = false;
+    let mut missing = false;
+    for c in text.chars().filter(|c| !c.is_whitespace()) {
+        if metrics.encode(&c.to_string()).is_some() {
+            any = true;
+        } else {
+            missing = true;
+        }
+    }
+    any && missing
+}
+
 /// A subset may contain all the letters but no space glyph: producers use another subset
 /// or a positioning operator for spaces. Do the same instead of substituting the whole font.
 /// Whether a text matrix leans its glyphs (a shear along the baseline, as a synthetic italic is).
@@ -3886,6 +3904,7 @@ fn rewrite_block_from(
                     || !pdfcraft_fonts::embedding::matching_faces(&b.base_font).is_empty()
             }) || registered_face
                 || text.is_some_and(|draft| source_program_completes(doc, &fonts_res, first, draft))
+                || text.is_some_and(|draft| partly_in_source(doc, &fonts_res, first, draft))
                 || b.rows.iter().any(|row| row.len() > 1)
                 || members.iter().any(|line| line.font != first.font || line.size != first.size || line.color != first.color))
                 && style.family.is_none()

@@ -888,6 +888,7 @@ pub(super) fn rewrite_styled_block(
     let per_font = max_glyphs.clamp(1, MAX_TYPE3_GLYPHS);
     let fallback_budget = per_font.saturating_mul(MAX_STYLED_FALLBACK_BATCHES);
     let mut full_faces: HashMap<String, String> = HashMap::new();
+    let fallback_spaces = draft.chars().any(|c| needs_type3(&c.to_string()));
     let mut programs: HashMap<String, Option<std::sync::Arc<Vec<u8>>>> = HashMap::new();
     for (range, index) in styled_spans {
         let source = lines.get(index).unwrap_or(first);
@@ -905,7 +906,16 @@ pub(super) fn rewrite_styled_block(
                 chars.push((if crlf { '\r' } else { '\n' }, index, source.font.clone()));
                 continue;
             }
+            // No font has a tab glyph (a list's tab is drawn as a glyph with `/ActualText`): it is
+            // written as a space, as the paragraph rewritten in one style writes it.
+            let ch = if ch == '\t' { ' ' } else { ch };
             let s = ch.to_string();
+            // A subset with no space glyph draws its spaces as moves; with fallback runs in the
+            // paragraph they are the fallback's own spaces instead.
+            let to_fallback = ch == ' '
+                && fallback_spaces
+                && metrics.get(&source.font).is_some_and(|m| m.encode(" ").is_none() || space_is_gap(m))
+                && overrides.get(&index).and_then(|r| r.resource.as_ref()).or(style.resource.as_ref()).is_none();
             let name = if let Some(resource) = overrides.get(&index).and_then(|r| r.resource.as_ref()).or(style.resource.as_ref()) {
                 // A character the font's encoding lacks but its complete program draws (a combining
                 // mark) is shaped in that program.
@@ -915,7 +925,7 @@ pub(super) fn rewrite_styled_block(
                     return Err(EditError::Invalid(format!("the selected font resource {resource} cannot show U+{:04X}", u32::from(ch))));
                 }
                 resource.clone()
-            } else if metrics.get(&source.font).is_some_and(|m| source_encodes(m, &s)) {
+            } else if !to_fallback && metrics.get(&source.font).is_some_and(|m| source_encodes(m, &s)) {
                 source.font.clone()
             } else if let Some(name) = {
                 // Another subset of the same face: the paragraph's own first (a producer that
@@ -927,11 +937,15 @@ pub(super) fn rewrite_styled_block(
                             && source_encodes(m, &s)
                     })
                 };
-                own_fonts.iter().find(|n| fits(n)).or_else(|| metrics.keys().find(|n| fits(n))).cloned()
+                if to_fallback {
+                    None
+                } else {
+                    own_fonts.iter().find(|n| fits(n)).or_else(|| metrics.keys().find(|n| fits(n))).cloned()
+                }
             } {
                 name
             } else if let Some(face) =
-                pdfcraft_fonts::embedding::matching_faces(&source.base_font).into_iter().find(|f| pdfcraft_fonts::embedding::covers(f.bytes, &s))
+                pdfcraft_fonts::embedding::matching_faces(&source.base_font).into_iter().find(|f| !to_fallback && pdfcraft_fonts::embedding::covers(f.bytes, &s))
             {
                 let key = face.name();
                 if let Some(name) = full_faces.get(&key) {
@@ -950,7 +964,7 @@ pub(super) fn rewrite_styled_block(
                 .entry(source.font.clone())
                 .or_insert_with(|| source_program(doc, &fonts, &source.font).map(std::sync::Arc::new))
                 .clone()
-                .filter(|bytes| pdfcraft_fonts::embedding::covers(bytes, &s))
+                .filter(|bytes| !to_fallback && pdfcraft_fonts::embedding::covers(bytes, &s))
             {
                 // The document's own complete program of this font has the glyph: draw it with
                 // that face rather than another family's fallback.
@@ -970,7 +984,9 @@ pub(super) fn rewrite_styled_block(
                 }
             } else {
                 let family = source_family(&source.base_font);
-                if needs_type3(&s) {
+                // A space the source can't show goes with the fallback runs around it when the
+                // paragraph has any, so the fallback face's spaces separate its words.
+                if needs_type3(&s) || (ch == ' ' && fallback_spaces) {
                     let key = (source.base_font.clone(), source.bold, ch);
                     let group_index = if let Some(index) = fallback_names.get(&key) {
                         *index
