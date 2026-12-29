@@ -74,6 +74,13 @@ pub struct TextLine {
     /// (the operator index of its `BMC`): the substitute run and the source runs inside it read
     /// back as the one line they replaced, so the next edit replaces all of it.
     pub(crate) edited: Option<usize>,
+    /// This line continues the previous one because a rewrite wrapped it (`/PCSoft`).
+    pub(crate) soft_break: bool,
+    /// This line starts after a break a rewrite kept on purpose (`/PCHard`).
+    pub(crate) hard_break: bool,
+    /// When `soft_break`: the exact number of separator characters the wrap consumed (0 for a
+    /// Chinese/Japanese word split), from `/PCSoft`'s `/N`; 1 when the marker carried none.
+    pub(crate) soft_gap: usize,
     /// Explicit marked-content scope (when present); distinct scopes must not be guessed into one paragraph.
     scope: Option<usize>,
     /// The layers and graphics state parameters it is drawn in; see [`Paint`].
@@ -1303,6 +1310,10 @@ struct Shown {
     op: usize,
     /// The `/PCEdLine` sequence it is shown inside, if any ([`TextLine::edited`]).
     edited: Option<usize>,
+    /// A `/PCSoft` or `/PCHard` marker was seen since the previous text line.
+    soft_break: bool,
+    hard_break: bool,
+    soft_gap: usize,
     extra_ops: Vec<usize>,
     /// Encoded glyphs, not bytes or Unicode characters (a ligature can represent several).
     glyph_count: usize,
@@ -1569,6 +1580,7 @@ fn interpret(
     let mut bt = 0usize;
     let mut marked = std::mem::take(&mut carry.marked);
     let mut edited = std::mem::take(&mut carry.edited);
+    let (mut soft_break, mut hard_break, mut soft_gap) = (false, false, 1usize);
     let mut layers = std::mem::take(&mut carry.layers);
     let mut actual: Vec<Option<(usize, usize, String)>> = Vec::new();
     // The path under construction (bounding box and points), and the fill rule when `W`/`W*` made it the next clip.
@@ -1626,6 +1638,28 @@ fn interpret(
             // No depth cap: every `EMC` pops, so a capped push would pair it with the enclosing
             // sequence (#3573). Both stacks stay bounded by the number of operators.
             b"BMC" | b"BDC" => {
+                // A rewrite names a wrap (`/PCSoft`) or a break it kept (`/PCHard`) in an empty marker
+                // before the next line. Neither name is a paragraph region, so it does not change scope.
+                if op.name(0) == Some(b"PCSoft") {
+                    soft_break = true;
+                    hard_break = false;
+                    // `/N`: how many separator characters the wrap consumed; 1 when there is none.
+                    soft_gap = op
+                        .operands
+                        .get(1)
+                        .and_then(Object::as_dict)
+                        .and_then(|d| d.get(b"N"))
+                        .and_then(Object::as_int)
+                        .and_then(|n| usize::try_from(n).ok())
+                        .unwrap_or(1);
+                    // The marker is untrusted and later expands into spaces during reflow: it is
+                    // charged to the same page-wide budget as glyph text.
+                    carry.text_left =
+                        carry.text_left.checked_sub(soft_gap).ok_or_else(|| EditError::Invalid("the page's text is too large to read".into()))?;
+                } else if op.name(0) == Some(b"PCHard") {
+                    hard_break = true;
+                    soft_break = false;
+                }
                 // Marked text paragraphs/headings are authoritative boundaries. Ignore
                 // artifacts and inner spans, which inherit their enclosing region.
                 let region = matches!(op.name(0), Some(b"P" | b"H" | b"H1" | b"H2" | b"H3" | b"H4" | b"H5" | b"H6" | b"LI" | b"TD" | b"TH"));
@@ -2039,12 +2073,18 @@ fn interpret(
                     visual_order: m.visual_order,
                     decodable,
                     edited: edited.last().copied().flatten(),
+                    soft_break,
+                    hard_break,
+                    soft_gap,
                     scope: marked.last().copied().flatten(),
                     paint: Paint { layers: layers.iter().flatten().cloned().collect(), gs: ts.gs.clone(), shape: ts.shape.clone() },
                     logical_order: false,
                     actual_text: false,
                     glyphs,
                 });
+                soft_break = false;
+                hard_break = false;
+                soft_gap = 1;
             }
             _ => {}
         }
@@ -2159,6 +2199,9 @@ fn text_lines_in(doc: &Document, p: &pdfcraft_model::Page, actual_text: bool) ->
                 face: s.face.clone(),
                 stream: si,
                 edited: s.edited,
+                soft_break: s.soft_break,
+                hard_break: s.hard_break,
+                soft_gap: s.soft_gap,
                 scope: s.scope,
                 paint: s.paint.clone(),
                 logical_order: s.logical_order,
@@ -2282,6 +2325,9 @@ fn add_shown(lines: &mut Vec<TextLine>, last: &mut Option<Pen>, s: Shown, stream
             face: s.face.clone(),
             stream,
             edited: s.edited,
+            soft_break: s.soft_break,
+            hard_break: s.hard_break,
+            soft_gap: s.soft_gap,
             scope: s.scope,
             paint: s.paint.clone(),
             logical_order: s.logical_order,
@@ -3681,9 +3727,17 @@ fn paragraph_separator(c: char) -> bool {
 /// a run of spaces typed between, before or after words stays (#4199); only the spaces where a
 /// row wraps are dropped.
 fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<String> {
-    let mut out = Vec::new();
+    wrap_rows(text, width, advance).into_iter().map(|(line, _, _)| line).collect()
+}
+
+/// [`wrap`], each line with whether it continues the one before because a word did not fit (a
+/// soft wrap, not a `\n` typed), and how many separator characters that wrap consumed.
+fn wrap_rows(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<(String, bool, usize)> {
+    let mut out: Vec<(String, bool, usize)> = Vec::new();
     for row in text.split('\n') {
         let mut line = String::new();
+        // How the line being built began: wrapped from the one before, and the spaces that cost.
+        let mut opened = (false, 0usize);
         let start = out.len();
         // The separators read since the last word: each one boundary between `split` pieces.
         let mut gap = 0usize;
@@ -3699,7 +3753,8 @@ fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<String> {
                 let candidate = if i == 0 { format!("{line}{spaces}{piece}") } else { format!("{line}{piece}") };
                 // A row holding only the spaces that indent it doesn't wrap before its first word.
                 if line.chars().any(|c| c != ' ') && advance(&candidate) > width {
-                    out.push(std::mem::take(&mut line));
+                    out.push((std::mem::take(&mut line), opened.0, opened.1));
+                    opened = (true, if i == 0 { spaces.len() } else { 0 });
                     line = piece.to_string();
                 } else {
                     line = candidate;
@@ -3708,7 +3763,7 @@ fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<String> {
         }
         line.push_str(&" ".repeat(gap));
         if !line.is_empty() || out.len() == start {
-            out.push(line);
+            out.push((line, opened.0, opened.1));
         }
     }
     out
@@ -4080,7 +4135,8 @@ fn rewrite_block_from(
         width
     };
     let right_edge = if anchored_right { right_edge } else { width };
-    let wrapped = wrap(&text, width + 0.5, advance);
+    let wrapped_rows = wrap_rows(&text, width + 0.5, advance);
+    let wrapped: Vec<String> = wrapped_rows.iter().map(|(line, _, _)| line.clone()).collect();
     let mut substituted = None;
     let new_font = !reuse;
     let (show_font, encode): (String, Encoder) = if let Some(m) = metrics.clone().filter(|_| reuse) {
@@ -4222,6 +4278,21 @@ fn rewrite_block_from(
             (line.as_str(), advance(line.trim_end_matches(' ')))
         };
         let dx = if tw > 0.0 { 0.0 } else { offset(visible) };
+        if i > 0 {
+            // Inside this text object, so the marker starts and ends here. `/PCHard` is a newline
+            // that was already in the text. `/PCSoft` rejoins when the box widens, with `/N` the
+            // exact number of separator characters the wrap consumed (0 for a Chinese/Japanese
+            // word split), so a rejoin restores what was actually there.
+            let (_, soft, consumed) = wrapped_rows.get(i).cloned().unwrap_or((String::new(), false, 0));
+            if soft {
+                let mut properties = Dict::new();
+                properties.set(b"N".to_vec(), Object::Int(i64::try_from(consumed).unwrap_or(i64::MAX)));
+                block_ops.push(Op::new("BDC", vec![Object::name("PCSoft"), Object::Dict(properties)]));
+            } else {
+                block_ops.push(Op::new("BMC", vec![Object::name("PCHard")]));
+            }
+            block_ops.push(Op::new("EMC", vec![]));
+        }
         if i > 0 || dx != 0.0 {
             block_ops.push(Op::new("Td", vec![n(dx - x), n(if i > 0 { -lead } else { 0.0 })]));
         }

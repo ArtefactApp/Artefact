@@ -1283,6 +1283,10 @@ pub(super) fn rewrite_styled_block(
         Vec::new()
     };
     let mut current_row: Option<usize> = None;
+    // How each row opened: wrapped from the one before (a soft wrap) and the separator characters
+    // that wrap consumed, or after a break typed in the text.
+    let mut row_opens: Vec<(bool, usize)> = Vec::new();
+    let mut opens = (false, 0usize);
     // Wrap at word boundaries, retaining explicit source row breaks and whitespace.
     let mut at = 0;
     while at < chars.len() {
@@ -1295,6 +1299,7 @@ pub(super) fn rewrite_styled_block(
         if item.0 == '\n' {
             row_ranges.push(row_start..row_start + row.len());
             rows.push(std::mem::take(&mut row));
+            row_opens.push(std::mem::replace(&mut opens, (false, 0)));
             row_width = 0.0;
             at += 1;
             row_start = at;
@@ -1305,11 +1310,14 @@ pub(super) fn rewrite_styled_block(
         if style_only && !item.0.is_whitespace() {
             let source_row = char_row.get(at).copied();
             if !row.is_empty() && current_row.is_some() && source_row != current_row {
+                let mut popped = 0usize;
                 while row.last().is_some_and(|c: &(char, usize, String)| c.0.is_whitespace()) {
                     row.pop();
+                    popped += 1;
                 }
                 row_ranges.push(row_start..row_start + row.len());
                 rows.push(std::mem::take(&mut row));
+                row_opens.push(std::mem::replace(&mut opens, (true, popped)));
                 row_width = 0.0;
                 row_start = at;
             }
@@ -1328,11 +1336,14 @@ pub(super) fn rewrite_styled_block(
         let word = chars.get(at..end).unwrap_or_default();
         let w = measure(word)?;
         if !style_only && !row.is_empty() && !item.0.is_whitespace() && row_width + w > width + 0.5 + slack {
+            let mut popped = 0usize;
             while row.last().is_some_and(|c: &(char, usize, String)| c.0.is_whitespace()) {
                 row.pop();
+                popped += 1;
             }
             row_ranges.push(row_start..row_start + row.len());
             rows.push(std::mem::take(&mut row));
+            row_opens.push(std::mem::replace(&mut opens, (true, popped)));
             row_width = 0.0;
             row_start = at;
         }
@@ -1343,6 +1354,7 @@ pub(super) fn rewrite_styled_block(
     if !row.is_empty() {
         row_ranges.push(row_start..row_start + row.len());
         rows.push(row);
+        row_opens.push(opens);
     }
     let streams = content_streams(doc, &p.dict)?;
     let pieces = Pieces::join(&streams.iter().map(|(_, d)| d.as_slice()).collect::<Vec<_>>());
@@ -1484,6 +1496,20 @@ pub(super) fn rewrite_styled_block(
                 _ => 0.0,
             };
         let mut pos = 0;
+        // How the row opens, named in an empty marker before it: `/PCHard` is a newline that was
+        // already in the text, `/PCSoft` a wrap that rejoins when the box widens, with `/N` the
+        // number of separator characters the wrap consumed.
+        if row_index > 0 {
+            let (soft, consumed) = row_opens.get(row_index).copied().unwrap_or((false, 0));
+            if soft {
+                let mut properties = Dict::new();
+                properties.set(b"N".to_vec(), Object::Int(i64::try_from(consumed).unwrap_or(i64::MAX)));
+                block_ops.push(Op::new("BDC", vec![Object::name("PCSoft"), Object::Dict(properties)]));
+            } else {
+                block_ops.push(Op::new("BMC", vec![Object::name("PCHard")]));
+            }
+            block_ops.push(Op::new("EMC", vec![]));
+        }
         // A row drawn in several fonts is marked as one line, so it reads back as one (see
         // `continues_font`).
         let marked = row.first().is_some_and(|first_item| row.iter().any(|item| item.2 != first_item.2));
