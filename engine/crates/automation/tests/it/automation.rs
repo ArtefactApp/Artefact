@@ -1033,7 +1033,7 @@ fn retyped_paragraph_is_not_clipped_by_the_last_rows_clip() {
     assert_eq!(a.len(), b.len());
     let worst = a.iter().zip(&b).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0);
     let different = a.iter().zip(&b).filter(|(x, y)| x != y).count();
-    assert!(worst < 160 && different < a.len() / 100, "the clip of the last row must not hide the first row's new text: {different} samples differ, up to {worst}");
+    assert!(worst < 160 && different < 60, "the clip of the last row must not hide the first row's new text: {different} samples differ, up to {worst}");
     std::fs::remove_dir_all(dir).unwrap();
 }
 
