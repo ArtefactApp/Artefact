@@ -4440,3 +4440,27 @@ fn radio_buttons_sharing_an_on_state_turn_on_one_at_a_time() {
     let on = field(&all, "size").widgets.iter().filter(|w| w.state.as_deref() == Some("S")).count();
     assert_eq!(on, 1, "only one of the buttons sharing the state is on");
 }
+
+/// With `/NeedAppearances` a check box that has an `/MK` is shown drawn from its caption, over its
+/// own appearance; one without keeps its own, and the file is untouched.
+#[test]
+fn need_appearances_draws_a_check_box_from_its_mk_caption() {
+    let mk = |extra: &str| {
+        let mut d = left_to_the_viewer(true);
+        let all = fields(&d);
+        let obj = field(&all, "e").widgets[0].obj;
+        if !extra.is_empty() {
+            let mut mkd = pdfcraft_cos::Dict::new();
+            mkd.set(b"CA".to_vec(), pdfcraft_cos::PdfString::text(extra));
+            d.update_dict(obj, |w| w.set(b"MK".to_vec(), Object::Dict(mkd))).unwrap();
+        }
+        d
+    };
+    let doc = mk("8");
+    let copy = with_field_appearances(&doc).expect("fields to draw");
+    let e = |d: &Document| d.get(field(&fields(d), "e").widgets[0].obj).as_dict().and_then(|w| w.get(b"AP").cloned());
+    assert_ne!(e(&copy), e(&doc), "the caption is drawn over the file's look");
+    let plain = mk("");
+    let copy = with_field_appearances(&plain).expect("fields to draw");
+    assert_eq!(e(&copy), e(&plain), "without /MK the box keeps its own");
+}

@@ -1529,6 +1529,9 @@ pub fn with_field_appearances_cached(doc: &Document, cache: &mut FieldAppearance
                 FieldKind::PushButton => normal.is_none(),
                 FieldKind::CheckBox | FieldKind::Radio => match (normal.as_deref(), state.as_deref()) {
                     (None, _) => true,
+                    // With /NeedAppearances a button that has an /MK is shown drawn from it (its
+                    // caption, background and border), over the appearance the file carries.
+                    _ if all && widget.as_dict().is_some_and(|d| d.get(b"MK").is_some_and(|m| doc.resolve(m).as_dict().is_some())) => true,
                     (Some(Object::Dict(states)), Some(s)) => s != "Off" && !states.contains(&name_bytes(s)),
                     _ => false,
                 },
