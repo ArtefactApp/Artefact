@@ -3802,6 +3802,7 @@ fn paragraph_separator(c: char) -> bool {
 /// those pieces join without a space. Every white-space character is written as one space, so
 /// a run of spaces typed between, before or after words stays (#4199); only the spaces where a
 /// row wraps are dropped.
+#[cfg(test)]
 fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<String> {
     wrap_rows(text, width, advance).into_iter().map(|(line, _, _)| line).collect()
 }
