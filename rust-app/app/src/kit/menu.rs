@@ -77,11 +77,19 @@ pub struct Row<'a> {
     chevron: bool,
     destructive: bool,
     disabled: bool,
+    expands: Option<bool>,
 }
 
 impl<'a> Row<'a> {
     pub fn new(label: &'a str, art: impl Into<Art>) -> Self {
-        Self { label, art: art.into(), chevron: false, destructive: false, disabled: false }
+        Self { label, art: art.into(), chevron: false, destructive: false, disabled: false, expands: None }
+    }
+
+    /// A row that opens more rows under it in place (a submenu), open or
+    /// shut: a tap is reported at once and the menu stays.
+    pub fn expands(mut self, open: bool) -> Self {
+        self.expands = Some(open);
+        self
     }
 
     /// A chevron at the end, on a row that leads to more choices.
@@ -127,6 +135,9 @@ impl<'a> Row<'a> {
         }
         if self.destructive {
             item = item.destructive();
+        }
+        if let Some(open) = self.expands {
+            item = item.expands(open);
         }
         let r = ui.add(item);
         ui.ctx.access_label(r.id, self.label);

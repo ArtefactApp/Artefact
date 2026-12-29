@@ -169,7 +169,7 @@ fn viewer_captures() -> Result<(), String> {
     assert!((z - 2.5).abs() < 0.01, "double tap zooms to 2.5: {z}");
     save(&rig, "09-double-tap")?;
 
-    // The More menu, and Markup's tools.
+    // The More menu, and Markup's palette; Escape leaves Markup.
     let mut rig = start(1, false)?;
     tap(&mut rig, vec2(374.0, 66.0));
     rig.wait(70);
@@ -178,9 +178,10 @@ fn viewer_captures() -> Result<(), String> {
     pump(&mut rig, 1.0);
     tap(&mut rig, vec2(56.0, 840.0));
     rig.wait(70);
-    save(&rig, "11-markup-menu")?;
+    save(&rig, "11-markup")?;
     rig.key(Key::Escape);
     pump(&mut rig, 1.0);
+    assert!(!rig.app.screens.viewer.markup_on(), "Escape leaves Markup");
 
     // Go to page.
     rig.app.screens.viewer.go_to = true;
@@ -362,12 +363,10 @@ fn viewer_shell_rest() -> Result<(), String> {
     tap(&mut rig, vec2(56.0, 874.0));
     rig.park_pointer();
     rig.wait(70);
-    save(&rig, "49-markup-menu-428")?;
-    // Draw, from Markup's menu, starts the pen.
-    tap(&mut rig, vec2(120.0, 758.0));
-    pump(&mut rig, 1.0);
+    save(&rig, "49-markup-428")?;
+    // Markup starts the palette with its pen (the tool used last).
     let tool = rig.app.screens.viewer.annot.as_ref().and_then(|a| a.tool());
-    assert_eq!(tool, Some(super::annotate::Tool::Draw), "Markup ▸ Draw starts the pen");
+    assert_eq!(tool, Some(super::annotate::Tool::Draw), "Markup starts the pen");
     let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
     tap(&mut rig, vec2(386.0, 69.0));
     rig.park_pointer();
@@ -652,3 +651,223 @@ fn viewer_bars_widths() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Markup with the start hints off, as a person who has seen them.
+fn quiet(rig: &mut Rig) {
+    if let Some(a) = rig.app.screens.viewer.annot.as_mut() {
+        a.tools.prefs.hints_off();
+        a.tools.prefs.author_asked = true;
+    }
+}
+
+/// Markup mode on the owner's iPhone size, to lay beside its O6 shot and
+/// Apple's captures: the bar growing into the palette, the tools, their
+/// popovers, the colours, Add and its shapes, a stroke, the ruler, the lasso
+/// and a shape selected, folded, dark, the narrow phones, and leaving.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_markup() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    quiet(&mut rig);
+    // Markup, at the leading end of the bottom bar.
+    tap(&mut rig, vec2(54.0, 874.0));
+    rig.park_pointer();
+    let mut seen = 0;
+    for (i, at) in [2usize, 4, 7, 11, 18].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("90-markup-in-{i}"))?;
+    }
+    pump(&mut rig, 1.0);
+    assert!(rig.app.screens.viewer.markup_on(), "Markup starts the palette's tool");
+    save(&rig, "90-markup-428")?;
+
+    // The pen tapped again: its thickness, opacity, Snap to Shape.
+    tap(&mut rig, vec2(84.0, 870.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "91-markup-pen-options-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+    assert!(rig.app.screens.viewer.markup_on(), "Escape closes the popover, not the mode");
+
+    // The colours.
+    tap(&mut rig, vec2(337.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "92-markup-colors-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+
+    // Add, and its shapes.
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "93-markup-add-428")?;
+    tap(&mut rig, vec2(300.0, ADD_SHAPE_Y));
+    rig.park_pointer();
+    rig.wait(30);
+    save(&rig, "93b-markup-add-shapes-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+
+    // A stroke with the pen.
+    swipe(&mut rig, vec2(120.0, 420.0), vec2(300.0, 470.0), 16);
+    rig.park_pointer();
+    pump(&mut rig, 0.5);
+    save(&rig, "94-markup-drawn-428")?;
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()), "a stroke can be undone");
+
+    // The marker, the text marker's and the eraser's options.
+    tap(&mut rig, vec2(132.0, 870.0));
+    pump(&mut rig, 0.5);
+    save(&rig, "95-markup-marker-428")?;
+    tap(&mut rig, vec2(180.0, 870.0));
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(180.0, 870.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "96-markup-text-options-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.5);
+    tap(&mut rig, vec2(228.0, 870.0));
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(228.0, 870.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "97-markup-eraser-options-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.5);
+
+    // The ruler (the last tool, scrolled to), out on the page.
+    swipe(&mut rig, vec2(250.0, 880.0), vec2(120.0, 880.0), 10);
+    pump(&mut rig, 0.5);
+    save(&rig, "98-markup-tools-scrolled-428")?;
+    tap(&mut rig, vec2(276.0, 870.0));
+    pump(&mut rig, 0.5);
+    save(&rig, "98b-markup-ruler-428")?;
+
+    // The More menu in Markup: no Undo and Redo, they are on the bar.
+    tap(&mut rig, vec2(384.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "99-markup-more-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+
+    // Folded into the corner, and open again.
+    tap(&mut rig, vec2(214.0, 811.0));
+    pump(&mut rig, 1.0);
+    save(&rig, "100-markup-folded-428")?;
+    tap(&mut rig, vec2(60.0, 865.0));
+    pump(&mut rig, 1.0);
+
+    // Leaving: the tinted Markup button; the palette folds back into the bar.
+    tap(&mut rig, vec2(329.0, 69.0));
+    rig.park_pointer();
+    let mut seen = 0;
+    for (i, at) in [3usize, 7, 12].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("101-markup-out-{i}"))?;
+    }
+    pump(&mut rig, 1.0);
+    assert!(!rig.app.screens.viewer.markup_on(), "the tinted button leaves Markup");
+    save(&rig, "101-markup-left-428")?;
+
+    // A shape from Add, selected, with its edit menu.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    quiet(&mut rig);
+    tap(&mut rig, vec2(54.0, 874.0));
+    pump(&mut rig, 1.0);
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    tap(&mut rig, vec2(300.0, ADD_SHAPE_Y));
+    rig.park_pointer();
+    rig.wait(30);
+    tap(&mut rig, vec2(300.0, ADD_RECTANGLE_Y));
+    rig.park_pointer();
+    pump(&mut rig, 1.5);
+    save(&rig, "102-markup-shape-428")?;
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.has_selection()), "an added shape is selected");
+
+    // A tap off it lets it go; the lasso drawn round a stroke takes it.
+    tap(&mut rig, vec2(214.0, 640.0));
+    pump(&mut rig, 0.4);
+    assert!(!rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.has_selection()), "a tap lets go");
+    swipe(&mut rig, vec2(120.0, 560.0), vec2(300.0, 600.0), 14);
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(228.0, 870.0));
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(276.0, 870.0));
+    pump(&mut rig, 0.4);
+    let lasso: Vec<Vec2> = (0..=24)
+        .map(|i| {
+            let a = i as f32 / 24.0 * std::f32::consts::TAU;
+            vec2(210.0 + 130.0 * a.cos(), 580.0 + 55.0 * a.sin())
+        })
+        .collect();
+    rig.step(&[finger(7, Started, lasso[0]), Event::PointerMoved(lasso[0]), Event::PointerDown]);
+    for p in &lasso[1..] {
+        rig.step(&[finger(7, Moved, *p), Event::PointerMoved(*p)]);
+    }
+    save(&rig, "107-markup-lasso-drawing-428")?;
+    rig.step(&[finger(7, Ended, lasso[24]), Event::PointerUp]);
+    rig.park_pointer();
+    pump(&mut rig, 1.0);
+    save(&rig, "107b-markup-lasso-selected-428")?;
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.has_selection()), "the lasso selects the stroke");
+
+    // Undo on the bar.
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()));
+    tap(&mut rig, vec2(214.0, 69.0));
+    pump(&mut rig, 0.6);
+    save(&rig, "107c-markup-undone-428")?;
+
+    // Add Text: a box in the middle, its size and colour over the keyboard.
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    tap(&mut rig, vec2(300.0, ADD_TEXT_Y));
+    rig.park_pointer();
+    pump(&mut rig, 1.0);
+    save(&rig, "108-markup-add-text-428")?;
+
+    // Dark, then the narrow phones.
+    let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
+    quiet(&mut rig);
+    tap(&mut rig, vec2(54.0, 874.0));
+    pump(&mut rig, 1.0);
+    save(&rig, "103-markup-428-dark")?;
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "103b-markup-add-428-dark")?;
+    for ((w, h), top, foot, name) in
+        [((402, 874), 62.0, 34.0, "104-markup-402"), ((360, 780), 24.0, 16.0, "105-markup-360")]
+    {
+        let mut rig = start_sized(1, false, (w, h), top, foot, None)?;
+        quiet(&mut rig);
+        tap(&mut rig, vec2(54.0, h as f32 - 52.5));
+        pump(&mut rig, 1.0);
+        assert!(rig.app.screens.viewer.markup_on(), "{name}");
+        save(&rig, name)?;
+    }
+    let long = "Quarterly budget review and forecast for 2026, final draft.pdf";
+    let mut rig = start_sized(1, true, (412, 892), 28.0, 48.0, Some(long))?;
+    quiet(&mut rig);
+    tap(&mut rig, vec2(54.0, 892.0 - 80.0));
+    pump(&mut rig, 1.0);
+    save(&rig, "106-markup-412-dark-3button")?;
+    Ok(())
+}
+
+/// On a 428 by 926 screen the Add menu's foot is 6 points above the
+/// palette (799): Add Shape is its third row, Rectangle the sixth once the
+/// shapes are open (rows 40 apart, 9 of padding, dividers 21.4).
+const ADD_TEXT_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0;
+const ADD_SHAPE_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 80.0;
+const ADD_RECTANGLE_Y: f32 = 799.0 - (9.0 * 2.0 + 13.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 200.0;

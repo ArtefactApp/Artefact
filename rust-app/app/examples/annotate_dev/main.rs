@@ -100,7 +100,10 @@ impl App for Dev {
             self.quick_bar(ctx, area);
         }
         let map = self.canvas.map();
-        self.annot.chrome(ctx, &Chrome { area, title: &title, subtitle: &subtitle }, &map);
+        // No viewer bars here: Markup's palette shows on its own.
+        let mode = if self.annot.tool().is_some_and(Tool::in_markup) { 1.0 } else { 0.0 };
+        let chrome = Chrome { area, title: &title, subtitle: &subtitle, mode, dock: [None, None] };
+        self.annot.chrome(ctx, &chrome, &map);
         self.annot.flush(self.data.backend.as_mut());
         let _ = self.canvas.take_events();
         if let Some(g) = self.annot.take_goto() {

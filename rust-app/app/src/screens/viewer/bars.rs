@@ -49,6 +49,8 @@ pub enum Action {
     ScrubPage(usize),
     /// The More button (it opens a menu; never asked for).
     More,
+    /// The tinted Markup button of Markup mode: leave the mode.
+    Done,
 }
 
 /// The rows of the document menu and of More.
@@ -128,6 +130,11 @@ pub struct Bars<'a> {
     /// How far the thumbnail sidebar is in, and where it ends on screen.
     pub sidebar: f32,
     pub cover: f32,
+    /// How far Markup mode has the screen, 0 to 1, and whether its Undo and
+    /// Redo would do anything.
+    pub markup: f32,
+    pub can_undo: bool,
+    pub can_redo: bool,
 }
 
 // ------------------------------------------------------------------ top
@@ -142,12 +149,21 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
             .priority(100),
         Item::new(Action::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W).priority(100),
     ];
+    let mode = (bars.markup > 0.001).then(|| shell::Mode {
+        t: bars.markup,
+        button: Item::new(Action::Done, "Markup", Symbol::Glyph(Glyph::Markup), Placement::Trailing).active(true),
+        undo: Item::new(Action::Undo, "Undo", Symbol::Glyph(Glyph::Undo), Placement::Trailing)
+            .enabled(bars.can_undo),
+        redo: Item::new(Action::Redo, "Redo", Symbol::Glyph(Glyph::Redo), Placement::Trailing)
+            .enabled(bars.can_redo),
+    });
     let top = shell::Top {
         items: &items,
         title: bars.title,
         title_menu: Some(MENU_W),
         content: bars.content,
         sidebar: bars.sidebar,
+        mode,
     };
     let mut picked = Vec::new();
     let hit = shell::top_bar(ctx, m, shown, &top, swap, &mut |ui, which| match which {
@@ -168,7 +184,7 @@ pub fn not_open(ctx: &mut Context, m: &Metrics, title: &str, swap: &mut Swap, ou
             .enabled(false),
         Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back(),
     ];
-    let top = shell::Top { items: &items, title, title_menu: None, content: 1.0, sidebar: 0.0 };
+    let top = shell::Top { items: &items, title, title_menu: None, content: 1.0, sidebar: 0.0, mode: None };
     if let Some(a) = shell::top_bar(ctx, m, 1.0, &top, swap, &mut |_, _| false) {
         out.push(a);
     }
@@ -236,15 +252,17 @@ fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
             }
         }
     }
-    let end = bars.undo.is_some() || bars.redo.is_some() || bars.customize;
+    // In Markup, Undo and Redo are on the bar: one action, one place.
+    let history = bars.markup <= 0.001;
+    let end = (history && (bars.undo.is_some() || bars.redo.is_some())) || bars.customize;
     if end {
         menu_divider(ui);
     }
-    if let Some(u) = bars.undo {
+    if let Some(u) = bars.undo.filter(|_| history) {
         let label = format!("Undo {u}");
         row(ui, c, label.trim(), Icon::Undo, Action::Undo);
     }
-    if let Some(r) = bars.redo {
+    if let Some(r) = bars.redo.filter(|_| history) {
         let label = format!("Redo {r}");
         row(ui, c, label.trim(), Icon::Redo, Action::Redo);
     }
@@ -370,15 +388,24 @@ pub fn tools_that_fit(m: &Metrics, tools: &[QuickTool], find: bool) -> usize {
 }
 
 /// The bottom groups `shown`: the document's tools, and Info, Share, Find.
-pub fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, out: &mut Vec<Action>) {
+/// In Markup they hand their glass to the palette, which grows out of them:
+/// their places come back for it.
+pub fn bottom(
+    ctx: &mut Context,
+    m: &Metrics,
+    shown: f32,
+    bars: &Bars,
+    out: &mut Vec<Action>,
+) -> [Option<Rect>; 2] {
     let mut items: Vec<Item<Action>> = Vec::with_capacity(6);
     for (i, t) in bars.tools.iter().enumerate() {
         let mut item =
             Item::new(Action::Tool(*t), t.label(), Symbol::Glyph(t.glyph()), Placement::BottomLeading)
                 .priority(70u8.saturating_sub(i as u8 * 5))
                 .active(bars.active == Some(*t));
+        // In Markup the tint is the top bar's: the bar hands its place over.
         if *t == QuickTool::Markup {
-            item = item.menu(230.0).active(bars.active.is_some_and(|a| quick::MARKUP.contains(&a)));
+            item = item.active(bars.markup <= 0.0 && bars.active.is_some_and(|a| quick::MARKUP.contains(&a)));
         }
         items.push(item);
     }
@@ -388,24 +415,11 @@ pub fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, out: &mut
     if bars.find {
         items.push(Item::new(Action::Find, "Find", Symbol::Glyph(Glyph::Magnifier), trail).priority(80));
     }
-    let mut picked = Vec::new();
-    let (hit, _dropped) = shell::bottom_bar(ctx, m, shown, &items, bars.cover, &mut |ui, _| {
-        let mut chosen = None;
-        for t in quick::MARKUP {
-            if ui.add(MenuItem::new(t.title()).icon(t.icon())).clicked() {
-                chosen = Some(t);
-            }
-        }
-        if let Some(t) = chosen {
-            picked.push(Action::Tool(t));
-            return true;
-        }
-        false
-    });
-    if let Some(a) = hit {
+    let b = shell::bottom_bar(ctx, m, shown, &items, bars.cover, bars.markup, &mut |_, _| false);
+    if let Some(a) = b.hit {
         out.push(a);
     }
-    out.append(&mut picked);
+    [b.lead, b.trail]
 }
 
 // ------------------------------------------------------------------ scrubbers

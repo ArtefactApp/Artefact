@@ -16,10 +16,11 @@
 use rust_glass::accessibility::Role;
 use rust_glass::context::Cursor;
 use rust_glass::geometry::smoothstep;
+use rust_glass::material::GlassShape;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::{BEAT, tinted};
-use rust_glass::widgets::popup::{hand_over, popup, popup_from, popup_progress, publish_plain};
+use rust_glass::widgets::popup::{hand_over, popup, popup_from, popup_progress, publish_look, publish_plain};
 use rust_glass::widgets::press::PressEffect;
 
 use crate::screens::viewer::icons::{self, Glyph};
@@ -141,6 +142,7 @@ impl Symbol {
                 Glyph::InfoMark => (27.0, 2.0, 9.8, -0.85),
                 Glyph::ShareBox => (28.3, 1.75, 17.9, 1.2),
                 Glyph::Magnifier => (24.0, 1.9, 19.1, 0.4),
+                Glyph::Undo | Glyph::Redo => (22.0, 1.9, 16.5, 0.0),
                 _ => (24.0, 1.9, 20.0, 0.0),
             },
             Symbol::Icon(_) => (24.0, 1.9, 20.0, 0.0),
@@ -296,7 +298,33 @@ pub struct Top<'a, A> {
     /// circle moves to the column's corner and the others make way, as
     /// Preview's Back does.
     pub sidebar: f32,
+    /// A mode that has the screen (Markup).
+    pub mode: Option<Mode<'a, A>>,
 }
+
+/// A mode that has the screen, as Preview's Markup: the mode's button,
+/// tinted, joins More in one capsule; Undo and Redo come in a capsule of
+/// their own before it (Apple's grouping, HIG "Adopting Liquid Glass");
+/// Thumbnails gives way and Back takes its place, as the sidebar is shut.
+#[derive(Clone, Copy)]
+pub struct Mode<'a, A> {
+    /// 0 viewing, 1 in the mode, on a spring that may overshoot a little.
+    pub t: f32,
+    /// The mode's button: a tap leaves the mode.
+    pub button: Item<'a, A>,
+    pub undo: Item<'a, A>,
+    pub redo: Item<'a, A>,
+}
+
+/// A capsule of two items on the top bar, as Preview's Markup and More: 103
+/// points, each item's middle 24 from its end, the tinted pill 40 by 36.
+pub const PAIR: f32 = 103.0;
+const PAIR_END: f32 = 24.0;
+const PILL: Vec2 = Vec2 { x: 40.0, y: 36.0 };
+/// Two capsules of glass fuse while closer than this.
+const PAIR_FUSE: f32 = 8.0;
+/// A title with less room than this gives way (a narrow phone in a mode).
+const TITLE_MIN: f32 = 40.0;
 
 /// Which menu `menus` is asked to draw.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -343,6 +371,10 @@ fn top_row<A: Copy>(
     let trail: Vec<&Item<A>> = top.items.iter().filter(|i| i.placement == Placement::Trailing).collect();
     let base = ui.opacity;
     let side = top.sidebar.clamp(0.0, 1.0);
+    let mode_t = top.mode.map_or(0.0, |md| md.t);
+    let mt = mode_t.clamp(0.0, 1.0);
+    // In a mode Thumbnails goes and the circles after it close up.
+    let step = if lead.len() > 1 { m.leading(1).min.x - m.leading(0).min.x } else { 0.0 };
     // While the first circle travels, the ones it passes are drawn under it.
     let order: Vec<usize> = if side > 0.0 { (0..lead.len()).rev().collect() } else { (0..lead.len()).collect() };
     for k in order {
@@ -358,6 +390,15 @@ fn top_row<A: Copy>(
                 rect = rect.scale_from_center(1.0 - 0.2 * (1.0 - shown), 1.0 - 0.2 * (1.0 - shown));
             }
         }
+        if mode_t > 0.0 && lead.len() > 1 {
+            if k == 0 {
+                let gone = smoothstep(0.0, 0.5, mt);
+                shown *= 1.0 - gone;
+                rect = rect.scale_from_center(1.0 - 0.2 * gone, 1.0 - 0.2 * gone);
+            } else {
+                rect = rect.translate(vec2(-step * mode_t, 0.0));
+            }
+        }
         if shown <= 0.01 {
             continue;
         }
@@ -370,18 +411,181 @@ fn top_row<A: Copy>(
     let c = top.content;
     ui.opacity = base * c;
     if c > 0.01 {
-        let left =
-            if lead.is_empty() { m.screen.min.x + m.side } else { m.leading(lead.len() - 1).max.x + GAP };
-        let right =
+        let left = if lead.is_empty() {
+            m.screen.min.x + m.side
+        } else {
+            m.leading(lead.len() - 1).max.x + GAP - if lead.len() > 1 { step * mode_t } else { 0.0 }
+        };
+        let mut right =
             if trail.is_empty() { m.screen.max.x - m.side } else { m.trailing(trail.len() - 1).min.x - GAP };
+        let in_mode = mode_t > 0.001 && !trail.is_empty();
+        if in_mode {
+            let end = m.trailing(0).max.x;
+            let undo_start = end - PAIR - GAP - PAIR;
+            right += (undo_start - GAP - right) * mt;
+        }
         let room = Rect { min: vec2(left, m.top), max: vec2(right, m.top + BUTTON) };
         title(ui, room, top, swap, menus);
         for (k, item) in trail.iter().enumerate() {
+            if k == 0
+                && in_mode
+                && let Some(md) = &top.mode
+            {
+                if let Some(a) = mode_items(ui, m, md, item, menus).filter(|_| c > 0.5) {
+                    hit = Some(a);
+                }
+                continue;
+            }
             // A fading row takes no taps.
             if let Some(a) = circle_item(ui, m.trailing(k), item, menus).filter(|_| c > 0.5) {
                 hit = Some(a);
             }
         }
+    }
+    ui.opacity = base;
+    hit
+}
+
+fn lerp_rect(a: Rect, b: Rect, t: f32) -> Rect {
+    Rect { min: a.min + (b.min - a.min) * t, max: a.max + (b.max - a.max) * t }
+}
+
+/// The trailing end of the top bar in a mode: More's circle widens into a
+/// capsule that takes the mode's tinted button, and Undo and Redo part from
+/// it as a drop of their own. `more` is the More item.
+fn mode_items<A: Copy>(
+    ui: &mut Ui,
+    m: &Metrics,
+    md: &Mode<A>,
+    more: &Item<A>,
+    menus: &mut dyn FnMut(&mut Ui, MenuOf<A>) -> bool,
+) -> Option<A> {
+    let t = md.t;
+    let mt = t.clamp(0.0, 1.0);
+    let circle0 = m.trailing(0);
+    let end = circle0.max.x;
+    let pair = lerp_rect(circle0, Rect { min: vec2(end - PAIR, circle0.min.y), max: circle0.max }, t);
+    let undo_home = Rect { min: vec2(end - PAIR - GAP - PAIR, circle0.min.y), max: vec2(end - PAIR - GAP, circle0.max.y) };
+    let undo = lerp_rect(circle0, undo_home, t);
+    let live = mt > 0.9;
+    let mid = Id::new("doc shell mode more");
+    ui.ctx.set(menu_key(more.title), Some(mid));
+    let cy = pair.center().y;
+
+    // The four places: Undo, Redo, the mode's button, More.
+    let cells = [
+        Rect { min: undo.min, max: vec2(undo.center().x, undo.max.y) },
+        Rect { min: vec2(undo.center().x, undo.min.y), max: undo.max },
+        Rect { min: pair.min, max: vec2(pair.max.x - PAIR * 0.5, pair.max.y) },
+        Rect { min: vec2(pair.max.x - PAIR * 0.5, pair.min.y), max: pair.max },
+    ];
+    let items = [&md.undo, &md.redo, &md.button, more];
+    let gid = ui.make_id("doc shell mode");
+    let mut hit = None;
+    let mut gels = Vec::with_capacity(4);
+    let (mut a_shape, mut b_shape) = (pair, undo);
+    for (i, (cell, item)) in cells.iter().zip(items).enumerate() {
+        let cid = gid.with(i);
+        let res = ui.interact(cid, *cell, if live { Sense::Click } else { Sense::Hover });
+        if live && let Some(n) = ui.access(cid, Role::Button, *cell) {
+            n.label(item.title);
+            if item.active {
+                n.selected(true);
+            }
+            if !item.enabled {
+                n.disabled = true;
+            }
+        }
+        if live {
+            ui.ctx.focusable(cid);
+        }
+        if res.hovered && live {
+            ui.ctx.cursor = Cursor::Pointer;
+        }
+        let g = PressEffect::update(ui.ctx, &res, if item.enabled { 1.0 } else { 0.0 });
+        if g.amount.abs() > 0.001 {
+            if i < 2 {
+                b_shape = b_shape.union(g.rect.shrink2(vec2(0.0, 1.0)));
+            } else {
+                a_shape = a_shape.union(g.rect.shrink2(vec2(0.0, 1.0)));
+            }
+        }
+        if res.clicked && live {
+            if !item.enabled {
+                ui.ctx.haptic(Feel::Reject);
+            } else {
+                ui.ctx.haptic(Feel::Tap);
+                if i == 3 {
+                    ui.ctx.set_popup(mid, true);
+                } else {
+                    hit = Some(item.action);
+                }
+            }
+        }
+        gels.push(g);
+    }
+
+    // More's menu grows out of the whole capsule, which is its button.
+    let handed = hand_over(ui.ctx, mid);
+    let material = ui.ctx.theme.regular;
+    let ink = {
+        let shapes = vec![
+            GlassShape::new(a_shape, Corner::Capsule),
+            GlassShape::new(b_shape, Corner::Capsule),
+        ];
+        let mut g = if handed {
+            Glass::new(b_shape, Corner::Capsule, material)
+        } else {
+            Glass::group(shapes, material).fuse(PAIR_FUSE)
+        };
+        let a = ui.ctx.prepare_glass(gid, &mut g, true);
+        g.brightness = 0.02 * gels.iter().map(|g| g.amount).fold(0.0, f32::max);
+        g.glow = gels.iter().filter_map(|g| g.glow).max_by(|a, b| a.1.total_cmp(&b.1));
+        ui.painter().glass(&g);
+        if handed {
+            let mut lone = Glass::new(a_shape, Corner::Capsule, material);
+            ui.ctx.prepare_glass(mid.with("look"), &mut lone, true);
+            publish_look(ui.ctx, mid, material, &lone);
+        }
+        a.surface().text_color()
+    };
+    ui.ctx.set(mid.with("shape"), Some((ui.ctx.frame, a_shape)));
+    let mut close = false;
+    let action = more.action;
+    let width = match more.kind {
+        Kind::Menu(w) => w,
+        _ => 250.0,
+    };
+    popup_from(ui.ctx, mid, cells[3], a_shape, width, |ui| close = menus(ui, MenuOf::Item(action)));
+    if close {
+        ui.ctx.set_popup(mid, false);
+    }
+    let fold = 1.0 - smoothstep(0.0, 0.22, popup_progress(ui.ctx, mid));
+
+    // The tinted button, coming in as the capsule widens.
+    let base = ui.opacity;
+    let pill_in = smoothstep(0.3, 0.9, mt);
+    let pc = vec2(pair.min.x + PAIR_END + (gels[2].rect.center().x - cells[2].center().x), cy);
+    if pill_in > 0.001 {
+        let k = (0.7 + 0.3 * pill_in) * gels[2].scale;
+        let pill = Rect::from_center_size(pc, PILL * k);
+        ui.opacity = base * pill_in * fold;
+        ui.painter().fill(pill, Corner::Capsule, Color::BLUE);
+        md.button.symbol.draw(ui, pc, k, Color::WHITE);
+    }
+    // More's dots, from the circle's middle to the capsule's end.
+    ui.opacity = base * fold;
+    let dots = vec2(circle0.center().x + (end - PAIR_END - circle0.center().x) * mt, cy);
+    let dots = dots + vec2(gels[3].rect.center().x - cells[3].center().x, 0.0);
+    more.symbol.draw(ui, dots, gels[3].scale, ink);
+    // Undo and Redo, as their drop parts from it.
+    let glyphs_in = smoothstep(0.45, 1.0, mt);
+    for (i, x) in [(0, undo.min.x + PAIR_END), (1, undo.max.x - PAIR_END)] {
+        let item = items[i];
+        let dim = if item.enabled { 1.0 } else { 0.35 };
+        ui.opacity = base * glyphs_in * dim;
+        let x = x + gels[i].rect.center().x - cells[i].center().x;
+        item.symbol.draw(ui, vec2(x, cy), gels[i].scale, ink);
     }
     ui.opacity = base;
     hit
@@ -534,6 +738,15 @@ fn title<A: Copy>(
     menus: &mut dyn FnMut(&mut Ui, MenuOf<A>) -> bool,
 ) {
     let chevron = if top.title_menu.is_some() { CHEVRON_GAP + CHEVRON } else { 0.0 };
+    // Squeezed by a mode's buttons on a narrow phone, it gives way rather
+    // than show a letter and an ellipsis.
+    let roomy = smoothstep(TITLE_MIN - 8.0, TITLE_MIN + 8.0, room.width() - chevron);
+    if roomy <= 0.01 {
+        swap.set(ui.ctx, top.title);
+        return;
+    }
+    let base = ui.opacity;
+    ui.opacity *= roomy;
     let width = (room.width() - chevron).max(24.0);
     let style = TextStyle::new(TITLE).weight(Weight::Semibold).truncate(width);
     let l = ui.layout_text(top.title, &style);
@@ -566,7 +779,7 @@ fn title<A: Copy>(
         use rust_glass::path::{LineCap, LineJoin, Stroke};
         let pen = Stroke::new(1.6).cap(LineCap::Round).join(LineJoin::Round);
         p.stroke_path(&path, &pen, grey.fade(1.0 - 0.45 * held));
-        if r.clicked && top.content > 0.5 && !ui.ctx.popup_open(id) {
+        if r.clicked && top.content > 0.5 && roomy > 0.5 && !ui.ctx.popup_open(id) {
             ui.ctx.haptic(Feel::Tap);
             ui.ctx.set_popup(id, true);
         }
@@ -598,6 +811,7 @@ fn title<A: Copy>(
             top.title.to_string()
         });
     }
+    ui.opacity = base;
 }
 
 /// The title's colour: text outside glass, over the band.
@@ -716,17 +930,31 @@ fn give_way(rect: Rect, centres: &[f32], cover: f32) -> (f32, f32, Vec<f32>) {
     (start, group, each)
 }
 
-/// Draws the bottom groups `shown` (0 away, 1 in place). Returns the item
-/// tapped, and the items left out for want of room. The leading group gives
-/// way to whatever covers the screen up to `cover` (see [`give_way`]).
+/// What the bottom groups did, and where they are.
+pub struct BottomOut<A> {
+    /// The item tapped.
+    pub hit: Option<A>,
+    /// The items left out for want of room.
+    pub dropped: Vec<A>,
+    /// The two groups' capsules, for a mode's bar to grow out of.
+    pub lead: Option<Rect>,
+    pub trail: Option<Rect>,
+}
+
+/// Draws the bottom groups `shown` (0 away, 1 in place). The leading group
+/// gives way to whatever covers the screen up to `cover` (see
+/// [`give_way`]). `handed` (0 to 1) is how far a mode's bar has taken their
+/// place: it draws their glass, so they keep only their symbols, which leave
+/// first, and take no taps.
 pub fn bottom_bar<'a, A: Copy>(
     ctx: &mut Context,
     m: &Metrics,
     shown: f32,
     items: &'a [Item<'a, A>],
     cover: f32,
+    handed: f32,
     menus: &mut dyn FnMut(&mut Ui, A) -> bool,
-) -> (Option<A>, Vec<A>) {
+) -> BottomOut<A> {
     let lead: Vec<&'a Item<'a, A>> =
         items.iter().filter(|i| i.placement == Placement::BottomLeading).collect();
     let trail: Vec<&'a Item<'a, A>> =
@@ -735,8 +963,16 @@ pub fn bottom_bar<'a, A: Copy>(
     let layout = bottom_layout(m, &spec(&lead), &spec(&trail));
     let dropped: Vec<A> =
         layout.dropped.iter().map(|(l, i)| if *l { lead[*i].action } else { trail[*i].action }).collect();
-    if shown <= 0.002 {
-        return (None, dropped);
+    let mut out = BottomOut {
+        hit: None,
+        dropped,
+        lead: layout.lead.as_ref().map(|l| l.0),
+        trail: layout.trail.as_ref().map(|t| t.0),
+    };
+    let handed = handed.clamp(0.0, 1.0);
+    let symbols = 1.0 - smoothstep(0.0, 0.35, handed);
+    if shown <= 0.002 || symbols <= 0.002 {
+        return out;
     }
     let kept = |v: &[&'a Item<'a, A>], left: bool| -> Vec<Item<'a, A>> {
         v.iter()
@@ -755,6 +991,7 @@ pub fn bottom_bar<'a, A: Copy>(
     let layer = ctx.layer(id, Order::Bar);
     let mut ui = Ui::new(ctx, layer, id, row);
     ui.opacity = shown.clamp(0.0, 1.0);
+    let glass = handed <= 0.001;
     let mut hit = None;
     if let Some((r, c)) = &layout.lead {
         let (start, alpha, each) = give_way(*r, c, cover);
@@ -762,15 +999,17 @@ pub fn bottom_bar<'a, A: Copy>(
             let base = ui.opacity;
             ui.opacity = base * alpha;
             let r = Rect { min: vec2(start, r.min.y + dy), max: vec2(r.max.x, r.max.y + dy) };
-            hit = group(&mut ui, "lead", r, &kl, c, &each, menus).filter(|_| alpha > 0.5).or(hit);
+            let each: Vec<f32> = each.iter().map(|e| e * symbols).collect();
+            hit = group(&mut ui, "lead", r, &kl, c, &each, glass, menus).filter(|_| alpha > 0.5).or(hit);
             ui.opacity = base;
         }
     }
     if let Some((r, c)) = &layout.trail {
-        let all = vec![1.0; c.len()];
-        hit = group(&mut ui, "trail", r.translate(vec2(0.0, dy)), &kt, c, &all, menus).or(hit);
+        let all = vec![symbols; c.len()];
+        hit = group(&mut ui, "trail", r.translate(vec2(0.0, dy)), &kt, c, &all, glass, menus).or(hit);
     }
-    (hit, dropped)
+    out.hit = hit.filter(|_| glass);
+    out
 }
 
 /// One capsule of symbols: each cell presses on its own and the capsule
@@ -784,6 +1023,7 @@ fn group<A: Copy>(
     items: &[Item<A>],
     centres: &[f32],
     shown: &[f32],
+    glass: bool,
     menus: &mut dyn FnMut(&mut Ui, A) -> bool,
 ) -> Option<A> {
     let id = ui.make_id(("doc shell group", key));
@@ -835,7 +1075,9 @@ fn group<A: Copy>(
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     g.brightness = 0.02 * press;
     g.glow = gels.iter().filter_map(|g| g.glow).max_by(|a, b| a.1.total_cmp(&b.1));
-    ui.painter().glass(&g);
+    if glass {
+        ui.painter().glass(&g);
+    }
     let ink = a.surface().text_color();
     for (i, item) in items.iter().enumerate() {
         if shown[i] <= 0.01 {

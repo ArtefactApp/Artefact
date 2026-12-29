@@ -56,7 +56,7 @@ pub(super) fn signature_notice(sigs: &[SigInfo]) -> Option<String> {
     })
 }
 
-const BLOCKED: &str = "This tool is not available due to the document's security settings.";
+pub(super) const BLOCKED: &str = "This tool is not available due to the document's security settings.";
 
 fn picker_id(which: &'static str) -> Id {
     Id::new(("annotate picker", which))
@@ -78,7 +78,7 @@ impl Annotator {
     // ----- starting and leaving tools
 
     /// Starts `tool`, or leaves it when it is the one on.
-    fn start_tool(&mut self, ctx: &mut Context, host: &mut dyn EditHost, tool: Tool) {
+    pub(super) fn start_tool(&mut self, ctx: &mut Context, host: &mut dyn EditHost, tool: Tool) {
         if self.tool == Some(tool) {
             self.leave(host);
             return;
@@ -103,14 +103,15 @@ impl Annotator {
         if tool == Tool::Draw && self.prefs.snap && self.prefs.show_snap_hint() {
             ctx.toast(Some(Icon::Check), "Snap to shape on");
         }
-        // The first time a tool is used with no name set, ask for it.
-        if !self.prefs.author_asked && self.prefs.author.is_empty() {
+        // The first time a tool is used with no name set, ask for it (not
+        // for the palette's own: it asks when a note is added).
+        if !self.prefs.author_asked && self.prefs.author.is_empty() && !tool.in_markup() {
             self.author_open = true;
         }
     }
 
     /// Markup's sub-tool changes while Markup stays on.
-    fn switch_markup(&mut self, ctx: &mut Context, kind: MarkupKind) {
+    pub(super) fn switch_markup(&mut self, ctx: &mut Context, kind: MarkupKind) {
         self.tool = Some(Tool::Markup(kind));
         self.last_tool = self.tool;
         self.markup.rects.clear();
@@ -130,6 +131,11 @@ impl Annotator {
         for w in ["color", "width", "size", "eraser"] {
             ctx.set_popup(picker_id(w), false);
         }
+    }
+
+    /// Whether the tool on is Markup's (or the one leaving was).
+    fn in_markup(&self) -> bool {
+        self.tool.or(self.last_tool).is_some_and(Tool::in_markup)
     }
 
     /// Leaves the tool: Draw adds its strokes, a text being typed is placed.
@@ -228,8 +234,14 @@ impl Annotator {
         }
         if let Some(tool) = self.tool.or(self.last_tool)
             && appear > 0.002
+            && !tool.in_markup()
         {
             self.bars(ctx, info, host, tool, appear);
+        }
+        // Markup: the palette takes the bottom bar's place.
+        if info.mode > 0.002 || self.in_markup() {
+            self.markup_chrome(ctx, info, map, host);
+            self.edit_menu(ctx, map, host);
         }
         self.field_ui(ctx, info, map, host);
         self.fill_menu(ctx, map, host, info);
@@ -357,6 +369,8 @@ impl Annotator {
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
             ],
             Tool::FillSign => self.fill_items(host),
+            // Markup's palette has its own.
+            Tool::Select => Vec::new(),
         };
         // The note bar takes the foot of the screen: the sub-toolbar steps
         // aside while it is there.

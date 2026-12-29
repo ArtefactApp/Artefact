@@ -46,27 +46,31 @@ impl Annotator {
         host.add(annot);
     }
 
-    /// Leaving Draw: the strokes become one ink annotation on each page.
+    /// Leaving Draw: the strokes become one ink annotation on each page for
+    /// each look (the pen's, the marker's, each colour and width).
     pub(super) fn commit_ink(&mut self, host: &mut dyn EditHost, now: f64) {
         let strokes = std::mem::take(&mut self.draw.strokes);
         self.draw.clear();
-        let (rgb, opacity) = self.prefs.style(Style::Ink);
-        let mut pages: Vec<usize> = strokes.iter().map(|s| s.page).collect();
-        pages.sort_unstable();
-        pages.dedup();
-        for page in pages {
+        let mut groups: Vec<(usize, super::layers::InkStyle)> = Vec::new();
+        for s in &strokes {
+            if !groups.iter().any(|g| g.0 == s.page && g.1 == s.style) {
+                groups.push((s.page, s.style));
+            }
+        }
+        groups.sort_by_key(|g| g.0);
+        for (page, style) in groups {
             let group: Vec<Vec<Vec2>> = strokes
                 .iter()
-                .filter(|s| s.page == page && s.live.points.len() >= 2)
+                .filter(|s| s.page == page && s.style == style && s.live.points.len() >= 2)
                 .map(|s| s.live.points.clone())
                 .collect();
             if group.is_empty() {
                 continue;
             }
             let mut a = self.base(page, Kind::Ink);
-            a.rgb = rgb;
-            a.opacity = opacity;
-            a.width = self.prefs.ink_width;
+            a.rgb = style.rgb;
+            a.opacity = style.opacity;
+            a.width = style.width;
             a.rect = stroke_bounds(&group, a.width * 0.5);
             a.strokes = group;
             self.add(host, a, now);
