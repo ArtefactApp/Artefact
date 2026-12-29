@@ -3119,7 +3119,7 @@ thread_local! {
 fn source_space(doc: &Document, fonts: &Dict, metrics: &Metrics) -> f64 {
     #[cfg(test)]
     SOURCE_SPACE_CALLS.with(|c| c.set(c.get().saturating_add(1)));
-    let width = |m: &Metrics| m.encode(" ").map(|b| m.codes(&b).iter().map(|(c, _)| m.width(*c)).sum::<f64>());
+    let width = |m: &Metrics| m.encode(" ").map(|b| m.codes(&b).iter().map(|(c, _)| m.width(*c)).sum::<f64>()).filter(|w| *w > 0.0);
     if let Some(w) = width(metrics) {
         return w;
     }
@@ -3137,8 +3137,22 @@ fn source_space(doc: &Document, fonts: &Dict, metrics: &Metrics) -> f64 {
     0.33
 }
 
+/// Whether the font's space is no space: a subset that writes width 0 for its unused code 32
+/// (pdfTeX does, #6131). Spaces are then drawn as moves, as for a font with no space at all.
+fn space_is_gap(metrics: &Metrics) -> bool {
+    metrics.encode(" ").is_some_and(|b| metrics.codes(&b).iter().map(|(c, _)| metrics.width(*c)).sum::<f64>() <= 0.0)
+}
+
+/// `text` in the source font, with its spaces as the font's own glyph unless that has no width.
+fn encode_with_spaces(metrics: &Metrics, text: &str) -> Option<Vec<u8>> {
+    if text.contains(' ') && space_is_gap(metrics) {
+        return None;
+    }
+    metrics.encode(text)
+}
+
 fn source_width(metrics: &Metrics, text: &str, size: f64, space: f64, char_spacing: f64, word_spacing: f64) -> f64 {
-    if let Some(bytes) = metrics.encode(text) {
+    if let Some(bytes) = encode_with_spaces(metrics, text) {
         // PDF word spacing applies only to single-byte code 32, even for a Unicode space.
         return metrics
             .codes(&bytes)
@@ -3155,7 +3169,7 @@ fn source_width(metrics: &Metrics, text: &str, size: f64, space: f64, char_spaci
 }
 
 fn source_show(metrics: &Metrics, text: &str, size: f64, space: f64, char_spacing: f64, word_spacing: f64) -> Result<Vec<Op>, EditError> {
-    if let Some(bytes) = metrics.encode(text) {
+    if let Some(bytes) = encode_with_spaces(metrics, text) {
         return Ok(vec![Op::new("Tj", vec![Object::String(PdfString::literal(bytes))])]);
     }
     let adjustment = -1000.0 * (space + (char_spacing + word_spacing) / size);
