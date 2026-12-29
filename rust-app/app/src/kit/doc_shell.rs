@@ -123,23 +123,24 @@ pub enum Symbol {
 }
 
 impl Symbol {
-    /// Drawn size, line weight and the width of its ink on a bar, so it reads
-    /// as large as Apple's bar symbols.
-    fn on_bar(self) -> (f32, f32, f32) {
+    /// Drawn size, line weight, the width of its ink on a bar and how far its
+    /// ink sits from the middle of its place, all measured from Preview's bar
+    /// symbols on the owner's iPhone.
+    fn on_bar(self) -> (f32, f32, f32, f32) {
         match self {
             Symbol::Glyph(g) => match g {
-                Glyph::Sidebar => (27.0, 1.9, 23.1),
-                Glyph::Back => (32.6, 2.5, 10.4),
-                Glyph::Markup => (25.8, 1.9, 20.2),
-                Glyph::FormFill => (29.1, 1.9, 28.0),
-                Glyph::EditText => (26.3, 1.9, 22.5),
-                Glyph::InfoMark => (27.0, 2.0, 9.6),
-                Glyph::ShareBox => (28.3, 1.8, 17.9),
-                Glyph::Search => (23.2, 1.9, 19.1),
-                _ => (24.0, 1.9, 20.0),
+                Glyph::Sidebar => (27.0, 2.0, 23.1, 0.0),
+                Glyph::BackBar => (32.6, 2.5, 10.4, 0.0),
+                Glyph::Markup => (25.8, 1.9, 20.2, -0.3),
+                Glyph::FormFill => (29.1, 1.9, 28.9, -0.55),
+                Glyph::EditText => (26.3, 1.9, 22.5, 0.0),
+                Glyph::InfoMark => (27.0, 2.0, 9.8, -0.85),
+                Glyph::ShareBox => (28.3, 1.75, 17.9, 1.2),
+                Glyph::Magnifier => (24.0, 1.9, 19.1, 0.4),
+                _ => (24.0, 1.9, 20.0, 0.0),
             },
-            Symbol::Icon(_) => (24.0, 1.9, 20.0),
-            Symbol::More => (0.0, 0.0, 19.4),
+            Symbol::Icon(_) => (24.0, 1.9, 20.0, 0.0),
+            Symbol::More => (0.0, 0.0, 19.6, 0.0),
         }
     }
 
@@ -150,12 +151,13 @@ impl Symbol {
 
     /// Draws it on a bar, scaled by `scale`.
     pub fn draw(self, ui: &mut Ui, center: Vec2, scale: f32, color: Color) {
-        let (size, weight, _) = self.on_bar();
+        let (size, weight, _, dx) = self.on_bar();
+        let center = center + vec2(dx * scale, 0.0);
         match self {
             Symbol::Glyph(g) => icons::stroked(ui, center, size * scale, g, color, 0.0, weight * scale),
             Symbol::Icon(i) => ui.painter().icon(center, size * scale, i, color),
             Symbol::More => {
-                let (d, step) = (3.8 * scale, 7.8 * scale);
+                let (d, step) = (4.0 * scale, 7.8 * scale);
                 let mut p = ui.painter();
                 for k in [-1.0, 0.0, 1.0] {
                     p.fill(
@@ -525,11 +527,10 @@ fn title<A: Copy>(
             Corner::Capsule,
             if dark { Color::white(0.14) } else { Color::black(0.095) }.fade(1.0 - 0.45 * held),
         );
-        let grey = if dark { Color::white(0.62) } else { Color::black(0.5) };
-        let (dx, dy) = (4.3, 2.3);
-        let a = c + vec2(-dx, -dy + 0.6);
-        let b = c + vec2(0.0, dy + 0.6);
-        let e = c + vec2(dx, -dy + 0.6);
+        let grey = if dark { Color::white(0.6) } else { Color::black(0.46) };
+        let a = c + vec2(-3.9, -1.0);
+        let b = c + vec2(0.0, 2.7);
+        let e = c + vec2(3.9, -1.0);
         let mut path = rust_glass::path::Path::new();
         path.move_to(a);
         path.line_to(b);

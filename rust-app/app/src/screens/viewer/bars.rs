@@ -134,7 +134,7 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
     let items = [
         Item::new(Action::Thumbnails, "Thumbnails", Symbol::Glyph(Glyph::Sidebar), Placement::Leading)
             .priority(60),
-        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::Back), Placement::Leading).back().priority(100),
+        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back().priority(100),
         Item::new(Action::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W).priority(100),
     ];
     let top =
@@ -156,7 +156,7 @@ pub fn not_open(ctx: &mut Context, m: &Metrics, title: &str, swap: &mut Swap, ou
     let items = [
         Item::new(Action::Thumbnails, "Thumbnails", Symbol::Glyph(Glyph::Sidebar), Placement::Leading)
             .enabled(false),
-        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::Back), Placement::Leading).back(),
+        Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back(),
     ];
     let top = shell::Top { items: &items, title, title_menu: None, content: 1.0 };
     if let Some(a) = shell::top_bar(ctx, m, 1.0, &top, swap, &mut |_, _| false) {
@@ -360,7 +360,7 @@ pub fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, out: &mut
     items.push(Item::new(Action::Info, "Info", Symbol::Glyph(Glyph::InfoMark), trail).priority(60));
     items.push(Item::new(Action::Share, "Share", Symbol::Glyph(Glyph::ShareBox), trail).priority(90));
     if bars.find {
-        items.push(Item::new(Action::Find, "Find", Symbol::Glyph(Glyph::Search), trail).priority(80));
+        items.push(Item::new(Action::Find, "Find", Symbol::Glyph(Glyph::Magnifier), trail).priority(80));
     }
     let mut picked = Vec::new();
     let (hit, _dropped) = shell::bottom_bar(ctx, m, shown, &items, &mut |ui, _| {

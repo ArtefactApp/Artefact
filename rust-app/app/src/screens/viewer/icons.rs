@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use rust_glass::path::{LineCap, LineJoin, Path, Stroke, Transform};
+use rust_glass::path::{FillRule, LineCap, LineJoin, Path, Stroke, Transform};
 use rust_glass::prelude::*;
 
 /// A glyph of the viewer.
@@ -77,10 +77,15 @@ pub enum Glyph {
     InfoMark,
     /// Share on a bar: a tray with an arrow out of it.
     ShareBox,
+    /// Back on a bar: a heavier chevron, a little left of the middle.
+    BackBar,
+    /// Find on a bar: a ring and a heavier handle.
+    Magnifier,
 }
 
 impl Glyph {
-    /// SVG path data on a 24 grid, stroked 2 wide with round ends.
+    /// SVG path data on a 24 grid, stroked 2 wide with round ends. A path that
+    /// starts with `F ` is filled; with `w0.8 ` it is stroked 0.8 times as wide.
     fn data(self) -> &'static [&'static str] {
         match self {
             Glyph::Back => &["M15 18 L9 12 L15 6"],
@@ -258,39 +263,44 @@ impl Glyph {
                 "M12 7 L12 13",
             ],
             Glyph::Sidebar => &[
-                "M5.5 5 L18.5 5 A3 3 0 0 1 21.5 8 L21.5 16 A3 3 0 0 1 18.5 19 L5.5 19 A3 3 0 0 1 2.5 16 L2.5 8 A3 3 0 0 1 5.5 5 Z",
-                "M9.5 5 L9.5 19",
-                "M5.4 8.6 L6.6 8.6",
-                "M5.4 11.2 L6.6 11.2",
-                "M5.4 13.8 L6.6 13.8",
+                "M5.69 5.6 L18.67 5.6 A3.29 3.29 0 0 1 21.96 8.89 L21.96 16.88 A3.29 3.29 0 0 1 18.67 20.17 L5.69 20.17 A3.29 3.29 0 0 1 2.4 16.88 L2.4 8.89 A3.29 3.29 0 0 1 5.69 5.6 Z",
+                "M8.84 5.6 L8.84 20.17",
+                "w0.65 M5.24 9.11 L6.67 9.11",
+                "w0.65 M5.24 11.33 L6.67 11.33",
+                "w0.65 M5.24 13.77 L6.67 13.77",
             ],
+            Glyph::BackBar => &["M14.1 5.78 L8.13 12 L14.1 18.22"],
             Glyph::Markup => &[
-                "M12 3.4 A8.6 8.6 0 1 0 12 20.6 A8.6 8.6 0 1 0 12 3.4 Z",
-                "M8.6 17.6 L12 8 L15.4 17.6",
-                "M9.8 14.2 L14.2 14.2",
+                "M12 3.81 A8.42 8.42 0 1 0 12 20.65 A8.42 8.42 0 1 0 12 3.81 Z",
+                "F M12 7.72 L15.35 14.14 L8.65 14.14 Z",
+                "w0.8 M8.84 14.0 L8.37 19.83",
+                "w0.8 M15.16 14.0 L15.63 19.83",
             ],
             Glyph::FormFill => &[
-                "M13 7.5 L3 7.5 A2.5 2.5 0 0 0 0.5 10 L0.5 15.5 A2.5 2.5 0 0 0 3 18 L15.5 18 A2.5 2.5 0 0 0 18 15.5 L18 13",
-                "M4.2 12.8 L4.3 12.8",
-                "M7.2 12.8 L7.3 12.8",
-                "M10.2 12.8 L10.3 12.8",
-                "M14 14.8 L21.6 7.2 A1.6 1.6 0 0 0 19.4 5 L11.8 12.6 L11.2 15.4 Z",
+                "M17.77 8.91 L3.1 8.91 A2.23 2.23 0 0 0 0.87 11.14 L0.87 16.99 A2.23 2.23 0 0 0 3.1 19.22 L18.43 19.22 A2.23 2.23 0 0 0 20.66 16.99 L20.66 10.97",
+                "F M4.37 12.83 A1.03 1.03 0 1 0 4.37 14.89 A1.03 1.03 0 1 0 4.37 12.83 Z",
+                "F M7.67 12.83 A1.03 1.03 0 1 0 7.67 14.89 A1.03 1.03 0 1 0 7.67 12.83 Z",
+                "F M11.38 12.83 A1.03 1.03 0 1 0 11.38 14.89 A1.03 1.03 0 1 0 11.38 12.83 Z",
+                "w1.1 M14.89 14.31 L21.24 7.38",
+                "w1.3 M22.97 5.48 L23.88 4.66",
             ],
             Glyph::EditText => &[
                 "M2.5 5 L14.5 5",
                 "M8.5 5 L8.5 19.5",
-                "M14 18.6 L20.9 11.7 A1.5 1.5 0 0 0 18.8 9.6 L11.9 16.5 L11.4 19.1 Z",
+                "w1.1 M12.4 18.9 L19.0 12.3",
+                "w1.3 M20.5 10.8 L21.3 10.0",
             ],
             Glyph::InfoMark => &[
-                "M9.6 10.4 L12 10.4 L12 19.6",
-                "M8.6 19.6 L15.4 19.6",
-                "M12 4.6 A0.6 0.6 0 1 0 12 5.8 A0.6 0.6 0 1 0 12 4.6 Z",
+                "M8.62 10 L12.22 10 L12.22 19.78",
+                "M8.44 19.78 L15.56 19.78",
+                "F M11.78 3.11 A1.56 1.56 0 1 0 11.78 6.23 A1.56 1.56 0 1 0 11.78 3.11 Z",
             ],
             Glyph::ShareBox => &[
-                "M12 14.5 L12 3",
-                "M8 6.8 L12 2.8 L16 6.8",
-                "M8.5 9.6 L7 9.6 C5.6 9.6 5 10.2 5 11.6 L5 18.6 C5 20 5.6 20.6 7 20.6 L17 20.6 C18.4 20.6 19 20 19 18.6 L19 11.6 C19 10.2 18.4 9.6 17 9.6 L15.5 9.6",
+                "M12 14.2 L12 3.18",
+                "M8.78 5.89 L12 3.18 L15.22 5.89",
+                "M9.24 8.4 L7.63 8.4 A2.2 2.2 0 0 0 5.43 10.6 L5.43 18.49 A2.2 2.2 0 0 0 7.63 20.69 L16.37 20.69 A2.2 2.2 0 0 0 18.57 18.49 L18.57 10.6 A2.2 2.2 0 0 0 16.37 8.4 L14.76 8.4",
             ],
+            Glyph::Magnifier => &["M10.5 3.35 A7 7 0 1 0 10.5 17.35 A7 7 0 1 0 10.5 3.35 Z", "w1.3 M15.45 15.3 L20.4 20.6"],
         }
     }
 
@@ -310,18 +320,29 @@ impl Glyph {
     }
 }
 
-/// The parsed paths, kept in the context.
-type Cache = HashMap<Glyph, std::rc::Rc<Vec<Path>>>;
+/// The parsed paths with their weight (0 for a filled one), kept in the
+/// context.
+type Cache = HashMap<Glyph, std::rc::Rc<Vec<(Path, f32)>>>;
 
-fn paths(ctx: &mut Context, glyph: Glyph) -> std::rc::Rc<Vec<Path>> {
+fn paths(ctx: &mut Context, glyph: Glyph) -> std::rc::Rc<Vec<(Path, f32)>> {
     let id = Id::new("viewer glyph paths");
     let mut cache: Cache = ctx.take(id);
-    let out = cache
-        .entry(glyph)
-        .or_insert_with(|| std::rc::Rc::new(glyph.data().iter().map(|d| parse(d)).collect()))
-        .clone();
+    let out = cache.entry(glyph).or_insert_with(|| std::rc::Rc::new(glyph.data().iter().map(|d| styled(d)).collect())).clone();
     ctx.set(id, cache);
     out
+}
+
+/// A path of [`Glyph::data`] and its weight: 0 for `F `, the number of `w…`.
+fn styled(d: &str) -> (Path, f32) {
+    if let Some(rest) = d.strip_prefix("F ") {
+        return (parse(rest), 0.0);
+    }
+    if let Some(rest) = d.strip_prefix('w')
+        && let Some((k, path)) = rest.split_once(' ')
+    {
+        return (parse(path), k.parse().unwrap_or(1.0));
+    }
+    (parse(d), 1.0)
 }
 
 /// Draws `glyph` `size` points across, centered on `center`, turned by
@@ -338,10 +359,14 @@ pub fn stroked(ui: &mut Ui, center: Vec2, size: f32, glyph: Glyph, color: Color,
         .then(Transform::rotate(turn))
         .then(Transform::scale(k))
         .then_translate(center);
-    let pen = Stroke::new(weight / k.max(0.01)).cap(LineCap::Round).join(LineJoin::Round);
     let mut p = ui.painter();
-    for path in paths.iter() {
-        p.stroke_path_transformed(path, t, &pen, color);
+    for (path, w) in paths.iter() {
+        if *w == 0.0 {
+            p.fill_path_transformed(path, t, FillRule::NonZero, color);
+        } else {
+            let pen = Stroke::new(weight * w / k.max(0.01)).cap(LineCap::Round).join(LineJoin::Round);
+            p.stroke_path_transformed(path, t, &pen, color);
+        }
     }
 }
 
