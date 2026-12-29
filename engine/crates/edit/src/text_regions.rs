@@ -1120,6 +1120,37 @@ pub(super) fn rewrite_styled_block(
                 source.origin.state.word_spacing,
             ) * source.origin.state.scale
                 * across(source);
+            // A line of several subsets of one face (Word splits a face over resources) isn't
+            // showable by its first font alone: each letter then takes its width from a subset
+            // of the same face that encodes it, never from another face's.
+            let nominal = if nominal > 0.0 {
+                nominal
+            } else {
+                let size = source.origin.state.font.as_ref().map_or(1.0, |(_, s)| *s);
+                let key = pdfcraft_fonts::embedding::face_key(&m.base_font);
+                let mut total = 0.0;
+                let mut complete = !source.text.is_empty();
+                for c in source.text.chars() {
+                    let s = c.to_string();
+                    let found = std::iter::once((&source.font, m))
+                        .chain(metrics.iter())
+                        .find(|(_, other)| pdfcraft_fonts::embedding::face_key(&other.base_font) == key && other.encode(&s).is_some());
+                    match found {
+                        Some((name, other)) => {
+                            total += source_width(
+                                other,
+                                &s,
+                                size,
+                                space_of(name, other),
+                                source.origin.state.char_spacing,
+                                source.origin.state.word_spacing,
+                            )
+                        }
+                        None => complete = false,
+                    }
+                }
+                if complete { total * source.origin.state.scale * across(source) } else { 0.0 }
+            };
             let changed_face = style.resource.is_some()
                 || own_variant.contains(&index)
                 || overrides.get(&index).is_some_and(|r| r.family.is_some() || r.resource.is_some());
