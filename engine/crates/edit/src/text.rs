@@ -1044,6 +1044,118 @@ pub(crate) fn rewritten_contents(doc: &mut Document, streams: &[(Object, Vec<u8>
     })
 }
 
+/// What a text-showing operator does besides showing text (ISO 32000-2 §9.4.3, Table 107): `'`
+/// moves to the next line (`T*`), and `"` first sets the word and character spacing (`aw Tw`,
+/// `ac Tc`). Text after it relies on both, so a dropped `'` or `"` leaves these in its place.
+pub(crate) fn show_side_effects(op: &Op) -> Vec<Op> {
+    let mut out = Vec::new();
+    if op.is("\"") {
+        out.extend(op.num(0).map(|aw| Op::new("Tw", vec![pdfcraft_content::num(aw)])));
+        out.extend(op.num(1).map(|ac| Op::new("Tc", vec![pdfcraft_content::num(ac)])));
+    }
+    if op.is("'") || op.is("\"") {
+        out.push(Op::new("T*", vec![]));
+    }
+    out
+}
+
+/// For a rewrite: what dropped operator `i` must leave behind ([`show_side_effects`]), so the text
+/// after it keeps its line and spacing. `split_at` is the operator the text object was split at:
+/// the rewrite's `Tm` and state there already include that operator's effects.
+pub(crate) fn dropped_side_effects(ops: &[Op], i: usize, keep: bool, split_at: Option<usize>) -> Vec<Op> {
+    if keep || split_at == Some(i) {
+        return Vec::new();
+    }
+    ops.get(i).map(show_side_effects).unwrap_or_default()
+}
+
+/// For a rewrite: a numeric `TJ` per dropped show operator in `drop`, moving the text matrix as far
+/// as that operator's text did without drawing anything. Text shown later in the same text object
+/// without its own `Td` or `Tm` then stays where it was. Only an advance such a run relies on is
+/// kept. `resources` is the page's resource dictionary.
+pub(crate) fn dropped_advances(doc: &Document, ops: &[Op], resources: &Dict, drop: &std::collections::HashSet<usize>) -> HashMap<usize, Op> {
+    let mut out = HashMap::new();
+    let follows = kept_run_follows(ops, drop);
+    let Ok(shown) = interpret(doc, ops, resources, &mut HashMap::new(), &mut Carry::new(), None, None) else {
+        return out;
+    };
+    for s in shown {
+        if !drop.contains(&s.op) || s.advance == 0.0 || !follows.get(s.op).copied().unwrap_or(false) {
+            continue;
+        }
+        let denominator = s.state.size * s.state.scale;
+        let adjustment = -1000.0 * s.advance / denominator;
+        if denominator != 0.0 && adjustment.is_finite() {
+            out.entry(s.op).or_insert_with(|| Op::new("TJ", vec![Object::Array(vec![pdfcraft_content::num(adjustment)])]));
+        }
+    }
+    out
+}
+
+/// For each operator: whether a run shown after it in its text object, and not in `drop`, is
+/// placed by the pen it left rather than by a line move of its own. A `Q` puts back the text
+/// matrices its `q` saved, so a line move between them doesn't count for the text after the `Q`.
+fn kept_run_follows(ops: &[Op], drop: &std::collections::HashSet<usize>) -> Vec<bool> {
+    let mut paired = vec![false; ops.len()];
+    let mut open: Vec<usize> = Vec::new();
+    for (i, op) in ops.iter().enumerate() {
+        if op.is("q") {
+            open.push(i);
+        } else if op.is("Q")
+            && let Some(q) = open.pop()
+        {
+            for at in [q, i] {
+                if let Some(slot) = paired.get_mut(at) {
+                    *slot = true;
+                }
+            }
+        }
+    }
+    let mut out = vec![false; ops.len()];
+    let mut follows = false;
+    let mut after_restore: Vec<bool> = Vec::new();
+    for (i, op) in ops.iter().enumerate().rev() {
+        if let Some(slot) = out.get_mut(i) {
+            *slot = follows;
+        }
+        let pairs = paired.get(i).copied().unwrap_or(false);
+        match op.op.as_slice() {
+            b"Q" if pairs => {
+                after_restore.push(follows);
+                follows = false;
+            }
+            b"q" if pairs => follows = follows || after_restore.pop().unwrap_or(false),
+            b"ET" | b"BT" | b"Td" | b"TD" | b"Tm" | b"T*" | b"'" | b"\"" => follows = false,
+            b"Tj" | b"TJ" if !drop.contains(&i) => follows = true,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// For a paragraph or region rewrite that splits a text object: what reopens it after the
+/// rewritten paragraph, so the text after it starts where it did. `tlm` and `tm` are the line and
+/// text matrices where the paragraph began, and `size` and `scale` the font size (`Tf`) and
+/// horizontal scaling (`Tz` / 100) in force there. A `Tm` restores the line matrix, which a later
+/// `Td` or `T*` moves from; a kept run before the paragraph on the same baseline had already
+/// advanced the pen beyond it (ISO 32000-2 §9.4.4), so a numeric `TJ` then moves the text matrix
+/// alone by that advance. Only an advance along a horizontal baseline is expressible that way.
+pub(crate) fn reopen_text_object(tlm: [f64; 6], tm: [f64; 6], size: Option<f64>, scale: f64) -> Vec<Op> {
+    let n = pdfcraft_content::num;
+    let mut out = vec![Op::new("BT", vec![]), Op::new("Tm", tlm.iter().map(|v| n(*v)).collect())];
+    // tm = [1 0 0 1 tx ty] x tlm: solve for the advance (tx, ty) in text space.
+    let (dx, dy) = (tm[4] - tlm[4], tm[5] - tlm[5]);
+    let det = tlm[0] * tlm[3] - tlm[1] * tlm[2];
+    let tx = (dx * tlm[3] - dy * tlm[2]) / det;
+    let ty = (dy * tlm[0] - dx * tlm[1]) / det;
+    let denominator = size.unwrap_or(0.0) * scale;
+    let adjustment = -1000.0 * tx / denominator;
+    if tx.is_finite() && ty.is_finite() && tx.abs() > 1e-9 && ty.abs() <= 1e-9 && denominator != 0.0 && adjustment.is_finite() {
+        out.push(Op::new("TJ", vec![Object::Array(vec![n(adjustment)])]));
+    }
+    out
+}
+
 fn page_dict(doc: &Document, page: usize) -> Result<pdfcraft_model::Page, EditError> {
     pdfcraft_model::pages(doc).into_iter().nth(page).ok_or(EditError::NoSuchPage(page))
 }
@@ -1923,7 +2035,7 @@ fn interpret(
                     // Drawn filled and stroked (synthetic bold), or slanted by its matrix (synthetic
                     // italic): what a weight or slant applied in the run's own face writes.
                     bold: m.bold || (ts.render_mode == 2 && ts.line_width.unwrap_or(1.0) > 0.0),
-                    italic: m.italic || slanted(&tm.0),
+                    italic: m.italic || slanted(&trm0.0),
                     visual_order: m.visual_order,
                     decodable,
                     edited: edited.last().copied().flatten(),
@@ -2967,8 +3079,15 @@ fn source_program_completes(doc: &Document, fonts: &Dict, line: &TextLine, text:
 /// or a positioning operator for spaces. Do the same instead of substituting the whole font.
 /// Whether a text matrix leans its glyphs (a shear along the baseline, as a synthetic italic is).
 fn slanted(tm: &[f64; 6]) -> bool {
+    // The shear of the letters' upward edge against the baseline, for a matrix that isn't
+    // mirrored: leaning right by more than a few degrees and no more than 45.
+    let cross = tm[0] * tm[3] - tm[1] * tm[2];
     let along = tm[0] * tm[0] + tm[1] * tm[1];
-    along > 1e-12 && ((tm[0] * tm[2] + tm[1] * tm[3]) / along) > 0.12
+    if along <= 1e-12 || cross <= 1e-12 {
+        return false;
+    }
+    let lean = (tm[0] * tm[2] + tm[1] * tm[3]) / cross;
+    lean > 0.12 && lean <= 1.0
 }
 
 /// A face's family without its subset tag, weight and slant words: "ABCDEF+Calibri-BoldItalic"
@@ -3302,7 +3421,21 @@ fn replace_line_inlined(doc: &mut Document, page: usize, line: usize, text: &str
         }
     }
     // Rebuild: the line's first operator becomes the replacement, its others go.
-    let new_data = splice(&pieces, &ops, |i| if i == first { (std::mem::take(&mut replacement), false) } else { (Vec::new(), !drops.contains(&i)) });
+    // Each other dropped `'` or `"` (a later run, or a copy on the same baseline) leaves its line
+    // move and spacing behind, and a dropped copy its advance where text after it is placed by it.
+    let mut advances = dropped_advances(doc, &ops, &res, &drops);
+    for i in &target.ops {
+        advances.remove(i);
+    }
+    let new_data = splice(&pieces, &ops, |i| {
+        if i == first {
+            return (std::mem::take(&mut replacement), false);
+        }
+        let keep = !drops.contains(&i);
+        let mut insert = dropped_side_effects(&ops, i, keep, None);
+        insert.extend(advances.remove(&i));
+        (insert, keep)
+    });
     let contents = rewritten_contents(doc, &streams, new_data)?;
     let page_ref = p.obj;
     if substituted.is_some() {
@@ -4110,20 +4243,23 @@ fn rewrite_block_from(
     block_ops.extend(after.ops().into_iter().filter(|op| !op.is("Tf") || after.font.is_some()));
     if split {
         block_ops.insert(0, Op::new("ET", vec![]));
-        block_ops.push(Op::new("BT", vec![]));
-        block_ops.push(Op::new("Tm", emit.tlm.iter().map(|v| n(*v)).collect()));
+        block_ops.extend(reopen_text_object(emit.tlm, emit.tm, after.font.as_ref().map(|(_, size)| *size), after.scale));
     }
     let at = if split { start } else { emit.bt_op };
     // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
     let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
+    let mut advances = dropped_advances(doc, &ops, &res, &drop);
     let new_data = splice(&pieces, &ops, |i| {
         // what the rows left in force goes back inside the clip, so the group's own `Q` still ends it
-        let insert = if i == at {
+        let mut insert = if i == at {
             [clip_out.clone(), block_ops[..drawn].to_vec(), clip_back.clone(), block_ops[drawn..].to_vec()].concat()
         } else {
             Vec::new()
         };
-        (insert, !drop.contains(&i))
+        let keep = !drop.contains(&i);
+        insert.extend(dropped_side_effects(&ops, i, keep, split.then_some(start)));
+        insert.extend(advances.remove(&i));
+        (insert, keep)
     });
     let contents = rewritten_contents(doc, &streams, new_data)?;
     if new_font {

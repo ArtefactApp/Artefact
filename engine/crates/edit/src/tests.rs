@@ -9960,7 +9960,12 @@ fn reading_takes_letters_the_matrix_leans_as_italic() {
     ] {
         assert!(read.contains(&(word.to_string(), italic)), "{word} should read italic: {italic}; {read:?}");
     }
-    assert!(text::text_blocks(&doc, 0).unwrap().iter().all(|b| !b.italic), "editing reads the upright face it draws with");
+    // Artefact writes synthetic italic through the text matrix, so editing reads letters the matrix
+    // leans as italic too (a difference from upstream, which reads the face alone).
+    assert!(
+        text::text_blocks(&doc, 0).unwrap().iter().all(|b| b.italic == ["Leaning", "Sheared", "Turned"].contains(&b.text.as_str())),
+        "editing reads the lean the matrix gives"
+    );
 }
 
 
@@ -11030,12 +11035,3 @@ fn image_sizes_given_by_reference_are_listed() {
 }
 
 
-#[test]
-fn zz_debug_row() {
-    let src = "BT /F1 12 Tf 14.4 TL 1 0 0 1 72 700 Tm (Alpha paragraph, first row of text.) Tj T* (Alpha paragraph, second row.) Tj ET \
-               BT /F1 12 Tf 14.4 TL 1 0 0 1 72 650 Tm (Bravo paragraph, a single row.) Tj ET";
-    let mut doc = text_page(src);
-    text::replace_block(&mut doc, 0, 0, "Alpha paragraph, first row of text.\nAlpha paragraph, second row.\nAlpha paragraph, a third row.").unwrap();
-    println!("{}", String::from_utf8_lossy(&page_content_bytes(&doc, 0)));
-    for l in text::text_lines(&doc, 0).unwrap() { println!("{:?} base={}", l.text, l.origin_baseline()); }
-}

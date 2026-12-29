@@ -1529,20 +1529,23 @@ pub(super) fn rewrite_styled_block(
     block_ops.extend(after.ops());
     if split {
         block_ops.insert(0, Op::new("ET", vec![]));
-        block_ops.push(Op::new("BT", vec![]));
-        block_ops.push(Op::new("Tm", o.tlm.iter().map(|v| n(*v)).collect()));
+        block_ops.extend(reopen_text_object(o.tlm, o.tm, after.font.as_ref().map(|(_, size)| *size), after.scale));
     }
     let at = if split { start } else { o.bt_op };
     // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
     let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
+    let mut advances = dropped_advances(doc, &ops, &res, &drop);
     let data = splice(&pieces, &ops, |i| {
         // what the rows left in force goes back inside the clip, so the group's own `Q` still ends it
-        let insert = if i == at {
+        let mut insert = if i == at {
             [clip_out.clone(), block_ops[..drawn].to_vec(), clip_back.clone(), block_ops[drawn..].to_vec()].concat()
         } else {
             Vec::new()
         };
-        (insert, !drop.contains(&i))
+        let keep = !drop.contains(&i);
+        insert.extend(dropped_side_effects(&ops, i, keep, split.then_some(start)));
+        insert.extend(advances.remove(&i));
+        (insert, keep)
     });
     let contents = rewritten_contents(doc, &streams, data)?;
     res.set(b"Font".to_vec(), Object::Dict(fonts));
