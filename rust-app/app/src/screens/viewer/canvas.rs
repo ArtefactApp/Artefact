@@ -55,8 +55,17 @@ const FRICTION_PAST_END: f32 = 24.0;
 /// A sideways throw faster than this (points per second) always turns a
 /// page in single page mode.
 const SNAP_SPEED: f32 = 220.0;
-/// Space between pages, in pixels.
+/// Space between pages, in pixels (two pages and single page).
 const GAP_PX: f32 = 4.0;
+/// Continuous pages, as Preview's: a margin each side and the gap between
+/// them, in points.
+const MARGIN: f32 = 3.0;
+const GAP: f32 = 7.0;
+
+/// The colour around the pages, as Preview's grouped background.
+pub fn desk(dark: bool) -> Color {
+    if dark { Color::hex(0x101012) } else { Color::hex(0xF2F2F2) }
+}
 /// Tiles are kept up to this many bytes.
 const BUDGET: usize = 160 << 20;
 
@@ -295,8 +304,14 @@ pub struct Canvas {
     press: Option<Press>,
     glide: [Glide; 2],
     zoom_to: Option<ZoomTo>,
-    /// The zoom the fingers ask for while pinching, past the limits too.
+    /// The zoom the fingers ask for while pinching, past the limits too,
+    /// and the zoom when they began.
     pinch_zoom: Option<f32>,
+    /// The pinch is two fingers, not ctrl and the wheel.
+    pinch_touch: bool,
+    pinch_from: f32,
+    /// Something slides beside the pages and resizes them each frame.
+    resizing: bool,
     pending_tap: Option<(f64, Vec2)>,
     pending_page: Option<usize>,
     events: Vec<Event>,
@@ -337,6 +352,9 @@ impl Canvas {
             glide: [Glide::Rest; 2],
             zoom_to: None,
             pinch_zoom: None,
+            pinch_touch: false,
+            pinch_from: 1.0,
+            resizing: false,
             pending_tap: None,
             pending_page: None,
             events: Vec::new(),
@@ -395,6 +413,19 @@ impl Canvas {
         self.night
     }
 
+    /// While something slides beside the pages (the thumbnail sidebar) and
+    /// resizes them every frame: no new tiles are asked for, the ones held
+    /// stretch, and the sharp ones come once it rests; zoomed in, the pages
+    /// keep their size rather than their share of the width.
+    pub fn set_resizing(&mut self, on: bool) {
+        self.resizing = on;
+    }
+
+    /// While two fingers pinch, how much they have zoomed since they began.
+    pub fn pinch_growth(&self) -> Option<f32> {
+        self.pinch_zoom.filter(|_| self.pinch_touch).map(|_| self.zoom / self.pinch_from.max(1e-3))
+    }
+
     // ------------------------------------------------------------ reading
 
     pub fn page_count(&self) -> usize {
@@ -406,6 +437,11 @@ impl Canvas {
     }
 
     /// When the pages last moved (scroll or zoom), in `ctx.time` seconds.
+    /// The picture of `page` drawn this frame, if it is on screen.
+    pub fn image_of(&self, page: usize) -> Option<ImageId> {
+        self.drawn.iter().find(|d| d.0 == page).map(|d| d.2)
+    }
+
     pub fn moved_at(&self) -> f64 {
         self.moved_at
     }
@@ -565,11 +601,6 @@ impl Canvas {
         self.animate_zoom(ctx, z1, self.view * 0.5);
     }
 
-    /// Whether a zoom step in (`dir` > 0) or out would change anything.
-    pub fn can_zoom(&self, dir: i32) -> bool {
-        if dir > 0 { self.zoom < MAX_ZOOM - 0.01 } else { self.zoom > self.min_zoom() + 0.01 }
-    }
-
     /// Moves the view by a share of its size (the arrow keys).
     pub fn scroll_by(&mut self, share: Vec2) {
         self.stop();
@@ -648,7 +679,7 @@ impl Canvas {
         match self.mode {
             Mode::Continuous => {
                 let widest = self.sizes.iter().map(|s| s.x).fold(1.0, f32::max);
-                let s = v.x / widest;
+                let s = (v.x - 2.0 * MARGIN).max(1.0) / widest;
                 let mut y = top;
                 for size in &self.sizes {
                     let w = size.x * s;
@@ -716,14 +747,33 @@ impl Canvas {
         }
         let anchor = if self.laid_out.is_some() { self.anchor() } else { None };
         let old_mode = self.laid_out.map(|k| k.1);
+        let old_fit = self.scales.first().copied();
         self.view = area.size();
         self.pads = pads;
         // Gaps are whole pixels: 4, or 3 on Night Mode's dark paper.
-        let px = if self.night { GAP_PX - 1.0 } else { GAP_PX };
-        self.layout(px / ctx.pixels_per_point.max(0.5));
+        let ppp = ctx.pixels_per_point.max(0.5);
+        let px = match self.mode {
+            Mode::Continuous => (GAP * ppp).round(),
+            _ if self.night => GAP_PX - 1.0,
+            _ => GAP_PX,
+        };
+        self.layout(px / ppp);
         self.laid_out = Some(key);
         if self.mode == Mode::Single {
             self.zoom = 1.0;
+        }
+        // Resized by a sidebar while zoomed in: the pages keep their size,
+        // down to fitting the width.
+        if let (true, Some(old), Some(&new)) = (self.resizing, old_fit, self.scales.first())
+            && old_mode == Some(self.mode)
+            && self.mode != Mode::Single
+            && self.zoom > 1.001
+        {
+            let z = (self.zoom * old / new.max(1e-6)).max(1.0);
+            if let Some(p) = &mut self.pinch_zoom {
+                *p *= z / self.zoom;
+            }
+            self.zoom = z;
         }
         self.stop();
         if let Some(page) = self.pending_page.take() {
@@ -805,10 +855,12 @@ impl Canvas {
 
     /// Follows one frame of two fingers.
     fn follow_pinch(&mut self, ctx: &Context, p: &Pinch) {
+        self.pinch_touch = p.touch;
         if self.pinch_zoom.is_none() {
             self.stop();
             self.pending_tap = None;
             self.pinch_zoom = Some(self.zoom);
+            self.pinch_from = self.zoom;
         }
         let raw = self.pinch_zoom.unwrap_or(self.zoom) * p.scale_delta;
         self.pinch_zoom = Some(raw);
@@ -1100,6 +1152,15 @@ impl Canvas {
         let r = (!tool).then(|| ui.interact(id, area, Sense::Drag));
         let pinch = ui.pinch(id.with("pinch"), area);
         let mut event = None;
+        // A zoom by ctrl and the wheel has no end of its own: it ends with
+        // its last step, and settles within the limits.
+        if pinch.is_none() && self.pinch_zoom.is_some() && !self.pinch_touch && !ui.ctx.pinching() {
+            self.pinch_zoom = None;
+            let z = self.zoom.clamp(self.min_zoom(), MAX_ZOOM);
+            if (z - self.zoom).abs() > 1e-4 {
+                self.animate_zoom(ui.ctx, z, self.view * 0.5);
+            }
+        }
         if let Some(p) = pinch {
             self.press = None;
             self.follow_pinch(ui.ctx, &p);
@@ -1178,7 +1239,7 @@ impl Canvas {
         let frame = ui.ctx.frame;
         let dark = ui.ctx.theme.dark;
         let area = self.area;
-        let desk = if dark { Color::rgb(0.035, 0.04, 0.094) } else { Color::rgb(0.863, 0.89, 0.933) };
+        let desk = desk(dark);
         let paper = if self.night { Color::BLACK } else { Color::WHITE };
         let edge = if dark || self.night { Color::TRANSPARENT } else { Color::black(0.12) };
         ui.painter().fill(area.expand(2.0), 0.0, desk);
@@ -1211,7 +1272,9 @@ impl Canvas {
             let page = i as u32;
             let generation_now = self.generation;
             let base_key = TileKey { page, scale: base, rect: None, generation: generation_now };
-            self.tiles.want(base_key, frame);
+            if !self.resizing {
+                self.tiles.want(base_key, frame);
+            }
             // The base, or any other base of the page still here.
             let mut base_img = self.tiles.get(&base_key, frame);
             if base_img.is_none() {
@@ -1260,7 +1323,7 @@ impl Canvas {
                 if count > 48.0 {
                     continue;
                 }
-                let wanted = Some(s) == detail;
+                let wanted = Some(s) == detail && !self.resizing;
                 let scale = s.get();
                 let tiles = &mut self.tiles;
                 let detail_list = &mut self.detail;
@@ -1282,6 +1345,9 @@ impl Canvas {
         }
         for key in std::mem::take(&mut self.detail) {
             self.tiles.want(key, frame);
+        }
+        if self.resizing {
+            return;
         }
         // Pages near the screen, so a scroll finds them drawn.
         let ahead = if self.zoom < 0.6 { 0.5 } else { 1.5 };

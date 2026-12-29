@@ -185,3 +185,5 @@ Vendored (vendor/, patched; see vendor/README.md):
 Imported-language OCR on Android uses Tesseract4Android 4.9.0 with Tesseract, Leptonica,
 libpng and libjpeg. This software is based in part on the work of the Independent JPEG Group.
 The corresponding notices are in android/app/src/main/assets/licences/Tesseract4Android.txt.
+
+- Legacy liquid glass (rust-glass): the transparent and surface buttons follow Kyant0/AndroidLiquidGlass (Apache-2.0, Copyright 2025 Kyant).

@@ -468,10 +468,19 @@ fn todo(
         };
         let label_ink = ink.lerp(Color::WHITE, tick);
         let label = single(ui, text, 14.0, Weight::Regular, pill.width() - 8.0 - 24.0 - 10.0 - 12.0);
+        // Under Experimental or Legacy liquid glass an open row is that glass.
+        let liquid = plain.is_none() && (ui.ctx.theme.experimental_glass || ui.ctx.theme.legacy_glass);
+        if liquid && glassy > 0.01 {
+            let mut g = Glass::new(pill, Corner::Capsule, ui.ctx.theme.regular).presence(glassy);
+            ui.ctx.prepare_glass(ui_id(ui, key, *n).with("glass"), &mut g, true);
+            ui.painter().glass(&g);
+        }
         let mut p = ui.painter();
-        p.fill(pill, Corner::Capsule, fill);
+        if !liquid {
+            p.fill(pill, Corner::Capsule, fill);
+            p.stroke(pill, Corner::Capsule, 1.0, Color::white(0.28 * glassy));
+        }
         p.fill(pill, Corner::Capsule, wash.fade(tick));
-        p.stroke(pill, Corner::Capsule, 1.0, Color::white(0.28 * glassy));
         let c = vec2(pill.min.x + 8.0 + 12.0, pill.center().y);
         let ring = Rect::from_center_size(c, Vec2::splat(24.0));
         p.stroke(ring, Corner::Capsule, 1.6, ink.fade(0.75 * (1.0 - tick)));

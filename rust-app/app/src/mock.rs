@@ -875,6 +875,8 @@ pub struct Data {
     pub aloud_screen: Vec<(String, [u32; 3])>,
     /// The file the Tools picker chose for the tool screen being opened.
     pub tool_doc: Option<DocId>,
+    /// The page (0-based) a page tool opens on (Crop Page from the thumbnails).
+    pub tool_page: Option<u32>,
     /// Files Combine starts with (the ticked files of Files, or the picker's).
     pub combine_files: Vec<DocId>,
     /// A viewer tool to start once the viewer opens (Tools: Edit PDF, Fill & Sign, Add comment).
@@ -1351,6 +1353,7 @@ impl Data {
             read_aloud_doc: None,
             aloud_screen: Vec::new(),
             tool_doc: None,
+            tool_page: None,
             combine_files: Vec::new(),
             start_tool: None,
             home_shortcut: 0,

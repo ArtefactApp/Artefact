@@ -169,18 +169,19 @@ fn viewer_captures() -> Result<(), String> {
     assert!((z - 2.5).abs() < 0.01, "double tap zooms to 2.5: {z}");
     save(&rig, "09-double-tap")?;
 
-    // The More menu, and the dock's More tools.
+    // The More menu, and Markup's palette; Escape leaves Markup.
     let mut rig = start(1, false)?;
-    tap(&mut rig, vec2(379.0, 60.0));
+    tap(&mut rig, vec2(374.0, 66.0));
     rig.wait(70);
     save(&rig, "10-more-menu")?;
     rig.key(Key::Escape);
     pump(&mut rig, 1.0);
-    tap(&mut rig, vec2(374.0, 836.0));
+    tap(&mut rig, vec2(56.0, 840.0));
     rig.wait(70);
-    save(&rig, "11-more-tools")?;
+    save(&rig, "11-markup")?;
     rig.key(Key::Escape);
     pump(&mut rig, 1.0);
+    assert!(!rig.app.screens.viewer.markup_on(), "Escape leaves Markup");
 
     // Go to page.
     rig.app.screens.viewer.go_to = true;
@@ -277,6 +278,132 @@ fn viewer_captures() -> Result<(), String> {
     Ok(())
 }
 
+/// The viewer on a phone `w` by `h` points with the status bar `top` and the
+/// navigation bar `foot` points tall (20 is Android's gesture bar, 48 its
+/// three buttons).
+fn start_sized(
+    doc: u32,
+    dark: bool,
+    (w, h): (u32, u32),
+    top: f32,
+    foot: f32,
+    name: Option<&str>,
+) -> Result<Rig, String> {
+    let mut app = ArtefactApp::new();
+    if dark {
+        app.data.theme = crate::mock::ThemeChoice::Dark;
+    }
+    if let Some(n) = name
+        && let Some(d) = app.data.documents.iter_mut().find(|d| d.id == DocId(doc))
+    {
+        d.name = n.to_string();
+    }
+    app.nav.push(Route::Viewer(DocId(doc)));
+    let mut rig = Rig::new(app, (w * 2, h * 2, 2.0))?;
+    rig.host.ctx.set_insets([0.0, top, 0.0, foot, 0.0]);
+    rig.step(&[Event::Touch(true), Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+    pump(&mut rig, 3.5);
+    Ok(rig)
+}
+
+/// The viewer at rest, to compare one to one with the owner's iPhone
+/// screenshots (a 428 by 926 point screen), on the sizes Android phones have,
+/// in light and dark, with a long name, scrolled, and with its menus out.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_shell_rest() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    for (dark, name) in [(false, "40-rest-428"), (true, "41-rest-428-dark")] {
+        let rig = start_sized(1, dark, iphone, 47.0, 20.0, None)?;
+        save(&rig, name)?;
+    }
+    let rig = start_sized(1, false, (402, 874), 62.0, 34.0, None)?;
+    save(&rig, "42-rest-402")?;
+    let rig = start_sized(1, false, (360, 780), 24.0, 16.0, None)?;
+    save(&rig, "43-rest-360")?;
+    let long = "Quarterly budget review and forecast for 2026, final draft.pdf";
+    let rig = start_sized(1, false, (360, 780), 24.0, 16.0, Some(long))?;
+    save(&rig, "44-long-name-360")?;
+    let rig = start_sized(1, true, (412, 892), 28.0, 48.0, Some(long))?;
+    save(&rig, "45-long-name-412-dark-3button")?;
+    // Documents hide the status bar: the bar keeps to the safe area (here a
+    // camera cutout), as Preview's.
+    let rig = start_sized(1, false, (412, 892), 26.0, 20.0, None)?;
+    save(&rig, "45b-no-status-bar-412")?;
+
+    // Scrolled: the page indicator under the bar, the scrubber's grip.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    swipe(&mut rig, vec2(214.0, 700.0), vec2(214.0, 420.0), 14);
+    pump(&mut rig, 0.5);
+    swipe(&mut rig, vec2(214.0, 420.0), vec2(214.0, 480.0), 10);
+    rig.wait(60);
+    save(&rig, "46-scrolled-428")?;
+    assert!(rig.app.screens.viewer.bars_shown(), "scrolling back brings the bars");
+
+    // The document menu out of the title, More, More ▸ Tools, Markup.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(170.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "47-doc-menu-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+    tap(&mut rig, vec2(386.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "48-more-menu-428")?;
+    // Tools opens in place, the menu stays out.
+    tap(&mut rig, vec2(250.0, 572.0));
+    rig.park_pointer();
+    rig.wait(40);
+    save(&rig, "48b-more-tools-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+    tap(&mut rig, vec2(56.0, 874.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "49-markup-428")?;
+    // Markup starts the palette with its pen (the tool used last).
+    let tool = rig.app.screens.viewer.annot.as_ref().and_then(|a| a.tool());
+    assert_eq!(tool, Some(super::annotate::Tool::Draw), "Markup starts the pen");
+    let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(386.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "50-more-menu-428-dark")?;
+
+    // A tap hides the bars and the bands with them.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(214.0, 500.0));
+    pump(&mut rig, 1.0);
+    assert!(!rig.app.screens.viewer.bars_shown());
+    save(&rig, "51-hidden-428")?;
+    // Coming back, the glass reads the pages as it slides, never the wallpaper.
+    tap(&mut rig, vec2(214.0, 500.0));
+    rig.wait(22);
+    save(&rig, "51b-sliding-back-428")?;
+
+    // Thumbnails, Info and Find do what they say.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(267.0, 874.0));
+    rig.wait(30);
+    assert!(rig.app.screens.viewer.sheets.info, "Info opens the document's info");
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(374.0, 874.0));
+    rig.wait(30);
+    assert!(rig.app.screens.viewer.find.is_shown(), "Find starts Find");
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(42.0, 69.0));
+    rig.wait(30);
+    assert!(rig.app.screens.viewer.thumbnails.bar.is_open(), "Thumbnails opens the sidebar");
+
+    // The password state keeps Back and the name.
+    let rig = start_sized(99, false, iphone, 47.0, 20.0, None)?;
+    save(&rig, "52-password-428")?;
+    Ok(())
+}
+
 #[test]
 #[ignore = "writes PNGs"]
 fn viewer_shell_captures() -> Result<(), String> {
@@ -326,3 +453,421 @@ fn viewer_shell_captures() -> Result<(), String> {
     save(&rig, "36-add-link")?;
     Ok(())
 }
+
+/// The middle of slot `s`'s thumbnail in the sidebar, last frame.
+fn thumb_at(rig: &Rig, s: usize) -> Vec2 {
+    rig.app.screens.viewer.thumbnails.bar.card(s).map_or(Vec2::ZERO, |r| r.center())
+}
+
+/// A finger held on `at` for `frames` frames, not lifted.
+fn hold(rig: &mut Rig, at: Vec2, frames: usize) {
+    rig.step(&[finger(9, Started, at), Event::PointerMoved(at), Event::PointerDown]);
+    for _ in 0..frames {
+        rig.step(&[finger(9, Moved, at), Event::PointerMoved(at)]);
+    }
+}
+
+/// The thumbnail sidebar, to compare with the owner's iPhone (its O7 shot):
+/// half way in, open, a page chosen, its page menu out of the ••• and out of
+/// a long press, a page carried, pinched away; dark; a narrow phone; a long
+/// document.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_sidebar() -> Result<(), String> {
+    use crate::kit::thumb_sidebar::WIDTH;
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(42.0, 69.0));
+    rig.park_pointer();
+    rig.wait(7);
+    save(&rig, "60-sidebar-sliding-428")?;
+    let p = rig.app.screens.viewer.thumbnails.bar.progress();
+    assert!(p > 0.15 && p < 0.9, "half way in: {p}");
+    pump(&mut rig, 1.5);
+    save(&rig, "61-sidebar-428")?;
+    let area = rig.app.screens.viewer.canvas().map().area();
+    assert!((area.min.x - WIDTH).abs() < 0.5, "the pages moved aside: {area:?}");
+    let first = rig.app.screens.viewer.thumbnails.bar.card(0).unwrap_or(Rect::NOTHING);
+    println!("first thumbnail {first:?}");
+    assert!((first.min.x - 12.0).abs() < 0.5 && (first.min.y - 113.0).abs() < 0.5, "{first:?}");
+
+    // A tap on the third page goes there; its thumbnail takes the veil.
+    let at = thumb_at(&rig, 2);
+    tap(&mut rig, at);
+    rig.park_pointer();
+    pump(&mut rig, 1.0);
+    assert_eq!(rig.app.screens.viewer.canvas().current_page(), 2, "the tapped page");
+    save(&rig, "62-sidebar-page-3-428")?;
+
+    // Its ••• opens the page menu.
+    let at = thumb_at(&rig, 2);
+    tap(&mut rig, at);
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "63-sidebar-menu-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 1.0);
+
+    // Touch and hold another page: its menu; moved on, the page is carried.
+    let at = thumb_at(&rig, 1);
+    hold(&mut rig, at, 45);
+    rig.wait(0);
+    save(&rig, "64-sidebar-hold-428")?;
+    for i in 1..=24 {
+        let p = at + vec2(0.0, 14.0 * i as f32);
+        rig.step(&[finger(9, Moved, p), Event::PointerMoved(p)]);
+    }
+    assert!(rig.app.screens.viewer.thumbnails.bar.carrying(), "held and moved, the page is carried");
+    save(&rig, "64b-sidebar-carry-428")?;
+    let end = at + vec2(0.0, 14.0 * 24.0);
+    rig.step(&[finger(9, Ended, end), Event::PointerUp]);
+    rig.park_pointer();
+    pump(&mut rig, 1.5);
+    save(&rig, "64c-sidebar-moved-428")?;
+
+    // Two fingers spread on the pages put it away.
+    pinch(&mut rig, vec2(280.0, 480.0), 80.0, 240.0, 16, true);
+    pump(&mut rig, 1.5);
+    assert!(!rig.app.screens.viewer.thumbnails.bar.is_open(), "a spread puts the sidebar away");
+    save(&rig, "65-sidebar-pinched-away-428")?;
+
+    // The page count opens it too.
+    let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
+    rig.app.screens.viewer.sidebar_mut().set_open(true);
+    pump(&mut rig, 1.5);
+    save(&rig, "66-sidebar-428-dark")?;
+    let at = thumb_at(&rig, 0);
+    tap(&mut rig, at);
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "67-sidebar-menu-428-dark")?;
+
+    // A narrow phone.
+    let mut rig = start_sized(1, false, (360, 780), 24.0, 16.0, None)?;
+    tap(&mut rig, vec2(38.0, 46.0));
+    rig.park_pointer();
+    pump(&mut rig, 1.5);
+    assert!(rig.app.screens.viewer.thumbnails.bar.is_open());
+    save(&rig, "68-sidebar-360")?;
+
+    // A long document: only the thumbnails on screen are asked for.
+    let mut app = ArtefactApp::new();
+    if let Some(d) = app.data.documents.iter_mut().find(|d| d.id == DocId(1)) {
+        d.pages = 900;
+    }
+    app.data.backend = Box::new(crate::backend::MockBackend::with_documents(app.data.documents.clone()));
+    app.nav.push(Route::Viewer(DocId(1)));
+    let mut rig = Rig::new(app, (856, 1852, 2.0))?;
+    rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 0.0]);
+    rig.step(&[Event::Touch(true), Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+    pump(&mut rig, 2.0);
+    let n = rig.app.screens.viewer.canvas().page_count();
+    rig.app.screens.viewer.canvas_mut().go_to_page(n / 2);
+    rig.app.screens.viewer.sidebar_mut().set_open(true);
+    pump(&mut rig, 1.5);
+    let seen = rig.app.screens.viewer.thumbnails.bar.visible();
+    println!("{n} pages, thumbnails asked for: {seen:?}");
+    assert!(seen.len() <= 8 && seen.contains(&(n / 2)), "{seen:?} of {n}");
+    swipe(&mut rig, vec2(67.0, 700.0), vec2(67.0, 200.0), 8);
+    rig.wait(10);
+    save(&rig, "69-sidebar-long-428")?;
+    Ok(())
+}
+
+/// Zoom on a desktop, now that no buttons float over the pages: ctrl and the
+/// wheel, then ctrl + and ctrl - (Settings ▸ Keyboard shortcuts).
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_desktop_zoom() -> Result<(), String> {
+    use rust_glass::input::Modifiers;
+    let mut rig = start_sized(1, false, (428, 926), 47.0, 20.0, None)?;
+    rig.app.data.prefs.shortcuts = true;
+    rig.step(&[Event::Touch(false), Event::PointerMoved(vec2(214.0, 450.0))]);
+    let ctrl = Modifiers { ctrl: true, ..Default::default() };
+    rig.step(&[Event::Modifiers(ctrl)]);
+    for _ in 0..6 {
+        rig.step(&[Event::Scroll(vec2(0.0, 40.0))]);
+    }
+    rig.step(&[Event::Modifiers(Modifiers::default())]);
+    pump(&mut rig, 1.0);
+    let z = rig.app.screens.viewer.canvas().zoom();
+    assert!((z - 1.0).abs() > 0.1, "ctrl and the wheel zoom: {z}");
+    assert!(!rig.app.screens.viewer.canvas().is_moving(), "a wheel zoom comes to rest");
+    save(&rig, "53-desktop-wheel-zoom")?;
+    rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('='))]);
+    rig.step(&[Event::Modifiers(Modifiers::default())]);
+    pump(&mut rig, 1.0);
+    let z1 = rig.app.screens.viewer.canvas().zoom();
+    assert!(z1 > z + 0.1, "ctrl + zooms in: {z} to {z1}");
+    rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('-'))]);
+    rig.step(&[Event::Modifiers(Modifiers::default())]);
+    pump(&mut rig, 1.0);
+    let z2 = rig.app.screens.viewer.canvas().zoom();
+    assert!(z2 < z1 - 0.1, "ctrl - zooms out: {z1} to {z2}");
+    Ok(())
+}
+
+/// The document menu grows out of the title and its chevron, and folds back
+/// into them: frames of the opening and of the dismissal.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_doc_menu_morph() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let mut rig = start_sized(1, false, (428, 926), 47.0, 20.0, None)?;
+    tap(&mut rig, vec2(170.0, 69.0));
+    rig.park_pointer();
+    let mut seen = 0;
+    for (i, at) in [1usize, 3, 5, 8, 12, 40].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("70-doc-menu-open-{i}"))?;
+    }
+    rig.key(Key::Escape);
+    let mut seen = 0;
+    for (i, at) in [2usize, 6, 10, 15, 22, 40].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("71-doc-menu-close-{i}"))?;
+    }
+    Ok(())
+}
+
+/// The bars at the widths Android phones have, and at the owner's phone's
+/// shape (lo3, 620 by 1386), each with the glass as it is and with
+/// Experimental liquid glass, beside the iPhone's at 428.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_bars_widths() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let sizes = [((428, 926), 47.0, 20.0), ((412, 915), 28.0, 20.0), ((392, 871), 28.0, 20.0), ((360, 805), 24.0, 16.0)];
+    for ((w, h), top, foot) in sizes {
+        for (on, tag) in [(false, "classic"), (true, "experimental")] {
+            let mut rig = start_sized(1, false, (w, h), top, foot, None)?;
+            rig.host.ctx.theme.experimental_glass = on;
+            pump(&mut rig, 1.0);
+            save(&rig, &format!("80-bars-{w}-{tag}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Markup with the start hints off, as a person who has seen them.
+fn quiet(rig: &mut Rig) {
+    if let Some(a) = rig.app.screens.viewer.annot.as_mut() {
+        a.tools.prefs.hints_off();
+        a.tools.prefs.author_asked = true;
+    }
+}
+
+/// Markup mode on the owner's iPhone size, to lay beside its O6 shot and
+/// Apple's captures: the bar growing into the palette, the tools, their
+/// popovers, the colours, Add and its shapes, a stroke, the ruler, the lasso
+/// and a shape selected, folded, dark, the narrow phones, and leaving.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_markup() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    quiet(&mut rig);
+    // Markup, at the leading end of the bottom bar.
+    tap(&mut rig, vec2(54.0, 874.0));
+    rig.park_pointer();
+    let mut seen = 0;
+    for (i, at) in [2usize, 4, 7, 11, 18].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("90-markup-in-{i}"))?;
+    }
+    pump(&mut rig, 1.0);
+    assert!(rig.app.screens.viewer.markup_on(), "Markup starts the palette's tool");
+    save(&rig, "90-markup-428")?;
+
+    // The pen tapped again: its thickness, opacity, Snap to Shape.
+    tap(&mut rig, vec2(84.0, 870.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "91-markup-pen-options-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+    assert!(rig.app.screens.viewer.markup_on(), "Escape closes the popover, not the mode");
+
+    // The colours.
+    tap(&mut rig, vec2(337.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "92-markup-colors-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+
+    // Add, and its shapes.
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "93-markup-add-428")?;
+    tap(&mut rig, vec2(300.0, ADD_SHAPE_Y));
+    rig.park_pointer();
+    rig.wait(30);
+    save(&rig, "93b-markup-add-shapes-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+
+    // A stroke with the pen.
+    swipe(&mut rig, vec2(120.0, 420.0), vec2(300.0, 470.0), 16);
+    rig.park_pointer();
+    pump(&mut rig, 0.5);
+    save(&rig, "94-markup-drawn-428")?;
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()), "a stroke can be undone");
+
+    // The marker, the text marker's and the eraser's options.
+    tap(&mut rig, vec2(132.0, 870.0));
+    pump(&mut rig, 0.5);
+    save(&rig, "95-markup-marker-428")?;
+    tap(&mut rig, vec2(180.0, 870.0));
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(180.0, 870.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "96-markup-text-options-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.5);
+    tap(&mut rig, vec2(228.0, 870.0));
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(228.0, 870.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "97-markup-eraser-options-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.5);
+
+    // The ruler (the last tool, scrolled to), out on the page.
+    swipe(&mut rig, vec2(250.0, 880.0), vec2(120.0, 880.0), 10);
+    pump(&mut rig, 0.5);
+    save(&rig, "98-markup-tools-scrolled-428")?;
+    tap(&mut rig, vec2(276.0, 870.0));
+    pump(&mut rig, 0.5);
+    save(&rig, "98b-markup-ruler-428")?;
+
+    // The More menu in Markup: no Undo and Redo, they are on the bar.
+    tap(&mut rig, vec2(384.0, 69.0));
+    rig.park_pointer();
+    rig.wait(70);
+    save(&rig, "99-markup-more-428")?;
+    rig.key(Key::Escape);
+    pump(&mut rig, 0.6);
+
+    // Folded into the corner, and open again.
+    tap(&mut rig, vec2(214.0, 811.0));
+    pump(&mut rig, 1.0);
+    save(&rig, "100-markup-folded-428")?;
+    tap(&mut rig, vec2(60.0, 865.0));
+    pump(&mut rig, 1.0);
+
+    // Leaving: the tinted Markup button; the palette folds back into the bar.
+    tap(&mut rig, vec2(329.0, 69.0));
+    rig.park_pointer();
+    let mut seen = 0;
+    for (i, at) in [3usize, 7, 12].into_iter().enumerate() {
+        rig.wait(at - seen);
+        seen = at;
+        save(&rig, &format!("101-markup-out-{i}"))?;
+    }
+    pump(&mut rig, 1.0);
+    assert!(!rig.app.screens.viewer.markup_on(), "the tinted button leaves Markup");
+    save(&rig, "101-markup-left-428")?;
+
+    // A shape from Add, selected, with its edit menu.
+    let mut rig = start_sized(1, false, iphone, 47.0, 20.0, None)?;
+    quiet(&mut rig);
+    tap(&mut rig, vec2(54.0, 874.0));
+    pump(&mut rig, 1.0);
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    tap(&mut rig, vec2(300.0, ADD_SHAPE_Y));
+    rig.park_pointer();
+    rig.wait(30);
+    tap(&mut rig, vec2(300.0, ADD_RECTANGLE_Y));
+    rig.park_pointer();
+    pump(&mut rig, 1.5);
+    save(&rig, "102-markup-shape-428")?;
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.has_selection()), "an added shape is selected");
+
+    // A tap off it lets it go; the lasso drawn round a stroke takes it.
+    tap(&mut rig, vec2(214.0, 640.0));
+    pump(&mut rig, 0.4);
+    assert!(!rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.has_selection()), "a tap lets go");
+    swipe(&mut rig, vec2(120.0, 560.0), vec2(300.0, 600.0), 14);
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(228.0, 870.0));
+    pump(&mut rig, 0.4);
+    tap(&mut rig, vec2(276.0, 870.0));
+    pump(&mut rig, 0.4);
+    let lasso: Vec<Vec2> = (0..=24)
+        .map(|i| {
+            let a = i as f32 / 24.0 * std::f32::consts::TAU;
+            vec2(210.0 + 130.0 * a.cos(), 580.0 + 55.0 * a.sin())
+        })
+        .collect();
+    rig.step(&[finger(7, Started, lasso[0]), Event::PointerMoved(lasso[0]), Event::PointerDown]);
+    for p in &lasso[1..] {
+        rig.step(&[finger(7, Moved, *p), Event::PointerMoved(*p)]);
+    }
+    save(&rig, "107-markup-lasso-drawing-428")?;
+    rig.step(&[finger(7, Ended, lasso[24]), Event::PointerUp]);
+    rig.park_pointer();
+    pump(&mut rig, 1.0);
+    save(&rig, "107b-markup-lasso-selected-428")?;
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.has_selection()), "the lasso selects the stroke");
+
+    // Undo on the bar.
+    assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()));
+    tap(&mut rig, vec2(214.0, 69.0));
+    pump(&mut rig, 0.6);
+    save(&rig, "107c-markup-undone-428")?;
+
+    // Add Text: a box in the middle, its size and colour over the keyboard.
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    tap(&mut rig, vec2(300.0, ADD_TEXT_Y));
+    rig.park_pointer();
+    pump(&mut rig, 1.0);
+    save(&rig, "108-markup-add-text-428")?;
+
+    // Dark, then the narrow phones.
+    let mut rig = start_sized(1, true, iphone, 47.0, 20.0, None)?;
+    quiet(&mut rig);
+    tap(&mut rig, vec2(54.0, 874.0));
+    pump(&mut rig, 1.0);
+    save(&rig, "103-markup-428-dark")?;
+    tap(&mut rig, vec2(375.0, 855.0));
+    rig.park_pointer();
+    rig.wait(60);
+    save(&rig, "103b-markup-add-428-dark")?;
+    for ((w, h), top, foot, name) in
+        [((402, 874), 62.0, 34.0, "104-markup-402"), ((360, 780), 24.0, 16.0, "105-markup-360")]
+    {
+        let mut rig = start_sized(1, false, (w, h), top, foot, None)?;
+        quiet(&mut rig);
+        tap(&mut rig, vec2(54.0, h as f32 - 52.5));
+        pump(&mut rig, 1.0);
+        assert!(rig.app.screens.viewer.markup_on(), "{name}");
+        save(&rig, name)?;
+    }
+    let long = "Quarterly budget review and forecast for 2026, final draft.pdf";
+    let mut rig = start_sized(1, true, (412, 892), 28.0, 48.0, Some(long))?;
+    quiet(&mut rig);
+    tap(&mut rig, vec2(54.0, 892.0 - 80.0));
+    pump(&mut rig, 1.0);
+    save(&rig, "106-markup-412-dark-3button")?;
+    Ok(())
+}
+
+/// On a 428 by 926 screen the Add menu's foot is 6 points above the
+/// palette (799): Add Shape is its third row, Rectangle the sixth once the
+/// shapes are open (rows 40 apart, 9 of padding, dividers 21.4).
+const ADD_TEXT_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0;
+const ADD_SHAPE_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 80.0;
+const ADD_RECTANGLE_Y: f32 = 799.0 - (9.0 * 2.0 + 13.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 200.0;

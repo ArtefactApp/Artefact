@@ -40,6 +40,9 @@ pub struct Look {
     /// Refraction and thickness under experimental glass, 1 being Apple's.
     pub experimental_refraction: f32,
     pub experimental_depth: f32,
+    /// Legacy liquid glass and its surface (0 is transparent).
+    pub legacy_liquid: bool,
+    pub legacy_surface: f32,
     /// The materials tuned in the Material Lab, in [`GLASSES`] order. Kept
     /// while Advanced is off.
     pub custom: Glasses,
@@ -85,6 +88,8 @@ impl Default for Look {
             experimental_tint: d.experimental_tint,
             experimental_refraction: d.experimental_refraction,
             experimental_depth: d.experimental_depth,
+            legacy_liquid: d.legacy_glass,
+            legacy_surface: d.legacy_surface,
             custom: default_glasses(),
         }
     }
@@ -106,6 +111,8 @@ impl Look {
             experimental_tint: theme.experimental_tint,
             experimental_refraction: theme.experimental_refraction,
             experimental_depth: theme.experimental_depth,
+            legacy_liquid: theme.legacy_glass,
+            legacy_surface: theme.legacy_surface,
             custom,
         }
     }
@@ -122,6 +129,8 @@ impl Look {
         theme.experimental_tint = self.experimental_tint;
         theme.experimental_refraction = self.experimental_refraction;
         theme.experimental_depth = self.experimental_depth;
+        theme.legacy_glass = self.legacy_liquid;
+        theme.legacy_surface = self.legacy_surface;
         put_glasses(theme, self.advanced, &self.custom);
     }
 
@@ -150,6 +159,7 @@ glass_custom={}
 glass_experimental={}
 glass_experimental_tint={}
 glass_experimental_bend={},{}
+glass_legacy_liquid={},{}
 ",
             self.advanced as u8,
             self.custom.iter().map(material_line).collect::<Vec<_>>().join(";"),
@@ -157,6 +167,8 @@ glass_experimental_bend={},{}
             self.experimental_tint,
             self.experimental_refraction,
             self.experimental_depth,
+            self.legacy_liquid as u8,
+            self.legacy_surface,
         )
     }
 
@@ -224,6 +236,13 @@ impl Prefs {
                 Some(("glass_more", v)) => p.look.parse_more(v),
                 Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
                 Some(("glass_experimental", v)) => p.look.experimental = v.trim() == "1",
+                Some(("glass_legacy_liquid", v)) => {
+                    let mut parts = v.trim().split(',');
+                    p.look.legacy_liquid = parts.next() == Some("1");
+                    if let Some(s) = parts.next().and_then(|s| s.parse::<f32>().ok()).filter(|s| s.is_finite()) {
+                        p.look.legacy_surface = s.clamp(0.0, 1.0);
+                    }
+                }
                 Some(("glass_experimental_bend", v)) => {
                     let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
                     if n.len() == 2 && n.iter().all(|x| x.is_finite()) {

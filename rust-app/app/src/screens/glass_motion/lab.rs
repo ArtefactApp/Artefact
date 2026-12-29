@@ -113,8 +113,31 @@ pub fn experimental_section(ui: &mut Ui) {
             .tint(Color::TEAL);
         if list.toggle(ui, row, &mut on) {
             ui.ctx.theme.experimental_glass = on;
+            if on {
+                ui.ctx.theme.legacy_glass = false;
+            }
+        }
+        let mut theirs = ui.ctx.theme.legacy_glass;
+        let row = Row::new("Legacy liquid glass")
+            .icon(Icon::Drop, Color::BLUE)
+            .note("Clear buttons with a bent edge. Coloured buttons stay as they are.")
+            .tint(Color::TEAL);
+        if list.toggle(ui, row, &mut theirs) {
+            ui.ctx.theme.legacy_glass = theirs;
+            if theirs {
+                ui.ctx.theme.experimental_glass = false;
+            }
         }
     });
+    if ui.ctx.theme.legacy_glass {
+        card(ui, |ui| {
+            let mut picked = usize::from(ui.ctx.theme.legacy_surface > 0.0);
+            let width = ui.available_width();
+            if ui.add(Segmented::new(&mut picked, &["Transparent", "Surface"]).width(width)).changed() {
+                ui.ctx.theme.legacy_surface = if picked == 1 { 0.3 } else { 0.0 };
+            }
+        });
+    }
     if ui.ctx.theme.experimental_glass {
         // Clear to tinted, as iOS 27's Liquid Glass setting; live while dragged.
         card(ui, |ui| {

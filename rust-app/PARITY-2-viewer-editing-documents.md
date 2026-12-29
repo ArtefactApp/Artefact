@@ -31,7 +31,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Double tap zoom (fit, 2.5, back) | PageCanvas.kt:129-140 | ✅ | viewer/canvas.rs (`double_tap`) |
 | Double tap then drag to zoom | PageCanvas.kt:184-237 | ✅ | viewer/canvas.rs |
 | Ctrl + wheel zoom, Ctrl +/- | 30 §4.7 | ✅ Ctrl + wheel, Ctrl +/-, Ctrl P, N / Page Down, P / Page Up, arrows scroll 10 % (ignored while a sheet, Find or a tool is up) | viewer/canvas.rs, keys.rs |
-| Desktop / Samsung DeX on-screen zoom buttons with hover | ZoomButtons.kt | ✅ desktop build only: zoom in over zoom out bottom right, with hover tips, shown with the bars or when the mouse nears the corner, dimmed at the ends; DeX (Android build) not detected | viewer/zoom.rs |
+| Desktop / Samsung DeX on-screen zoom buttons with hover | ZoomButtons.kt | Removed (owner, 2026-12-29): Preview has no floating zoom buttons. Zoom by pinch, ctrl and the wheel, ctrl + and ctrl - (Keyboard shortcuts); a zoom control may come to the Mac-style toolbar later | viewer/canvas.rs, keys.rs |
 | Mouse drag selects text (primary button, no tool) | PageCanvas.kt:189-207 | ✅ a primary-button drag that starts on words selects them (menu waits until the button lifts); elsewhere and by finger it pans; off in tools and Edit PDF (not tried with a real mouse) | viewer/select.rs, canvas.rs |
 | Tiled rendering: base level + detail levels, 512 px tiles, LRU budget, cancel off-screen | ViewerState.kt:285-342, PageImages.kt | ✅ | viewer/tiles.rs, source.rs |
 | Half-scale render below zoom 0.6 | 30 §4.9 | ✅ `base_scale` renders at half below zoom 0.6, prefetch reaches less far | viewer/tiles.rs |

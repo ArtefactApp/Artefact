@@ -104,6 +104,56 @@ wiring work):
   screen requests a repaint only while something is pending or moving.
 
 ## The viewer and editors
+- `kit/doc_shell.rs` — the shell every document viewer shares, after iOS 27 Preview: toolbar items as
+  data (`Item`: title, symbol, group, placement, priority, kind, active, enabled), `Metrics` (sizes
+  measured from the owner's iPhone: 44 pt circles 16 or 20 pt in at the safe area, 48 pt bottom groups
+  28 pt from the sides and 28.5 from the foot, never closer than the navigation bar + 8), `top_bar` (leading circles, the plain
+  title with its document menu, trailing circles), `bottom_bar` (two glass groups laid out from their
+  symbols' ink widths, items of least priority dropped when room runs out), `edge_bands`,
+  `page_indicator` and `Swap` (text that changes without ghosting). Menus are drawn by the caller's
+  `menus` callback inside the library's morph menu. The PDF viewer builds its items in `viewer/bars.rs`.
+  A mode that has the screen (`Top::mode`, Markup today) turns More's circle into a 103 pt capsule
+  holding the mode's tinted button (40 by 36 pill, items 24 pt from the capsule's ends), and Undo and
+  Redo part from it as a second capsule of the same size (one glass group, fused while closer than
+  8 pt), as Apple groups them; Thumbnails gives way and Back takes its place; a title squeezed under
+  40 pt gives way. More's menu then grows out of the whole capsule. `bottom_bar`'s `handed` hands the
+  groups' glass to the mode's bar (their symbols leave first) and returns the groups' places.
+- `kit/markup_palette.rs` — the Markup palette, after iOS 27's on the owner's iPhone (O6): one panel
+  388 by 100 pt, 20 in from the sides and 21 up from the foot (over the gesture bar, clear of a
+  button bar), corners 31, a 21.5 by 2.9 grabber; tools 48 pt apart from 64 in, idle tops 28 below
+  the panel's, the chosen one 14 higher, in a row that scrolls sideways under the colour button
+  (middle 71 from the end) and Add (33), both 28.6 across. It grows out of the bottom bar's two
+  groups as one fused drop of glass (`Palette::mode`, `from`) on the bars' morph spring; the
+  grabber or a swipe down folds it into an 80 pt round button at the leading corner showing the
+  tool in use. `kit/tool_art.rs` draws the tools (our own art: pen, marker, text marker, eraser,
+  lasso, ruler; tip and band in the colour, band as thick as the line, opacity on the marker).
+- Markup mode (`viewer/annotate/markup.rs`): the palette's tools map to the annotator's (pen and
+  marker are Draw with their own colour, opacity and width per stroke; the text marker is Markup
+  with highlight, underline or strike; the eraser has pixel and object modes; the lasso is
+  `Tool::Select`; the ruler is a band on the page, moved with a finger, turned with two, that pen
+  strokes started along its edge follow). A tool tapped again opens its popover (thickness dots,
+  opacity, Snap to Shape; highlight style; eraser mode and size); the colour button opens Colors
+  (a grid of greys and twelve hues, opacity, the eighteen saved swatches); Add opens Add Text, Add
+  Signature, Add Shape (line, arrow, rectangle, oval, speech bubble, star, as ink), Add Note, Add
+  Voice Note, Add Image, Add Link. Popovers sit 6 pt above the palette and grow out of what opened
+  them. What is added lands in the middle of the pages on screen and is selected once the document
+  has it; a selected mark shows Duplicate and Delete above it. While a text box of Markup is typed,
+  its size and colour sit over the keyboard. The viewer keeps its top bar in Markup (Back leaves the
+  document with what was drawn; the tinted Markup button leaves the mode); `State::markup_on`,
+  `start_markup`, `markup_add`, `undo`, `redo`, `take_asks` are its side of it.
+- `kit/thumb_sidebar.rs` — the thumbnail sidebar, after Preview's on the owner's iPhone: a column 134.5 pt
+  wide (thumbnails 111 wide, 12 in and 12 apart, the first 22 below the top bar, corners of 8) that slides
+  in from the leading edge on a critically damped spring and pushes the pages aside (Reduce Motion: the
+  pages move at once, the column fades). It is content, no glass; the current page wears a black veil at
+  0.2 and a 20 pt glass ••• whose page menu (titled "Page N", rows given by the caller) morphs out of it.
+  Tap goes to a page, touch and hold opens the menu, hold then move carries the page (the others slide
+  aside, the column scrolls near its ends). Only the rows on screen are laid out; `visible()` says which
+  pictures to ask for. `push()` is the width the pages give up; `open_now()` keeps it as a still column
+  (tablets). The shell takes it into account: `Top::sidebar` moves the Thumbnails circle to the column's
+  corner and fades Back, `bottom_bar`'s `cover` makes the leading group give way from its leading end.
+  The viewer's use is `viewer/sidebar.rs` (pictures, page menu, page edits with Undo toasts); the canvas
+  holds new tiles and keeps zoomed pages' size while the column slides (`Canvas::set_resizing`), and a
+  pinch that spreads the pages by an eighth puts the column away.
 - `screens/viewer/` — the document viewer: `mod.rs` (screen, bars), `canvas.rs` (pages: tiles, zoom,
   pinch, fling, scroll modes). It exposes a `PageMap` (page rect on screen <-> page points) and an
   overlay hook so other modules draw and take input on top of pages.

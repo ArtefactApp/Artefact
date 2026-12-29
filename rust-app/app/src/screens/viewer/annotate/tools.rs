@@ -48,7 +48,7 @@ pub enum CommentMode {
     Voice,
 }
 
-/// The five tools of the viewer that put marks on pages.
+/// The tools of the viewer that put marks on pages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {
     Markup(MarkupKind),
@@ -56,6 +56,8 @@ pub enum Tool {
     Comment(CommentMode),
     Text,
     FillSign,
+    /// The lasso of Markup: selects a mark to move it.
+    Select,
 }
 
 impl Tool {
@@ -67,7 +69,13 @@ impl Tool {
             Tool::Comment(_) => "Comment",
             Tool::Text => "Add text",
             Tool::FillSign => "Fill & Sign",
+            Tool::Select => "Lasso",
         }
+    }
+
+    /// A tool of Markup mode, whose palette takes the bottom bar's place.
+    pub fn in_markup(self) -> bool {
+        matches!(self, Tool::Markup(_) | Tool::Draw | Tool::Select)
     }
 
     /// The start hint of the tool.
@@ -80,7 +88,57 @@ impl Tool {
             Tool::Comment(_) => "Tap where the comment goes",
             Tool::Text => "Tap to add text",
             Tool::FillSign => "Tap where you want to fill in text",
+            Tool::Select => "Tap a mark, or draw round it, to select it",
         }
+    }
+}
+
+/// A tool of the Markup palette, in its order there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PaletteTool {
+    Pen,
+    Marker,
+    /// Marks text: highlight, underline or strike through.
+    TextMarker,
+    Eraser,
+    Lasso,
+    Ruler,
+}
+
+impl PaletteTool {
+    pub const ALL: [PaletteTool; 6] = [
+        PaletteTool::Pen,
+        PaletteTool::Marker,
+        PaletteTool::TextMarker,
+        PaletteTool::Eraser,
+        PaletteTool::Lasso,
+        PaletteTool::Ruler,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            PaletteTool::Pen => "Pen",
+            PaletteTool::Marker => "Marker",
+            PaletteTool::TextMarker => "Highlight Text",
+            PaletteTool::Eraser => "Eraser",
+            PaletteTool::Lasso => "Lasso",
+            PaletteTool::Ruler => "Ruler",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            PaletteTool::Pen => "pen",
+            PaletteTool::Marker => "marker",
+            PaletteTool::TextMarker => "text",
+            PaletteTool::Eraser => "eraser",
+            PaletteTool::Lasso => "lasso",
+            PaletteTool::Ruler => "ruler",
+        }
+    }
+
+    fn from_key(k: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.key() == k)
     }
 }
 
@@ -93,11 +151,21 @@ pub enum Style {
     Ink,
     FreeText,
     Note,
+    /// The Markup palette's marker: wide, see-through ink.
+    Marker,
 }
 
 impl Style {
-    pub const ALL: [Style; 6] =
-        [Style::Highlight, Style::Underline, Style::Strike, Style::Ink, Style::FreeText, Style::Note];
+    /// In the order they are kept in (new ones go last).
+    pub const ALL: [Style; 7] = [
+        Style::Highlight,
+        Style::Underline,
+        Style::Strike,
+        Style::Ink,
+        Style::FreeText,
+        Style::Note,
+        Style::Marker,
+    ];
 
     pub fn default_color(self) -> Rgb {
         match self {
@@ -106,6 +174,15 @@ impl Style {
             Style::Strike | Style::Ink => 0xE52237,
             Style::FreeText => 0x0000FF,
             Style::Note => 0xFFD800,
+            Style::Marker => 0xFFD100,
+        }
+    }
+
+    /// The opacity a style starts with: the marker's shows the page through.
+    pub fn default_opacity(self) -> f32 {
+        match self {
+            Style::Marker => 0.8,
+            _ => 1.0,
         }
     }
 
@@ -118,6 +195,7 @@ impl Style {
             Style::Ink => "Drawing color",
             Style::FreeText => "Text color",
             Style::Note => "Comment color",
+            Style::Marker => "Marker color",
         }
     }
 }
@@ -128,6 +206,14 @@ pub struct ToolPrefs {
     colors: HashMap<Style, (Rgb, f32)>,
     /// Ink width in points.
     pub ink_width: f32,
+    /// The marker's width in points.
+    pub marker_width: f32,
+    /// The Markup palette: the tool last used, what the text marker does,
+    /// whether the eraser takes whole marks, whether it is folded away.
+    pub palette_tool: PaletteTool,
+    pub text_mark: MarkupKind,
+    pub eraser_object: bool,
+    pub palette_folded: bool,
     /// The eraser's radius in points, 2 to 24.
     pub eraser_radius: f32,
     /// Words typed into forms before, newest first.
@@ -152,6 +238,11 @@ impl Default for ToolPrefs {
         Self {
             colors: HashMap::new(),
             ink_width: 1.0,
+            marker_width: 10.0,
+            palette_tool: PaletteTool::Pen,
+            text_mark: MarkupKind::Highlight,
+            eraser_object: false,
+            palette_folded: false,
             eraser_radius: 8.0,
             suggestions: Vec::new(),
             text_size: 16.0,
@@ -170,7 +261,7 @@ impl Default for ToolPrefs {
 impl ToolPrefs {
     /// The colour and opacity of `style`.
     pub fn style(&self, style: Style) -> (Rgb, f32) {
-        self.colors.get(&style).copied().unwrap_or((style.default_color(), 1.0))
+        self.colors.get(&style).copied().unwrap_or((style.default_color(), style.default_opacity()))
     }
 
     pub fn color(&self, style: Style) -> Rgb {
@@ -245,6 +336,15 @@ impl ToolPrefs {
         serde_json::json!({
             "colors": colors,
             "ink_width": self.ink_width,
+            "marker_width": self.marker_width,
+            "palette_tool": self.palette_tool.key(),
+            "text_mark": match self.text_mark {
+                MarkupKind::Highlight => 0,
+                MarkupKind::Underline => 1,
+                MarkupKind::Strike => 2,
+            },
+            "eraser_object": self.eraser_object,
+            "palette_folded": self.palette_folded,
             "eraser_radius": self.eraser_radius,
             "text_size": self.text_size,
             "snap": self.snap,
@@ -270,6 +370,23 @@ impl ToolPrefs {
             }
         };
         num("ink_width", &mut self.ink_width);
+        num("marker_width", &mut self.marker_width);
+        if let Some(t) = v.get("palette_tool").and_then(Value::as_str).and_then(PaletteTool::from_key) {
+            self.palette_tool = t;
+        }
+        if let Some(n) = v.get("text_mark").and_then(Value::as_u64) {
+            self.text_mark = match n {
+                1 => MarkupKind::Underline,
+                2 => MarkupKind::Strike,
+                _ => MarkupKind::Highlight,
+            };
+        }
+        if let Some(b) = v.get("eraser_object").and_then(Value::as_bool) {
+            self.eraser_object = b;
+        }
+        if let Some(b) = v.get("palette_folded").and_then(Value::as_bool) {
+            self.palette_folded = b;
+        }
         num("eraser_radius", &mut self.eraser_radius);
         num("text_size", &mut self.text_size);
         num("fill_size", &mut self.fill_size);
@@ -353,6 +470,10 @@ mod tests {
         p.set_color(Style::Ink, 0x123456);
         p.eraser_radius = 14.0;
         p.author = "Ada".into();
+        p.palette_tool = PaletteTool::Marker;
+        p.text_mark = MarkupKind::Strike;
+        p.eraser_object = true;
+        p.set_opacity(Style::Marker, 0.6);
         assert!(p.show_hint("Draw"));
         assert!(p.show_snap_hint());
         p.remember_suggestion("42 Glass Road");
