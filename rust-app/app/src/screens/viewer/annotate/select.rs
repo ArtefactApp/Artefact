@@ -77,7 +77,8 @@ impl Annotator {
         if self.dropped.is_some_and(|d| d.id != id || near(sel.rect, d.rect) || now - d.at > 3.0) {
             self.dropped = None;
         }
-        let tool_ok = self.tool.is_none() || (self.tool == Some(super::Tool::FillSign) && sel.kind.is_fill());
+        let tool_ok = self.tool.is_none_or(super::Tool::in_markup)
+            || (self.tool == Some(super::Tool::FillSign) && sel.kind.is_fill());
         let editable = tool_ok && host.can_annotate() && !sel.locked && !sel.kind.is_markup();
         let drag = self.drag.filter(|d| d.id == id);
         let dropped = self.dropped.filter(|d| d.id == id);

@@ -228,11 +228,16 @@ impl State {
         }
         self.annot.as_ref()?.tool().map(|t| match t {
             Tool::Markup(_) => QuickTool::Highlight,
-            Tool::Draw => QuickTool::Draw,
+            Tool::Draw | Tool::Select => QuickTool::Draw,
             Tool::Comment(_) => QuickTool::Comment,
             Tool::Text => QuickTool::Text,
             Tool::FillSign => QuickTool::FillSign,
         })
+    }
+
+    /// A tool of Markup is on: its palette has the foot of the screen.
+    fn markup_on(&self) -> bool {
+        self.view == View::Pages && self.annot.as_ref().is_some_and(|a| a.markup_on())
     }
 }
 
@@ -356,10 +361,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if reveal < 1.0 {
         ctx.request_repaint();
     }
+    // Markup: the bottom bar grows into the palette and the top bar takes
+    // the mode's buttons, on the bars' morph spring.
+    let markup_on = state.markup_on();
+    let markup_t = ctx.animate(Id::new("viewer markup"), markup_on as u32 as f32, glass::morph(&ctx.motion()));
+    let markup = markup_on || markup_t > 0.002;
     // The thumbnail sidebar pushes the pages aside; a tool, Find, Reading
     // Mode and Present have the whole screen.
     let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
-    let sidebar_ok = state.view == View::Pages && !tooled && !state.find.is_shown();
+    let sidebar_ok = state.view == View::Pages && !tooled && !markup_on && !state.find.is_shown();
     if !sidebar_ok && state.thumbnails.bar.is_open() {
         state.thumbnails.bar.set_open(false);
     }
@@ -375,7 +385,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     match state.view {
         View::Pages | View::Present => {
             if state.view == View::Pages {
-                let pads = m.content_pads();
+                let mut pads = m.content_pads();
+                // The palette is taller than the bar: the last page can rise
+                // above it.
+                pads.1 += (crate::kit::markup_palette::HEIGHT - doc_shell::GROUP_H) * markup_t.clamp(0.0, 1.0);
                 if let Some(a) = &mut state.annot {
                     a.sync(data.backend.as_mut());
                 }
@@ -554,6 +567,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let locked = state.go_to || state.sheets.any_open() || state.contents.open || state.find.is_shown();
     for e in events {
         match e {
+            // In Markup the bars stay: the page is for the tools.
+            Event::Tap(_) | Event::DoubleTap(_) | Event::Scrolled(_) if markup => state.travel = 0.0,
             Event::Tap(at) if !locked => {
                 let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
                 if state.view == View::Pages && !tooled && !state.select.is_active() {
@@ -619,7 +634,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             _ => {}
         }
     }
-    if state.find.is_shown() {
+    if state.find.is_shown() || markup {
         state.hidden = false;
     }
 
@@ -649,6 +664,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let starred = data.doc(doc).is_some_and(|d| d.starred);
     let undo = info.undo.clone();
     let redo = info.redo.clone();
+    let (can_undo, can_redo) = state.annot.as_ref().map_or((false, false), |a| (a.can_undo(), a.can_redo()));
     let pdf = kind == DocKind::Pdf;
     // The document's tools on the bar; More ▸ Tools lists the rest.
     let (tools, more_tools): (Vec<QuickTool>, Vec<QuickTool>) = if pdf {
@@ -695,6 +711,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         content: 1.0 - find_t,
         sidebar: side,
         cover: screen.min.x + push,
+        markup: if markup { markup_t } else { 0.0 },
+        can_undo,
+        can_redo,
     };
     let mut actions = std::mem::take(&mut state.actions);
     actions.clear();
@@ -705,7 +724,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     // The page indicator and the scrubber: shown for a while after the pages
     // move, and while the scrubber is dragged.
-    if state.view == View::Pages && count >= 2 && !tool_bars {
+    if state.view == View::Pages && count >= 2 && !tool_bars && !markup {
         let moved = state.canvas.moved_at().max(opened).max(state.scrubbed_at);
         let on = now - moved < INDICATOR;
         if on {
@@ -746,8 +765,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let foot = area.max.y + (m.bottom_row().min.y - 6.0 - area.max.y) * shown;
     let over = Rect { min: area.min, max: vec2(area.max.x, foot) };
     read_aloud(state, ctx, over, data, doc, &title, count);
+    let mut dock = [None, None];
     if state.view != View::Present && !state.find.is_shown() {
-        bars::bottom(ctx, &m, shown, &bars, &mut actions);
+        dock = bars::bottom(ctx, &m, shown, &bars, &mut actions);
     }
 
     for a in actions.drain(..) {
@@ -769,7 +789,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     page_menu(state, ctx, nav, data, doc, &info);
     add_image(state, ctx, data, doc, &info);
     saved(state, ctx, data, doc);
-    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !state.busy() {
+    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !markup && !state.busy() {
         keys::handle(state, ctx, data, doc);
     }
 
@@ -778,7 +798,20 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         && let Some(a) = &mut state.annot
     {
         if let Some(t) = state.pending_tool.take() {
+            use annotate::{Add, PaletteTool};
+            let markup_tool = match t {
+                QuickTool::Markup => Some(None),
+                QuickTool::Draw => Some(Some(PaletteTool::Pen)),
+                QuickTool::Highlight => Some(Some(PaletteTool::TextMarker)),
+                _ => None,
+            };
+            if markup_tool.is_some() || matches!(t, QuickTool::Comment | QuickTool::Text) {
+                state.edit.leave();
+            }
             match annot_tool(t) {
+                _ if markup_tool.is_some() => a.start_markup(markup_tool.flatten()),
+                _ if t == QuickTool::Comment => a.markup_add(Add::Note),
+                _ if t == QuickTool::Text => a.markup_add(Add::Text),
                 Some(tool) => {
                     state.edit.leave();
                     a.start(tool)
@@ -797,11 +830,28 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 None => {}
             }
         }
-        let chrome = annotate::Chrome { area, title: &title, subtitle: &subtitle };
+        let chrome = annotate::Chrome {
+            area,
+            title: &title,
+            subtitle: &subtitle,
+            mode: if markup { markup_t } else { 0.0 },
+            dock,
+        };
         a.chrome(ctx, &chrome, &state.canvas.map());
         a.flush(data.backend.as_mut());
         if let Some(g) = a.take_goto() {
             state.canvas.go_to_point(g.page, g.at, g.from_top);
+        }
+        let asks = a.take_asks();
+        for ask in asks {
+            match ask {
+                annotate::Ask::Image(page, at) if info.read_only.is_none() => {
+                    state.add_image = Some((page, at));
+                    state.image_sheet = true;
+                }
+                annotate::Ask::Image(..) => {}
+                annotate::Ask::Link => tool(state, ctx, nav, doc, QuickTool::AddLink),
+            }
         }
     }
     if state.view == View::Pages {
@@ -831,7 +881,30 @@ fn act(
     a: Action,
 ) {
     let page = state.page();
+    let markup = state.markup_on();
     match a {
+        // In Markup, Back still leaves the document, with what was drawn.
+        Action::Back if markup => {
+            if let Some(an) = &mut state.annot {
+                an.leave_tool();
+            }
+            nav.back();
+        }
+        Action::Done => {
+            if let Some(an) = &mut state.annot {
+                an.leave_tool();
+            }
+        }
+        Action::Undo if markup => {
+            if let Some(an) = &mut state.annot {
+                an.undo();
+            }
+        }
+        Action::Redo if markup => {
+            if let Some(an) = &mut state.annot {
+                an.redo();
+            }
+        }
         Action::Back => {
             if state.find.is_shown() {
                 state.find.close(data.backend.as_mut(), doc);
@@ -952,9 +1025,7 @@ fn tool_screen(nav: &mut Nav, data: &mut Data, doc: DocId, kind: ToolKind) {
 
 /// A tool of the bar or of More ▸ Tools.
 fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: QuickTool) {
-    // Markup off the bar, from More ▸ Tools: its pen until the palette comes.
-    let t = if t == QuickTool::Markup { QuickTool::Draw } else { t };
-    if t.on_page() {
+    if t.on_page() || t == QuickTool::Markup {
         if state.view == View::Reading {
             state.reading_blocked = true;
             return;

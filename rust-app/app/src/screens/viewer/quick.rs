@@ -244,7 +244,8 @@ pub const PDF_MORE: [QuickTool; 17] = [
     QuickTool::Measure,
     QuickTool::AddLink,
 ];
-/// What the Markup button holds until its palette comes.
+/// The tools Markup's palette and Add menu hold (pen, text marker, notes,
+/// text boxes): with Markup on the bar, More ▸ Tools leaves them out.
 pub const MARKUP: [QuickTool; 4] =
     [QuickTool::Draw, QuickTool::Highlight, QuickTool::Comment, QuickTool::Text];
 /// The tools More ▸ Tools may list: those not on the bar.

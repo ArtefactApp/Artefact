@@ -43,6 +43,7 @@ pub mod glyph;
 pub mod host;
 pub mod ink;
 mod layers;
+mod markup;
 pub mod memory;
 pub mod model;
 pub mod paint;
@@ -66,7 +67,8 @@ mod reveal;
 pub use commit::{NotePrompt, TextPrompt};
 pub use host::{EditHost, PageMap};
 pub use memory::MemoryHost;
-pub use tools::{CommentMode, MarkupKind, Tool, ToolPrefs};
+pub use markup::{Add, Ask, Shape};
+pub use tools::{CommentMode, MarkupKind, PaletteTool, Tool, ToolPrefs};
 
 use bar::Hint;
 use ink::InkCache;
@@ -93,6 +95,10 @@ pub struct Chrome<'a> {
     /// The document's name and the line under it ("Page 1 of 6").
     pub title: &'a str,
     pub subtitle: &'a str,
+    /// How far Markup mode has the screen, 0 to 1, and where the bottom
+    /// bar's two groups are, which its palette grows out of.
+    pub mode: f32,
+    pub dock: [Option<Rect>; 2],
 }
 
 /// A mark just made, drawn by hand until the tiles show it.
@@ -154,6 +160,14 @@ pub struct Annotator {
     announced: bool,
     /// Whether typed form values are offered again (Settings).
     suggest_on: bool,
+    /// Markup: the ruler, the lasso being drawn, what was just added (to
+    /// select once the document has it), an Add asked for from outside, and
+    /// what the viewer is asked for.
+    ruler: markup::Ruler,
+    lasso: Option<(usize, Vec<Vec2>)>,
+    pending_select: Option<(usize, Rect, f64)>,
+    queued_add: Option<Add>,
+    asks: Vec<Ask>,
 }
 
 impl Default for Annotator {
@@ -204,6 +218,11 @@ impl Default for Annotator {
             author_text: String::new(),
             announced: false,
             suggest_on: true,
+            ruler: Default::default(),
+            lasso: None,
+            pending_select: None,
+            queued_add: None,
+            asks: Vec::new(),
         }
     }
 }
@@ -288,9 +307,12 @@ impl Annotator {
                 Tool::Draw => self.draw_live(ui, map, host),
                 Tool::Markup(kind) => self.markup_live(ui, map, kind),
                 Tool::FillSign => self.cert_overlay(ui, map),
+                Tool::Select => self.lasso_live(ui),
                 _ => {}
             }
         }
+        self.ruler_overlay(ui, map);
+        self.select_added(&annots, ui.ctx.time);
         // After the tool's layer, so a finger on the selection moves it.
         self.selection_overlay(ui, map, host, &annots);
     }
@@ -422,9 +444,79 @@ impl State {
     }
 
     /// A tool, a field, the comment list or a sheet has the top and bottom
-    /// bars: the viewer's own stay away.
+    /// bars: the viewer's own stay away. In Markup the viewer keeps its top
+    /// bar and its palette takes the bottom one's place ([`Self::markup_on`]).
     pub fn owns_bars(&self) -> bool {
-        self.tools.tool.is_some() || self.tools.last_tool.is_some() || self.tools.editing_field()
+        let t = &self.tools;
+        let other = |x: Tool| !x.in_markup();
+        t.tool.is_some_and(other) || (t.tool.is_none() && t.last_tool.is_some_and(other)) || t.editing_field()
+    }
+
+    /// A tool of Markup mode is on.
+    pub fn markup_on(&self) -> bool {
+        self.tools.tool.is_some_and(Tool::in_markup)
+    }
+
+    /// Markup mode with `with` in hand, or the tool used last.
+    pub fn start_markup(&mut self, with: Option<PaletteTool>) {
+        let t = with.unwrap_or(self.tools.prefs.palette_tool);
+        if with.is_some() {
+            self.tools.prefs.palette_tool = t;
+        }
+        let tool = self.tools.palette_tool(t);
+        if self.tools.tool != Some(tool) {
+            self.tools.queued_tool = Some(tool);
+        }
+    }
+
+    /// Markup mode, with `add` put in the middle of the pages on screen.
+    pub fn markup_add(&mut self, add: Add) {
+        if !self.markup_on() {
+            self.start_markup(None);
+        }
+        self.tools.queued_add = Some(add);
+    }
+
+    /// Whether Markup's Undo and Redo would do anything.
+    pub fn can_undo(&self) -> bool {
+        (self.tools.tool == Some(Tool::Draw) && self.tools.draw.can_undo()) || self.host.undo_label().is_some()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        (self.tools.tool == Some(Tool::Draw) && self.tools.draw.can_redo()) || self.host.redo_label().is_some()
+    }
+
+    /// Markup's Undo: the stroke drawn last, or the document's last change.
+    pub fn undo(&mut self) {
+        let t = &mut self.tools;
+        if t.tool == Some(Tool::Draw) && t.draw.can_undo() {
+            if t.draw.undo() {
+                self.host.undo();
+            }
+        } else if self.host.undo_label().is_some() {
+            self.host.undo();
+        }
+    }
+
+    pub fn redo(&mut self) {
+        let t = &mut self.tools;
+        if t.tool == Some(Tool::Draw) && t.draw.can_redo() {
+            if t.draw.redo() {
+                self.host.redo();
+            }
+        } else if self.host.redo_label().is_some() {
+            self.host.redo();
+        }
+    }
+
+    /// A mark is selected (the lasso's, or one just added).
+    pub fn has_selection(&self) -> bool {
+        self.tools.selected.is_some()
+    }
+
+    /// What Markup asks of the viewer (a picture, Add Link).
+    pub fn take_asks(&mut self) -> Vec<Ask> {
+        std::mem::take(&mut self.tools.asks)
     }
 
     /// The Back key or gesture: takes it when something of the tools is open
