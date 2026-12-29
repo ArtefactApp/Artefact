@@ -565,6 +565,8 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
         inherited_path: bool,
         selected: bool,
         other_paint: bool,
+        /// The scope (by its `q`) in which the clip in force at this scope's `q` was set.
+        owner: Option<usize>,
     }
     let mut stack: Vec<Scope> = Vec::new();
     let mut matrix = Matrix::IDENTITY;
@@ -573,23 +575,29 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
     let mut pending_clip = false;
     let mut text = false;
     let mut at_image = None;
-    let mut isolated = None;
+    let mut isolated: Option<(usize, usize, Matrix)> = None;
+    // The scopes that could move with the image (with the scope their inherited clip belongs to),
+    // and whether each scope turned out to draw anything besides the image.
+    let mut candidates: Vec<(usize, usize, Matrix, bool, Option<usize>)> = Vec::new();
+    let mut shared_by: std::collections::HashMap<usize, bool> = std::collections::HashMap::new();
+    let mut clip_owner: Option<usize> = None;
     for (index, op) in ops.iter().enumerate() {
         match op.op.as_slice() {
             b"q" => {
                 if stack.len() >= 256 {
                     return Err(EditError::Invalid("the image graphics state is too deeply nested to transform".into()));
                 }
-                stack.push(Scope { start: index, matrix, inherited_clip: clipped, inherited_path: path, selected: false, other_paint: false });
+                stack.push(Scope { start: index, matrix, inherited_clip: clipped, inherited_path: path, selected: false, other_paint: false, owner: clip_owner });
             }
             b"Q" => {
                 if let Some(scope) = stack.pop() {
-                    if scope.selected && !scope.other_paint && !scope.inherited_clip && !scope.inherited_path {
-                        // Prefer the innermost scope that contains every active clipping path.
-                        isolated.get_or_insert((scope.start, index, scope.matrix));
+                    shared_by.insert(scope.start, scope.other_paint);
+                    if scope.selected && !scope.other_paint && !scope.inherited_path {
+                        candidates.push((scope.start, index, scope.matrix, scope.inherited_clip, scope.owner));
                     }
                     matrix = scope.matrix;
                     clipped = scope.inherited_clip;
+                    clip_owner = scope.owner;
                 }
             }
             b"cm" => {
@@ -620,6 +628,9 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
             }
         }
         if matches!(op.op.as_slice(), b"n" | b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*") {
+            if pending_clip {
+                clip_owner = stack.last().map(|s| s.start);
+            }
             clipped |= pending_clip;
             pending_clip = false;
             path = false;
@@ -628,6 +639,17 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
     let (placement, clipped) = at_image.ok_or_else(|| EditError::Invalid("the image operation is missing".into()))?;
     if !clipped {
         return Ok(Some((target, target, placement)));
+    }
+    // Prefer the innermost scope that contains every active clipping path of the image's own: a
+    // clip inherited from a scope that draws other things too is shared and stays where it is
+    // (it is outside the new placement either way); one set in a scope that draws nothing else
+    // is the image's own, and moves with it.
+    for (start, end, scope_matrix, inherited, owner) in candidates {
+        let shared = owner.is_some_and(|o| shared_by.get(&o).copied().unwrap_or(true));
+        if !inherited || shared {
+            isolated.get_or_insert((start, end, scope_matrix));
+            break;
+        }
     }
     Ok(isolated)
 }
