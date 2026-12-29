@@ -28,6 +28,8 @@ use crate::screens::viewer::icons::{self, Glyph};
 pub const BUTTON: f32 = 44.0;
 /// Between two circles, and between the last leading circle and the title.
 pub const GAP: f32 = 12.0;
+/// The bottom groups may close up to this before a tool gives way.
+const MIN_GAP: f32 = 8.0;
 /// The bottom groups' height.
 pub const GROUP_H: f32 = 48.0;
 /// The title's size (iOS Headline).
@@ -637,7 +639,11 @@ fn centres(inks: &[f32], k: f32, x0: f32) -> Vec<f32> {
 }
 
 /// Lays out the groups of symbols whose inks are `lead` and `trail` wide,
-/// with `priority` per item, on a screen `m`.
+/// with `priority` per item, on a screen `m`. As Apple's bars across iPhone
+/// sizes: the groups keep their margins, symbols and spacing, and only the
+/// room between the groups changes; where even that runs out, the document's
+/// tools of least priority go (to the overflow menu), and only when none is
+/// left do the margins and the spacing close up.
 pub fn bottom_layout(m: &Metrics, lead: &[(f32, u8)], trail: &[(f32, u8)]) -> BottomLayout {
     let w = m.screen.width();
     let mut kept_l: Vec<usize> = (0..lead.len()).collect();
@@ -649,15 +655,21 @@ pub fn bottom_layout(m: &Metrics, lead: &[(f32, u8)], trail: &[(f32, u8)]) -> Bo
         let both = !il.is_empty() && !it.is_empty();
         let gap = if both { GAP } else { 0.0 };
         let need = natural(&il, 1.0) + natural(&it, 1.0) + gap;
-        // Wide margins first, then down to the top bar's, then closer symbols.
         let mut side = GROUP_SIDE;
         let mut k = 1.0;
-        if need > w - 2.0 * side {
-            side = ((w - need) * 0.5).max(m.side);
+        let least = need - gap + if both { MIN_GAP } else { 0.0 };
+        if least > w - 2.0 * side && !kept_l.is_empty() {
+            let worst = kept_l.iter().enumerate().min_by_key(|(_, i)| lead[**i].1).map_or(0, |(p, _)| p);
+            dropped.push((true, kept_l.remove(worst)));
+            continue;
         }
-        if need > w - 2.0 * side {
-            let fixed = natural(&il, 0.0) + natural(&it, 0.0) + gap;
-            k = ((w - 2.0 * side - fixed) / (need - fixed)).max(0.0);
+        // No tool left to give up: down to the top bar's margins, then closer.
+        if least > w - 2.0 * side {
+            side = ((w - least) * 0.5).max(m.side);
+        }
+        if least > w - 2.0 * side {
+            let fixed = least - natural(&il, 1.0) - natural(&it, 1.0) + natural(&il, 0.0) + natural(&it, 0.0);
+            k = ((w - 2.0 * side - fixed) / (least - fixed)).max(0.0);
         }
         if k >= 0.7 || (kept_l.len() + kept_t.len()) <= 1 {
             let k = k.max(0.7);
@@ -994,15 +1006,23 @@ mod tests {
     }
 
     #[test]
-    fn a_narrow_phone_closes_the_groups_up() {
-        let m = metrics(360.0, 780.0, 24.0, 16.0);
+    fn narrower_phones_keep_the_sizes_and_give_up_a_tool() {
         let (l, t) = preview();
-        let b = bottom_layout(&m, &l, &t);
-        let (lr, _) = b.lead.unwrap();
-        let (tr, _) = b.trail.unwrap();
-        assert!(lr.min.x >= 16.0 - 0.01 && tr.max.x <= 344.0 + 0.01);
-        assert!(tr.min.x - lr.max.x >= GAP - 0.01, "{lr:?} {tr:?}");
-        assert!(b.dropped.is_empty());
+        // As on the iPhone: margins, symbols and spacing stay; only the room
+        // between the groups changes.
+        for (w, tools) in [(428.0, 3), (412.0, 3), (402.0, 3), (392.0, 2), (360.0, 2), (320.0, 1)] {
+            let m = metrics(w, 860.0, 24.0, 16.0);
+            let b = bottom_layout(&m, &l, &t);
+            let (lr, lc) = b.lead.clone().unwrap();
+            let (tr, tc) = b.trail.clone().unwrap();
+            assert_eq!(lc.len(), tools, "{w}: {b:?}");
+            assert_eq!(tc.len(), 3, "{w}");
+            assert!((lr.min.x - 28.0).abs() < 0.01 && (w - tr.max.x - 28.0).abs() < 0.01, "{w}: {lr:?} {tr:?}");
+            assert!(tr.min.x - lr.max.x >= MIN_GAP - 0.01, "{w}: {lr:?} {tr:?}");
+            assert!((tr.width() - 159.75).abs() < 0.5, "{w}: the spacing stays: {tr:?}");
+            // What goes is the tools of least priority, last first.
+            assert!(b.dropped.iter().all(|d| d.0), "{w}: {b:?}");
+        }
     }
 
     #[test]
@@ -1038,6 +1058,7 @@ mod tests {
         let (l, t) = preview();
         let b = bottom_layout(&m, &l, &t);
         assert!(!b.dropped.is_empty());
-        assert_eq!(b.dropped[0], (false, 0), "Info goes first");
+        assert_eq!(b.dropped[0], (true, 2), "the tool of least priority goes first");
+        assert!(b.trail.is_some(), "Info, Share and Find stay");
     }
 }

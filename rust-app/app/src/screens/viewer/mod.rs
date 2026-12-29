@@ -662,6 +662,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let n = all.len().min(quick::slots(screen.width()));
         (all[..n].to_vec(), all[n..].to_vec())
     };
+    // Tools the bottom groups have no room for at their own size join More ▸ Tools.
+    let (tools, more_tools) = {
+        let fit = bars::tools_that_fit(&m, &tools, state.view == View::Pages);
+        let mut more = tools[fit..].to_vec();
+        more.extend(more_tools);
+        (tools[..fit].to_vec(), more)
+    };
     let about = about_of(kind, info.file_size, count);
     let find_t = ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0));
     let bars = bars::Bars {

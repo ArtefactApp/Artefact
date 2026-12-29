@@ -353,13 +353,29 @@ fn row(ui: &mut Ui, chosen: &mut Option<Action>, label: &str, icon: Icon, a: Act
 
 // ------------------------------------------------------------------ bottom
 
+/// How many of the document's tools the bottom groups hold on this screen,
+/// at their own size; the rest go to More ▸ Tools.
+pub fn tools_that_fit(m: &Metrics, tools: &[QuickTool], find: bool) -> usize {
+    let lead: Vec<(f32, u8)> = tools
+        .iter()
+        .enumerate()
+        .map(|(i, t)| (Symbol::Glyph(t.glyph()).ink(), 70u8.saturating_sub(i as u8 * 5)))
+        .collect();
+    let mut trail = vec![(Symbol::Glyph(Glyph::InfoMark).ink(), 60), (Symbol::Glyph(Glyph::ShareBox).ink(), 90)];
+    if find {
+        trail.push((Symbol::Glyph(Glyph::Magnifier).ink(), 80));
+    }
+    let gone = shell::bottom_layout(m, &lead, &trail).dropped.iter().filter(|d| d.0).count();
+    tools.len() - gone
+}
+
 /// The bottom groups `shown`: the document's tools, and Info, Share, Find.
 pub fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, out: &mut Vec<Action>) {
     let mut items: Vec<Item<Action>> = Vec::with_capacity(6);
     for (i, t) in bars.tools.iter().enumerate() {
         let mut item =
             Item::new(Action::Tool(*t), t.label(), Symbol::Glyph(t.glyph()), Placement::BottomLeading)
-                .priority(70 - i as u8 * 5)
+                .priority(70u8.saturating_sub(i as u8 * 5))
                 .active(bars.active == Some(*t));
         if *t == QuickTool::Markup {
             item = item.menu(230.0).active(bars.active.is_some_and(|a| quick::MARKUP.contains(&a)));

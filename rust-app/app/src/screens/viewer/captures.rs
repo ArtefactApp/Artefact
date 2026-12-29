@@ -633,3 +633,22 @@ fn viewer_doc_menu_morph() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// The bars at the widths Android phones have, and at the owner's phone's
+/// shape (lo3, 620 by 1386), each with the glass as it is and with
+/// Experimental liquid glass, beside the iPhone's at 428.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_bars_widths() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let sizes = [((428, 926), 47.0, 20.0), ((412, 915), 28.0, 20.0), ((392, 871), 28.0, 20.0), ((360, 805), 24.0, 16.0)];
+    for ((w, h), top, foot) in sizes {
+        for (on, tag) in [(false, "classic"), (true, "experimental")] {
+            let mut rig = start_sized(1, false, (w, h), top, foot, None)?;
+            rig.host.ctx.theme.experimental_glass = on;
+            pump(&mut rig, 1.0);
+            save(&rig, &format!("80-bars-{w}-{tag}"))?;
+        }
+    }
+    Ok(())
+}
