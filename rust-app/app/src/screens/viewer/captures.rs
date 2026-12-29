@@ -278,6 +278,29 @@ fn viewer_captures() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+#[ignore = "renders the tablet viewer offscreen"]
+fn tablet_navigation() -> Result<(), String> {
+    use rust_glass::input::Modifiers;
+    let mut rig = start_sized(1, false, (1024, 720), 24.0, 18.0, None)?;
+    rig.app.data.prefs.shortcuts = true;
+    let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
+    rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('g')), Event::Modifiers(Modifiers::default())]);
+    rig.wait(45);
+    assert!(rig.app.screens.viewer.go_to);
+    rig.step(&[Event::Text("2".into())]);
+    rig.wait(12);
+    save(&rig, "tablet-jump")?;
+    rig.key(Key::Enter);
+    rig.wait(40);
+    assert_eq!(rig.app.screens.viewer.page(), 1);
+    save(&rig, "tablet-page")?;
+    rig.key(Key::Home);
+    rig.wait(10);
+    assert_eq!(rig.app.screens.viewer.page(), 0);
+    Ok(())
+}
+
 /// The viewer on a phone `w` by `h` points with the status bar `top` and the
 /// navigation bar `foot` points tall (20 is Android's gesture bar, 48 its
 /// three buttons).

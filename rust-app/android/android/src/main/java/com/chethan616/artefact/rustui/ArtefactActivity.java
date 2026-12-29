@@ -275,6 +275,7 @@ public class ArtefactActivity extends GlassActivity {
     /** The phone's language (with the per-app choice on Android 13+), for "System default" and the app's texts. */
     protected final void handOverSystemLanguage() {
         try {
+            Os.setenv("ARTEFACT_XDPI", Float.toString(getResources().getDisplayMetrics().xdpi), true);
             Os.setenv("ARTEFACT_LOCALE", getResources().getConfiguration().getLocales().get(0).toLanguageTag(), true);
         } catch (Exception ignored) {
             // English.
