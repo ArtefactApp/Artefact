@@ -1013,7 +1013,18 @@ pub(crate) fn splice(pieces: &Pieces, ops: &[Op], mut edit: impl FnMut(usize) ->
 
 /// The page's `/Contents` after a [`splice`]: pieces whose bytes changed become new streams
 /// (keeping their dictionaries), the others stay as they were.
-pub(crate) fn rewritten_contents(doc: &mut Document, streams: &[(Object, Vec<u8>)], new: Vec<Vec<u8>>) -> Object {
+pub(crate) fn rewritten_contents(doc: &mut Document, streams: &[(Object, Vec<u8>)], new: Vec<Vec<u8>>) -> Result<Object, EditError> {
+    // A stream that doesn't decode reads as empty: writing it over would lose it.
+    for ((obj, old), data) in streams.iter().zip(&new) {
+        if old == data {
+            continue;
+        }
+        if let Object::Stream(s) = &*doc.resolve(obj) {
+            if doc.with_resolved_decode_parms(s).decoded().is_err() {
+                return Err(EditError::Invalid("this change is in a content stream that can't be decoded, and rewriting it would lose it".into()));
+            }
+        }
+    }
     let mut contents: Vec<Object> = Vec::with_capacity(streams.len());
     for ((obj, old), data) in streams.iter().zip(new) {
         if *old == data {
@@ -1027,10 +1038,10 @@ pub(crate) fn rewritten_contents(doc: &mut Document, streams: &[(Object, Vec<u8>
         dict.remove(b"Length");
         contents.push(Object::Ref(doc.add(Object::Stream(Stream::flate(dict, &data)))));
     }
-    match <[Object; 1]>::try_from(contents) {
+    Ok(match <[Object; 1]>::try_from(contents) {
         Ok([one]) => one,
         Err(many) => Object::Array(many),
-    }
+    })
 }
 
 fn page_dict(doc: &Document, page: usize) -> Result<pdfcraft_model::Page, EditError> {
@@ -1281,25 +1292,54 @@ fn typical_tracking(gaps: &mut [f64], limit: f64) -> f64 {
     gaps.get(at).copied().filter(|n| n.is_finite() && *n <= limit).unwrap_or(0.0).max(0.0)
 }
 
-fn tj_tracking(pieces: &[Object], metrics: &Metrics, size: f64, scale: f64) -> f64 {
+/// The forward gap `Tc` opens between two glyphs, in text space.
+fn tc_gap(ts: &Ts) -> f64 {
+    ts.char_spacing * ts.scale.abs()
+}
+
+/// The forward distance a `TJ` adjustment moves the pen.
+fn adjustment_gap(n: f64, ts: &Ts) -> f64 {
+    -n / 1000.0 * ts.size * ts.scale * if ts.scale < 0.0 { -1.0 } else { 1.0 }
+}
+
+/// The tracking of a `TJ` array: the lower third of the gaps between its adjacent letters (`Tc`
+/// and the adjustments between them), when at most half an em. None when it has no adjustment:
+/// then `Tc` alone is the letter spacing and opens no word gap.
+fn tj_tracking(pieces: &[Object], metrics: &Metrics, ts: &Ts) -> Option<f64> {
     let mut gaps = Vec::new();
     let mut previous = false;
     let mut gap = 0.0;
+    let mut adjusted = false;
     for piece in pieces {
         if let Object::String(s) = piece {
             for (code, len) in metrics.codes(&s.bytes) {
                 let blank = metrics.is_space(code, len) || metrics.text_of(code).is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace));
                 if previous && !blank {
-                    gaps.push(gap);
+                    gaps.push(gap + tc_gap(ts));
                 }
                 previous = !blank;
                 gap = 0.0;
             }
         } else if let Some(n) = piece.as_f64() {
-            gap += -n / 1000.0 * size * scale;
+            adjusted = true;
+            gap += adjustment_gap(n, ts);
         }
     }
-    typical_tracking(&mut gaps, size * scale.abs() * 0.5)
+    if !adjusted {
+        return None;
+    }
+    let floor = tc_gap(ts).min(0.0);
+    let found = typical_tracking_signed(&mut gaps, ts.size * ts.scale.abs() * 0.5);
+    Some(found.max(floor))
+}
+
+fn typical_tracking_signed(gaps: &mut [f64], limit: f64) -> f64 {
+    if gaps.len() < 3 {
+        return 0.0;
+    }
+    let at = gaps.len() / 3;
+    gaps.select_nth_unstable_by(at, f64::total_cmp);
+    gaps.get(at).copied().filter(|n| n.is_finite() && *n <= limit).unwrap_or(0.0)
 }
 
 fn positioned_tracking(shown: &mut [Shown]) {
@@ -1351,6 +1391,9 @@ struct Carry {
     layers: Vec<Option<Vec<u8>>>,
     /// Bytes of glyph text the rest of the page may still produce (see [`MAX_PAGE_TEXT`]).
     text_left: usize,
+    /// Whether the last run ended in a gap read as a space, which a space glyph that starts the
+    /// next run is part of.
+    gap_space: bool,
 }
 
 /// The most glyph text one page's extraction produces, in bytes. A ToUnicode destination is
@@ -1383,7 +1426,7 @@ impl Carry {
             dash: (Vec::new(), 0.0),
             line_cap: 0,
         };
-        Carry { ts, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), text_left: MAX_PAGE_TEXT }
+        Carry { ts, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), text_left: MAX_PAGE_TEXT, gap_space: false }
     }
 }
 
@@ -1671,7 +1714,7 @@ fn interpret(
                     _ => op.operands.last().cloned().into_iter().collect(),
                 };
                 // Tc is already included in the pen advance; TJ may encode tracking instead.
-                let tracking = if op.is("TJ") { tj_tracking(&pieces, &m, ts.size, ts.scale) } else { 0.0 };
+                let tracking = if op.is("TJ") { tj_tracking(&pieces, &m, &ts) } else { None };
                 let trm0 = tm.then(&ts.ctm);
                 let start = trm0.apply(0.0, ts.rise);
                 let mut text = String::new();
@@ -1687,6 +1730,13 @@ fn interpret(
                 let mut in_word = false;
                 let mut glyph_count = 0_usize;
                 let mut glyphs: Vec<(String, f64, f64)> = Vec::new();
+                let thr = (ts.size * ts.scale).abs() * 0.2;
+                // The forward distance the adjustments since the last glyph moved the pen, whether
+                // there were any, whether the last glyph drew ink, and whether a gap read as a
+                // space that the next space glyph is part of (LibreOffice stretches a justified
+                // line on both sides of a space glyph).
+                let (mut pending, mut adjusted_since, mut prev_ink) = (0.0_f64, false, false);
+                let mut gap_space = std::mem::take(&mut carry.gap_space);
                 for p in &pieces {
                     match p {
                         Object::String(s) => {
@@ -1695,7 +1745,32 @@ fn interpret(
                                 let shown = m.text_of(code);
                                 let blank =
                                     m.is_space(code, len) || shown.as_deref().is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace));
+                                if vertical.is_none() {
+                                    // The gap before this glyph: what the adjustments moved, and
+                                    // the `Tc` of the letter before it, which letter spacing
+                                    // alone (no adjustment in the array) doesn't make a word gap.
+                                    let letters = prev_ink && !blank;
+                                    let total = pending + if letters { tc_gap(&ts) } else { 0.0 };
+                                    let counts = adjusted_since || (letters && tracking.is_some());
+                                    if counts && total - if letters { tracking.unwrap_or(0.0) } else { 0.0 } > thr {
+                                        if !text.ends_with(' ') {
+                                            text.push(' ');
+                                            gap_space = true;
+                                        }
+                                        in_word = false;
+                                    } else if total < -thr {
+                                        in_word = false;
+                                    }
+                                }
+                                pending = 0.0;
+                                adjusted_since = false;
+                                let skip_text = gap_space && blank && vertical.is_none();
+                                gap_space = false;
+                                prev_ink = !blank;
                                 match shown {
+                                    Some(t) if skip_text => {
+                                        carry.text_left = carry.text_left.saturating_sub(t.len());
+                                    }
                                     Some(t) => {
                                         carry.text_left = carry
                                             .text_left
@@ -1754,20 +1829,24 @@ fn interpret(
                                     continue;
                                 }
                                 let dx = -n / 1000.0 * ts.size * ts.scale;
-                                // A large gap inside TJ reads as a space.
-                                if dx - tracking > (ts.size * ts.scale).abs() * 0.2 && !text.ends_with(' ') {
-                                    text.push(' ');
-                                }
-                                // Tracking and kerning keep a word together; a larger jump
-                                // ends it (whatever the sign of the size or `Tz`).
-                                if dx - tracking > (ts.size * ts.scale).abs() * 0.2 || dx < -(ts.size * ts.scale).abs() * 0.2 {
-                                    in_word = false;
-                                }
+                                pending += adjustment_gap(n, &ts);
+                                adjusted_since = true;
                                 x_text += dx;
                             }
                         }
                     }
                 }
+                // Adjustments after the last glyph: a word space with no `Tc` in it.
+                if vertical.is_none() && adjusted_since && pending > thr && !text.ends_with(' ') {
+                    text.push(' ');
+                    gap_space = true;
+                    in_word = false;
+                }
+                if pending < -thr {
+                    in_word = false;
+                }
+                carry.gap_space = gap_space;
+                let _ = in_word;
                 tm = Matrix([1.0, 0.0, 0.0, 1.0, x_text, y_text]).then(&tm);
                 let end = tm.then(&ts.ctm).apply(0.0, ts.rise);
                 // The box from `a` to `b` along the run: from descent to ascent across it, or for
@@ -2281,7 +2360,7 @@ fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine>, bool), E
         }
         // The form starts with the graphics state at its `Do`, its own matrix applied.
         let clip = form_clip(&ts.clip, &form.bbox);
-        let mut carry = Carry { ts: Ts { ctm: form.ctm, clip, ..ts }, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), text_left: *text_left };
+        let mut carry = Carry { ts: Ts { ctm: form.ctm, clip, ..ts }, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), gap_space: false, text_left: *text_left };
         let stream = w.next_stream;
         w.next_stream = w.next_stream.saturating_add(1);
         if let Some(r) = form.obj {
@@ -3197,7 +3276,7 @@ fn replace_line_inlined(doc: &mut Document, page: usize, line: usize, text: &str
     }
     // Rebuild: the line's first operator becomes the replacement, its others go.
     let new_data = splice(&pieces, &ops, |i| if i == first { (std::mem::take(&mut replacement), false) } else { (Vec::new(), !drops.contains(&i)) });
-    let contents = rewritten_contents(doc, &streams, new_data);
+    let contents = rewritten_contents(doc, &streams, new_data)?;
     let page_ref = p.obj;
     if substituted.is_some() {
         res.set(b"Font".to_vec(), Object::Dict(fonts_res));
@@ -3362,7 +3441,7 @@ fn clear_block_inlined(doc: &mut Document, page: usize, block: usize) -> Result<
         patches.insert(s.op, replacement);
     }
     let data = splice(&pieces, &ops, |i| patches.remove(&i).map_or((Vec::new(), true), |v| (v, false)));
-    let contents = rewritten_contents(doc, &streams, data);
+    let contents = rewritten_contents(doc, &streams, data)?;
     doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
 }
@@ -4013,7 +4092,7 @@ fn rewrite_block_from(
         };
         (insert, !drop.contains(&i))
     });
-    let contents = rewritten_contents(doc, &streams, new_data);
+    let contents = rewritten_contents(doc, &streams, new_data)?;
     if new_font {
         res.set(b"Font".to_vec(), Object::Dict(fonts_res));
     }
@@ -4249,7 +4328,7 @@ fn translate_blocks_inlined(doc: &mut Document, page: usize, indexes: &[usize], 
         return Err(EditError::Invalid("a selected text operation cannot be moved".into()));
     }
     let data = splice(&pieces, &ops, |i| patches.remove(&i).map_or((Vec::new(), true), |v| (v, false)));
-    let contents = rewritten_contents(doc, &streams, data);
+    let contents = rewritten_contents(doc, &streams, data)?;
     doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
 }

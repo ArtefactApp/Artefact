@@ -1465,7 +1465,7 @@ pub(super) fn rewrite_styled_block(
         };
         (insert, !drop.contains(&i))
     });
-    let contents = rewritten_contents(doc, &streams, data);
+    let contents = rewritten_contents(doc, &streams, data)?;
     res.set(b"Font".to_vec(), Object::Dict(fonts));
     doc.update_dict(p.obj, |d| {
         d.set(b"Contents".to_vec(), contents);
