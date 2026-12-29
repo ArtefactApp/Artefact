@@ -697,6 +697,83 @@ pub(super) fn leave_clip(ops: &[Op], at: usize, first_row: Option<usize>) -> Opt
 
 /// Rewrite visual rows while keeping the source style on each surviving character. Resource
 /// names may differ between Unicode subsets of the same face; encoding searches those subsets.
+/// Operator index of the paragraph's first text object, and of the next line's text object
+/// when one follows.
+fn paragraph_span(block: &TextBlock, lines: &[TextLine]) -> Option<(usize, Option<usize>)> {
+    let belongs: std::collections::HashSet<usize> = block.lines.iter().copied().collect();
+    let start = block.lines.iter().filter_map(|i| lines.get(*i)).map(|line| line.origin.bt_op).min()?;
+    let end =
+        block.lines.iter().filter_map(|i| lines.get(*i)).flat_map(|line| line.ops.iter().copied().chain(std::iter::once(line.origin.bt_op))).max()?;
+    let next = lines
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !belongs.contains(index))
+        .filter_map(|(_, line)| (line.origin.bt_op > end).then_some(line.origin.bt_op))
+        .min();
+    Some((start, next))
+}
+
+/// The scope shared by every line of the paragraph, when each one is in the same marked region.
+fn shared_scope(block: &TextBlock, lines: &[TextLine]) -> Option<usize> {
+    let mut scopes = block.lines.iter().filter_map(|i| lines.get(*i)).map(|line| line.scope);
+    let first = scopes.next().flatten()?;
+    scopes.all(|scope| scope == Some(first)).then_some(first)
+}
+
+/// Where an extra `/P` marker belongs when some row stays in the source stream: opened at the
+/// paragraph's first text object, closed after its last `ET` (`ops.len()` means after the
+/// stream). A neighbour in the same text object has no `BT` of its own, so the marker then opens
+/// after `BT` and closes before the neighbour's text, and `BT` and `ET` stay matched. `None`
+/// when the paragraph is already one marked region and the next line is in another.
+fn paragraph_marker(block: &TextBlock, lines: &[TextLine], ops: &[Op]) -> Option<(usize, Option<usize>, usize)> {
+    let (start, next) = paragraph_span(block, lines)?;
+    if let Some(region) = shared_scope(block, lines)
+        && let Some(at) = next
+    {
+        let next_scope = lines.iter().find(|line| line.origin.bt_op == at).map(|line| line.scope);
+        if next_scope != Some(Some(region)) {
+            return None;
+        }
+    }
+    let belongs: std::collections::HashSet<usize> = block.lines.iter().copied().collect();
+    let end =
+        block.lines.iter().filter_map(|i| lines.get(*i)).flat_map(|line| line.ops.iter().copied().chain(std::iter::once(line.origin.bt_op))).max()?;
+    let after_text = ops
+        .iter()
+        .enumerate()
+        .skip(end.saturating_add(1))
+        .find(|(_, op)| op.op.as_slice() == b"ET")
+        .map(|(index, _)| index.saturating_add(1))
+        .unwrap_or(ops.len());
+    let neighbour = lines
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !belongs.contains(index))
+        .filter_map(|(_, line)| line.ops.iter().copied().filter(|op| *op > end).min())
+        .min();
+    let open = block.lines.iter().filter_map(|i| lines.get(*i)).flat_map(|line| line.ops.iter().copied()).min()?;
+    if let Some(op) = neighbour.filter(|op| *op < after_text) {
+        // `BT` stays outside the marker. Both ends are inside the one text object.
+        if open > start {
+            return Some((open, None, op));
+        }
+    }
+    // The last paragraph of a shared text object has no neighbour after it: open at this
+    // paragraph's first operator and close before the shared `ET`.
+    let preceding =
+        lines.iter().enumerate().filter(|(index, _)| !belongs.contains(index)).any(|(_, line)| line.ops.iter().any(|op| *op > start && *op < open));
+    if preceding {
+        if let Some(et) = after_text.checked_sub(1).filter(|index| ops.get(*index).is_some_and(|op| op.op.as_slice() == b"ET"))
+            && open > start
+            && open < et
+        {
+            return Some((open, None, et));
+        }
+        return None;
+    }
+    Some((start, None, after_text))
+}
+
 pub(super) fn rewrite_styled_block(
     doc: &mut Document,
     page: usize,
@@ -1507,6 +1584,14 @@ pub(super) fn rewrite_styled_block(
         .ok_or_else(|| EditError::Invalid("the paragraph is drawn in a space it cannot be edited in".into()))?;
     let (tx, ty) = back.apply(dx, dy);
     block_ops.push(Op::new("cm", vec![n(1.0), n(0.0), n(0.0), n(1.0), n(tx), n(ty)]));
+    // A new row can land one leading above the next paragraph and look like the same paragraph.
+    // When every row is in this rewrite, a paragraph marker keeps them in one scope so the
+    // neighbour stays out (#2517). A row left in the source stream cannot share that marker, so
+    // it is omitted there and geometry groups those rows as before.
+    let marked = kept.iter().all(|row| !*row);
+    if marked {
+        block_ops.push(Op::new("BMC", vec![Object::name("P")]));
+    }
     let crop = p.crop(doc);
     let centered = is_centred(block, lines, (crop[0] + crop[2]) / 2.0, first.size);
     let source_leading = block
@@ -1565,8 +1650,8 @@ pub(super) fn rewrite_styled_block(
         }
         // A row drawn in several fonts is marked as one line, so it reads back as one (see
         // `continues_font`).
-        let marked = row.first().is_some_and(|first_item| row.iter().any(|item| item.2 != first_item.2));
-        if marked {
+        let mixed_row = row.first().is_some_and(|first_item| row.iter().any(|item| item.2 != first_item.2));
+        if mixed_row {
             block_ops.push(Op::new("BMC", vec![Object::name("PCEdLine")]));
         }
         while pos < row.len() {
@@ -1700,7 +1785,7 @@ pub(super) fn rewrite_styled_block(
             x += segment_width;
             pos = end;
         }
-        if marked {
+        if mixed_row {
             block_ops.push(Op::new("EMC", vec![]));
         }
         baseline -= if style.line_spacing.is_none() && style.size.is_none() {
@@ -1708,6 +1793,9 @@ pub(super) fn rewrite_styled_block(
         } else {
             style.line_spacing.unwrap_or(1.5).clamp(0.5, 5.0) * style.size.unwrap_or(anchor.size)
         };
+    }
+    if marked {
+        block_ops.push(Op::new("EMC", vec![]));
     }
     block_ops.push(Op::new("Q", vec![]));
     // the rewrite itself; then the state the rows left in force, which what follows them expects
@@ -1721,18 +1809,41 @@ pub(super) fn rewrite_styled_block(
     // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
     let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
     let mut advances = dropped_advances(doc, &ops, &res, &drop);
-    let data = splice(&pieces, &ops, |i| {
+    // A kept source row sits outside `block_ops`: bound the whole paragraph with a marker when
+    // one is safe. The close is not part of `block_ops`, which can end inside a text object.
+    let marker = if marked { None } else { paragraph_marker(block, lines, &ops) };
+    let mut data = splice(&pieces, &ops, |i| {
+        let mut insert = Vec::new();
+        if let Some((open_at, next, close)) = marker {
+            if i == open_at {
+                insert.push(Op::new("BMC", vec![Object::name("P")]));
+            }
+            if next.is_none() && i == close {
+                insert.push(Op::new("EMC", vec![]));
+            }
+            if next == Some(i) {
+                insert.push(Op::new("EMC", vec![]));
+            }
+        }
         // what the rows left in force goes back inside the clip, so the group's own `Q` still ends it
-        let mut insert = if i == at {
+        let block_insert = if i == at {
             [clip_out.clone(), block_ops[..drawn].to_vec(), clip_back.clone(), block_ops[drawn..].to_vec()].concat()
         } else {
             Vec::new()
         };
+        insert.extend(block_insert);
         let keep = !drop.contains(&i);
         insert.extend(dropped_side_effects(&ops, i, keep, split.then_some(start)));
         insert.extend(advances.remove(&i));
         (insert, keep)
     });
+    // The close of a marker past the last operator goes after the stream's last piece.
+    if let Some((_, None, close)) = marker
+        && close >= ops.len()
+        && let Some(last) = data.last_mut()
+    {
+        last.extend_from_slice(b"\nEMC\n");
+    }
     let contents = rewritten_contents(doc, &streams, data)?;
     res.set(b"Font".to_vec(), Object::Dict(fonts));
     doc.update_dict(p.obj, |d| {
