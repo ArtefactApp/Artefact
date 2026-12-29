@@ -285,7 +285,7 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                 }
                 for _ in 0..12 {
                     rig.wait(3);
-                    frames.push(rig.grab(892.0, 0.35));
+                    frames.push(rig.grab(0.0, 0.35));
                 }
                 rig.settle(1.0);
             }
