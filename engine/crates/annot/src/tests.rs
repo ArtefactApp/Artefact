@@ -2296,3 +2296,20 @@ fn square_and_circle_with_a_cloudy_border_are_drawn_as_clouds() {
         assert!(count(&cloud) > count(&plain) + 4, "{sub} should have scalloped edges");
     }
 }
+
+#[test]
+fn a_comments_line_fill_and_text_have_their_own_opacity() {
+    let mut d = pdfcraft_cos::Dict::new();
+    d.set(b"Subtype".to_vec(), Object::name("Square"));
+    d.set(b"Rect".to_vec(), Object::Array([10.0, 10.0, 110.0, 70.0].into_iter().map(Object::Real).collect()));
+    d.set(b"C".to_vec(), Object::Array([1.0, 0.0, 0.0].into_iter().map(Object::Real).collect()));
+    d.set(b"CA".to_vec(), Object::Real(0.8));
+    assert_eq!(appearance::part_opacity(&d), appearance::PartOpacity { line: 0.8, fill: 0.8, text: 0.8 });
+    d.set(b"ca".to_vec(), Object::Real(0.3));
+    d.set(b"PCTextOpacity".to_vec(), Object::Real(0.6));
+    assert_eq!(appearance::part_opacity(&d), appearance::PartOpacity { line: 0.8, fill: 0.3, text: 0.6 });
+    let ap = appearance::build(&d).expect("drawn");
+    let gs0 = ap.dict.get(b"Resources").and_then(|r| r.as_dict()).and_then(|r| r.get(b"ExtGState")).and_then(|g| g.as_dict()).and_then(|g| g.get(b"GS0")).and_then(|g| g.as_dict()).cloned().unwrap();
+    assert_eq!(gs0.get(b"CA").and_then(|o| o.as_f64()), Some(0.8));
+    assert_eq!(gs0.get(b"ca").and_then(|o| o.as_f64()), Some(0.3));
+}

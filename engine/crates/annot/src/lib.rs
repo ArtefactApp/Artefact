@@ -2229,6 +2229,9 @@ pub fn set_style(
         }
         if let Some(o) = opacity {
             let o = o.clamp(0.0, 1.0);
+            // One opacity for the whole comment: a separate fill or text opacity goes.
+            d.remove(b"ca");
+            d.remove(b"PCTextOpacity");
             if o < 1.0 {
                 d.set(b"CA".to_vec(), Object::Real(o));
             } else {
