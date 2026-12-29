@@ -433,7 +433,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
     let rect = [rect[0].min(rect[2]), rect[1].min(rect[3]), rect[0].max(rect[2]), rect[1].max(rect[3])];
     // Cloudy borders (§12.5.4) are drawn for polygons only.
     let cloudy = d.get(b"BE").and_then(|b| b.as_dict()).is_some_and(|b| b.name(b"S") == Some(b"C"));
-    if cloudy && subtype != b"Polygon" {
+    if cloudy && !matches!(subtype.as_slice(), b"Polygon" | b"Square" | b"Circle") {
         return None;
     }
     let opacity = d.get(b"CA").and_then(|o| o.as_f64()).unwrap_or(1.0).clamp(0.0, 1.0);
@@ -549,7 +549,21 @@ pub fn build(d: &Dict) -> Option<Stream> {
             if let Some(s) = stroke {
                 c.push_str(&format!("{}{} w\n{}", rg_stroke(s), n(w), dash(d)));
             }
-            if subtype == b"Square" {
+            if cloudy {
+                // A cloudy border (§12.5.4) follows the outline: the rectangle's corners, or a
+                // polygon through the oval.
+                let pts: Vec<(f64, f64)> = if subtype == b"Square" {
+                    vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                } else {
+                    let (cx, cy, rx, ry) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) / 2.0, (y1 - y0) / 2.0);
+                    (0..48).map(|i| {
+                        let t = std::f64::consts::TAU * f64::from(i) / 48.0;
+                        (cx + rx * t.cos(), cy + ry * t.sin())
+                    }).collect()
+                };
+                let intensity = d.get(b"BE").and_then(|b| b.as_dict()).and_then(|b| b.get(b"I")).and_then(|i| i.as_f64()).unwrap_or(1.0);
+                c.push_str(&cloud_path(&pts, cloud_radius(w) * intensity.clamp(0.5, 2.0)));
+            } else if subtype == b"Square" {
                 c.push_str(&format!("{} {} {} {} re\n", n(x0), n(y0), n(x1 - x0), n(y1 - y0)));
             } else {
                 c.push_str(&ellipse(x0, y0, x1, y1));

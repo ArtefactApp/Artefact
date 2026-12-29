@@ -2279,3 +2279,20 @@ fn a_four_entry_colour_with_a_null_is_drawn_as_cmyk() {
     let content = display.map(|d| ap_content(&d, &list(&d, 0).remove(0))).unwrap_or_default();
     assert!(!content.contains("0 1 1 RG"), "a reference is not read as 0: {content}");
 }
+
+#[test]
+fn square_and_circle_with_a_cloudy_border_are_drawn_as_clouds() {
+    for sub in ["Square", "Circle"] {
+        let mut d = pdfcraft_cos::Dict::new();
+        d.set(b"Subtype".to_vec(), Object::name(sub));
+        d.set(b"Rect".to_vec(), Object::Array([10.0, 10.0, 110.0, 70.0].into_iter().map(Object::Real).collect()));
+        d.set(b"C".to_vec(), Object::Array([1.0, 0.0, 0.0].into_iter().map(Object::Real).collect()));
+        let plain = appearance::build(&d).expect("plain shape").decoded().unwrap();
+        let mut be = pdfcraft_cos::Dict::new();
+        be.set(b"S".to_vec(), Object::name("C"));
+        d.set(b"BE".to_vec(), Object::Dict(be));
+        let cloud = appearance::build(&d).expect("a cloudy border is drawn").decoded().unwrap();
+        let count = |b: &[u8]| b.windows(3).filter(|w| w == b" c\n").count();
+        assert!(count(&cloud) > count(&plain) + 4, "{sub} should have scalloped edges");
+    }
+}
