@@ -99,6 +99,13 @@ fn selected(doc: &Document, d: &Dict, which: Which) -> bool {
     }
 }
 
+/// Whether `d` is a reply: it has an `/IRT` and its `/RT` is not `/Group` (an unknown or malformed
+/// `/RT` reads as a reply too, ISO 32000-2 Table 170). A reply is never drawn into the page; it
+/// goes with the comment it answers. A group member is any annotation, drawn as one.
+fn is_reply(d: &Dict) -> bool {
+    d.contains(b"IRT") && d.name(b"RT") != Some(b"Group")
+}
+
 /// An XObject name that is not already on the page, so a later flatten cannot replace `PCFl0`.
 fn xobject_name(existing: &Dict, pending: &Dict, n: &mut u32) -> String {
     loop {
@@ -137,7 +144,7 @@ fn undrawn_on(doc: &Document, all: &[pdfcraft_model::Page], pages: &[usize], whi
         for entry in &list {
             let Some(d) = doc.resolve(entry).as_dict().cloned() else { continue };
             let flags = d.get(b"F").and_then(|f| doc.resolve(f).as_int()).unwrap_or(0);
-            if !selected(doc, &d, which) || flags & (HIDDEN | NO_VIEW) != 0 {
+            if !selected(doc, &d, which) || flags & (HIDDEN | NO_VIEW) != 0 || is_reply(&d) {
                 continue;
             }
             let widget = d.name(b"Subtype") == Some(b"Widget");
@@ -201,7 +208,7 @@ fn flatten_in(doc: &mut Document, pages: &[usize], which: Which) -> Result<usize
             let Some(r) = entry.as_ref() else { continue };
             let d = doc.resolve(entry).as_dict().cloned().unwrap_or_default();
             let subtype = d.name(b"Subtype").unwrap_or_default();
-            if subtype == b"Widget" || !selected(doc, &d, which) {
+            if subtype == b"Widget" || !selected(doc, &d, which) || is_reply(&d) {
                 continue;
             }
             let flags = d.get(b"F").and_then(|f| doc.resolve(f).as_int()).unwrap_or(0);
@@ -222,7 +229,7 @@ fn flatten_in(doc: &mut Document, pages: &[usize], which: Which) -> Result<usize
                 continue;
             }
             let flags = d.get(b"F").and_then(|f| doc.resolve(f).as_int()).unwrap_or(0);
-            if flags & (HIDDEN | NO_VIEW) != 0 {
+            if flags & (HIDDEN | NO_VIEW) != 0 || is_reply(d) {
                 continue;
             }
             let rect = nums(doc, d.get(b"Rect")).filter(|r| r.len() == 4).map(|r| [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])]);
@@ -268,18 +275,33 @@ fn flatten_in(doc: &mut Document, pages: &[usize], which: Which) -> Result<usize
         if gone.is_empty() && gone_inline.is_empty() {
             continue;
         }
-        // Pop-ups and replies of what was flattened go too, except a reply that stayed because
-        // it could not be drawn: its content would go with nothing in its place.
-        for entry in &list {
-            let Some(r) = entry.as_ref() else { continue };
-            if undrawn.contains(&r) {
-                continue;
+        // Pop-ups and replies of what was flattened go too, to any depth and whatever the order
+        // they are listed in; a reply to a reply goes with the comment at the bottom of its chain.
+        // A reply whose comment stays (hidden, or one nothing was drawn for) stays. A group member
+        // is not a reply: it goes only when it was flattened itself. An inline entry has no
+        // reference, so it is matched by what it points at; each entry is visited once per pass,
+        // so a loop of replies ends.
+        loop {
+            let mut grew = false;
+            for (k, entry) in list.iter().enumerate() {
+                let obj = doc.resolve(entry);
+                let Some(d) = obj.as_dict() else { continue };
+                if entry.as_ref().is_some_and(|r| gone.contains(&r) || undrawn.contains(&r)) || gone_inline.contains(&k) {
+                    continue;
+                }
+                let points_at = |key: &[u8]| d.reference(key).is_some_and(|t| gone.contains(&t));
+                let goes = (points_at(b"Parent") && d.name(b"Subtype") == Some(b"Popup")) || (is_reply(d) && points_at(b"IRT"));
+                if !goes {
+                    continue;
+                }
+                match entry.as_ref() {
+                    Some(r) => gone.insert(r),
+                    None => gone_inline.insert(k),
+                };
+                grew = true;
             }
-            let obj = doc.get(r);
-            let Some(d) = obj.as_dict() else { continue };
-            let points_at = |k: &[u8]| d.reference(k).is_some_and(|t| gone.contains(&t));
-            if points_at(b"Parent") && d.name(b"Subtype") == Some(b"Popup") || points_at(b"IRT") {
-                gone.insert(r);
+            if !grew {
+                break;
             }
         }
         let kept: Vec<Object> = list
