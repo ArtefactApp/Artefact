@@ -253,7 +253,8 @@ fn page_images_in(doc: &Document, page: usize) -> Result<Vec<PageImage>, EditErr
                         for (n, v) in b.iter_mut().zip(a) {
                             *n = v.as_f64()?;
                         }
-                        Some(b)
+                        // Corners in either order are the one rectangle (ISO 32000-2 §7.9.5).
+                        Some([b[0].min(b[2]), b[1].min(b[3]), b[0].max(b[2]), b[1].max(b[3])])
                     })
                 }) else {
                     continue;
@@ -292,8 +293,8 @@ fn page_images_in(doc: &Document, page: usize) -> Result<Vec<PageImage>, EditErr
                 name: String::from_utf8_lossy(name).into_owned(),
                 object: resource.as_ref(),
                 is_form,
-                width: if is_form { 0 } else { s.dict.int(b"Width").unwrap_or(0).clamp(0, u32::MAX as i64) as u32 },
-                height: if is_form { 0 } else { s.dict.int(b"Height").unwrap_or(0).clamp(0, u32::MAX as i64) as u32 },
+                width: if is_form { 0 } else { size_of(doc, &s.dict, b"Width").clamp(0, u32::MAX as i64) as u32 },
+                height: if is_form { 0 } else { size_of(doc, &s.dict, b"Height").clamp(0, u32::MAX as i64) as u32 },
                 stream: pieces.piece_of(op.span.start),
                 op: i,
                 draw_matrix: ctm.0,
@@ -339,7 +340,8 @@ pub fn reading_images(doc: &Document, page: usize) -> Result<Vec<PageImage>, Edi
                             |b| {
                                 let a = b.as_array()?;
                                 let [x0, y0, x1, y1] = a.as_slice() else { return None };
-                                Some(form.ctm.bbox([x0.as_f64()?, y0.as_f64()?, x1.as_f64()?, y1.as_f64()?]))
+                                let (x0, y0, x1, y1) = (x0.as_f64()?, y0.as_f64()?, x1.as_f64()?, y1.as_f64()?);
+                                Some(form.ctm.bbox([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]))
                             },
                         );
                     let clip = bounds.map_or(st.placement.clip, |b| intersection(st.placement.clip, b).unwrap_or([0.0; 4]));
@@ -368,8 +370,8 @@ pub fn reading_images(doc: &Document, page: usize) -> Result<Vec<PageImage>, Edi
                     name: String::from_utf8_lossy(name).into_owned(),
                     object: Some(r),
                     is_form: false,
-                    width: s.dict.int(b"Width").unwrap_or(0).max(0) as u32,
-                    height: s.dict.int(b"Height").unwrap_or(0).max(0) as u32,
+                    width: size_of(doc, &s.dict, b"Width").max(0) as u32,
+                    height: size_of(doc, &s.dict, b"Height").max(0) as u32,
                     stream: stream(op),
                     op: i,
                     draw_matrix: ctm.0,
@@ -846,4 +848,9 @@ fn translate_images_inlined(doc: &mut Document, page: usize, indexes: &[usize], 
     let contents = crate::text::rewritten_contents(doc, &all, data);
     doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
+}
+
+/// An image's `/Width` or `/Height`, written directly or by reference (ISO 32000-2 §7.3.10).
+fn size_of(doc: &Document, d: &Dict, key: &[u8]) -> i64 {
+    d.get(key).and_then(|o| doc.resolve(o).as_int()).unwrap_or(0)
 }

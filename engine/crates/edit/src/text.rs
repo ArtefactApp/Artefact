@@ -972,7 +972,7 @@ pub(crate) fn content_streams_within(doc: &Document, page: &Dict, budget: &mut D
     let mut out = Vec::with_capacity(list.len());
     for o in list {
         let data = match &*doc.resolve(&o) {
-            Object::Stream(s) => match budget.decode(s) {
+            Object::Stream(s) => match budget.decode(&doc.with_resolved_decode_parms(s)) {
                 Ok(data) => data,
                 Err(e) if budget.remaining() == 0 => return Err(EditError::Invalid(format!("the page content is too large to read: {e}"))),
                 Err(_) => Vec::new(),

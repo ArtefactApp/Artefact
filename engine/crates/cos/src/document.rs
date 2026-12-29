@@ -1125,6 +1125,33 @@ impl Document {
         }
     }
 
+    /// `stream` with its `/DecodeParms` read through any references: the entry itself, its items
+    /// when it is an array, and the values in each parameter dictionary (ISO 32000-2 §7.3.10). A
+    /// [`Stream`] has no document to follow them in, so a stream that gives them by reference
+    /// would be decoded without its predictor, and read with the predictor's tag bytes in it.
+    pub fn with_resolved_decode_parms(&self, stream: &crate::Stream) -> crate::Stream {
+        let Some(parms) = stream.dict.get(b"DecodeParms") else { return stream.clone() };
+        let one = |o: &Object| -> Object {
+            match self.resolve(o).as_ref() {
+                Object::Dict(d) => {
+                    let mut out = Dict::new();
+                    for (k, v) in d.iter() {
+                        out.set(k.clone(), self.resolve(v).as_ref().clone());
+                    }
+                    Object::Dict(out)
+                }
+                other => other.clone(),
+            }
+        };
+        let resolved = match self.resolve(parms).as_ref() {
+            Object::Array(items) => Object::Array(items.iter().map(one).collect()),
+            _ => one(parms),
+        };
+        let mut out = stream.clone();
+        out.dict.set(b"DecodeParms".to_vec(), resolved);
+        out
+    }
+
     /// Resolve and return a dictionary (a stream's dictionary counts).
     pub fn dict(&self, o: &Object) -> Option<Dict> {
         self.resolve(o).as_dict().cloned()
