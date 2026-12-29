@@ -66,6 +66,7 @@ fn wake() {
 
 /// The engine: 0 not asked yet, 1 starting, 2 ready, 3 failed.
 static TTS: AtomicU64 = AtomicU64::new(0);
+static DEFAULT_TAG: Mutex<String> = Mutex::new(String::new());
 static VOICES: Mutex<Vec<VoiceInfo>> = Mutex::new(Vec::new());
 /// What the engine reported, with the utterance it is about.
 static SPEECH: Mutex<VecDeque<(u64, Said)>> = Mutex::new(VecDeque::new());
@@ -95,8 +96,16 @@ pub fn tts_voices() -> Vec<VoiceInfo> {
     lock(&VOICES).clone()
 }
 
+/// The speech engine's default language, independent of the display locale.
+pub fn default_voice_tag() -> String {
+    #[cfg(target_os = "android")]
+    tts_open();
+    lock(&DEFAULT_TAG).clone()
+}
+
 /// From Java: the engine is up (`true`) or is not there, with its voices.
-pub fn on_tts(ok: bool, voices: Vec<VoiceInfo>) {
+pub fn on_tts(ok: bool, voices: Vec<VoiceInfo>, default_tag: String) {
+    *lock(&DEFAULT_TAG) = default_tag;
     *lock(&VOICES) = voices;
     TTS.store(if ok { 2 } else { 3 }, Ordering::Relaxed);
     wake();

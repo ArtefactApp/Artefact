@@ -6,7 +6,7 @@ use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
 use super::State;
-use super::data::{GROUPS, LANGUAGES, SYSTEM_LANGUAGE, VOICES};
+use super::data::{GROUPS, LANGUAGES, VOICES};
 use crate::kit::rows::{self, Row};
 use crate::kit::text;
 use crate::mock::{Category, Data};
@@ -43,14 +43,23 @@ pub fn language(ui: &mut Ui, data: &mut Data) {
     });
 }
 
+fn selected_voice(preference: Option<usize>, default_tag: &str) -> Option<usize> {
+    use crate::screens::audio::VOICE_TAGS;
+    preference.filter(|&i| i < VOICE_TAGS.len()).or_else(|| {
+        VOICE_TAGS.iter().position(|tag| default_tag.eq_ignore_ascii_case(tag))
+            .or_else(|| VOICE_TAGS.iter().position(|tag| default_tag.split('-').next() == Some(*tag)))
+    })
+}
+
 /// Read aloud language: the phone's, or one of the voices it has.
 pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
     text::intro(ui, tr("settings_read_aloud_language_body"));
     text::section_heading(ui, tr("common_tool_read_aloud"), false);
     rows::panel(ui, |ui, list| {
-        let system = trf("settings_language_system", &[&SYSTEM_LANGUAGE]);
-        let on = data.prefs.voice.is_none();
-        let row = Row::new(&system)
+        let default_tag = crate::voice::bridge::default_voice_tag();
+        let selected = selected_voice(data.prefs.voice, &default_tag);
+        let on = data.prefs.voice.is_none_or(|i| i >= VOICES.len());
+        let row = Row::new(tr("read_aloud_system_default"))
             .icon(choice_icon(on, Icon::Volume), Color::BLUE)
             .note_if(on.then_some(tr("read_aloud_language_selected")));
         if list.nav(ui, row).clicked {
@@ -61,7 +70,7 @@ pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
             ui.padded(vec2(18.0, 12.0), |ui| ui.caption(none));
         }
         for (i, name) in VOICES.iter().enumerate() {
-            let on = data.prefs.voice == Some(i);
+            let on = selected == Some(i);
             let tile = if on { Color::BLUE } else { Color::INDIGO };
             let row =
                 Row::new(name).icon(choice_icon(on, Icon::Volume), tile).note_if(on.then_some(tr("read_aloud_language_selected")));
@@ -280,4 +289,15 @@ pub fn ocr(state: &mut State, ui: &mut Ui, data: &mut Data) {
         }
         ui.ctx.haptic(Feel::Tick);
     }
+}
+
+#[test]
+fn speech_language_follows_the_engine_unless_overridden() {
+    use crate::screens::audio::VOICE_TAGS;
+    assert_eq!(VOICE_TAGS.len(), VOICES.len());
+    assert_eq!(selected_voice(None, "ar-EG"), Some(0));
+    assert_eq!(selected_voice(None, "en-gb"), Some(4));
+    assert_eq!(selected_voice(Some(5), "fr-FR"), Some(5));
+    assert_eq!(selected_voice(None, ""), None);
+    assert_eq!(selected_voice(Some(99), "fr-FR"), Some(6));
 }

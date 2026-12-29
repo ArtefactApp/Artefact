@@ -282,6 +282,7 @@ quick_todo_add_tile	Riquadro Da fare nelle Impostazioni rapide
 quick_todo_new_list	Nuovo elenco
 read_aloud_language_selected	Selezionata
 read_aloud_stop_reading	Interrompi lettura
+read_aloud_system_default	Predefinita di sistema
 read_aloud_voice_settings	Impostazioni vocali
 root_skip	Salta
 rs_archive_n	Archivio (%d)

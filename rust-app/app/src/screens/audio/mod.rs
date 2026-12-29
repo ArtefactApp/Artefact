@@ -24,14 +24,16 @@ pub struct State {
     pub voice_notes: voice_notes::State,
 }
 
+/// Stable preference order shared with the Read aloud language list.
+pub(crate) const VOICE_TAGS: [&str; 14] = [
+    "ar", "zh-CN", "nl-NL", "en-IN", "en-GB", "en-US", "fr-FR", "de-DE", "it-IT", "ja-JP", "pt-BR", "ru-RU",
+    "es-ES", "es-US",
+];
+
 /// The language tag Read aloud speaks in: Settings ▸ Read aloud language
 /// (an index of `settings::data::VOICES`), "" for the phone's own.
 pub fn speech_lang(data: &Data) -> &'static str {
-    const TAGS: [&str; 14] = [
-        "ar", "zh-CN", "nl-NL", "en-IN", "en-GB", "en-US", "fr-FR", "de-DE", "it-IT", "ja-JP", "pt-BR", "ru-RU",
-        "es-ES", "es-US",
-    ];
-    data.prefs.voice.and_then(|i| TAGS.get(i).copied()).unwrap_or("")
+    data.prefs.voice.and_then(|i| VOICE_TAGS.get(i).copied()).unwrap_or("")
 }
 
 /// Read aloud's speed (an index of [`player::SPEEDS`]), the same in the

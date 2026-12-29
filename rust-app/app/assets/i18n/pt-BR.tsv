@@ -282,6 +282,7 @@ quick_todo_add_tile	Bloco Tarefas nas Configurações rápidas
 quick_todo_new_list	Nova lista
 read_aloud_language_selected	Selecionado
 read_aloud_stop_reading	Parar leitura
+read_aloud_system_default	Padrão do sistema
 read_aloud_voice_settings	Configurações de voz
 root_skip	Pular
 rs_archive_n	Arquivo (%d)

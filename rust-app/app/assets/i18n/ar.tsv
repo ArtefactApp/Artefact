@@ -290,6 +290,7 @@ quick_todo_add_tile	مربع المهام في الإعدادات السريعة
 quick_todo_new_list	قائمة جديدة
 read_aloud_language_selected	محددة
 read_aloud_stop_reading	إيقاف القراءة
+read_aloud_system_default	الافتراضي في النظام
 read_aloud_voice_settings	إعدادات الصوت
 root_skip	تخطي
 rs_archive_n	الأرشيف (%d)

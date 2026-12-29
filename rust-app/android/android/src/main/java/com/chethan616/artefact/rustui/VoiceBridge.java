@@ -35,7 +35,7 @@ final class VoiceBridge {
     /** TTS engines refuse text longer than getMaxSpeechInputLength (4000); stay under it. */
     private static final int CHUNK = 3500;
 
-    private static native void nativeTts(boolean ok, String voices);
+    private static native void nativeTts(boolean ok, String voices, String defaultTag);
 
     /** kind: 0 started, 1 a word (UTF-16 start..end), 2 done, 3 failed. */
     private static native void nativeSpeech(long id, int kind, int start, int end);
@@ -61,6 +61,8 @@ final class VoiceBridge {
 
     // ----- speech -----
     private TextToSpeech tts;
+    private Voice defaultVoice;
+    private boolean languageOverridden;
     private boolean ttsReady;
     private boolean ttsFailed;
     /** A speak that arrived before the engine was up: id, rate, lang, text. */
@@ -353,10 +355,19 @@ final class VoiceBridge {
         tts = new TextToSpeech(activity.getApplicationContext(), status -> main.post(() -> {
             if (status != TextToSpeech.SUCCESS || tts == null) {
                 ttsFailed = true;
-                nativeTts(false, "");
+                nativeTts(false, "", "");
                 return;
             }
             tts.setOnUtteranceProgressListener(new Progress());
+            // Remember the engine's own choice before any explicit language override.
+            try {
+                defaultVoice = tts.getDefaultVoice();
+                if (defaultVoice == null) {
+                    defaultVoice = tts.getVoice();
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Default voice unavailable", e);
+            }
             StringBuilder voices = new StringBuilder();
             try {
                 for (Voice v : tts.getVoices()) {
@@ -367,7 +378,8 @@ final class VoiceBridge {
                 Log.w(TAG, "voices", e);
             }
             ttsReady = true;
-            nativeTts(true, voices.toString());
+            nativeTts(true, voices.toString(),
+                    defaultVoice == null ? "" : defaultVoice.getLocale().toLanguageTag());
             if (pendingSpeak != null) {
                 Object[] p = pendingSpeak;
                 pendingSpeak = null;
@@ -405,11 +417,22 @@ final class VoiceBridge {
             }
             return;
         }
-        if (lang != null && !lang.isEmpty()) {
-            int r = tts.setLanguage(Locale.forLanguageTag(lang));
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.setLanguage(Locale.getDefault());
+        boolean explicit = lang != null && !lang.isEmpty();
+        if (explicit && tts.setLanguage(Locale.forLanguageTag(lang)) >= TextToSpeech.LANG_AVAILABLE) {
+            languageOverridden = true;
+        } else if (languageOverridden) {
+            // Switching back to System default must also undo the last setLanguage.
+            if (defaultVoice == null || tts.setVoice(defaultVoice) != TextToSpeech.SUCCESS) {
+                tts.shutdown();
+                tts = null;
+                ttsReady = false;
+                defaultVoice = null;
+                languageOverridden = false;
+                pendingSpeak = new Object[] {id, rate, lang, text};
+                ttsInit();
+                return;
             }
+            languageOverridden = false;
         }
         tts.setSpeechRate(Math.max(0.25f, Math.min(4f, rate)));
         speaking = id;

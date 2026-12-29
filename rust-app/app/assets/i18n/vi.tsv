@@ -282,6 +282,7 @@ quick_todo_add_tile	Ô Việc cần làm trong Cài đặt nhanh
 quick_todo_new_list	Danh sách mới
 read_aloud_language_selected	Đã chọn
 read_aloud_stop_reading	Dừng đọc
+read_aloud_system_default	Mặc định hệ thống
 read_aloud_voice_settings	Cài đặt giọng đọc
 root_skip	Bỏ qua
 rs_archive_n	Lưu trữ (%d)

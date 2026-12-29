@@ -283,6 +283,7 @@ quick_todo_add_tile	Hızlı Ayarlar'da Yapılacaklar kutucuğu
 quick_todo_new_list	Yeni liste
 read_aloud_language_selected	Seçili
 read_aloud_stop_reading	Okumayı durdur
+read_aloud_system_default	Sistem varsayılanı
 read_aloud_voice_settings	Ses ayarları
 root_skip	Atla
 rs_archive_n	Arşiv (%d)
