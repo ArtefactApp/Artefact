@@ -5,6 +5,7 @@
 pub mod canvas;
 pub mod chips;
 pub mod clean;
+pub mod doc_shell;
 pub mod editor;
 pub mod field;
 pub mod fonts;

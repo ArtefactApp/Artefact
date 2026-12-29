@@ -65,6 +65,18 @@ pub enum Glyph {
     Minus,
     ImagePlus,
     CommentPlus,
+    /// Thumbnails: a window with a column on its leading side.
+    Sidebar,
+    /// Markup: a nib in a circle.
+    Markup,
+    /// Fill & Sign: a field with a pen over it.
+    FormFill,
+    /// Edit Text: a T with a pen.
+    EditText,
+    /// Info on a bar: a bare i.
+    InfoMark,
+    /// Share on a bar: a tray with an arrow out of it.
+    ShareBox,
 }
 
 impl Glyph {
@@ -245,6 +257,40 @@ impl Glyph {
                 "M9 10 L15 10",
                 "M12 7 L12 13",
             ],
+            Glyph::Sidebar => &[
+                "M5.5 5 L18.5 5 A3 3 0 0 1 21.5 8 L21.5 16 A3 3 0 0 1 18.5 19 L5.5 19 A3 3 0 0 1 2.5 16 L2.5 8 A3 3 0 0 1 5.5 5 Z",
+                "M9.5 5 L9.5 19",
+                "M5.4 8.6 L6.6 8.6",
+                "M5.4 11.2 L6.6 11.2",
+                "M5.4 13.8 L6.6 13.8",
+            ],
+            Glyph::Markup => &[
+                "M12 3.4 A8.6 8.6 0 1 0 12 20.6 A8.6 8.6 0 1 0 12 3.4 Z",
+                "M8.6 17.6 L12 8 L15.4 17.6",
+                "M9.8 14.2 L14.2 14.2",
+            ],
+            Glyph::FormFill => &[
+                "M13 7.5 L3 7.5 A2.5 2.5 0 0 0 0.5 10 L0.5 15.5 A2.5 2.5 0 0 0 3 18 L15.5 18 A2.5 2.5 0 0 0 18 15.5 L18 13",
+                "M4.2 12.8 L4.3 12.8",
+                "M7.2 12.8 L7.3 12.8",
+                "M10.2 12.8 L10.3 12.8",
+                "M14 14.8 L21.6 7.2 A1.6 1.6 0 0 0 19.4 5 L11.8 12.6 L11.2 15.4 Z",
+            ],
+            Glyph::EditText => &[
+                "M2.5 5 L14.5 5",
+                "M8.5 5 L8.5 19.5",
+                "M14 18.6 L20.9 11.7 A1.5 1.5 0 0 0 18.8 9.6 L11.9 16.5 L11.4 19.1 Z",
+            ],
+            Glyph::InfoMark => &[
+                "M9.6 10.4 L12 10.4 L12 19.6",
+                "M8.6 19.6 L15.4 19.6",
+                "M12 4.6 A0.6 0.6 0 1 0 12 5.8 A0.6 0.6 0 1 0 12 4.6 Z",
+            ],
+            Glyph::ShareBox => &[
+                "M12 14.5 L12 3",
+                "M8 6.8 L12 2.8 L16 6.8",
+                "M8.5 9.6 L7 9.6 C5.6 9.6 5 10.2 5 11.6 L5 18.6 C5 20 5.6 20.6 7 20.6 L17 20.6 C18.4 20.6 19 20 19 18.6 L19 11.6 C19 10.2 18.4 9.6 17 9.6 L15.5 9.6",
+            ],
         }
     }
 
@@ -281,13 +327,18 @@ fn paths(ctx: &mut Context, glyph: Glyph) -> std::rc::Rc<Vec<Path>> {
 /// Draws `glyph` `size` points across, centered on `center`, turned by
 /// `turn` radians, on `layer`'s painter `p`.
 pub fn draw(ui: &mut Ui, center: Vec2, size: f32, glyph: Glyph, color: Color, turn: f32) {
+    stroked(ui, center, size, glyph, color, turn, size / 12.0);
+}
+
+/// [`draw`] with lines `weight` points wide, whatever the size.
+pub fn stroked(ui: &mut Ui, center: Vec2, size: f32, glyph: Glyph, color: Color, turn: f32, weight: f32) {
     let paths = paths(ui.ctx, glyph);
     let k = size / 24.0;
     let t = Transform::translate(vec2(-12.0, -12.0))
         .then(Transform::rotate(turn))
         .then(Transform::scale(k))
         .then_translate(center);
-    let pen = Stroke::new(2.0).cap(LineCap::Round).join(LineJoin::Round);
+    let pen = Stroke::new(weight / k.max(0.01)).cap(LineCap::Round).join(LineJoin::Round);
     let mut p = ui.painter();
     for path in paths.iter() {
         p.stroke_path_transformed(path, t, &pen, color);
