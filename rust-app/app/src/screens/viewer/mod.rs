@@ -643,8 +643,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let mut actions = std::mem::take(&mut state.actions);
     actions.clear();
 
-    // The soft bands the pages pass under, with the bars.
-    doc_shell::edge_bands(ctx, &m, shown, shown);
+    // The soft band the pages pass under at the top, with the bars. Preview
+    // has none under its bottom groups.
+    doc_shell::edge_bands(ctx, &m, shown, 0.0);
 
     // The page indicator and the scrubber: shown for a while after the pages
     // move, and while the scrubber is dragged.
