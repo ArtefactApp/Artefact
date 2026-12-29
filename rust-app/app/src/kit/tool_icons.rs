@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use rust_glass::prelude::*;
-use zeno::{Angle, Cap, Fill, Join, Mask, Stroke, Transform};
+use zeno::{Cap, Fill, Join, Mask, Stroke, Transform};
 
 /// An icon of this module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -334,10 +334,17 @@ impl ToolGlyph {
         let t = if turn == 0 {
             Transform::scale(scale, scale)
         } else {
-            Transform::translation(-12.0, -12.0)
-                .then(&Transform::rotation(Angle::from_degrees(turn as f32)))
-                .then(&Transform::translation(side * 0.5, side * 0.5))
-                .then(&Transform::scale(scale, scale))
+            // Built by hand: chaining translate and rotate with `then` moves the glyph off centre.
+            let (sin, cos) = (turn as f32).to_radians().sin_cos();
+            let mid = side * 0.5;
+            Transform::new(
+                cos * scale,
+                sin * scale,
+                -sin * scale,
+                cos * scale,
+                (mid - 12.0 * cos + 12.0 * sin) * scale,
+                (mid - 12.0 * sin - 12.0 * cos) * scale,
+            )
         };
         let mut coverage = vec![0u8; (n * n) as usize];
         let mut merge = |buf: &[u8]| {
