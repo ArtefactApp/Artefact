@@ -305,6 +305,12 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                 rig.settle(1.5);
                 save(&rig, &format!("3-{name}-shut"))?;
             }
+            // A second tap on the button it came from shuts it too.
+            rig.click(wheel);
+            rig.settle(1.5);
+            rig.click(wheel);
+            rig.settle(1.5);
+            save(&rig, "4-same-button-shut")?;
             Ok(())
         }
         "legacy-glass" => {
