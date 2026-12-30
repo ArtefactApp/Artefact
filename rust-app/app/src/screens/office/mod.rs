@@ -311,7 +311,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         return;
     }
 
-    desk(ctx);
+    let plain = doc.kind == DocKind::Text;
+    state.word.plain = plain;
+    // A plain file's paper runs to the screen's edges.
+    if plain {
+        let c = word::paper(ctx.theme.dark).0;
+        fill_desk(ctx, c);
+    } else {
+        desk(ctx);
+    }
     let edit_t = ctx.animate_bool(Id::new("office edit mode"), state.word.editing, Tuning::new(0.35, 0.9));
     state.sidebar.step(ctx);
     let push = state.sidebar.push(ctx);
@@ -459,8 +467,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
 /// The ground the pages and slides lie on, as the PDF viewer's.
 fn desk(ctx: &mut Context) {
-    let screen = ctx.screen;
     let c = canvas::desk(ctx.theme.dark);
+    fill_desk(ctx, c);
+}
+
+fn fill_desk(ctx: &mut Context, c: Color) {
+    let screen = ctx.screen;
     let layer = ctx.layer(Id::new("office desk"), Order::Content);
     ctx.painter(layer, screen).fill(screen.expand(2.0), 0.0, c);
 }

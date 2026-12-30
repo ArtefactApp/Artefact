@@ -43,6 +43,8 @@ pub struct Cx<'a> {
 #[derive(Default)]
 pub struct State {
     pub editing: bool,
+    /// A plain text file: one flowing sheet, no pages and no styles.
+    pub plain: bool,
     /// The paragraph that is a text box now, and where it is in the engine.
     pub(super) open: Option<usize>,
     open_src: Option<(u32, u32)>,
@@ -116,7 +118,7 @@ enum Key2 {
 }
 
 /// The paper and its ink, for light and dark.
-fn paper(dark: bool) -> (Color, Color) {
+pub fn paper(dark: bool) -> (Color, Color) {
     if dark {
         (Color::rgb(0.118, 0.118, 0.133), Color::rgb(0.91, 0.91, 0.925))
     } else {
@@ -283,18 +285,31 @@ pub fn show(
         }
     }
     poll_state(st, doc, cx);
+    // A plain file has one style: a long first line is not a heading.
+    if st.plain {
+        for p in &mut doc.paras {
+            p.look = Default::default();
+        }
+    }
     if doc.loading || st.asked.is_some() {
         ctx.request_repaint();
     }
     let (paper_c, ink) = paper(ctx.theme.dark);
-    let page_w = (area.width() - SIDE * 2.0).clamp(240.0, 840.0);
+    let plain = st.plain;
+    // A plain file is the screen itself, as Files shows it.
+    let gutter = if plain { 0.0 } else { SIDE };
+    let page_w = if plain { area.width() } else { (area.width() - SIDE * 2.0).clamp(240.0, 840.0) };
     let ratio = cx.info.page(0).map_or(PAGE_RATIO, |p| (p.height / p.width.max(1.0)).clamp(1.0, 1.8));
     let page_h = page_w * ratio;
     // Text grows with the page, but slower: a page of 840 points is read at
     // about 20 points of body text, not 33.
-    let scale = (page_w / 376.0).powf(0.45).clamp(0.85, 1.3);
-    let margin = page_w * 0.09;
-    let content = vec2(page_w - margin * 2.0, page_h - margin * 2.0);
+    let scale = if plain { 1.06 } else { (page_w / 376.0).powf(0.45).clamp(0.85, 1.3) };
+    // Plain text keeps to a readable column on a wide window.
+    let margin = if plain { ((page_w - 700.0) * 0.5).max(20.0) } else { page_w * 0.09 };
+    let top_margin = if plain { 6.0 } else { margin };
+    // A plain file never breaks into pages.
+    let height = if plain { 1.0e9 } else { page_h - margin * 2.0 };
+    let content = vec2(page_w - margin * 2.0, height);
     let mut tapped: Option<usize> = None;
     let mut long: Option<(usize, (usize, usize))> = None;
     let mut held: Option<Vec2> = None;
@@ -321,13 +336,18 @@ pub fn show(
             .fade(0.0, 30.0)
             .hide_bars()
             .insets(top, bottom)
-            .content_width(page_w + SIDE * 2.0)
+            .content_width(page_w + gutter * 2.0)
             .show(ui, |ui| {
                 let (placed, pages) = paginate(ui, doc, content, scale);
                 pages_n = pages;
+                let page_h = if plain {
+                    placed.iter().map(|p| p.y + p.h).fold(0.0, f32::max) + top_margin * 2.0
+                } else {
+                    page_h
+                };
                 for pg in 0..pages {
                     // The page in the middle of its row, not against the left edge.
-                    let row = ui.allocate(vec2(page_w + SIDE * 2.0, page_h));
+                    let row = ui.allocate(vec2(page_w + gutter * 2.0, page_h));
                     let rect = Rect::from_center_size(row.center(), vec2(page_w, page_h));
                     // A page far out of view is not painted, but for the one typed in.
                     let typing = open.and_then(|i| placed.get(i)).is_some_and(|at| at.page == pg)
@@ -348,7 +368,7 @@ pub fn show(
                             held = Some(p);
                         }
                     }
-                    {
+                    if !plain {
                         let mut p = ui.painter();
                         p.shadow(rect.translate(vec2(0.0, 2.0)), 2.0, 8.0, Color::black(0.10));
                         p.fill(rect, 2.0, paper_c);
@@ -360,7 +380,7 @@ pub fn show(
                         if let Some(c) = para.cell {
                             if let Some(t) = doc.tables.get(c.table) {
                                 let rows = table_rows(ui, &doc.paras, c.table, t, content.x, scale);
-                                let origin = rect.min + vec2(margin, margin + at.y);
+                                let origin = rect.min + vec2(margin, top_margin + at.y);
                                 let cells = paint_table(ui, &doc.paras, c.table, t, &rows, origin, content.x, scale, ink, open);
                                 if !editing {
                                     continue;
@@ -392,14 +412,14 @@ pub fn show(
                         }
                         if let Some(r) = para.picture {
                             let size = picture_size(r, content.x, scale).min(content);
-                            let origin = rect.min + vec2(margin + (content.x - size.x) * 0.5, margin + at.y);
+                            let origin = rect.min + vec2(margin + (content.x - size.x) * 0.5, top_margin + at.y);
                             let to = Rect::from_min_size(origin, vec2(size.x, at.h.min(size.y)));
                             paint_picture(ui, st_shots(&shots, cx.info.generation, para.src.0, r, size.x), to, ink);
                             wanted.push((para.src.0, r, size.x));
                             continue;
                         }
                         let ind = indent(para, scale);
-                        let origin = rect.min + vec2(margin, margin + at.y);
+                        let origin = rect.min + vec2(margin, top_margin + at.y);
                         let box_rect = Rect::from_min_size(origin, vec2(content.x, at.h));
                         if outline > 0.01 && open != Some(i) {
                             let line = SKY.fade(0.3 * outline);
@@ -746,7 +766,8 @@ pub fn format_bar(
     doc: &mut Words,
     cx: &mut Cx,
 ) -> bool {
-    let picked = st.editing && st.open.is_some();
+    // A plain file holds no styles: Done, Undo and Redo are all it takes.
+    let picked = st.editing && st.open.is_some() && !st.plain;
     let t = ctx.animate_bool(Id::new("office format"), picked, Tuning::new(0.3, 0.9));
     let style_id = Id::new("office style panel");
     let align_id = Id::new("office align panel");

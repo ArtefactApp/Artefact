@@ -35,6 +35,7 @@ fn click(s: &mut Soft, label: &str) {
 
 const WORD: u32 = 3;
 const DECK: u32 = 5;
+const TEXT: u32 = 6;
 
 #[test]
 fn a_word_document_lays_out_pages_and_shows_where_you_are() {
@@ -205,6 +206,21 @@ fn thumbnails_lists_the_slides_and_the_count_opens_it() {
     click(&mut s, "Thumbnails");
     s.wait(60);
     assert!(st(&s).sidebar.is_open());
+}
+
+#[test]
+fn a_plain_file_is_one_sheet_with_no_format_bar() {
+    let mut s = open(TEXT);
+    assert_eq!(st(&s).word.pages, 1);
+    click(&mut s, "Edit");
+    s.wait(400);
+    s.click(vec2(30.0, 100.0));
+    s.wait(30);
+    assert_eq!(st(&s).word.open, Some(0));
+    assert!(!s.ctx.access_nodes().iter().any(|n| n.label == "Bold"));
+    click(&mut s, "Done");
+    s.wait(30);
+    assert!(!st(&s).word.editing);
 }
 
 #[test]
