@@ -1161,6 +1161,7 @@ fn add_image(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId, 
 fn saved(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId) {
     if ctx.toast_taken(UNDO_TOAST) {
         data.backend.undo(doc);
+        ctx.toast(Some(Icon::Check), "Undone");
     }
     let Some(t) = state.saving else { return };
     let Some(result) = data.backend.take_done(t) else {

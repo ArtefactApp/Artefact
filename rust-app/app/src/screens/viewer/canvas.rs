@@ -1145,6 +1145,8 @@ impl Canvas {
         let id = Id::new("viewer canvas");
         let layer = ctx.layer(id, Order::Content);
         let mut ui = Ui::new(ctx, layer, id, area);
+        // Zoomed pages stop at the sidebar instead of running over it.
+        ui.clip = ui.clip.intersect(area);
         let now = ui.ctx.time;
 
         // Fingers, the wheel and the buttons of a mouse.

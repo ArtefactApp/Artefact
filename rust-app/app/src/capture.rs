@@ -313,6 +313,24 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             save(&rig, "4-same-button-shut")?;
             Ok(())
         }
+        // A toast with its button, and a tap on the button, in each glass mode.
+        "toast-modes" => {
+            for tag in ["plain", "legacy", "experimental"] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+                rig.settle(2.0);
+                rig.host.ctx.toast_with_action(Some(rust_glass::prelude::Icon::Check), "Saved", "Undo", "shot undo");
+                rig.wait(60);
+                save(&rig, &format!("{tag}-toast"))?;
+                rig.click(vec2(263.0, 47.0));
+                rig.wait(8);
+                save(&rig, &format!("{tag}-toast-tapped"))?;
+                println!("{tag} undo taken: {}", rig.host.ctx.toast_taken("shot undo"));
+            }
+            Ok(())
+        }
         "legacy-glass" => {
             for tag in ["legacy", "experimental"] {
             let mut app = crate::ArtefactApp::at(Route::Home);
