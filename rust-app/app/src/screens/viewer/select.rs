@@ -197,6 +197,8 @@ pub struct Select {
     shot: Option<Shot>,
     /// A mouse drag is selecting this frame: the menu waits.
     mouse_drag: bool,
+    /// Position for the magnifier while the original finger is still down.
+    held_at: Option<Vec2>,
     /// The system magnifier is out.
     magnified: bool,
     /// A tool of the page has the pointer: no selecting by mouse.
@@ -608,7 +610,8 @@ impl Overlay for Select {
             }
         }
         // The system's own magnifier follows the finger; Windows has none.
-        if let Some(at) = lens_at {
+        let held_at = self.held_at.take();
+        if let Some(at) = lens_at.or(held_at) {
             ui.ctx.magnify(Some(at));
             self.magnified = true;
         } else if std::mem::take(&mut self.magnified) {
@@ -629,7 +632,7 @@ impl Overlay for Select {
             page_rects: text.rects(sel_now.range()).iter().map(rect).collect(),
         });
         // It steps aside while a handle or the mouse drags.
-        let dragged = self.dragging.is_some() || std::mem::take(&mut self.mouse_drag);
+        let dragged = held_at.is_some() || self.dragging.is_some() || std::mem::take(&mut self.mouse_drag);
         self.menu(ui, id, !dragged);
     }
 
@@ -659,6 +662,21 @@ impl Overlay for Select {
         self.sel = Some(Sel { page, anchor, focus });
         self.mouse_drag = true;
         true
+    }
+
+    fn extend_hold(&mut self, map: &PageMap, origin: Vec2, at: Vec2, held: bool) {
+        let Some((page, pt)) = map.hit(origin) else { return };
+        let Some(text) = self.texts.get(&page) else { return };
+        let slop = SLOP / map.scale(page).max(1e-3);
+        let Some(first) = text.word_at(pt.x, pt.y, slop) else { return };
+        let end = map.to_page(page, at);
+        let Some(last) = text.word_at(end.x, end.y, f32::INFINITY) else { return };
+        self.sel = Some(Sel {
+            page,
+            anchor: first.start.min(last.start),
+            focus: first.end.max(last.end) - 1,
+        });
+        self.held_at = held.then_some(at);
     }
 
     fn long_press(&mut self, map: &PageMap, at: Vec2) -> bool {

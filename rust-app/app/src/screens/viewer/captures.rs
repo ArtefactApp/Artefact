@@ -16,6 +16,33 @@ use crate::shell::Route;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../captures");
 
+#[test]
+#[ignore = "offscreen tablet capture"]
+fn selection_hold_and_drag() -> Result<(), String> {
+    let mut rig = start_sized(1, true, (1024, 720), 24.0, 18.0, None)?;
+    let crate::backend::Fetch::Ready(text) = rig.app.data.backend.page_text(DocId(1), 0) else {
+        panic!("sample text missing");
+    };
+    let map = rig.app.screens.viewer.canvas.map();
+    let start = text.lines().nth(1).unwrap().start;
+    let point = |i: usize| {
+        let r = text.glyphs[start + i].rect;
+        map.to_screen(0, vec2((r.x0 + r.x1) * 0.5, (r.y0 + r.y1) * 0.5))
+    };
+    let (first, at, last) = (point(1), point(11), point(17));
+    hold(&mut rig, at, 40);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().as_deref(), Some("keeps"));
+    rig.step(&[finger(9, Moved, last), Event::PointerMoved(last)]);
+    assert!(rig.app.screens.viewer.select.selected_text().unwrap().starts_with("keeps "));
+    save(&rig, "hold-drag")?;
+    rig.step(&[finger(9, Moved, first), Event::PointerMoved(first)]);
+    rig.step(&[finger(9, Ended, first), Event::PointerUp]);
+    rig.wait(30);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().as_deref(), Some("Artefact keeps"));
+    save(&rig, "hold-reversed")
+}
+
+
 fn start(doc: u32, dark: bool) -> Result<Rig, String> {
     let mut app = ArtefactApp::new();
     if dark {

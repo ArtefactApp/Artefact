@@ -105,6 +105,8 @@ pub trait Overlay {
     fn drag_select(&mut self, _map: &PageMap, _from: Vec2, _to: Vec2) -> bool {
         false
     }
+    /// A finger held on a word stays with the selection until lift.
+    fn extend_hold(&mut self, _map: &PageMap, _origin: Vec2, _at: Vec2, _held: bool) {}
     /// A long press on the pages: `true` takes it.
     fn long_press(&mut self, _map: &PageMap, _at: Vec2) -> bool {
         false
@@ -1189,6 +1191,13 @@ impl Canvas {
         } else if ui.ctx.pinching() {
             self.press = None;
         } else if let Some(r) = r {
+            if ui.ctx.input.touch && r.released
+                && let Some(p) = self.press.as_ref().filter(|p| p.long)
+            {
+                for overlay in overlays.iter_mut() {
+                    overlay.extend_hold(&self.map(), p.origin, r.pointer.unwrap_or(p.last), false);
+                }
+            }
             if !self.follow_mouse_select(ui.ctx, &r, overlays) {
                 event = self.follow_press(ui.ctx, &r);
             }
@@ -1226,6 +1235,12 @@ impl Canvas {
             };
             if !taken {
                 self.events.push(e);
+            }
+        }
+
+        if ui.ctx.input.touch && let Some(p) = self.press.as_ref().filter(|p| p.long) {
+            for overlay in overlays.iter_mut() {
+                overlay.extend_hold(&self.map(), p.origin, p.last, true);
             }
         }
 
