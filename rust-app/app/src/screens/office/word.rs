@@ -59,6 +59,11 @@ pub struct State {
 }
 
 impl State {
+    /// The open paragraph holds typing not yet sent: Undo can take it back.
+    pub fn typed(&self, doc: &Words) -> bool {
+        self.open.and_then(|i| doc.paras.get(i)).is_some_and(|p| p.text != self.started)
+    }
+
     /// Lets the pictures go (the document changed or the screen closed).
     pub fn clear(&mut self, ctx: &mut Context) {
         for (_, i) in self.shots.drain() {
@@ -634,6 +639,11 @@ fn command(key: Key2) -> (&'static str, &'static str) {
         Key2::Undo => ("edit.undo", "{}"),
         Key2::Redo => ("edit.redo", "{}"),
     }
+}
+
+/// Undo or Redo, from the top bar.
+pub fn history(st: &mut State, doc: &mut Words, cx: &mut Cx, redo: bool) {
+    apply(st, doc, cx, if redo { Key2::Redo } else { Key2::Undo });
 }
 
 /// Applies a key of the dock.

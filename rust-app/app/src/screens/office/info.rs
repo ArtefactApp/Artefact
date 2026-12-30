@@ -48,12 +48,14 @@ pub(super) fn sheet(ctx: &mut Context, open: &mut bool, doc: &Document, info: &D
     let h = ctx.screen.height() * 0.86;
     let mut closed = false;
     rust_glass::widgets::dialog::sheet(ctx, Id::new("office info"), open, 400.0, h, |ui| {
+        closed |= crate::screens::viewer::sheets::header(ui, "Info", None).close;
+        ui.space(8.0);
         ScrollArea::new().id("office info scroll").fade(10.0, 18.0).hide_bars().show(ui, |ui| {
             let ink = ui.surface.text_color();
             let dim = ink.fade(0.62);
             // The document: its paper, a little turned, its name and kind.
             let w = ui.available_width();
-            let name = ui.layout_text(&doc.title(), &Face::Jakarta(700).at(19.0).wrap(w - 66.0 - 16.0 - 46.0).max_lines(3));
+            let name = ui.layout_text(&doc.title(), &Face::Jakarta(700).at(19.0).wrap(w - 66.0 - 16.0).max_lines(3));
             let row = ui.allocate(vec2(w, 92.0_f32.max(name.size.y + 34.0)));
             let paper = Rect::from_min_size(row.min + vec2(2.0, 4.0), vec2(62.0, 82.0));
             {
@@ -81,12 +83,6 @@ pub(super) fn sheet(ctx: &mut Context, open: &mut bool, doc: &Document, info: &D
                 ui.painter().text(r.min + vec2(10.0, 4.0), &l, super::SKY);
                 chip_x = r.max.x + 6.0;
             }
-            let at = Rect::from_min_size(vec2(row.max.x - 38.0, row.min.y + 2.0), Vec2::splat(38.0));
-            ui.in_rect("office info close", at, |ui| {
-                if ui.add(Button::icon_only(Icon::Close).back_beat()).clicked() {
-                    closed = true;
-                }
-            });
             ui.space(14.0);
             // The numbers, as tiles.
             for pair in tiles(doc, info).chunks(2) {

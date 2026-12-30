@@ -17,11 +17,20 @@ fn st(s: &Soft) -> &State {
     &s.app.screens.office
 }
 
-/// The middle of bar button `i` of five.
-fn bar_button(s: &Soft, i: usize) -> Vec2 {
-    let (h, cell, _) = crate::kit::glyph_button::group_metrics(&s.ctx, true);
-    let w = cell * 5.0;
-    vec2(412.0 * 0.5 - w * 0.5 + cell * (i as f32 + 0.5), 874.0 - 14.0 - h * 0.5)
+/// The middle of the control a screen reader calls `label`.
+fn named(s: &Soft, label: &str) -> Vec2 {
+    let nodes = s.ctx.access_nodes();
+    nodes
+        .iter()
+        .find(|n| n.label == label)
+        .unwrap_or_else(|| panic!("no {label}: {:?}", nodes.iter().map(|n| &n.label).collect::<Vec<_>>()))
+        .rect
+        .center()
+}
+
+fn click(s: &mut Soft, label: &str) {
+    let at = named(s, label);
+    s.click(at);
 }
 
 const WORD: u32 = 3;
@@ -46,10 +55,10 @@ fn scrolling_moves_to_the_next_page() {
 #[test]
 fn editing_a_paragraph_keeps_the_text_and_one_undo_step() {
     let mut s = open(WORD);
-    s.click(bar_button(&s, 0));
+    click(&mut s, "Edit");
     assert!(st(&s).word.editing);
     // The first paragraph is the title.
-    s.click(vec2(206.0, 150.0));
+    s.click(vec2(206.0, 135.0));
     s.wait(4);
     assert_eq!(st(&s).word.open, Some(0));
     s.step(&[Event::Text("!".into())]);
@@ -73,8 +82,8 @@ fn editing_a_paragraph_keeps_the_text_and_one_undo_step() {
 #[test]
 fn undo_takes_a_format_back() {
     let mut s = open(WORD);
-    s.click(bar_button(&s, 0));
-    s.click(vec2(206.0, 150.0));
+    click(&mut s, "Edit");
+    s.click(vec2(206.0, 135.0));
     s.wait(4);
     let key = |i: f32| vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * (i + 0.5) + 2.0 * i, 874.0 - 10.0 - 24.0);
     // Italic, then Undo.
@@ -90,8 +99,8 @@ fn undo_takes_a_format_back() {
 #[test]
 fn bullets_turn_a_paragraph_into_a_list_item_and_numbers_count() {
     let mut s = open(WORD);
-    s.click(bar_button(&s, 0));
-    s.click(vec2(206.0, 150.0));
+    click(&mut s, "Edit");
+    s.click(vec2(206.0, 135.0));
     s.wait(4);
     let key = |i: f32| vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * (i + 0.5) + 2.0 * i, 874.0 - 10.0 - 24.0);
     s.click(key(5.0));
@@ -110,8 +119,8 @@ fn a_deck_pages_and_shows_the_notes_of_the_slide() {
     s.release();
     s.wait(60);
     assert_eq!(st(&s).slides.page(), 1);
-    // Tap the notes card: the sheet.
-    s.click(vec2(206.0, 874.0 - 80.0 - 14.0 - 96.0 - 6.0 + 40.0));
+    // Tap the notes under the slide: the sheet with all of them.
+    click(&mut s, "Speaker notes");
     s.wait(20);
     assert!(st(&s).notes);
 }
@@ -119,7 +128,7 @@ fn a_deck_pages_and_shows_the_notes_of_the_slide() {
 #[test]
 fn present_fills_the_screen_and_taps_turn_slides() {
     let mut s = open(DECK);
-    s.click(bar_button(&s, 0));
+    click(&mut s, "Present");
     s.wait(10);
     assert!(st(&s).slides.present);
     // Right 65%: next.
@@ -139,7 +148,7 @@ fn present_fills_the_screen_and_taps_turn_slides() {
 #[test]
 fn a_tap_past_the_last_slide_ends_the_show() {
     let mut s = open(DECK);
-    s.click(bar_button(&s, 0));
+    click(&mut s, "Present");
     s.wait(10);
     let n = st(&s).slides.show.count();
     for _ in 0..n {
@@ -153,24 +162,54 @@ fn a_tap_past_the_last_slide_ends_the_show() {
 }
 
 #[test]
-fn save_as_opens_a_sheet_and_read_aloud_hands_the_document_over() {
+fn the_title_menu_exports_and_more_reads_aloud() {
     let mut s = open(WORD);
-    s.click(bar_button(&s, 3));
+    click(&mut s, "Meeting minutes, document menu");
     s.wait(30);
+    click(&mut s, "Export\u{2026}");
+    s.wait(60);
     assert!(st(&s).save_as);
     s.key(rust_glass::input::Key::Escape);
     s.wait(30);
     assert!(!st(&s).save_as);
-    s.click(bar_button(&s, 1));
-    s.wait(5);
+    click(&mut s, "More");
+    s.wait(30);
+    click(&mut s, "Read Aloud");
+    s.wait(60);
     assert_eq!(s.route(), Route::ToolScreen(ToolKind::ReadAloud));
     assert_eq!(s.app.data.read_aloud_doc, Some(DocId(WORD)));
 }
 
 #[test]
+fn info_opens_from_the_foot() {
+    let mut s = open(WORD);
+    click(&mut s, "Info");
+    s.wait(30);
+    assert!(st(&s).about);
+    s.key(rust_glass::input::Key::Escape);
+    s.wait(30);
+    assert!(!st(&s).about);
+}
+
+#[test]
+fn thumbnails_lists_the_slides_and_the_count_opens_it() {
+    let mut s = open(DECK);
+    click(&mut s, "Slide 1 of 18, show the slides");
+    s.wait(60);
+    assert!(st(&s).sidebar.is_open());
+    s.key(rust_glass::input::Key::Escape);
+    s.wait(60);
+    assert!(!st(&s).sidebar.is_open());
+    assert_eq!(s.route(), Route::Office(DocId(DECK)));
+    click(&mut s, "Thumbnails");
+    s.wait(60);
+    assert!(st(&s).sidebar.is_open());
+}
+
+#[test]
 fn back_leaves() {
     let mut s = open(WORD);
-    s.click(vec2(14.0 + 22.0, 60.0));
+    click(&mut s, "Back");
     s.wait(40);
     assert_eq!(s.route(), Route::Home);
 }
@@ -178,18 +217,19 @@ fn back_leaves() {
 /// On a tablet and a desktop window the header, the dock and the bar keep to
 /// a column in the middle, and a page does not grow past a comfortable width.
 #[test]
-fn wide_windows_get_a_centred_column() {
+fn wide_windows_keep_the_controls_on_screen() {
     use rust_glass::accessibility::Role;
     for doc in [WORD, DECK] {
         for (w, h) in [(820.0, 1180.0), (1280.0, 800.0), (1920.0, 1080.0)] {
             let mut s = Soft::open_sized(Route::Office(DocId(doc)), vec2(w, h));
             s.wait(90);
-            let (lo, hi) = (w * 0.5 - COLUMN * 0.5 - 1.0, w * 0.5 + COLUMN * 0.5 + 1.0);
+            // The shell's bars keep to the screen's edges, as the viewer's.
+            let screen = rust_glass::rect(0.0, 0.0, w, h);
             let buttons: Vec<_> =
                 s.ctx.access_nodes().iter().filter(|n| n.role == Role::Button).map(|n| n.rect).collect();
-            assert!(buttons.len() >= 6, "{doc} {w}: {} buttons", buttons.len());
+            assert!(buttons.len() >= 4, "{doc} {w}: {} buttons", buttons.len());
             for r in &buttons {
-                assert!(r.min.x >= lo && r.max.x <= hi, "{doc} {w}x{h}: {r:?}");
+                assert!(screen.contains(r.center()), "{doc} {w}x{h}: {r:?}");
             }
         }
     }
@@ -199,9 +239,7 @@ fn wide_windows_get_a_centred_column() {
 fn editing_works_on_a_desktop_window_too() {
     let mut s = Soft::open_sized(Route::Office(DocId(WORD)), vec2(1280.0, 800.0));
     s.wait(60);
-    let (h, cell, _) = crate::kit::glyph_button::group_metrics(&s.ctx, true);
-    let w = cell * 5.0;
-    s.click(vec2(640.0 - w * 0.5 + cell * 0.5, 800.0 - 14.0 - h * 0.5));
+    click(&mut s, "Edit");
     assert!(st(&s).word.editing);
 }
 
@@ -224,22 +262,10 @@ fn a_long_press_on_a_page_opens_its_menu() {
 }
 
 #[test]
-fn a_tap_on_the_title_opens_the_document_info() {
-    let mut s = open(WORD);
-    s.wait(30);
-    s.click(vec2(206.0, 40.0));
-    s.wait(30);
-    assert!(st(&s).about);
-    s.key(rust_glass::input::Key::Escape);
-    s.wait(30);
-    assert!(!st(&s).about);
-}
-
-#[test]
 fn a_long_press_while_editing_opens_the_paragraph_with_the_word_selected() {
     let mut s = open(WORD);
-    s.click(bar_button(&s, 0));
-    hold(&mut s, vec2(120.0, 150.0));
+    click(&mut s, "Edit");
+    hold(&mut s, vec2(120.0, 135.0));
     assert_eq!(st(&s).word.open, Some(0));
     let (a, b) = crate::kit::field::selection(&mut s.ctx, Id::new(("office word field", 0usize)));
     assert!(b > a, "a word is selected: {a}..{b}");
