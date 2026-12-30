@@ -408,16 +408,16 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             let mut frames = Vec::new();
             for at in [vec2(76.0, 272.0), vec2(82.0, 28.0)] {
                 rig.click(at);
-                for _ in 0..8 {
-                    rig.wait(3);
+                for _ in 0..32 {
+                    rig.wait(2);
                     frames.push(rig.grab(0.0, 1.0));
                 }
                 rig.settle(1.5);
             }
             let (w, h) = (frames[0].width(), frames[0].height());
-            let mut sheet = image::RgbaImage::new(w * 8, h * 2);
+            let mut sheet = image::RgbaImage::new(w * 32, h * 2);
             for (i, f) in frames.iter().enumerate() {
-                image::imageops::overlay(&mut sheet, f, (i as u32 % 8 * w) as i64, (i as u32 / 8 * h) as i64);
+                image::imageops::overlay(&mut sheet, f, (i as u32 % 32 * w) as i64, (i as u32 / 32 * h) as i64);
             }
             sheet.save(format!("{dir}/genie.png")).map_err(|e| e.to_string())?;
             Ok(())

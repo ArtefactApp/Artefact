@@ -362,7 +362,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let reveal = if ctx.theme.reduce_motion {
         1.0
     } else {
-        smoothstep(0.0, 1.0, ((now - opened) / REVEAL) as f32)
+        let age = crate::shell::closing_age().unwrap_or(now - opened);
+        smoothstep(0.0, 1.0, (age / REVEAL) as f32)
     };
     if reveal < 1.0 {
         ctx.request_repaint();

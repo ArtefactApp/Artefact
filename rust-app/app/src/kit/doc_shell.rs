@@ -990,7 +990,7 @@ pub fn bottom_bar_as<'a, A: Copy>(
     let layer = ctx.layer(id, Order::Bar);
     let mut ui = Ui::new(ctx, layer, id, row);
     ui.opacity = shown.clamp(0.0, 1.0);
-    let glass = handed <= 0.001;
+    let glass = symbols;
     let mut hit = None;
     if let Some((r, c)) = &layout.lead {
         let (start, alpha, each) = give_way(*r, c, cover);
@@ -1007,7 +1007,7 @@ pub fn bottom_bar_as<'a, A: Copy>(
         let all = vec![symbols; c.len()];
         hit = group(&mut ui, "trail", r.translate(vec2(0.0, dy)), &kt, c, &all, glass, menus).or(hit);
     }
-    out.hit = hit.filter(|_| glass);
+    out.hit = hit.filter(|_| handed <= 0.001);
     out
 }
 
@@ -1022,7 +1022,7 @@ fn group<A: Copy>(
     items: &[Item<A>],
     centres: &[f32],
     shown: &[f32],
-    glass: bool,
+    glass: f32,
     menus: &mut dyn FnMut(&mut Ui, A) -> bool,
 ) -> Option<A> {
     let id = ui.make_id(("doc shell group", key));
@@ -1074,7 +1074,8 @@ fn group<A: Copy>(
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     g.brightness = 0.02 * press;
     g.glow = gels.iter().filter_map(|g| g.glow).max_by(|a, b| a.1.total_cmp(&b.1));
-    if glass {
+    if glass > 0.01 {
+        g.presence *= glass;
         ui.painter().glass(&g);
     }
     let ink = a.surface().text_color();

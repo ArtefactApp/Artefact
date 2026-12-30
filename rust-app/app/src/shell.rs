@@ -276,6 +276,25 @@ fn reveal_of(v: f32) -> (f32, f32, f32) {
     (0.3 + 0.7 * v, (1.0 - v) * 44.0, (v * 2.5).min(1.0))
 }
 
+/// How long a document takes to pour out of, or into, its thumbnail.
+const GENIE_SECONDS: f64 = 0.44;
+
+/// Dims the screen behind a pouring page, as macOS does behind a window on
+/// its way to the Dock: `amount` 1 while the page covers it, 0 once it has gone.
+fn shade(ctx: &mut Context, amount: f32) {
+    let screen = ctx.screen;
+    let layer = ctx.layer(Id::new("pour shade"), rust_glass::context::Order::Popup);
+    ctx.painter(layer, screen).fill(screen, 0.0, Color::black(0.22 * amount.clamp(0.0, 1.0)));
+}
+
+/// While a document closes: how long it would have been open at the matching
+/// moment of its opening, so it can play that backwards.
+static CLOSING_AGE: std::sync::Mutex<Option<f64>> = std::sync::Mutex::new(None);
+
+pub fn closing_age() -> Option<f64> {
+    CLOSING_AGE.lock().ok().and_then(|a| *a)
+}
+
 static TOUCH: std::sync::Mutex<Option<(f32, f32)>> = std::sync::Mutex::new(None);
 /// Where the open document rose from.
 static OPENED_AT: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
@@ -365,6 +384,15 @@ impl Shell {
         if let Some((mv, from)) = nav.take_change() {
             // A change while another page still moves: the old move is dropped.
             self.transition = Some(Transition { mv, from, started: ctx.time });
+            // A document opening notes its thumbnail, once, and keeps it until
+            // the next one opens: the close flies the whole way to one place.
+            if matches!(mv, Move::Push) && is_document(nav.current()) && !is_document(from) {
+                let at = last_touch(ctx);
+                let tapped = TAPPED.lock().ok().and_then(|mut t| t.take());
+                if let Ok(mut o) = OPENED_AT.lock() {
+                    *o = Some(tapped.unwrap_or_else(|| Rect::from_center_size(at, vec2(84.0, 108.0))));
+                }
+            }
         }
         let area = Self::area(ctx);
         let width = ctx.screen.width();
@@ -372,10 +400,28 @@ impl Shell {
         // Progress of the move, 0 to 1, on the screen curve.
         let mut p = 1.0;
         if let Some(t) = &self.transition {
-            p = Self::eased(ctx, t);
+            // A document pours on its own clock: the screens' curve does most
+            // of its travel in the first frames, which reads as a jump here.
+            let pours = match t.mv {
+                Move::Push => is_document(nav.current()) && !is_document(t.from),
+                Move::Back => is_document(t.from) && !is_document(nav.current()),
+                _ => false,
+            };
+            p = if pours && !ctx.theme.reduce_motion {
+                let x = ((ctx.time - t.started) / GENIE_SECONDS).clamp(0.0, 1.0) as f32;
+                if let Ok(mut a) = CLOSING_AGE.lock() {
+                    *a = matches!(t.mv, Move::Back).then(|| (1.0 - f64::from(x)) * GENIE_SECONDS);
+                }
+                x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+            } else {
+                Self::eased(ctx, t)
+            };
             if p >= 0.999 {
                 self.transition = None;
                 p = 1.0;
+                if let Ok(mut a) = CLOSING_AGE.lock() {
+                    *a = None;
+                }
             } else {
                 ctx.request_repaint();
             }
@@ -403,27 +449,21 @@ impl Shell {
                     // (Kotlin's Reveal: scale 0.3 to 1, corners 44 to 0, fading in).
                     Move::Push if to_doc && !from_doc => {
                         ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
+                            draw(ctx, from, area, &mut scratch);
+                            shade(ctx, p);
                         });
-                        // The thumbnail tapped, else a small page at the touch.
-                        let from_rect = TAPPED.lock().ok().and_then(|mut t| t.take()).unwrap_or_else(|| small(spot));
-                        let at = OPENED_AT.lock().ok().map(|mut o| *o.get_or_insert(from_rect)).unwrap_or(from_rect);
+                        let at = OPENED_AT.lock().ok().and_then(|o| *o).unwrap_or_else(|| small(spot));
                         ctx.cached_layer_genie(("page", to), at, 1.0 - p, |ctx| draw(ctx, to, area, nav));
                     }
                     // and falls back into the same spot.
                     Move::Back if from_doc && !to_doc => {
                         ctx.cached_layer_over(("page", to), Vec2::ZERO, 1.0, under_to, |ctx| {
-                            draw(ctx, to, area, nav)
+                            draw(ctx, to, area, nav);
+                            shade(ctx, 1.0 - p);
                         });
                         ctx.cached_layer_genie(("page", from), home, p, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
-                        // Gone once it has landed: the next document chooses anew.
-                        if p > 0.95
-                            && let Ok(mut o) = OPENED_AT.lock()
-                        {
-                            *o = None;
-                        }
                     }
                     // The new page comes in from the right over the old one.
                     Move::Push => {
