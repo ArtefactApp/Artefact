@@ -228,10 +228,10 @@ fn selection_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data,
         items.push((Icon::Minus, "Remove from recent"));
     }
     let group_w = (h + 8.0) * items.len() as f32;
-    let label = if n == 1 { "1 file selected".to_string() } else { format!("{n} files selected") };
+    let label = format!("{n} selected");
     let x0 = h + gap + 2.0;
     let text_w = (w - x0 - group_w - gap - h - gap).max(60.0);
-    let style = TextStyle::new(ui.ctx.theme.title_size).weight(Weight::Bold).wrap(text_w);
+    let style = TextStyle::new(19.0).weight(Weight::Semibold).wrap(text_w).max_lines(1);
     let layout = ui.layout_text(&label, &style);
     let row = ui.allocate(vec2(w, layout.size.y.max(h + 4.0)));
     let cy = row.center().y;

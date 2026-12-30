@@ -370,6 +370,36 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // A tool's options opened out of the palette and shut again.
+        "tool-pop" => {
+            for tag in ["plain", "legacy"] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+                rig.settle(2.0);
+                rig.click(vec2(52.0, 837.0));
+                rig.settle(3.5);
+                let pen = vec2(48.0, 805.0);
+                // The first tap picks the pen if another tool is in use.
+                rig.click(pen);
+                rig.settle(1.0);
+                save(&rig, &format!("{tag}-tool-first"))?;
+                save(&rig, &format!("{tag}-tool-open"))?;
+                rig.click(vec2(200.0, 250.0));
+                let mut frames = Vec::new();
+                for _ in 0..12 {
+                    rig.wait(3);
+                    frames.push(rig.grab(0.6, 1.0));
+                }
+                let (w, h) = (frames[0].width(), frames[0].height());
+                let mut sheet = image::RgbaImage::new(w * 6, h * 2);
+                for (i, f) in frames.iter().enumerate() {
+                    image::imageops::overlay(&mut sheet, f, (i as u32 % 6 * w) as i64, (i as u32 / 6 * h) as i64);
+                }
+                sheet.save(format!("{dir}/{tag}-tool.png")).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
         "legacy-glass" => {
             for tag in ["legacy", "experimental"] {
             let mut app = crate::ArtefactApp::at(Route::Home);
