@@ -22,6 +22,7 @@ use rust_glass::context::Cursor;
 use rust_glass::geometry::smoothstep;
 use rust_glass::motion::{glass, spring};
 use rust_glass::prelude::*;
+use crate::kit::menu::Cell;
 use rust_glass::widgets::menu::menu_divider;
 use rust_glass::widgets::popup::{fold_offset, glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_look};
 use rust_glass::widgets::press::{PressEffect, TOUCH_SLOP};
@@ -59,6 +60,8 @@ pub type Pictures<'a> = &'a dyn Fn(&Context, usize) -> Option<(ImageId, f32)>;
 pub struct MenuRow<'a, A> {
     pub action: A,
     pub label: &'a str,
+    /// One word, under its icon where it stands side by side with others.
+    pub short: &'a str,
     pub art: Art,
     pub destructive: bool,
 }
@@ -423,7 +426,16 @@ impl Sidebar {
                     if g > 0 {
                         menu_divider(ui);
                     }
-                    for row in group.iter() {
+                    // Three of a kind stand side by side; the menu stays short.
+                    let side = if group.len() >= 3 { 3 } else { 0 };
+                    let cells: Vec<Cell> = group[..side]
+                        .iter()
+                        .map(|r| Cell { art: r.art, label: r.short, name: r.label, enabled: true })
+                        .collect();
+                    if let Some(i) = crate::kit::menu::cells(ui, &cells) {
+                        chosen = Some(group[i].action);
+                    }
+                    for row in group[side..].iter() {
                         if Row::new(row.label, row.art).destructive(row.destructive).show(ui) {
                             chosen = Some(row.action);
                         }

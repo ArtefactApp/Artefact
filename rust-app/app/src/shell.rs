@@ -277,6 +277,8 @@ fn reveal_of(v: f32) -> (f32, f32, f32) {
 }
 
 static TOUCH: std::sync::Mutex<Option<(f32, f32)>> = std::sync::Mutex::new(None);
+/// Where the open document rose from.
+static OPENED_AT: std::sync::Mutex<Option<(f32, f32)>> = std::sync::Mutex::new(None);
 
 /// Where the finger last was: the spot a document grows out of (the middle
 /// when nothing touched the screen).
@@ -384,6 +386,7 @@ impl Shell {
                 let from_doc = is_document(from);
                 let to_doc = is_document(to);
                 let spot = last_touch(ctx);
+                let home = OPENED_AT.lock().ok().and_then(|o| *o).map_or(spot, |(x, y)| vec2(x, y));
                 match mv {
                     // A document rises out of the touch over the desk, which stays
                     // (Kotlin's Reveal: scale 0.3 to 1, corners 44 to 0, fading in).
@@ -391,6 +394,9 @@ impl Shell {
                         ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0, under_from, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
+                        if let Ok(mut o) = OPENED_AT.lock() {
+                            *o = Some((spot.x, spot.y));
+                        }
                         let r = reveal_of(p);
                         ctx.cached_layer_scaled(("page", to), r.0, spot, r.1, r.2, |ctx| draw(ctx, to, area, nav));
                     }
@@ -400,7 +406,7 @@ impl Shell {
                             draw(ctx, to, area, nav)
                         });
                         let r = reveal_of(1.0 - p);
-                        ctx.cached_layer_scaled(("page", from), r.0, spot, r.1, r.2, |ctx| {
+                        ctx.cached_layer_scaled(("page", from), r.0, home, r.1, r.2, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
                     }

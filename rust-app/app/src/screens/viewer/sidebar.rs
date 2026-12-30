@@ -105,19 +105,19 @@ impl Thumbnails {
         }
 
         let edit = allowed.edit;
-        let select = [MenuRow { action: PageAct::Select, label: "Select Pages", art: Icon::Check.into(), destructive: false }];
+        let select = [MenuRow { action: PageAct::Select, label: "Select Pages", short: "Select", art: Icon::Check.into(), destructive: false }];
         let turn = [
-            MenuRow { action: PageAct::RotateLeft, label: "Rotate Left", art: PageGlyph::RotateLeft.into(), destructive: false },
-            MenuRow { action: PageAct::RotateRight, label: "Rotate Right", art: PageGlyph::RotateRight.into(), destructive: false },
-            MenuRow { action: PageAct::Crop, label: "Crop Page", art: PageGlyph::Crop.into(), destructive: false },
+            MenuRow { action: PageAct::RotateLeft, label: "Rotate Left", short: "Left", art: PageGlyph::RotateLeft.into(), destructive: false },
+            MenuRow { action: PageAct::RotateRight, label: "Rotate Right", short: "Right", art: PageGlyph::RotateRight.into(), destructive: false },
+            MenuRow { action: PageAct::Crop, label: "Crop Page", short: "Crop", art: PageGlyph::Crop.into(), destructive: false },
         ];
         let insert = [
-            MenuRow { action: PageAct::InsertBlank, label: "Insert Blank Page", art: PageGlyph::FilePlus.into(), destructive: false },
-            MenuRow { action: PageAct::InsertFile, label: "Insert from File\u{2026}", art: Icon::Folder.into(), destructive: false },
-            MenuRow { action: PageAct::InsertScan, label: "Insert from Scan\u{2026}", art: PageGlyph::ScanText.into(), destructive: false },
-            MenuRow { action: PageAct::Extract, label: "Extract Page", art: PageGlyph::FileOut.into(), destructive: false },
+            MenuRow { action: PageAct::InsertBlank, label: "Insert Blank Page", short: "Blank", art: PageGlyph::FilePlus.into(), destructive: false },
+            MenuRow { action: PageAct::InsertFile, label: "Insert from File\u{2026}", short: "File", art: Icon::Folder.into(), destructive: false },
+            MenuRow { action: PageAct::InsertScan, label: "Insert from Scan\u{2026}", short: "Scan", art: PageGlyph::ScanText.into(), destructive: false },
+            MenuRow { action: PageAct::Extract, label: "Extract Page", short: "Extract", art: PageGlyph::FileOut.into(), destructive: false },
         ];
-        let delete = [MenuRow { action: PageAct::Delete, label: "Delete Page", art: Icon::Trash.into(), destructive: true }];
+        let delete = [MenuRow { action: PageAct::Delete, label: "Delete Page", short: "Delete", art: Icon::Trash.into(), destructive: true }];
         let mut groups: Vec<&[MenuRow<PageAct>]> = Vec::with_capacity(4);
         if edit {
             groups.extend([&select[..], &turn[..], &insert[..]]);

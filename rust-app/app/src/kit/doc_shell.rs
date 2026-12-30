@@ -1086,6 +1086,7 @@ fn group<A: Copy>(
         let on = ui.ctx.animate_bool(id.with(("on", i)), item.active, Tuning::new(0.2, 1.0)) * shown[i];
         if on > 0.001 {
             let w = (item.symbol.ink() + 20.0).max(BUTTON) * gels[i].scale;
+            let w = w.min(2.0 * (c.x - rect.min.x).min(rect.max.x - c.x) - 10.0);
             let pill = Rect::from_center_size(c, vec2(w, (GROUP_H - 10.0) * gels[i].scale));
             ui.painter().fill(pill, Corner::Capsule, Color::BLUE.fade(on));
         }

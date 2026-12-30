@@ -319,7 +319,11 @@ impl Search {
             self.label = text;
         }
         if t > 0.01 && typed {
-            let l = ui.layout_text(&self.label, &TextStyle::new(13.0));
+            let mut l = ui.layout_text(&self.label, &TextStyle::new(13.0));
+            if end - l.size.x - rect.min.x < 180.0 {
+                let short = self.label.replace("No matches", "0").replace("Searching...", "\u{2026}");
+                l = ui.layout_text(&short, &TextStyle::new(13.0));
+            }
             ui.painter().text(vec2(end - 4.0 - l.size.x, rect.center().y - l.size.y * 0.5), &l, grey.fade(t));
             end -= (l.size.x + 10.0) * t;
         }
