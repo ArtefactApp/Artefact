@@ -174,6 +174,21 @@ impl Search {
         }
     }
 
+    /// Keep the field focused while stepping, including on Android where F3 arrives as Enter.
+    pub(super) fn keyboard(&mut self, ctx: &mut Context) {
+        let Some((_, m)) = ctx.input.keys.iter().find(|(k, _)| *k == Key::Enter).copied() else { return };
+        if m.alt || m.ctrl || m.command {
+            return;
+        }
+        ctx.input.take_key(Key::Enter);
+        if self.query.trim() != self.asked {
+            self.changed_at = ctx.time - DEBOUNCE;
+        } else {
+            self.step(if m.shift { -1 } else { 1 });
+        }
+        ctx.request_repaint();
+    }
+
     fn step(&mut self, dir: i32) {
         let n = self.hits.len();
         if n == 0 {
@@ -436,6 +451,23 @@ impl Overlay for Hits<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enter_and_shift_enter_wrap_and_leave_changed_queries_alone() {
+        let hit = SearchHit { page: 0, rects: vec![], context: String::new() };
+        let mut search = Search { hits: Arc::new(vec![hit.clone(), hit]), current: Some(0), ..Default::default() };
+        let mut ctx = Context::new();
+        for (shift, expected) in [(true, 1), (false, 0)] {
+            ctx.input.keys.push((Key::Enter, rust_glass::input::Modifiers { shift, ..Default::default() }));
+            search.keyboard(&mut ctx);
+            assert_eq!(search.current, Some(expected));
+            assert!(!ctx.input.key(Key::Enter));
+        }
+        search.query = "new".into();
+        ctx.input.keys.push((Key::Enter, Default::default()));
+        search.keyboard(&mut ctx);
+        assert_eq!(search.current, Some(0));
+    }
 
     #[test]
     fn the_count_follows_the_setting() {

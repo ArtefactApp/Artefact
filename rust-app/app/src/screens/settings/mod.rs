@@ -34,6 +34,8 @@ use crate::mock::{Category, Data, ThemeChoice};
 use crate::shell::{Nav, Route};
 
 use dialogs::Answer;
+#[cfg(target_os = "android")]
+pub(crate) use app_lock::locked;
 pub use app_lock::cover as app_lock_cover;
 pub use pickers::{AppFont, Wallpaper};
 

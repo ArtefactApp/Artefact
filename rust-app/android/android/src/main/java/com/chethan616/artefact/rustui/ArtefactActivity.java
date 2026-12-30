@@ -12,6 +12,7 @@ import android.util.Log;
 import android.provider.Settings;
 import android.system.Os;
 import android.view.Choreographer;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.Interpolator;
@@ -36,6 +37,31 @@ import dev.rustglass.GlassActivity;
 public class ArtefactActivity extends GlassActivity {
     /** The share sheet, the gallery, the camera and the photo picker (see HostBridge). */
     private final HostBridge host = new HostBridge(this);
+
+    private static native boolean nativeShortcut(int character, boolean ctrl, boolean shift, boolean down);
+
+    // winit on Android sends the logical key without a ModifiersChanged event.
+    // Keep each chord together, including when Ctrl is released before the next frame.
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (ready && !event.isAltPressed() && !event.isMetaPressed()) {
+            int key = event.getKeyCode();
+            boolean shift = event.isShiftPressed();
+            boolean ctrl = event.isCtrlPressed();
+            int ch = 0;
+            if (key == KeyEvent.KEYCODE_F3 || (shift && key == KeyEvent.KEYCODE_ENTER)) {
+                ch = '\n';
+            } else if (shift && key == KeyEvent.KEYCODE_SPACE) {
+                ch = ' ';
+            } else if (ctrl) {
+                ch = event.getUnicodeChar(0);
+            }
+            if (ch > 0 && nativeShortcut(ch, ctrl, shift,
+                    event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)) {
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     /** Rust's first frame is on the display: the splash may go. */
@@ -249,6 +275,7 @@ public class ArtefactActivity extends GlassActivity {
     /** The phone's language (with the per-app choice on Android 13+), for "System default" and the app's texts. */
     protected final void handOverSystemLanguage() {
         try {
+            Os.setenv("ARTEFACT_XDPI", Float.toString(getResources().getDisplayMetrics().xdpi), true);
             Os.setenv("ARTEFACT_LOCALE", getResources().getConfiguration().getLocales().get(0).toLanguageTag(), true);
         } catch (Exception ignored) {
             // English.
