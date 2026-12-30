@@ -353,8 +353,8 @@ fn viewer_shell_rest() -> Result<(), String> {
     rig.park_pointer();
     rig.wait(70);
     save(&rig, "48-more-menu-428")?;
-    // Tools opens in place, the menu stays out.
-    tap(&mut rig, vec2(250.0, 572.0));
+    // More opens in place, the menu stays out.
+    tap(&mut rig, vec2(238.0, 314.0));
     rig.park_pointer();
     rig.wait(40);
     save(&rig, "48b-more-tools-428")?;

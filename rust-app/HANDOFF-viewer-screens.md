@@ -68,6 +68,9 @@ grows out of the speed capsule; Stop fades it out. The audio screen and office v
 `Bar::show`.
 
 **What is left**
+- `viewer_markup` fails at "Escape closes the popover, not the mode" (the same at the merge commit
+  c1d613b1): its tool taps (84, 132, 180, 228) are one tool off the palette as drawn now (47, 95,
+  143, 191), so no popover opens. Move the taps and run it through.
 - Sheet detents (library change below), the password screen as Preview's calm locked page, and the
   comment list and signature pad in the new sheet family.
 - Preview's region Selection tool.
