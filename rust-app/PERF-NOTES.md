@@ -39,3 +39,13 @@ Studied 30 December 2026. Backup from before any change: branch `backup/pre-perf
 
 Rules from the owner: do not degrade Experimental or Legacy glass. Material Lab may be removed, but it
 costs nothing unless its page is open.
+
+## Checked in the code (30 December)
+
+- Already in the Rust renderer: glass keeps its blur when what it reads is unchanged (`Damage::find`),
+  only the changed area is redrawn, cached layers for page transitions, frame pacing at 120 Hz with a
+  performance hint of 8.3 ms. Suspect 3 above and items 1, 3 and 4 of the Kotlin table are largely covered.
+- Not portable as is: Kotlin's 10-a-second blur while scrolling. Kotlin records a backdrop per glass,
+  which moves with it; ours is one screen-space picture per pass, so holding it would smear.
+- Open: the number of passes (up to 8; each scene pass loads the whole screen on a tiled GPU), and the
+  union of changed areas being one rectangle. Read the wait/draw/show split before choosing.
