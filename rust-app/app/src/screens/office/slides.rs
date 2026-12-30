@@ -2,13 +2,13 @@
 //! speaker notes of the slide under it, and Present, which fills the screen
 //! with the slides on black.
 
+use rust_glass::accessibility::Role;
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
 use super::content::Pics;
 use super::word::Cx;
 use crate::kit::fonts::Face;
-use crate::kit::line_icons::{self, Line};
 use crate::kit::pager::Pager;
 use crate::mock_office::Slide;
 
@@ -175,41 +175,123 @@ fn pictures(st: &mut State, ctx: &mut Context, cx: &mut Cx, page: usize, width: 
     }
 }
 
-/// The pager of slides in `area`: each slide a card with a soft shadow.
-pub fn show(st: &mut State, ctx: &mut Context, area: Rect, cx: &mut Cx) {
+/// The room under the slide the presenter notes keep, when shown.
+const NOTES_ROOM: f32 = 170.0;
+/// The room over the slide for "3 of 18".
+const COUNT_ROOM: f32 = 34.0;
+
+/// Where the slide sits in `area`, which keeps `top` and `bottom` clear for
+/// the bars; `notes` (0 to 1) moves it up to make room for them.
+pub fn place(area: Rect, top: f32, bottom: f32, ratio: f32, notes: f32) -> Rect {
+    let avail = (area.height() - top - bottom - COUNT_ROOM - NOTES_ROOM * notes).max(80.0);
+    let w = (area.width() - 20.0).clamp(80.0, super::SLIDE_MAX);
+    let size = if w / avail > ratio { vec2(avail * ratio, avail) } else { vec2(w, w / ratio) };
+    let y = area.min.y + top + COUNT_ROOM + avail * 0.5;
+    Rect::from_center_size(vec2(area.center().x, y), size)
+}
+
+/// What was tapped on a slide's page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tapped {
+    /// "3 of 18": the slides side by side.
+    Count,
+    /// The presenter notes: all of them.
+    Notes,
+}
+
+/// The pager of slides: each slide on the desk, with its number over it and,
+/// `notes_t` (0 to 1), its presenter notes under it as plain text.
+pub fn show(
+    st: &mut State,
+    ctx: &mut Context,
+    area: Rect,
+    (top, bottom): (f32, f32),
+    notes_t: f32,
+    cx: &mut Cx,
+) -> Option<Tapped> {
     let dark = ctx.theme.dark;
-    let slot = crate::kit::header::column(area, super::SLIDE_MAX).shrink2(vec2(18.0, 0.0));
     let ratio = st.ratio;
+    let rect = place(area, top, bottom, ratio, notes_t);
     let page_now = st.pager.page();
-    pictures(st, ctx, cx, page_now, card(slot, ratio).width());
-    let pics = &st.pics;
+    pictures(st, ctx, cx, page_now, rect.width());
     let count = cx.info.pages.len();
     let generation = cx.info.generation;
+    // The notes of the slide in front and its neighbours, which a swipe shows.
+    let near: Vec<(usize, Option<String>)> = if notes_t > 0.001 {
+        [page_now, page_now + 1, page_now.wrapping_sub(1)]
+            .into_iter()
+            .filter(|p| *p < count)
+            .map(|p| (p, super::notes_ready(cx.be, cx.id, p)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let pics = &st.pics;
+    let grey = if dark { Color::white(0.55) } else { Color::black(0.45) };
+    let ink = if dark { Color::white(0.92) } else { Color::black(0.86) };
+    let mut tapped = None;
     st.pager.show(ctx, "office slides", area, |ctx, page| {
         if page.index >= count {
             return;
         }
-        let rect = card(slot, ratio);
         let pic = pics.get(ctx, page.index);
         let gone = pic.is_none() && pics.failed(page.index, generation);
         // Each page is drawn at rest: the pager moves it.
         region(ctx, ("office slide", page.index), area, |ui| {
             let mut p = ui.painter();
-            p.shadow(rect.translate(vec2(0.0, 6.0)), 16.0, 22.0, Color::black(if dark { 0.5 } else { 0.22 }));
-            paint_pic(ui, rect, pic, dark, 16.0);
+            p.shadow(rect.translate(vec2(0.0, 4.0)), 6.0, 14.0, Color::black(if dark { 0.45 } else { 0.14 }));
+            paint_pic(ui, rect, pic, dark, 6.0);
             if gone {
                 let l = ui.layout_text("This slide couldn\u{2019}t be drawn.", &TextStyle::new(14.0).wrap(rect.width() - 32.0));
-                let c = if dark { Color::white(0.6) } else { Color::black(0.55) };
-                ui.painter().text(rect.center() - l.size * 0.5, &l, c);
+                ui.painter().text(rect.center() - l.size * 0.5, &l, grey);
+            }
+            let text = format!("{} of {}", page.index + 1, count);
+            let l = ui.layout_text(&text, &TextStyle::new(13.0).weight(Weight::Medium));
+            let at = vec2(rect.center().x, rect.min.y - COUNT_ROOM * 0.5);
+            let label = Rect::from_center_size(at, l.size);
+            ui.painter().text_centered(label, &l, grey, 1.0);
+            if let Some(n) = ui.access(Id::new(("office count", page.index)), Role::Button, label.expand(12.0)) {
+                n.label(format!("Slide {text}, show the slides"));
+            }
+            if page.tap.is_some_and(|t| label.expand(14.0).contains(t)) {
+                tapped = Some(Tapped::Count);
+            }
+            if notes_t <= 0.001 {
+                return;
+            }
+            let room = Rect {
+                min: vec2(rect.min.x + 10.0, rect.max.y + 22.0),
+                max: vec2(rect.max.x - 10.0, area.max.y - bottom),
+            };
+            let notes = near.iter().find(|n| n.0 == page.index).and_then(|n| n.1.as_deref());
+            let head = ui.layout_text("Presenter Notes", &TextStyle::new(13.0).weight(Weight::Semibold));
+            ui.painter().text(room.min, &head, grey.fade(notes_t));
+            let (text, tone) = match notes {
+                Some("") => ("This slide has no speaker notes.", grey),
+                Some(n) => (n, ink),
+                None => ("", grey),
+            };
+            let below = room.min.y + head.size.y + 8.0;
+            let lines = ((room.max.y - below) / 20.0).floor().max(1.0) as usize;
+            let l = ui.layout_text(text, &TextStyle::new(15.0).wrap(room.width()).max_lines(lines.min(100) as u16));
+            ui.painter().text(vec2(room.min.x, below), &l, tone.fade(notes_t));
+            if let Some(n) = ui.access(Id::new(("office notes", page.index)), Role::Button, room) {
+                n.label("Speaker notes");
+            }
+            if page.tap.is_some_and(|t| room.contains(t)) {
+                tapped = Some(Tapped::Notes);
             }
         });
     });
+    tapped
 }
 
 /// Present: black, the slides fitted to the screen, a Close circle, the
 /// count. A tap on the right 65% goes on, the left 35% goes back, a tap past
 /// the last slide ends the show. Returns `true` when it ended.
 pub fn present(st: &mut State, ctx: &mut Context, cx: &mut Cx) -> bool {
+    crate::host::set_immersive(true);
+    crate::host::keep_screen_on(true);
     let screen = ctx.screen;
     let dark = ctx.theme.dark;
     let count = cx.info.pages.len().max(1);
@@ -269,9 +351,4 @@ pub fn present(st: &mut State, ctx: &mut Context, cx: &mut Cx) -> bool {
         st.leave = false;
     }
     done
-}
-
-/// A small icon button used by the notes card.
-pub fn notes_icon(ui: &mut Ui, center: Vec2, color: Color) {
-    line_icons::draw(ui, center, 18.0, Line::Notes, color);
 }

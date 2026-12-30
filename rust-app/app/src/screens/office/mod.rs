@@ -1,10 +1,11 @@
 //! The viewer for Word, text and slide documents (`Route::Office`). The
 //! PDF viewer is built elsewhere; this one is for what the engine draws with
 //! WordCraft and DeckCraft: pages of paper that scroll for a Word or text
-//! file, a pager of slides for a deck. Its bottom bar is the office one (Edit
-//! or Present, Read aloud, Export as PDF, Save as, Print); More holds Star,
-//! Present and Speaker notes. A deck can be shown full screen (Present).
+//! file, a pager of slides for a deck. It wears the viewers' shared shell
+//! (`chrome`): the title and its document menu, More, Present, and Edit, Info
+//! and Share at the foot. A deck can be shown full screen (Present).
 
+mod chrome;
 mod content;
 mod info;
 pub(crate) mod slides;
@@ -17,23 +18,21 @@ mod tests;
 
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
-use rust_glass::widgets::menu::{MenuButton, MenuItem};
 
 use crate::backend::{Backend, DocInfo, Fetch, Ticket};
+use crate::kit::doc_shell::{self, Metrics, Swap};
 use crate::kit::editor;
-use crate::kit::fonts::Face;
-use crate::kit::line_group::LineGroup;
 use crate::kit::line_icons::{self, Line};
+use crate::kit::thumb_sidebar::{MenuRow, Out, Sidebar, View};
 use crate::mock::{Data, DocId, DocKind, Document};
+use crate::screens::files::Act as FileAct;
+use crate::screens::pages::thumbs::Thumbs;
 use crate::screens::pages::{PageMenu, PageMenuSpec, PageTool};
+use crate::screens::viewer::{canvas, sheets};
 use crate::shell::{Nav, Route, ToolKind};
 use word::Cx;
 
 const SKY: Color = word::SKY;
-/// Where the header ends, below the safe area's top.
-const HEADER: f32 = 64.0;
-/// The widest the header, the notes and the dock get; wider windows centre them.
-const COLUMN: f32 = 840.0;
 /// The widest a slide is drawn in the pager.
 const SLIDE_MAX: f32 = 1240.0;
 
@@ -43,7 +42,16 @@ pub struct State {
     word: word::State,
     slides: slides::State,
     save_as: bool,
+    /// The presenter notes under the slide are put away.
+    notes_hidden: bool,
+    /// The sheet with all of a slide's notes.
     notes: bool,
+    /// The slides side by side, at the leading edge.
+    sidebar: Sidebar,
+    thumbs: Thumbs,
+    thumbs_asked: f64,
+    /// The title as it changes.
+    swap: Swap,
     /// The document info sheet (a tap on the title).
     about: bool,
     /// The long-press menu of a page.
@@ -71,7 +79,14 @@ enum Task {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Act {
     Back,
+    Thumbnails,
     Edit,
+    Done,
+    Undo,
+    Redo,
+    Info,
+    Rename,
+    Move,
     Present,
     ReadAloud,
     ExportPdf,
@@ -114,7 +129,6 @@ impl State {
     }
 }
 
-/// The speaker notes of slide `page` ("" until they come).
 /// The document's own text for Read aloud: its paragraphs, or the text of each slide. `Ok(None)`
 /// on the mock backend (it keeps its sample text); `Err` while the text is still coming.
 fn real_text(
@@ -154,10 +168,17 @@ fn real_text(
     Ok(Some(out))
 }
 
+/// The speaker notes of slide `page` ("" until they come).
 fn notes_of(be: &mut dyn Backend, id: DocId, page: usize) -> String {
+    notes_ready(be, id, page).unwrap_or_default()
+}
+
+/// The same, `None` while they are on their way.
+fn notes_ready(be: &mut dyn Backend, id: DocId, page: usize) -> Option<String> {
     match be.slide_notes(id, page as u32) {
-        Fetch::Ready(n) => n.as_str().to_string(),
-        _ => String::new(),
+        Fetch::Ready(n) => Some(n.as_str().to_string()),
+        Fetch::Pending => None,
+        Fetch::Failed(_) => Some(String::new()),
     }
 }
 
@@ -216,12 +237,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if state.opened != Some(id) {
         state.slides.pics.clear(ctx);
         state.word.clear(ctx);
+        state.thumbs.clear(ctx);
         *state = State::default();
         state.opened = Some(id);
     }
     data.backend.poll();
     let deck = doc.kind == DocKind::Slides;
     let mut act: Option<Act> = None;
+    let m = Metrics::new(ctx, area);
+    let screen = ctx.screen;
+    let title = doc.title();
 
     let fetched = data.backend.info(id);
     if let Fetch::Ready(i) = &fetched {
@@ -231,7 +256,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         (Fetch::Ready(i), _) | (Fetch::Pending, Some(i)) => i,
         (other, _) => {
             // Not open yet, or it would not open: the header and what happened.
-            header(state, ctx, area, &doc, 0, &mut act);
+            desk(ctx);
             let said = match other {
                 Fetch::Failed(e) => e.to_string(),
                 _ => {
@@ -239,11 +264,28 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                     "Opening".to_string()
                 }
             };
-            let l = ctx.text.layout(&said, &TextStyle::new(15.0));
+            let l = ctx.text.layout(&said, &TextStyle::new(15.0).wrap(screen.width() - 48.0));
             let ink = editor::ink(ctx).fade(0.6);
-            region(ctx, "office status", area, |ui| {
-                ui.painter().text_centered(Rect::from_center_size(area.center(), l.size), &l, ink, 1.0);
+            region(ctx, "office status", screen, |ui| {
+                ui.painter().text_centered(Rect::from_center_size(screen.center(), l.size), &l, ink, 1.0);
             });
+            let bars = chrome::Chrome {
+                title: &title,
+                about: "",
+                deck,
+                starred: doc.starred,
+                notes: false,
+                thumb: None,
+                thumb_size: vec2(612.0, 792.0),
+                edit: 0.0,
+                can_undo: false,
+                can_redo: false,
+                sidebar: 0.0,
+                cover: 0.0,
+                ready: false,
+            };
+            doc_shell::edge_bands(ctx, &m, 1.0, 0.0);
+            chrome::top(ctx, &m, &bars, &mut state.swap, &mut act);
             if act == Some(Act::Back) {
                 nav.back();
             }
@@ -269,47 +311,68 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         return;
     }
 
-    let header_h = HEADER;
-    let bottom_h = 8.0 + ctx.theme.control_height + 4.0 + 14.0 + 6.0;
-    let body_top = area.min.y + header_h;
+    let plain = doc.kind == DocKind::Text;
+    state.word.plain = plain;
+    // A plain file's paper runs to the screen's edges.
+    if plain {
+        let c = word::paper(ctx.theme.dark).0;
+        fill_desk(ctx, c);
+    } else {
+        desk(ctx);
+    }
+    let edit_t = ctx.animate_bool(Id::new("office edit mode"), state.word.editing, Tuning::new(0.35, 0.9));
+    state.sidebar.step(ctx);
+    let push = state.sidebar.push(ctx);
+    let body = Rect { min: vec2(screen.min.x + push, screen.min.y), max: screen.max };
+    let (top_pad, bottom_pad) = m.content_pads();
 
     if deck {
-        deck_body(state, ctx, area, body_top, bottom_h, &mut cx, &mut act);
+        let notes_t =
+            ctx.animate_bool(Id::new("office notes shown"), !state.notes_hidden, Tuning::new(0.35, 0.9));
+        match slides::show(&mut state.slides, ctx, body, (top_pad, bottom_pad), notes_t, &mut cx) {
+            Some(slides::Tapped::Count) => act = Some(Act::Thumbnails),
+            Some(slides::Tapped::Notes) => state.notes = true,
+            None => {}
+        }
+        thumbnails(state, ctx, &m, area, &mut cx);
     } else {
-        word::show(&mut state.word, ctx, area, header_h + 4.0, bottom_h + 12.0, &mut state.paras, &mut cx);
+        word::show(&mut state.word, ctx, body, top_pad, bottom_pad, &mut state.paras, &mut cx);
     }
-    header(state, ctx, area, &doc, count, &mut act);
 
-    // The bottom: the office bar, or the format dock while editing.
-    if !deck && state.word.editing {
-        if word::dock(&mut state.word, ctx, area, &mut state.paras, &mut cx)
-            && let Some(t) = word::finish(&mut state.word, &mut state.paras, &mut cx)
-        {
-            state.tickets.push((t, Task::Saved));
-        }
+    // The bars.
+    let about = about_of(doc.kind, &info);
+    let (thumb, thumb_size) = if deck {
+        (state.slides.pics.get(ctx, 0).map(|p| p.0), vec2(state.slides.ratio, 1.0))
     } else {
-        let first = if deck { (Line::Present, "Present") } else { (Line::EditDoc, "Edit") };
-        let items = [
-            (first.0, first.1, true),
-            (Line::Speech, "Read aloud", true),
-            (Line::FilePdf, "Export as PDF", true),
-            (Line::SaveAs, "Save as", true),
-            (Line::Printer, "Print", true),
-        ];
-        let rect = editor::toolbar_rect(ctx, area, items.len());
-        let layer = ctx.layer(Id::new("office bar"), Order::Bar);
-        let mut ui = Ui::new(ctx, layer, Id::new("office bar"), rect);
-        if let Some(i) = LineGroup::new(&items).large().show(&mut ui) {
-            act = Some(
-                [
-                    if deck { Act::Present } else { Act::Edit },
-                    Act::ReadAloud,
-                    Act::ExportPdf,
-                    Act::SaveAs,
-                    Act::Print,
-                ][i],
-            );
+        (None, vec2(612.0, 792.0))
+    };
+    let bars = chrome::Chrome {
+        title: &title,
+        about: &about,
+        deck,
+        starred: doc.starred,
+        notes: !state.notes_hidden,
+        thumb,
+        thumb_size,
+        edit: edit_t,
+        can_undo: info.undo.is_some() || state.word.typed(&state.paras),
+        can_redo: info.redo.is_some(),
+        sidebar: state.sidebar.progress(),
+        cover: push,
+        ready: true,
+    };
+    doc_shell::edge_bands(ctx, &m, 1.0, 0.0);
+    chrome::top(ctx, &m, &bars, &mut state.swap, &mut act);
+    if edit_t < 0.999 {
+        chrome::bottom(ctx, &m, 1.0 - edit_t, &bars, &mut act);
+    }
+
+    // The format bar while editing.
+    if !deck {
+        if word::format_bar(&mut state.word, ctx, area, &m, edit_t, &mut state.paras, &mut cx) {
+            act = Some(Act::Done);
         }
+        word::indicator(&state.word, ctx, &m);
     }
 
     // A long press on a page (not while typing) opens its menu under the finger.
@@ -330,10 +393,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         Some(PageTool::ExportPdf) => act = Some(Act::ExportPdf),
         _ => {}
     }
+    if state.sidebar.is_open() && ctx.input.take_key(Key::Escape) {
+        state.sidebar.set_open(false);
+    }
 
     // Sheets.
     info::sheet(ctx, &mut state.about, &doc, &info);
-    let title = doc.title();
     if let Some(ext) = save_as_sheet(state, ctx, &doc, &info) {
         write_copy(state, cx.be, &info, id, &title, ext);
     }
@@ -347,12 +412,22 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             state.menu.close(ctx);
             state.slides.pics.clear(ctx);
             state.word.clear(ctx);
+            state.thumbs.clear(ctx);
             nav.back();
         }
+        Some(Act::Thumbnails) => state.sidebar.toggle(),
         Some(Act::Edit) => match &info.read_only {
             Some(why) => ctx.toast(Some(Icon::Close), why.clone()),
             None => word::start(&mut state.word, ctx),
         },
+        Some(Act::Done) => {
+            if let Some(t) = word::finish(&mut state.word, &mut state.paras, &mut cx) {
+                state.tickets.push((t, Task::Saved));
+            }
+        }
+        Some(a @ (Act::Undo | Act::Redo)) => {
+            word::history(&mut state.word, &mut state.paras, &mut cx, a == Act::Redo)
+        }
         Some(Act::Present) => {
             state.slides.start_show(ctx);
             ctx.haptic(Feel::Rise);
@@ -370,179 +445,94 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 nav.push(Route::ToolScreen(ToolKind::ReadAloud));
             }
         },
+        Some(Act::Info) => state.about = true,
         Some(Act::ExportPdf) => write_copy(state, data.backend.as_mut(), &info, id, &title, "pdf"),
         Some(Act::SaveAs) => state.save_as = true,
         Some(Act::Print) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Print),
         Some(Act::Share) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Share),
         Some(Act::Downloads) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Downloads),
+        Some(Act::Rename) => crate::screens::files::perform(ctx, nav, data, id, FileAct::Rename),
+        Some(Act::Move) => crate::screens::files::perform(ctx, nav, data, id, FileAct::AddToFolder),
         Some(Act::Star) => {
             if let Some(d) = data.documents.iter_mut().find(|d| d.id == id) {
                 d.starred = !d.starred;
                 ctx.haptic(Feel::Tap);
             }
         }
-        Some(Act::Notes) => state.notes = true,
+        Some(Act::Notes) => state.notes_hidden = !state.notes_hidden,
         Some(Act::QuickPreview) => nav.push(Route::QuickPreview(id)),
         None => {}
     }
 }
 
-/// The slides: the pager, the count, and the notes of the slide in front.
-fn deck_body(
-    state: &mut State,
-    ctx: &mut Context,
-    area: Rect,
-    top: f32,
-    bottom: f32,
-    cx: &mut Cx,
-    act: &mut Option<Act>,
-) {
-    let notes_h = 96.0;
-    let pager_area =
-        Rect { min: vec2(area.min.x, top), max: vec2(area.max.x, area.max.y - bottom - notes_h - 24.0) };
-    slides::show(&mut state.slides, ctx, pager_area, cx);
-
-    let page = state.slides.page();
-    let count = cx.info.pages.len();
-    let ink = editor::ink(ctx);
-    // "3 of 18" under the slide.
-    let l =
-        ctx.text.layout(&format!("{} of {}", page + 1, count), &TextStyle::new(13.0).weight(Weight::Medium));
-    let card = slides::card(
-        crate::kit::header::column(pager_area, SLIDE_MAX).shrink2(vec2(18.0, 0.0)),
-        state.slides.ratio,
-    );
-    let at = vec2(area.center().x, card.max.y + 22.0);
-    region(ctx, "office count", Rect::from_center_size(at, l.size).expand(8.0), |ui| {
-        let r = Rect::from_center_size(at, l.size);
-        ui.painter().text_centered(r, &l, ink.fade(0.7), 1.0);
-    });
-
-    // The notes card: a glass panel with the notes, or what there is not.
-    let notes_rect = Rect::from_min_size(
-        vec2(area.min.x + 16.0, area.max.y - bottom - notes_h - 6.0),
-        vec2(area.width() - 32.0, notes_h),
-    );
-    let notes = notes_of(cx.be, cx.id, page);
-    let notes = notes.as_str();
-    let mut tapped = false;
-    rust_glass::widgets::panel::Panel::new("office notes card", notes_rect)
-        .corner(22.0)
-        .material(ctx.theme.regular)
-        .padding(14.0)
-        .show(ctx, |ui| {
-            let hit = ui.interact(ui.make_id("notes card"), notes_rect, Sense::Click);
-            tapped = hit.clicked;
-            let head = ui.layout_text("Speaker notes", &TextStyle::new(12.0).weight(Weight::Semibold));
-            let c = ui.surface.text_color();
-            let o = notes_rect.min + vec2(14.0, 12.0);
-            ui.painter().text(o + vec2(24.0, 0.0), &head, c.fade(0.7));
-            slides::notes_icon(ui, o + vec2(8.0, head.size.y * 0.5), c.fade(0.7));
-            let (text, tone) = if notes.is_empty() {
-                ("This slide has no speaker notes.", c.fade(0.55))
-            } else {
-                (notes, c)
-            };
-            let l = ui.layout_text(text, &TextStyle::new(14.0).wrap(notes_rect.width() - 28.0).max_lines(3));
-            ui.painter().text(o + vec2(0.0, head.size.y + 6.0), &l, tone);
-        });
-    if tapped {
-        *act = Some(Act::Notes);
-    }
+/// The ground the pages and slides lie on, as the PDF viewer's.
+fn desk(ctx: &mut Context) {
+    let c = canvas::desk(ctx.theme.dark);
+    fill_desk(ctx, c);
 }
 
-/// The Back button, the title and the More menu.
-fn header(
-    state: &mut State,
-    ctx: &mut Context,
-    area: Rect,
-    doc: &Document,
-    pages: usize,
-    act: &mut Option<Act>,
-) {
-    let col = crate::kit::header::column(area, COLUMN);
-    let row = Rect::from_min_size(vec2(col.min.x + 14.0, area.min.y + 8.0), vec2(col.width() - 28.0, 48.0));
-    let h = ctx.theme.control_height;
-    let ink = editor::ink(ctx);
-    let deck = doc.kind == DocKind::Slides;
-    let title = doc.title();
-    let sub = if deck {
-        format!("{} · {} slides", doc.kind.badge(), pages)
-    } else if state.word.pages > 0 {
-        format!("{} · Page {} of {}", doc.kind.badge(), state.word.page + 1, state.word.pages)
-    } else {
-        doc.kind.badge().to_string()
+fn fill_desk(ctx: &mut Context, c: Color) {
+    let screen = ctx.screen;
+    let layer = ctx.layer(Id::new("office desk"), Order::Content);
+    ctx.painter(layer, screen).fill(screen.expand(2.0), 0.0, c);
+}
+
+/// "PPTX · 5.2 MB · 18 slides".
+fn about_of(kind: DocKind, info: &DocInfo) -> String {
+    let n = info.pages.len();
+    let unit = match (kind, n == 1) {
+        (DocKind::Slides, true) => "slide",
+        (DocKind::Slides, false) => "slides",
+        (_, true) => "page",
+        _ => "pages",
     };
-    let tl = ctx.text.layout(&title, &Face::Jakarta(600).at(16.0).truncate(row.width() - (h + 12.0) * 2.0));
-    let sl = ctx.text.layout(&sub, &TextStyle::new(11.5));
-    region(ctx, "office header", row, |ui| {
-        let back = Rect::from_min_size(vec2(row.min.x, row.center().y - h * 0.5), Vec2::splat(h));
-        ui.in_rect("office back", back, |ui| {
-            if ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked() {
-                *act = Some(Act::Back);
-            }
-        });
-        // The title and what the document is, centred.
-        let mid = row.center().x;
-        let title_w = tl.size.x.max(sl.size.x) + 16.0;
-        let title_hit = Rect::from_center_size(vec2(mid, row.center().y), vec2(title_w, row.height()));
-        let hit = ui.interact(ui.make_id("office title"), title_hit, Sense::Click);
-        if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, title_hit) {
-            n.label("Document info");
+    // A deck leaves its size to Info: the line stays whole in the menu.
+    if info.file_size == 0 || kind == DocKind::Slides {
+        return format!("{} \u{b7} {n} {unit}", kind.badge());
+    }
+    format!("{} \u{b7} {} \u{b7} {n} {unit}", kind.badge(), sheets::format_size(info.file_size))
+}
+
+/// The thumbnail sidebar of a deck: its pictures, for the slides on screen.
+fn thumbnails(state: &mut State, ctx: &mut Context, m: &Metrics, area: Rect, cx: &mut Cx) {
+    if !state.sidebar.is_open() && state.sidebar.progress() <= 0.001 {
+        return;
+    }
+    let sizes: Vec<Vec2> = cx.info.pages.iter().map(|p| vec2(p.width, p.height)).collect();
+    let menu: [&[MenuRow<()>]; 0] = [];
+    let view = View {
+        sizes: &sizes,
+        generation: cx.info.generation,
+        current: state.slides.page(),
+        can_move: false,
+        below: m.top + doc_shell::BUTTON,
+        foot: (ctx.screen.max.y - area.max.y).max(0.0),
+        menu: &menu,
+    };
+    let thumbs = &state.thumbs;
+    let screen = ctx.screen;
+    let outs = state.sidebar.show(ctx, screen, &view, &|c, s| thumbs.picture(c, s as u32).map(|p| (p.0, p.1)));
+    for (key, image) in cx.be.take_thumbnails(cx.id) {
+        state.thumbs.ingest(ctx, key, image);
+    }
+    if state.thumbs.waiting > 0 && ctx.time - state.thumbs_asked > 0.6 {
+        state.thumbs.forget_posted();
+        state.thumbs_asked = ctx.time;
+    }
+    let px = Sidebar::picture_px(ctx);
+    let visible = state.sidebar.visible();
+    state.thumbs.want(ctx, cx.be, cx.id, cx.info.generation, sizes.len(), visible, 3, px);
+    if state.thumbs.waiting > 0 {
+        ctx.request_repaint_after(std::time::Duration::from_millis(60));
+    }
+    if state.thumbs.fading(ctx) {
+        ctx.request_repaint();
+    }
+    for o in outs {
+        if let Out::Go(p) = o {
+            state.slides.pager.go_to(ctx, p);
         }
-        if hit.clicked {
-            ui.ctx.haptic(Feel::Tap);
-            state.about = true;
-        }
-        let total = tl.size.y + sl.size.y;
-        let top = row.center().y - total * 0.5;
-        ui.painter().text(vec2(mid - tl.size.x * 0.5, top), &tl, ink);
-        ui.painter().text(vec2(mid - sl.size.x * 0.5, top + tl.size.y), &sl, ink.fade(0.65));
-        let more = Rect::from_min_size(vec2(row.max.x - h, row.center().y - h * 0.5), Vec2::splat(h));
-        ui.in_rect("office more", more, |ui| {
-            let mut close = false;
-            let m = MenuButton::new("").icon(Icon::Ellipsis).menu_width(220.0).show(ui, |ui| {
-                let star = if doc.starred { "Remove star" } else { "Star" };
-                if ui.add(MenuItem::new(star).icon(Icon::Star)).clicked() {
-                    *act = Some(Act::Star);
-                    close = true;
-                }
-                if deck {
-                    if ui.add(MenuItem::new("Present").icon(Icon::Play)).clicked() {
-                        *act = Some(Act::Present);
-                        close = true;
-                    }
-                    if ui.add(MenuItem::new("Speaker notes").icon(Icon::Copy)).clicked() {
-                        *act = Some(Act::Notes);
-                        close = true;
-                    }
-                }
-                if ui.add(MenuItem::new("Read aloud").icon(Icon::Volume)).clicked() {
-                    *act = Some(Act::ReadAloud);
-                    close = true;
-                }
-                if ui.add(MenuItem::new("Quick preview").icon(Icon::Eye)).clicked() {
-                    *act = Some(Act::QuickPreview);
-                    close = true;
-                }
-                if ui.add(MenuItem::new("Share").icon(Icon::Share)).clicked() {
-                    *act = Some(Act::Share);
-                    close = true;
-                }
-                if ui.add(MenuItem::new("Save to Downloads").icon(Icon::Download)).clicked() {
-                    *act = Some(Act::Downloads);
-                    close = true;
-                }
-                if ui.add(MenuItem::new("Print").icon(Icon::Share)).clicked() {
-                    *act = Some(Act::Print);
-                    close = true;
-                }
-            });
-            if close {
-                ui.ctx.set_popup(m.id, false);
-            }
-        });
-    });
+    }
 }
 
 /// The Save as sheet: a row for each format of the engine.
@@ -561,9 +551,10 @@ fn save_as_sheet(
             *e == "pdf" || info.export_formats.is_empty() || info.export_formats.iter().any(|f| f == e)
         })
         .collect();
-    let height = 120.0 + fmts.len() as f32 * 52.0;
+    let height = 130.0 + fmts.len() as f32 * 52.0;
+    let mut closed = false;
     rust_glass::widgets::dialog::sheet(ctx, Id::new("office save as"), &mut open, 380.0, height, |ui| {
-        ui.heading("Save as");
+        closed |= sheets::header(ui, "Export", None).close;
         ui.space(8.0);
         for (i, &&(name, ext)) in fmts.iter().enumerate() {
             let rect = ui.allocate(vec2(ui.available_width(), 48.0));
@@ -586,7 +577,7 @@ fn save_as_sheet(
         }
     });
     state.save_as = open;
-    if picked.is_some() {
+    if picked.is_some() || closed {
         state.save_as = false;
     }
     picked
@@ -597,9 +588,9 @@ fn notes_sheet(state: &mut State, ctx: &mut Context, notes: &str) {
     let mut open = state.notes;
     let page = state.slides.page();
     let h = (ctx.screen.height() * 0.6).min(520.0);
+    let mut closed = false;
     rust_glass::widgets::dialog::sheet(ctx, Id::new("office notes"), &mut open, 380.0, h, |ui| {
-        ui.heading("Speaker notes");
-        ui.secondary(&format!("Slide {}", page + 1));
+        closed |= sheets::header(ui, &format!("Slide {} Notes", page + 1), None).close;
         ui.space(8.0);
         ScrollArea::new().id("office notes scroll").fade(8.0, 16.0).hide_bars().show(ui, |ui| {
             if notes.is_empty() {
@@ -612,7 +603,7 @@ fn notes_sheet(state: &mut State, ctx: &mut Context, notes: &str) {
             }
         });
     });
-    if open && ctx.input.take_key(Key::Escape) {
+    if open && (closed || ctx.input.take_key(Key::Escape)) {
         open = false;
     }
     state.notes = open;

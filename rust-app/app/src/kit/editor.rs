@@ -67,7 +67,40 @@ pub fn page<R>(ctx: &mut Context, area: Rect, id: &'static str, f: impl FnOnce(&
         // where the area is named.
         let want: Option<Rect> = ui.ctx.take(Id::new("editor reveal"));
         if let Some(caret) = want {
-            follow_caret(ui, rect, caret);
+            let clear = toolbar_clearance(ui.ctx);
+            follow_caret(ui, rect.min.y + 60.0, rect.max.y - clear - 8.0, caret);
+        }
+        out
+    })
+}
+
+/// A page as [`page`] draws it, on a whole `screen` under the document
+/// viewers' bars: it keeps `top` and `bottom` clear and `margin` at the sides.
+/// The caret asked for with [`reveal`] stays between them.
+pub fn page_in<R>(
+    ctx: &mut Context,
+    screen: Rect,
+    id: &'static str,
+    (top, bottom): (f32, f32),
+    margin: f32,
+    f: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let rect = Rect { min: screen.min + vec2(margin, 0.0), max: screen.max - vec2(margin, 0.0) };
+    region(ctx, id, rect, |ui| {
+        let out = ScrollArea::new()
+            .id("editor page")
+            // The shell's band softens the top edge.
+            .fade(0.0, 28.0)
+            .hide_bars()
+            .insets(top, bottom)
+            .content_width(560.0)
+            .show(ui, |ui| {
+                ui.spacing = 6.0;
+                f(ui)
+            });
+        let want: Option<Rect> = ui.ctx.take(Id::new("editor reveal"));
+        if let Some(caret) = want {
+            follow_caret(ui, rect.min.y + top, rect.max.y - bottom, caret);
         }
         out
     })
@@ -79,12 +112,9 @@ pub fn reveal(ctx: &mut Context, caret: Rect) {
     ctx.set(Id::new("editor reveal"), Some(caret));
 }
 
-/// Scrolls the page of an editor so the caret stays in view above the
-/// toolbar. `view` is the rectangle of the page, `ui` the one that holds it.
-fn follow_caret(ui: &mut Ui, view: Rect, caret: Rect) {
-    let clear = toolbar_clearance(ui.ctx);
-    let top = view.min.y + 60.0;
-    let bottom = view.max.y - clear - 8.0;
+/// Scrolls the page of an editor so the caret stays in view between `top`
+/// and `bottom`. `ui` is the one that holds the page.
+fn follow_caret(ui: &mut Ui, top: f32, bottom: f32, caret: Rect) {
     let shift = if caret.min.y < top {
         caret.min.y - top
     } else if caret.max.y > bottom {

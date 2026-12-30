@@ -283,7 +283,7 @@ fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
 /// name, kind and size, Share), then what acts on the file as a whole.
 fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     let mut chosen = None;
-    if doc_header(ui, bars) {
+    if doc_header(ui, bars.title, bars.about, bars.thumb, bars.thumb_size) {
         out.push(Action::Share);
         return true;
     }
@@ -335,27 +335,33 @@ fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
 
 /// The document menu's head: a page, the name, what it is, and Share.
 /// True when Share was tapped.
-fn doc_header(ui: &mut Ui, bars: &Bars) -> bool {
+pub(crate) fn doc_header(
+    ui: &mut Ui,
+    title: &str,
+    about: &str,
+    thumb: Option<ImageId>,
+    thumb_size: Vec2,
+) -> bool {
     let w = ui.available_width();
     // Preview's first row starts 82.3 points below the menu's top.
     let r = ui.allocate(vec2(w, 73.3));
     let ink = ui.surface.text_color();
     let sec = ui.surface.secondary_color();
     // Preview's: 29 points wide, as tall as the page is, about the same middle.
-    let tall = (29.0 * bars.thumb_size.y / bars.thumb_size.x.max(1.0)).clamp(20.0, 40.0);
+    let tall = (29.0 * thumb_size.y / thumb_size.x.max(1.0)).clamp(20.0, 40.0);
     let page = Rect::from_center_size(r.min + vec2(9.3 + 14.5, 7.7 + 18.8), vec2(29.0, tall));
     let mut p = ui.painter();
     p.shadow(page, 2.0, 3.0, Color::black(0.12));
     p.fill(page, 2.0, Color::WHITE);
-    if let Some(img) = bars.thumb {
+    if let Some(img) = thumb {
         p.image(page, 2.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
     }
     p.stroke(page, 2.0, 0.5, Color::black(0.14));
     let share = Rect::from_center_size(vec2(r.max.x - 24.6, r.min.y + 27.0), Vec2::splat(34.0));
     let x = r.min.x + 47.5;
     let room = (share.min.x - 8.0 - x).max(24.0);
-    let name = ui.layout_text(bars.title, &TextStyle::new(17.0).weight(Weight::Semibold).truncate(room));
-    let about = ui.layout_text(bars.about, &TextStyle::new(15.0).truncate(room));
+    let name = ui.layout_text(title, &TextStyle::new(17.0).weight(Weight::Semibold).truncate(room));
+    let about = ui.layout_text(about, &TextStyle::new(15.0).truncate(room));
     ui.painter().text(vec2(x, r.min.y + 18.9 - name.size.y * 0.5), &name, ink);
     ui.painter().text(vec2(x, r.min.y + 38.5 - about.size.y * 0.5), &about, sec);
     let id = ui.make_id("doc menu share");

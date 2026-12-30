@@ -7,11 +7,15 @@ use std::path::{Path, PathBuf};
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
+use rust_glass::widgets::menu::MenuItem;
+
 use super::md_file::{self, Align, Block, Kind, Span};
+use crate::kit::doc_shell::{self as shell, Item, Metrics, Placement, Swap, Symbol};
 use crate::kit::editor;
 use crate::kit::field::{self, Field};
-use crate::kit::glyphs::Glyph;
 use crate::mock::{Data, DocId};
+use crate::screens::viewer::annotate::bar::{self, Face, Item as BarItem};
+use crate::screens::viewer::icons::Glyph;
 use crate::shell::Nav;
 
 /// What is being written: a block of the file, or a new paragraph after one
@@ -212,6 +216,10 @@ pub struct State {
     open: Option<Open>,
     /// A file the user asked to see as pages (the viewer).
     as_pages: Option<DocId>,
+    /// The title as it changes.
+    swap: Swap,
+    /// Where the format bar is: a press there keeps the keyboard.
+    bar_zone: Option<Rect>,
 }
 
 impl State {
@@ -573,6 +581,28 @@ fn writer(ui: &mut Ui, id: Id, page: &mut Page, ink: Color) {
     }
 }
 
+/// What the bars ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    Back,
+    More,
+    Add,
+    Share,
+    Pages,
+    Paragraph,
+    Task,
+    Heading,
+}
+
+/// The paper and its ink, as the plain text viewer's.
+fn paper(dark: bool) -> (Color, Color) {
+    if dark {
+        (Color::rgb(0.118, 0.118, 0.133), Color::rgb(0.91, 0.91, 0.925))
+    } else {
+        (Color::WHITE, Color::rgb(0.106, 0.106, 0.122))
+    }
+}
+
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data, doc: DocId) {
     let Some(open) = state.open.as_mut().filter(|o| o.doc == doc) else { return };
     let (title, date) = data
@@ -581,42 +611,38 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         .unwrap_or_default();
     let folder = open.path.parent().map(Path::to_path_buf).unwrap_or_default();
     let field_id = Id::new(("md writer", doc));
-    let bar = editor::toolbar_rect(ctx, area, 5).expand(10.0);
-    field::keep_focus(ctx, field_id, bar);
+    let writing = open.page.writing.is_some();
+    let zone = state.bar_zone.filter(|_| writing).unwrap_or(Rect::NOTHING);
+    field::keep_focus(ctx, field_id, zone);
 
-    let mut back = false;
-    let mut share = false;
-    let mut pages = false;
+    let m = Metrics::new(ctx, area);
+    let screen = ctx.screen;
+    let (paper_c, ink) = paper(ctx.theme.dark);
+    let ground = ctx.layer(Id::new("markdown ground"), Order::Content);
+    ctx.painter(ground, screen).fill(screen.expand(2.0), 0.0, paper_c);
+
     let mut taps = Vec::new();
     let page = &mut open.page;
-    editor::page(ctx, area, "markdown page", |ui| {
-        let mut close_menu = false;
-        let (b, menu) = editor::header(ui, |ui| {
-            if ui.add(MenuItem::new(crate::i18n::tr("common_share")).icon(Icon::Share)).clicked() {
-                share = true;
-                close_menu = true;
-            }
-            if ui.add(MenuItem::new(crate::i18n::tr("md_open_as_pages")).icon(Icon::Grid)).clicked() {
-                pages = true;
-                close_menu = true;
-            }
-        });
-        if close_menu {
-            ui.ctx.set_popup(menu, false);
-        }
-        back = b;
-        ui.space(30.0);
-        let ink = editor::ink(ui.ctx);
+    let pads = m.content_pads();
+    // Over the keyboard the page keeps clear of the bar on it.
+    let keyboard = (screen.max.y - ctx.usable_area().max.y).max(0.0);
+    let pads = (pads.0, pads.1.max(keyboard + shell::GROUP_H + 24.0));
+    let margin = ((screen.width() - 600.0) * 0.5).max(20.0);
+    editor::page_in(ctx, screen, "markdown page", pads, margin, |ui| {
         // The file's name, unless the note opens with its own big title.
         let titled = page.doc.blocks.first().is_some_and(|b| b.kind == Kind::Heading && b.level == 1);
         if !titled {
             let size = ui.ctx.theme.title_size + 8.0;
             let style = TextStyle::new(size).weight(Weight::ExtraBold).wrap(ui.available_width());
-            crate::kit::text::on_wallpaper(ui, &title, style, 1.0);
+            let l = ui.layout_text(&title, &style);
+            let r = ui.allocate(l.size);
+            ui.painter().text(r.min, &l, ink);
             ui.space(8.0);
         }
         let caption = TextStyle::new(ui.ctx.theme.caption_size + 1.0);
-        crate::kit::text::on_wallpaper(ui, &format!("Markdown  \u{b7}  {date}"), caption, 0.7);
+        let l = ui.layout_text(&format!("Markdown  \u{b7}  {date}"), &caption);
+        let r = ui.allocate(l.size);
+        ui.painter().text(r.min, &l, ink.fade(0.55));
         ui.space(14.0);
 
         let n = page.doc.blocks.len();
@@ -667,45 +693,101 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         Some(Writing::Block(i)) => page.doc.blocks.get(i).is_some_and(Block::is_paragraph),
         None => false,
     };
-    if page.writing.is_some() {
-        let mut items = vec![
-            (Glyph::Check, crate::i18n::tr("common_done"), true),
-            (Glyph::Bold, crate::i18n::tr("word_bold"), true),
-            (Glyph::Italic, crate::i18n::tr("word_italic"), true),
-            (Glyph::Code, crate::i18n::tr("md_code"), true),
+    let writing = page.writing.is_some();
+    let t = ctx.animate_bool(Id::new("md writing"), writing, Tuning::new(0.3, 0.9));
+    let mut asked = None;
+
+    // The top bar: Back, the name, More.
+    shell::edge_bands(ctx, &m, 1.0, 0.0);
+    let items = [
+        Item::new(Ask::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back(),
+        Item::new(Ask::More, "More", Symbol::More, Placement::Trailing).menu(230.0),
+    ];
+    let top = shell::Top { items: &items, title: &title, title_menu: None, content: 1.0, sidebar: 0.0, mode: None };
+    let mut picked = None;
+    let hit = shell::top_bar(ctx, &m, 1.0, &top, &mut state.swap, &mut |ui, _| {
+        if ui.add(MenuItem::new(crate::i18n::tr("common_share")).icon(Icon::Share)).clicked() {
+            picked = Some(Ask::Share);
+        }
+        if ui.add(MenuItem::new(crate::i18n::tr("md_open_as_pages")).icon(Icon::Grid)).clicked() {
+            picked = Some(Ask::Pages);
+        }
+        picked.is_some()
+    });
+    asked = picked.or(hit).or(asked);
+
+    // At rest: Add and Share in the foot's groups.
+    if t < 0.999 {
+        let foot = [
+            Item::new(Ask::Add, "Add", Symbol::Icon(Icon::Plus), Placement::BottomLeading).menu(220.0),
+            Item::new(Ask::Share, "Share", Symbol::Glyph(Glyph::ShareBox), Placement::BottomTrailing),
+        ];
+        let mut add = None;
+        let out = shell::bottom_bar(ctx, &m, 1.0 - t, &foot, 0.0, 0.0, &mut |ui, _| {
+            for (label, icon, ask) in [
+                ("Paragraph", Icon::Pencil, Ask::Paragraph),
+                ("Task", Icon::Check, Ask::Task),
+                (crate::i18n::tr("word_heading"), Icon::Hash, Ask::Heading),
+            ] {
+                if ui.add(MenuItem::new(label).icon(icon)).clicked() {
+                    add = Some(ask);
+                }
+            }
+            add.is_some()
+        });
+        asked = add.or(out.hit).or(asked);
+    }
+
+    // While writing: the format bar, over the keyboard.
+    state.bar_zone = None;
+    let mut done = false;
+    if t > 0.002 {
+        let letter = |text, bold, italic| Face::Letter { text, bold, italic };
+        let mut keys = vec![
+            BarItem::Tool { face: Face::Icon(Icon::Check), label: crate::i18n::tr("common_done"), on: false },
+            BarItem::Divider,
+            BarItem::Tool { face: letter("B", true, false), label: crate::i18n::tr("word_bold"), on: false },
+            BarItem::Tool { face: letter("I", false, true), label: crate::i18n::tr("word_italic"), on: false },
+            BarItem::Tool { face: letter("<>", false, false), label: crate::i18n::tr("md_code"), on: false },
         ];
         if paragraph {
-            items.push((Glyph::Heading, crate::i18n::tr("word_heading"), true));
+            keys.push(BarItem::Tool {
+                face: letter("H", true, false),
+                label: crate::i18n::tr("word_heading"),
+                on: false,
+            });
         }
-        let picked = editor::toolbar(ctx, area, &items);
-        match picked {
-            Some(0) => {
-                page.commit();
-                ctx.set_focus(None);
-            }
-            Some(k @ 1..=3) => {
-                let mark = ["**", "*", "`"][k - 1];
+        let base = (m.bottom + bar::BAR_GAP).min(ctx.usable_area().max.y);
+        let foot = Rect { min: area.min, max: vec2(area.max.x, base) };
+        let out = bar::sub_bar_sized(ctx, foot, Id::new("md format bar"), &keys, t, shell::GROUP_H);
+        state.bar_zone = Some(out.rect.expand(6.0));
+        match out.tapped.filter(|_| writing) {
+            Some(0) => done = true,
+            Some(k @ 2..=4) => {
+                let mark = ["**", "*", "`"][k - 2];
                 field::apply(ctx, field_id, &mut page.text, |t, s| md_file::wrap_with(t, s, mark));
                 page.focus = true;
             }
-            Some(_) => {
+            Some(5) => {
                 field::apply(ctx, field_id, &mut page.text, |t, s| md_file::start_with(t, s, "# "));
                 page.focus = true;
             }
-            None => {}
+            _ => {}
         }
-    } else {
-        let items = [
-            (Glyph::Plus, "Add paragraph", true),
-            (Glyph::Checklist, "Add task", true),
-            (Glyph::Heading, crate::i18n::tr("word_heading"), true),
-        ];
-        match editor::toolbar(ctx, area, &items) {
-            Some(0) => page.write_new(None, ""),
-            Some(1) => page.add_task(),
-            Some(_) => page.write_new(None, "## "),
-            None => {}
-        }
+    }
+    if done {
+        page.commit();
+        ctx.set_focus(None);
+    }
+    let (mut back, mut share, mut pages) = (false, false, false);
+    match asked {
+        Some(Ask::Back) => back = true,
+        Some(Ask::Share) => share = true,
+        Some(Ask::Pages) => pages = true,
+        Some(Ask::Paragraph) => page.write_new(None, ""),
+        Some(Ask::Task) => page.add_task(),
+        Some(Ask::Heading) => page.write_new(None, "## "),
+        _ => {}
     }
 
     // Back puts the pen down first, then leaves.
