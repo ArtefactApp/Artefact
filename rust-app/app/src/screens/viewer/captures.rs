@@ -16,6 +16,33 @@ use crate::shell::Route;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../captures");
 
+#[test]
+#[ignore = "offscreen tablet capture"]
+fn selection_hold_and_drag() -> Result<(), String> {
+    let mut rig = start_sized(1, true, (1024, 720), 24.0, 18.0, None)?;
+    let crate::backend::Fetch::Ready(text) = rig.app.data.backend.page_text(DocId(1), 0) else {
+        panic!("sample text missing");
+    };
+    let map = rig.app.screens.viewer.canvas.map();
+    let start = text.lines().nth(1).unwrap().start;
+    let point = |i: usize| {
+        let r = text.glyphs[start + i].rect;
+        map.to_screen(0, vec2((r.x0 + r.x1) * 0.5, (r.y0 + r.y1) * 0.5))
+    };
+    let (first, at, last) = (point(1), point(11), point(17));
+    hold(&mut rig, at, 40);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().as_deref(), Some("keeps"));
+    rig.step(&[finger(9, Moved, last), Event::PointerMoved(last)]);
+    assert!(rig.app.screens.viewer.select.selected_text().unwrap().starts_with("keeps "));
+    save(&rig, "hold-drag")?;
+    rig.step(&[finger(9, Moved, first), Event::PointerMoved(first)]);
+    rig.step(&[finger(9, Ended, first), Event::PointerUp]);
+    rig.wait(30);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().as_deref(), Some("Artefact keeps"));
+    save(&rig, "hold-reversed")
+}
+
+
 fn start(doc: u32, dark: bool) -> Result<Rig, String> {
     let mut app = ArtefactApp::new();
     if dark {
@@ -72,6 +99,33 @@ fn swipe(rig: &mut Rig, from: Vec2, to: Vec2, frames: usize) {
         rig.step(&[finger(7, Moved, p), Event::PointerMoved(p)]);
     }
     rig.step(&[finger(7, Ended, to), Event::PointerUp]);
+}
+
+#[test]
+#[ignore = "offscreen tablet capture"]
+fn selection_handles_cross() -> Result<(), String> {
+    let mut rig = start_sized(1, false, (1024, 720), 24.0, 18.0, None)?;
+    let crate::backend::Fetch::Ready(text) = rig.app.data.backend.page_text(DocId(1), 0) else {
+        panic!("sample text missing");
+    };
+    let map = rig.app.screens.viewer.canvas.map();
+    let bounds = |i: usize| {
+        let r = text.glyphs[i].rect;
+        map.rect_to_screen(0, Rect::from_min_size(vec2(r.x0, r.y0), vec2(r.width(), r.height())))
+    };
+    let start = text.lines().nth(1).unwrap().start;
+    let at = bounds(start + 2).center();
+    let handle = bounds(start).min - Vec2::splat(9.0);
+    let target = handle + (bounds(start + 12).center() - bounds(start).center());
+    hold(&mut rig, at, 40);
+    rig.step(&[finger(9, Ended, at), Event::PointerUp]);
+    rig.wait(30);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().as_deref(), Some("Artefact"));
+    save(&rig, "handles-before")?;
+    swipe(&mut rig, handle, target, 12);
+    rig.wait(30);
+    assert_eq!(rig.app.screens.viewer.select.selected_text().unwrap().trim(), "keep");
+    save(&rig, "handles-crossed")
 }
 
 /// Two fingers about `center` from `d0` apart to `d1` apart.
@@ -275,6 +329,29 @@ fn viewer_captures() -> Result<(), String> {
     rig.key(Key::Enter);
     pump(&mut rig, 2.0);
     save(&rig, "25-unlocked")?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "renders the tablet viewer offscreen"]
+fn tablet_navigation() -> Result<(), String> {
+    use rust_glass::input::Modifiers;
+    let mut rig = start_sized(1, false, (1024, 720), 24.0, 18.0, None)?;
+    rig.app.data.prefs.shortcuts = true;
+    let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
+    rig.step(&[Event::Modifiers(ctrl), Event::Key(Key::Char('g')), Event::Modifiers(Modifiers::default())]);
+    rig.wait(45);
+    assert!(rig.app.screens.viewer.go_to);
+    rig.step(&[Event::Text("2".into())]);
+    rig.wait(12);
+    save(&rig, "tablet-jump")?;
+    rig.key(Key::Enter);
+    rig.wait(40);
+    assert_eq!(rig.app.screens.viewer.page(), 1);
+    save(&rig, "tablet-page")?;
+    rig.key(Key::Home);
+    rig.wait(10);
+    assert_eq!(rig.app.screens.viewer.page(), 0);
     Ok(())
 }
 

@@ -158,6 +158,11 @@ impl State {
         &mut self.thumbnails.bar
     }
 
+    #[cfg(target_os = "android")]
+    pub(crate) fn find_open(&self) -> bool {
+        self.find.is_shown()
+    }
+
     /// A sheet, dialog or typing has the keys and the taps.
     fn busy(&self) -> bool {
         self.go_to
@@ -774,6 +779,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
 
+    if data.prefs.shortcuts && state.view == View::Pages && !tool_bars && !markup {
+        if state.find.open {
+            state.find.keyboard(ctx);
+        } else if !state.busy() && ctx.ime_area.is_none() {
+            keys::navigate(state, ctx, &mut actions);
+        }
+    }
     bars::top(ctx, &m, shown, &bars, &mut state.swap, &mut actions);
     if state.view == View::Pages && !tool_bars {
         if state.find.bar(ctx, &m) {
@@ -1450,6 +1462,7 @@ fn dialogs(
             let w = ui.available_width();
             let had_key = Id::new("viewer go to had focus");
             let had: bool = ui.ctx.get(had_key);
+            let submit = had && ui.ctx.input.take_key(rust_glass::input::Key::Enter);
             let r = ui.add(TextEdit::new(&mut state.go_to_text).hint("Enter page number").width(w));
             ui.ctx.set(had_key, r.focused);
             if !r.focused && state.go_to_text.is_empty() && !state.go_to_error {
@@ -1465,7 +1478,6 @@ fn dialogs(
             {
                 go = Some(Some(p));
             }
-            let submit = had && ui.ctx.input.take_key(rust_glass::input::Key::Enter);
             ui.space(4.0);
             let bw = (w - 10.0) * 0.5;
             ui.spacing = 10.0;

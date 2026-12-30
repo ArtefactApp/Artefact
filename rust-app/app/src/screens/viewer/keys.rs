@@ -39,6 +39,26 @@ pub fn command(key: Key, m: Modifiers) -> Option<Command> {
     })
 }
 
+/// Page commands that belong to the unobstructed viewer, never a text editor.
+pub(super) fn navigate(state: &mut State, ctx: &mut Context, actions: &mut Vec<super::Action>) {
+    use super::Action;
+    for (key, m) in ctx.input.keys.clone() {
+        if m.alt || m.shift {
+            continue;
+        }
+        match (key, m.ctrl || m.command) {
+            (Key::Home, _) => state.canvas.go_to_page(0),
+            (Key::End, _) => state.canvas.go_to_page(state.canvas.page_count().saturating_sub(1)),
+            (Key::Char('g'), true) => actions.push(Action::GoTo),
+            (Key::Char('w'), true) => actions.push(Action::Back),
+            (Key::Char(c @ ('0' | '1' | '2')), true) => state.canvas.preset(ctx, c),
+            _ => continue,
+        }
+        ctx.input.take_key(key);
+        ctx.request_repaint();
+    }
+}
+
 /// Runs this frame's shortcuts. Call after everything that takes keys.
 pub(super) fn handle(state: &mut State, ctx: &mut Context, data: &mut Data, doc: DocId) {
     let keys: Vec<_> = ctx.input.keys.clone();
@@ -58,6 +78,20 @@ pub(super) fn handle(state: &mut State, ctx: &mut Context, data: &mut Data, doc:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_commands_require_the_shortcut_modifier() {
+        let mut ctx = Context::new();
+        let mut state = State::default();
+        let mut actions = Vec::new();
+        ctx.input.keys.push((Key::Char('g'), Modifiers::default()));
+        navigate(&mut state, &mut ctx, &mut actions);
+        assert!(actions.is_empty());
+        let ctrl = Modifiers { ctrl: true, ..Default::default() };
+        ctx.input.keys = vec![(Key::Char('g'), ctrl), (Key::Char('w'), ctrl)];
+        navigate(&mut state, &mut ctx, &mut actions);
+        assert!(matches!(actions.as_slice(), [super::super::Action::GoTo, super::super::Action::Back]));
+    }
 
     #[test]
     fn the_kotlin_shortcuts() {

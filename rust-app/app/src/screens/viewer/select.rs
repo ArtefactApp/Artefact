@@ -189,7 +189,7 @@ pub struct Select {
     generation: u64,
     sel: Option<Sel>,
     /// The handle being dragged: 0 the start, 1 the end.
-    dragging: Option<u8>,
+    dragging: Option<Grab>,
     /// When the drag-tick haptic last fired (35 ms floor).
     last_tick_at: f64,
     asks: Vec<Ask>,
@@ -197,6 +197,8 @@ pub struct Select {
     shot: Option<Shot>,
     /// A mouse drag is selecting this frame: the menu waits.
     mouse_drag: bool,
+    /// Position for the magnifier while the original finger is still down.
+    held_at: Option<Vec2>,
     /// The system magnifier is out.
     magnified: bool,
     /// A tool of the page has the pointer: no selecting by mouse.
@@ -218,7 +220,7 @@ impl Select {
     pub fn prefetch(&mut self, backend: &mut dyn Backend, doc: DocId, pages: Range<usize>, generation: u64) {
         if generation != self.generation {
             self.texts.clear();
-            self.sel = None;
+            self.clear();
             self.generation = generation;
         }
         if let Fetch::Ready(info) = backend.info(doc) {
@@ -249,6 +251,11 @@ impl Select {
     /// Turns mouse selection off while Edit PDF is on.
     pub fn set_mouse_select(&mut self, on: bool) {
         self.no_mouse = !on;
+    }
+
+    #[cfg(test)]
+    pub(super) fn selected_text(&self) -> Option<String> {
+        self.text()
     }
 
     pub fn is_active(&self) -> bool {
@@ -493,14 +500,36 @@ impl Select {
     }
 }
 
-/// A teardrop handle hanging from `at` (the bottom of a line), its tip
-/// toward the text: left for the start, right for the end.
-fn handle(p: &mut Painter, at: Vec2, end: bool, color: Color) {
-    let c = at + vec2(if end { KNOB } else { -KNOB }, KNOB);
-    p.fill(Rect::from_center_size(c, Vec2::splat(KNOB * 2.0)), Corner::Capsule, color);
-    // The corner that points at the text.
-    let sq = Rect::from_min_size(if end { at } else { at - vec2(KNOB, 0.0) }, Vec2::splat(KNOB));
-    p.fill(sq, 0.0, color);
+/// Keep the pointer id and opposite (exclusive) boundary fixed across a crossing.
+#[derive(Clone, Copy)]
+struct Grab {
+    id: u8,
+    fixed: usize,
+    offset: Vec2,
+}
+
+impl Grab {
+    fn stretch(self, page: usize, glyph: usize) -> Sel {
+        let anchor = if glyph < self.fixed { self.fixed - 1 } else { self.fixed };
+        Sel { page, anchor, focus: glyph }
+    }
+
+    fn start_id(self, range: Range<usize>) -> u8 {
+        if range.end == self.fixed { self.id } else { 1 - self.id }
+    }
+}
+
+fn drop_offset(start: bool, ch: char) -> Vec2 {
+    use unicode_bidi::{BidiClass, bidi_class};
+    let rtl = matches!(bidi_class(ch), BidiClass::R | BidiClass::AL);
+    vec2(if start != rtl { -KNOB } else { KNOB }, if start { -KNOB } else { KNOB })
+}
+
+fn handle(p: &mut Painter, tip: Vec2, offset: Vec2, height: f32, color: Color) {
+    let top = if offset.y < 0.0 { tip.y } else { tip.y - height };
+    p.fill(Rect::from_min_size(vec2(tip.x - 1.0, top), vec2(2.0, height)), 0.0, color);
+    p.fill(Rect::from_center_size(tip + offset, Vec2::splat(KNOB * 2.0)), Corner::Capsule, color);
+    p.fill(Rect::from_center_size(tip + offset * 0.5, Vec2::splat(KNOB)), 0.0, color);
 }
 
 impl Overlay for Select {
@@ -527,61 +556,62 @@ impl Overlay for Select {
             for r in &rects {
                 p.fill(r.expand(1.0), 2.0, accent.alpha(0.26));
             }
-            // The handles: a line down the edge, the drop under it.
-            p.fill(
-                Rect::from_min_size(vec2(first.min.x - 1.0, first.min.y), vec2(2.0, first.height())),
-                0.0,
-                accent,
-            );
-            p.fill(
-                Rect::from_min_size(vec2(last.max.x - 1.0, last.min.y), vec2(2.0, last.height())),
-                0.0,
-                accent,
-            );
-            handle(&mut p, vec2(first.min.x, first.max.y), false, accent);
-            handle(&mut p, vec2(last.max.x, last.max.y), true, accent);
         }
-        // Dragging a handle moves that end to the glyph nearest the finger.
         let mut lens_at = None;
-        for (k, at) in [
-            (0u8, vec2(first.min.x - KNOB, first.max.y + KNOB)),
-            (1u8, vec2(last.max.x + KNOB, last.max.y + KNOB)),
-        ] {
+        let range = sel.range();
+        let start_id = self.dragging.map_or(0, |grab| grab.start_id(range.clone()));
+        for k in [0u8, 1] {
+            let start = k == start_id;
+            let index = if start { range.start } else { range.end - 1 };
+            let Some(glyph) = text.glyphs.get(index) else { continue };
+            let bounds = map.rect_to_screen(sel.page, rect(&glyph.rect));
+            let offset = drop_offset(start, glyph.ch);
+            let tip = vec2(
+                if offset.x < 0.0 { bounds.min.x } else { bounds.max.x },
+                if start { bounds.min.y } else { bounds.max.y },
+            );
+            handle(&mut ui.painter(), tip, offset, bounds.height(), accent);
+            let at = tip + offset;
             let hid = id.with(k);
-            let r = ui.interact(hid, Rect::from_center_size(at, Vec2::splat(44.0)), Sense::Drag);
+            let hit = Rect::from_center_size(at, Vec2::splat(44.0));
+            let r = ui.interact(hid, hit, Sense::Drag);
             if r.pressed || r.held {
                 ui.ctx.claim_touch(hid);
             }
-            if let Some(n) = ui.access(hid, Role::Slider, Rect::from_center_size(at, Vec2::splat(44.0))) {
-                n.label(if k == 0 { "Selection start" } else { "Selection end" });
+            if let Some(n) = ui.access(hid, Role::Slider, hit) {
+                n.label(if start { "Selection start" } else { "Selection end" });
             }
-            if r.held {
-                self.dragging = Some(k);
-                let finger = r.pointer.unwrap_or(at);
-                // The finger is under the handle, the text a little above it.
-                let aim = finger - vec2(0.0, KNOB * 2.0 + 4.0);
-                let pt = map.to_page(sel.page, aim);
-                if let Some(g) = text.nearest_glyph(pt.x, pt.y) {
-                    let s = self.sel.as_mut().expect("checked");
-                    let prev = *s;
-                    let (lo, hi) = (s.anchor.min(s.focus), s.anchor.max(s.focus));
-                    if k == 0 {
-                        *s = Sel { page: s.page, anchor: hi, focus: g.min(hi) };
-                    } else {
-                        *s = Sel { page: s.page, anchor: lo, focus: g.max(lo) };
-                    }
-                    if *s != prev && ui.ctx.time - self.last_tick_at >= 0.035 {
-                        self.last_tick_at = ui.ctx.time;
-                        ui.ctx.haptic(Feel::Tick);
+            let finger = r.pointer.unwrap_or(at);
+            if r.pressed || (r.held && self.dragging.is_none()) {
+                self.dragging = Some(Grab {
+                    id: k,
+                    fixed: if start { range.end } else { range.start },
+                    offset: bounds.center() - finger,
+                });
+            }
+            if let Some(grab) = self.dragging.filter(|g| g.id == k) {
+                let aim = finger + grab.offset;
+                if (r.held || r.released) && r.pointer.is_some() {
+                    let pt = map.to_page(sel.page, aim);
+                    if let Some(g) = text.nearest_glyph(pt.x, pt.y) {
+                        let next = grab.stretch(sel.page, g);
+                        if next.range() != range && ui.ctx.time - self.last_tick_at >= 0.035 {
+                            self.last_tick_at = ui.ctx.time;
+                            ui.ctx.haptic(Feel::Tick);
+                        }
+                        self.sel = Some(next);
                     }
                 }
-                lens_at = Some(aim);
-            } else if self.dragging == Some(k) {
-                self.dragging = None;
+                if r.held && !r.released {
+                    lens_at = Some(aim);
+                } else {
+                    self.dragging = None;
+                }
             }
         }
         // The system's own magnifier follows the finger; Windows has none.
-        if let Some(at) = lens_at {
+        let held_at = self.held_at.take();
+        if let Some(at) = lens_at.or(held_at) {
             ui.ctx.magnify(Some(at));
             self.magnified = true;
         } else if std::mem::take(&mut self.magnified) {
@@ -602,7 +632,7 @@ impl Overlay for Select {
             page_rects: text.rects(sel_now.range()).iter().map(rect).collect(),
         });
         // It steps aside while a handle or the mouse drags.
-        let dragged = self.dragging.is_some() || std::mem::take(&mut self.mouse_drag);
+        let dragged = held_at.is_some() || self.dragging.is_some() || std::mem::take(&mut self.mouse_drag);
         self.menu(ui, id, !dragged);
     }
 
@@ -634,6 +664,21 @@ impl Overlay for Select {
         true
     }
 
+    fn extend_hold(&mut self, map: &PageMap, origin: Vec2, at: Vec2, held: bool) {
+        let Some((page, pt)) = map.hit(origin) else { return };
+        let Some(text) = self.texts.get(&page) else { return };
+        let slop = SLOP / map.scale(page).max(1e-3);
+        let Some(first) = text.word_at(pt.x, pt.y, slop) else { return };
+        let end = map.to_page(page, at);
+        let Some(last) = text.word_at(end.x, end.y, f32::INFINITY) else { return };
+        self.sel = Some(Sel {
+            page,
+            anchor: first.start.min(last.start),
+            focus: first.end.max(last.end) - 1,
+        });
+        self.held_at = held.then_some(at);
+    }
+
     fn long_press(&mut self, map: &PageMap, at: Vec2) -> bool {
         let Some((page, pt)) = map.hit(at) else { return false };
         let Some(text) = self.texts.get(&page) else { return false };
@@ -651,6 +696,28 @@ impl Overlay for Select {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crossing_keeps_the_opposite_boundary_and_swaps_handles() {
+        for (id, fixed) in [(0, 8), (1, 3)] {
+            let grab = Grab { id, fixed, offset: Vec2::ZERO };
+            for glyph in [2, 7, 8, 10, 3, 1] {
+                let range = grab.stretch(0, glyph).range();
+                assert_eq!(range, glyph.min(fixed)..(glyph + 1).max(fixed));
+                assert_eq!(grab.start_id(range) == id, glyph < fixed);
+            }
+        }
+    }
+
+    #[test]
+    fn drops_face_outward_at_each_end_in_both_directions() {
+        assert_eq!(drop_offset(true, 'a'), vec2(-KNOB, -KNOB));
+        assert_eq!(drop_offset(false, 'a'), vec2(KNOB, KNOB));
+        for ch in ['ش', 'א'] {
+            assert_eq!(drop_offset(true, ch), vec2(KNOB, -KNOB));
+            assert_eq!(drop_offset(false, ch), vec2(-KNOB, KNOB));
+        }
+    }
 
     #[test]
     fn the_menu_follows_the_permissions() {

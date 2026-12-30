@@ -80,6 +80,18 @@ mod bridge {
     use jni::sys::{jboolean, jint};
     use std::sync::OnceLock;
 
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_ArtefactActivity_nativeShortcut(
+        _env: EnvUnowned<'_>,
+        _class: JClass<'_>,
+        character: jint,
+        ctrl: jboolean,
+        shift: jboolean,
+        down: jboolean,
+    ) -> jboolean {
+        host::shortcut(character, ctrl, shift, down)
+    }
+
     struct PhoneFontsRef {
         vm: jni::JavaVM,
         class: Global<JClass<'static>>,

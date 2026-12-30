@@ -105,6 +105,8 @@ pub trait Overlay {
     fn drag_select(&mut self, _map: &PageMap, _from: Vec2, _to: Vec2) -> bool {
         false
     }
+    /// A finger held on a word stays with the selection until lift.
+    fn extend_hold(&mut self, _map: &PageMap, _origin: Vec2, _at: Vec2, _held: bool) {}
     /// A long press on the pages: `true` takes it.
     fn long_press(&mut self, _map: &PageMap, _at: Vec2) -> bool {
         false
@@ -599,6 +601,25 @@ impl Canvas {
     pub fn zoom_step(&mut self, ctx: &Context, dir: i32) {
         let z1 = (self.zoom + ZOOM_STEP * dir as f32).clamp(self.min_zoom(), MAX_ZOOM);
         self.animate_zoom(ctx, z1, self.view * 0.5);
+    }
+
+    /// Restore the layout, show PDF points at display scale, or fit this page to the viewport.
+    pub(super) fn preset(&mut self, ctx: &Context, key: char) {
+        let page = self.current_page();
+        let Some(slot) = self.slots.get(page) else { return };
+        let target = match key {
+            '0' => 1.0,
+            '1' => {
+                // Desktop logical pixels use 96 dpi. Android reports the physical density.
+                let dpi = std::env::var("ARTEFACT_XDPI").ok().and_then(|s| s.parse::<f32>().ok())
+                    .filter(|d| d.is_finite() && *d > 0.0)
+                    .map_or(96.0, |d| d / ctx.pixels_per_point);
+                dpi / (72.0 * self.scales[page])
+            }
+            '2' => self.view.x / slot.width(),
+            _ => return,
+        };
+        self.animate_zoom(ctx, target.clamp(self.min_zoom(), MAX_ZOOM), self.view * 0.5);
     }
 
     /// Moves the view by a share of its size (the arrow keys).
@@ -1170,6 +1191,13 @@ impl Canvas {
         } else if ui.ctx.pinching() {
             self.press = None;
         } else if let Some(r) = r {
+            if ui.ctx.input.touch && r.released
+                && let Some(p) = self.press.as_ref().filter(|p| p.long)
+            {
+                for overlay in overlays.iter_mut() {
+                    overlay.extend_hold(&self.map(), p.origin, r.pointer.unwrap_or(p.last), false);
+                }
+            }
             if !self.follow_mouse_select(ui.ctx, &r, overlays) {
                 event = self.follow_press(ui.ctx, &r);
             }
@@ -1207,6 +1235,12 @@ impl Canvas {
             };
             if !taken {
                 self.events.push(e);
+            }
+        }
+
+        if ui.ctx.input.touch && let Some(p) = self.press.as_ref().filter(|p| p.long) {
+            for overlay in overlays.iter_mut() {
+                overlay.extend_hold(&self.map(), p.origin, p.last, true);
             }
         }
 
