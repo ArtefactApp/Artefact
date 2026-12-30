@@ -747,6 +747,7 @@ fn desktop_pick(ctx: &mut Context, tag: &str, exts: Vec<&'static str>, many: boo
     let waker = ctx.waker();
     let tag = tag.to_string();
     std::thread::spawn(move || {
+        rust_glass::worker_thread();
         let mut dialog = rfd::FileDialog::new();
         if !exts.is_empty() {
             dialog = dialog.add_filter("Files", &exts);

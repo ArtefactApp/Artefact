@@ -409,6 +409,7 @@ fn start_cards(dir: &Path, data: &Data, dark: bool, tried: &mut Vec<(String, Str
     // The thread builds its own Data (the app's holds the backend), from copies of what the cards show.
     let (todos, notes, documents, recents) = (data.todos.clone(), data.notes.clone(), data.documents.clone(), data.recents.clone());
     std::thread::spawn(move || {
+        rust_glass::worker_thread();
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut seed = Data::new();
             (seed.todos, seed.notes, seed.documents, seed.recents) = (todos, notes, documents, recents);

@@ -500,6 +500,7 @@ fn restore_photos(state: &mut State, ctx: &mut Context, dir: &Path, pages: Vec<(
         state.reading += 1;
         let (out, wake, dir) = (state.loaded.clone(), ctx.waker(), dir.to_path_buf());
         std::thread::spawn(move || {
+            rust_glass::worker_thread();
             let mut l = load(&path, &dir, 0, n, false).unwrap_or(Loaded {
                 retake: None,
                 path: PathBuf::new(),
@@ -879,6 +880,7 @@ fn read_photos(state: &mut State, ctx: &mut Context, dir: &Path, files: Vec<Path
         // The camera's photo and the picker's copies are the app's own: deleted once read.
         let drop = file.parent().is_some_and(|p| p.ends_with("camera") || p.ends_with("picked"));
         std::thread::spawn(move || {
+            rust_glass::worker_thread();
             if let Some(mut l) = load(&file, &dir, stamp, n, drop) {
                 l.retake = retake;
                 out.lock().unwrap_or_else(|e| e.into_inner()).push(l);

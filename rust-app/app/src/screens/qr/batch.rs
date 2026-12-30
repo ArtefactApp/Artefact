@@ -140,6 +140,7 @@ pub fn show(b: &mut Batch, ui: &mut Ui, data: &mut Data) {
                 let (d2, c2, dir, sheets) = (done.clone(), count.clone(), share_dir(data), b.sheets);
                 let waker = ui.ctx.waker();
                 std::thread::spawn(move || {
+                    rust_glass::worker_thread();
                     let r = run(rows, style, sheets, dir, c2);
                     *d2.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
                     if let Some(w) = waker {

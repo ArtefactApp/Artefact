@@ -433,6 +433,7 @@ pub(crate) fn forget_photos(data: &mut Data, photos: &[PhotoId]) {
     data.photo_edits.retain(|p, _| !photos.contains(p));
     if !files.is_empty() {
         let _ = std::thread::Builder::new().name("delete-note-media".into()).spawn(move || {
+            rust_glass::worker_thread();
             for file in files {
                 let _ = std::fs::remove_file(file);
             }

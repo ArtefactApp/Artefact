@@ -89,6 +89,7 @@ impl Export {
         std::thread::Builder::new()
             .name("pages export".into())
             .spawn(move || {
+                rust_glass::worker_thread();
                 for (i, image) in recv {
                     let n = numbers.get(i).map_or(i + 1, |p| *p as usize + 1);
                     let path = dir.join(format!("{title}_{n}.{}", format.extension()));
