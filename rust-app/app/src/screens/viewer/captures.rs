@@ -986,3 +986,56 @@ fn viewer_find() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Text selection's edit menu: the capsule, the highlight colours and the
+/// chevron's menu, in each glass mode, and on a narrow phone.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_selection() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let phones = [((428, 926), 47.0, 20.0, "428"), ((360, 780), 24.0, 16.0, "360")];
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        for (size, top, foot, phone) in phones {
+            if phone == "360" && (mode != "plain" || dark) {
+                continue;
+            }
+            let tag = format!("{phone}-{mode}{}", if dark { "-dark" } else { "" });
+            let mut rig = start_sized(1, dark, size, top, foot, None)?;
+            glass_mode(&mut rig, mode);
+            quiet(&mut rig);
+            pump(&mut rig, 0.5);
+            // A long press on a word of the first paragraph below the picture.
+            let at = vec2(size.0 as f32 * 0.45, size.0 as f32 * 0.835);
+            rig.step(&[finger(9, Started, at), Event::PointerMoved(at), Event::PointerDown]);
+            pump(&mut rig, 0.8);
+            rig.step(&[finger(9, Ended, at), Event::PointerUp]);
+            rig.park_pointer();
+            pump(&mut rig, 1.0);
+            assert!(rig.app.screens.viewer.select.is_active(), "{tag}: a word is selected");
+            save(&rig, &format!("140-select-{tag}"))?;
+            let menu = rig.app.screens.viewer.select.menu_rect();
+            // The chevron's menu, then Highlight's colours.
+            tap(&mut rig, vec2(menu.max.x - 21.0, menu.center().y));
+            rig.park_pointer();
+            rig.wait(70);
+            save(&rig, &format!("141-select-more-{tag}"))?;
+            rig.key(Key::Escape);
+            pump(&mut rig, 1.0);
+            tap(&mut rig, vec2(menu.min.x + 92.0, menu.center().y));
+            rig.park_pointer();
+            rig.wait(8);
+            save(&rig, &format!("142-select-turning-{tag}"))?;
+            pump(&mut rig, 1.0);
+            save(&rig, &format!("143-select-colors-{tag}"))?;
+            // Yellow marks the word and lets the selection go.
+            let colors = rig.app.screens.viewer.select.menu_rect();
+            tap(&mut rig, vec2(colors.center().x - 120.0, colors.center().y));
+            rig.park_pointer();
+            pump(&mut rig, 1.0);
+            assert!(!rig.app.screens.viewer.select.is_active(), "{tag}");
+            assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()), "{tag}: marked");
+            save(&rig, &format!("144-select-marked-{tag}"))?;
+        }
+    }
+    Ok(())
+}

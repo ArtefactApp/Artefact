@@ -37,6 +37,11 @@ Close circle, field (magnifier menu with Match Case / Whole Words, count, Clear)
 48 pt, 16 pt in, 8 apart, 8 over the keyboard or on the bottom groups' row; `Search::rise` hides the
 viewer's groups first. `kit::menu::Art::None` is an unchecked row's empty icon column.
 
+**Text selection is iOS's edit menu** (`viewer/select.rs`, `viewer_selection`, captures `viewer-140`
+to `144`): one capsule (Copy, Highlight, Add Note, Read Aloud, chevron), Highlight turning into five
+colours plus Underline and Strikethrough, the chevron's menu (Translate, Share, Bold; Edit Text and
+what did not fit). The region Selection tool of Preview's bar is not built.
+
 ## What the first pass changed
 
 ### Fill & Sign: Preview's form filling

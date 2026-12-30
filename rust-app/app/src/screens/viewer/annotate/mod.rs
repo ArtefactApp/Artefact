@@ -537,8 +537,12 @@ impl State {
 
     /// Highlights, underlines or strikes through text, as from the text
     /// selection's menu (`rects` is one per line, in page points).
-    pub fn mark_text(&mut self, kind: MarkupKind, page: usize, rects: Vec<Rect>) {
+    /// `color` picked in the selection menu becomes the saved one.
+    pub fn mark_text(&mut self, kind: MarkupKind, page: usize, rects: Vec<Rect>, color: Option<model::Rgb>) {
         if !rects.is_empty() && self.host.can_annotate() {
+            if let Some(rgb) = color {
+                self.tools.prefs.set_color(kind.style(), rgb);
+            }
             self.tools.commit_markup(&mut *self.host, kind, page, rects);
         }
     }

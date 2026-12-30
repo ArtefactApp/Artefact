@@ -84,22 +84,22 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Teardrop handles that stretch the range (26 dp-ish hit) | ViewerOverlays.kt:421-467 | ✅ | viewer/select.rs |
 | Glass magnifier lens above the finger (132x52 capsule, 1.4x, refraction) | ViewerScreen.kt:749-784 | ✅ (header says lens magnifies; not pixel verified) | viewer/select.rs |
 | Selection highlight rects | 31 §2.1 | ✅ | viewer/select.rs |
-| Selection menu placement: below/above, centred, 8 dp from edges | ViewerOverlays.kt:203-213 | ✅ | viewer/select.rs:195 |
-| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | ✅ card scales 0.6 to 1 wide, 0.4 to 1 high from the selection, spring 0.31 s / 0.68, fades both ways | viewer/select.rs |
-| Menu hides while a handle drags | ViewerScreen.kt:501 | ✅ folds away while a handle or the mouse drags, back after | viewer/select.rs |
+| Selection menu placement: below/above, centred, 8 dp from edges | ViewerOverlays.kt:203-213 | ✅ over the selection when there is room, else under the handles; kept inside the pages | viewer/select.rs:195 |
+| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | ✅ as iOS's edit menu: a short fade and grow from 0.9, no bounce | viewer/select.rs |
+| Menu hides while a handle drags | ViewerScreen.kt:501 | ✅ goes while a handle or the mouse drags, back after | viewer/select.rs |
 | Menu actions: Copy | AppViewModel.kt:1225 | ✅ | viewer/mod.rs:260 |
 | Menu action: Add comment on the selection (note bar) | ViewerOverlays.kt:240 | ✅ (`Ask::Comment`) | viewer/select.rs |
-| Menu actions: Highlight / Underline / Strikethrough with saved colour+opacity | ViewerOverlays.kt:216-219 | ✅ | viewer/select.rs |
-| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ✅ Bold in the menu's icon row (`Ask::Bold`, `edit::bold_selection`) | viewer/select.rs, mod.rs |
-| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ✅ text row, opens the editor at that paragraph; hidden on read-only files | viewer/select.rs |
+| Menu actions: Highlight / Underline / Strikethrough with saved colour+opacity | ViewerOverlays.kt:216-219 | ✅ Highlight turns the capsule into five colours (the picked one is saved), Underline and Strikethrough with their saved colour | viewer/select.rs |
+| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ✅ Bold in the chevron's menu (`Ask::Bold`, `edit::bold_selection`) | viewer/select.rs, mod.rs |
+| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ✅ Edit Text in the chevron's menu, opens the editor at that paragraph; hidden on read-only files | viewer/select.rs |
 | Menu row: Translate (ACTION_PROCESS_TEXT chooser) | AppViewModel.kt:1202 | ✅ `host::translate` (Java must answer `translate?text=` with the PROCESS_TEXT / TRANSLATE chooser); desktop copies | viewer/select.rs, host.rs |
 | Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ✅ starts or moves the reading to the selection; says "Read from here" while reading | viewer/select.rs, aloud.rs |
 | Menu: Share (Rust-only addition) | n/a | ✅ `host::share_text` (Java must answer `share_text?text=`); desktop copies | viewer/select.rs, host.rs |
-| Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | ✅ Kotlin card: 236 pt, icon row, inset divider, text rows | viewer/select.rs |
+| Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | ✅ iOS 27's edit menu instead: one capsule Copy, Highlight, Add Note, Read Aloud, and a chevron with Translate, Share, Bold, Edit Text; what a narrow screen cannot hold moves into the chevron | viewer/select.rs |
 | Haptic: Bloom on first selection | ViewerScreen.kt:196-209 | ✅ | viewer/mod.rs:359 |
 | Haptic: Tick per glyph change while dragging a handle (35 ms floor) | ViewerScreen.kt:198 | ✅ | viewer/select.rs |
 | Tap anywhere clears the selection; opening Find clears it | ViewerScreen.kt:254, 414 | ✅ | viewer/select.rs, mod.rs |
-| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ✅ markup and comment icons dimmed without annotate, Copy/Translate/Share rows gone without copy, Bold/Edit text gone on read-only | viewer/select.rs |
+| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ✅ Copy/Translate/Share gone without copy, Highlight/Add Note gone without annotate, Bold/Edit Text gone on read-only | viewer/select.rs |
 | Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ as Preview's: at the foot, over the keyboard: Close circle, field (magnifier with search options, count, Clear), Previous/Next capsule; the viewer's groups leave as it rises, the top bar stays | viewer/search.rs |
 | Previous / Next, wrap around | Search.kt | ✅ | viewer/search.rs |
 | Count text "n/m" and "No matches"; Kotlin shows count only if Extra Features "search count" is on | AppViewModel.kt:1001 | ✅ "n of m" only with the "search count" setting; "No matches" always | viewer/search.rs |

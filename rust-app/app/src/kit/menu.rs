@@ -12,6 +12,7 @@ use rust_glass::prelude::*;
 pub use rust_glass::widgets::menu::{MenuActions, menu_divider};
 
 use crate::screens::files::glyphs as files;
+use crate::kit::line_icons::{self, Line};
 use crate::screens::pages::icons as pages;
 use crate::screens::viewer::annotate::glyph as viewer;
 
@@ -34,6 +35,7 @@ pub enum Art {
     Files(files::Mark),
     Pages(pages::Mark),
     Viewer(viewer::Mark),
+    Line(Line),
     /// A filled dot (Fill & Sign's).
     Dot,
     /// Nothing, keeping the column: a choice that is off beside one checked.
@@ -75,6 +77,7 @@ fn draw(ui: &mut Ui, center: Vec2, size: f32, art: Art, color: Color) {
         Art::Files(mark) => files::draw(ui, center, size, mark, color),
         Art::Pages(mark) => pages::draw(&mut ui.painter(), center, size, mark, color),
         Art::Viewer(mark) => viewer::draw(ui, center, size, mark, color),
+        Art::Line(line) => line_icons::draw(ui, center, size, line, color),
         Art::Dot => ui.painter().fill(Rect::from_center_size(center, Vec2::splat(size * 0.36)), Corner::Capsule, color),
         Art::None => {}
     }

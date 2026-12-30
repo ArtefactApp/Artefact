@@ -474,9 +474,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             }
                             state.select.clear();
                         }
-                        select::Ask::Mark(kind, page, rects) => {
+                        select::Ask::Mark(kind, page, rects, color) => {
                             if let Some(a) = &mut state.annot {
-                                a.mark_text(kind, page, rects);
+                                a.mark_text(kind, page, rects, color);
                             }
                             state.select.clear();
                         }
