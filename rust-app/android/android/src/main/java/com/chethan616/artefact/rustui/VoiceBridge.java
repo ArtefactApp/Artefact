@@ -360,7 +360,7 @@ final class VoiceBridge {
             StringBuilder voices = new StringBuilder();
             try {
                 for (Voice v : tts.getVoices()) {
-                    voices.append(v.getName()).append('\t').append(v.getName()).append('\t')
+                    voices.append(v.getName()).append('\t').append(v.getLocale().getDisplayName()).append('\t')
                             .append(v.getLocale().toLanguageTag()).append('\n');
                 }
             } catch (Exception e) {

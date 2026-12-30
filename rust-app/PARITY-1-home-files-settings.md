@@ -244,7 +244,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | ✅ the Gallery tile asks for a picture every time (phone: photo picker, desktop: file dialog) and sets Gallery on success; drawn by wallpaper.rs | mod.rs, host_rows.rs, wallpaper.rs |
 | Home: Documents only (hide notes etc.) | n/a in Kotlin | ✅ Rust extra | mod.rs:272 |
 | Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ✅ page: English, imported models, Remove, Import (file picker, kept in ocr/); engine use of the model not wired | pages.rs |
-| Reading: Read aloud language | settings_read_aloud_language | 🟡 page kept; voice list still the mock list; Voice settings sends host command voice_settings | pages.rs |
+| Reading: Read aloud language | settings_read_aloud_language | ✅ the languages of the phone's speech engine by name, kept as a language tag; Voice settings opens Android's (needs a phone test) | pages.rs |
 | Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ documents open in the chosen mode; turning it in the viewer keeps the choice | mod.rs, viewer/mod.rs |
 | Reading: Quick Preview toggle | settings_quick_preview | ✅ | mod.rs |
 | Reading: Preferred apps for Quick Preview | preview_preferred_apps | 🟡 row (shown when Quick Preview is on) sends host command preferred_apps; Java picker to do | mod.rs |
@@ -291,7 +291,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 |---|---|---|---|
 | App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | ✅ 12 languages, tick, switches live (cached layers laid out again) | pages.rs |
 | 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | 🟡 `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages (only the keys the code asks for, `tr("key")`, English fallback, test that every key exists). In use: Settings (all pages, What's new, language page), the seed note and list. Home, Files, Tools, viewer and the rest still use English literals in other lanes' files (they swap `"Text"` for `tr("kotlin_key")` and run the script). Arabic is shaped but not mirrored (rust-glass has no RTL layout) | i18n.rs, screens/settings/ |
-| Read aloud language page | :477 | 🟡 see Settings | pages.rs |
+| Read aloud language page | :477 | ✅ system default, the engine's languages, loading and no-voice states, Voice settings (needs a phone test) | pages.rs |
 | Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules for the 12 languages, tested; dates follow the chosen language (`i18n::medium_date`, `month_day`, `weekday_name`, used by mock.rs Stamp); RTL mirroring not done: rust-glass has no layout direction (every Ui row, scroll and painter is left to right), so it is a library-wide change, not contained | i18n.rs |
 | Per-app language via Android LocaleManager | AppLocale.kt:35-49 | ✅ Settings choice told to Android (`app_language`: LocaleManager 13+, base-context locale before); the phone's language reaches Rust as `ARTEFACT_LOCALE` from the activity; needs a phone test | i18n.rs |
 

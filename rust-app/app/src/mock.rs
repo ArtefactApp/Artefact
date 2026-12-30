@@ -1438,8 +1438,8 @@ pub struct SettingsPrefs {
     pub clean: bool,
     /// The language chosen for the app (index into Settings' list); none: the phone's.
     pub language: Option<usize>,
-    /// The read aloud voice; none: the phone's.
-    pub voice: Option<usize>,
+    /// Read aloud's language tag; none: the phone's.
+    pub speech_tag: Option<String>,
     /// Your name on comments.
     pub author: String,
     /// Text recognition: the chosen language file, none for English.
@@ -1522,7 +1522,7 @@ impl Default for SettingsPrefs {
             app_lock: false,
             clean: false,
             language: None,
-            voice: None,
+            speech_tag: None,
             author: String::new(),
             ocr_model: None,
             ocr_models: Vec::new(),

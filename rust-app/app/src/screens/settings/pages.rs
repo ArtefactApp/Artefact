@@ -6,7 +6,7 @@ use rust_glass::context::HostCommand;
 use rust_glass::prelude::*;
 
 use super::State;
-use super::data::{GROUPS, LANGUAGES, SYSTEM_LANGUAGE, VOICES};
+use super::data::{GROUPS, LANGUAGES};
 use crate::kit::rows::{self, Row};
 use crate::kit::text;
 use crate::mock::{Category, Data};
@@ -43,30 +43,47 @@ pub fn language(ui: &mut Ui, data: &mut Data) {
     });
 }
 
-/// Read aloud language: the phone's, or one of the voices it has.
+/// The languages the phone's speech engine has voices for, as (tag, name), by name.
+pub(super) fn speech_languages() -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for v in crate::host::tts_voices() {
+        if !v.lang.is_empty() && !out.iter().any(|(tag, _)| tag.eq_ignore_ascii_case(&v.lang)) {
+            out.push((v.lang, v.name));
+        }
+    }
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    out
+}
+
+/// Read aloud language: the phone's, or one of the languages it has a voice for.
 pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
     text::intro(ui, tr("settings_read_aloud_language_body"));
     text::section_heading(ui, tr("common_tool_read_aloud"), false);
+    let languages = speech_languages();
+    #[cfg(target_os = "android")]
+    let loading = crate::voice::bridge::tts_open() && !crate::voice::bridge::tts_ready();
+    #[cfg(not(target_os = "android"))]
+    let loading = false;
     rows::panel(ui, |ui, list| {
-        let system = trf("settings_language_system", &[&SYSTEM_LANGUAGE]);
-        let on = data.prefs.voice.is_none();
+        let system = trf("read_aloud_system_default", &[&crate::i18n::system_name()]);
+        let on = data.prefs.speech_tag.is_none();
         let row = Row::new(&system)
             .icon(choice_icon(on, Icon::Volume), Color::BLUE)
             .note_if(on.then_some(tr("read_aloud_language_selected")));
         if list.nav(ui, row).clicked {
-            data.prefs.voice = None;
+            data.prefs.speech_tag = None;
         }
-        if VOICES.is_empty() {
-            let none = "There is no voice on this phone. Install one in the phone's voice settings.";
-            ui.padded(vec2(18.0, 12.0), |ui| ui.caption(none));
+        if languages.is_empty() {
+            let note = tr(if loading { "read_aloud_languages_loading" } else { "read_aloud_no_voice" });
+            ui.padded(vec2(18.0, 12.0), |ui| ui.caption(note));
         }
-        for (i, name) in VOICES.iter().enumerate() {
-            let on = data.prefs.voice == Some(i);
+        for (tag, name) in &languages {
+            let on = data.prefs.speech_tag.as_ref() == Some(tag);
             let tile = if on { Color::BLUE } else { Color::INDIGO };
             let row =
                 Row::new(name).icon(choice_icon(on, Icon::Volume), tile).note_if(on.then_some(tr("read_aloud_language_selected")));
             if list.nav(ui, row).clicked {
-                data.prefs.voice = Some(i);
+                data.prefs.speech_tag = Some(tag.clone());
             }
         }
         let row = Row::new(tr("read_aloud_voice_settings")).icon(Icon::Gear, Color::TEAL);
