@@ -55,7 +55,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Add / Remove a star | ViewerSheets.kt:100 | ✅ | viewer/mod.rs (`MenuAction::Star`) |
 | Add / Remove bookmark for the current page (toggle, label flips) | ViewerSheets.kt:101 | ✅ toggles and is saved between sessions (`ViewerPrefs::bookmarks`) | viewer/mod.rs |
 | Read aloud | ViewerSheets.kt:103 | ✅ | viewer/mod.rs (`read_aloud`) |
-| Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ | viewer/mod.rs, bars.rs |
+| Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ a deck: Present is the Play circle on the top bar; More ▸ Show/Hide Presenter Notes | viewer/mod.rs, bars.rs, office/chrome.rs |
 | Edit PDF | ViewerSheets.kt:105 | ✅ More and the dock start Edit PDF (`viewer/edit`) | viewer/mod.rs, edit/ |
 | Print | ViewerSheets.kt:106 | ✅ `host::hand_doc` Print | viewer/mod.rs:549 |
 | View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, Night Mode and Lock brightness, Close in the header. Kotlin's "Toolbars beside / over the page" choice is not carried over (the bars here always float) | viewer/sheets.rs |
@@ -71,7 +71,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Save a copy | ViewerSheets.kt | ✅ copy to Downloads (`Hand::Downloads`) | viewer/mod.rs |
 | Undo X / Redo X in More | ViewerSheets.kt | ✅ labelled with the engine's action names | viewer/bars.rs |
 | Document info sheet: header glyph, type chip, size, page size name, modified date, made-by, fact badges (encrypted, tagged, etc.), tiles | ViewerSheets.kt:585-735 | ✅ paper glyph, type + PDF version chip, Protected chip, tiles (pages, size, page size name, folder), About rows, Protected / Signed / Accessible badges, form fields and attachments tiles (no modified date: Kotlin's sheet has none either) | viewer/sheets.rs |
-| Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ modal (not a sheet) | viewer/mod.rs |
+| Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ PDF viewer: modal. Deck: the notes are under the slide, a tap opens the "Slide N Notes" sheet | viewer/mod.rs, office/mod.rs |
 | Save as sheet (format list per doc kind) | ViewerSheets.kt:776 | ✅ in office; in the PDF viewer `SaveAs` tool is a toast | office/mod.rs:63, viewer/mod.rs:603 |
 | Back arrow in each sheet header returns to More | 44 §2.x | ✅ replaced, as Preview's: every sheet has one header (Close; Done where it saves) and none goes back into More (`viewer/sheets.rs` `header`). Detents wait for the library | viewer/sheets.rs, contents.rs |
 | More tools card: tile grid with gradient squares per tool group | ViewerSheets.kt:531-586 | ✅ Kotlin's current More tools is a grouped morph menu: groups Edit and mark up, Pages, Convert, Security in fixed order; the gradient tool squares are in Customize toolbar | viewer/quick.rs, customize.rs |
@@ -159,7 +159,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Tap right 65 % next (closes on last), left 35 % previous | PresentMode.kt:89-93 | ✅ | viewer/present.rs:109 |
 | Close button (glass circle, white ink), counter, System Back | PresentMode.kt:100 | ✅ | viewer/present.rs |
 | Hide system bars / keep screen on | 33 B6 | ✅ `host::set_immersive` and `keep_screen_on` called every frame from Present (needs a device check) | viewer/present.rs |
-| Slides pager in the office viewer (separate Route::Office) with speaker notes under it | 71 §4 | ✅ | office/slides.rs |
+| Slides pager in the office viewer (separate Route::Office) with speaker notes under it | 71 §4 | ✅ notes as plain text under each slide, "3 of 18" over it (opens the slide sidebar) | office/slides.rs |
 
 ## 7. Quick tools dock (doc 34)
 
@@ -217,7 +217,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Pictures: select, move, resize, delete, add image (source sheet: photos / camera) | Edit.kt:701-769, 2.8 | ✅ select, move, corner resize, Turn left/right, Delete; Add image asks Photos or Camera (`pick::source_sheet`). Camera needs Java to answer `take_photo` like `pick` (`host::take_photo`); desktop says the camera is on a phone. Not checked on a phone | viewer/edit/mod.rs, pick.rs, host.rs |
 | Bold from reading selection (#127) | AppViewModel.kt:1831-1864 | ✅ "Bold" in the selection menu (second capsule) toggles the words bold in the page; "Edit text" opens the editor at that paragraph | viewer/select.rs, edit/mod.rs `bold_selection` |
 | Word editing: tap paragraph opens text box, Done commits (undoable) | AppViewModel.kt:2787-2831 | ✅ | office/word.rs |
-| Word dock above keyboard: Undo, Redo, Bold, Italic, Underline, Bullets, Numbering, Left, Centre, Right, Heading, Body text | WordEdit.kt:152-163 | ✅ all 12 keys | office/word.rs:60-71 |
+| Word dock above keyboard: Undo, Redo, Bold, Italic, Underline, Bullets, Numbering, Left, Centre, Right, Heading, Body text | WordEdit.kt:152-163 | ✅ all 12: Undo, Redo and Done on the top bar; over the keyboard Bold, Italic, Underline, then Aa (Heading, Body text), alignment and list panels. No format keys for a plain text file | office/word.rs, chrome.rs |
 | Word long press sets caret / selects word | AppViewModel.kt:2834 | ✅ while editing, a long press selects the word in the paragraph or table cell and opens its box (tested on the mock, not on a phone) | office/word.rs |
 | Word: Back while editing does not commit typed text (Kotlin quirk) | 71 §3.2 | n/a | n/a |
 | Toast "Changes saved" on Done | save(doc, quiet) | ✅ | office/mod.rs:120 |
@@ -288,15 +288,15 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Pages of paper that scroll for Word / text; pager of slides for decks | 71 §2.1 | ✅ (own `Route::Office`, text laid out by Rust rather than engine-rendered pages) | office/mod.rs, word.rs |
-| Word bottom bar: Edit, Read aloud, Export as PDF, Save as, Print | QuickTools.kt:106 | ✅ | office/mod.rs:139-143 |
-| Slides bottom bar: Present, Read aloud, Export as PDF, Save as, Print | QuickTools.kt:109 | ✅ | office/mod.rs |
-| More: Star, Present, Speaker notes, Quick preview | 71 §2.3 | ✅ | office/mod.rs:172-179 |
+| Pages of paper that scroll for Word / text; pager of slides for decks | 71 §2.1 | ✅ own `Route::Office` on the viewers' shared shell; Word as pages on the desk, a plain text file as one flowing sheet, "2 of 4" while scrolling | office/mod.rs, word.rs |
+| Word bottom bar: Edit, Read aloud, Export as PDF, Save as, Print | QuickTools.kt:106 | ✅ moved, after Preview: Edit, Info, Share at the foot; Read Aloud in More; Export as PDF, Export…, Print in the document menu | office/chrome.rs |
+| Slides bottom bar: Present, Read aloud, Export as PDF, Save as, Print | QuickTools.kt:109 | ✅ moved: Present on the top bar, Info and Share at the foot; the rest as for Word. A slide sidebar (Thumbnails) as the PDF viewer's | office/chrome.rs, mod.rs |
+| More: Star, Present, Speaker notes, Quick preview | 71 §2.3 | ✅ Star in the document menu (with Rename, Move, Save to Downloads); More: Read Aloud, Presenter Notes, Quick Preview | office/chrome.rs |
 | Save as sheet formats (Word: pdf, docx, odt, rtf, html, md, txt; Slides: pdf, pptx) | office.rs:213-219 | ✅ | office/mod.rs:63-70 |
 | Print | ViewerSheets / vm.print | ✅ `host::hand_doc` Print: a PDF is made from the document, then the system print dialog | office/mod.rs, host.rs |
 | Export as PDF to Downloads toast | AppViewModel exportOffice | ✅ `backend.export` writes the PDF next to the file, toast when written (checked on a real .docx, `office_real_word_and_deck`); Android Downloads untested | office/mod.rs |
 | Long-press page menu for Word (Add comment, Edit document, Read aloud) | 71 §2.4 | ✅ a long press on a page or slide opens the page menu: Edit document (Word / text), Read aloud, Export as PDF, as Kotlin PageMenu.kt (which has no Add comment for office) | office/mod.rs, word.rs, kit/pager.rs |
-| Document info sheet for office | 71 §2.7 | ✅ a tap on the title: paper, name, kind and Protected chips, tiles Pages/Slides, Size, Page size, Where, About (title, author), Protected badge. No subject/creator/producer: the backend does not report them | office/info.rs |
+| Document info sheet for office | 71 §2.7 | ✅ Info at the foot: paper, name, kind and Protected chips, tiles Pages/Slides, Size, Page size, Where, About (title, author), Protected badge. No subject/creator/producer: the backend does not report them | office/info.rs |
 | Images and tables inside Word pages | 71 §2.1 | ✅ tables as grids with header fill (from engine `word_marks`), pictures drawn from page tiles; a table cell can be tapped and typed in. Not checked on a phone | office/word.rs, content.rs |
 | Read aloud in office (player bar, speeds) | ReadAloud.kt | ✅ shared player | viewer/mod.rs:611, audio/player.rs |
 | Edge: large decks, unsupported features | 71 §7 | ✅ slide pictures kept only near the one in front; a slide the engine cannot draw says so; Word pages out of view are not painted. Password prompt and the PowerPoint 97 notice belong to opening (backend) | office/content.rs, slides.rs, word.rs |

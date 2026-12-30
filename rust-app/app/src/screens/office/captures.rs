@@ -204,6 +204,25 @@ fn office_slides() {
 
 #[test]
 #[ignore = "renders on the GPU and writes rust-app/captures"]
+fn office_text() {
+    for (mode, dark, tag) in modes() {
+        let mut rig = phone(Route::Office(crate::mock::DocId(6)), dark, mode);
+        save(&rig, &format!("30-text-{tag}"));
+        click(&mut rig, "More");
+        run(&mut rig, 70);
+        save(&rig, &format!("31-text-more-{tag}"));
+        rig.key(Key::Escape);
+        run(&mut rig, 60);
+        click(&mut rig, "Edit");
+        run(&mut rig, 90);
+        tap(&mut rig, vec2(30.0, 118.0));
+        run(&mut rig, 90);
+        save(&rig, &format!("32-text-typing-{tag}"));
+    }
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
 fn office_word() {
     for (mode, dark, tag) in modes() {
         let mut rig = phone(Route::Office(crate::mock::DocId(3)), dark, mode);
@@ -229,5 +248,64 @@ fn office_word() {
         click(&mut rig, "Done");
         run(&mut rig, 260);
         save(&rig, &format!("27-word-done-{tag}"));
+    }
+}
+
+/// A Markdown file is read from disk, so this one runs on the engine.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn office_markdown() {
+    let folder = std::env::temp_dir().join("artefact-md-capture");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = "# Trip to Hampi
+
+Take the **night train** and book the *ferry* early.
+
+- [x] Tickets
+- [ ] Sunscreen
+
+## Plan
+
+1. Temples
+2. River
+
+> Carry water.
+
+```
+budget = 12000
+```
+";
+    for (mode, dark, tag) in modes() {
+        std::fs::write(folder.join("Trip.md"), text).unwrap();
+        let dirs = AppDirs { state: folder.join("state"), documents: vec![folder.clone()] };
+        let mut app = ArtefactApp::new();
+        app.use_backend(backend::start(&dirs, false));
+        if dark {
+            app.data.theme = ThemeChoice::Dark;
+        }
+        let id = app.data.documents.iter().find(|d| d.name.ends_with(".md")).unwrap().id;
+        app.nav.push(Route::Office(id));
+        let mut rig = Rig::new(app, (856, 1852, 2.0)).unwrap();
+        rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 0.0]);
+        rig.host.ctx.set_accessibility(true);
+        rig.host.ctx.theme.legacy_glass = mode == "legacy";
+        rig.host.ctx.theme.experimental_glass = mode == "experimental";
+        rig.step(&[Event::Touch(true), Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+        run(&mut rig, 120);
+        save(&rig, &format!("40-md-{tag}"));
+        click(&mut rig, "Add");
+        run(&mut rig, 70);
+        save(&rig, &format!("41-md-add-{tag}"));
+        rig.key(Key::Escape);
+        run(&mut rig, 60);
+        click(&mut rig, "More");
+        run(&mut rig, 70);
+        save(&rig, &format!("42-md-more-{tag}"));
+        rig.key(Key::Escape);
+        run(&mut rig, 60);
+        tap(&mut rig, vec2(60.0, 222.0));
+        run(&mut rig, 90);
+        save(&rig, &format!("43-md-writing-{tag}"));
     }
 }

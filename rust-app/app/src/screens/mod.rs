@@ -63,7 +63,7 @@ impl Screens {
     /// Draws `route` into `area`.
     pub fn show(&mut self, route: Route, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
         let from_desk = matches!(route, Route::Home | Route::Today | Route::Thoughts | Route::SavedLinks | Route::Folder(_));
-        if !matches!(route, Route::Viewer(_)) {
+        if !matches!(route, Route::Viewer(_) | Route::Office(_)) {
             self.note.md.leave();
         }
         match route {
@@ -83,6 +83,10 @@ impl Screens {
             Route::Pages(_) => pages::show(&mut self.pages, ctx, area, nav, data),
             Route::PhotoEditor(_) => photo_editor::show(&mut self.photo_editor, ctx, area, nav, data),
             Route::PhotoPreview(_) => photo_preview::show(&mut self.photo_preview, ctx, area, nav, data),
+            // A Markdown file is written as a note, not set on pages.
+            Route::Viewer(doc) | Route::Office(doc) if self.note.md.wants(data, doc) => {
+                note::md_screen::show(&mut self.note.md, ctx, area, nav, data, doc)
+            }
             Route::Office(_) => office::show(&mut self.office, ctx, area, nav, data),
             Route::ToolScreen(ToolKind::ReadAloud) => {
                 audio::show_read_aloud(&mut self.audio, ctx, area, nav, data)
@@ -99,9 +103,6 @@ impl Screens {
                 if kind == ToolKind::Scan {
                     pages::after_scan(nav, data);
                 }
-            }
-            Route::Viewer(doc) if self.note.md.wants(data, doc) => {
-                note::md_screen::show(&mut self.note.md, ctx, area, nav, data, doc)
             }
             Route::Viewer(doc) => {
                 // What the Pages screen left for the viewer under it.
