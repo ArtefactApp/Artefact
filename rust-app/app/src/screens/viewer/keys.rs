@@ -72,3 +72,85 @@ mod tests {
         assert_eq!(command(Key::Char('x'), none), None);
     }
 }
+
+/// Handle commands after the controls have had a chance to consume editor keys.
+pub(super) fn editing(
+    state: &mut State,
+    ctx: &mut Context,
+    data: &mut Data,
+    info: &super::DocInfo,
+    actions: &mut Vec<super::Action>,
+) {
+    use super::{Action, MenuAction};
+    if state.edit.is_typing() || ctx.ime_area.is_some() {
+        return;
+    }
+    let tools = state.edit.is_on() || state.annot.as_ref().is_some_and(|a| a.owns_bars());
+    for (key, m) in ctx.input.keys.clone() {
+        if m.alt {
+            continue;
+        }
+        match (key, m.ctrl || m.command, m.shift) {
+            (Key::Char('z'), true, false) => actions.push(Action::Undo),
+            (Key::Char('y'), true, false) | (Key::Char('z'), true, true) => actions.push(Action::Redo),
+            (Key::Delete, false, false) => {
+                if state.edit.is_on() && info.read_only.is_none() {
+                    state.edit.delete_selected(ctx);
+                } else if let Some(a) = &mut state.annot {
+                    a.delete_selected();
+                }
+            }
+            _ if tools => continue,
+            (Key::Char('c'), true, false) => state.select.copy_selection(),
+            (Key::Char('a'), true, false) => state.select.select_page(state.page()),
+            (Key::Escape, false, false) if state.select.is_active() => state.select.clear(),
+            (Key::Char('f'), true, false) => {
+                state.set_bars(true);
+                actions.push(Action::Find);
+            }
+            (Key::Char('o'), true, false) => actions.push(Action::Open),
+            (Key::Char('s'), true, shift) if shift || info.read_only.is_some() => {
+                actions.push(Action::Menu(MenuAction::SaveCopy))
+            }
+            (Key::Char('s'), true, false) if state.saving.is_none() => {
+                state.saving = Some(data.backend.save(info.id));
+            }
+            (Key::Space, false, shift) => state.canvas.turn_page(if shift { -1 } else { 1 }),
+            _ => continue,
+        }
+        ctx.input.take_key(key);
+        ctx.request_repaint();
+    }
+}
+
+#[cfg(test)]
+mod editing_tests {
+    use super::*;
+    use crate::backend::Fetch;
+    use crate::screens::viewer::Action;
+
+    #[test]
+    fn keyboard_shortcuts_respect_text_focus_and_modifiers() {
+        let mut state = State::default();
+        let mut data = Data::new();
+        assert!(data.prefs.shortcuts);
+        let Fetch::Ready(info) = data.backend.info(DocId(1)) else { panic!("mock PDF") };
+        let mut ctx = Context::new();
+        let mut actions = Vec::new();
+        let ctrl = Modifiers { ctrl: true, ..Default::default() };
+        ctx.input.keys.push((Key::Char('z'), ctrl));
+        ctx.ime_area = Some(Rect::NOTHING);
+        editing(&mut state, &mut ctx, &mut data, &info, &mut actions);
+        assert!(actions.is_empty());
+        ctx.ime_area = None;
+        ctx.input.keys.push((Key::Char('z'), Modifiers { shift: true, ..ctrl }));
+        ctx.input.keys.push((Key::Char('f'), ctrl));
+        ctx.input.keys.push((Key::Char('o'), ctrl));
+        ctx.input.keys.push((Key::Char('s'), Modifiers { shift: true, ..ctrl }));
+        editing(&mut state, &mut ctx, &mut data, &info, &mut actions);
+        assert!(matches!(
+            actions.as_slice(),
+            [Action::Undo, Action::Redo, Action::Find, Action::Open, Action::Menu(_)]
+        ));
+    }
+}

@@ -241,6 +241,21 @@ impl Select {
         std::mem::take(&mut self.asks)
     }
 
+    /// Select the current page using the same glyph boundaries as a drag.
+    pub(super) fn select_page(&mut self, page: usize) {
+        self.clear();
+        if let Some(focus) = self.texts.get(&page).and_then(|t| t.glyphs.len().checked_sub(1)) {
+            self.sel = Some(Sel { page, anchor: 0, focus });
+        }
+    }
+
+    /// Keyboard and menu copies share the viewer's permission check.
+    pub(super) fn copy_selection(&mut self) {
+        if let Some(text) = self.text() {
+            self.asks.push(Ask::Copy(text));
+        }
+    }
+
     fn text(&self) -> Option<String> {
         let s = self.sel?;
         Some(self.texts.get(&s.page)?.text(s.range()))
