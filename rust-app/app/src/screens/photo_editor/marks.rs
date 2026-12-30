@@ -42,7 +42,7 @@ pub enum SmudgeKind {
     Erase,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Smudge {
     pub kind: SmudgeKind,
     /// Share of the long side.
@@ -50,14 +50,14 @@ pub struct Smudge {
     pub pts: Vec<Vec2>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pen {
     pub ink: usize,
     pub width: f32,
     pub pts: Vec<Vec2>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Label {
     pub text: String,
     pub pos: Vec2,
@@ -71,7 +71,7 @@ pub struct Label {
 }
 
 /// Every mark of an edit.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Marks {
     pub smudges: Vec<Smudge>,
     pub pens: Vec<Pen>,

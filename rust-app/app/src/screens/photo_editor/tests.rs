@@ -18,12 +18,38 @@ fn st(s: &Soft) -> &State {
     &s.app.screens.photo_editor
 }
 
-/// The middle of mode cell `i` of the switch.
+/// The middle of mode `i` on the mode bar.
 fn mode_cell(i: usize) -> Vec2 {
-    vec2(66.0 + 4.0 + (280.0 - 8.0) / 5.0 * (i as f32 + 0.5), 60.0)
+    vec2(32.0 + 348.0 / 5.0 * (i as f32 + 0.5), 834.5)
 }
 
-const PICTURE: Vec2 = vec2(206.0, 401.0);
+const PICTURE: Vec2 = vec2(206.0, 414.0);
+/// The middle of the ruler's row.
+const RULER: f32 = 775.5;
+
+/// The middle of the control named `label`.
+fn named(s: &Soft, label: &str) -> Vec2 {
+    s.ctx
+        .access_nodes()
+        .iter()
+        .find(|n| n.label == label)
+        .map(|n| n.rect.center())
+        .unwrap_or_else(|| panic!("no control named {label}"))
+}
+
+fn click(s: &mut Soft, label: &str) {
+    let at = named(s, label);
+    s.click(at);
+}
+
+/// Drags the ruler `dx` points and lets it settle.
+fn slide(s: &mut Soft, dx: f32) {
+    let from = vec2(250.0, RULER);
+    s.press(from);
+    s.drag(from, from + vec2(dx, 0.0), 10);
+    s.release();
+    s.wait(10);
+}
 
 #[test]
 fn opens_in_adjust_with_nothing_changed() {
@@ -46,18 +72,40 @@ fn the_switch_picks_every_mode() {
 }
 
 #[test]
-fn a_slider_drag_adjusts_the_chosen_value() {
+fn a_ruler_drag_adjusts_the_chosen_value() {
     let mut s = open();
-    s.press(vec2(250.0, 752.0));
-    s.drag(vec2(250.0, 752.0), vec2(340.0, 752.0), 10);
-    s.release();
-    s.wait(5);
+    slide(&mut s, -90.0);
     assert!(st(&s).adj[0] > 0.3, "exposure {}", st(&s).adj[0]);
     assert!(st(&s).changed());
-    // Reset brings it back.
-    s.wait(30);
-    s.click(vec2(412.0 - 14.0 - 38.0, 36.0 + 48.0 + 4.0 + 16.0));
+}
+
+#[test]
+fn undo_and_redo_step_through_the_edits() {
+    let mut s = open();
+    slide(&mut s, -60.0);
+    let first = st(&s).adj[0];
+    slide(&mut s, -60.0);
+    let second = st(&s).adj[0];
+    assert!(second > first);
+    click(&mut s, "Undo");
     s.wait(5);
+    assert_eq!(st(&s).adj[0], first);
+    click(&mut s, "Undo");
+    s.wait(5);
+    assert!(!st(&s).changed());
+    click(&mut s, "Redo");
+    s.wait(5);
+    assert_eq!(st(&s).adj[0], first);
+}
+
+#[test]
+fn revert_in_more_goes_back_to_the_original() {
+    let mut s = open();
+    slide(&mut s, -90.0);
+    click(&mut s, "More");
+    s.wait(60);
+    click(&mut s, "Revert to Original");
+    s.wait(60);
     assert!(!st(&s).changed());
 }
 
@@ -77,11 +125,9 @@ fn rotate_and_mirror_turn_the_frame() {
     let mut s = open();
     s.click(mode_cell(CROP));
     s.wait(30);
-    // Rotate, the first round tool of the second bar.
-    let y = 874.0 - 8.0 - 31.0;
-    s.click(vec2(12.0 + 31.0, y));
+    click(&mut s, "Rotate");
     assert_eq!(st(&s).turns, 1);
-    s.click(vec2(12.0 + 6.0 + 63.0 + 8.0, y));
+    click(&mut s, "Mirror");
     assert!(st(&s).mirror);
     assert!(st(&s).changed());
 }
@@ -91,32 +137,20 @@ fn a_shape_crops_to_its_ratio() {
     let mut s = open();
     s.click(mode_cell(CROP));
     s.wait(30);
-    // The "1:1" chip is the third in the strip; find it by trying the chips' row.
-    let y = 874.0 - 8.0 - 31.0;
-    let mut x = 150.0;
-    for _ in 0..40 {
-        s.click(vec2(x, y));
-        if st(&s).shape == 2 {
-            break;
-        }
-        x += 14.0;
-    }
-    assert_eq!(st(&s).shape, 2, "the 1:1 chip was found");
+    click(&mut s, "1:1");
+    s.wait(5);
+    assert_eq!(st(&s).shape, 2);
     let c = st(&s).crop;
     let ratio = (c.width() * 1.0) / (c.height() * 0.75);
     assert!((ratio - 1.0).abs() < 0.03, "{c:?} {ratio}");
 }
 
 #[test]
-fn the_dial_straightens_and_the_crop_stays_on_the_picture() {
+fn the_ruler_straightens_and_the_crop_stays_on_the_picture() {
     let mut s = open();
     s.click(mode_cell(CROP));
     s.wait(30);
-    let y = 716.0 + 36.0;
-    s.press(vec2(250.0, y));
-    s.drag(vec2(250.0, y), vec2(150.0, y), 12);
-    s.release();
-    s.wait(5);
+    slide(&mut s, -100.0);
     let a = st(&s).angle;
     assert!(a > 5.0, "angle {a}");
     let c = st(&s).crop;
@@ -129,8 +163,7 @@ fn dragging_a_crop_corner_resizes_the_frame() {
     let mut s = open();
     s.click(mode_cell(CROP));
     s.wait(60);
-    // The frame fits 366 x 586 around the middle of 388 x 614; the picture is 4:3.
-    let frame = fit(Rect { min: vec2(12.0, 94.0), max: vec2(400.0, 708.0) }.shrink(22.0), 4.0 / 3.0);
+    let frame = fit(Rect { min: vec2(12.0, 138.0), max: vec2(400.0, 689.5) }.shrink(22.0), 4.0 / 3.0);
     let corner = frame.max - vec2(2.0, 2.0);
     s.press(corner);
     s.drag(corner, corner - vec2(80.0, 60.0), 8);
@@ -152,8 +185,8 @@ fn drawing_adds_a_stroke_and_undo_takes_it_back() {
     s.wait(3);
     assert_eq!(st(&s).marks.pens.len(), 1);
     assert!(st(&s).marks.pens[0].pts.len() > 4);
-    // Undo: the round tool at the end of the colour bar.
-    s.click(vec2(412.0 - 12.0 - 10.0 - 21.0, 874.0 - 8.0 - 31.0));
+    click(&mut s, "Undo");
+    s.wait(3);
     assert!(st(&s).marks.pens.is_empty());
 }
 
@@ -206,11 +239,8 @@ fn a_blank_word_is_dropped() {
 #[test]
 fn done_saves_to_the_mock_and_goes_back() {
     let mut s = open();
-    s.press(vec2(250.0, 752.0));
-    s.drag(vec2(250.0, 752.0), vec2(330.0, 752.0), 8);
-    s.release();
-    s.wait(10);
-    s.click(vec2(412.0 - 14.0 - 22.0, 36.0 + 24.0));
+    slide(&mut s, -80.0);
+    click(&mut s, "Done");
     s.wait(60);
     assert_eq!(s.route(), Route::Home);
     let edit = s.app.data.photo_edits.get(&PhotoId(1)).copied().expect("saved");
@@ -218,25 +248,20 @@ fn done_saves_to_the_mock_and_goes_back() {
     assert_eq!(edit.saved, 1);
 }
 
+/// Cancel, asked about, then thrown away.
+fn discard(s: &mut Soft) {
+    click(s, "Cancel");
+    s.wait(60);
+    assert!(st(s).discard_open, "the question opens when edited");
+    click(s, "Discard Changes");
+    s.wait(90);
+}
+
 #[test]
 fn cancel_throws_the_edit_away() {
     let mut s = open();
-    s.press(vec2(250.0, 752.0));
-    s.drag(vec2(250.0, 752.0), vec2(330.0, 752.0), 8);
-    s.release();
-    s.wait(10);
-    s.click(vec2(14.0 + 22.0, 36.0 + 24.0));
-    s.wait(20);
-    assert!(st(&s).discard_open, "discard alert opens when edited");
-    let discard = s
-        .ctx
-        .access_nodes()
-        .iter()
-        .find(|n| n.label == "Discard")
-        .map(|n| n.rect.center())
-        .expect("Discard button");
-    s.click(discard);
-    s.wait(60);
+    slide(&mut s, -80.0);
+    discard(&mut s);
     assert_eq!(s.route(), Route::Home);
     assert!(s.app.data.photo_edits.is_empty());
 }
@@ -255,22 +280,8 @@ fn pinch_zoom_is_clamped_and_comes_back() {
 #[test]
 fn opening_it_again_starts_afresh() {
     let mut s = open();
-    s.press(vec2(250.0, 752.0));
-    s.drag(vec2(250.0, 752.0), vec2(330.0, 752.0), 8);
-    s.release();
-    s.wait(10);
-    s.click(vec2(14.0 + 22.0, 36.0 + 24.0));
-    s.wait(20);
-    assert!(st(&s).discard_open, "discard alert opens when edited");
-    let discard = s
-        .ctx
-        .access_nodes()
-        .iter()
-        .find(|n| n.label == "Discard")
-        .map(|n| n.rect.center())
-        .expect("Discard button");
-    s.click(discard);
-    s.wait(60);
+    slide(&mut s, -80.0);
+    discard(&mut s);
     assert_eq!(s.route(), Route::Home);
     s.app.nav.push(Route::PhotoEditor(PhotoId(1)));
     s.wait(60);

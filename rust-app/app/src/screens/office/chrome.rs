@@ -67,6 +67,7 @@ pub(super) fn top(ctx: &mut Context, m: &Metrics, c: &Chrome, swap: &mut Swap, a
         content: 1.0,
         sidebar: c.sidebar,
         mode,
+        word: None,
     };
     let mut picked = None;
     let hit = shell::top_bar(ctx, m, 1.0, &top, swap, &mut |ui, which| match which {

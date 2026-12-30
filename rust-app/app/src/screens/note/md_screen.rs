@@ -703,7 +703,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         Item::new(Ask::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back(),
         Item::new(Ask::More, "More", Symbol::More, Placement::Trailing).menu(230.0),
     ];
-    let top = shell::Top { items: &items, title: &title, title_menu: None, content: 1.0, sidebar: 0.0, mode: None };
+    let top = shell::Top { items: &items, title: &title, title_menu: None, content: 1.0, sidebar: 0.0, mode: None, word: None };
     let mut picked = None;
     let hit = shell::top_bar(ctx, &m, 1.0, &top, &mut state.swap, &mut |ui, _| {
         if ui.add(MenuItem::new(crate::i18n::tr("common_share")).icon(Icon::Share)).clicked() {

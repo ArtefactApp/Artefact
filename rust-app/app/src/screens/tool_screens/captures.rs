@@ -228,37 +228,5 @@ fn tool_screens_captures() -> Result<(), String> {
         let r = rig(ToolKind::Crop, true)?;
         shoot(&r, "toolscreen-crop-dark")?;
     }
-
-    // Scan: the review, a look, the crop of a page.
-    {
-        let mut r = rig(ToolKind::Scan, false)?;
-        shoot(&r, "toolscreen-scan")?;
-        tap(&mut r, 206.0, 708.0);
-        tap(&mut r, 110.0, 632.0);
-        r.park_pointer();
-        r.settle(1.0);
-        shoot(&r, "toolscreen-scan-second")?;
-        tap(&mut r, 218.0, 761.0);
-        r.park_pointer();
-        r.settle(1.5);
-        shoot(&r, "toolscreen-scan-crop")?;
-        let from = vec2(60.0, 160.0);
-        r.press(from);
-        r.drag(from, vec2(90.0, 215.0), 12);
-        r.wait(3);
-        shoot(&r, "toolscreen-scan-crop-dragging")?;
-        r.release();
-        r.settle(1.0);
-        r.key(Key::Escape);
-        r.settle(1.0);
-        assert_eq!(
-            r.app.nav.current(),
-            Route::ToolScreen(ToolKind::Scan),
-            "Back leaves the crop, not the screen"
-        );
-        assert!(r.app.screens.tool_screens.scan_cropping().is_none());
-        let r = rig(ToolKind::Scan, true)?;
-        shoot(&r, "toolscreen-scan-dark")?;
-    }
     Ok(())
 }

@@ -1,4 +1,4 @@
-//! Scan review: the pages just taken, the look of the scan, retake, crop and
+//! The scan: the pages just taken, the look of the scan, retake, crop and
 //! delete, and Save PDF. On a phone the camera app opens at once when there
 //! are no pages (`host::take_photo_file`), and Add page and Retake take a photo
 //! again; photos from the gallery come in too. The preview shows each page as
@@ -9,19 +9,19 @@
 //! camera was in front, carries on. Desktops have no camera: Add page draws a
 //! page from a seed, as the mock's pictures are.
 
+#[cfg(test)]
+mod captures;
+mod review;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use rust_glass::input::Key;
 use rust_glass::prelude::*;
 
-use super::common::{self, card_fill};
-use super::frame::{self, Action, Foot, Title};
-use super::glyph_button;
+use super::common;
 use super::job::{self, Job};
-use crate::kit::text;
-use crate::kit::tool_icons::{self, ToolGlyph};
+use crate::kit::doc_shell::Swap;
 use crate::mock::{Data, DocId, Stamp};
 use crate::shell::{Nav, Route};
 
@@ -347,6 +347,10 @@ pub struct State {
     shown_at: f64,
     /// The session as last written.
     kept: String,
+    /// The bar's title.
+    title: Swap,
+    /// Where a sideways swipe on the page began.
+    swipe: Option<f32>,
 }
 
 impl Default for State {
@@ -375,6 +379,8 @@ impl Default for State {
             shown_now: None,
             shown_at: 0.0,
             kept: String::new(),
+            title: Swap::default(),
+            swipe: None,
         }
     }
 }
@@ -633,29 +639,16 @@ pub fn show(
     preview(state, ctx, data, &dir, doc);
     state.persist(&dir);
     if state.cropping.is_some() {
-        crop_view(state, ctx, area);
+        review::crop(state, ctx, area);
         return;
     }
     let busy = job.is_some();
     let has = !state.pages.is_empty();
     // Pages ▸ Insert ▸ From a scan: the pages go into that document, no file of their own.
     let into = crate::screens::pages::scan_target();
-    let title =
-        if has { crate::i18n::trf("tools_page_of", &[&(state.current + 1), &state.pages.len()]) } else { "Scan".to_string() };
-    let action = Action { label: "Save PDF", enabled: has && !busy, foot: Foot::Wide };
     let mut ask = Ask::default();
-    let out = frame::show(
-        ctx,
-        area,
-        "tool scan",
-        Title::Bar(&title, 0.0),
-        action,
-        |_| {},
-        |ui, room| {
-            review(state, ui, room, &mut ask, into.is_none());
-        },
-    );
-    if out.back && !busy {
+    let out = review::show(state, ctx, area, &mut ask, into.is_none(), busy);
+    if out.back {
         // Back throws the scan away, as it does in the app.
         state.finish(ctx, &dir);
         nav.back();
@@ -704,7 +697,7 @@ pub fn show(
         state.name_edit = state.name.clone();
         state.naming = true;
     }
-    if out.action {
+    if out.save && !busy {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
@@ -903,184 +896,6 @@ fn read_photos(state: &mut State, ctx: &mut Context, dir: &Path, files: Vec<Path
     }
 }
 
-/// What the review screen shows below the bar.
-fn review(state: &mut State, ui: &mut Ui, room: f32, ask: &mut Ask, named: bool) {
-    ui.spacing = 10.0;
-    let width = ui.available_width();
-    let has = !state.pages.is_empty();
-    let named = named && has;
-
-    // The name of the file (not when the pages go into an open document).
-    if named {
-        let rect = ui.allocate(vec2(width, 52.0));
-        let id = ui.make_id("scan name");
-        let r = ui.interact(id, rect, Sense::Click);
-        let dark = ui.ctx.theme.dark;
-        let fill = card_fill(ui.ctx, dark);
-        let (ink, soft) = (ui.surface.text_color(), ui.surface.secondary_color());
-        let label = ui.layout_text(
-            &state.name,
-            &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold).truncate(width - 100.0),
-        );
-        let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-        let shown = rect.scale_from_center(sink, sink);
-        ui.painter().fill(shown, 20.0, fill);
-        tool_icons::draw(ui, vec2(shown.min.x + 28.0, shown.center().y), 20.0, ToolGlyph::FileText, ink);
-        ui.painter().text(vec2(shown.min.x + 52.0, shown.center().y - label.size.y * 0.5), &label, ink);
-        tool_icons::draw(ui, vec2(shown.max.x - 28.0, shown.center().y), 18.0, ToolGlyph::Pencil, soft);
-        if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, rect) {
-            n.label(crate::i18n::trf("rs_file_name_change", &[&state.name]));
-        }
-        if r.clicked {
-            ask.name = true;
-        }
-    }
-
-    // The page as it will be saved.
-    let strip_h = 84.0 + 52.0 + 46.0;
-    let used = if named { 52.0 } else { 0.0 } + strip_h + 4.0 * ui.spacing;
-    let panel_h = (room - used).clamp(180.0, 620.0);
-    let panel = ui.allocate(vec2(width, panel_h));
-    let fill = common::wash(ui);
-    ui.painter().fill(panel, 26.0, fill);
-    // The page as the save makes it once the engine has it, the photo in its look until then;
-    // a change of look, crop or page cross-fades.
-    let now_shown = state.pages.get(state.current).and_then(|page| {
-        match state.previews.get(&page.key(state.look)) {
-            Some(&(img, ratio)) if ratio > 0.0 => Some(Shown::Made(img, ratio)),
-            _ => page.image(state.look).map(|img| Shown::Photo(img, page.corners, page.ratio())),
-        }
-    });
-    if now_shown != state.shown_now {
-        state.shown_before = state.shown_now;
-        state.shown_now = now_shown;
-        state.shown_at = ui.ctx.time;
-    }
-    let t = ((ui.ctx.time - state.shown_at) / FADE).clamp(0.0, 1.0) as f32;
-    if t < 1.0 {
-        ui.ctx.request_repaint();
-    }
-    let ease = t * t * (3.0 - 2.0 * t);
-    let room_for = panel.shrink(16.0);
-    let draw = |p: &mut rust_glass::Painter, shown: Shown, alpha: f32| match shown {
-        Shown::Made(img, ratio) => {
-            let w = room_for.width().min(room_for.height() * ratio);
-            let r = Rect::from_center_size(room_for.center(), vec2(w, w / ratio));
-            p.shadow(r.translate(vec2(0.0, 3.0)), 3.0, 14.0, Color::black(0.18 * alpha));
-            p.image(r, 3.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE.fade(alpha));
-        }
-        Shown::Photo(img, c, ratio) => {
-            let r = page_rect(room_for, c, ratio);
-            let (x0, x1) = (c.iter().map(|c| c.x).fold(1.0, f32::min), c.iter().map(|c| c.x).fold(0.0, f32::max));
-            let (y0, y1) = (c.iter().map(|c| c.y).fold(1.0, f32::min), c.iter().map(|c| c.y).fold(0.0, f32::max));
-            p.shadow(r.translate(vec2(0.0, 3.0)), 3.0, 14.0, Color::black(0.18 * alpha));
-            p.image(r, 3.0, img, rust_glass::rect(x0, y0, x1, y1), Color::WHITE.fade(alpha));
-        }
-    };
-    if let Some(page) = state.pages.get(state.current) {
-        let mut p = ui.painter();
-        match state.shown_now {
-            Some(now) => {
-                if let Some(before) = state.shown_before.filter(|_| t < 1.0) {
-                    draw(&mut p, before, 1.0 - ease);
-                }
-                draw(&mut p, now, ease);
-            }
-            None => {
-                // A page drawn from its seed (a desktop has no camera).
-                let photo = page_rect(room_for, page.corners, page.ratio());
-                p.shadow(photo.translate(vec2(0.0, 3.0)), 3.0, 14.0, Color::black(0.18));
-                draw_page(&mut p, photo, page, state.look);
-            }
-        }
-    } else {
-        let t = ui.layout_text("Take a photo of each page", &TextStyle::new(ui.ctx.theme.body_size));
-        let c = ui.surface.secondary_color();
-        ui.painter().text(panel.center() - t.size * 0.5, &t, c);
-    }
-
-    // The pages, and one more.
-    let mut picked = None;
-    ScrollArea::horizontal().id("scan pages").height(84.0).fade_sides(14.0, 14.0).hide_bars().show(
-        ui,
-        |ui| {
-            ui.spacing = 10.0;
-            let accent = ui.ctx.theme.accent;
-            for (i, page) in state.pages.iter().enumerate() {
-                let thumb = ui.allocate(vec2(56.0, 72.0));
-                let id = ui.make_id(("scan thumb", page.id));
-                let r = ui.interact(id, thumb, Sense::Click);
-                ui.ctx.focusable(id);
-                if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, thumb) {
-                    n.label(crate::i18n::trf("tools_page_number", &[&(i + 1)])).selected(i == state.current);
-                }
-                let on = ui.ctx.animate_bool(id.with("on"), i == state.current, Tuning::SNAP).clamp(0.0, 1.0);
-                let mut p = ui.painter();
-                let mask = p.add_mask(thumb, 12.0, false, rust_glass::paint::Feather::default());
-                p.with_mask(mask, |p| {
-                    p.fill(thumb, 0.0, Color::gray(0.55));
-                    draw_page(p, page_rect(thumb, page.corners, page.ratio()), page, state.look);
-                });
-                p.stroke(thumb.shrink(1.0), 12.0, 2.5, accent.fade(on));
-                if r.clicked {
-                    picked = Some(i);
-                }
-            }
-            let add = ui.add(Button::icon_only(Icon::Plus).large().id(ui.make_id("scan add")));
-            ui.ctx.access_label(add.id, "Add page");
-            if add.clicked() {
-                ask.add = true;
-            }
-            let gallery = ui.add(Button::icon_only(Icon::Photo).large().id(ui.make_id("scan gallery")));
-            ui.ctx.access_label(gallery.id, "Scan from gallery");
-            if gallery.clicked() {
-                ask.gallery = true;
-            }
-            ui.space(14.0);
-        },
-    );
-    if let Some(i) = picked {
-        state.current = i;
-    }
-
-    // The looks.
-    ScrollArea::horizontal()
-        .id("scan looks")
-        .height(crate::kit::chips::ROW)
-        .fade_sides(20.0, 20.0)
-        .hide_bars()
-        .show(ui, |ui| {
-            ui.spacing = 10.0;
-            for (i, name) in LOOKS.iter().enumerate() {
-                let id = ui.make_id(("scan look", i));
-                if crate::kit::chips::add(ui, id, crate::i18n::tt(name), i == state.look, false).clicked {
-                    state.look = i;
-                }
-            }
-            ui.space(14.0);
-        });
-
-    // Retake, Crop and Delete.
-    let gap = 10.0;
-    let each = (width - 2.0 * gap) / 3.0;
-    ui.horizontal(|ui| {
-        ui.spacing = gap;
-        ui.add_enabled(has, |ui| {
-            if glyph_button::show(ui, "scan retake", ToolGlyph::Camera, "Retake", each, None).clicked() {
-                ask.retake = true;
-            }
-            if glyph_button::show(ui, "scan crop", ToolGlyph::Crop, "Crop", each, None).clicked() {
-                ask.crop = true;
-            }
-            if glyph_button::show(ui, "scan delete", ToolGlyph::Trash, "Delete", each, Some(Color::RED))
-                .clicked()
-            {
-                ask.delete = true;
-            }
-        });
-    });
-}
-
 /// "File name": a field and two buttons.
 fn name_panel(ctx: &mut Context, open: &mut bool, edit: &mut String, name: &mut String) {
     let mut cancel = false;
@@ -1247,149 +1062,4 @@ fn span(q: &[Vec2; 4], y: f32) -> Option<(f32, f32)> {
         }
     }
     (lo <= hi).then_some((lo, hi))
-}
-
-/// The crop of one page: the whole photo with a quad dragged by its corners.
-fn crop_view(state: &mut State, ctx: &mut Context, area: Rect) {
-    let Some(index) = state.cropping else { return };
-    // The Back key leaves the crop, not the screen.
-    if ctx.input.take_key(Key::Escape) {
-        state.pages[index].corners = state.before;
-        state.cropping = None;
-        return;
-    }
-    let action = Action { label: "Done", enabled: true, foot: Foot::Wide };
-    let mut again = None;
-    let mut corners = state.pages[index].corners;
-    let seed = state.pages[index].seed;
-    let ratio = state.pages[index].ratio();
-    let detected = state.pages[index].detected;
-    let whole = state.pages[index].image(state.look);
-    let out = frame::show(
-        ctx,
-        area,
-        "tool scan crop",
-        Title::Bar("Crop", 0.0),
-        action,
-        |_| {},
-        |ui, room| {
-            ui.spacing = 10.0;
-            let width = ui.available_width();
-            let panel_h = (room - 52.0 - ui.spacing).clamp(220.0, 680.0);
-            let panel = ui.allocate(vec2(width, panel_h));
-            let fill = common::wash(ui);
-            ui.painter().fill(panel, 26.0, fill);
-            // The photo as it was taken, a sheet on a desk.
-            let room_for = panel.shrink(24.0);
-            let w = room_for.width().min(room_for.height() * ratio);
-            let photo = Rect::from_center_size(panel.center(), vec2(w, w / ratio));
-            if let Some(img) = whole {
-                ui.painter().image(photo, 6.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
-            } else {
-                let mut p = ui.painter();
-                p.fill(photo, 6.0, Color::hex(0x4A4F5C));
-                let sheet_rect = Rect {
-                    min: photo.min + vec2(SHEET[0].x * photo.width(), SHEET[0].y * photo.height()),
-                    max: photo.min + vec2(SHEET[2].x * photo.width(), SHEET[2].y * photo.height()),
-                };
-                sheet(&mut p, sheet_rect, seed, 0);
-            }
-            let at = |c: Vec2| photo.min + vec2(c.x * photo.width(), c.y * photo.height());
-            // The finger takes the nearest corner within reach.
-            let id = ui.make_id("scan crop touch");
-            let r = ui.interact(id, photo.expand(24.0), Sense::Drag);
-            if r.pressed
-                && let Some(pt) = r.pointer
-            {
-                let near = (0..4)
-                    .map(|i| (i, (at(corners[i]) - pt).length()))
-                    .filter(|(_, d)| *d < 48.0)
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
-                state.held = near.map(|(i, _)| i);
-                state.last = pt;
-                if state.held.is_some() {
-                    ui.ctx.haptic(Feel::Tick);
-                }
-            }
-            if r.held
-                && let (Some(i), Some(pt)) = (state.held, r.pointer)
-            {
-                let d = pt - state.last;
-                let d = vec2(d.x / photo.width(), d.y / photo.height());
-                let mut next = corners;
-                next[i] = vec2((next[i].x + d.x).clamp(0.0, 1.0), (next[i].y + d.y).clamp(0.0, 1.0));
-                if convex(&next) {
-                    corners = next;
-                }
-                state.last = pt;
-            }
-            if !r.held {
-                state.held = None;
-            }
-            // Dim what is cut away, outline what stays, handles on the corners.
-            let quad = [at(corners[0]), at(corners[1]), at(corners[2]), at(corners[3])];
-            let accent = ui.ctx.theme.accent;
-            let ppp = ui.ctx.pixels_per_point;
-            let mut p = ui.painter();
-            let dim = Color::black(0.5);
-            // In bands whole device pixels tall, so the bands meet without a seam.
-            let step = 4.0 / ppp;
-            let mut y = photo.min.y;
-            let first = (photo.min.y * ppp).ceil() / ppp;
-            if first > y {
-                p.fill(Rect { min: vec2(photo.min.x, y), max: vec2(photo.max.x, first) }, 0.0, dim);
-                y = first;
-            }
-            while y < photo.max.y {
-                let band = step.min(photo.max.y - y);
-                match span(&quad, y + band * 0.5) {
-                    Some((lo, hi)) => {
-                        let (lo, hi) =
-                            (lo.clamp(photo.min.x, photo.max.x), hi.clamp(photo.min.x, photo.max.x));
-                        p.fill(Rect { min: vec2(photo.min.x, y), max: vec2(lo, y + band) }, 0.0, dim);
-                        p.fill(Rect { min: vec2(hi, y), max: vec2(photo.max.x, y + band) }, 0.0, dim);
-                    }
-                    None => {
-                        p.fill(Rect { min: vec2(photo.min.x, y), max: vec2(photo.max.x, y + band) }, 0.0, dim)
-                    }
-                }
-                y += band;
-            }
-            for i in 0..4 {
-                p.line(quad[i], quad[(i + 1) % 4], 2.0, accent);
-            }
-            for (i, c) in quad.iter().enumerate() {
-                let h = Rect::from_center_size(*c, Vec2::splat(22.0));
-                let held = state.held == Some(i);
-                p.fill(h, Corner::Capsule, if held { accent } else { Color::WHITE });
-                p.stroke(h, Corner::Capsule, 2.5, accent);
-            }
-            // Auto-detect (only when the edges were found) and No crop.
-            let gap = 10.0;
-            let each = if detected.is_some() { (width - gap) / 2.0 } else { width };
-            ui.horizontal(|ui| {
-                ui.spacing = gap;
-                if let Some(q) = detected
-                    && glyph_button::show(ui, "scan auto", ToolGlyph::Sparkles, "Auto-detect", each, None)
-                        .clicked()
-                {
-                    again = Some(q);
-                }
-                if glyph_button::show(ui, "scan whole", ToolGlyph::Maximize, "No crop", each, None).clicked()
-                {
-                    again = Some(WHOLE);
-                }
-            });
-        },
-    );
-    state.pages[index].corners = again.unwrap_or(corners);
-    if out.back {
-        // Back leaves the crop as it was.
-        state.pages[index].corners = state.before;
-        state.cropping = None;
-    }
-    if out.action {
-        state.cropping = None;
-    }
-    let _ = text::backdrop_dark;
 }

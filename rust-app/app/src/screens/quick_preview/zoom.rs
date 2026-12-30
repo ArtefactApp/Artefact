@@ -50,7 +50,7 @@ impl Zoom {
     }
 
     /// Takes the gestures of `body` for this frame.
-    pub fn input(&mut self, ui: &mut Ui, id: &'static str, body: Rect, limits: Limits) {
+    pub fn input(&mut self, ui: &mut Ui, id: &'static str, body: Rect, limits: Limits) -> Response {
         let id = ui.make_id(id);
         let r = ui.interact(id, body, Sense::Drag);
         if let Some(p) = ui.pinch(id.with("pinch"), body) {
@@ -78,6 +78,7 @@ impl Zoom {
         // Never dragged out of sight.
         let reach = body.size() * (0.5 * self.scale);
         self.pan = vec2(self.pan.x.clamp(-reach.x, reach.x), self.pan.y.clamp(-reach.y, reach.y));
+        r
     }
 }
 

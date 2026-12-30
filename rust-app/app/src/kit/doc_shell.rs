@@ -701,6 +701,13 @@ pub fn circle(
     fire
 }
 
+/// Tints this frame's [`Top::word`], where it is the screen's main action
+/// (the scanner's Save).
+pub fn tint_word(ctx: &mut Context) {
+    let frame = ctx.frame;
+    ctx.set(Id::new("doc shell word tinted"), frame);
+}
+
 /// A glass capsule that says a word.
 fn word_button(ui: &mut Ui, rect: Rect, word: &str, l: &std::rc::Rc<rust_glass::text::TextLayout>) -> bool {
     let id = ui.make_id(("word button", word));
@@ -713,11 +720,17 @@ fn word_button(ui: &mut Ui, rect: Rect, word: &str, l: &std::rc::Rc<rust_glass::
         n.label(word);
     }
     ui.ctx.focusable(id);
-    let mut g = Glass::new(gel.rect, Corner::Capsule, ui.ctx.theme.regular);
+    let tint = ui.ctx.get::<u64>(Id::new("doc shell word tinted")) == ui.ctx.frame;
+    let mut material = ui.ctx.theme.regular;
+    if tint {
+        material = tinted(material, Color::BLUE);
+    }
+    let mut g = Glass::new(gel.rect, Corner::Capsule, material);
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     gel.apply(&mut g);
     ui.painter().glass(&g);
-    ui.painter().text(gel.rect.center() - l.size * 0.5, l, a.surface().text_color());
+    let ink = if tint { Color::WHITE } else { a.surface().text_color() };
+    ui.painter().text(gel.rect.center() - l.size * 0.5, l, ink);
     r.clicked
 }
 
