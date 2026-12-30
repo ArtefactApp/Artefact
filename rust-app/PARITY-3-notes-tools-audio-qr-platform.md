@@ -402,6 +402,8 @@ Big picture
 
 ## Counts (rows by status)
 
+✅ 265 done, 🟡 4 partial, ❌ 0 missing (recounted 2026-12-30). The table and list below are older.
+
 Total rows 269: ✅ 116 done, 🟡 47 partial, ❌ 106 missing.
 
 ---

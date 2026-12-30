@@ -299,6 +299,8 @@ the real library on desktop. Folders, notes and the desk order persist through `
 
 ## Counts (rows by status)
 
+✅ 234 done, 🟡 4 partial, ❌ 0 missing (recounted 2026-12-30). The table and list below are older.
+
 | Screen | ✅ | 🟡 | ❌ |
 |---|---|---|---|
 | 1. App shell and navigation (doc 00) | 5 | 9 | 5 |

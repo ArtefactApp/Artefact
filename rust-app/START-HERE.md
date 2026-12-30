@@ -4,76 +4,20 @@ This page is the entry point for any agent or person picking up the work. Read i
 
 **Last updated:** 2026-12-25 11:31 IST.
 
-## Current status (2026-12-25 11:31 IST)
+## Current status (2026-12-30, branch `parity`)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
-| PARITY-1 | 221 | 17 | 0 |
-| PARITY-2 | 240 | 2 | 0 |
-| PARITY-3 | 241 | 28 | 0 |
-| **Total** | **702** | **47** | **0** |
+| PARITY-1 | 234 | 4 | 0 |
+| PARITY-2 | 241 | 0 | 0 |
+| PARITY-3 | 265 | 4 | 0 |
+| **Total** | **740** | **8** | **0** |
 
-**Lanes running:**
-- Claude (Sonnet): right-to-left layout, tilted cards and rotated text (rust-glass-app), const-table strings, link chooser - screens/home, tools, settings, glass_motion, photo_editor gesture
-- Claude (Sonnet): translate the remaining English strings on every other screen (12 languages)
-- Left after these: the partial rows below, mostly waiting on a phone test. No APK until the owner says. Codex is out of usage.
+Nothing marked "needs a phone test" has been run on a phone.
 
-**Landed in the last 15 minutes:**
-- fe67d5db PARITY: four stale missing rows corrected (PDF tabs, To-do tile, widgets built; search options n/a)
-- 9a29c3e0 Open with chooser for links answered in Java; Edit photo tile row done
-- 22140179 i18n: const-table strings (tools, dock, credits) looked up at draw time
-- 7f410317 START-HERE: current status
-- 062638e3 Quick Preview: make a mind map from an OPML or Excalidraw file
-- 98091a60 Photo preview from a note with an Edit menu, photo editor custom fonts, i18n for notes/tools/QR/audio/mind map screens
-
-## Partial rows still open (47, 0 missing)
-
-- PARITY-1: Open in new window (split screen / tablet)
-- PARITY-1: Quick Settings To-do tile
-- PARITY-1: Home-screen widgets (To-Do, Notes, Recent, Starred)
-- PARITY-1: Open-with / share intents into the app, Quick Preview card
-- PARITY-1: RTL, TalkBack labels, large font
-- PARITY-1: Tilted cards
-- PARITY-1: Results title with count, matches starting with the query first, newest first
-- PARITY-1: Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete
-- PARITY-1: Look & feel: To-do tile in Quick Settings
-- PARITY-1: Personalization: App lock
-- PARITY-1: Reading: Read aloud language
-- PARITY-1: Reading: Preferred apps for Quick Preview
-- PARITY-1: Reading: Separate PDF cards in Android Recents
-- PARITY-1: 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources)
-- PARITY-1: Read aloud language page
-- PARITY-1: Plurals ("n files", "Delete n files?"), date formats per locale, RTL
-- PARITY-1: Screen
-- PARITY-2: Reader window brightness override and restore
-- PARITY-2: Phone fonts for other scripts
-- PARITY-3: Picker launch failures ("No app on this phone can do that.")
-- PARITY-3: Entry from Files multi-select (first 12), viewer More, quick tool, Tools tile with picker
-- PARITY-3: Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, ins
-- PARITY-3: Process-death restore (`ScanSession` text format, SCAN_STATE)
-- PARITY-3: Dock entries: fan "Scan QR" and "My QR code"; capsule shortcut (Voice / Scan QR / New note / None)
-- PARITY-3: Torch / flashlight, zoom, beep
-- PARITY-3: Output: PDF at a chosen size in mm; insert the code into an existing PDF page at x/y percent (`page_add_image`
-- PARITY-3: Library: batch tab: CSV import (label,url, max 300 rows, 1 MB, quoted fields), ZIP of PNGs or PDF contact shee
-- PARITY-3: Local audio playback service (notes list player: previous/next/loop, notification)
-- PARITY-3: Dock to toolbar morph when opening a note
-- PARITY-3: Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard
-- PARITY-3: Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks,
-- PARITY-3: Quick to-do panel (launcher shortcut, QS tile, floating translucent activity)
-- PARITY-3: PNG export (4096 px cap), PDF export (one page), OPML write; Downloads + Open action
-- PARITY-3: OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml`
-- PARITY-3: Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler
-- PARITY-3: Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, 
-- PARITY-3: Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 
-- PARITY-3: Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads
-- PARITY-3: Sky "Thoughts" aurora wallpaper (`sky_thoughts`)
-- PARITY-3: VIEW filters for `.opml` and `.excalidraw` by file name
-- PARITY-3: `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo)
-- PARITY-3: `TrashCleanup` job service (recently deleted purge)
-- PARITY-3: `QrScannerActivity` (zxing, fullSensor)
-- PARITY-3: Permission USE_BIOMETRIC (app lock, note lock)
-- PARITY-3: Photo picker (single image)
-- PARITY-3: App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock)
-- PARITY-3: Process-death restore of scan and notes state
+## Partial rows still open
+- Files, Home and viewer screens (another session's work): results sorted oldest first (`files/model.rs`; the desk's lists and notes in `home/pages.rs` sort the same way), Copy offered on a locked note, dock to toolbar morph, images not listed in Files / Recent.
+- Needs a rust-glass change: TalkBack and large font on Android, tilted cards (cached layers cannot turn), separate PDF cards in Recents (one window per process).
+- Mind map PDF is a picture, not vector.
 
 ## What this is
 The Android app **Artefact** (Kotlin/Compose, in `android/`) is being rebuilt in **Rust** on the **rust-glass**
