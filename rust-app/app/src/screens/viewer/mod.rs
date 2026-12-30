@@ -366,6 +366,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let markup_on = state.markup_on();
     let markup_t = ctx.animate(Id::new("viewer markup"), markup_on as u32 as f32, ctx.tuning(Tuning::new(0.34, 1.0)));
     let markup = markup_on || markup_t > 0.002;
+    // Edit Text the same way on the top bar; its own bar takes the foot.
+    let edit_on = state.view == View::Pages && state.edit.is_on();
+    let edit_t = ctx.animate(Id::new("viewer edit mode"), edit_on as u32 as f32, ctx.tuning(Tuning::new(0.34, 1.0)));
+    let edit_mode = edit_on || edit_t > 0.002;
+    // Fill & Sign keeps the bars, its tool tinted, as Preview's form filling.
+    let fill_on = state.annot.as_ref().is_some_and(|a| a.tool() == Some(annotate::Tool::FillSign));
     // The thumbnail sidebar pushes the pages aside; a tool, Find, Reading
     // Mode and Present have the whole screen.
     let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
@@ -568,7 +574,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     for e in events {
         match e {
             // In Markup the bars stay: the page is for the tools.
-            Event::Tap(_) | Event::DoubleTap(_) | Event::Scrolled(_) if markup => state.travel = 0.0,
+            Event::Tap(_) | Event::DoubleTap(_) | Event::Scrolled(_) if markup || edit_mode || fill_on => {
+                state.travel = 0.0
+            }
             Event::Tap(at) if !locked => {
                 let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
                 if state.view == View::Pages && !tooled && !state.select.is_active() {
@@ -646,8 +654,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     let mut shown = if ctx.theme.reduce_motion { (!state.hidden) as u8 as f32 } else { state.bars.value };
     // A tool has the bars: its own top bar and sub-toolbar take their place.
-    let tool_bars = state.view == View::Pages
-        && (state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool());
+    let tool_bars =
+        state.view == View::Pages && (state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.page_tool());
     if tool_bars {
         state.hidden = false;
         shown = 0.0;
@@ -664,7 +672,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let starred = data.doc(doc).is_some_and(|d| d.starred);
     let undo = info.undo.clone();
     let redo = info.redo.clone();
-    let (can_undo, can_redo) = state.annot.as_ref().map_or((false, false), |a| (a.can_undo(), a.can_redo()));
+    let (can_undo, can_redo) = if edit_mode {
+        (info.undo.is_some(), info.redo.is_some())
+    } else {
+        state.annot.as_ref().map_or((false, false), |a| (a.can_undo(), a.can_redo()))
+    };
     let pdf = kind == DocKind::Pdf;
     // The document's tools on the bar; More ▸ Tools lists the rest.
     let (tools, more_tools): (Vec<QuickTool>, Vec<QuickTool>) = if pdf {
@@ -712,6 +724,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         sidebar: side,
         cover: screen.min.x + push,
         markup: if markup { markup_t } else { 0.0 },
+        edit: if edit_mode { edit_t } else { 0.0 },
         can_undo,
         can_redo,
     };
@@ -767,7 +780,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     read_aloud(state, ctx, over, data, doc, &title, count);
     let mut dock = [None, None];
     if state.view != View::Present && !state.find.is_shown() {
-        dock = bars::bottom(ctx, &m, shown, &bars, &mut actions);
+        let bottom = shown * (1.0 - edit_t.clamp(0.0, 1.0));
+        dock = bars::bottom(ctx, &m, bottom, &bars, &mut actions);
     }
 
     for a in actions.drain(..) {
@@ -855,7 +869,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
     if state.view == View::Pages {
-        state.edit.chrome(ctx, area, undo.is_some(), redo.is_some());
+        state.edit.chrome(ctx, area, undo.is_some(), redo.is_some(), Some(m.bottom));
         state.edit.flush(ctx, data.backend.as_mut(), doc);
         if let Some((page, at, from_top)) = state.edit.take_goto() {
             state.canvas.go_to_point(page, at, from_top);
@@ -890,11 +904,14 @@ fn act(
             }
             nav.back();
         }
+        Action::Done if state.edit.is_on() => state.edit.leave(),
         Action::Done => {
             if let Some(an) = &mut state.annot {
                 an.leave_tool();
             }
         }
+        Action::Undo if state.edit.is_on() => state.edit.ask_undo(),
+        Action::Redo if state.edit.is_on() => state.edit.ask_redo(),
         Action::Undo if markup => {
             if let Some(an) = &mut state.annot {
                 an.undo();

@@ -302,7 +302,11 @@ impl Annotator {
             }
         }
         if let Some(tool) = self.tool {
-            self.tool_layer(ui, map, host, tool);
+            // Fill & Sign takes taps only, so pages scroll under one finger,
+            // unless a digital signature's box is being placed.
+            if tool != Tool::FillSign || self.cert.placing {
+                self.tool_layer(ui, map, host, tool);
+            }
             match tool {
                 Tool::Draw => self.draw_live(ui, map, host),
                 Tool::Markup(kind) => self.markup_live(ui, map, kind),
@@ -320,6 +324,9 @@ impl Annotator {
     /// A tap on the pages while no tool is on: selects the comment under
     /// it. `true` takes the tap.
     pub(crate) fn tap(&mut self, map: &dyn PageMap, host: &mut dyn EditHost, at: Vec2) -> bool {
+        if self.tool == Some(Tool::FillSign) {
+            return self.fill_tap(map, host, at);
+        }
         if self.tool.is_some() {
             return false;
         }
@@ -445,10 +452,11 @@ impl State {
 
     /// A tool, a field, the comment list or a sheet has the top and bottom
     /// bars: the viewer's own stay away. In Markup the viewer keeps its top
-    /// bar and its palette takes the bottom one's place ([`Self::markup_on`]).
+    /// bar and its palette takes the bottom one's place ([`Self::markup_on`]);
+    /// in Fill & Sign it keeps both, its tool tinted, as Preview's form filling.
     pub fn owns_bars(&self) -> bool {
         let t = &self.tools;
-        let other = |x: Tool| !x.in_markup();
+        let other = |x: Tool| !x.in_markup() && x != Tool::FillSign;
         t.tool.is_some_and(other) || (t.tool.is_none() && t.last_tool.is_some_and(other)) || t.editing_field()
     }
 
@@ -607,7 +615,10 @@ impl State {
 
 impl Overlay for State {
     fn takes_touch(&self) -> bool {
-        self.tools.tool.is_some()
+        match self.tools.tool {
+            Some(Tool::FillSign) => self.tools.cert.placing,
+            t => t.is_some(),
+        }
     }
 
     fn show(&mut self, ui: &mut Ui, map: &canvas::PageMap) {

@@ -977,7 +977,7 @@ fn row(ui: &mut Ui, label: &str, art: RowArt, expands: Option<bool>) -> bool {
     let k = (ui.ctx.theme.body_size / 17.0).max(1.0);
     let style = TextStyle::new(ui.ctx.theme.body_size);
     let space = (ui.layout_text("x x x x x", &style).size.x - ui.layout_text("xxxxx", &style).size.x) / 4.0;
-    let room = " ".repeat((37.0 * k / space.max(1.0)).round() as usize);
+    let room = " ".repeat((44.2 * k / space.max(1.0)).round() as usize);
     let padded = format!("{room}{label}");
     let mut item = MenuItem::new(&padded);
     if let Some(open) = expands {
@@ -986,7 +986,7 @@ fn row(ui: &mut Ui, label: &str, art: RowArt, expands: Option<bool>) -> bool {
     let r = ui.add(item);
     ui.ctx.access_label(r.id, label);
     let color = ui.surface.text_color();
-    let c = vec2(r.rect.min.x + 35.0 * k, r.rect.center().y);
+    let c = vec2(r.rect.min.x + 39.3 * k, r.rect.center().y);
     match art {
         RowArt::Mark(m) => super::glyph::draw(ui, c, 20.0 * k, m, color),
         RowArt::Icon(i) => ui.painter().icon(c, 20.0 * k, i, color),

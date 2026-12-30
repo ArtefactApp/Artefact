@@ -871,3 +871,40 @@ fn viewer_markup() -> Result<(), String> {
 const ADD_TEXT_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0;
 const ADD_SHAPE_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 80.0;
 const ADD_RECTANGLE_Y: f32 = 799.0 - (9.0 * 2.0 + 13.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 200.0;
+
+/// The glass modes a viewer screen is checked in: plain, Legacy, Experimental.
+const GLASS_MODES: [&str; 3] = ["plain", "legacy", "experimental"];
+
+fn glass_mode(rig: &mut Rig, mode: &str) {
+    rig.host.ctx.theme.legacy_glass = mode == "legacy";
+    rig.host.ctx.theme.experimental_glass = mode == "experimental";
+}
+
+/// Fill & Sign and Edit Text on the owner's iPhone size, in each glass mode.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_fill_edit() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    for mode in GLASS_MODES {
+        let mut rig = start_sized(7, false, iphone, 47.0, 20.0, None)?;
+        glass_mode(&mut rig, mode);
+        quiet(&mut rig);
+        pump(&mut rig, 0.5);
+        tap(&mut rig, vec2(116.0, 874.0));
+        rig.park_pointer();
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("110-fill-{mode}"))?;
+        rig.key(Key::Escape);
+        pump(&mut rig, 1.0);
+        let mut rig = start_sized(7, false, iphone, 47.0, 20.0, None)?;
+        glass_mode(&mut rig, mode);
+        quiet(&mut rig);
+        pump(&mut rig, 0.5);
+        tap(&mut rig, vec2(179.0, 874.0));
+        rig.park_pointer();
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("120-edit-{mode}"))?;
+    }
+    Ok(())
+}

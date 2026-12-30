@@ -26,13 +26,38 @@ pub(super) struct FillState {
     pub sign_panel: bool,
     /// Where a signature goes once drawn.
     pub place_at: Option<(usize, Vec2, FillKind)>,
+    /// A tap off the fields and marks: where Add Form Item opens (page, page
+    /// point, screen point), and whether it is still to be opened.
+    pub menu_at: Option<(usize, Vec2, Vec2)>,
+    pub menu_ask: bool,
+    /// Its More rows are open.
+    pub menu_more: bool,
 }
 
 impl Default for FillState {
     fn default() -> Self {
-        Self { element: FillKind::Text, palette: false, sign_panel: false, place_at: None }
+        Self {
+            element: FillKind::Text,
+            palette: false,
+            sign_panel: false,
+            place_at: None,
+            menu_at: None,
+            menu_ask: false,
+            menu_more: false,
+        }
     }
 }
+
+/// What Add Form Item chose.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FillPick {
+    Mark(FillKind),
+    Digital,
+    FindFields,
+    Signatures,
+}
+
+const ADD_MENU_W: f32 = 250.0;
 
 /// The four colours of a selected mark's palette.
 const MARK_COLORS: [Rgb; 4] = [0x000000, 0x0000FF, 0xE52237, 0x6AD928];
@@ -104,6 +129,153 @@ impl Annotator {
                     self.fill.element = *kind;
                     self.fill.sign_panel = false;
                 }
+            }
+        }
+    }
+
+    /// A tap on the pages in Fill & Sign, as Preview's form filling: a placed
+    /// mark is picked, a field is filled, anywhere else offers Add Form Item
+    /// at the finger. Pages scroll under one finger meanwhile.
+    pub(super) fn fill_tap(&mut self, map: &dyn PageMap, host: &mut dyn EditHost, at: Vec2) -> bool {
+        let Some(page) = map.page_at(at) else {
+            self.selected = None;
+            return true;
+        };
+        let pt = map.to_page(page, at);
+        let annots = host.annots();
+        let hit = paint::on_page(&annots, page)
+            .iter()
+            .rev()
+            .find(|a| a.kind.is_fill() && a.hit(pt, 6.0))
+            .map(|a| a.id);
+        if let Some(id) = hit {
+            self.selected = Some(id);
+            self.fill.palette = false;
+            return true;
+        }
+        if self.selected.take().is_some() {
+            self.fill.palette = false;
+            return true;
+        }
+        if host.can_fill_forms() && self.tap_field_at(host, page, pt) {
+            return true;
+        }
+        self.fill.menu_at = Some((page, pt, at));
+        self.fill.menu_ask = true;
+        self.fill.menu_more = false;
+        true
+    }
+
+    /// Add Form Item to PDF, out of a drop at the finger: Text, a tick and a
+    /// cross on top, the signature, initials, a dot and a box, and More with
+    /// a line, a digital signature, finding the fields and the saved
+    /// signatures.
+    pub(super) fn fill_add_menu(&mut self, ctx: &mut Context, map: &dyn PageMap, host: &mut dyn EditHost) {
+        use crate::kit::menu::{Art, Cell, Row, cells, menu_divider};
+        let id = Id::new("fill add menu");
+        if self.tool != Some(super::Tool::FillSign) {
+            ctx.set_popup(id, false);
+        } else if std::mem::take(&mut self.fill.menu_ask) {
+            ctx.set_popup(id, true);
+        }
+        let Some((page, pt, at)) = self.fill.menu_at else { return };
+        let anchor = Rect::from_center_size(at, Vec2::splat(18.0));
+        let mut picked = None;
+        let mut quick = None;
+        let mut more = self.fill.menu_more;
+        rust_glass::widgets::popup::popup(ctx, id, anchor, ADD_MENU_W, |ui| {
+            let w = ui.available_width();
+            let head = ui.allocate(vec2(w, 34.0));
+            let l = ui.layout_text("Add Form Item to PDF", &TextStyle::new(15.0));
+            let sec = ui.surface.secondary_color();
+            ui.painter().text(vec2(head.min.x + 12.0, head.center().y - l.size.y * 0.5), &l, sec);
+            let kinds = [FillKind::Text, FillKind::Check, FillKind::Cross];
+            let row = [
+                Cell { art: Mark::TextBox.into(), label: "Text", name: "Add Text", enabled: true },
+                Cell { art: Icon::Check.into(), label: "Tick", name: "Add a Tick", enabled: true },
+                Cell { art: Icon::Close.into(), label: "Cross", name: "Add a Cross", enabled: true },
+            ];
+            if let Some(i) = cells(ui, &row) {
+                quick = Some(FillPick::Mark(kinds[i]));
+            }
+            menu_divider(ui);
+            if Row::new("Add Signature", Mark::Signature).show(ui) {
+                picked = Some(FillPick::Mark(FillKind::Signature));
+            }
+            if Row::new("Add Initials", Mark::Type).show(ui) {
+                picked = Some(FillPick::Mark(FillKind::Initials));
+            }
+            if Row::new("Add Dot", Art::Dot).show(ui) {
+                picked = Some(FillPick::Mark(FillKind::Dot));
+            }
+            if Row::new("Add Box", Mark::Box).show(ui) {
+                picked = Some(FillPick::Mark(FillKind::Box));
+            }
+            if Row::new("More", Mark::More).expands(more).show(ui) {
+                more = !more;
+            }
+            if more {
+                if Row::new("Add Line", Mark::ShapeLine).show(ui) {
+                    picked = Some(FillPick::Mark(FillKind::Line));
+                }
+                if Row::new("Sign with a Digital ID\u{2026}", Mark::Shield).show(ui) {
+                    picked = Some(FillPick::Digital);
+                }
+                if Row::new("Add or Remove Signature\u{2026}", Mark::Signature).show(ui) {
+                    picked = Some(FillPick::Signatures);
+                }
+                if Row::new("Find Form Fields", Mark::ScanText).show(ui) {
+                    picked = Some(FillPick::FindFields);
+                }
+            }
+        });
+        self.fill.menu_more = more;
+        if quick.is_some() {
+            ctx.set_popup(id, false);
+        }
+        if let Some(p) = quick.or(picked) {
+            self.fill_add(ctx, map, host, page, pt, p);
+        }
+    }
+
+    fn fill_add(
+        &mut self,
+        ctx: &mut Context,
+        map: &dyn PageMap,
+        host: &mut dyn EditHost,
+        page: usize,
+        pt: Vec2,
+        pick: FillPick,
+    ) {
+        let size = map.page_size(page);
+        match pick {
+            FillPick::Mark(FillKind::Text) => {
+                self.text = Some(TextPrompt { page, at: pt });
+                self.text_text.clear();
+                self.text_focus = true;
+                self.text_fill = true;
+            }
+            FillPick::Mark(kind @ (FillKind::Signature | FillKind::Initials)) => {
+                let initials = kind == FillKind::Initials;
+                match host.scribble(initials) {
+                    Some(s) => self.place_scribble(host, page, pt, initials, &s, size),
+                    None => {
+                        self.fill.place_at = Some((page, pt, kind));
+                        self.open_pad(initials);
+                    }
+                }
+            }
+            FillPick::Mark(kind) => self.place_mark(host, page, pt, kind, size),
+            FillPick::Digital => self.start_cert_placing(ctx, host),
+            FillPick::Signatures => self.fill.sign_panel = true,
+            FillPick::FindFields => {
+                let n = host.detect_fields();
+                let text = match n {
+                    0 => "No places to fill in were found on this document".to_string(),
+                    1 => "1 field found. Tap it to fill it in.".to_string(),
+                    _ => format!("{n} fields found. Tap one to fill it in."),
+                };
+                ctx.toast(Some(Icon::Info), text);
             }
         }
     }

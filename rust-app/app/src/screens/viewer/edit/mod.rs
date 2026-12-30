@@ -39,6 +39,11 @@ use crate::kit::field::{self, Field};
 use crate::mock::DocId;
 use logic::{Format, Look, Runs, Which};
 
+/// Half the viewer's bottom groups.
+fn doc_shell_half() -> f32 {
+    crate::kit::doc_shell::GROUP_H * 0.5
+}
+
 /// The frame sits this far (screen points) outside the paragraph.
 const PAD: f32 = 3.0;
 /// The editor's inner padding.
@@ -581,7 +586,22 @@ impl EditPdf {
 
     /// The top bar, the tools or format bar and its panels. `area` is the
     /// screen's content area.
-    pub fn chrome(&mut self, ctx: &mut Context, area: Rect, can_undo: bool, can_redo: bool) {
+    /// Undo, as from the top bar: what is being typed goes in first.
+    pub fn ask_undo(&mut self) {
+        self.commit();
+        self.undo += 1;
+    }
+
+    /// Redo, as from the top bar.
+    pub fn ask_redo(&mut self) {
+        self.commit();
+        self.redo += 1;
+    }
+
+    /// The bars of Edit PDF. `shell` is the foot of the viewer's bottom row
+    /// when the viewer's top bar holds Done, Undo and Redo (Edit Text mode):
+    /// then only the foot bar is drawn, on that row.
+    pub fn chrome(&mut self, ctx: &mut Context, area: Rect, can_undo: bool, can_redo: bool, shell: Option<f32>) {
         let appear = ctx.animate(Id::new("edit pdf bars"), self.on as u32 as f32, Tuning::new(0.42, 0.84));
         if appear < 0.002 {
             self.bar_rect = Rect::NOTHING;
@@ -590,28 +610,30 @@ impl EditPdf {
         if std::mem::take(&mut self.tick) {
             ctx.haptic(Feel::Tap);
         }
-        let top = Top { title: "Edit PDF", subtitle: "", back: false, can_undo, can_redo };
-        let t = bar::top_bar(ctx, area, Id::new("edit pdf top"), &top, appear);
-        if t.done && self.on {
-            ctx.haptic(Feel::Tap);
-            self.leave();
-            return;
-        }
-        if t.undo && can_undo {
-            self.commit();
-            self.undo += 1;
-        }
-        if t.redo && can_redo {
-            self.commit();
-            self.redo += 1;
+        if shell.is_none() {
+            let top = Top { title: "Edit PDF", subtitle: "", back: false, can_undo, can_redo };
+            let t = bar::top_bar(ctx, area, Id::new("edit pdf top"), &top, appear);
+            if t.done && self.on {
+                ctx.haptic(Feel::Tap);
+                self.leave();
+                return;
+            }
+            if t.undo && can_undo {
+                self.ask_undo();
+            }
+            if t.redo && can_redo {
+                self.ask_redo();
+            }
         }
         if self.on && self.typing.is_none() && ctx.input.take_key(Key::Escape) {
             self.back();
         }
 
-        // The foot rides above the keyboard while typing.
+        // The foot rides above the keyboard while typing. On the viewer's row
+        // the bar's middle meets the bottom groups' middle.
         let usable = ctx.usable_area();
-        let foot = Rect { min: area.min, max: vec2(area.max.x, area.max.y.min(usable.max.y)) };
+        let base = shell.map_or(area.max.y, |b| b - doc_shell_half() + bar::BAR_HEIGHT * 0.5 + bar::BAR_GAP);
+        let foot = Rect { min: area.min, max: vec2(area.max.x, base.min(usable.max.y)) };
         let picked = self.sel.is_some() && self.on;
         let fmt = ctx.animate_bool(Id::new("edit pdf format"), picked, Tuning::new(0.3, 0.9));
 

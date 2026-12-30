@@ -235,6 +235,7 @@ impl Annotator {
         if let Some(tool) = self.tool.or(self.last_tool)
             && appear > 0.002
             && !tool.in_markup()
+            && tool != Tool::FillSign
         {
             self.bars(ctx, info, host, tool, appear);
         }
@@ -245,6 +246,7 @@ impl Annotator {
         }
         self.field_ui(ctx, info, map, host);
         self.fill_menu(ctx, map, host, info);
+        self.fill_add_menu(ctx, map, host);
         self.sign_panel(ctx, host);
         self.signature_pad(ctx, host);
         self.digital_ui(ctx, info, host);

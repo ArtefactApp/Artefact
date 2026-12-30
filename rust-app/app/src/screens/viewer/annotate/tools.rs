@@ -87,7 +87,7 @@ impl Tool {
             Tool::Draw => "Draw with one finger, scroll with two",
             Tool::Comment(_) => "Tap where the comment goes",
             Tool::Text => "Tap to add text",
-            Tool::FillSign => "Tap where you want to fill in text",
+            Tool::FillSign => "Tap a field to fill it in, or anywhere else to add text or a signature",
             Tool::Select => "Tap a mark, or draw round it, to select it",
         }
     }
