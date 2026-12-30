@@ -72,6 +72,73 @@ const PREVIEW: u32 = 420;
 /// The long side of a real photo developed with LightCraft while editing.
 #[cfg(feature = "engine")]
 const PREVIEW_REAL: u32 = 720;
+/// The long side once the edits have rested (Kotlin's preview), developed off the UI thread.
+#[cfg(feature = "engine")]
+const PREVIEW_SHARP: u32 = 1280;
+#[cfg(feature = "engine")]
+const SHARPEN_AFTER: f64 = 0.07;
+
+#[cfg(feature = "engine")]
+#[derive(Default)]
+struct Sharpen {
+    /// The edit on screen and when it arrived.
+    key: u64,
+    since: f64,
+    /// The edit the screen already shows sharp.
+    shown: Option<u64>,
+    job: Option<(u64, std::sync::Arc<std::sync::Mutex<Option<Option<develop::Developed>>>>)>,
+    /// A developer of its own: the UI's one is never waited for.
+    engine: Option<std::sync::Arc<artefact::PhotoEditor>>,
+}
+
+#[cfg(feature = "engine")]
+impl Sharpen {
+    /// Swaps the 720 px picture of `key` in `slot` for a 1280 px one once it has rested.
+    fn follow(&mut self, ctx: &mut Context, slot: Option<Img>, key: u64, path: &std::path::Path, look: &Look) {
+        let Some(img) = slot.filter(|i| i.key == key) else { return };
+        if self.key != key {
+            (self.key, self.since, self.shown) = (key, ctx.time, None);
+        }
+        if let Some((wanted, done)) = &self.job {
+            let Some(result) = done.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+            let wanted = *wanted;
+            self.job = None;
+            if wanted == key {
+                self.shown = Some(key);
+                if let Some(d) = result {
+                    ctx.update_image(img.id, d.w, d.h, d.rgba);
+                    ctx.request_repaint();
+                }
+                return;
+            }
+        }
+        if self.shown == Some(key) {
+            return;
+        }
+        let wait = SHARPEN_AFTER - (ctx.time - self.since);
+        if wait > 0.0 {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+            return;
+        }
+        let engine = self.engine.get_or_insert_with(artefact::PhotoEditor::new).clone();
+        let file = path.to_string_lossy().into_owned();
+        let json = State::settings_json(look, true);
+        let done = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let (out, waker) = (done.clone(), ctx.waker());
+        self.job = Some((key, done));
+        std::thread::spawn(move || {
+            let made = engine.render(file, json, PREVIEW_SHARP).ok();
+            let made = made.map(|i| develop::Developed { w: i.width, h: i.height, rgba: i.rgba });
+            *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(made);
+            if let Some(w) = waker {
+                w.wake();
+            }
+        });
+        if ctx.waker().is_none() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
+    }
+}
 
 /// A developed picture on the GPU.
 #[derive(Clone, Copy)]
@@ -166,6 +233,8 @@ pub struct State {
     engine: Option<std::sync::Arc<artefact::PhotoEditor>>,
     #[cfg(not(feature = "engine"))]
     engine: Option<()>,
+    #[cfg(feature = "engine")]
+    sharp: Sharpen,
 }
 
 impl Default for State {
@@ -220,6 +289,8 @@ impl Default for State {
             engine: None,
             #[cfg(not(feature = "engine"))]
             engine: None,
+            #[cfg(feature = "engine")]
+            sharp: Sharpen::default(),
         }
     }
 }
@@ -856,6 +927,10 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
         let eng = &mut state.engine;
         State::image(ctx, &mut state.normal, key, || State::render_real(eng, real, &look, fx, true))
     };
+    #[cfg(feature = "engine")]
+    if let Some(path) = state.real_path.as_deref() {
+        state.sharp.follow(ctx, state.normal, key, path, &look);
+    }
     let original_id = if comparing {
         let mut flat = look;
         flat.adj = [0.0; 12];

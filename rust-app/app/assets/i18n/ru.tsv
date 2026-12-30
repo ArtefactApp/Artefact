@@ -6,13 +6,18 @@ comments_copy_text	Копировать текст
 comments_edit	Изменить комментарий
 common_back	Назад
 common_cancel	Отмена
+common_clear	Очистить
 common_create	Создать
 common_delete	Удалить
 common_done	Готово
 common_file_unreadable	Не удалось прочитать файл.
+common_ok	ОК
 common_open	Открыть
 common_password	Пароль
+common_pause	Пауза
+common_play	Воспроизвести
 common_post	Опубликовать
+common_redo	Повторить
 common_rename	Переименовать
 common_save	Сохранить
 common_save_copy	Сохранить копию
@@ -34,6 +39,7 @@ common_tool_read_aloud	Читать вслух
 common_tool_recognize_text	Распознать текст
 common_tool_scan	Сканировать
 common_tool_set_password	Задать пароль
+common_undo	Отменить
 common_wrong_password	Неверный пароль.
 common_yesterday	Вчера
 common_your_name	Ваше имя
@@ -50,7 +56,9 @@ desk_photos_to_pdf	Фото в PDF
 desk_snapshots	Снимки
 desk_text	Текст
 desk_word_pdf	Pdf
+edit_colour	Цвет
 edit_font	Шрифт
+edit_underline	Подчёркнутый
 empty_audio_body	Нажмите на микрофон и говорите. Голосовые заметки остаются на этом телефоне.
 empty_audio_title	Скажите что-нибудь
 empty_folders_title	Папок пока нет
@@ -90,11 +98,9 @@ folder_new	Новая папка
 folder_take_out	Убрать из папки
 format_pdf	PDF
 gm_bloom	Расцвет
-gm_blur	Иней
 gm_bounce	Отскок
 gm_brightness	Яркость
 gm_chromatic	Призменная кромка
-gm_depth	Глубина
 gm_duration	Длительность
 gm_fine_tune	Тонкая настройка
 gm_press	Нажатие
@@ -174,7 +180,12 @@ home_tool_add_comment	Добавить комментарий
 home_unstar	Убрать из избранного
 home_version	Версия %1$s (движок %2$s)
 home_version_copied	Версия скопирована
+info_author	Автор
+info_page_size	Размер страницы
 info_size	Размер
+info_slides	Слайды
+info_title	Заголовок
+info_where	Расположение
 licences_art	Значки и иллюстрации
 licences_data	Данные
 licences_engines	Движки документов
@@ -185,9 +196,13 @@ licences_role_app	Приложение Android, из которого вырос
 licences_role_bridge	Связывает приложение с его движками
 licences_role_cmaps	Китайский, японский и корейский текст в PDF
 licences_role_doc_fonts	Документы со шрифтами, которых нет на телефоне
+licences_role_icons	Значки
+licences_role_mascots	Талисманы
 licences_role_ocr	Распознаёт текст в сканах
 licences_role_pdf	Читает, рисует, изменяет, подписывает и сохраняет PDF
+licences_role_pdf_fonts	Шрифты для PDF, в которые не встроены свои
 licences_role_photos	Проявляет и редактирует ваши изображения
+licences_role_rust	Язык и библиотеки движков
 licences_role_sheets	Таблицы и их формулы
 licences_role_signatures	Набранные подписи
 licences_role_slides	Презентации и показ слайдов
@@ -206,16 +221,42 @@ lock_note_locked	Заблокировано
 lock_note_unlock	Разблокировать заметку
 lock_unlock	Разблокировать
 lock_unlock_title	Разблокировать Artefact
+md_code	Код
 md_open_as_pages	Открыть как страницы
 mindmap_add_idea	Добавить мысль
+mindmap_branch_colour	Цвет ветки
+mindmap_child	Дочерняя
+mindmap_dir_auto	Автоматически
+mindmap_dir_ltr	Слева направо
+mindmap_dir_rtl	Справа налево
+mindmap_direction	Направление
+mindmap_edit	Изменить
 mindmap_fit	По размеру экрана
+mindmap_fold	Свернуть
+mindmap_hint	Нажмите на мысль, чтобы выбрать её, и ещё раз, чтобы писать. Перетащите её, чтобы переместить, или отпустите на другой мысли.
 mindmap_indent	Увеличить отступ
+mindmap_layout	Макет
+mindmap_layout_balanced	Сбалансированная карта
+mindmap_layout_logic	Логическая схема
+mindmap_layout_org	Оргструктура
+mindmap_layout_radial	Радиальная карта
+mindmap_layout_timeline	Хронология
+mindmap_layout_tree	Древовидная схема
 mindmap_make	Сделать ментальной картой
 mindmap_map_view	Карта
+mindmap_no_matches	Нет совпадений
+mindmap_node_hint	Новая мысль
 mindmap_outdent	Уменьшить отступ
+mindmap_outline	Структура
+mindmap_root_hint	Главная мысль
+mindmap_save_image	Сохранить как изображение
+mindmap_save_opml	Экспорт в OPML
 mindmap_save_pdf	Сохранить как PDF
+mindmap_search	Поиск по карте
 mindmap_sibling	Соседняя
+mindmap_style	Стиль
 mindmap_title	Ментальная карта
+mindmap_unfold	Развернуть
 msg_compress_no_gain	Этот файл уже настолько мал, насколько возможно.
 msg_copied	Скопировано
 msg_crop_all	Все страницы обрезаны.
@@ -228,6 +269,8 @@ msg_not_opml	Этот файл не план ментальной карты (OP
 msg_ocr_not_installed	Распознавание текста не установлено в этой сборке.
 msg_ocr_nothing	Ни одну страницу не нужно было распознавать
 msg_read_aloud_encrypted	Чтение вслух недоступно для документов с паролем.
+msg_read_aloud_resumed	Продолжаем с того места, где вы остановились
+msg_read_aloud_start_over	Начать сначала
 msg_saved_downloads	Сохранено как %1$s в «Загрузках»
 msg_saved_downloads_size	Сохранено как %1$s в «Загрузках» (%2$s)
 msg_split_pdf_only	Разделение работает с PDF
@@ -248,9 +291,17 @@ ocr_import_model	Импортировать языковой файл
 ocr_language	Язык распознавания текста
 ocr_remove_model	Удалить %1$s
 office_export_pdf	Экспорт в PDF
+office_save_as	Сохранить как
+pages_at_end	В конец
+pages_at_start	В начало
+pages_blank_page	Пустая страница
 pages_extract	Извлечь
+pages_from_file	Из другого файла
+pages_from_scan	Из скана
+pages_insert	Вставить
 pages_rotate_left	Влево
 pages_rotate_right	Вправо
+pages_title	Страницы
 photo_adjust	Настройка
 photo_blacks	Чёрные
 photo_blur	Размытие
@@ -278,15 +329,26 @@ photo_texture	Смягчение / Текстура
 photo_vibrance	Красочность
 photo_vignette	Виньетка
 photo_whites	Белые
+prefs_color_blue	Синий
+prefs_color_green	Зелёный
+prefs_color_pink	Розовый
+prefs_color_yellow	Жёлтый
 preview_edit	Изменить
 preview_unlock	Открыть
 qr_scan_prompt	Наведите камеру на QR-код
 qr_scanner	QR-сканер
 quick_todo_add_tile	Плитка «Задачи» в быстрых настройках
 quick_todo_new_list	Новый список
+read_aloud_back_15	Назад на 15 секунд
+read_aloud_forward_15	Вперёд на 15 секунд
 read_aloud_language_selected	Выбрано
+read_aloud_no_voice	Для чтения вслух нужен голос синтеза речи на этом телефоне.
+read_aloud_read_again	Прочитать снова
 read_aloud_stop_reading	Остановить чтение
+read_aloud_system_default	Как в системе (%1$s)
 read_aloud_voice_settings	Настройки голоса
+root_licence_rust_terms	MIT, Apache-2.0 и совместимые лицензии; см. NOTICE в исходном коде
+root_open_link_title	Открыть веб-страницу
 root_skip	Пропустить
 rs_archive_n	Архив (%d)
 rs_arrange_categories	Порядок категорий
@@ -356,9 +418,11 @@ seed_list_3	Попробуйте быстрый просмотр
 seed_list_title	Начало работы
 seed_note_body	Каждый день — это новое начало. Встречайте его с **надеждой и смелостью**, и пусть каждый миг вдохновляет вас расти и сиять **ярче**, чем прежде.
 seed_note_title	Мысль дня
+service_notification_paused	Пауза
 settings_about	О приложении
 settings_app_appearance	Оформление приложения
 settings_credits_body	Artefact работает на Rust-движке PdfCraft от storytold и на PdfCraft для Android от команды ArtCraft. Его стекло — библиотека backdrop от Kyant0.
+settings_custom	Своё
 settings_customize_dock	Настроить панель
 settings_export_library	Экспорт библиотеки
 settings_export_library_failed	Не удалось экспортировать библиотеку.
@@ -405,8 +469,19 @@ settings_wallpaper_failed	Не удалось использовать это и
 settings_wallpaper_liquid	Жидкость
 settings_your_name	Ваше имя
 settings_your_name_hint	Показывается над приветствием «Сегодня»
+sheet_clear	Очистить содержимое
+sheet_comma	Разделитель групп разрядов
+sheet_fill	Цвет заливки
+sheet_fill_none	Без заливки
+sheet_insert_column	Вставить столбец
+sheet_insert_row	Вставить строку
+sheet_not_found	Не найдено
 sheet_open_link	Открыть ссылку
+sheet_percent	Процент
+sheet_tap_to_type	Нажмите, чтобы ввести значение или =формулу
+sheet_wrap	Перенос текста
 sign_password_mismatch	Пароли не совпадают.
+sign_section_email	Эл. почта (необязательно)
 thought_title	Мысль дня
 thoughts_audios	Аудио
 thoughts_create_new	Создать
@@ -422,6 +497,7 @@ tool_encryption	Шифрование
 tool_split	Разделить
 tool_text_to_pdf	Текст в PDF
 toolbar_tool_text	Текст
+tools_about_passwords	О паролях
 tools_about_passwords_body	Копия шифруется AES-256. Храните пароль надёжно: восстановить его нельзя. Чтобы потом снять пароль, откройте копию с ним и выберите «Снять пароль».
 tools_add_files	Добавить файлы
 tools_all_pages	Все страницы
@@ -444,6 +520,13 @@ tools_filter_grayscale	Оттенки серого
 tools_filter_light_text	Светлый текст
 tools_filter_original	Оригинал
 tools_filter_whiteboard	Доска
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	Rich Text Format (rtf)
+tools_format_text	Обычный текст (txt)
+tools_format_word	Word (docx)
 tools_or_make_new	Или создайте новый
 tools_page_number	Страница %1$d
 tools_page_of	Страница %1$d из %2$d
@@ -471,16 +554,25 @@ viewer_add_comment	Добавить комментарий
 viewer_add_image	Добавить изображение
 viewer_add_text	Добавить текст
 viewer_copy_text	Копировать текст
+viewer_find_in_document	Найти в документе
+viewer_find_next	Далее
+viewer_find_previous	Назад
 voice_export	Сохранить в Загрузки
 voice_export_name	Голосовая заметка
 voice_import	Импортировать аудио
 voice_imported	Аудио добавлено на ваш стол
 voice_limit_warning	Запись остановится через 30 минут.
 voice_mic_failed	Не удалось включить микрофон. Возможно, его использует другое приложение.
+voice_mic_rationale	Artefact нужен микрофон, чтобы записывать голосовые комментарии. Разрешить доступ можно в настройках приложения.
+voice_mic_title	Использовать микрофон?
 voice_name_hint	Название
 voice_name_it	Назвать
+voice_name_title	Назовите голосовую заметку
+voice_not_now	Не сейчас
 voice_note	Голосовая заметка
 voice_nothing_recorded	Ничего не записано.
+voice_open_settings	Открыть настройки
+voice_record_again	Записать заново
 voice_record_comment	Записать голосовой комментарий
 voice_saved	Голосовая заметка сохранена
 voice_stop_recording	Остановить запись
@@ -561,4 +653,13 @@ whatsnew_x_retyped	Переписанный текст PDF больше не с�
 whatsnew_x_rotate	Текст PDF остаётся чётким после поворота в альбомный режим.
 whatsnew_x_tabs	Длинные названия листов остаются внутри вкладок.
 whatsnew_x_wallpaper	Текст хорошо читается поверх своих обоев.
+word_align_center	По центру
+word_align_left	По левому краю
+word_align_right	По правому краю
+word_body_text	Основной текст
+word_bold	Полужирный
+word_bullets	Маркеры
 word_edit	Изменить документ
+word_heading	Заголовок
+word_italic	Курсив
+word_numbering	Нумерация

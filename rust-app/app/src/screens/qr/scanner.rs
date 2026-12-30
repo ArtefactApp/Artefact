@@ -47,10 +47,10 @@ impl Status {
     fn text(self, camera: bool) -> &'static str {
         match self {
             Status::Reading => "Scanning image\u{2026}",
-            Status::NoCode => "No QR code found. Try another image.",
+            Status::NoCode => crate::i18n::tr("qr_image_empty"),
             Status::Failed => "Couldn\u{2019}t read this image. Try another image.",
             Status::Ready if camera => "",
-            Status::Ready => "Camera unavailable. You can still scan an image.",
+            Status::Ready => crate::i18n::tr("qr_camera_unavailable"),
         }
     }
 }
@@ -670,7 +670,7 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
             style: super::Style::default(),
         });
         ctx.haptic(Feel::Confirm);
-        ctx.toast(Some(Icon::Check), "Saved");
+        ctx.toast(Some(Icon::Check), crate::i18n::tr("qr_saved"));
     }
     if answer.is_some() || !open {
         st.naming = false;

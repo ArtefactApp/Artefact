@@ -44,7 +44,7 @@ impl Spot {
     pub fn labels(&self) -> [String; 2] {
         match (self.first, self.last) {
             (Some(f), Some(l)) => [format!("Before page {}", f + 1), format!("After page {}", l + 1)],
-            _ => ["At the start".into(), "At the end".into()],
+            _ => [crate::i18n::tr("pages_at_start").into(), crate::i18n::tr("pages_at_end").into()],
         }
     }
 
@@ -74,7 +74,7 @@ pub fn show(ctx: &mut Context, st: &mut Insert, spot: Spot) -> Option<(Source, u
         let w = ui.available_width();
         let head = ui.allocate(vec2(w, 40.0));
         let ink = ui.surface.text_color();
-        let title = ui.layout_text("Insert", &Face::Outfit(700).at(19.0));
+        let title = ui.layout_text(crate::i18n::tr("pages_insert"), &Face::Outfit(700).at(19.0));
         ui.painter().text(
             vec2(head.center().x - title.size.x * 0.5, head.center().y - title.size.y * 0.5),
             &title,
@@ -90,13 +90,13 @@ pub fn show(ctx: &mut Context, st: &mut Insert, spot: Spot) -> Option<(Source, u
         ui.space(2.0);
         ui.separator();
         let at = spot.index(after == 1);
-        if option(ui, Color::PINK, Glyph::File, "Blank page") {
+        if option(ui, Color::PINK, Glyph::File, crate::i18n::tr("pages_blank_page")) {
             chosen = Some((Source::Blank, at));
         }
-        if option(ui, Color::ORANGE, Icon::Copy, "From another file") {
+        if option(ui, Color::ORANGE, Icon::Copy, crate::i18n::tr("pages_from_file")) {
             chosen = Some((Source::File, at));
         }
-        if option(ui, Color::RED, Icon::Camera, "From a scan") {
+        if option(ui, Color::RED, Icon::Camera, crate::i18n::tr("pages_from_scan")) {
             chosen = Some((Source::Scan, at));
         }
     });

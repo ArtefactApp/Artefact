@@ -12,15 +12,15 @@ use crate::shell::Nav;
 
 /// The document formats: label and extension.
 const DOCUMENTS: [(&str, &str); 6] = [
-    ("Word (docx)", "docx"),
-    ("Rich Text Format (rtf)", "rtf"),
-    ("Excel (xlsx)", "xlsx"),
-    ("PowerPoint (pptx)", "pptx"),
+    (crate::i18n::tk("tools_format_word"), "docx"),
+    (crate::i18n::tk("tools_format_rtf"), "rtf"),
+    (crate::i18n::tk("tools_format_excel"), "xlsx"),
+    (crate::i18n::tk("tools_format_powerpoint"), "pptx"),
     ("Markdown (md)", "md"),
-    ("Plain text (txt)", "txt"),
+    (crate::i18n::tk("tools_format_text"), "txt"),
 ];
 /// The picture formats.
-const IMAGES: [(&str, &str); 2] = [("JPEG (jpeg)", "jpg"), ("PNG (png)", "png")];
+const IMAGES: [(&str, &str); 2] = [(crate::i18n::tk("tools_format_jpeg"), "jpg"), (crate::i18n::tk("tools_format_png"), "png")];
 
 #[derive(Default)]
 pub struct State {
@@ -86,7 +86,7 @@ pub fn show(
             rows::panel(ui, |ui, list| {
                 for (i, (label, _)) in formats.iter().enumerate() {
                     let r = list.custom(ui, 50.0, ("export format", *tab, i), rows::PAD);
-                    choice_row(ui, &r, label, *chosen == i);
+                    choice_row(ui, &r, crate::i18n::tt(label), *chosen == i);
                     if r.clicked {
                         *chosen = i;
                         ui.ctx.haptic(Feel::Tick);

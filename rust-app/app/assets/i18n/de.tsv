@@ -6,13 +6,18 @@ comments_copy_text	Text kopieren
 comments_edit	Kommentar bearbeiten
 common_back	Zurück
 common_cancel	Abbrechen
+common_clear	Leeren
 common_create	Erstellen
 common_delete	Löschen
 common_done	Fertig
 common_file_unreadable	Die Datei konnte nicht gelesen werden.
+common_ok	OK
 common_open	Öffnen
 common_password	Passwort
+common_pause	Pausieren
+common_play	Wiedergeben
 common_post	Veröffentlichen
+common_redo	Wiederholen
 common_rename	Umbenennen
 common_save	Speichern
 common_save_copy	Kopie speichern
@@ -34,6 +39,7 @@ common_tool_read_aloud	Vorlesen
 common_tool_recognize_text	Text erkennen
 common_tool_scan	Scannen
 common_tool_set_password	Passwort festlegen
+common_undo	Rückgängig
 common_wrong_password	Das Passwort ist falsch.
 common_yesterday	Gestern
 common_your_name	Dein Name
@@ -50,7 +56,9 @@ desk_photos_to_pdf	Fotos zu PDF
 desk_snapshots	Schnappschüsse
 desk_text	Text
 desk_word_pdf	Pdf
+edit_colour	Farbe
 edit_font	Schriftart
+edit_underline	Unterstrichen
 empty_audio_body	Tippe auf das Mikrofon und sprich. Deine Sprachnotizen bleiben auf diesem Telefon.
 empty_audio_title	Sag etwas
 empty_folders_title	Noch keine Ordner
@@ -88,11 +96,9 @@ folder_new	Neuer Ordner
 folder_take_out	Aus dem Ordner nehmen
 format_pdf	PDF
 gm_bloom	Aufblühen
-gm_blur	Frost
 gm_bounce	Federn
 gm_brightness	Helligkeit
 gm_chromatic	Prismenkante
-gm_depth	Tiefe
 gm_duration	Dauer
 gm_fine_tune	Feinabstimmung
 gm_press	Drücken
@@ -172,7 +178,12 @@ home_tool_add_comment	Kommentar hinzufügen
 home_unstar	Aus Favoriten entfernen
 home_version	Version %1$s (Engine %2$s)
 home_version_copied	Versionsnummer kopiert
+info_author	Autor
+info_page_size	Seitengröße
 info_size	Größe
+info_slides	Folien
+info_title	Titel
+info_where	Ort
 licences_art	Symbole und Grafik
 licences_data	Daten
 licences_engines	Dokument-Engines
@@ -183,9 +194,13 @@ licences_role_app	Die Android-App, aus der Artefact entstand
 licences_role_bridge	Verbindet die App mit ihren Engines
 licences_role_cmaps	Chinesischer, japanischer und koreanischer Text in PDFs
 licences_role_doc_fonts	Dokumente in Schriften, die das Telefon nicht hat
+licences_role_icons	Symbole
+licences_role_mascots	Die Maskottchen
 licences_role_ocr	Erkennt Text in Scans
 licences_role_pdf	Liest, zeichnet, bearbeitet, signiert und speichert PDFs
+licences_role_pdf_fonts	Schriften für PDFs, die ihre eigenen nicht einbetten
 licences_role_photos	Entwickelt und bearbeitet deine Bilder
+licences_role_rust	Die Sprache und Bibliotheken der Engines
 licences_role_sheets	Tabellen und ihre Formeln
 licences_role_signatures	Getippte Unterschriften
 licences_role_slides	Präsentationen und die Bildschirmpräsentation
@@ -204,16 +219,42 @@ lock_note_locked	Gesperrt
 lock_note_unlock	Notiz entsperren
 lock_unlock	Entsperren
 lock_unlock_title	Artefact entsperren
+md_code	Code
 md_open_as_pages	Als Seiten öffnen
 mindmap_add_idea	Idee hinzufügen
+mindmap_branch_colour	Zweigfarbe
+mindmap_child	Unteridee
+mindmap_dir_auto	Automatisch
+mindmap_dir_ltr	Von links nach rechts
+mindmap_dir_rtl	Von rechts nach links
+mindmap_direction	Richtung
+mindmap_edit	Bearbeiten
 mindmap_fit	An Bildschirm anpassen
+mindmap_fold	Einklappen
+mindmap_hint	Tippe auf eine Idee, um sie auszuwählen, und noch einmal, um zu schreiben. Zieh sie, um sie zu verschieben, oder leg sie auf einer anderen Idee ab.
 mindmap_indent	Einrücken
+mindmap_layout	Layout
+mindmap_layout_balanced	Ausgewogene Map
+mindmap_layout_logic	Logikdiagramm
+mindmap_layout_org	Organigramm
+mindmap_layout_radial	Radiale Map
+mindmap_layout_timeline	Zeitleiste
+mindmap_layout_tree	Baumdiagramm
 mindmap_make	Als Mindmap anlegen
 mindmap_map_view	Map-Ansicht
+mindmap_no_matches	Keine Treffer
+mindmap_node_hint	Neue Idee
 mindmap_outdent	Ausrücken
+mindmap_outline	Gliederung
+mindmap_root_hint	Zentrale Idee
+mindmap_save_image	Als Bild speichern
+mindmap_save_opml	Als OPML exportieren
 mindmap_save_pdf	Als PDF speichern
+mindmap_search	In der Map suchen
 mindmap_sibling	Nebenidee
+mindmap_style	Stil
 mindmap_title	Mindmap
+mindmap_unfold	Ausklappen
 msg_compress_no_gain	Diese Datei lässt sich nicht weiter verkleinern.
 msg_copied	Kopiert
 msg_crop_all	Alle Seiten wurden zugeschnitten.
@@ -226,6 +267,8 @@ msg_not_opml	Diese Datei ist keine Mindmap-Gliederung (OPML).
 msg_ocr_not_installed	Die Texterkennung ist in dieser Version nicht installiert.
 msg_ocr_nothing	Auf keiner Seite war eine Texterkennung erforderlich
 msg_read_aloud_encrypted	Vorlesen ist für passwortgeschützte Dokumente nicht verfügbar.
+msg_read_aloud_resumed	Wiedergabe an der Stelle fortgesetzt, an der du aufgehört hast
+msg_read_aloud_start_over	Von vorn beginnen
 msg_saved_downloads	Als %1$s in „Downloads“ gespeichert
 msg_saved_downloads_size	Als %1$s in „Downloads“ gespeichert (%2$s)
 msg_split_pdf_only	Teilen geht mit PDFs
@@ -244,9 +287,17 @@ ocr_import_model	Sprachdatei importieren
 ocr_language	Sprache der Texterkennung
 ocr_remove_model	%1$s entfernen
 office_export_pdf	Als PDF exportieren
+office_save_as	Speichern unter
+pages_at_end	Am Ende
+pages_at_start	Am Anfang
+pages_blank_page	Leere Seite
 pages_extract	Extrahieren
+pages_from_file	Aus einer anderen Datei
+pages_from_scan	Aus einem Scan
+pages_insert	Einfügen
 pages_rotate_left	Links
 pages_rotate_right	Rechts
+pages_title	Seiten
 photo_adjust	Anpassen
 photo_blacks	Schwarz
 photo_blur	Weichzeichnen
@@ -274,15 +325,26 @@ photo_texture	Weichzeichnen / Struktur
 photo_vibrance	Dynamik
 photo_vignette	Vignette
 photo_whites	Weiß
+prefs_color_blue	Blau
+prefs_color_green	Grün
+prefs_color_pink	Rosa
+prefs_color_yellow	Gelb
 preview_edit	Bearbeiten
 preview_unlock	Entsperren
 qr_scan_prompt	Richte die Kamera auf einen QR-Code
 qr_scanner	QR-Scanner
 quick_todo_add_tile	To-do-Kachel in den Schnelleinstellungen
 quick_todo_new_list	Neue Liste
+read_aloud_back_15	15 Sekunden zurück
+read_aloud_forward_15	15 Sekunden vor
 read_aloud_language_selected	Ausgewählt
+read_aloud_no_voice	Zum Vorlesen wird eine Text-in-Sprache-Stimme auf diesem Smartphone benötigt.
+read_aloud_read_again	Erneut vorlesen
 read_aloud_stop_reading	Vorlesen beenden
+read_aloud_system_default	Systemstandard (%1$s)
 read_aloud_voice_settings	Spracheinstellungen
+root_licence_rust_terms	MIT, Apache-2.0 und kompatible Lizenzen; siehe NOTICE im Quellcode
+root_open_link_title	Webseite öffnen
 root_skip	Überspringen
 rs_archive_n	Archiv (%d)
 rs_arrange_categories	Kategorien anordnen
@@ -352,9 +414,11 @@ seed_list_3	Quick Look ausprobieren
 seed_list_title	Erste Schritte
 seed_note_body	Jeder Tag ist ein Neuanfang. Begegne ihm mit **Hoffnung und Mut**, und lass dich von jedem Moment inspirieren, zu wachsen und **heller** zu strahlen als zuvor.
 seed_note_title	Gedanke des Tages
+service_notification_paused	Pausiert
 settings_about	Über
 settings_app_appearance	App-Darstellung
 settings_credits_body	Artefact läuft auf der Rust-Engine von PdfCraft von storytold und auf PdfCraft für Android vom ArtCraft-Team. Das Glas stammt aus Kyant0s Backdrop-Bibliothek.
+settings_custom	Eigene
 settings_customize_dock	Dock anpassen
 settings_export_library	Bibliothek exportieren
 settings_export_library_failed	Die Bibliothek konnte nicht exportiert werden.
@@ -401,8 +465,19 @@ settings_wallpaper_failed	Dieses Bild konnte nicht verwendet werden
 settings_wallpaper_liquid	Flüssig
 settings_your_name	Dein Name
 settings_your_name_hint	Steht über dem Gruß in Heute
+sheet_clear	Inhalt löschen
+sheet_comma	Tausendertrennzeichen
+sheet_fill	Füllfarbe
+sheet_fill_none	Keine Füllung
+sheet_insert_column	Spalte einfügen
+sheet_insert_row	Zeile einfügen
+sheet_not_found	Nicht gefunden
 sheet_open_link	Link öffnen
+sheet_percent	Prozent
+sheet_tap_to_type	Tippe, um einen Wert oder =Formel einzugeben
+sheet_wrap	Text umbrechen
 sign_password_mismatch	Die Passwörter stimmen nicht überein.
+sign_section_email	E-Mail (optional)
 thought_title	Gedanke des Tages
 thoughts_audios	Audios
 thoughts_create_new	Neu erstellen
@@ -418,6 +493,7 @@ tool_encryption	Verschlüsselung
 tool_split	Teilen
 tool_text_to_pdf	Text zu PDF
 toolbar_tool_text	Text
+tools_about_passwords	Informationen zu Passwörtern
 tools_about_passwords_body	Die Kopie wird mit AES-256 verschlüsselt. Bewahre das Passwort sicher auf: Es kann nicht wiederhergestellt werden. Um das Passwort später zu entfernen, öffne die Kopie damit und wähle „Passwort entfernen“.
 tools_add_files	Dateien hinzufügen
 tools_all_pages	Alle Seiten
@@ -440,6 +516,13 @@ tools_filter_grayscale	Graustufen
 tools_filter_light_text	Heller Text
 tools_filter_original	Original
 tools_filter_whiteboard	Whiteboard
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	Rich Text Format (rtf)
+tools_format_text	Reiner Text (txt)
+tools_format_word	Word (docx)
 tools_or_make_new	Oder neu erstellen
 tools_page_number	Seite %1$d
 tools_page_of	Seite %1$d von %2$d
@@ -467,16 +550,25 @@ viewer_add_comment	Kommentar hinzufügen
 viewer_add_image	Bild hinzufügen
 viewer_add_text	Text hinzufügen
 viewer_copy_text	Text kopieren
+viewer_find_in_document	Im Dokument suchen
+viewer_find_next	Weiter
+viewer_find_previous	Zurück
 voice_export	In Downloads speichern
 voice_export_name	Sprachnotiz
 voice_import	Audio importieren
 voice_imported	Audio zu deinem Schreibtisch hinzugefügt
 voice_limit_warning	Die Aufnahme wird nach 30 Minuten beendet.
 voice_mic_failed	Das Mikrofon konnte nicht gestartet werden. Möglicherweise wird es gerade von einer anderen App verwendet.
+voice_mic_rationale	Artefact benötigt das Mikrofon, um Sprachkommentare aufzunehmen. Du kannst den Zugriff in den App-Einstellungen erlauben.
+voice_mic_title	Mikrofon verwenden?
 voice_name_hint	Name
 voice_name_it	Benennen
+voice_name_title	Sprachnotiz benennen
+voice_not_now	Nicht jetzt
 voice_note	Sprachnotiz
 voice_nothing_recorded	Es wurde nichts aufgenommen.
+voice_open_settings	Einstellungen öffnen
+voice_record_again	Erneut aufnehmen
 voice_record_comment	Sprachkommentar aufnehmen
 voice_saved	Sprachnotiz gespeichert
 voice_stop_recording	Aufnahme beenden
@@ -557,4 +649,13 @@ whatsnew_x_retyped	Neu geschriebener PDF-Text wird nicht mehr unsichtbar.
 whatsnew_x_rotate	PDF-Text bleibt scharf, wenn du ins Querformat drehst.
 whatsnew_x_tabs	Lange Tabellennamen bleiben in ihren Tabs.
 whatsnew_x_wallpaper	Text ist über eigenen Hintergrundbildern gut lesbar.
+word_align_center	Zentriert
+word_align_left	Linksbündig
+word_align_right	Rechtsbündig
+word_body_text	Fließtext
+word_bold	Fett
+word_bullets	Aufzählung
 word_edit	Dokument bearbeiten
+word_heading	Überschrift
+word_italic	Kursiv
+word_numbering	Nummerierung

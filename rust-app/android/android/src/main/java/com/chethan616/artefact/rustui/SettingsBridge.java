@@ -64,8 +64,7 @@ final class SettingsBridge {
                 addTile();
                 break;
             case "preferred_apps":
-                open(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
-                        new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.getPackageName())));
+                activity.runOnUiThread(() -> com.chethan616.clearpdf.preview.PreferredAppsKt.configurePreferredApps(activity));
                 break;
             case "voice_settings":
                 open(new Intent("com.android.settings.TTS_SETTINGS"), new Intent(Settings.ACTION_SETTINGS));

@@ -68,7 +68,7 @@ pub fn parse(source: &str) -> Option<Idea> {
         0 => None,
         1 => top.kids.pop(),
         _ => {
-            top.text = if title.is_empty() { "Mind map".into() } else { title };
+            top.text = if title.is_empty() { crate::i18n::tr("mindmap_title").into() } else { title };
             Some(top)
         }
     }

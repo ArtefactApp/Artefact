@@ -162,7 +162,7 @@ pub fn show(p: &mut Preview, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
         match written.then(|| host::save_download(ctx, data_dir.as_deref(), &path, &name)).flatten() {
             Some(shown) => {
                 p.saved = Some((path, name));
-                ctx.toast_with_action(Some(Icon::Check), format!("Saved as {shown} in Downloads"), "Open", OPEN_SAVED);
+                ctx.toast_with_action(Some(Icon::Check), format!("Saved as {shown} in Downloads"), crate::i18n::tr("common_open"), OPEN_SAVED);
             }
             None => ctx.toast(Some(Icon::Warning), "The map couldn\u{2019}t be saved."),
         }

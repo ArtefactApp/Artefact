@@ -6,13 +6,18 @@ comments_copy_text	نسخ النص
 comments_edit	تحرير التعليق
 common_back	رجوع
 common_cancel	إلغاء
+common_clear	مسح
 common_create	إنشاء
 common_delete	حذف
 common_done	تم
 common_file_unreadable	تعذّرت قراءة الملف.
+common_ok	موافق
 common_open	فتح
 common_password	كلمة المرور
+common_pause	إيقاف مؤقت
+common_play	تشغيل
 common_post	نشر
+common_redo	إعادة
 common_rename	إعادة تسمية
 common_save	حفظ
 common_save_copy	حفظ نسخة
@@ -34,6 +39,7 @@ common_tool_read_aloud	القراءة بصوت عالٍ
 common_tool_recognize_text	التعرّف على النص
 common_tool_scan	مسح ضوئي
 common_tool_set_password	تعيين كلمة مرور
+common_undo	تراجع
 common_wrong_password	كلمة المرور غير صحيحة.
 common_yesterday	أمس
 common_your_name	اسمك
@@ -50,7 +56,9 @@ desk_photos_to_pdf	صور إلى PDF
 desk_snapshots	لقطات
 desk_text	نص
 desk_word_pdf	Pdf
+edit_colour	اللون
 edit_font	الخط
+edit_underline	تسطير
 empty_audio_body	انقر على الميكروفون وتحدث. تبقى ملاحظاتك الصوتية على هذا الهاتف.
 empty_audio_title	قل شيئًا
 empty_folders_title	لا توجد مجلدات بعد
@@ -92,11 +100,9 @@ folder_new	مجلد جديد
 folder_take_out	إخراج من المجلد
 format_pdf	PDF
 gm_bloom	التفتّح
-gm_blur	الصقيع
 gm_bounce	الارتداد
 gm_brightness	السطوع
 gm_chromatic	حافة المنشور
-gm_depth	العمق
 gm_duration	المدة
 gm_fine_tune	ضبط دقيق
 gm_press	الضغط
@@ -176,7 +182,12 @@ home_tool_add_comment	إضافة تعليق
 home_unstar	إلغاء التمييز
 home_version	الإصدار %1$s (المحرك %2$s)
 home_version_copied	تم نسخ الإصدار
+info_author	المؤلف
+info_page_size	حجم الصفحة
 info_size	الحجم
+info_slides	الشرائح
+info_title	العنوان
+info_where	المكان
 licences_art	الأيقونات والرسوم
 licences_data	البيانات
 licences_engines	محركات المستندات
@@ -187,9 +198,13 @@ licences_role_app	تطبيق Android الذي نشأ منه Artefact
 licences_role_bridge	يربط التطبيق بمحركاته
 licences_role_cmaps	النص الصيني والياباني والكوري في ملفات PDF
 licences_role_doc_fonts	المستندات بخطوط غير موجودة في الهاتف
+licences_role_icons	الأيقونات
+licences_role_mascots	التمائم
 licences_role_ocr	يتعرّف على النص في المستندات الممسوحة
 licences_role_pdf	يقرأ ملفات PDF ويرسمها ويعدّلها ويوقّعها ويحفظها
+licences_role_pdf_fonts	خطوط لملفات PDF التي لا تضمّن خطوطها
 licences_role_photos	يعالج صورك ويعدّلها
+licences_role_rust	لغة المحركات ومكتباتها
 licences_role_sheets	جداول البيانات وصيغها
 licences_role_signatures	التوقيعات المكتوبة
 licences_role_slides	العروض التقديمية وعرض الشرائح
@@ -208,16 +223,42 @@ lock_note_locked	مقفلة
 lock_note_unlock	إلغاء قفل الملاحظة
 lock_unlock	فتح القفل
 lock_unlock_title	فتح قفل Artefact
+md_code	رمز
 md_open_as_pages	فتح كصفحات
 mindmap_add_idea	إضافة فكرة
+mindmap_branch_colour	لون الفرع
+mindmap_child	فرعية
+mindmap_dir_auto	تلقائي
+mindmap_dir_ltr	من اليسار إلى اليمين
+mindmap_dir_rtl	من اليمين إلى اليسار
+mindmap_direction	الاتجاه
+mindmap_edit	تعديل
 mindmap_fit	ملاءمة الشاشة
+mindmap_fold	طي
+mindmap_hint	انقر على فكرة لاختيارها ثم مرة أخرى للكتابة. اسحبها لتحريكها أو أفلتها على فكرة أخرى.
 mindmap_indent	إزاحة للداخل
+mindmap_layout	التخطيط
+mindmap_layout_balanced	خريطة متوازنة
+mindmap_layout_logic	مخطط منطقي
+mindmap_layout_org	هيكل تنظيمي
+mindmap_layout_radial	خريطة دائرية
+mindmap_layout_timeline	خط زمني
+mindmap_layout_tree	مخطط شجري
 mindmap_make	تحويلها إلى خريطة ذهنية
 mindmap_map_view	عرض الخريطة
+mindmap_no_matches	لا نتائج
+mindmap_node_hint	فكرة جديدة
 mindmap_outdent	إزاحة للخارج
+mindmap_outline	عرض المخطط
+mindmap_root_hint	الفكرة المركزية
+mindmap_save_image	حفظ كصورة
+mindmap_save_opml	تصدير بصيغة OPML
 mindmap_save_pdf	حفظ بصيغة PDF
+mindmap_search	البحث في الخريطة
 mindmap_sibling	مجاورة
+mindmap_style	النمط
 mindmap_title	خريطة ذهنية
+mindmap_unfold	توسيع
 msg_compress_no_gain	هذا الملف بأصغر حجم ممكن بالفعل.
 msg_copied	تم النسخ
 msg_crop_all	تم اقتصاص جميع الصفحات.
@@ -230,6 +271,8 @@ msg_not_opml	هذا الملف ليس مخطط خريطة ذهنية (OPML).
 msg_ocr_not_installed	التعرّف على النص غير مثبّت في هذه النسخة.
 msg_ocr_nothing	لا توجد صفحات تحتاج إلى التعرّف على النص
 msg_read_aloud_encrypted	القراءة بصوت عالٍ غير متاحة للمستندات المحمية بكلمة مرور.
+msg_read_aloud_resumed	متابعة القراءة من حيث توقفت
+msg_read_aloud_start_over	البدء من جديد
 msg_saved_downloads	تم الحفظ باسم %1$s في التنزيلات
 msg_saved_downloads_size	حُفظ باسم %1$s في التنزيلات (%2$s)
 msg_split_pdf_only	التقسيم يعمل على ملفات PDF
@@ -252,9 +295,17 @@ ocr_import_model	استيراد ملف لغة
 ocr_language	لغة التعرّف على النص
 ocr_remove_model	إزالة %1$s
 office_export_pdf	تصدير بصيغة PDF
+office_save_as	حفظ باسم
+pages_at_end	في النهاية
+pages_at_start	في البداية
+pages_blank_page	صفحة فارغة
 pages_extract	استخراج
+pages_from_file	من ملف آخر
+pages_from_scan	من مسح ضوئي
+pages_insert	إدراج
 pages_rotate_left	يسار
 pages_rotate_right	يمين
+pages_title	الصفحات
 photo_adjust	ضبط
 photo_blacks	الأسود
 photo_blur	تمويه
@@ -282,15 +333,26 @@ photo_texture	تنعيم / ملمس
 photo_vibrance	الحيوية
 photo_vignette	تظليل الحواف
 photo_whites	الأبيض
+prefs_color_blue	أزرق
+prefs_color_green	أخضر
+prefs_color_pink	وردي
+prefs_color_yellow	أصفر
 preview_edit	تعديل
 preview_unlock	فتح القفل
 qr_scan_prompt	وجّه الكاميرا نحو رمز QR
 qr_scanner	ماسح رموز QR
 quick_todo_add_tile	مربع المهام في الإعدادات السريعة
 quick_todo_new_list	قائمة جديدة
+read_aloud_back_15	رجوع ١٥ ثانية
+read_aloud_forward_15	تقديم ١٥ ثانية
 read_aloud_language_selected	محددة
+read_aloud_no_voice	تتطلب القراءة بصوت عالٍ تثبيت صوت لتحويل النص إلى كلام على هذا الهاتف.
+read_aloud_read_again	قراءة مجددًا
 read_aloud_stop_reading	إيقاف القراءة
+read_aloud_system_default	الافتراضي في النظام (%1$s)
 read_aloud_voice_settings	إعدادات الصوت
+root_licence_rust_terms	MIT وApache-2.0 وتراخيص متوافقة؛ راجع ملف NOTICE في المصدر
+root_open_link_title	فتح صفحة ويب
 root_skip	تخطي
 rs_archive_n	الأرشيف (%d)
 rs_arrange_categories	ترتيب الفئات
@@ -360,9 +422,11 @@ seed_list_3	جرّب النظرة السريعة
 seed_list_title	البدء
 seed_note_body	كل يوم بداية جديدة. استقبله **بالأمل والشجاعة**، ودع كل لحظة تلهمك لتنمو وتتألق **أكثر** من قبل.
 seed_note_title	فكرة اليوم
+service_notification_paused	متوقف مؤقتًا
 settings_about	حول
 settings_app_appearance	مظهر التطبيق
 settings_credits_body	يعمل Artefact على محرك Rust الخاص بـ PdfCraft من storytold وعلى PdfCraft لأندرويد من فريق ArtCraft. زجاجه من مكتبة backdrop لـ Kyant0.
+settings_custom	مخصص
 settings_customize_dock	تخصيص الشريط
 settings_export_library	تصدير المكتبة
 settings_export_library_failed	تعذر تصدير المكتبة.
@@ -409,8 +473,19 @@ settings_wallpaper_failed	تعذّر استخدام تلك الصورة
 settings_wallpaper_liquid	سائل
 settings_your_name	اسمك
 settings_your_name_hint	يظهر فوق تحية اليوم
+sheet_clear	مسح المحتوى
+sheet_comma	فاصل الآلاف
+sheet_fill	لون التعبئة
+sheet_fill_none	بلا تعبئة
+sheet_insert_column	إدراج عمود
+sheet_insert_row	إدراج صف
+sheet_not_found	غير موجود
 sheet_open_link	فتح الرابط
+sheet_percent	نسبة مئوية
+sheet_tap_to_type	انقر لكتابة قيمة أو =صيغة
+sheet_wrap	التفاف النص
 sign_password_mismatch	كلمتا المرور غير متطابقتين.
+sign_section_email	البريد الإلكتروني (اختياري)
 thought_title	فكرة اليوم
 thoughts_audios	صوتيات
 thoughts_create_new	إنشاء جديد
@@ -426,6 +501,7 @@ tool_encryption	التشفير
 tool_split	تقسيم
 tool_text_to_pdf	نص إلى PDF
 toolbar_tool_text	نص
+tools_about_passwords	حول كلمات المرور
 tools_about_passwords_body	تُشفّر النسخة باستخدام AES-256. احتفظ بكلمة المرور بأمان؛ لا يمكن استعادتها. لإزالة كلمة المرور لاحقًا، افتح النسخة بها واختر إزالة كلمة المرور.
 tools_add_files	إضافة ملفات
 tools_all_pages	كل الصفحات
@@ -448,6 +524,13 @@ tools_filter_grayscale	تدرّج رمادي
 tools_filter_light_text	نص فاتح
 tools_filter_original	الأصل
 tools_filter_whiteboard	سبورة بيضاء
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	نص منسق (rtf)
+tools_format_text	نص عادي (txt)
+tools_format_word	Word (docx)
 tools_or_make_new	أو أنشئ ملفًا جديدًا
 tools_page_number	الصفحة %1$d
 tools_page_of	الصفحة %1$d من %2$d
@@ -475,16 +558,25 @@ viewer_add_comment	إضافة تعليق
 viewer_add_image	إضافة صورة
 viewer_add_text	إضافة نص
 viewer_copy_text	نسخ النص
+viewer_find_in_document	بحث في المستند
+viewer_find_next	التالي
+viewer_find_previous	السابق
 voice_export	حفظ في التنزيلات
 voice_export_name	ملاحظة صوتية
 voice_import	استيراد صوت
 voice_imported	أُضيف الصوت إلى مكتبك
 voice_limit_warning	يتوقف التسجيل بعد ٣٠ دقيقة.
 voice_mic_failed	تعذّر تشغيل الميكروفون. قد يستخدمه تطبيق آخر.
+voice_mic_rationale	يحتاج Artefact إلى الميكروفون لتسجيل التعليقات الصوتية. يمكنك السماح بذلك من إعدادات التطبيق.
+voice_mic_title	السماح باستخدام الميكروفون؟
 voice_name_hint	الاسم
 voice_name_it	تسميتها
+voice_name_title	سمِّ هذه الملاحظة الصوتية
+voice_not_now	ليس الآن
 voice_note	ملاحظة صوتية
 voice_nothing_recorded	لم يُسجّل شيء.
+voice_open_settings	فتح الإعدادات
+voice_record_again	تسجيل مجددًا
 voice_record_comment	تسجيل تعليق صوتي
 voice_saved	حُفظت الملاحظة الصوتية
 voice_stop_recording	إيقاف التسجيل
@@ -565,4 +657,13 @@ whatsnew_x_retyped	لم يعد نص PDF المُعاد كتابته يختفي.
 whatsnew_x_rotate	يبقى نص PDF واضحًا بعد التدوير إلى الوضع الأفقي.
 whatsnew_x_tabs	تبقى أسماء الأوراق الطويلة داخل علاماتها.
 whatsnew_x_wallpaper	يُقرأ النص بوضوح فوق الخلفيات المخصصة.
+word_align_center	توسيط
+word_align_left	محاذاة لليسار
+word_align_right	محاذاة لليمين
+word_body_text	نص أساسي
+word_bold	غامق
+word_bullets	تعداد نقطي
 word_edit	تعديل المستند
+word_heading	عنوان
+word_italic	مائل
+word_numbering	ترقيم

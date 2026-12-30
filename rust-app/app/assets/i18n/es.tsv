@@ -6,13 +6,18 @@ comments_copy_text	Copiar texto
 comments_edit	Editar comentario
 common_back	Atrás
 common_cancel	Cancelar
+common_clear	Borrar
 common_create	Crear
 common_delete	Eliminar
 common_done	Hecho
 common_file_unreadable	No se pudo leer el archivo.
+common_ok	Aceptar
 common_open	Abrir
 common_password	Contraseña
+common_pause	Pausar
+common_play	Reproducir
 common_post	Publicar
+common_redo	Rehacer
 common_rename	Cambiar nombre
 common_save	Guardar
 common_save_copy	Guardar una copia
@@ -34,6 +39,7 @@ common_tool_read_aloud	Leer en voz alta
 common_tool_recognize_text	Reconocer texto
 common_tool_scan	Escanear
 common_tool_set_password	Establecer contraseña
+common_undo	Deshacer
 common_wrong_password	La contraseña es incorrecta.
 common_yesterday	Ayer
 common_your_name	Tu nombre
@@ -50,7 +56,9 @@ desk_photos_to_pdf	Fotos a PDF
 desk_snapshots	Instantáneas
 desk_text	Texto
 desk_word_pdf	Pdf
+edit_colour	Color
 edit_font	Fuente
+edit_underline	Subrayado
 empty_audio_body	Toca el micrófono y habla. Tus notas de voz se quedan en este teléfono.
 empty_audio_title	Di algo
 empty_folders_title	Todavía no hay carpetas
@@ -88,11 +96,9 @@ folder_new	Nueva carpeta
 folder_take_out	Sacar de la carpeta
 format_pdf	PDF
 gm_bloom	Florecer
-gm_blur	Escarcha
 gm_bounce	Rebote
 gm_brightness	Brillo
 gm_chromatic	Borde prismático
-gm_depth	Profundidad
 gm_duration	Duración
 gm_fine_tune	Ajuste fino
 gm_press	Pulsación
@@ -172,7 +178,12 @@ home_tool_add_comment	Añadir comentario
 home_unstar	Quitar de destacados
 home_version	Versión %1$s (motor %2$s)
 home_version_copied	Versión copiada
+info_author	Autor
+info_page_size	Tamaño de página
 info_size	Tamaño
+info_slides	Diapositivas
+info_title	Título
+info_where	Ubicación
 licences_art	Iconos e ilustraciones
 licences_data	Datos
 licences_engines	Motores de documentos
@@ -183,9 +194,13 @@ licences_role_app	La app de Android de la que nació Artefact
 licences_role_bridge	Une la app con sus motores
 licences_role_cmaps	Texto chino, japonés y coreano en PDF
 licences_role_doc_fonts	Documentos en fuentes que el teléfono no tiene
+licences_role_icons	Iconos
+licences_role_mascots	Las mascotas
 licences_role_ocr	Reconoce el texto de los escaneos
 licences_role_pdf	Lee, dibuja, edita, firma y guarda PDF
+licences_role_pdf_fonts	Fuentes para PDF que no incluyen las suyas
 licences_role_photos	Revela y edita tus imágenes
+licences_role_rust	El lenguaje y las bibliotecas de los motores
 licences_role_sheets	Las hojas de cálculo y sus fórmulas
 licences_role_signatures	Las firmas escritas
 licences_role_slides	Las presentaciones y la proyección
@@ -204,16 +219,42 @@ lock_note_locked	Bloqueada
 lock_note_unlock	Desbloquear nota
 lock_unlock	Desbloquear
 lock_unlock_title	Desbloquear Artefact
+md_code	Código
 md_open_as_pages	Abrir como páginas
 mindmap_add_idea	Añadir idea
+mindmap_branch_colour	Color de la rama
+mindmap_child	Hija
+mindmap_dir_auto	Automática
+mindmap_dir_ltr	De izquierda a derecha
+mindmap_dir_rtl	De derecha a izquierda
+mindmap_direction	Dirección
+mindmap_edit	Editar
 mindmap_fit	Ajustar a la pantalla
+mindmap_fold	Plegar
+mindmap_hint	Toca una idea para elegirla y otra vez para escribir. Arrástrala para moverla o suéltala sobre otra idea.
 mindmap_indent	Aumentar sangría
+mindmap_layout	Diseño
+mindmap_layout_balanced	Mapa equilibrado
+mindmap_layout_logic	Diagrama lógico
+mindmap_layout_org	Organigrama
+mindmap_layout_radial	Mapa radial
+mindmap_layout_timeline	Cronología
+mindmap_layout_tree	Diagrama de árbol
 mindmap_make	Convertir en mapa mental
 mindmap_map_view	Vista de mapa
+mindmap_no_matches	Sin resultados
+mindmap_node_hint	Nueva idea
 mindmap_outdent	Reducir sangría
+mindmap_outline	Vista de esquema
+mindmap_root_hint	Idea central
+mindmap_save_image	Guardar como imagen
+mindmap_save_opml	Exportar como OPML
 mindmap_save_pdf	Guardar como PDF
+mindmap_search	Buscar en el mapa
 mindmap_sibling	Hermana
+mindmap_style	Estilo
 mindmap_title	Mapa mental
+mindmap_unfold	Desplegar
 msg_compress_no_gain	Este archivo ya está tan comprimido como puede estar.
 msg_copied	Copiado
 msg_crop_all	Se ha recortado cada página.
@@ -226,6 +267,8 @@ msg_not_opml	Este archivo no es un esquema de mapa mental (OPML).
 msg_ocr_not_installed	El reconocimiento de texto no está instalado en esta compilación.
 msg_ocr_nothing	Ninguna página necesitaba reconocimiento
 msg_read_aloud_encrypted	Leer en voz alta no está disponible para documentos protegidos con contraseña.
+msg_read_aloud_resumed	Leyendo desde donde lo dejaste
+msg_read_aloud_start_over	Empezar de nuevo
 msg_saved_downloads	Guardado como %1$s en Descargas
 msg_saved_downloads_size	Guardado como %1$s en Descargas (%2$s)
 msg_split_pdf_only	Dividir funciona con PDF
@@ -244,9 +287,17 @@ ocr_import_model	Importar archivo de idioma
 ocr_language	Idioma del reconocimiento de texto
 ocr_remove_model	Eliminar %1$s
 office_export_pdf	Exportar como PDF
+office_save_as	Guardar como
+pages_at_end	Al final
+pages_at_start	Al principio
+pages_blank_page	Página en blanco
 pages_extract	Extraer
+pages_from_file	De otro archivo
+pages_from_scan	De un escaneo
+pages_insert	Insertar
 pages_rotate_left	Izquierda
 pages_rotate_right	Derecha
+pages_title	Páginas
 photo_adjust	Ajustar
 photo_blacks	Negros
 photo_blur	Desenfocar
@@ -274,15 +325,26 @@ photo_texture	Suavizar / Textura
 photo_vibrance	Intensidad
 photo_vignette	Viñeta
 photo_whites	Blancos
+prefs_color_blue	Azul
+prefs_color_green	Verde
+prefs_color_pink	Rosa
+prefs_color_yellow	Amarillo
 preview_edit	Editar
 preview_unlock	Desbloquear
 qr_scan_prompt	Apunta la cámara a un código QR
 qr_scanner	Escáner QR
 quick_todo_add_tile	Icono de Tareas en Ajustes rápidos
 quick_todo_new_list	Nueva lista
+read_aloud_back_15	Retroceder 15 segundos
+read_aloud_forward_15	Avanzar 15 segundos
 read_aloud_language_selected	Seleccionado
+read_aloud_no_voice	Leer en voz alta necesita una voz de texto a voz en este teléfono.
+read_aloud_read_again	Leer de nuevo
 read_aloud_stop_reading	Dejar de leer
+read_aloud_system_default	Predeterminado del sistema (%1$s)
 read_aloud_voice_settings	Ajustes de voz
+root_licence_rust_terms	MIT, Apache-2.0 y licencias compatibles; ver NOTICE en el código fuente
+root_open_link_title	Abrir página web
 root_skip	Omitir
 rs_archive_n	Archivo (%d)
 rs_arrange_categories	Ordenar categorías
@@ -352,9 +414,11 @@ seed_list_3	Prueba Vista rápida
 seed_list_title	Primeros pasos
 seed_note_body	Cada día es un nuevo comienzo. Recíbelo con **esperanza y valor**, y deja que cada momento te inspire a crecer y brillar **más** que antes.
 seed_note_title	Pensamiento del día
+service_notification_paused	En pausa
 settings_about	Acerca de
 settings_app_appearance	Aspecto de la aplicación
 settings_credits_body	Artefact funciona con el motor Rust de PdfCraft de storytold y con PdfCraft para Android del equipo ArtCraft. Su cristal es la biblioteca backdrop de Kyant0.
+settings_custom	Personalizado
 settings_customize_dock	Personalizar el dock
 settings_export_library	Exportar biblioteca
 settings_export_library_failed	No se pudo exportar la biblioteca.
@@ -401,8 +465,19 @@ settings_wallpaper_failed	No se pudo usar esa imagen
 settings_wallpaper_liquid	Líquido
 settings_your_name	Tu nombre
 settings_your_name_hint	Se muestra sobre el saludo de Hoy
+sheet_clear	Borrar contenido
+sheet_comma	Separador de miles
+sheet_fill	Color de relleno
+sheet_fill_none	Sin relleno
+sheet_insert_column	Insertar columna
+sheet_insert_row	Insertar fila
+sheet_not_found	No encontrado
 sheet_open_link	Abrir enlace
+sheet_percent	Porcentaje
+sheet_tap_to_type	Toca para escribir un valor o una =fórmula
+sheet_wrap	Ajustar texto
 sign_password_mismatch	Las contraseñas no coinciden.
+sign_section_email	Correo electrónico (opcional)
 thought_title	Pensamiento del día
 thoughts_audios	Audios
 thoughts_create_new	Crear nuevo
@@ -418,6 +493,7 @@ tool_encryption	Cifrado
 tool_split	Dividir
 tool_text_to_pdf	Texto a PDF
 toolbar_tool_text	Texto
+tools_about_passwords	Acerca de las contraseñas
 tools_about_passwords_body	La copia está cifrada con AES-256. Guarda bien la contraseña: no se puede recuperar. Para quitar la contraseña más tarde, abre la copia con ella y elige Quitar contraseña.
 tools_add_files	Añadir archivos
 tools_all_pages	Todas las páginas
@@ -440,6 +516,13 @@ tools_filter_grayscale	Escala de grises
 tools_filter_light_text	Texto claro
 tools_filter_original	Original
 tools_filter_whiteboard	Pizarra
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	Rich Text Format (rtf)
+tools_format_text	Texto plano (txt)
+tools_format_word	Word (docx)
 tools_or_make_new	O crear uno nuevo
 tools_page_number	Página %1$d
 tools_page_of	Página %1$d de %2$d
@@ -467,16 +550,25 @@ viewer_add_comment	Añadir comentario
 viewer_add_image	Añadir imagen
 viewer_add_text	Añadir texto
 viewer_copy_text	Copiar texto
+viewer_find_in_document	Buscar en el documento
+viewer_find_next	Siguiente
+viewer_find_previous	Anterior
 voice_export	Guardar en Descargas
 voice_export_name	Nota de voz
 voice_import	Importar audio
 voice_imported	Audio añadido a tu escritorio
 voice_limit_warning	La grabación se detiene a los 30 minutos.
 voice_mic_failed	No se pudo iniciar el micrófono. Puede que otra app lo esté usando.
+voice_mic_rationale	Artefact necesita el micrófono para grabar comentarios de voz. Puedes permitirlo en los ajustes de la app.
+voice_mic_title	¿Usar el micrófono?
 voice_name_hint	Nombre
 voice_name_it	Ponerle nombre
+voice_name_title	Ponle nombre a la nota de voz
+voice_not_now	Ahora no
 voice_note	Nota de voz
 voice_nothing_recorded	No se grabó nada.
+voice_open_settings	Abrir ajustes
+voice_record_again	Grabar de nuevo
 voice_record_comment	Grabar comentario de voz
 voice_saved	Nota de voz guardada
 voice_stop_recording	Detener grabación
@@ -557,4 +649,13 @@ whatsnew_x_retyped	El texto reescrito en un PDF ya no se vuelve invisible.
 whatsnew_x_rotate	El texto del PDF se ve nítido al girar a horizontal.
 whatsnew_x_tabs	Los nombres largos de hojas quedan dentro de sus pestañas.
 whatsnew_x_wallpaper	El texto se lee bien sobre fondos de pantalla personalizados.
+word_align_center	Centrar
+word_align_left	Alinear a la izquierda
+word_align_right	Alinear a la derecha
+word_body_text	Texto normal
+word_bold	Negrita
+word_bullets	Viñetas
 word_edit	Editar documento
+word_heading	Título
+word_italic	Cursiva
+word_numbering	Numeración

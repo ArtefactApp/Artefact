@@ -367,7 +367,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             st.block = b;
             st.word = w;
             st.last_block = b;
-            ctx.toast_with_action(None, "Reading on from where you stopped", "Start over", START_OVER);
+            ctx.toast_with_action(None, crate::i18n::tr("msg_read_aloud_resumed"), crate::i18n::tr("msg_read_aloud_start_over"), START_OVER);
         }
     }
     if ctx.toast_taken(START_OVER) {
@@ -449,7 +449,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             .content_width(width)
             .show(ui, |ui| {
                 ui.spacing = 6.0;
-                back = header::screen_header_in(ui, "Read aloud", Face::FrauncesTools);
+                back = header::screen_header_in(ui, crate::i18n::tr("common_tool_read_aloud"), Face::FrauncesTools);
                 // The document's name.
                 let l = ui.layout_text(&title, &TextStyle::new(13.0).weight(Weight::Medium));
                 let c = crate::kit::editor::ink(ui.ctx);
@@ -575,7 +575,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         speed: st.speed,
         progress: st.shown_progress.value,
         phase: st.phase,
-        problem: problem.then_some("Read aloud needs a text-to-speech voice on this phone."),
+        problem: problem.then_some(crate::i18n::tr("read_aloud_no_voice")),
     }
     .show(ctx, area);
 

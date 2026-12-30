@@ -218,7 +218,18 @@ class QuickPreviewActivity : ComponentActivity() {
         val open = Intent(this, com.chethan616.artefact.rustui.ArtefactActivity::class.java)
             .putExtra("RUST_GLASS_ARTEFACT_OPEN", file.absolutePath)
             .putExtra("RUST_GLASS_ARTEFACT_OPEN_NAME", name)
+            .putExtra("RUST_GLASS_ARTEFACT_SOURCE", u.toString())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // the caller's grant goes on with the document, as far as it was given
+        for (flag in intArrayOf(Intent.FLAG_GRANT_READ_URI_PERMISSION, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
+            if (u.scheme == "content" &&
+                checkUriPermission(u, android.os.Process.myPid(), android.os.Process.myUid(), flag) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                open.clipData = android.content.ClipData.newRawUri(name, u)
+                open.addFlags(flag)
+            }
+        }
         // the app comes in over the card (which holds still under it) on the sheet curve
         val rise = android.app.ActivityOptions.makeCustomAnimation(this, R.anim.preview_open_enter, R.anim.preview_open_exit).toBundle()
         startActivity(open, rise)

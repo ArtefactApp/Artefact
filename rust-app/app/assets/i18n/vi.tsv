@@ -6,13 +6,18 @@ comments_copy_text	Sao chép văn bản
 comments_edit	Sửa nhận xét
 common_back	Quay lại
 common_cancel	Hủy
+common_clear	Xóa nội dung
 common_create	Tạo
 common_delete	Xóa
 common_done	Xong
 common_file_unreadable	Không thể đọc tệp.
+common_ok	OK
 common_open	Mở
 common_password	Mật khẩu
+common_pause	Tạm dừng
+common_play	Phát
 common_post	Đăng
+common_redo	Làm lại
 common_rename	Đổi tên
 common_save	Lưu
 common_save_copy	Lưu bản sao
@@ -34,6 +39,7 @@ common_tool_read_aloud	Đọc thành tiếng
 common_tool_recognize_text	Nhận dạng văn bản
 common_tool_scan	Quét
 common_tool_set_password	Đặt mật khẩu
+common_undo	Hoàn tác
 common_wrong_password	Mật khẩu không chính xác.
 common_yesterday	Hôm qua
 common_your_name	Tên của bạn
@@ -50,7 +56,9 @@ desk_photos_to_pdf	Ảnh sang PDF
 desk_snapshots	Ảnh chụp
 desk_text	Văn bản
 desk_word_pdf	Pdf
+edit_colour	Màu
 edit_font	Phông chữ
+edit_underline	Gạch chân
 empty_audio_body	Chạm vào micrô và nói. Ghi chú giọng nói của bạn chỉ nằm trên điện thoại này.
 empty_audio_title	Nói gì đó đi
 empty_folders_title	Chưa có thư mục nào
@@ -88,11 +96,9 @@ folder_new	Thư mục mới
 folder_take_out	Lấy ra khỏi thư mục
 format_pdf	PDF
 gm_bloom	Lan tỏa
-gm_blur	Độ mờ
 gm_bounce	Độ nảy
 gm_brightness	Độ sáng
 gm_chromatic	Viền lăng kính
-gm_depth	Độ sâu
 gm_duration	Thời lượng
 gm_fine_tune	Tinh chỉnh
 gm_press	Nhấn
@@ -172,7 +178,12 @@ home_tool_add_comment	Thêm nhận xét
 home_unstar	Bỏ đánh dấu
 home_version	Phiên bản %1$s (bộ máy %2$s)
 home_version_copied	Đã sao chép phiên bản
+info_author	Tác giả
+info_page_size	Khổ trang
 info_size	Kích thước
+info_slides	Số trang chiếu
+info_title	Tiêu đề
+info_where	Vị trí
 licences_art	Biểu tượng và hình minh họa
 licences_data	Dữ liệu
 licences_engines	Engine tài liệu
@@ -183,9 +194,13 @@ licences_role_app	Ứng dụng Android mà Artefact phát triển từ đó
 licences_role_bridge	Kết nối ứng dụng với các engine
 licences_role_cmaps	Văn bản tiếng Trung, Nhật và Hàn trong PDF
 licences_role_doc_fonts	Tài liệu dùng phông chữ điện thoại không có
+licences_role_icons	Biểu tượng
+licences_role_mascots	Các linh vật
 licences_role_ocr	Nhận dạng văn bản trong bản quét
 licences_role_pdf	Đọc, vẽ, sửa, ký và lưu PDF
+licences_role_pdf_fonts	Phông chữ cho PDF không nhúng phông
 licences_role_photos	Xử lý và chỉnh sửa ảnh của bạn
+licences_role_rust	Ngôn ngữ và thư viện của các engine
 licences_role_sheets	Bảng tính và công thức
 licences_role_signatures	Chữ ký đánh máy
 licences_role_slides	Bài trình chiếu và chế độ trình chiếu
@@ -204,16 +219,42 @@ lock_note_locked	Đã khóa
 lock_note_unlock	Mở khóa ghi chú
 lock_unlock	Mở khóa
 lock_unlock_title	Mở khóa Artefact
+md_code	Mã
 md_open_as_pages	Mở dưới dạng trang
 mindmap_add_idea	Thêm ý tưởng
+mindmap_branch_colour	Màu nhánh
+mindmap_child	Ý con
+mindmap_dir_auto	Tự động
+mindmap_dir_ltr	Trái sang phải
+mindmap_dir_rtl	Phải sang trái
+mindmap_direction	Hướng
+mindmap_edit	Sửa
 mindmap_fit	Vừa màn hình
+mindmap_fold	Thu gọn
+mindmap_hint	Chạm vào một ý để chọn, chạm lần nữa để nhập. Kéo để di chuyển, hoặc thả lên ý khác.
 mindmap_indent	Thụt lề
+mindmap_layout	Bố cục
+mindmap_layout_balanced	Sơ đồ cân đối
+mindmap_layout_logic	Sơ đồ logic
+mindmap_layout_org	Sơ đồ tổ chức
+mindmap_layout_radial	Sơ đồ tỏa tròn
+mindmap_layout_timeline	Dòng thời gian
+mindmap_layout_tree	Sơ đồ cây
 mindmap_make	Biến thành sơ đồ tư duy
 mindmap_map_view	Dạng sơ đồ
+mindmap_no_matches	Không có kết quả
+mindmap_node_hint	Ý tưởng mới
 mindmap_outdent	Giảm thụt lề
+mindmap_outline	Dạng dàn ý
+mindmap_root_hint	Ý tưởng trung tâm
+mindmap_save_image	Lưu thành ảnh
+mindmap_save_opml	Xuất dưới dạng OPML
 mindmap_save_pdf	Lưu thành PDF
+mindmap_search	Tìm trong sơ đồ
 mindmap_sibling	Ý ngang hàng
+mindmap_style	Kiểu
 mindmap_title	Sơ đồ tư duy
+mindmap_unfold	Mở rộng
 msg_compress_no_gain	Tệp này đã nhỏ hết mức có thể.
 msg_copied	Đã sao chép
 msg_crop_all	Đã cắt mọi trang.
@@ -226,6 +267,8 @@ msg_not_opml	Tệp này không phải dàn ý sơ đồ tư duy (OPML).
 msg_ocr_not_installed	Bản dựng này chưa cài nhận dạng văn bản.
 msg_ocr_nothing	Không có trang nào cần nhận dạng
 msg_read_aloud_encrypted	Không dùng được Đọc thành tiếng cho tài liệu có mật khẩu.
+msg_read_aloud_resumed	Đọc tiếp từ chỗ bạn dừng
+msg_read_aloud_start_over	Đọc lại từ đầu
 msg_saved_downloads	Đã lưu thành %1$s trong Downloads
 msg_saved_downloads_size	Đã lưu thành %1$s trong Downloads (%2$s)
 msg_split_pdf_only	Tách chỉ dùng được với PDF
@@ -244,9 +287,17 @@ ocr_import_model	Nhập tệp ngôn ngữ
 ocr_language	Ngôn ngữ nhận dạng văn bản
 ocr_remove_model	Xóa %1$s
 office_export_pdf	Xuất dưới dạng PDF
+office_save_as	Lưu dưới dạng
+pages_at_end	Ở cuối
+pages_at_start	Ở đầu
+pages_blank_page	Trang trống
 pages_extract	Trích xuất
+pages_from_file	Từ tệp khác
+pages_from_scan	Từ bản quét
+pages_insert	Chèn
 pages_rotate_left	Trái
 pages_rotate_right	Phải
+pages_title	Trang
 photo_adjust	Điều chỉnh
 photo_blacks	Màu đen
 photo_blur	Làm mờ
@@ -274,15 +325,26 @@ photo_texture	Làm mềm / Tạo vân
 photo_vibrance	Độ rực màu
 photo_vignette	Làm tối viền
 photo_whites	Màu trắng
+prefs_color_blue	Xanh dương
+prefs_color_green	Xanh lá
+prefs_color_pink	Hồng
+prefs_color_yellow	Vàng
 preview_edit	Sửa
 preview_unlock	Mở khóa
 qr_scan_prompt	Hướng máy ảnh vào mã QR
 qr_scanner	Quét mã QR
 quick_todo_add_tile	Ô Việc cần làm trong Cài đặt nhanh
 quick_todo_new_list	Danh sách mới
+read_aloud_back_15	Lùi 15 giây
+read_aloud_forward_15	Tiến 15 giây
 read_aloud_language_selected	Đã chọn
+read_aloud_no_voice	Cần có giọng đọc chuyển văn bản thành giọng nói trên điện thoại này.
+read_aloud_read_again	Đọc lại
 read_aloud_stop_reading	Dừng đọc
+read_aloud_system_default	Mặc định hệ thống (%1$s)
 read_aloud_voice_settings	Cài đặt giọng đọc
+root_licence_rust_terms	MIT, Apache-2.0 và các giấy phép tương thích; xem NOTICE trong mã nguồn
+root_open_link_title	Mở trang web
 root_skip	Bỏ qua
 rs_archive_n	Lưu trữ (%d)
 rs_arrange_categories	Sắp xếp danh mục
@@ -352,9 +414,11 @@ seed_list_3	Thử Xem nhanh
 seed_list_title	Làm quen
 seed_note_body	Mỗi ngày là một khởi đầu mới. Hãy đón nhận nó bằng **hy vọng và can đảm**, và để mỗi khoảnh khắc truyền cảm hứng cho bạn lớn lên và tỏa sáng **rực rỡ hơn** trước.
 seed_note_title	Suy nghĩ trong ngày
+service_notification_paused	Đã tạm dừng
 settings_about	Giới thiệu
 settings_app_appearance	Giao diện ứng dụng
 settings_credits_body	Artefact được xây dựng trên mã nguồn mở: các engine PdfCraft, WordCraft, DeckCraft, GridCraft và LightCraft của storytold, PdfCraft cho Android của ArtCraft Team, và kính lỏng của Kyant0.
+settings_custom	Tùy chỉnh
 settings_customize_dock	Tùy chỉnh thanh dock
 settings_export_library	Xuất thư viện
 settings_export_library_failed	Không thể xuất thư viện.
@@ -401,8 +465,19 @@ settings_wallpaper_failed	Không dùng được ảnh đó
 settings_wallpaper_liquid	Chất lỏng
 settings_your_name	Tên của bạn
 settings_your_name_hint	Hiện phía trên lời chào ở Hôm nay
+sheet_clear	Xóa nội dung
+sheet_comma	Dấu phân cách hàng nghìn
+sheet_fill	Màu nền
+sheet_fill_none	Không tô nền
+sheet_insert_column	Chèn cột
+sheet_insert_row	Chèn hàng
+sheet_not_found	Không tìm thấy
 sheet_open_link	Mở liên kết
+sheet_percent	Phần trăm
+sheet_tap_to_type	Chạm để nhập giá trị hoặc =công thức
+sheet_wrap	Xuống dòng tự động
 sign_password_mismatch	Mật khẩu không khớp.
+sign_section_email	Email (không bắt buộc)
 thought_title	Suy nghĩ trong ngày
 thoughts_audios	Âm thanh
 thoughts_create_new	Tạo mới
@@ -418,6 +493,7 @@ tool_encryption	Mã hóa
 tool_split	Tách
 tool_text_to_pdf	Văn bản sang PDF
 toolbar_tool_text	Văn bản
+tools_about_passwords	Thông tin về mật khẩu
 tools_about_passwords_body	Bản sao được mã hóa bằng AES-256. Hãy giữ mật khẩu cẩn thận: không thể khôi phục nó. Để gỡ mật khẩu sau này, mở bản sao bằng mật khẩu đó rồi chọn Gỡ mật khẩu.
 tools_add_files	Thêm tệp
 tools_all_pages	Tất cả trang
@@ -440,6 +516,13 @@ tools_filter_grayscale	Thang độ xám
 tools_filter_light_text	Văn bản sáng
 tools_filter_original	Gốc
 tools_filter_whiteboard	Bảng trắng
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	Định dạng văn bản có định dạng (rtf)
+tools_format_text	Văn bản thuần (txt)
+tools_format_word	Word (docx)
 tools_or_make_new	Hoặc tạo mới
 tools_page_number	Trang %1$d
 tools_page_of	Trang %1$d / %2$d
@@ -467,16 +550,25 @@ viewer_add_comment	Thêm nhận xét
 viewer_add_image	Thêm hình ảnh
 viewer_add_text	Thêm văn bản
 viewer_copy_text	Sao chép văn bản
+viewer_find_in_document	Tìm trong tài liệu
+viewer_find_next	Tiếp theo
+viewer_find_previous	Trước
 voice_export	Lưu vào Downloads
 voice_export_name	Ghi chú giọng nói
 voice_import	Nhập âm thanh
 voice_imported	Đã thêm âm thanh vào bàn làm việc
 voice_limit_warning	Bản ghi sẽ dừng sau 30 phút.
 voice_mic_failed	Không thể khởi động micrô. Có thể ứng dụng khác đang sử dụng micrô.
+voice_mic_rationale	Artefact cần micrô để ghi nhận xét bằng giọng nói. Bạn có thể cho phép trong cài đặt của ứng dụng.
+voice_mic_title	Dùng micrô?
 voice_name_hint	Tên
 voice_name_it	Đặt tên
+voice_name_title	Đặt tên ghi chú giọng nói này
+voice_not_now	Để sau
 voice_note	Ghi chú giọng nói
 voice_nothing_recorded	Không có gì được ghi âm.
+voice_open_settings	Mở cài đặt
+voice_record_again	Ghi âm lại
 voice_record_comment	Ghi âm nhận xét
 voice_saved	Đã lưu ghi chú giọng nói
 voice_stop_recording	Dừng ghi âm
@@ -557,4 +649,13 @@ whatsnew_x_retyped	Chữ PDF được gõ lại không còn bị ẩn.
 whatsnew_x_rotate	Chữ trong PDF vẫn sắc nét khi xoay ngang.
 whatsnew_x_tabs	Tên trang tính dài nằm gọn trong thẻ.
 whatsnew_x_wallpaper	Chữ dễ đọc trên hình nền tùy chỉnh.
+word_align_center	Căn giữa
+word_align_left	Căn trái
+word_align_right	Căn phải
+word_body_text	Văn bản thường
+word_bold	Đậm
+word_bullets	Dấu đầu dòng
 word_edit	Sửa tài liệu
+word_heading	Tiêu đề
+word_italic	Nghiêng
+word_numbering	Đánh số

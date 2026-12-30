@@ -89,4 +89,5 @@
     <string name="widget_recent_description">The documents you read lately, the newest one a tap away.</string>
     <string name="widget_note_description">Your latest note as a paper card, the thought of the day to start.</string>
     <string name="widget_starred_description">Your starred documents, the newest one a tap away.</string>
+    <string name="preview_choose_apps">Choose apps for Open. Clear all to open directly in Artefact.</string>
 </resources>

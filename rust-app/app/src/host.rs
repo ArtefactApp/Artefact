@@ -53,6 +53,14 @@ fn ask(ctx: &mut Context, what: &str, args: &[(&str, &str)]) {
     ctx.host_commands.push(HostCommand::OpenUrl(url));
 }
 
+/// Writes a Markdown file's text back to the document it was imported from,
+/// where Android still allows it (nothing to do on a desktop).
+pub fn save_back(ctx: &mut Context, path: &Path) {
+    if ANDROID {
+        ask(ctx, "save_back", &[("path", &path.to_string_lossy())]);
+    }
+}
+
 /// Opens the system share sheet with the file at `path` (of type `mime`, such
 /// as `image/png`) and `text`. The file must be in `share/` of the app's files folder.
 /// On a desktop the text is copied and a toast says so.

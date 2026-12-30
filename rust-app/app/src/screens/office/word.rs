@@ -96,18 +96,18 @@ enum Key2 {
 }
 
 const KEYS: [(Key2, Line, &str); 12] = [
-    (Key2::Undo, Line::Undo, "Undo"),
-    (Key2::Redo, Line::Redo, "Redo"),
-    (Key2::Bold, Line::Bold, "Bold"),
-    (Key2::Italic, Line::Italic, "Italic"),
-    (Key2::Underline, Line::Underline, "Underline"),
-    (Key2::Bullets, Line::Bullets, "Bullets"),
-    (Key2::Numbering, Line::Numbering, "Numbering"),
-    (Key2::Left, Line::AlignLeft, "Align left"),
-    (Key2::Center, Line::AlignCenter, "Centre"),
-    (Key2::Right, Line::AlignRight, "Align right"),
-    (Key2::Heading, Line::Heading, "Heading"),
-    (Key2::Body, Line::Body, "Body text"),
+    (Key2::Undo, Line::Undo, crate::i18n::tk("common_undo")),
+    (Key2::Redo, Line::Redo, crate::i18n::tk("common_redo")),
+    (Key2::Bold, Line::Bold, crate::i18n::tk("word_bold")),
+    (Key2::Italic, Line::Italic, crate::i18n::tk("word_italic")),
+    (Key2::Underline, Line::Underline, crate::i18n::tk("edit_underline")),
+    (Key2::Bullets, Line::Bullets, crate::i18n::tk("word_bullets")),
+    (Key2::Numbering, Line::Numbering, crate::i18n::tk("word_numbering")),
+    (Key2::Left, Line::AlignLeft, crate::i18n::tk("word_align_left")),
+    (Key2::Center, Line::AlignCenter, crate::i18n::tk("word_align_center")),
+    (Key2::Right, Line::AlignRight, crate::i18n::tk("word_align_right")),
+    (Key2::Heading, Line::Heading, crate::i18n::tk("word_heading")),
+    (Key2::Body, Line::Body, crate::i18n::tk("word_body_text")),
 ];
 
 /// The paper and its ink, for light and dark.
@@ -748,7 +748,7 @@ pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut Words, cx: 
                         let slot = ui.allocate(vec2(40.0, h));
                         let r = ui.interact(ui.make_id(("dock key", label)), slot, Sense::Click);
                         if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, slot) {
-                            n.label(*label);
+                            n.label(crate::i18n::tt(label));
                         }
                         let ink = ui.surface.text_color();
                         if *on {

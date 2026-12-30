@@ -669,13 +669,13 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     };
     if page.writing.is_some() {
         let mut items = vec![
-            (Glyph::Check, "Done", true),
-            (Glyph::Bold, "Bold", true),
-            (Glyph::Italic, "Italic", true),
-            (Glyph::Code, "Code", true),
+            (Glyph::Check, crate::i18n::tr("common_done"), true),
+            (Glyph::Bold, crate::i18n::tr("word_bold"), true),
+            (Glyph::Italic, crate::i18n::tr("word_italic"), true),
+            (Glyph::Code, crate::i18n::tr("md_code"), true),
         ];
         if paragraph {
-            items.push((Glyph::Heading, "Heading", true));
+            items.push((Glyph::Heading, crate::i18n::tr("word_heading"), true));
         }
         let picked = editor::toolbar(ctx, area, &items);
         match picked {
@@ -698,7 +698,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let items = [
             (Glyph::Plus, "Add paragraph", true),
             (Glyph::Checklist, "Add task", true),
-            (Glyph::Heading, "Heading", true),
+            (Glyph::Heading, crate::i18n::tr("word_heading"), true),
         ];
         match editor::toolbar(ctx, area, &items) {
             Some(0) => page.write_new(None, ""),
@@ -731,7 +731,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if open.page.doc.source != open.saved {
         let wait = 0.7 - (ctx.time - open.changed_at);
         if wait <= 0.0 || share || pages || back {
-            if !open.save() {
+            if open.save() {
+                crate::host::save_back(ctx, &open.path);
+            } else {
                 open.changed_at = ctx.time;
                 ctx.toast(Some(Icon::Info), "Couldn't save the file.");
             }

@@ -111,14 +111,14 @@ impl Bar<'_> {
                         },
                     )
                 };
-                out.back = skip(ui, cx - 76.0, Line::RotateCcw, "Back 15 seconds");
-                out.forward = skip(ui, cx + 76.0, Line::RotateCw, "Forward 15 seconds");
+                out.back = skip(ui, cx - 76.0, Line::RotateCcw, crate::i18n::tr("read_aloud_back_15"));
+                out.forward = skip(ui, cx + 76.0, Line::RotateCw, crate::i18n::tr("read_aloud_forward_15"));
                 let (icon, label) = if self.playing {
-                    (Line::Pause, "Pause")
+                    (Line::Pause, crate::i18n::tr("common_pause"))
                 } else if self.finished {
-                    (Line::Restart, "Read again")
+                    (Line::Restart, crate::i18n::tr("read_aloud_read_again"))
                 } else {
-                    (Line::Play, "Play")
+                    (Line::Play, crate::i18n::tr("common_play"))
                 };
                 out.toggle = ui.in_rect(
                     "read aloud play",

@@ -24,14 +24,19 @@ pub struct State {
     pub voice_notes: voice_notes::State,
 }
 
-/// The language tag Read aloud speaks in: Settings ▸ Read aloud language
-/// (an index of `settings::data::VOICES`), "" for the phone's own.
+/// The language tag Read aloud speaks in: Settings ▸ Read aloud language,
+/// "" for the phone's own.
 pub fn speech_lang(data: &Data) -> &'static str {
-    const TAGS: [&str; 14] = [
-        "ar", "zh-CN", "nl-NL", "en-IN", "en-GB", "en-US", "fr-FR", "de-DE", "it-IT", "ja-JP", "pt-BR", "ru-RU",
-        "es-ES", "es-US",
-    ];
-    data.prefs.voice.and_then(|i| TAGS.get(i).copied()).unwrap_or("")
+    static TAGS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let Some(tag) = data.prefs.speech_tag.as_deref() else { return "" };
+    let mut tags = TAGS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(known) = tags.iter().find(|k| **k == tag) {
+        return known;
+    }
+    // Leaked once per language ever chosen: the players hold the tag as &'static.
+    let kept: &'static str = Box::leak(tag.to_string().into_boxed_str());
+    tags.push(kept);
+    kept
 }
 
 /// Read aloud's speed (an index of [`player::SPEEDS`]), the same in the

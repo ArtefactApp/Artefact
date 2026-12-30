@@ -80,9 +80,9 @@ pub fn rationale_dialog(ctx: &mut Context, open: &mut bool) {
         ctx,
         Id::new("voice mic rationale"),
         open,
-        "Use the microphone?",
-        "Artefact needs the microphone to record voice comments. You can allow it in the app's settings.",
-        &["Not now", "Open settings"],
+        crate::i18n::tr("voice_mic_title"),
+        crate::i18n::tr("voice_mic_rationale"),
+        &[crate::i18n::tr("voice_not_now"), crate::i18n::tr("voice_open_settings")],
     );
     if pick == Some(1) {
         if crate::host::ANDROID {
@@ -192,7 +192,7 @@ impl VoiceSheet {
 
 fn subtitle(phase: Phase, paused: bool, playing: bool) -> &'static str {
     match (phase, paused, playing) {
-        (Phase::Recording, true, _) => "Paused",
+        (Phase::Recording, true, _) => crate::i18n::tr("service_notification_paused"),
         (Phase::Recording, false, _) => "Recording\u{2026}",
         (Phase::Recorded, _, true) => "Playing\u{2026}",
         (Phase::Recorded, _, false) => "Listen before posting",
@@ -210,9 +210,9 @@ fn mic_rationale(st: &mut VoiceSheet, ctx: &mut Context) {
         ctx,
         Id::new("mic rationale"),
         &mut open,
-        "Use the microphone?",
+        crate::i18n::tr("voice_mic_title"),
         "Artefact needs the microphone to record voice comments. You can allow it in the app’s settings.",
-        &["Not now", "Open settings"],
+        &[crate::i18n::tr("voice_not_now"), crate::i18n::tr("voice_open_settings")],
     );
     if pick == Some(1) {
         crate::voice::export::open_app_settings(ctx);
@@ -431,7 +431,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
         };
         let side_offset = (w * 0.34).min(112.0);
         if phase == Phase::Recording {
-            delete = labelled(ui, row.center().x - side_offset, Line::Trash, "Cancel", TOMATO);
+            delete = labelled(ui, row.center().x - side_offset, Line::Trash, crate::i18n::tr("common_cancel"), TOMATO);
             let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(60.0));
             stop = ui.in_rect("stop recording", b, |ui| {
                 ui.add(
@@ -446,17 +446,17 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
                 ui,
                 row.center().x + side_offset,
                 if paused { Line::Play } else { Line::Pause },
-                if paused { "Resume" } else { "Pause" },
+                if paused { "Resume" } else { crate::i18n::tr("common_pause") },
                 if paused { SKY } else { ink },
             );
         } else {
-            delete = labelled(ui, row.center().x - side_offset, Line::Trash, "Delete", TOMATO);
+            delete = labelled(ui, row.center().x - side_offset, Line::Trash, crate::i18n::tr("common_delete"), TOMATO);
             let b = Rect::from_center_size(vec2(row.center().x, cy), Vec2::splat(60.0));
             toggle = ui.in_rect("play recording", b, |ui| {
                 ui.add(
                     LineButton::new(
                         if playing { Line::Pause } else { Line::Play },
-                        if playing { "Pause" } else { "Play" },
+                        if playing { crate::i18n::tr("common_pause") } else { crate::i18n::tr("common_play") },
                     )
                     .diameter(60.0)
                     .icon_size(24.0)
@@ -464,7 +464,7 @@ pub fn show(st: &mut VoiceSheet, ctx: &mut Context) -> Outcome {
                 )
                 .clicked()
             });
-            again = labelled(ui, row.center().x + side_offset, Line::RotateCcw, "Record again", ink);
+            again = labelled(ui, row.center().x + side_offset, Line::RotateCcw, crate::i18n::tr("voice_record_again"), ink);
         }
     });
     st.levels = levels;

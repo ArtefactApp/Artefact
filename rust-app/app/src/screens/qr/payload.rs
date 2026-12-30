@@ -72,15 +72,15 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Link => "Link",
+            Kind::Link => crate::i18n::tr("qr_link"),
             Kind::Wifi => "Wi-Fi network",
-            Kind::Contact => "Contact",
-            Kind::Email => "Email",
+            Kind::Contact => crate::i18n::tr("qr_contact"),
+            Kind::Email => crate::i18n::tr("qr_email"),
             Kind::Phone => "Phone number",
-            Kind::Sms => "Message",
-            Kind::Location => "Location",
+            Kind::Sms => crate::i18n::tr("qr_message"),
+            Kind::Location => crate::i18n::tr("qr_location"),
             Kind::Event => "Event",
-            Kind::Text => "Text",
+            Kind::Text => crate::i18n::tr("photo_text"),
         }
     }
 
@@ -175,14 +175,14 @@ impl Make {
 
     pub fn title(self) -> &'static str {
         match self {
-            Make::Link => "Link",
-            Make::Text => "Text",
-            Make::Contact => "Contact",
-            Make::Wifi => "Wi-Fi",
-            Make::Email => "Email",
-            Make::Phone => "Phone",
-            Make::Sms => "SMS",
-            Make::Location => "Location",
+            Make::Link => crate::i18n::tr("qr_link"),
+            Make::Text => crate::i18n::tr("photo_text"),
+            Make::Contact => crate::i18n::tr("qr_contact"),
+            Make::Wifi => crate::i18n::tr("qr_wifi"),
+            Make::Email => crate::i18n::tr("qr_email"),
+            Make::Phone => crate::i18n::tr("qr_phone"),
+            Make::Sms => crate::i18n::tr("qr_sms"),
+            Make::Location => crate::i18n::tr("qr_location"),
             Make::Event => "Event",
         }
     }
@@ -204,17 +204,17 @@ impl Make {
     pub fn fields(self) -> &'static [&'static str] {
         match self {
             Make::Link => &["Web address"],
-            Make::Text => &["Message"],
+            Make::Text => const { &[crate::i18n::tk("qr_message")] },
             Make::Contact => {
-                &["Your name", "Phone (optional)", "Email (optional)", "Profile link (optional)"]
+                const { &[crate::i18n::tk("common_your_name"), crate::i18n::tk("my_qr_phone"), crate::i18n::tk("sign_section_email"), crate::i18n::tk("my_qr_link")] }
             }
-            Make::Wifi => &["Network name", "Password"],
-            Make::Email => &["Email address", "Subject (optional)"],
+            Make::Wifi => const { &[crate::i18n::tk("qr_network"), crate::i18n::tk("common_password")] },
+            Make::Email => const { &["Email address", crate::i18n::tk("qr_subject")] },
             Make::Phone => &["Phone number"],
             Make::Sms => &["Phone number", "Message (optional)"],
-            Make::Location => &["Latitude", "Longitude"],
+            Make::Location => const { &[crate::i18n::tk("qr_lat"), crate::i18n::tk("qr_lon")] },
             Make::Event => {
-                &["Event name", "Starts (2026-12-31 18:00)", "Ends (2026-12-31 19:00)", "Place (optional)"]
+                const { &[crate::i18n::tk("qr_event_name"), "Starts (2026-12-31 18:00)", "Ends (2026-12-31 19:00)", "Place (optional)"] }
             }
         }
     }

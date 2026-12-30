@@ -191,6 +191,9 @@ final class HostBridge {
                     case "share_text":
                         shareText(uri.getQueryParameter("text"));
                         break;
+                    case "save_back":
+                        docs.saveBack(uri.getQueryParameter("path"));
+                        break;
                     case "share_many":
                         shareMany(uri.getQueryParameter("paths"), uri.getQueryParameter("mime"));
                         break;

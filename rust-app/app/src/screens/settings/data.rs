@@ -1,7 +1,7 @@
 //! The fixed lists of Settings: languages, read aloud voices, and the open
 //! source works Artefact is built from.
 
-use crate::i18n::{tk, tr};
+use crate::i18n::tk;
 /// A language the interface is translated to.
 #[allow(dead_code)]
 pub struct Language {
@@ -19,28 +19,6 @@ pub const LANGUAGES: [Language; 12] = {
     }
     out
 };
-
-/// The voices the phone's speech engine offers, by name in the current
-/// language, sorted.
-pub const VOICES: [&str; 14] = [
-    "Arabic",
-    "Chinese (China)",
-    "Dutch (Netherlands)",
-    "English (India)",
-    "English (United Kingdom)",
-    "English (United States)",
-    "French (France)",
-    "German (Germany)",
-    "Italian (Italy)",
-    "Japanese (Japan)",
-    "Portuguese (Brazil)",
-    "Russian (Russia)",
-    "Spanish (Spain)",
-    "Spanish (United States)",
-];
-
-/// The language the phone itself speaks.
-pub const SYSTEM_LANGUAGE: &str = "English (United States)";
 
 /// One open source work: its name, what it does here, its licence and
 /// authors, and where it lives.
@@ -181,8 +159,8 @@ pub const GROUPS: [Group; 6] = [
     Group {
         title: tk("licences_art"),
         credits: &[
-            credit("Lucide", "Icons", "ISC · Lucide Contributors", "https://lucide.dev"),
-            credit("bot-avatars", "The mascots", "MIT · Jakub Antalik", "https://github.com/jakubantalik"),
+            credit("Lucide", crate::i18n::tk("licences_role_icons"), "ISC · Lucide Contributors", "https://lucide.dev"),
+            credit("bot-avatars", crate::i18n::tk("licences_role_mascots"), "MIT · Jakub Antalik", "https://github.com/jakubantalik"),
         ],
     },
     Group {
@@ -190,7 +168,7 @@ pub const GROUPS: [Group; 6] = [
         credits: &[
             credit(
                 "PDFium font data",
-                "Fonts for PDFs that don't embed theirs",
+                crate::i18n::tk("licences_role_pdf_fonts"),
                 "BSD-3-Clause · Foxit Software Inc. and the PDFium Authors",
                 "https://pdfium.googlesource.com/pdfium",
             ),
@@ -206,8 +184,8 @@ pub const GROUPS: [Group; 6] = [
         title: tk("licences_platform"),
         credits: &[credit(
             "Rust and its crates",
-            "The engines' language and libraries",
-            "MIT, Apache-2.0 and compatible licences; see NOTICE in the source",
+            crate::i18n::tk("licences_role_rust"),
+            crate::i18n::tk("root_licence_rust_terms"),
             "https://www.rust-lang.org",
         )],
     },

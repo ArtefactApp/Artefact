@@ -21,16 +21,16 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | ✅ document rises out of the touch (scale 0.3 to 1, corners 44 to 0, fade), desk stays; falls back on Back (rust-glass `cached_layer_scaled`) | shell.rs |
 | Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ✅ the desk is not redrawn while the document covers it | n/a |
 | PDF tabs (several open documents, tab sheet, PdfTab picker) | viewer/PdfTabSheet.kt, MainActivity.kt:102-179, ToolScreens FilePickKind.PdfTab | ✅ built in the viewer lane (screens/viewer/tabs.rs, Data::pdf_tabs, tab-count button) | screens/viewer/tabs.rs |
-| Open in new window (split screen / tablet) | FileMenu.kt:149 | 🟡 menu row shows when width >= 600, action is a toast | screens/files/menu.rs:108 |
+| Open in new window (split screen / tablet) | FileMenu.kt:149 | ✅ menu row from 600 pt wide opens `WindowActivity` (`host::open_window`) (needs a phone test) | screens/files/menu.rs:108 |
 | Launcher shortcuts (Quick to-do, Open files) | res/xml/shortcuts.xml | ✅ | launch.rs:231, host.rs:122 |
-| Quick Settings To-do tile | todo/QuickTodoTile, SettingsScreen.kt:204 | 🟡 built (Android tile opens the floating Quick to-do); needs a phone test | rust-app/android (QuickTodoActivity), screens/todo/quick.rs |
-| Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | 🟡 built (rendered glass cards, instant ticks); needs a phone test | widgets.rs, rust-app/android ArtefactWidgets.kt |
-| Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | 🟡 Quick Preview ported, untested on phone; open-with handoff pending | screens/quick_preview, launch.rs |
+| Quick Settings To-do tile | todo/QuickTodoTile, SettingsScreen.kt:204 | ✅ the Android tile opens the floating Quick to-do (needs a phone test) | rust-app/android (QuickTodoActivity), screens/todo/quick.rs |
+| Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | ✅ built (rendered glass cards, instant ticks); a locked note shows its title and "Locked" only (needs a phone test) | widgets.rs, rust-app/android ArtefactWidgets.kt |
+| Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | ✅ `DocBridge` takes VIEW and SEND, Quick Preview card for VIEW (needs a phone test) | screens/quick_preview, launch.rs |
 | App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ✅ Rust side: with the switch on, a full-screen cover and `host::authenticate("Unlock Artefact")` at start; Unlock asks again; Java answers `auth` (untested on a phone) | screens/settings/app_lock.rs, lib.rs |
 | Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | ✅ keys run only while the setting is on (screens/viewer/keys.rs); `lib.rs` also queues them as `ViewerKey` in `Data::viewer_keys` (`take_viewer_keys`), which the viewer does not drain yet (capped at 16) | screens/viewer/keys.rs, mod.rs, lib.rs, mock.rs |
 | Keep screen on (setting, 30 min idle) | doc 00 §4.7, MainActivity | ✅ documents keep the screen on until 30 min without a touch: the viewer (`keep_awake`) and `lib.rs` for a viewer, sheet, Word or pages screen (`host::keep_screen_on`; the two overlap) | screens/viewer/mod.rs keep_awake, lib.rs |
 | Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
-| RTL, TalkBack labels, large font | doc 00 §7 | 🟡 some `ui.access` labels; no RTL (rust-glass has no layout direction, see the translations row) | kit/ |
+| RTL, TalkBack labels, large font | doc 00 §7 | 🟡 `Theme::rtl` stays off: with it on, `Ui::padded` in rust-glass does not mirror and screen titles and section labels are cut off at the right edge (library fix needed). Some `ui.access` labels. TalkBack needs an Android accessibility adapter and large font a text scale, both in rust-glass | kit/ |
 
 ## 2. Onboarding (doc 01) and What's new
 
@@ -151,7 +151,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 |---|---|---|---|
 | Header: Back, title "Files" with count ("n files"), ⋯ button | FilesScreen.kt:158-171 | ✅ | screens/files/mod.rs |
 | Search: capsule that stretches out of a button, clear button, IME Search, hint "Search your files" | SearchCapsule :342 | ✅ (rust-glass stretch; Kotlin shows a plain capsule) | mod.rs:246-290 |
-| Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 results grouped with count; starts-with first done (model.rs:125) | files/model.rs |
+| Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 grouped with count, starts-with first; bug: `Stamp` is now a time, so files/model.rs sorts oldest first (needs `Reverse(modified)`, also in the Starred and Device tabs) | files/model.rs |
 | Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ✅ n/a: the Kotlin app stores them (`recentSearches`) but no screen lists them, so nothing is seen | n/a |
 | Kind chips under the search | none in Kotlin: kinds are only in the ⋯ menu (FilesScreen.kt:225) | ✅ n/a | files/model.rs Kind |
 | Tabs Recent / Starred / On device (glass tabs, accent colours), clears selection on change | :192-203 | ✅ | mod.rs:246 |
@@ -163,7 +163,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Glass list panels of at most N rows, hairline from the name on | :310-330 | ✅ | mod.rs, rows.rs |
 | Row: paper thumbnail, name, when, star toggle (Rise/Fall haptic), ⋯ file menu | FileListItem (Common.kt) | ✅ | rows.rs:100 |
 | Row tap opens the document by kind; long press ticks / starts selection (Bloom) | FileListItem | ✅ | rows.rs:179 |
-| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | 🟡 close, count, delete, Share (`host::share_docs`; several at once use the `share_many` host command, Java side to answer), Combine (opens on the ticked files), Remove from recent | mod.rs:178-232 |
+| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | ✅ close, count, delete, Share (`share_many` answered in Java), Combine, Remove from recent (needs a phone test) | mod.rs:178-232 |
 | ⋯ menu: Sort by date / name (tick), Reverse order (switch) | :270-275 | ✅ | menu.rs:more_rows |
 | ⋯ menu: Show kind (8 kinds with tick) | :277-281 | ✅ | menu.rs:183 |
 | ⋯ menu: Clear recent (Recent tab, with files) | :284 | ✅ | menu.rs, actions.rs |
@@ -234,23 +234,23 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Look & feel: Customize dock | settings_customize_dock | ✅ see Create dock | dock_page.rs |
 | Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | ✅ row cycles, persisted | mod.rs |
 | Look & feel: Home categories (show, order, move up/down) | settings_home_categories | ✅ (page "Categories", Move up/down) | pages.rs |
-| Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | 🟡 row on Android sends host command quick_todo_tile; Java side to answer | host_rows.rs |
+| Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | ✅ row asks Android to add the tile (`quick_todo_tile`) (needs a phone test) | host_rows.rs |
 | Look & feel: Reduce transparency | settings_reduce_transparency | ✅ in Glass and motion (Accessibility) | glass_motion/lab.rs |
 | Look & feel: App language (page, system default, note value) | settings_language | ✅ page with the 12 languages, system default names the phone's language, value on the row, switch without restart (`i18n::choose`, kept in prefs); only Settings, What's new and the seed cards are translated so far | pages.rs, data.rs, i18n.rs |
 | Look & feel: Liquid glass & motion row with "preset · preset" value | settings_glass_motion | ✅ | mod.rs:236-240 |
 | Look & feel: Haptic feedback toggle | settings_haptics | ✅ | mod.rs:245 |
 | Personalization: Your name (dialog, shown above Today's greeting) | settings_your_name | ✅ | dialogs.rs |
-| Personalization: App lock | lock_app | 🟡 switch kept, host command app_lock?on=; Java side to ask for fingerprint at start | mod.rs, host_rows.rs |
+| Personalization: App lock | lock_app | ✅ switch, cover and prompt on return (`SettingsBridge`) (needs a phone test) | mod.rs, host_rows.rs |
 | Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | ✅ the Gallery tile asks for a picture every time (phone: photo picker, desktop: file dialog) and sets Gallery on success; drawn by wallpaper.rs | mod.rs, host_rows.rs, wallpaper.rs |
 | Home: Documents only (hide notes etc.) | n/a in Kotlin | ✅ Rust extra | mod.rs:272 |
 | Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ✅ page: English, imported models, Remove, Import (file picker, kept in ocr/); engine use of the model not wired | pages.rs |
-| Reading: Read aloud language | settings_read_aloud_language | 🟡 page kept; voice list still the mock list; Voice settings sends host command voice_settings | pages.rs |
+| Reading: Read aloud language | settings_read_aloud_language | ✅ the languages of the phone's speech engine by name, kept as a language tag; Voice settings opens Android's (needs a phone test) | pages.rs |
 | Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ documents open in the chosen mode; turning it in the viewer keeps the choice | mod.rs, viewer/mod.rs |
 | Reading: Quick Preview toggle | settings_quick_preview | ✅ | mod.rs |
-| Reading: Preferred apps for Quick Preview | preview_preferred_apps | 🟡 row (shown when Quick Preview is on) sends host command preferred_apps; Java picker to do | mod.rs |
+| Reading: Preferred apps for Quick Preview | preview_preferred_apps | ✅ row (when Quick Preview is on) opens the app picker (`configurePreferredApps`) (needs a phone test) | mod.rs |
 | Reading: Keep copies of opened files | settings_keep_copies | ✅ (row only) | mod.rs |
 | Reading: Open button in documents | settings_open_button | ✅ Open takes Share's place; holding it shares | viewer/bars.rs |
-| Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch kept, host command pdf_recents_cards?on=; Java side to do | mod.rs |
+| Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch and pref only. A card per PDF needs several windows in one process (rust-glass runs one event loop per process, and processes would overwrite each other's store) | mod.rs |
 | Reading: Keep the screen on | home_keep_screen_on | ✅ row and behaviour (30 min idle; section 1) | mod.rs, lib.rs, viewer/mod.rs |
 | Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ the viewer hides the status bar unless on and the bars show (host command status_bar?hidden=; Java side to answer) | viewer/mod.rs, host.rs |
 | Reading: Show the number of search results | home_search_count | ✅ (row) | mod.rs |
@@ -290,14 +290,16 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
 | App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | ✅ 12 languages, tick, switches live (cached layers laid out again) | pages.rs |
-| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | 🟡 `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages (only the keys the code asks for, `tr("key")`, English fallback, test that every key exists). In use: Settings (all pages, What's new, language page), the seed note and list. Home, Files, Tools, viewer and the rest still use English literals in other lanes' files (they swap `"Text"` for `tr("kotlin_key")` and run the script). Arabic is shaped but not mirrored (rust-glass has no RTL layout) | i18n.rs, screens/settings/ |
-| Read aloud language page | :477 | 🟡 see Settings | pages.rs |
-| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules for the 12 languages, tested; dates follow the chosen language (`i18n::medium_date`, `month_day`, `weekday_name`, used by mock.rs Stamp); RTL mirroring not done: rust-glass has no layout direction (every Ui row, scroll and painter is left to right), so it is a library-wide change, not contained | i18n.rs |
+| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | ✅ `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages; notes, tools, QR, audio, mind map, sheet, Word and settings strings that Kotlin has go through `tr`; Arabic is not mirrored (see the RTL row). English still where Kotlin has no string, and in the Files, viewer and Home code where a literal is left | i18n.rs, screens/settings/ |
+| Read aloud language page | :477 | ✅ system default, the engine's languages, loading and no-voice states, Voice settings (needs a phone test) | pages.rs |
+| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules, tested; dates follow the chosen language; Arabic is not mirrored. `Theme::rtl` stays off: with it on, `Ui::padded` in rust-glass does not mirror and screen titles and section labels are cut off at the right edge | i18n.rs |
 | Per-app language via Android LocaleManager | AppLocale.kt:35-49 | ✅ Settings choice told to Android (`app_language`: LocaleManager 13+, base-context locale before); the phone's language reaches Rust as `ARTEFACT_LOCALE` from the activity; needs a phone test | i18n.rs |
 
 ---
 
 ## Counts (rows by status)
+
+✅ 233 done, 🟡 5 partial, ❌ 0 missing (recounted 2026-12-30). The table and list below are older.
 
 | Screen | ✅ | 🟡 | ❌ |
 |---|---|---|---|

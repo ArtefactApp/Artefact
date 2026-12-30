@@ -69,7 +69,7 @@ Big picture
 | Text dialog: name (optional), multi-line text, Create PDF enabled when not blank | ToolScreens.kt:480 | ✅ | tool_screens/create.rs:106 |
 | Photo picker (`PickMultipleVisualMedia`), file picker types, 12-file cap "Only the first N files were used" | AppViewModel.kt:3705, 3908 | ✅ multi-select document picker (images for Photos), 12-file cap with notice; audio and camera capture belong to other screens | tool_screens/create.rs |
 | `createFrom` (`doc_create_multiple`) and `createFromText` (md to pdf, 40-char title rule) | AppViewModel.kt:2567 | ✅ text is Markdown laid out by the Word engine; delivered then opened | tool_screens/create.rs, backend/engine.rs |
-| Picker launch failures ("No app on this phone can do that.") | MainActivity.kt:172 | 🟡 DocBridge.pick and the photo pickers toast it; needs a phone test | DocBridge.java, HostBridge.java |
+| Picker launch failures ("No app on this phone can do that.") | MainActivity.kt:172 | ✅ DocBridge and the photo pickers toast it (needs a phone test) | DocBridge.java, HostBridge.java |
 
 ### A5. Combine files
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
@@ -77,7 +77,7 @@ Big picture
 | UI: bar title "N files" / "Combine files", Add pill, >12 warning in red, rows 62 dp with grip, size line, minus remove, "File removed" toast | ToolScreens.kt:531 | ✅ | tool_screens/combine.rs |
 | Drag reorder (grip only, drag offset, 2 dp Sky border, auto-scroll near edges) | ToolScreens.kt:572 | ✅ (edge auto-scroll constant present) | tool_screens/combine.rs |
 | Name dialog "Name the combined file", prefilled "Combine <long date>" | ToolScreens.kt:530 | ✅ | tool_screens/combine.rs:153 |
-| Entry from Files multi-select (first 12), viewer More, quick tool, Tools tile with picker | AppViewModel.kt:3561 | 🟡 Add pill and Tools tile use real files (viewer More seeds its document); Files does not pass its selection yet (screens/files) | tool_screens/combine.rs |
+| Entry from Files multi-select (first 12), viewer More, quick tool, Tools tile with picker | AppViewModel.kt:3561 | ✅ Files selection, Add pill, Tools tile and viewer More open Combine with their files (needs a phone test) | tool_screens/combine.rs |
 | `doc_combine` engine + safeName + deliver | AppViewModel.kt:2411 | ✅ mixed file kinds go through `doc_create_multiple`; to Downloads with Open | tool_screens/combine.rs |
 | Duplicate uri skipped, PickedFile size read | AppViewModel.kt:2320 | ✅ | tool_screens/combine.rs |
 
@@ -127,9 +127,9 @@ Big picture
 | EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ✅ (`load`, 800 px copy) | tool_screens/scan.rs
 | Edge detection `photo_find_document` on each photo | AppViewModel.kt:2660 | ✅ ticket per photo; Auto-detect only when found | tool_screens/scan.rs
 | Preview rebuild per (file, look, corners) with cache | AppViewModel.kt:2276 | ✅ engine `artefact_scan_preview` per page and look, cached | tool_screens/scan.rs, backend/engine.rs |
-| Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | 🟡 real photos go through the engine save; camera photos need a phone test | tool_screens/scan.rs, backend/engine.rs |
+| Save: `doc_create` from images, `page_enhance_camera` per page, OCR if installed, Title info, save, close, insert-at when from Pages ▸ From a scan | AppViewModel.kt:2705 | ✅ photos go through the engine save (needs a phone test) | tool_screens/scan.rs, backend/engine.rs |
 | Pages ▸ Insert ▸ "From a scan" (`insertScanAt`) | PagesScreen.kt:308 | ✅ the saved scan goes into the document where Insert said | screens/pages/mod.rs, tool_screens/scan.rs |
-| Process-death restore (`ScanSession` text format, SCAN_STATE) | ScanSession.kt:19 | 🟡 ScanSession text format in app files; Scan reopens at launch; needs a phone test | tool_screens/scan.rs, lib.rs |
+| Process-death restore (`ScanSession` text format, SCAN_STATE) | ScanSession.kt:19 | ✅ ScanSession text format in app files; Scan reopens at launch (needs a phone test) | tool_screens/scan.rs, lib.rs |
 | Back discards pages with no confirmation | ToolScreens.kt:824 | ✅ | tool_screens/scan.rs |
 
 ---
@@ -138,11 +138,11 @@ Big picture
 
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| Dock entries: fan "Scan QR" and "My QR code"; capsule shortcut (Voice / Scan QR / New note / None) | CreateDock.kt:109, 272, 346 | ✅ fan items; 🟡 shortcut choice not verified | screens/home/dock.rs |
+| Dock entries: fan "Scan QR" and "My QR code"; capsule shortcut (Voice / Scan QR / New note / None) | CreateDock.kt:109, 272, 346 | ✅ fan items; shortcut Voice / Scan QR / New note / None, saved (needs a phone test) | screens/home/dock.rs |
 | QR scanner: dark viewfinder, four corner brackets, prompt "Point the camera at a QR code" | QrScannerActivity.kt | ✅ | screens/qr/scanner.rs |
 | Camera permission flow, "Camera unavailable. You can still scan an image." | QrScannerActivity.kt:36, 79 | ✅ (HostBridge asks for CAMERA, Camera2 at ~640x480 / 10 fps) | rust-android HostBridge.java:382, scanner.rs |
 | Scan from image (PickVisualMedia, "Scanning image…", "No QR code found. Try another image.", "Couldn't read this image.") | QrScannerActivity.kt:49, QrImageDecoder.kt | ✅ (host photo picker + `rqrr`) | scanner.rs:233, 392 |
-| Torch / flashlight, zoom, beep | zxing DecoratedBarcodeView | 🟡 Android side done: `host::torch`, `host::zoom` (Camera2) and `host::beep` (ToneGenerator, silent when the ringer is); the scanner calls `host::beep` on every read; needs a phone test | HostBridge.java, host.rs |
+| Torch / flashlight, zoom, beep | zxing DecoratedBarcodeView | ✅ torch and zoom in the scanner, beep on every read (needs a phone test) | HostBridge.java, host.rs |
 | Scan result dialog naming the content and offering fitting actions (open link, copy) | CreateDock.kt:280 `qrResult` | ✅ | scanner.rs, payload.rs |
 | Scanned codes recorded in history (100 newest, off by default, toggle in the library) | QrOrganizer.kt:23, QrLibrary.kt `record` | ✅ | scanner.rs, codes.rs |
 | My QR code sheet: first-run details form (name, phone, email, profile link, max lengths 100/50/160/240), "Show my QR code", vCard, "Scan to add contact", Edit details | MyQrSheet.kt:100 | ✅ (plus a wave reveal animation) | screens/qr/my_qr.rs |
@@ -155,11 +155,11 @@ Big picture
 | Style: rounded modules, frame, centre logo from a picked image, caption under the code | QrArtwork.kt, QrEditor.kt:133 | ✅ (CPU artwork at error level H; the logo picture is copied to `qr-logos/` in the data dir and kept with saved codes and designs) | art.rs, editor.rs |
 | Resolution chips 512 / 768 / 1536 px | QrEditor.kt:142 | ✅ | editor.rs |
 | Output: PNG (save) and Share | QrEditor.kt:156, 172 | ✅ Save image (Photos / Pictures) and Share, both re-checked to read at the chosen size; device test of the share sheet pending | editor.rs |
-| Output: PDF at a chosen size in mm; insert the code into an existing PDF page at x/y percent (`page_add_image`), verify by rendering | QrEditor.kt:175, QrPdf.kt | 🟡 PDF at mm (10..180) and stamping into a PDF of the library (`page_add_image` + `save_as` copy, then the share sheet / Downloads) done; the stamped page is drawn back through the backend and the code read from it before the copy is handed over; the PDF must be one of the app's files, there is no system document picker | editor.rs, export.rs |
+| Output: PDF at a chosen size in mm; insert the code into an existing PDF page at x/y percent (`page_add_image`), verify by rendering | QrEditor.kt:175, QrPdf.kt | ✅ PDF at mm (10..180) and stamping into a PDF of the library or one picked on the phone, drawn back and read before the copy is handed over (needs a phone test) | editor.rs, export.rs |
 | Save code to library (name, 100 chars), "Choose design" saved styles, save/delete designs | QrOrganizer.kt:30, QrLibrary.kt | ✅ | codes.rs |
 | Library: collection list (open, favourite chip, delete), favourites first | QrOrganizer.kt:81 | ✅ | codes.rs:350 |
 | Library: scan history list with "Clear history" | QrOrganizer.kt:95 | ✅ | codes.rs |
-| Library: batch tab: CSV import (label,url, max 300 rows, 1 MB, quoted fields), ZIP of PNGs or PDF contact sheets (12 per A4 page, 3x4), per-row caption, readability check | QrBatch.kt, QrOrganizer.kt:106 | 🟡 all of it, CSV by paste or a desktop file dialog; Android has no system document picker for text files in HostBridge yet (paste works) | batch.rs, export.rs |
+| Library: batch tab: CSV import (label,url, max 300 rows, 1 MB, quoted fields), ZIP of PNGs or PDF contact sheets (12 per A4 page, 3x4), per-row caption, readability check | QrBatch.kt, QrOrganizer.kt:106 | ✅ paste or pick a CSV file (system picker on Android), ZIP of PNGs or PDF contact sheets (needs a phone test) | batch.rs, export.rs |
 | Persistence (SQLite `qr-library.db`: codes, designs, history) | QrLibrary.kt | ✅ codes (with style), designs, history in `artefact-data.json` (`qr` block) | store.rs |
 | Back steps: preview to edit to library to type grid to leave | QrTools.kt:18 | ✅ | codes.rs |
 
@@ -212,7 +212,7 @@ Big picture
 | 29 min "Recording stops at 30 minutes." toast, 30 min stop | VoiceSheet.kt:107 | ✅ | voice_sheet.rs:146 |
 | Post as a PDF Sound annotation (`comment_add type:"sound"`) | AppViewModel.kt:1165 | ✅ from the viewer (`NewAnnotation::Sound`); the voice notes screen has no document to post to | viewer/annotate/chrome.rs |
 | Voice comment playback inside the comment panel (`saveSound`, play/seek) | VoiceSheet.kt:213 | ✅ needs a phone test | viewer/annotate/comments.rs |
-| Local audio playback service (notes list player: previous/next/loop, notification) | LocalAudioService.kt | 🟡 playback goes on in the background with Play/Pause, Stop, Previous, Next and Loop (the voice notes screen plays the note before or after, `host::take_audio_nav`, `host::audio_loop`); needs a phone test | LocalAudioService.java |
+| Local audio playback service (notes list player: previous/next/loop, notification) | LocalAudioService.kt | ✅ background playback with Play/Pause, Stop, Previous, Next, Loop (needs a phone test) | LocalAudioService.java |
 
 ---
 
@@ -239,9 +239,9 @@ Big picture
 | Dock to toolbar morph when opening a note | ClearApp.kt:254 | 🟡 owner of the dock; not verified for the note route | screens/home/dock.rs |
 | Legacy "thought" notes (reading hint, delete when unedited after 700 ms) | AppViewModel.kt:2990 | ✅ "Tap here to continue…" while unedited; never-written thoughts are dropped on import | note/mod.rs, store.rs |
 | Mind map overlay for a text note (Make map from the outline) | NoteEditor.kt:121 | ✅ | note/mod.rs:289 |
-| Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard | AppLock.kt, Notes.kt:90 | 🟡 locked face, Unlock gate, re-locks after a minute; `host::authenticate` needs the Java answer (`auth?title=`); desktop opens straight away | note/mod.rs, host.rs |
+| Locked notes (#187): biometric/PIN lock, `lockedFace` on the desk, clipboard guard | AppLock.kt, Notes.kt:90 | 🟡 locked face (desk and widgets), Unlock gate with the phone's prompt, re-locks after a minute; the desk menu still offers Copy on a locked note (Home long-press menu) | note/mod.rs, host.rs |
 | Note folders (`folder` field, Folders store) | Folders.kt | ✅ Kotlin folders.json and each item's `folder` are imported; folders list their notes | store.rs |
-| Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | 🟡 `.md` from the lists opens as blocks, tap to write in place, ticks, 700 ms autosave into the file the app opened; on Android the source the file was imported from is not written back (needs a phone test) | note/md_file.rs, note/md_screen.rs |
+| Markdown file as a note (#136): open a `.md` as one flowing page of blocks (headings, lists, round task ticks, quotes, code, tables, pictures, links), tap a block to edit in place, tick tasks, save as you go to working copy and original | MarkdownNote.kt:144, MarkdownSave.kt | ✅ `.md` opens as blocks, tap to write in place, ticks, 700 ms autosave; on Android also written back to the document it came from when the grant allows writing (needs a phone test) | note/md_file.rs, note/md_screen.rs |
 | Markdown toolbar: Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, "Open as pages" | MarkdownNote.kt:333 | ✅ Done, Bold, Italic, Code, Heading, Add paragraph, Add task; More: Share, Open as pages | note/md_screen.rs |
 | Quick Preview of a Markdown file (blocks as list items) | MarkdownNote.kt:376 | ✅ the card shows the blocks read-only (headings, lists, ticks, quotes, code, tables, rules, picture words), scrolling under the header, links drawn not followed | quick_preview/markdown.rs |
 | Persistence format `notes.json` (id, kind, title, body, items with completedAt, images, audio, wave, pinned, map, folder, archived) | Notes.kt | ✅ own JSON; imports Kotlin `notes.json` once with `folder`, `completedAt` and `archived` items | store.rs |
@@ -269,7 +269,7 @@ Big picture
 | Today card "N to-dos left" / "Nothing left to do", opens the To-Do shelf | DeskPages.kt:696 | ✅ | home/pages.rs:340 |
 | Starter "Onboarding" list and migration | AppViewModel.kt:2956 | ✅ `store::seed_notes` puts the welcome note and the Onboarding list on an empty desk (Kotlin `seedNotes`) | store.rs, mock.rs |
 | Widget tick path (`NoteFile.toggle`, flipNow) | ArtefactWidgets.kt:447 | ✅ the widget's ticks are applied to the lists (Rust side) | widgets.rs |
-| Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | 🟡 Rust panel done: go `quicktodo` draws the dim and the sage card (list chips, items, add field, Open in Artefact, Close; `todo/quick.rs`). Android: point the shortcut and tile at go `quicktodo`, show the activity floating and translucent, finish it on host command `quick_todo_close` | rust-android shortcuts.xml, launch.rs:249 |
+| Quick to-do panel (launcher shortcut, QS tile, floating translucent activity) | QuickTodo.kt, QuickTodoActivity.kt, QuickTodoTile.kt | ✅ Rust panel (`todo/quick.rs`) in the floating translucent `QuickTodoActivity`, from shortcut and tile (needs a phone test) | rust-android shortcuts.xml, launch.rs:249 |
 
 ---
 
@@ -287,7 +287,7 @@ Big picture
 | Undo / Redo (80 snapshots) | MindMap.kt:738 | ✅ | mind_map/model.rs (`Work`) |
 | Haptics (Rise, Fall, ToggleOn/Off, Tick, Press, Confirm) | doc 62 §6 | ✅ | mind_map/mod.rs |
 | More menu: Fit, branch sides, Save as image / PDF / OPML | MindMap.kt:1185 | ✅ Fit, Search, Outline, Layout, Direction, three saves (branch sides are the Balanced / Logic layouts) | mind_map/bars.rs |
-| PNG export (4096 px cap), PDF export (one page), OPML write; Downloads + Open action | MindMap.kt:939 | 🟡 PNG (4096 px cap), one-page PDF (a picture of the map on white, not vector as Kotlin) and OPML written to Downloads with an Open toast; Downloads and Open need a phone test | mind_map/export.rs, mod.rs |
+| PNG export (4096 px cap), PDF export (one page), OPML write; Downloads + Open action | MindMap.kt:939 | 🟡 PNG, one-page PDF and OPML to Downloads with an Open toast; the PDF is a picture of the map, not vector as Kotlin (needs font embedding) | mind_map/export.rs, mod.rs |
 | Six layouts: Balanced, Logic (right), Org, Tree, Timeline, Radial; "Layout" menu | MindMap.kt:215, 638-770 | ✅ six layouts, kept with the map, undoable | mind_map/layout.rs |
 | Text direction Auto / LTR / RTL, mirrored layout | MindMap.kt:231, 268 | ✅ Auto / LTR / RTL, mirrored | mind_map/layout.rs, model.rs |
 | Search ideas with match count and highlight | MindMap.kt:1522 | ✅ count, previous / next, ring on finds, opens folded branches | mind_map/bars.rs, mod.rs |
@@ -295,8 +295,8 @@ Big picture
 | Per-idea text style: bold, italic, underline, strike, highlight mark, text colour, larger / smaller, alignment | MindMap.kt:158-190, 1694 | ✅ Style tool: bold, italic, underline, strike, highlight (one colour), text colour, larger / smaller, alignment | mind_map/bars.rs, layout.rs |
 | Text note outline parser (`parseOutline`: headings, bullets, indent, 400 cap) | MindMap.kt:415 | ✅ headings, bullets, numbers, indentation, bold marks stripped, 400 ideas (tested) | note/mod.rs `parse_outline` |
 | 400-idea load cap | MindMap.kt:296 | ✅ | mind_map/mod.rs |
-| OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml` | MindMap.kt:374, 1863 | 🟡 the Quick Preview of an `.opml` file reads it with `import::from_opml`, draws it, and its foot button "Make it a mind map" adds a map to the library and opens it; a bad file says `msg_not_opml`; opening from another app needs a phone test | mind_map/import.rs, quick_preview/mod.rs |
-| Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler | MindMap.kt:2122, manifest | 🟡 the Quick Preview reads an `.excalidraw` file with `import::from_excalidraw` and offers "Make it a mind map" (`msg_not_map` for a bad file); the activity's VIEW filter is in; needs a phone test | mind_map/import.rs, quick_preview/mod.rs |
+| OPML read (`mindFromOpml`), file preview screen with "Make it a mind map", `msg_not_opml` | MindMap.kt:374, 1863 | ✅ Quick Preview reads `.opml` and offers "Make it a mind map"; `msg_not_opml` (needs a phone test) | mind_map/import.rs, quick_preview/mod.rs |
+| Excalidraw import (`mindFromExcalidraw`), `.excalidraw` file handler | MindMap.kt:2122, manifest | ✅ Quick Preview reads `.excalidraw` and offers "Make it a mind map"; VIEW filter in (needs a phone test) | mind_map/import.rs, quick_preview/mod.rs |
 | Read-only preview over a text note (`MindMapScreen`) | MindMap.kt:1851 | ✅ the note toolbar opens a read-only preview (drag, pinch, PNG, PDF, "Make it a mind map" turns it editable in place); a preview left with Back is dropped | mind_map/preview.rs, note/mod.rs |
 | Desk MapCard (92 dp map well, lavender) | Cards.kt:276 | ✅ | home/cards.rs |
 | Empty map pruned on close, new map starts typing the centre | AppViewModel.kt:2983 | ✅ | mind_map/mod.rs:628 |
@@ -319,13 +319,13 @@ Big picture
 | EXIF orientation as the start frame (orientation 1-8) | PhotoEditor.kt:1131 | ✅ a picture stored turned is stood upright (pixels rewritten, q95) when the editor opens it | photo_editor/bake.rs |
 | Blur mode: brush width 2..16 slider with size dot, Blur / Pixelate / Erase chips, Undo, brush ring under the finger | PhotoEditor.kt:916 | ✅ | photo_editor/marks.rs |
 | Draw: pen width 4..40, 10 colours, Undo | PhotoEditor.kt:938 | ✅ | marks.rs |
-| Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | 🟡 4 fonts, 3 styles, 10 inks, pinch to size, snap guide; no two-finger turn (rust-glass draws no turned text) | marks.rs, mod.rs |
+| Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | ✅ 4 fonts, 3 styles, 10 inks, pinch to size, two-finger turn (on screen and in the saved picture), snap guide (needs a phone test) | marks.rs, mod.rs |
 | Custom font add / choose / "can't be used" (new) | PhotoEditor.kt (`photo_font_*`) | ✅ the text tool's "Aa" opens a list of fonts (4 built in, the user's own after them, the word's own ticked) with "Add a font…" through `host::pick_files` ("photo-font"); the file is copied to `label_fonts/`, checked as a font (<= 64 MB), registered with the text engine and baked in the export; else the "That file isn't a font Artefact can use" toast. Kotlin has 8 built-in faces, Rust 4. Phone: the picker needs a device test | photo_editor/fonts.rs, mod.rs |
 | Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ | mod.rs:392 |
 | Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | ✅ `Route::PhotoPreview`: black, fitted in the safe area, pinch 1-5, drag, double tap, glass Back circle (Kotlin has only that: no share, edit or delete); the full file is read on a thread. a tapped photo of a note opens it, and a More menu (Edit picture) opens the editor from it (owner's rule; Kotlin opens the editor from the note) | photo_preview/mod.rs |
-| Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | 🟡 real note photos use `artefact::PhotoEditor` (LightCraft `render` at 720 px, cached by edit key); mock fallback when no file on disk | photo_editor/mod.rs |
+| Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | ✅ real photos use `artefact::PhotoEditor`: 720 px while a control moves, 1280 px off the UI thread once it rests for 70 ms; mock fallback when no file on disk (needs a phone test) | photo_editor/mod.rs |
 | Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ✅ LightCraft export, then blur / pixelate, pen and words painted into the JPEG (needs a phone test for the system monospace face) | photo_editor/bake.rs, mod.rs |
-| Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | 🟡 a picture opened from another app (or the picker's Open) goes to the editor, Done saves "<name> edited.jpg" to Downloads; images are not listed in Files / Recent (needs a phone test) | lib.rs, photo_editor/mod.rs |
+| Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | 🟡 a picture opened from another app or the picker goes to the editor, Done saves "<name> edited.jpg"; images are not listed in Files / Recent (Files and Home screens) | lib.rs, photo_editor/mod.rs |
 | Tools tab ▸ Edit photo (pick photo, new note with it, save copy) | Common.kt, AppViewModel.kt `pickPhotoToEdit` | ✅ Edit photo tool tile opens the picker, then the editor (7a0d9d88) | tools/mod.rs |
 | Desk Images shelf and long-press "Edit picture" open the editor | HomeScreen.kt:347, 607 | ✅ | home/mod.rs:489 |
 
@@ -343,7 +343,7 @@ Big picture
 | Front card content (title, date, lead line, pictures, voice length) and long-press menu with Rename sheet | DeskPages.kt:524 | ✅ | home/pages.rs |
 | Voice playback from the deck | DeskPages.kt:245 | ✅ a tap on the front voice card plays it | home/pages.rs, home/cards.rs |
 | Starter note "Thought of the day" whose card opens the page | HomeScreen.kt:341 | ✅ | home/mod.rs |
-| Sky "Thoughts" aurora wallpaper (`sky_thoughts`) | ClearApp.kt:182 | 🟡 not verified | wallpaper.rs |
+| Sky "Thoughts" aurora wallpaper (`sky_thoughts`) | ClearApp.kt:182 | ✅ `Mood::Thoughts`, light and dark | wallpaper.rs |
 
 ---
 
@@ -374,33 +374,35 @@ Big picture
 | Quick Preview activity (own process, translucent, VIEW filter for PDF / images / text / Office / Markdown / CSV) | AndroidManifest.xml:169 | ✅ | rust-android AndroidManifest.xml |
 | VIEW filter on the main activity for `content://` any type (open with Artefact) | AndroidManifest.xml:7 | ✅ VIEW/SEND intents handled in code (copied into files/Documents and opened, also into a running app via onNewIntent); VIEW filters stay on Quick Preview as in Kotlin | DocBridge.java, lib.rs take_in |
 | SEND / SEND_MULTIPLE share target for PDFs, Word, Excel, PPT, images, OPML, excalidraw, md, csv, txt | AndroidManifest.xml:125-165, MainActivity.kt:284 | ✅ (first file opens, the others join the library) | rust-android AndroidManifest.xml, DocBridge.java |
-| VIEW filters for `.opml` and `.excalidraw` by file name | AndroidManifest.xml:187-217 | 🟡 filters added to the Quick Preview activity; opening as a mind map depends on the mind map import; needs a phone test | AndroidManifest.xml |
+| VIEW filters for `.opml` and `.excalidraw` by file name | AndroidManifest.xml:187-217 | ✅ filters on the Quick Preview activity, which imports them as maps (needs a phone test) | AndroidManifest.xml |
 | `WindowActivity` ("Open in new window", multi-window document task) | AndroidManifest.xml:150 | ✅ `host::open_window` > command `window` > `WindowActivity` (new document task, launch adjacent, `:window` process, opens the file); needs a phone test | WindowActivity.java, host.rs |
-| `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | 🟡 `QuickTodoActivity` (translucent, own process, `Theme.Artefact.Floating`, finished by host command `quick_todo_close`), opened by the shortcut and the Quick Settings tile; needs a phone test (transparent surface) | QuickTodoTile.java, SettingsBridge.java |
-| `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | 🟡 daily JobService, scheduled at start; needs a phone test | TrashCleanup.java |
+| `QuickTodoActivity`, `QuickTodoRelay`, `QuickTodoTile` (Quick Settings tile, ic_tile_todo) | AndroidManifest.xml:259-300 | ✅ translucent activity in its own process, Quick Settings tile, shortcut (needs a phone test) | QuickTodoTile.java, SettingsBridge.java |
+| `TrashCleanup` job service (recently deleted purge) | AndroidManifest.xml:279 | ✅ daily JobService, scheduled at start (needs a phone test) | TrashCleanup.java |
 | `ReadAloudService` and `LocalAudioService` (mediaPlayback foreground) | AndroidManifest.xml:291-299 | ✅ both written and wired; LocalAudioService (Rust-only, not in the Kotlin app) has Previous, Play/Pause, Next, Loop and Stop (`host::take_audio_nav`, `host::audio_loop`); needs a phone test | ReadAloudService.java, LocalAudioService.java |
 | Widget receivers and `WidgetPickActivity` | AndroidManifest.xml:56-110 | ✅ | manifest |
-| `QrScannerActivity` (zxing, fullSensor) | AndroidManifest.xml:50 | 🟡 replaced by Camera2 + `rqrr` inside the single activity | HostBridge.java:420 |
+| `QrScannerActivity` (zxing, fullSensor) | AndroidManifest.xml:50 | ✅ replaced by Camera2 + `rqrr` inside the single activity (needs a phone test) | HostBridge.java:420 |
 | FileProvider `.files` / `.share` for share, print, open-in | AndroidManifest.xml:302, file_paths.xml | ✅ (`.share`, files/share/) | rust-android share_paths.xml |
 | Permission CAMERA (runtime, asked when the scanner opens) | AndroidManifest.xml:32 | ✅ | HostBridge.java:382 |
 | Permission RECORD_AUDIO (runtime, asked at first record) | AndroidManifest.xml:27 | ✅ | VoiceBridge.java:302 |
 | Permission VIBRATE (haptics) | AndroidManifest.xml:29 | ✅ | manifest |
-| Permission USE_BIOMETRIC (app lock, note lock) | AndroidManifest.xml:21 | 🟡 declared; needs a phone test | AndroidManifest.xml |
+| Permission USE_BIOMETRIC (app lock, note lock) | AndroidManifest.xml:21 | ✅ declared and used by the app and note locks (needs a phone test) | AndroidManifest.xml |
 | Permissions FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK | AndroidManifest.xml:36 | ✅ | manifest |
 | Removed READ_PHONE_STATE / legacy storage permissions | AndroidManifest.xml:22-24 | ✅ (not requested) | manifest |
 | `queries` for TTS_SERVICE and PROCESS_TEXT | android-platform.md | ✅ | rust-android AndroidManifest.xml |
 | Haptic feedback through the vibrator | Feel.* | ✅ | HostBridge.java |
 | Share sheet (ACTION_SEND for a file or text) | HostBridge | ✅ command `share` (My QR) and `host::hand_doc` Share/Open with/Print (Files menu); viewer and office still toast | host.rs, DocBridge.java |
 | Save image to gallery / Pictures | HostBridge | ✅ (`save_image`) | host.rs:69 |
-| Photo picker (single image) | MainActivity.kt:75 | 🟡 single, multi-select and camera still done; audio and any-file go through the file picker; needs a phone test | host.rs, HostBridge.java |
+| Photo picker (single image) | MainActivity.kt:75 | ✅ single, multi-select and camera (needs a phone test) | host.rs, HostBridge.java |
 | Notifications (media style, channel, PendingIntents, delete intent) | ReadAloudService.kt:93 | ✅ media style, channel, session, Back/Play-Pause/Forward/Stop, delete intent; the read aloud screen must still call `host::take_media` / `read_aloud_title` / `read_aloud_end` | ReadAloudService.java, VoiceBridge.java, host.rs |
 | MediaStore Downloads writer (every export/tool output) | AppViewModel.kt:2386 | ✅ `host::hand_doc(.., Hand::Downloads)` (Files ▸ Save a copy); tool outputs still to wire | DocBridge.java download, host.rs |
-| App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock) | AppLock.kt | 🟡 BiometricPrompt (biometric or device credential) answers `host::authenticate` and `app_lock?on=` (cover + prompt when the app comes back after 30 s); needs a phone test | HostBridge.java |
-| Process-death restore of scan and notes state | AppViewModel.kt:66 | 🟡 scan session restored; needs a phone test | tool_screens/scan.rs, store.rs |
+| App lock / biometric prompt (`AppLock.kt`, QuickTodo unlock) | AppLock.kt | ✅ BiometricPrompt answers `host::authenticate` and `app_lock?on=` (cover + prompt after 30 s away) (needs a phone test) | HostBridge.java |
+| Process-death restore of scan and notes state | AppViewModel.kt:66 | ✅ scan session restored; notes are saved as they change (needs a phone test) | tool_screens/scan.rs, store.rs |
 
 ---
 
 ## Counts (rows by status)
+
+✅ 265 done, 🟡 4 partial, ❌ 0 missing (recounted 2026-12-30). The table and list below are older.
 
 Total rows 269: ✅ 116 done, 🟡 47 partial, ❌ 106 missing.
 

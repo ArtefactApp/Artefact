@@ -30,15 +30,15 @@ pub(super) fn size_text(bytes: u64) -> String {
 /// The tiles: what each is, and its value.
 pub(super) fn tiles(doc: &Document, info: &DocInfo) -> Vec<(&'static str, String)> {
     let deck = doc.kind == DocKind::Slides;
-    let mut out = vec![(if deck { "Slides" } else { "Pages" }, info.pages.len().to_string())];
+    let mut out = vec![(if deck { crate::i18n::tr("info_slides") } else { crate::i18n::tr("pages_title") }, info.pages.len().to_string())];
     let size = if info.file_size > 0 { size_text(info.file_size) } else { doc.size_label() };
-    out.push(("Size", size));
+    out.push((crate::i18n::tr("info_size"), size));
     if let Some(p) = info.pages.first() {
-        out.push(("Page size", page_size_name(p.width, p.height)));
+        out.push((crate::i18n::tr("info_page_size"), page_size_name(p.width, p.height)));
     }
     let folder = info.path.as_deref().and_then(|p| p.parent()).and_then(|p| p.file_name());
     if let Some(f) = folder {
-        out.push(("Where", f.to_string_lossy().into_owned()));
+        out.push((crate::i18n::tr("info_where"), f.to_string_lossy().into_owned()));
     }
     out
 }
@@ -111,7 +111,7 @@ pub(super) fn sheet(ctx: &mut Context, open: &mut bool, doc: &Document, info: &D
                 ui.space(8.0);
             }
             // What the file says about itself.
-            let about: Vec<(&str, &str)> = [("Title", info.title.as_deref()), ("Author", info.author.as_deref())]
+            let about: Vec<(&str, &str)> = [(crate::i18n::tr("info_title"), info.title.as_deref()), (crate::i18n::tr("info_author"), info.author.as_deref())]
                 .into_iter()
                 .filter_map(|(k, v)| v.map(str::trim).filter(|v| !v.is_empty()).map(|v| (k, v)))
                 .collect();

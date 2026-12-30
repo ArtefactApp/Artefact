@@ -195,12 +195,61 @@ fn label(img: &mut RgbImage, fonts: &mut FontSystem, cache: &mut SwashCache, l: 
     let mut dots = Vec::new();
     buffer.draw(fonts, cache, TextColor::rgb(255, 255, 255), |x, y, w, h, c| dots.push((x, y, w, h, c.a())));
     let center = place.screen(l.pos);
-    let at = center - vec2(tw, th) * 0.5;
+    if l.rotation.abs() <= 1e-3 {
+        stamp(img, l, &dots, vec2(tw, th), size, center);
+        return;
+    }
+    // Turned: drawn upright over black and over white, which together say what it
+    // covers and in which colour, then laid on the picture turned about its middle.
+    let reach = (vec2(tw, th) * 0.5 + Vec2::splat(0.5 * size)).length().ceil();
+    let side = (reach * 2.0) as u32 + 1;
+    let middle = Vec2::splat(reach);
+    let mut black = RgbImage::from_pixel(side, side, image::Rgb([0; 3]));
+    let mut white = RgbImage::from_pixel(side, side, image::Rgb([255; 3]));
+    stamp(&mut black, l, &dots, vec2(tw, th), size, middle);
+    stamp(&mut white, l, &dots, vec2(tw, th), size, middle);
+    lay_turned(img, &black, &white, center, middle, l.rotation);
+}
+
+/// The layer drawn over black and white, onto `img`, turned `angle` radians clockwise.
+fn lay_turned(img: &mut RgbImage, black: &RgbImage, white: &RgbImage, center: Vec2, middle: Vec2, angle: f32) {
+    let (sin, cos) = angle.sin_cos();
+    let reach = middle.x;
+    let xs = (center.x - reach).floor().max(0.0) as u32..((center.x + reach).ceil().max(0.0) as u32).min(img.width());
+    let ys = (center.y - reach).floor().max(0.0) as u32..((center.y + reach).ceil().max(0.0) as u32).min(img.height());
+    for y in ys {
+        for x in xs.clone() {
+            let d = vec2(x as f32 + 0.5, y as f32 + 0.5) - center;
+            let s = middle + vec2(d.x * cos + d.y * sin, d.y * cos - d.x * sin) - Vec2::splat(0.5);
+            if s.x < 0.0 || s.y < 0.0 || s.x >= (black.width() - 1) as f32 || s.y >= (black.height() - 1) as f32 {
+                continue;
+            }
+            let (x0, y0) = (s.x as u32, s.y as u32);
+            let (fx, fy) = (s.x - x0 as f32, s.y - y0 as f32);
+            let sample = |layer: &RgbImage, c: usize| {
+                let at = |dx, dy| layer.get_pixel(x0 + dx, y0 + dy).0[c] as f32;
+                let top = at(0, 0) * (1.0 - fx) + at(1, 0) * fx;
+                let bottom = at(0, 1) * (1.0 - fx) + at(1, 1) * fx;
+                top * (1.0 - fy) + bottom * fy
+            };
+            let px = img.get_pixel_mut(x, y);
+            for c in 0..3 {
+                let (b, w) = (sample(black, c), sample(white, c));
+                px.0[c] = (b + px.0[c] as f32 * (w - b) / 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+}
+
+/// The label upright with its middle at `center`.
+fn stamp(img: &mut RgbImage, l: &Label, dots: &[(i32, i32, u32, u32, u8)], text: Vec2, size: f32, center: Vec2) {
+    let (tw, th) = (text.x, text.y);
+    let at = center - text * 0.5;
     let ink = INKS[l.ink % INKS.len()];
     let dark = Color::rgb(0.078, 0.078, 0.078);
-    let mut put = |img: &mut RgbImage, off: Vec2, color: Color, alpha: f32| {
+    let put = |img: &mut RgbImage, off: Vec2, color: Color, alpha: f32| {
         let (ox, oy) = ((at.x + off.x).round() as i32, (at.y + off.y).round() as i32);
-        for &(x, y, w, h, a) in &dots {
+        for &(x, y, w, h, a) in dots {
             for yy in 0..h as i32 {
                 for xx in 0..w as i32 {
                     blend(img, ox + x + xx, oy + y + yy, color, a as f32 / 255.0 * alpha);
@@ -264,5 +313,21 @@ mod tests {
         assert!((60..140).contains(&img.get_pixel(48, 48).0[0]));
         assert_ne!(img.get_pixel(48, 77), before.get_pixel(48, 77));
         assert_eq!(img.get_pixel(5, 48), before.get_pixel(5, 48));
+    }
+
+    #[test]
+    fn turned_words_stand_on_end_in_the_export() {
+        let extent = |rotation: f32| {
+            let mut img = RgbImage::from_pixel(200, 200, image::Rgb([128; 3]));
+            let mut m = Marks::default();
+            m.labels.push(Label { text: "wide words".into(), pos: vec2(0.5, 0.5), size: 0.1, rotation, ink: 2, style: 1, font: 0 });
+            paint(&mut img, &m, Dim { w: 1.0, h: 1.0 }, 0.0, Crop::WHOLE);
+            let changed: Vec<_> = img.enumerate_pixels().filter(|p| p.2.0 != [128; 3]).map(|p| (p.0, p.1)).collect();
+            let span = |v: Vec<u32>| v.iter().max().unwrap_or(&0) - v.iter().min().unwrap_or(&0);
+            (span(changed.iter().map(|p| p.0).collect()), span(changed.iter().map(|p| p.1).collect()))
+        };
+        let (upright, turned) = (extent(0.0), extent(std::f32::consts::FRAC_PI_2));
+        assert!(upright.0 > upright.1 * 2);
+        assert!(turned.1 > turned.0 * 2);
     }
 }

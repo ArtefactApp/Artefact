@@ -376,10 +376,10 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         if list.nav(ui, row).clicked {
             state.page = Page::Ocr;
         }
-        let voice = data.prefs.voice.map_or_else(
-            || trf("settings_language_system", &[&data::SYSTEM_LANGUAGE]),
-            |i| data::VOICES[i].to_string(),
-        );
+        let voice = match &data.prefs.speech_tag {
+            None => trf("settings_language_system", &[&crate::i18n::system_name()]),
+            Some(tag) => pages::speech_languages().into_iter().find(|(t, _)| t == tag).map_or_else(|| tag.clone(), |(_, n)| n),
+        };
         let row = Row::new(tr("settings_read_aloud_language")).icon(Icon::Volume, Color::INDIGO).note(&voice).chevron();
         if list.nav(ui, row).clicked {
             state.page = Page::ReadAloud;
@@ -453,7 +453,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ];
         for (label, body, icon, tile, on) in toggles {
             if list.toggle(ui, Row::new(label).icon(icon, tile).note(body).tint(Color::TEAL), on)
-                && label.starts_with("Separate PDF")
+                && label == tr("settings_pdf_recents_cards")
             {
                 host_rows::tell(ui.ctx, "pdf_recents_cards", *on);
             }

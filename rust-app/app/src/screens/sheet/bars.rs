@@ -40,11 +40,11 @@ pub(super) struct Bars {
 
 /// The fills of the Fill menu: name, colour.
 const FILLS: [(&str, Option<u32>); 5] = [
-    ("Yellow", Some(0xFFF2A8)),
-    ("Green", Some(0xC9F2D0)),
-    ("Blue", Some(0xCFE3FF)),
-    ("Pink", Some(0xFFD3E0)),
-    ("No fill", None),
+    (crate::i18n::tk("prefs_color_yellow"), Some(0xFFF2A8)),
+    (crate::i18n::tk("prefs_color_green"), Some(0xC9F2D0)),
+    (crate::i18n::tk("prefs_color_blue"), Some(0xCFE3FF)),
+    (crate::i18n::tk("prefs_color_pink"), Some(0xFFD3E0)),
+    (crate::i18n::tk("sheet_fill_none"), None),
 ];
 
 /// A key of the dock.
@@ -79,24 +79,24 @@ enum Face2 {
 impl Key {
     fn label(self) -> &'static str {
         match self {
-            Key::Pdf => "Export as PDF",
-            Key::SaveAs => "Save as",
-            Key::Print => "Print",
-            Key::Share => "Share",
-            Key::Undo => "Undo",
-            Key::Redo => "Redo",
-            Key::Bold => "Bold",
-            Key::Italic => "Italic",
-            Key::Fill => "Fill colour",
-            Key::Left => "Align left",
-            Key::Center => "Centre",
-            Key::Right => "Align right",
-            Key::Wrap => "Wrap text",
-            Key::Percent => "Percent",
-            Key::Comma => "Thousands separator",
-            Key::InsertRow => "Insert row",
-            Key::InsertColumn => "Insert column",
-            Key::Clear => "Clear contents",
+            Key::Pdf => crate::i18n::tr("office_export_pdf"),
+            Key::SaveAs => crate::i18n::tr("office_save_as"),
+            Key::Print => crate::i18n::tr("home_print"),
+            Key::Share => crate::i18n::tr("common_share"),
+            Key::Undo => crate::i18n::tr("common_undo"),
+            Key::Redo => crate::i18n::tr("common_redo"),
+            Key::Bold => crate::i18n::tr("word_bold"),
+            Key::Italic => crate::i18n::tr("word_italic"),
+            Key::Fill => crate::i18n::tr("sheet_fill"),
+            Key::Left => crate::i18n::tr("word_align_left"),
+            Key::Center => crate::i18n::tr("word_align_center"),
+            Key::Right => crate::i18n::tr("word_align_right"),
+            Key::Wrap => crate::i18n::tr("sheet_wrap"),
+            Key::Percent => crate::i18n::tr("sheet_percent"),
+            Key::Comma => crate::i18n::tr("sheet_comma"),
+            Key::InsertRow => crate::i18n::tr("sheet_insert_row"),
+            Key::InsertColumn => crate::i18n::tr("sheet_insert_column"),
+            Key::Clear => crate::i18n::tr("sheet_clear"),
         }
     }
 
@@ -358,7 +358,7 @@ impl Core {
             );
             // The field, then what it found.
             let status = if none {
-                Some(("Not found".to_string(), ink))
+                Some((crate::i18n::tr("sheet_not_found").to_string(), ink))
             } else if hits > 0 {
                 Some((format!("{}/{}", self.grid.hit + 1, hits), s.secondary_color()))
             } else {
@@ -375,7 +375,7 @@ impl Core {
             let fid = ui.make_id("sheet find field");
             ui.in_rect("find field", field, |ui| {
                 let out = Field::new(fid, &mut self.query)
-                    .hint("Find in document")
+                    .hint(crate::i18n::tr("viewer_find_in_document"))
                     .style(Face::Outfit(400).at(15.0))
                     .ink(ink)
                     .caret_color(if none { Color::hex(0xFF5B4F) } else { accent })
@@ -410,7 +410,7 @@ impl Core {
                     if none { ink } else { s.secondary_color() },
                 );
                 if let Some(n) = ui.access(cr.id, Role::Button, c) {
-                    n.label("Clear");
+                    n.label(crate::i18n::tr("common_clear"));
                 }
                 if cr.clicked {
                     self.query.clear();
@@ -422,7 +422,7 @@ impl Core {
             }
             if arrows_p > 0.02 {
                 for (i, (rect, icon, label)) in
-                    [(up, Icon::ChevronUp, "Previous"), (down, Icon::ChevronDown, "Next")]
+                    [(up, Icon::ChevronUp, crate::i18n::tr("viewer_find_previous")), (down, Icon::ChevronDown, crate::i18n::tr("viewer_find_next"))]
                         .into_iter()
                         .enumerate()
                 {
@@ -493,7 +493,7 @@ impl Core {
             if single {
                 if let Some(link) = &link {
                     // Open link: a solid pill.
-                    let t = ui.layout_text("Open link", &Face::Outfit(500).at(13.0));
+                    let t = ui.layout_text(crate::i18n::tr("sheet_open_link"), &Face::Outfit(500).at(13.0));
                     let w = t.size.x + 12.0 + 20.0 + 6.0;
                     let pill = Rect::from_min_size(vec2(end - w, r.center().y - 17.0), vec2(w, 34.0));
                     let pr = ui.interact(id.with("link"), pill, Sense::Click);
@@ -513,7 +513,7 @@ impl Core {
                         asked = Some(Act::Link(link.clone()));
                     }
                     if let Some(n) = ui.access(pr.id, Role::Button, pill) {
-                        n.label("Open link");
+                        n.label(crate::i18n::tr("sheet_open_link"));
                     }
                     let room = Rect { min: vec2(x, r.min.y), max: vec2(pill.min.x - 6.0, r.max.y) };
                     self.input_text(ui, room, false, &mut start);
@@ -533,7 +533,7 @@ impl Core {
                     }
                     ui.in_rect("field", field, |ui| {
                         let out = Field::new(fid, &mut self.text)
-                            .hint("Tap to type a value or =formula")
+                            .hint(crate::i18n::tr("sheet_tap_to_type"))
                             .style(Face::Outfit(400).at(15.0))
                             .focus(focus)
                             .caret_at_end(true)
@@ -591,7 +591,7 @@ impl Core {
         let ink = ui.surface.text_color();
         let empty = self.text.trim().is_empty();
         let words =
-            if empty { "Tap to type a value or =formula".to_string() } else { self.text.replace('\n', " ") };
+            if empty { crate::i18n::tr("sheet_tap_to_type").to_string() } else { self.text.replace('\n', " ") };
         let l = ui.layout_text(&words, &Face::Outfit(400).at(15.0).truncate((room.width() - 12.0).max(20.0)));
         if tappable {
             let r = ui.interact(id, room, Sense::Click);
@@ -757,7 +757,7 @@ impl Core {
                     let id = ui.make_id("sheet done");
                     let r = ui.interact(id, circle, Sense::Click);
                     if let Some(n) = ui.access(id, Role::Button, circle) {
-                        n.label("Done");
+                        n.label(crate::i18n::tr("common_done"));
                     }
                     let tint = accent.lerp(Color::WHITE, if r.held { 0.18 } else { 0.0 });
                     let bubble = circle.shrink(4.0);
@@ -876,7 +876,7 @@ fn dock_key(ui: &mut Ui, key: Key, rect: Rect, enabled: bool) -> Option<Pressed>
 
 /// The rows of the More menu: PDF, a copy in each other format, Print, Share.
 fn more_items(ui: &mut Ui, formats: &[String], out: &mut Option<Act>) {
-    if ui.add(MenuItem::new("Export as PDF").icon(Icon::Download)).clicked() {
+    if ui.add(MenuItem::new(crate::i18n::tr("office_export_pdf")).icon(Icon::Download)).clicked() {
         *out = Some(Act::Export("pdf".into()));
     }
     for f in formats.iter().filter(|f| f.as_str() != "pdf") {
@@ -885,10 +885,10 @@ fn more_items(ui: &mut Ui, formats: &[String], out: &mut Option<Act>) {
             *out = Some(Act::Export(f.clone()));
         }
     }
-    if ui.add(MenuItem::new("Print").icon(Icon::Window)).clicked() {
+    if ui.add(MenuItem::new(crate::i18n::tr("home_print")).icon(Icon::Window)).clicked() {
         *out = Some(Act::Print);
     }
-    if ui.add(MenuItem::new("Share").icon(Icon::Share)).clicked() {
+    if ui.add(MenuItem::new(crate::i18n::tr("common_share")).icon(Icon::Share)).clicked() {
         *out = Some(Act::Share);
     }
 }
@@ -909,7 +909,7 @@ fn fill_swatches(ui: &mut Ui) -> Option<Option<u32>> {
         let id = ui.make_id(("sheet fill", i));
         let r = ui.interact(id, rect, Sense::Click);
         if let Some(node) = ui.access(id, Role::Button, rect) {
-            node.label(*name);
+            node.label(crate::i18n::tt(name));
         }
         let grow = ui.ctx.animate_bool(id.with("hot"), r.hovered || r.held, Tuning::SNAP);
         let shown = rect.expand(1.5 * grow);
