@@ -387,20 +387,22 @@ impl Shell {
                 match mv {
                     // A document rises out of the touch over the desk, which stays
                     // (Kotlin's Reveal: scale 0.3 to 1, corners 44 to 0, fading in).
+                    // Both are drawn once and only composited: each page's glass
+                    // reads its own sky, not the one fading behind them, which
+                    // made every glass of the desk and the document read again
+                    // on every frame of the move.
                     Move::Push if to_doc && !from_doc => {
-                        ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
-                        });
+                        ctx.held_layer_over(("page", from), under_from, |ctx| draw(ctx, from, area, &mut scratch));
                         let r = reveal_of(p);
-                        ctx.cached_layer_scaled(("page", to), r.0, spot, r.1, r.2, |ctx| draw(ctx, to, area, nav));
+                        ctx.cached_layer_scaled_over(("page", to), r.0, spot, r.1, r.2, under_to, |ctx| {
+                            draw(ctx, to, area, nav)
+                        });
                     }
                     // and falls back into the same spot.
                     Move::Back if from_doc && !to_doc => {
-                        ctx.cached_layer_over(("page", to), Vec2::ZERO, 1.0, under_to, |ctx| {
-                            draw(ctx, to, area, nav)
-                        });
+                        ctx.held_layer_over(("page", to), under_to, |ctx| draw(ctx, to, area, nav));
                         let r = reveal_of(1.0 - p);
-                        ctx.cached_layer_scaled(("page", from), r.0, spot, r.1, r.2, |ctx| {
+                        ctx.cached_layer_scaled_over(("page", from), r.0, spot, r.1, r.2, under_from, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
                     }
