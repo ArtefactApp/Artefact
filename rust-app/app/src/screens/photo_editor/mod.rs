@@ -1,23 +1,29 @@
-//! The photo editor: a dark, full screen editor with a glass mode switch at the
-//! top and glass bars at the bottom. Five modes: Adjust (light and colour, one
-//! slider at a time, hold the picture to compare), Crop (a frame with corner
-//! and edge handles, a straighten dial, quarter turns, mirror, shapes), Blur
-//! (paint blur or pixelate, erase), Draw (a pen as vector paths) and Text
-//! (words you drag, size and colour).
+//! The photo editor, after iOS 27 Photos' edit mode: the picture on the
+//! system background (white or black), Cancel and Done, Undo and Redo, the
+//! mode's name and More over it, and at the foot a strip of choices, a tick
+//! ruler and the mode bar. Five modes: Adjust (light and colour, one setting
+//! at a time, hold the picture to compare), Crop (a frame with corner and edge
+//! handles, straighten, quarter turns, mirror, shapes), Blur (paint blur or
+//! pixelate, erase), Draw (a pen as vector paths) and Text (words you drag,
+//! size and colour).
 //!
-//! The picture is the mock's procedural scene, developed on the CPU by
-//! [`develop`] the way the engine's LightCraft would, so every control shows
-//! what it does. Done saves a summary of the edit to the mock; Cancel throws
-//! it away. Pinch zooms the picture in every mode but Crop.
+//! A picture from a file is developed by LightCraft; the mock's is drawn by
+//! [`develop`] the way it would. Done saves; Cancel throws the edit away,
+//! asking first when there is something to lose. Pinch zooms the picture in
+//! every mode but Crop.
 
+mod chrome;
+mod controls;
 mod develop;
+mod foot;
 pub mod fonts;
 mod geometry;
 mod marks;
 mod bake;
 pub mod thumb;
-mod ui_bits;
 
+#[cfg(test)]
+mod captures;
 #[cfg(test)]
 mod tests;
 
@@ -26,21 +32,39 @@ use rust_glass::input::Key;
 use rust_glass::motion::fluid;
 use rust_glass::path::{LineCap, Path, Stroke};
 use rust_glass::prelude::*;
-use rust_glass::widgets::panel::Panel;
+use rust_glass::widgets::popup::{fill_alpha, fold_offset, glyph_alpha, hand_over, popup_from, publish_fill};
 use rust_glass::widgets::press::TOUCH_SLOP;
 
+use self::chrome::Act;
 use self::develop::{ADJ, Adj, Look, develop};
 use self::geometry::{Crop, Dim, Handle};
 use self::marks::{Fx, INKS, LEMON, Label, Marks, Pen, Placement, SKY, Smudge, SmudgeKind, TOMATO};
-use self::ui_bits::{Dial, dot_row, readout, round_tool, tab};
 use crate::kit::canvas::Canvas;
+use crate::kit::doc_shell::{Metrics, Swap};
 use crate::kit::field::Field;
-use crate::kit::line_icons::{self, Line};
+use crate::kit::line_icons::Line;
 use crate::mock::{Data, NoteId, Photo, PhotoEdit, PhotoId};
 use crate::shell::Nav;
 
-/// The ground of the editor, always dark.
-const GROUND: Color = Color::rgb(0.035, 0.039, 0.059);
+/// The ground of the editor: the system's, as Photos' edit mode.
+fn ground(dark: bool) -> Color {
+    if dark { Color::BLACK } else { Color::WHITE }
+}
+
+/// How many steps Undo keeps.
+const HISTORY: usize = 60;
+
+/// The edit at one moment, for Undo and Redo.
+struct Snapshot {
+    adj: [f32; 12],
+    turns: u8,
+    mirror: bool,
+    angle: f32,
+    crop: Crop,
+    base_crop: Crop,
+    shape: usize,
+    marks: Marks,
+}
 
 const MODES: [(Line, &str); 5] = [
     (Line::Adjust, crate::i18n::tk("photo_adjust")),
@@ -210,7 +234,14 @@ pub struct State {
     view_center: Vec2,
     touch: Touch,
     compare: f32,
-    reset_alpha: Spring,
+    history: Vec<Snapshot>,
+    /// Where in `history` the edit is.
+    at: usize,
+    /// Show Original was chosen in More.
+    original_on: bool,
+    mode_name: Swap,
+    /// The chip over the picture.
+    caption: Option<String>,
     grid: Spring,
     crop_drag: Option<CropDrag>,
     label_drag: Option<(usize, Vec2)>,
@@ -222,7 +253,6 @@ pub struct State {
     original: Option<Img>,
     fx: Option<Fx>,
     fx_key: (u32, u8),
-    dial_last_whole: i32,
     closing: bool,
     discard_open: bool,
     /// Path of the real photo file, if this note photo came from disk.
@@ -268,7 +298,11 @@ impl Default for State {
             view_center: Vec2::ZERO,
             touch: Touch::default(),
             compare: 0.0,
-            reset_alpha: Spring::new(0.0),
+            history: Vec::new(),
+            at: 0,
+            original_on: false,
+            mode_name: Swap::default(),
+            caption: None,
             grid: Spring::new(0.0),
             crop_drag: None,
             label_drag: None,
@@ -280,7 +314,6 @@ impl Default for State {
             original: None,
             fx: None,
             fx_key: (u32::MAX, 0),
-            dial_last_whole: 0,
             closing: false,
             discard_open: false,
             real_path: None,
@@ -426,6 +459,90 @@ impl State {
         self.chosen = None;
         self.typing = None;
         self.fx = None;
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            adj: self.adj,
+            turns: self.turns,
+            mirror: self.mirror,
+            angle: self.angle,
+            crop: self.crop,
+            base_crop: self.base_crop,
+            shape: self.shape,
+            marks: self.marks.clone(),
+        }
+    }
+
+    fn is_at(&self, s: &Snapshot) -> bool {
+        self.adj == s.adj
+            && self.turns == s.turns
+            && self.mirror == s.mirror
+            && self.angle == s.angle
+            && self.crop == s.crop
+            && self.shape == s.shape
+            && self.marks.pens == s.marks.pens
+            && self.marks.smudges == s.marks.smudges
+            && self.marks.labels == s.marks.labels
+    }
+
+    /// Keeps the edit for Undo, once a finger has finished with it.
+    fn record(&mut self) {
+        if self.history.get(self.at).is_some_and(|s| self.is_at(s)) {
+            return;
+        }
+        let now = self.snapshot();
+        if !self.history.is_empty() {
+            self.history.truncate(self.at + 1);
+        }
+        self.history.push(now);
+        if self.history.len() > HISTORY {
+            self.history.remove(1);
+        }
+        self.at = self.history.len() - 1;
+    }
+
+    fn restore(&mut self, at: usize) {
+        let Some(s) = self.history.get(at) else { return };
+        self.at = at;
+        self.adj = s.adj;
+        self.turns = s.turns;
+        self.mirror = s.mirror;
+        self.angle = s.angle;
+        self.crop = s.crop;
+        self.base_crop = s.base_crop;
+        self.shape = s.shape;
+        // A version no picture was developed for yet.
+        let version = self.marks.fx_version + 1;
+        self.marks = s.marks.clone();
+        self.marks.fx_version = version;
+        self.chosen = None;
+        self.typing = None;
+        self.fx = None;
+        self.fx_key = (u32::MAX, 0);
+    }
+
+    /// What a button or a menu row does to the edit.
+    fn act(&mut self, ctx: &mut Context, act: Act) {
+        match act {
+            Act::Undo if self.at > 0 => self.restore(self.at - 1),
+            Act::Redo => self.restore(self.at + 1),
+            Act::RotateRight => rotate_picture(self, ctx),
+            Act::RotateLeft => {
+                for _ in 0..3 {
+                    rotate_picture(self, ctx);
+                }
+            }
+            Act::Flip => mirror_picture(self, ctx),
+            Act::ShowOriginal => self.original_on = !self.original_on,
+            Act::Revert => {
+                self.reset();
+                self.fx_key = (u32::MAX, 0);
+                self.marks.fx_version += 1;
+                ctx.haptic(Feel::Fall);
+            }
+            Act::Undo | Act::Cancel | Act::Done => {}
+        }
     }
 
     /// The ratio the crop keeps, if its shape asks for one.
@@ -610,34 +727,30 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             state.real_ratio = Some(dims.0 as f32 / dims.1 as f32);
         }
     }
-    // The editor is always dark.
-    let was_dark = ctx.theme.dark;
-    ctx.theme.dark = true;
     editor(state, ctx, area, nav, data, id);
-    ctx.theme.dark = was_dark;
 }
 
 fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data, id: PhotoId) {
     let screen = ctx.screen;
+    let dark = ctx.theme.dark;
+    let base = ground(dark);
     region(ctx, "photo ground", screen, |ui| {
-        ui.painter().fill(screen, 0.0, GROUND);
+        ui.painter().fill(screen, 0.0, base);
     });
 
-    // The layout: top row, picture, two bars.
-    let side = 12.0;
-    let h2 = if state.mode == ADJUST { 70.0 } else { 62.0 };
-    let bar2 = Rect::from_min_size(
-        vec2(area.min.x + side, area.max.y - 8.0 - h2),
-        vec2(area.width() - side * 2.0, h2),
+    // The layout: the two top rows, the picture, the strip, the ruler and
+    // the mode bar.
+    let m = Metrics::new(ctx, area);
+    let bar_w = (screen.width() - 48.0).min(380.0);
+    let bar = Rect::from_min_size(
+        vec2(screen.center().x - bar_w * 0.5, m.bottom - chrome::MODES_H),
+        vec2(bar_w, chrome::MODES_H),
     );
-    let bar1 = Rect::from_min_size(
-        vec2(area.min.x + side, bar2.min.y - 8.0 - 72.0),
-        vec2(area.width() - side * 2.0, 72.0),
-    );
-    let top = Rect::from_min_size(vec2(area.min.x + 14.0, area.min.y + 8.0), vec2(area.width() - 28.0, 48.0));
+    let ruler = Rect { min: vec2(area.min.x, bar.min.y - 52.0), max: vec2(area.max.x, bar.min.y - 8.0) };
+    let strip = Rect { min: vec2(area.min.x, ruler.min.y - 56.0), max: vec2(area.max.x, ruler.min.y) };
     let picture = Rect {
-        min: vec2(area.min.x + side, top.max.y + 14.0),
-        max: vec2(area.max.x - side, bar1.min.y - 14.0),
+        min: vec2(area.min.x + 12.0, m.top + chrome::TOP + 12.0),
+        max: vec2(area.max.x - 12.0, strip.min.y - 8.0),
     };
 
     // Typing takes the keys and the screen.
@@ -659,14 +772,14 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
     state.canvas.step(ctx);
 
     // ---- the picture
+    state.caption = if state.original_on { Some("ORIGINAL".to_string()) } else { foot::caption(state) };
     if state.mode == CROP {
         crop_view(state, ctx, picture, dim);
     } else {
         picture_view(state, ctx, picture, dim);
     }
 
-    // Fade edges only when the zoomed/panned photo extends past the frame,
-    // keeping an unzoomed photo's rounded corners crisp and uncut.
+    // Fade edges only when the zoomed or panned photo extends past the frame.
     let shown = shown_rect(state, picture, (state.crop.width() * dim.w) / (state.crop.height() * dim.h));
     let clip_top = state.mode != CROP && shown.min.y < picture.min.y - 1.0;
     let clip_bot = state.mode != CROP && shown.max.y > picture.max.y + 1.0;
@@ -676,90 +789,77 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
             let mut p = ui.painter();
             if clip_top {
                 let top_band = Rect::from_min_size(picture.min - vec2(0.0, 2.0), vec2(picture.width(), band));
-                p.gradient(top_band, 0.0, GROUND, GROUND.fade(0.0), vec2(0.0, 1.0));
+                p.gradient(top_band, 0.0, base, base.fade(0.0), vec2(0.0, 1.0));
             }
             if clip_bot {
                 let bot_band = Rect::from_min_size(
                     vec2(picture.min.x, picture.max.y - band + 2.0),
                     vec2(picture.width(), band),
                 );
-                p.gradient(bot_band, 0.0, GROUND.fade(0.0), GROUND, vec2(0.0, 1.0));
+                p.gradient(bot_band, 0.0, base.fade(0.0), base, vec2(0.0, 1.0));
             }
         });
     }
 
-    // ---- the top row
-    let changed = state.changed();
-    let mut close = false;
-    let mut done = false;
-    region(ctx, "photo top", top, |ui| {
-        let b = 44.0;
-        // The round buttons are one control high: centre them on the 48 pt mode bar.
-        let drop = (48.0 - ui.ctx.theme.control_height) * 0.5;
-        let cancel = Rect::from_min_size(vec2(top.min.x, top.min.y + drop), Vec2::splat(b));
-        let ok = Rect::from_min_size(vec2(top.max.x - b, top.min.y + drop), Vec2::splat(b));
-        ui.in_rect("photo cancel", cancel, |ui| {
-            close = ui.add(Button::icon_only(Icon::Close).back_beat()).clicked();
-        });
-        ui.in_rect("photo done", ok, |ui| {
-            let mut btn = Button::icon_only(Icon::Check).back_beat();
-            if changed {
-                btn = btn.tinted(SKY);
-            }
-            done = ui.add(btn).clicked();
-        });
-    });
-    let switch = Rect {
-        min: vec2(top.min.x + 44.0 + 8.0, top.min.y),
-        max: vec2(top.max.x - 44.0 - 8.0, top.min.y + 48.0),
-    };
-    mode_switch(state, ctx, switch);
+    // ---- the foot and the glass
+    foot::show(state, ctx, foot::Rows { strip, ruler }, dim);
 
-    // Reset, while anything is changed.
-    let want = if changed { 1.0 } else { 0.0 };
-    if state.reset_alpha.step(want, ctx.tuning(fluid::follow()), ctx.dt) {
+    let changed = state.changed();
+    let top = chrome::Top {
+        changed,
+        undo: state.at > 0,
+        redo: state.at + 1 < state.history.len(),
+        original: state.original_on,
+        mode: crate::i18n::tt(MODES[state.mode].1),
+    };
+    let asked = chrome::top(ctx, &m, &top, &mut state.mode_name);
+    let (mut close, mut done) = (false, false);
+    match asked {
+        Some(Act::Cancel) => close = true,
+        Some(Act::Done) => done = true,
+        Some(a) => {
+            finish_typing(state);
+            state.act(ctx, a);
+            ctx.request_repaint();
+        }
+        None => {}
+    }
+    state.discard_open = ctx.popup_open(chrome::discard_menu());
+
+    // The mode bar.
+    if state.thumb.step(state.mode as f32, ctx.tuning(fluid::follow()), ctx.dt) {
         ctx.request_repaint();
     }
-    let mut reset = false;
-    if state.reset_alpha.value > 0.01 {
-        let alpha = state.reset_alpha.value.clamp(0.0, 1.0);
-        let pill = Rect::from_min_size(vec2(top.max.x - 76.0, top.max.y + 4.0), vec2(76.0, 32.0));
-        ctx.cached_layer("photo reset", Vec2::ZERO, alpha, |ctx| {
-            Panel::new("photo reset pill", pill)
-                .corner(Corner::Capsule)
-                .material(ctx.theme.regular)
-                .padding(0.0)
-                .adaptive()
-                .show(ctx, |ui| {
-                    let r = ui.interact(ui.make_id("reset"), pill, Sense::Click);
-                    let l = ui.layout_text("Reset", &TextStyle::new(13.0).weight(Weight::Semibold));
-                    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-                    ui.painter().text_centered(pill, &l, LEMON, sink);
-                    if r.clicked {
-                        reset = true;
-                    }
-                });
-        });
-    }
-
-    // ---- the bars
-    match state.mode {
-        ADJUST => adjust_bars(state, ctx, bar1, bar2),
-        CROP => crop_bars(state, ctx, bar1, bar2, dim),
-        BLUR => blur_bars(state, ctx, bar1, bar2),
-        DRAW => draw_bars(state, ctx, bar1, bar2),
-        _ => text_bars(state, ctx, bar1, bar2, picture, dim),
+    if let Some(i) = chrome::modes(ctx, bar, &MODES, state.thumb.value, state.mode)
+        && i != state.mode
+    {
+        finish_typing(state);
+        if state.mode == TEXT {
+            state.chosen = None;
+        }
+        state.mode = i;
+        state.stroking = false;
+        state.label_drag = None;
+        state.original_on = false;
+        ctx.haptic(Feel::Tick);
+        ctx.request_repaint();
     }
 
     if state.typing.is_some() {
-        typing_overlay(state, ctx, area);
+        typing_overlay(state, ctx, &m, strip);
+    }
+
+    // Undo keeps the edit as each touch leaves it.
+    if !ctx.input.down && !ctx.pinching() && state.typing.is_none() && state.crop_drag.is_none() && !state.stroking {
+        let before = state.history.len();
+        let at = state.at;
+        state.record();
+        if state.history.len() != before || state.at != at {
+            ctx.request_repaint();
+        }
     }
 
     // ---- what the taps asked for
-    if reset {
-        state.reset();
-        ctx.haptic(Feel::Fall);
-    }
     if done && !state.closing {
         state.closing = true;
         if changed {
@@ -836,29 +936,8 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
             nav.back();
         }
     } else if close && !state.closing {
-        if changed {
-            state.discard_open = true;
-        } else {
-            state.closing = true;
-            nav.back();
-        }
-    }
-    if state.discard_open {
-        let mut open = state.discard_open;
-        let pick = alert(
-            ctx,
-            Id::new("photo discard alert"),
-            &mut open,
-            "Discard changes?",
-            "Your edits to this picture won't be saved.",
-            &["Keep editing", "Discard"],
-        );
-        state.discard_open = open;
-        if pick == Some(1) {
-            state.closing = true;
-            state.discard_open = false;
-            nav.back();
-        }
+        state.closing = true;
+        nav.back();
     }
 }
 
@@ -948,7 +1027,7 @@ fn shown_rect(state: &State, area: Rect, ratio: f32) -> Rect {
 fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
     let crop = state.crop;
     let out_ratio = (crop.width() * dim.w) / (crop.height() * dim.h);
-    let comparing = state.mode == ADJUST && state.compare > 0.5;
+    let comparing = state.original_on || state.mode == ADJUST && state.compare > 0.5;
 
     // The blur and pixelate masks, when the strokes changed.
     let fx_key = (state.marks.fx_version, state.turns | (u8::from(state.mirror) << 3));
@@ -989,14 +1068,16 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
     let marks_visible = !comparing;
     let typing = state.typing;
     let chosen = state.chosen.filter(|_| mode == TEXT);
+    let caption = if comparing { Some("ORIGINAL".to_string()) } else { state.caption.take() };
+    let dark = ctx.theme.dark;
     // Keep the photo and all marks in one region: separate Order::Content layers
     // reorder on touch, so touching the photo would raise it above the marks.
     region(ctx, "photo canvas", area, |ui| {
         ev = read_touch(state, ui, "photo touch", area);
         let img = original_id.unwrap_or(normal_id);
         let mut p = ui.painter();
-        p.image(rect, 20.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
-        p.stroke(rect, 20.0, 1.0, Color::white(0.08));
+        p.image(rect, 2.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+        p.stroke(rect, 2.0, 1.0, controls::ink(dark).fade(0.08));
         if marks_visible {
             marks::paint_pens(&mut p, &state.marks, &place);
             for (i, l) in state.marks.labels.iter().enumerate() {
@@ -1023,19 +1104,16 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
             p.stroke_path(&outer, &Stroke::new(1.0), Color::rgba(0.0, 0.0, 0.0, 0.25));
             p.stroke_path(&ring, &Stroke::new(1.5), Color::white(0.9));
         }
-        // The "Original" label.
-        if comparing {
-            let l = TextStyle::new(13.0).weight(Weight::Medium);
-            let layout = ui.layout_text("Original", &l);
-            let pill =
-                Rect::from_center_size(vec2(area.center().x, area.min.y + 24.0), layout.size + vec2(28.0, 14.0));
-            ui.painter().fill(pill, Corner::Capsule, Color::rgba(0.0, 0.0, 0.0, 0.58));
-            ui.painter().text_centered(pill, &layout, Color::WHITE, 1.0);
+        if let Some(text) = &caption {
+            name_chip(ui, area, text);
         }
     });
     follow_view(state, ctx, &ev, area, mode == ADJUST);
 
     // Hold to compare, and a double tap to zoom.
+    if ev.release.is_some_and(|r| !r.1) {
+        state.original_on = false;
+    }
     if mode == ADJUST {
         let holding = ev.still_for > 0.22 && state.canvas.scale <= 1.01;
         let target = if holding { 1.0 } else { 0.0 };
@@ -1061,6 +1139,15 @@ fn picture_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
         TEXT => text_touch(state, ctx, &ev, &place, area),
         _ => {}
     }
+}
+
+/// The small dark chip over the picture that names what is being set.
+fn name_chip(ui: &mut Ui, area: Rect, text: &str) {
+    let l = ui.layout_text(text, &TextStyle::new(11.0).weight(Weight::Semibold));
+    let pill = Rect::from_center_size(vec2(area.center().x, area.max.y - 18.0), l.size + vec2(22.0, 10.0));
+    let mut p = ui.painter();
+    p.fill(pill, Corner::Capsule, Color::rgba(0.0, 0.0, 0.0, 0.55));
+    p.text_centered(pill, &l, Color::WHITE, 1.0);
 }
 
 /// Blur and pen strokes follow the finger.
@@ -1246,17 +1333,19 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
 
     let mut ev = Events::default();
     let mut drag_active = state.crop_drag.is_some();
+    let dark = ctx.theme.dark;
+    let caption = state.caption.take();
     region(ctx, "photo crop", area, |ui| {
         ev = read_touch(state, ui, "photo crop touch", area);
-        let ground = GROUND.fade(0.72);
+        let veil = ground(dark).fade(0.72);
         let mut p = ui.painter();
         p.image(frame, 0.0, img, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
         // Outside the frame, dimmed: four rectangles around it.
         let r = crop_rect;
-        p.fill(Rect { min: frame.min, max: vec2(frame.max.x, r.min.y) }, 0.0, ground);
-        p.fill(Rect { min: vec2(frame.min.x, r.max.y), max: frame.max }, 0.0, ground);
-        p.fill(Rect { min: vec2(frame.min.x, r.min.y), max: vec2(r.min.x, r.max.y) }, 0.0, ground);
-        p.fill(Rect { min: vec2(r.max.x, r.min.y), max: vec2(frame.max.x, r.max.y) }, 0.0, ground);
+        p.fill(Rect { min: frame.min, max: vec2(frame.max.x, r.min.y) }, 0.0, veil);
+        p.fill(Rect { min: vec2(frame.min.x, r.max.y), max: frame.max }, 0.0, veil);
+        p.fill(Rect { min: vec2(frame.min.x, r.min.y), max: vec2(r.min.x, r.max.y) }, 0.0, veil);
+        p.fill(Rect { min: vec2(r.max.x, r.min.y), max: vec2(frame.max.x, r.max.y) }, 0.0, veil);
         // Thirds, shown while a drag is on.
         let g = state.grid.value.clamp(0.0, 1.0);
         if g > 0.01 {
@@ -1294,7 +1383,10 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
             arms.move_to(vec2(r.min.x, m.y - half)).line_to(vec2(r.min.x, m.y + half));
             arms.move_to(vec2(r.max.x, m.y - half)).line_to(vec2(r.max.x, m.y + half));
         }
-        p.stroke_path(&arms, &Stroke::new(w).cap(LineCap::Round), Color::WHITE);
+        p.stroke_path(&arms, &Stroke::new(w).cap(LineCap::Round), controls::ink(dark));
+        if let Some(text) = &caption {
+            name_chip(ui, area, text);
+        }
     });
 
     // The frame follows the finger.
@@ -1380,251 +1472,7 @@ fn crop_view(state: &mut State, ctx: &mut Context, area: Rect, dim: Dim) {
     }
 }
 
-// ------------------------------------------------------------------ the bars
-
-/// The glass switch of the five modes: the thumb slides to the one in use.
-fn mode_switch(state: &mut State, ctx: &mut Context, rect: Rect) {
-    let target = state.mode as f32;
-    if state.thumb.step(target, ctx.tuning(fluid::follow()), ctx.dt) {
-        ctx.request_repaint();
-    }
-    let thumb_pos = state.thumb.value;
-    let mut picked = None;
-    Panel::new("photo modes", rect)
-        .corner(Corner::Capsule)
-        .material(ctx.theme.regular)
-        .padding(0.0)
-        .adaptive()
-        .show(ctx, |ui| {
-            let inner = rect.shrink(4.0);
-            let cell = inner.width() / 5.0;
-            let thumb = Rect::from_min_size(
-                vec2(inner.min.x + cell * thumb_pos, inner.min.y),
-                vec2(cell, inner.height()),
-            );
-            ui.painter().fill(thumb, Corner::Capsule, SKY);
-            for (i, (icon, label)) in MODES.iter().enumerate() {
-                let r = Rect::from_min_size(
-                    vec2(inner.min.x + cell * i as f32, inner.min.y),
-                    vec2(cell, inner.height()),
-                );
-                let hit = ui.interact(ui.make_id(("mode", i)), r, Sense::Click);
-                if let Some(n) = ui.access(hit.id, rust_glass::accessibility::Role::Button, r) {
-                    n.label(crate::i18n::tt(label));
-                }
-                let sink = rust_glass::widgets::press::flat_press(ui.ctx, &hit);
-                // The label under the thumb is white; the others are the surface's ink.
-                let near = (1.0 - (thumb_pos - i as f32).abs()).clamp(0.0, 1.0);
-                let ink = ui.surface.text_color();
-                let color = Color::lerp(ink.fade(0.8), Color::WHITE, near);
-                let center = r.center() + vec2(0.0, -5.5);
-                line_icons::draw(ui, center, 15.0 * sink, *icon, color);
-                let weight = if near > 0.5 { Weight::Semibold } else { Weight::Medium };
-                let l = ui.layout_text(crate::i18n::tt(label), &TextStyle::new(9.5).weight(weight));
-                ui.painter().text_centered(
-                    Rect::from_center_size(r.center() + vec2(0.0, 11.0), l.size),
-                    &l,
-                    color,
-                    sink,
-                );
-                if hit.clicked {
-                    picked = Some(i);
-                }
-            }
-        });
-    if let Some(i) = picked
-        && i != state.mode
-    {
-        finish_typing(state);
-        if state.mode == TEXT {
-            state.chosen = None;
-        }
-        state.mode = i;
-        state.stroking = false;
-        state.label_drag = None;
-        ctx.haptic(Feel::Tick);
-    }
-}
-
-fn bar<R>(ctx: &mut Context, id: &'static str, rect: Rect, f: impl FnOnce(&mut Ui) -> R) -> R {
-    Panel::new(id, rect).corner(Corner::Capsule).material(ctx.theme.regular).padding(0.0).show(ctx, f)
-}
-
-/// A slider that snaps to its middle, ticks on every fortieth and taps through zero.
-fn felt_slider(ui: &mut Ui, rect: Rect, value: &mut f32, range: (f32, f32), snap_zero: bool) -> bool {
-    let before = *value;
-    ui.in_rect("photo slider", rect, |ui| {
-        ui.add(Slider::new(value, range.0..=range.1).width(rect.width()).tint(SKY));
-    });
-    let span = range.1 - range.0;
-    if snap_zero && range.0 < 0.0 && value.abs() < span * 0.012 {
-        *value = 0.0;
-    }
-    if (*value - before).abs() > 0.0 {
-        let step = span / 40.0;
-        let crossed = (before / step).floor() != (*value / step).floor();
-        let zero = range.0 < 0.0 && ((before < 0.0) != (*value < 0.0) || *value == 0.0 && before != 0.0);
-        if zero {
-            ui.ctx.haptic(Feel::Tap);
-        } else if crossed {
-            ui.ctx.haptic(Feel::Tick);
-        }
-        return true;
-    }
-    false
-}
-
-fn adjust_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
-    let sel = state.selected;
-    let a = ADJ[sel];
-    let mut value = state.adj[sel];
-    bar(ctx, "photo adjust bar", bar1, |ui| {
-        let pad = 16.0;
-        let ro = Rect::from_min_size(bar1.min + vec2(pad, 0.0), vec2(76.0, bar1.height()));
-        readout(ui, ro, if a == Adj::Texture { "Texture" } else { a.label() }, &a.shown(value), value != 0.0);
-        let sl = Rect::from_min_size(
-            vec2(ro.max.x + 12.0, bar1.center().y - 16.0),
-            vec2(bar1.max.x - pad - ro.max.x - 12.0, 32.0),
-        );
-        felt_slider(ui, sl, &mut value, a.range(), true);
-    });
-    state.adj[sel] = value;
-
-    let icons = [
-        Line::Exposure,
-        Line::Contrast,
-        Line::Highlights,
-        Line::Shadows,
-        Line::Whites,
-        Line::Blacks,
-        Line::Vibrance,
-        Line::Saturation,
-        Line::Clarity,
-        Line::Sharpen,
-        Line::Vignette,
-        Line::Texture,
-    ];
-    let mut pick = None;
-    bar(ctx, "photo adjust tabs", bar2, |ui| {
-        ScrollArea::horizontal()
-            .id("photo tabs")
-            .height(bar2.height())
-            .hide_bars()
-            .fade_sides(18.0, 18.0)
-            .show(ui, |ui| {
-                ui.spacing = 2.0;
-                ui.space(6.0);
-                for (i, adj) in ADJ.iter().enumerate() {
-                    if tab(ui, icons[i], adj.tab(), i == sel, state.adj[i] != 0.0, bar2.height()).clicked() {
-                        pick = Some(i);
-                    }
-                }
-                ui.space(6.0);
-            });
-    });
-    if let Some(i) = pick {
-        state.selected = i;
-        ctx.haptic(Feel::Tick);
-    }
-}
-
-fn crop_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, dim: Dim) {
-    let mut angle = state.angle;
-    let mut dial_changed = false;
-    let mut whole = state.dial_last_whole;
-    bar(ctx, "photo straighten bar", bar1, |ui| {
-        let ro = Rect::from_min_size(bar1.min + vec2(16.0, 0.0), vec2(76.0, bar1.height()));
-        let text = if angle.abs() < 0.05 {
-            "0\u{b0}".to_string()
-        } else {
-            format!("{}{:.1}\u{b0}", if angle < 0.0 { '\u{2212}' } else { '+' }, angle.abs())
-        };
-        readout(ui, ro, "Straighten", &text, angle.abs() >= 0.05);
-        let dial = Rect {
-            min: vec2(ro.max.x + 8.0, bar1.min.y + 6.0),
-            max: vec2(bar1.max.x - 8.0, bar1.max.y - 6.0),
-        };
-        let d = Dial::new(&mut angle, &mut whole).show(ui, dial);
-        dial_changed = d;
-    });
-    state.dial_last_whole = whole;
-    if dial_changed {
-        state.angle = angle;
-        state.crop = geometry::fit_inside(state.base_crop, dim, angle.to_radians());
-    }
-
-    let mut act = None;
-    let mut shape = None;
-    bar(ctx, "photo crop tools", bar2, |ui| {
-        let y = bar2.center().y;
-        let (rotate, mirror) = (
-            Rect::from_center_size(vec2(bar2.min.x + 6.0 + 21.0 + 4.0, y), Vec2::splat(42.0)),
-            Rect::from_center_size(vec2(bar2.min.x + 6.0 + 63.0 + 8.0, y), Vec2::splat(42.0)),
-        );
-        if round_tool(ui, rotate, Line::RotateCw, true, "Rotate").clicked {
-            act = Some(0);
-        }
-        if round_tool(ui, mirror, Line::Flip, true, "Mirror").clicked {
-            act = Some(1);
-        }
-        let x = mirror.max.x + 8.0;
-        let sep = ui.surface.separator_color();
-        ui.painter().fill(Rect::from_center_size(vec2(x, y), vec2(1.0, 28.0)), 0.0, sep);
-        let strip = Rect { min: vec2(x + 4.0, bar2.min.y), max: vec2(bar2.max.x, bar2.max.y) };
-        ui.in_rect("photo shapes", strip, |ui| {
-            ScrollArea::horizontal()
-                .id("photo shapes")
-                .height(strip.height())
-                .hide_bars()
-                .fade_sides(14.0, 18.0)
-                .show(ui, |ui| {
-                    ui.spacing = 6.0;
-                    ui.space(2.0);
-                    for (i, (name, _)) in SHAPES.iter().enumerate() {
-                        if chip(ui, crate::i18n::tt(name), i == state.shape, strip.height()).clicked() {
-                            shape = Some(i);
-                        }
-                    }
-                    ui.space(8.0);
-                });
-        });
-    });
-    match act {
-        Some(0) => rotate_picture(state, ctx),
-        Some(1) => mirror_picture(state, ctx),
-        _ => {}
-    }
-    if let Some(i) = shape {
-        state.shape = i;
-        let ratio = state.aspect();
-        if let Some(r) = ratio {
-            let c = geometry::aspect_crop(state.crop, dim, state.angle.to_radians(), r);
-            state.crop = c;
-            state.base_crop = c;
-        }
-        ctx.haptic(Feel::Tick);
-    }
-}
-
-/// A shape chip of the crop bar.
-fn chip(ui: &mut Ui, label: &str, on: bool, height: f32) -> Response {
-    let surf = ui.surface;
-    let l = ui
-        .layout_text(label, &TextStyle::new(12.0).weight(if on { Weight::Semibold } else { Weight::Medium }));
-    let h = 38.0;
-    let w = l.size.x + 26.0;
-    let slot = ui.allocate(vec2(w, height));
-    let rect = Rect::from_center_size(slot.center(), vec2(w, h));
-    let r = ui.interact(ui.make_id(("chip", label)), slot, Sense::Click);
-    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-    let shown = rect.scale_from_center(sink, sink);
-    let fill = if on { SKY } else { surf.fill_color() };
-    let mut p = ui.painter();
-    p.fill(shown, Corner::Capsule, fill);
-    let ink = if on { Color::WHITE } else { surf.text_color() };
-    p.text_centered(shown, &l, ink, 1.0);
-    r
-}
+// ------------------------------------------------------------------ turns
 
 /// A quarter turn clockwise: the picture, the crop and every mark turn with it.
 fn rotate_picture(state: &mut State, ctx: &mut Context) {
@@ -1647,389 +1495,8 @@ fn mirror_picture(state: &mut State, ctx: &mut Context) {
     ctx.haptic(Feel::Tap);
 }
 
-fn blur_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
-    let mut brush = state.brush;
-    bar(ctx, "photo brush bar", bar1, |ui| {
-        let ro = Rect::from_min_size(bar1.min + vec2(16.0, 0.0), vec2(76.0, bar1.height()));
-        readout(ui, ro, "Brush", &format!("{}", (brush * 100.0).round() as i32), false);
-        let preview =
-            Rect::from_center_size(vec2(bar1.max.x - 16.0 - 17.0, bar1.center().y), Vec2::splat(34.0));
-        let d = 10.0 + (brush - 0.02) / 0.14 * 24.0;
-        ui.painter().fill(
-            Rect::from_center_size(preview.center(), Vec2::splat(d)),
-            Corner::Capsule,
-            Color::white(0.85),
-        );
-        let sl = Rect {
-            min: vec2(ro.max.x + 12.0, bar1.center().y - 16.0),
-            max: vec2(preview.min.x - 12.0, bar1.center().y + 16.0),
-        };
-        felt_slider(ui, sl, &mut brush, (0.02, 0.16), false);
-    });
-    state.brush = brush;
-
-    let mut kind = None;
-    let mut undo = false;
-    let any = !state.marks.smudges.is_empty();
-    bar(ctx, "photo blur tools", bar2, |ui| {
-        let y = bar2.center().y;
-        let mut x = bar2.min.x + 10.0;
-        for (k, name, icon) in [
-            (SmudgeKind::Blur, "Blur", Line::Blur),
-            (SmudgeKind::Pixelate, "Pixelate", Line::Pixelate),
-            (SmudgeKind::Erase, "Erase", Line::Eraser),
-        ] {
-            let w = icon_chip(
-                ui,
-                Rect::from_min_size(vec2(x, y - 19.0), vec2(0.0, 38.0)),
-                name,
-                icon,
-                state.smudge == k,
-                &mut kind,
-                k,
-            );
-            x += w + 6.0;
-        }
-        let r = Rect::from_center_size(vec2(bar2.max.x - 10.0 - 21.0, y), Vec2::splat(42.0));
-        undo = round_tool(ui, r, Line::Undo, any, "Undo").clicked && any;
-    });
-    if let Some(k) = kind {
-        state.smudge = k;
-        ctx.haptic(Feel::Tick);
-    }
-    if undo {
-        state.marks.smudges.pop();
-        state.marks.fx_version += 1;
-        ctx.haptic(Feel::Tick);
-    }
-}
-
-/// A chip with an icon and a label at `at` (its top left); returns its width.
-fn icon_chip<K: Copy>(
-    ui: &mut Ui,
-    at: Rect,
-    label: &str,
-    icon: Line,
-    on: bool,
-    out: &mut Option<K>,
-    value: K,
-) -> f32 {
-    let surf = ui.surface;
-    let l = ui
-        .layout_text(label, &TextStyle::new(12.0).weight(if on { Weight::Semibold } else { Weight::Medium }));
-    let w = l.size.x + 26.0 + 22.0;
-    let rect = Rect::from_min_size(at.min, vec2(w, 38.0));
-    let r = ui.interact(ui.make_id(("icon chip", label)), rect, Sense::Click);
-    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-    let shown = rect.scale_from_center(sink, sink);
-    let fill = if on { SKY } else { surf.fill_color() };
-    let ink = if on { Color::WHITE } else { surf.text_color() };
-    ui.painter().fill(shown, Corner::Capsule, fill);
-    line_icons::draw(ui, vec2(shown.min.x + 13.0 + 8.0, shown.center().y), 16.0, icon, ink);
-    ui.painter().text(vec2(shown.min.x + 13.0 + 22.0, shown.center().y - l.size.y * 0.5), &l, ink);
-    if r.clicked {
-        *out = Some(value);
-    }
-    w
-}
-
-fn draw_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect) {
-    let mut width = state.pen_width;
-    let ink = INKS[state.pen_ink % INKS.len()];
-    bar(ctx, "photo pen bar", bar1, |ui| {
-        let ro = Rect::from_min_size(bar1.min + vec2(16.0, 0.0), vec2(76.0, bar1.height()));
-        readout(ui, ro, "Pen", &format!("{}", (width * 1000.0).round() as i32), false);
-        let preview =
-            Rect::from_center_size(vec2(bar1.max.x - 16.0 - 17.0, bar1.center().y), Vec2::splat(34.0));
-        let d = 6.0 + (width - 0.004) / 0.036 * 26.0;
-        ui.painter().fill(Rect::from_center_size(preview.center(), Vec2::splat(d)), Corner::Capsule, ink);
-        let sl = Rect {
-            min: vec2(ro.max.x + 12.0, bar1.center().y - 16.0),
-            max: vec2(preview.min.x - 12.0, bar1.center().y + 16.0),
-        };
-        felt_slider(ui, sl, &mut width, (0.004, 0.04), false);
-    });
-    state.pen_width = width;
-
-    let mut pick = None;
-    let mut undo = false;
-    let any = !state.marks.pens.is_empty();
-    bar(ctx, "photo pen colours", bar2, |ui| {
-        let y = bar2.center().y;
-        let undo_r = Rect::from_center_size(vec2(bar2.max.x - 10.0 - 21.0, y), Vec2::splat(42.0));
-        let strip = Rect { min: vec2(bar2.min.x, bar2.min.y), max: vec2(undo_r.min.x - 4.0, bar2.max.y) };
-        ui.in_rect("photo inks", strip, |ui| {
-            ScrollArea::horizontal()
-                .id("photo inks")
-                .height(strip.height())
-                .hide_bars()
-                .fade_sides(14.0, 14.0)
-                .show(ui, |ui| {
-                    ui.spacing = 8.0;
-                    ui.space(12.0);
-                    for (i, ink) in INKS.iter().enumerate() {
-                        if dot_row(ui, *ink, i == state.pen_ink, 24.0, 30.0, strip.height(), i).clicked() {
-                            pick = Some(i);
-                        }
-                    }
-                    ui.space(8.0);
-                });
-        });
-        undo = round_tool(ui, undo_r, Line::Undo, any, "Undo").clicked && any;
-    });
-    if let Some(i) = pick {
-        state.pen_ink = i;
-        ctx.haptic(Feel::Tick);
-    }
-    if undo {
-        state.marks.pens.pop();
-        ctx.haptic(Feel::Tick);
-    }
-}
-
-fn text_bars(state: &mut State, ctx: &mut Context, bar1: Rect, bar2: Rect, picture: Rect, dim: Dim) {
-    let _ = (picture, dim);
-    let chosen = state.chosen.filter(|i| *i < state.marks.labels.len());
-    let mut ink_pick = None;
-    bar(ctx, "photo text bar", bar1, |ui| match chosen {
-        None => {
-            let l = ui.layout_text(
-                "Tap the picture to write on it. Drag words to move them, pinch to size them.",
-                &TextStyle::new(13.0).wrap(bar1.width() - 56.0).align(TextAlign::Center),
-            );
-            let c = bar1.center();
-            let ink = ui.surface.secondary_color();
-            ui.painter().text(c - l.size * 0.5, &l, ink);
-        }
-        Some(i) => {
-            let cur = state.marks.labels[i].ink;
-            ui.in_rect("photo text inks", bar1, |ui| {
-                ScrollArea::horizontal()
-                    .id("photo text inks")
-                    .height(bar1.height())
-                    .hide_bars()
-                    .fade_sides(16.0, 16.0)
-                    .show(ui, |ui| {
-                        ui.spacing = 6.0;
-                        ui.space(14.0);
-                        for (k, ink) in INKS.iter().enumerate() {
-                            if ring_dot(ui, *ink, k == cur, 34.0, bar1.height(), k).clicked() {
-                                ink_pick = Some(k);
-                            }
-                        }
-                        ui.space(14.0);
-                    });
-            });
-        }
-    });
-    if let (Some(k), Some(i)) = (ink_pick, chosen) {
-        state.marks.labels[i].ink = k;
-        state.last_ink = k;
-        ctx.haptic(Feel::Tick);
-    }
-
-    let mut act = None;
-    let mut font_at = None;
-    bar(ctx, "photo text tools", bar2, |ui| {
-        let y = bar2.center().y;
-        // Add text: a Sky pill.
-        let l = ui.layout_text("Add text", &TextStyle::new(14.0).weight(Weight::Semibold));
-        let w = l.size.x + 28.0 + 22.0;
-        let pill = Rect::from_min_size(vec2(bar2.min.x + 10.0, y - 21.0), vec2(w, 42.0));
-        let r = ui.interact(ui.make_id("add text"), pill, Sense::Click);
-        let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-        let shown = pill.scale_from_center(sink, sink);
-        ui.painter().fill(shown, Corner::Capsule, SKY);
-        line_icons::draw(
-            ui,
-            vec2(shown.min.x + 14.0 + 8.0, shown.center().y),
-            16.0,
-            Line::Plus,
-            Color::WHITE,
-        );
-        ui.painter().text(
-            vec2(shown.min.x + 14.0 + 22.0, shown.center().y - l.size.y * 0.5),
-            &l,
-            Color::WHITE,
-        );
-        if r.clicked {
-            act = Some(0);
-        }
-        if let Some(i) = chosen {
-            let lab = &state.marks.labels[i];
-            let mut x = pill.max.x + 8.0;
-            // Font: "Aa" in that font, opens the list of fonts.
-            let b = Rect::from_min_size(vec2(x, y - 21.0), Vec2::splat(42.0));
-            font_at = Some(b);
-            let r = sample_button(ui, b, crate::i18n::tr("photo_font_sample"), marks::label_style(lab.font, 17.0));
-            ui.ctx.access_label(r.id, crate::i18n::tr("photo_font_choose"));
-            if r.clicked {
-                act = Some(1);
-            }
-            x += 46.0;
-            let b = Rect::from_min_size(vec2(x, y - 21.0), Vec2::splat(42.0));
-            if style_button(ui, b, lab.style, lab.ink).clicked {
-                act = Some(2);
-            }
-            x += 46.0;
-            // Edit and delete sit at the end if there is room; they shrink with the bar.
-            let room = bar2.max.x - 8.0 - x;
-            if room >= 86.0 {
-                let e = Rect::from_min_size(vec2(bar2.max.x - 8.0 - 88.0, y - 21.0), Vec2::splat(42.0));
-                if round_tool(ui, e, Line::EditDoc, true, "Edit").clicked {
-                    act = Some(3);
-                }
-                let d = Rect::from_min_size(vec2(bar2.max.x - 8.0 - 42.0, y - 21.0), Vec2::splat(42.0));
-                if round_tool_tinted(ui, d, Line::Trash, TOMATO, "Delete").clicked {
-                    act = Some(4);
-                }
-            }
-        }
-    });
-    match (act, chosen) {
-        (Some(0), _) => {
-            // A new word in the middle of the picture, typing at once.
-            let l = Label {
-                text: String::new(),
-                pos: vec2(0.5, 0.5),
-                size: 0.07,
-                rotation: -state.angle.to_radians(),
-                ink: state.last_ink,
-                style: state.last_style,
-                font: state.last_font,
-            };
-            state.marks.labels.push(l);
-            let i = state.marks.labels.len() - 1;
-            start_typing(state, i);
-            ctx.haptic(Feel::Tick);
-        }
-        (Some(1), Some(_)) => {
-            ctx.set_popup(Id::new("photo font menu"), true);
-            ctx.haptic(Feel::Tick);
-        }
-        (Some(2), Some(i)) => {
-            let l = &mut state.marks.labels[i];
-            l.style = (l.style + 1) % 3;
-            state.last_style = l.style;
-            ctx.haptic(Feel::Tick);
-        }
-        (Some(3), Some(i)) => start_typing(state, i),
-        (Some(4), Some(i)) => {
-            state.marks.labels.remove(i);
-            state.chosen = None;
-            ctx.haptic(Feel::Fall);
-        }
-        _ => {}
-    }
-    // The list of fonts, each by name, the word's own ticked, and "Add a font".
-    if let (Some(at), Some(i)) = (font_at, chosen) {
-        let mut pick: Option<u8> = None;
-        let mut add = false;
-        let cur = state.marks.labels[i].font;
-        rust_glass::widgets::popup::popup(ctx, Id::new("photo font menu"), at, 240.0, |ui| {
-            for k in 0..fonts::count() {
-                let name = fonts::name(k);
-                if ui.add(MenuItem::new(&name).checked(k == cur)).clicked() {
-                    pick = Some(k);
-                }
-            }
-            if ui.add(MenuItem::new(crate::i18n::tr("photo_font_add")).icon(Icon::Plus)).clicked() {
-                add = true;
-            }
-        });
-        if pick.is_some() || add {
-            ctx.set_popup(Id::new("photo font menu"), false);
-        }
-        if let Some(k) = pick {
-            state.marks.labels[i].font = k;
-            state.last_font = k;
-            ctx.haptic(Feel::Tick);
-        }
-        if add {
-            state.font_for = Some(i);
-            crate::host::pick_files(ctx, "photo-font", &["font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream"], false);
-        }
-    }
-}
-
-/// A 42 point glass circle with a word in it, in the style given.
-fn sample_button(ui: &mut Ui, rect: Rect, text: &str, style: TextStyle) -> Response {
-    let surf = ui.surface;
-    let r = ui.interact(ui.make_id(("sample", text, rect.min.x as i32)), rect, Sense::Click);
-    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-    let shown = rect.scale_from_center(sink, sink);
-    ui.painter().fill(shown, Corner::Capsule, surf.fill_color());
-    let l = ui.layout_text(text, &style);
-    ui.painter().text_centered(shown, &l, surf.text_color(), 1.0);
-    r
-}
-
-/// The button that cycles a word's three styles, drawn as that style's "A".
-fn style_button(ui: &mut Ui, rect: Rect, style: u8, ink: usize) -> Response {
-    let surf = ui.surface;
-    let r = ui.interact(ui.make_id(("style button", rect.min.x as i32)), rect, Sense::Click);
-    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-    let shown = rect.scale_from_center(sink, sink);
-    ui.painter().fill(shown, Corner::Capsule, surf.fill_color());
-    let ink_c = INKS[ink % INKS.len()];
-    let a = ui.layout_text(
-        "A",
-        &TextStyle::new(if style == 0 { 18.0 } else { 13.0 }).weight(if style == 0 {
-            Weight::Black
-        } else {
-            Weight::Bold
-        }),
-    );
-    match style % 3 {
-        0 => ui.painter().text_centered(shown, &a, surf.text_color(), 1.0),
-        1 => {
-            let tag = Rect::from_center_size(shown.center(), vec2(24.0, 20.0));
-            ui.painter().fill(tag, 6.0, surf.text_color());
-            ui.painter().text_centered(tag, &a, Color::rgb(0.08, 0.08, 0.08), 1.0);
-        }
-        _ => {
-            let tag = Rect::from_center_size(shown.center(), vec2(24.0, 20.0));
-            ui.painter().stroke(tag, 6.0, 1.5, surf.text_color());
-            ui.painter().text_centered(tag, &a, surf.text_color(), 1.0);
-        }
-    }
-    let _ = ink_c;
-    r
-}
-
-fn round_tool_tinted(ui: &mut Ui, rect: Rect, icon: Line, color: Color, label: &str) -> Response {
-    let surf = ui.surface;
-    let r = ui.interact(ui.make_id(("tinted tool", label)), rect, Sense::Click);
-    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-    let shown = rect.scale_from_center(sink, sink);
-    ui.painter().fill(shown, Corner::Capsule, surf.fill_color());
-    line_icons::draw(ui, shown.center(), 19.0, icon, color);
-    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, rect) {
-        n.label(label);
-    }
-    r
-}
-
-/// A colour dot with a ring when it is on, for the words' colours.
-fn ring_dot(ui: &mut Ui, color: Color, on: bool, size: f32, height: f32, i: usize) -> Response {
-    let slot = ui.allocate(vec2(size + 6.0, height));
-    let r = ui.interact(ui.make_id(("ring dot", i)), slot, Sense::Click);
-    let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
-    let c = slot.center();
-    let d = (size - 8.0) * sink;
-    let mut p = ui.painter();
-    p.fill(Rect::from_center_size(c, Vec2::splat(d)), Corner::Capsule, color);
-    let ring = Rect::from_center_size(c, Vec2::splat(size));
-    if on {
-        p.stroke(ring, Corner::Capsule, 2.0, Color::WHITE);
-    } else {
-        p.stroke(ring, Corner::Capsule, 1.0, Color::white(0.25));
-    }
-    r
-}
-
 /// The full screen overlay for typing a word.
-fn typing_overlay(state: &mut State, ctx: &mut Context, area: Rect) {
+fn typing_overlay(state: &mut State, ctx: &mut Context, m: &Metrics, strip: Rect) {
     let Some(i) = state.typing else { return };
     if i >= state.marks.labels.len() {
         state.typing = None;
@@ -2037,6 +1504,8 @@ fn typing_overlay(state: &mut State, ctx: &mut Context, area: Rect) {
     }
     let screen = ctx.screen;
     let id = Id::new("photo typing");
+    // Over the dim, the dots are read as on a dark ground.
+    let was_dark = std::mem::replace(&mut ctx.theme.dark, true);
     let layer = ctx.layer(id, Order::Modal);
     let mut finish = false;
     let (ink, font) = (state.marks.labels[i].ink, state.marks.labels[i].font);
@@ -2051,20 +1520,20 @@ fn typing_overlay(state: &mut State, ctx: &mut Context, area: Rect) {
     if back.clicked {
         finish = true;
     }
-    // Done, top right.
-    let done = Rect::from_min_size(vec2(area.max.x - 14.0 - 76.0, area.min.y + 10.0), vec2(76.0, 42.0));
+    // Done, where the editor's own is.
+    let done = Rect::from_min_size(vec2(screen.max.x - m.side - 80.0, m.top), vec2(80.0, 44.0));
     let r = ui.interact(id.with("done"), done, Sense::Click);
     let sink = rust_glass::widgets::press::flat_press(ui.ctx, &r);
     let shown = done.scale_from_center(sink, sink);
     ui.painter().fill(shown, Corner::Capsule, SKY);
-    let l = ui.layout_text("Done", &TextStyle::new(15.0).weight(Weight::Semibold));
+    let l = ui.layout_text("Done", &TextStyle::new(17.0).weight(Weight::Semibold));
     ui.painter().text_centered(shown, &l, Color::WHITE, 1.0);
     if r.clicked {
         finish = true;
     }
     // The field, in the middle.
-    let w = area.width() - 56.0;
-    let field_rect = Rect::from_center_size(vec2(area.center().x, area.center().y - 40.0), vec2(w, 160.0));
+    let w = screen.width() - 56.0;
+    let field_rect = Rect::from_center_size(vec2(screen.center().x, screen.center().y - 40.0), vec2(w, 160.0));
     let mut text = std::mem::take(&mut state.marks.labels[i].text);
     ui.in_rect("photo typing field", field_rect, |ui| {
         let f = Field::new(ui.make_id("typing"), &mut text)
@@ -2082,7 +1551,9 @@ fn typing_overlay(state: &mut State, ctx: &mut Context, area: Rect) {
     state.marks.labels[i].text = text;
     // The colours, above the keyboard.
     let mut pick = None;
-    let row = Rect::from_min_size(vec2(area.min.x, area.max.y - 14.0 - 40.0), vec2(area.width(), 40.0));
+    // Where the strip's dots are, or just over the keyboard.
+    let y = strip.center().y.min(ui.ctx.usable_area().max.y - 28.0);
+    let row = Rect::from_center_size(vec2(screen.center().x, y), vec2(screen.width(), 40.0));
     ui.in_rect("photo typing inks", row, |ui| {
         ScrollArea::horizontal()
             .id("photo typing inks")
@@ -2090,14 +1561,14 @@ fn typing_overlay(state: &mut State, ctx: &mut Context, area: Rect) {
             .hide_bars()
             .fade_sides(16.0, 16.0)
             .show(ui, |ui| {
-                ui.spacing = 6.0;
-                ui.space(14.0);
+                ui.spacing = 8.0;
+                ui.space(16.0);
                 for (k, dot) in INKS.iter().enumerate() {
-                    if ring_dot(ui, *dot, k == ink, 32.0, 40.0, k + 40).clicked() {
+                    if controls::dot(ui, *dot, k == ink, 40.0, k + 40).clicked() {
                         pick = Some(k);
                     }
                 }
-                ui.space(14.0);
+                ui.space(16.0);
             });
     });
     if let Some(k) = pick {
@@ -2108,5 +1579,9 @@ fn typing_overlay(state: &mut State, ctx: &mut Context, area: Rect) {
     if finish {
         finish_typing(state);
     }
-    ctx.request_repaint();
+    // Only while the dim comes up.
+    if state.typing_frames < 8 {
+        ctx.request_repaint();
+    }
+    ctx.theme.dark = was_dark;
 }
