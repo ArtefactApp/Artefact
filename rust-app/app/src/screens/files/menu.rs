@@ -13,11 +13,11 @@ use crate::mock::{Data, DocId};
 use crate::shell::Nav;
 
 /// The width of the file menu.
-pub const WIDTH: f32 = 292.0;
+pub const WIDTH: f32 = 232.0;
 
 /// [`WIDTH`], or more where the words under the quick actions need it.
 pub fn width(ctx: &mut Context) -> f32 {
-    let words = [tr("common_share"), tr("common_rename"), tr("home_duplicate")];
+    let words = [tr("common_share"), tr("home_star"), tr("common_rename")];
     menu::width_for(ctx, &words, WIDTH)
 }
 
@@ -55,91 +55,67 @@ pub fn doc_menu(
 /// frame too, for the dialogs Rename and Delete open.
 pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Data, nav: &mut Nav) {
     let Some(d) = data.doc(doc).cloned() else { return };
-    ui.space(2.0);
-
-    // The file: its thumbnail, name and when, and its star.
-    let w = ui.available_width();
-    let head = ui.allocate(vec2(w, 56.0));
-    let thumb = Rect::from_center_size(vec2(head.min.x + 24.0, head.center().y), vec2(36.0, 47.0));
-    rows::thumb(ui, thumb, d.kind);
-    let star_box = Rect::from_center_size(vec2(head.max.x - 26.0, head.center().y), Vec2::splat(44.0));
-    let x = thumb.max.x + 12.0;
-    let text_w = (star_box.min.x - 6.0 - x).max(40.0);
-    let ink = ui.surface.text_color();
-    let soft = ui.surface.secondary_color();
-    let name = ui.layout_text(
-        &d.title(),
-        &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold).wrap(text_w).max_lines(2),
-    );
-    let meta = ui.layout_text(
-        &super::model::meta(&d),
-        &TextStyle::new(ui.ctx.theme.caption_size).wrap(text_w).max_lines(1),
-    );
-    let top = head.center().y - (name.size.y + 2.0 + meta.size.y) * 0.5;
-    {
-        let mut p = ui.painter();
-        p.text(vec2(x, top), &name, ink);
-        p.text(vec2(x, top + name.size.y + 2.0), &meta, soft);
-    }
-    if rows::star(ui, menu.with("star"), star_box, d.starred, true)
-        && let Some(m) = data.documents.iter_mut().find(|m| m.id == doc)
-    {
-        m.starred = !m.starred;
-    }
-
-    // The most used, side by side.
-    menu_divider(ui);
-    let quick = [
-        (Act::Share, Icon::Share, tr("common_share")),
-        (Act::Rename, Icon::Pencil, tr("common_rename")),
-        (Act::Duplicate, Icon::Layers, tr("home_duplicate")),
+    // Short: the file is already on screen, so no header; the rarer actions
+    // wait under More.
+    let star = if d.starred { tr("home_unstar") } else { tr("home_star") };
+    let cells = [
+        (Icon::Share, tr("common_share")),
+        (Icon::Star, star),
+        (Icon::Pencil, tr("common_rename")),
     ];
-    let cells = quick.map(|(_, icon, label)| (icon, label));
-    if let Some(i) = MenuActions::new(&cells).show(ui) {
-        actions::perform(ui.ctx, nav, data, doc, quick[i].0);
-    }
-
-    // The rest, in groups: opening, the file itself, what leads further, and
-    // what takes it away.
-    let wide = ui.ctx.screen.width() >= 600.0;
-    let mut open = vec![(Act::OpenWith, tr("home_open_with"))];
-    if wide {
-        open.push((Act::NewWindow, tr("home_open_in_new_window")));
-    }
-    open.push((Act::Print, tr("home_print")));
-    let file = vec![
-        (Act::EditPdf, tr("common_tool_edit_pdf")),
-        (Act::ReadAloud, tr("common_tool_read_aloud")),
-        (Act::CopyFilename, tr("home_copy_filename")),
-        (Act::SaveCopy, tr("common_save_copy")),
-    ];
-    let further = vec![
-        (Act::AddToFolder, tr("folder_add")),
-        (Act::Export, tr("home_export_as")),
-        (Act::Compress, tr("common_tool_compress")),
-        (Act::SetPassword, tr("common_tool_set_password")),
-    ];
-    let mut away = Vec::new();
-    if recent {
-        away.push((Act::RemoveFromRecent, tr("home_remove_from_recent")));
-    }
-    away.push((Act::Delete, tr("common_delete")));
-    for group in [open, file, further, away] {
-        menu_divider(ui);
-        for (act, label) in group {
-            let more = matches!(
-                act,
-                Act::OpenWith | Act::AddToFolder | Act::Export | Act::Compress | Act::SetPassword
-            );
-            let row = menu::Row::new(label, actions::mark(act))
-                .chevron(more)
-                .destructive(act == Act::Delete);
-            if row.show(ui) {
-                actions::perform(ui.ctx, nav, data, doc, act);
+    match MenuActions::new(&cells).show(ui) {
+        Some(0) => actions::perform(ui.ctx, nav, data, doc, Act::Share),
+        Some(1) => {
+            if let Some(m) = data.documents.iter_mut().find(|m| m.id == doc) {
+                m.starred = !m.starred;
             }
         }
+        Some(_) => actions::perform(ui.ctx, nav, data, doc, Act::Rename),
+        None => {}
     }
-    ui.space(2.0);
+
+    // Shut again each time the menu opens.
+    let key = menu.with("more rows");
+    let (mut open, seen): (bool, u64) = ui.ctx.get(key);
+    if ui.ctx.frame > seen + 1 {
+        open = false;
+    }
+    let item = |ui: &mut Ui, data: &mut Data, nav: &mut Nav, act: Act, label: &str| {
+        let chevron = matches!(
+            act,
+            Act::OpenWith | Act::AddToFolder | Act::Export | Act::Compress | Act::SetPassword
+        );
+        let row = menu::Row::new(label, actions::mark(act)).chevron(chevron).destructive(act == Act::Delete);
+        if row.show(ui) {
+            actions::perform(ui.ctx, nav, data, doc, act);
+        }
+    };
+    menu_divider(ui);
+    item(ui, data, nav, Act::EditPdf, tr("common_tool_edit_pdf"));
+    item(ui, data, nav, Act::Duplicate, tr("home_duplicate"));
+    item(ui, data, nav, Act::AddToFolder, tr("folder_add"));
+    item(ui, data, nav, Act::Export, tr("home_export_as"));
+    if ui.add(MenuItem::new(if open { "Less" } else { "More" }).chevron()).clicked() {
+        open = !open;
+    }
+    if open {
+        item(ui, data, nav, Act::OpenWith, tr("home_open_with"));
+        if ui.ctx.screen.width() >= 600.0 {
+            item(ui, data, nav, Act::NewWindow, tr("home_open_in_new_window"));
+        }
+        item(ui, data, nav, Act::Print, tr("home_print"));
+        item(ui, data, nav, Act::ReadAloud, tr("common_tool_read_aloud"));
+        item(ui, data, nav, Act::CopyFilename, tr("home_copy_filename"));
+        item(ui, data, nav, Act::SaveCopy, tr("common_save_copy"));
+        item(ui, data, nav, Act::Compress, tr("common_tool_compress"));
+        item(ui, data, nav, Act::SetPassword, tr("common_tool_set_password"));
+    }
+    ui.ctx.set(key, (open, ui.ctx.frame));
+    menu_divider(ui);
+    if recent {
+        item(ui, data, nav, Act::RemoveFromRecent, tr("home_remove_from_recent"));
+    }
+    item(ui, data, nav, Act::Delete, tr("common_delete"));
 }
 
 /// What the ⋯ menu of the header asks the screen to do.
@@ -183,8 +159,16 @@ pub fn more_rows(
     if rev.clicked {
         pick = Some(Pick::ReverseFlip);
     }
-    ui.separator();
-    for k in Kind::ALL {
+    let key = Id::new("files kinds open");
+    let (mut open, seen): (bool, u64) = ui.ctx.get(key);
+    if ui.ctx.frame > seen + 1 {
+        open = false;
+    }
+    if ui.add(MenuItem::new(kind.label()).chevron()).clicked() {
+        open = !open;
+    }
+    ui.ctx.set(key, (open, ui.ctx.frame));
+    for k in Kind::ALL.into_iter().filter(|_| open) {
         let item = MenuItem::new(k.label());
         let r = ui.add(item);
         let c = ui.surface.secondary_color();

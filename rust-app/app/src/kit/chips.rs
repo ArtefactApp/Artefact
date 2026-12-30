@@ -2,6 +2,7 @@
 //! labels and 22 points at the sides, as in the Kotlin app. They are the
 //! library's large button, at a control height that makes it that tall.
 
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, publish_plain};
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 use std::rc::Rc;
@@ -67,6 +68,17 @@ fn place(ui: &mut Ui, id: Id, label: &str, selected: bool, long_press: bool) -> 
 /// the chosen one and solid paper (Clean) do not.
 fn solo(ui: &mut Ui, it: &Item) {
     let gel = &it.gel;
+    // While its menu is out the chip has become the menu: no glass of its own.
+    let menu = it.id.with("ctx");
+    if hand_over(ui.ctx, menu) {
+        publish_plain(ui.ctx, menu);
+        let shown = glyph_alpha(ui.ctx, menu, 0.22);
+        if shown > 0.01 {
+            let ink = ui.surface.text_color().fade(shown);
+            ui.painter().text_centered(gel.rect, &it.text, ink, gel.scale);
+        }
+        return;
+    }
     let clean = clean::on(ui.ctx);
     let dark = ui.ctx.theme.dark;
     let shape = if it.selected || clean { gel.rect } else { gel.rect.shrink(OVERHANG) };

@@ -18,13 +18,13 @@ use crate::mock::{Data, DocKind, Document};
 use crate::shell::Nav;
 
 /// Height of a row.
-pub const ROW_H: f32 = 76.0;
+pub const ROW_H: f32 = 64.0;
 /// Size of the paper thumbnail.
-const THUMB: Vec2 = Vec2 { x: 40.0, y: 52.0 };
+const THUMB: Vec2 = Vec2 { x: 34.0, y: 44.0 };
 /// A tap target at the end of a row.
 const BOX: f32 = 44.0;
 /// Where the text of a row starts, so the hairlines can start there too.
-const TEXT_AT: f32 = 14.0 + 40.0 + 14.0;
+const TEXT_AT: f32 = 14.0 + 34.0 + 14.0;
 
 /// The colour a kind of file is marked with on its thumbnail.
 pub fn kind_color(kind: DocKind) -> Color {
@@ -206,7 +206,7 @@ pub fn file_row(
     }
 
     // The trailing controls: the star and the ⋯, or the tick circle.
-    let trailing = if selecting { BOX } else { BOX + 40.0 };
+    let trailing = BOX;
     let end =
         Rect::from_min_size(vec2(rect.max.x - 2.0 - BOX, rect.center().y - BOX * 0.5), Vec2::splat(BOX));
     let thumb_rect = Rect::from_min_size(vec2(rect.min.x + 14.0, rect.center().y - THUMB.y * 0.5), THUMB);
@@ -217,30 +217,30 @@ pub fn file_row(
     let text_w = (rect.max.x - trailing - 8.0 - x).max(40.0);
     let name = ui.layout_text(
         &doc.title(),
-        &TextStyle::new(ui.ctx.theme.body_size + 1.0).weight(Weight::Semibold).wrap(text_w).max_lines(2),
+        &TextStyle::new(16.0).weight(Weight::Medium).wrap(text_w).max_lines(1),
     );
-    let meta = ui
-        .layout_text(&model::meta(doc), &TextStyle::new(ui.ctx.theme.caption_size).wrap(text_w).max_lines(1));
+    let starred = if doc.starred { 16.0 } else { 0.0 };
+    let meta = ui.layout_text(
+        &model::meta(doc),
+        &TextStyle::new(13.0).wrap(text_w - starred).max_lines(1),
+    );
     let block = name.size.y + 2.0 + meta.size.y;
     let top = rect.center().y - block * 0.5;
     {
         let mut p = ui.painter();
         p.text(vec2(x, top), &name, ink);
-        p.text(vec2(x, top + name.size.y + 2.0), &meta, soft);
+        p.text(vec2(x + starred, top + name.size.y + 2.0), &meta, soft);
+        if doc.starred {
+            let at = vec2(x + 6.0, top + name.size.y + 2.0 + meta.size.y * 0.5);
+            p.icon(at, 12.0, Icon::Star, Color::YELLOW);
+        }
     }
 
     let id = r.id;
     if selecting {
         tick(ui, id, end.center(), selected);
     } else {
-        // The star, then the ⋯ that opens the file menu.
         let more = end;
-        let star_at = Rect::from_min_size(vec2(more.min.x - 40.0, more.min.y), vec2(40.0, BOX));
-        if star(ui, id.with("star"), star_at, doc.starred, false)
-            && let Some(d) = data.documents.iter_mut().find(|d| d.id == doc.id)
-        {
-            d.starred = !d.starred;
-        }
         let menu_id = id.with("menu");
         let b = ui.interact(id.with("more"), more, Sense::Click);
         if let Some(n) = ui.access(b.id, rust_glass::accessibility::Role::Button, more) {
@@ -255,9 +255,9 @@ pub fn file_row(
         let c = more.center();
         {
             let mut p = ui.painter();
-            for dy in [-5.5f32, 0.0, 5.5] {
+            for dx in [-6.0f32, 0.0, 6.0] {
                 p.fill(
-                    Rect::from_center_size(c + vec2(0.0, dy * sink), Vec2::splat(3.6 * sink)),
+                    Rect::from_center_size(c + vec2(dx * sink, 0.0), Vec2::splat(3.6 * sink)),
                     Corner::Capsule,
                     dots_color,
                 );

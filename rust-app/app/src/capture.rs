@@ -331,6 +331,45 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // A row's menu in Files, and the long-press menus of the desk.
+        "menus" => {
+            let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            let mut rig = rig_at(Route::Files, dark, size)?;
+            rig.step(&still);
+            rig.settle(2.0);
+            rig.click(vec2(371.0, 241.0));
+            rig.settle(1.5);
+            save(&rig, "file-menu")?;
+            for (name, at) in [("chip", vec2(135.0, 180.0)), ("card", vec2(83.0, 500.0))] {
+                let mut app = crate::ArtefactApp::at(Route::Home);
+                app.data.onboarded = true;
+                app.data.home_shortcut = 0;
+                let mut rig = Rig::new(app, size)?;
+                rig.step(&still);
+                rig.settle(2.0);
+                rig.step(&[Event::PointerMoved(at), Event::PointerDown]);
+                rig.wait(50);
+                rig.step(&[Event::PointerUp]);
+                let mut frames = Vec::new();
+                for close in [false, true] {
+                    if close {
+                        rig.settle(1.0);
+                        rig.click(vec2(380.0, 860.0));
+                    }
+                    for _ in 0..8 {
+                        rig.wait(3);
+                        frames.push(rig.grab(0.0, 0.75));
+                    }
+                }
+                let (w, h) = (frames[0].width(), frames[0].height());
+                let mut sheet = image::RgbaImage::new(w * 8, h * 2);
+                for (i, f) in frames.iter().enumerate() {
+                    image::imageops::overlay(&mut sheet, f, (i as u32 % 8 * w) as i64, (i as u32 / 8 * h) as i64);
+                }
+                sheet.save(format!("{dir}/{name}.png")).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
         "legacy-glass" => {
             for tag in ["legacy", "experimental"] {
             let mut app = crate::ArtefactApp::at(Route::Home);

@@ -118,6 +118,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let top = area.min.y - ctx.screen.min.y;
     let bottom = ctx.screen.max.y - area.max.y;
     region(ctx, "files", page, |ui| {
+        // A plain page, as the Files app's: nothing to blur behind the rows.
+        let paper = if ui.ctx.theme.dark { Color::BLACK } else { Color::WHITE };
+        let screen = ui.ctx.screen;
+        ui.painter().fill(screen, 0.0, paper);
         ScrollArea::new()
             .id("files")
             .fade(top.clamp(12.0, 40.0), CLEARANCE)
@@ -132,7 +136,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                         selection_row(state, ui, nav, data, selection);
                     } else {
                         header_row(state, ui, nav, data);
-                        title(ui, model::count(&groups));
+                        title(ui);
                     }
                     controls(state, ui);
                 });
@@ -169,7 +173,7 @@ fn header_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let can_clear = !data.recents.is_empty();
     let mut pick = None;
     ui.in_rect("files more", at, |ui| {
-        MenuButton::new("").icon(Icon::Ellipsis).menu_width(268.0).show(ui, |ui| {
+        MenuButton::new("").icon(Icon::Ellipsis).menu_width(232.0).show(ui, |ui| {
             pick = menu::more_rows(
                 ui,
                 state.tab,
@@ -273,16 +277,18 @@ fn selection_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data,
     }
 }
 
-/// The count of the rows, small above the big title.
-fn title(ui: &mut Ui, count: usize) {
-    ui.space(12.0);
-    let eyebrow = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
-    ui.padded(vec2(6.0, 0.0), |ui| {
-        let style = TextStyle::new(ui.ctx.theme.caption_size).weight(Weight::Semibold);
-        text::on_wallpaper(ui, &eyebrow.to_uppercase(), style, 0.85);
+/// The page's name, large.
+fn title(ui: &mut Ui) {
+    ui.space(10.0);
+    let ink = page_ink(ui.ctx);
+    ui.padded(vec2(4.0, 0.0), |ui| {
+        ui.styled_text("Files", TextStyle::new(34.0).weight(Weight::Bold), ink);
     });
-    ui.space(4.0);
-    text::page_title(ui, "Files");
+}
+
+/// The text colour on the plain page.
+fn page_ink(ctx: &Context) -> Color {
+    if ctx.theme.dark { Color::gray(0.97) } else { Color::gray(0.04) }
 }
 
 // ------------------------------------------------------------ search and tabs
@@ -343,10 +349,10 @@ fn content(
     }
     for g in groups {
         match &g.title {
-            Some(title) => group_title(ui, title, g.docs.len(), searching),
+            Some(title) => group_title(ui, title),
             None => ui.space(12.0),
         }
-        panel_rows::panel(ui, |ui, list| {
+        panel_rows::plain(ui, |ui, list| {
             for id in &g.docs {
                 let Some(doc) = data.doc(*id).cloned() else { continue };
                 rows::file_row(
@@ -366,28 +372,14 @@ fn content(
     }
 }
 
-/// The title of a group, with how many rows it holds.
-fn group_title(ui: &mut Ui, title: &str, count: usize, searching: bool) {
-    let dark = backdrop_dark(ui.ctx);
-    let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
-    let size = ui.ctx.theme.title_size - 4.0;
-    let name = ui.layout_text(title, &TextStyle::new(size).weight(Weight::Semibold));
-    let number = ui.layout_text(&count.to_string(), &TextStyle::new(size + 2.0).weight(Weight::Bold));
-    ui.space(20.0);
-    let w = ui.available_width();
-    let row = ui.allocate(vec2(w, number.size.y.max(name.size.y)));
-    let base = row.max.y;
-    shaded_text(ui, vec2(row.min.x + 8.0, base - name.size.y), &name, ink, dark);
-    if !searching {
-        shaded_text(
-            ui,
-            vec2(row.max.x - 8.0 - number.size.x, base - number.size.y),
-            &number,
-            ink.fade(0.45),
-            dark,
-        );
-    }
-    ui.space(8.0);
+/// The title of a group.
+fn group_title(ui: &mut Ui, title: &str) {
+    let ink = page_ink(ui.ctx);
+    ui.space(22.0);
+    ui.padded(vec2(14.0, 0.0), |ui| {
+        ui.styled_text(title, TextStyle::new(20.0).weight(Weight::Bold), ink);
+    });
+    ui.space(4.0);
 }
 
 /// An empty tab, or a search that found nothing.
@@ -474,21 +466,13 @@ fn no_rows(state: &mut State, ui: &mut Ui, data: &Data, searching: bool) {
 
 /// "More places": the phone, the photos, and other folders.
 fn more_places(state: &mut State, ui: &mut Ui) {
-    let dark = backdrop_dark(ui.ctx);
-    let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
-    let size = ui.ctx.theme.title_size - 4.0;
-    let name = ui.layout_text("More places", &TextStyle::new(size).weight(Weight::Semibold));
-    ui.space(26.0);
-    let w = ui.available_width();
-    let row = ui.allocate(vec2(w, name.size.y));
-    shaded_text(ui, row.min + vec2(8.0, 0.0), &name, ink, dark);
-    ui.space(8.0);
+    group_title(ui, "More places");
     let places: [(&str, Mark, Color); 3] = [
         ("On this device", Glyph::Smartphone.into(), Color::BLUE),
         ("Photos", Icon::Photo.into(), Color::YELLOW),
         ("Look in other folders", Icon::Folder.into(), Color::TEAL),
     ];
-    panel_rows::panel(ui, |ui, list| {
+    panel_rows::plain(ui, |ui, list| {
         for (i, (label, mark, tint)) in places.into_iter().enumerate() {
             if place_row(ui, list, i, label, mark, tint) {
                 match i {

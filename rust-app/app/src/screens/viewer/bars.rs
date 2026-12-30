@@ -4,6 +4,7 @@
 //! and the page scrubbers. Each returns what was asked for as an
 //! [`Action`]; the screen does it.
 
+use crate::kit::menu::MenuActions;
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::menu_divider;
@@ -208,66 +209,57 @@ fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     tools.frame = ui.ctx.frame;
     let mut chosen = None;
     let c = &mut chosen;
+    // Short, so the glass stays small: three side by side, four rows, and
+    // the rest under More.
+    let night = if bars.night { "Day" } else { "Night" };
+    let mark = if bars.bookmarked { "Unmark" } else { "Bookmark" };
+    let night_icon = if bars.night { Icon::Sun } else { Icon::Moon };
+    let cells = [(night_icon, night), (Icon::Bookmark, mark), (Icon::Volume, "Read")];
+    match MenuActions::new(&cells).show(ui) {
+        Some(0) => *c = Some(Action::Menu(MenuAction::Night)),
+        Some(1) => *c = Some(Action::Menu(MenuAction::Bookmark)),
+        Some(_) => *c = Some(Action::Menu(MenuAction::ReadAloud)),
+        None => {}
+    }
+    menu_divider(ui);
     row(ui, c, "Go to Page\u{2026}", Icon::Hash, Action::GoTo);
-    if ui.add(MenuItem::new("Night Mode").icon(Icon::Moon).checked(bars.night)).clicked() {
-        *c = Some(Action::Menu(MenuAction::Night));
-    }
-    row(ui, c, "View Options\u{2026}", Icon::Eye, Action::Menu(MenuAction::ViewSettings));
-    menu_divider(ui);
     row(ui, c, "Contents & Bookmarks\u{2026}", Icon::List, Action::Menu(MenuAction::Bookmarks));
-    let mark = if bars.bookmarked { "Remove Bookmark" } else { "Add Bookmark" };
-    row(ui, c, mark, Icon::Bookmark, Action::Menu(MenuAction::Bookmark));
+    row(ui, c, "View Options\u{2026}", Icon::Eye, Action::Menu(MenuAction::ViewSettings));
     row(ui, c, "Organize Pages", Icon::Grid, Action::Menu(MenuAction::Pages));
-    menu_divider(ui);
-    row(ui, c, "Read Aloud", Icon::Volume, Action::Menu(MenuAction::ReadAloud));
-    if bars.slides {
-        row(ui, c, "Present", Icon::Play, Action::Menu(MenuAction::Present));
-        row(ui, c, "Slide Notes", Icon::Info, Action::Menu(MenuAction::SlideNotes));
-    }
-    if bars.pdf {
-        menu_divider(ui);
-        row(ui, c, "Comments\u{2026}", Icon::Bubble, Action::Menu(MenuAction::Comments));
-        row(ui, c, "Signatures\u{2026}", Icon::Signature, Action::Menu(MenuAction::Signatures));
-        if bars.highlights {
-            row(
-                ui,
-                c,
-                "Export Highlights\u{2026}",
-                Icon::Download,
-                Action::Menu(MenuAction::ExportHighlights),
-            );
-        }
-        if bars.attachments {
-            row(ui, c, "Attachments\u{2026}", Icon::Paperclip, Action::Menu(MenuAction::Attachments));
-        }
-    }
-    if !bars.more_tools.is_empty() {
-        menu_divider(ui);
-        if ui.add(MenuItem::new("Tools").icon(Icon::Wrench).expands(tools.open)).clicked() {
-            tools.open = !tools.open;
-        }
-        if tools.open {
-            for t in bars.more_tools {
-                row(ui, c, t.title(), t.icon(), Action::Tool(*t));
-            }
-        }
-    }
     // In Markup, Undo and Redo are on the bar: one action, one place.
     let history = bars.markup <= 0.001;
-    let end = (history && (bars.undo.is_some() || bars.redo.is_some())) || bars.customize;
-    if end {
-        menu_divider(ui);
+    if ui.add(MenuItem::new("More").icon(Icon::Ellipsis).expands(tools.open)).clicked() {
+        tools.open = !tools.open;
     }
-    if let Some(u) = bars.undo.filter(|_| history) {
-        let label = format!("Undo {u}");
-        row(ui, c, label.trim(), Icon::Undo, Action::Undo);
-    }
-    if let Some(r) = bars.redo.filter(|_| history) {
-        let label = format!("Redo {r}");
-        row(ui, c, label.trim(), Icon::Redo, Action::Redo);
-    }
-    if bars.customize {
-        row(ui, c, "Customize Toolbar\u{2026}", Icon::Sliders, Action::Customize);
+    if tools.open {
+        if bars.slides {
+            row(ui, c, "Present", Icon::Play, Action::Menu(MenuAction::Present));
+            row(ui, c, "Slide Notes", Icon::Info, Action::Menu(MenuAction::SlideNotes));
+        }
+        if bars.pdf {
+            row(ui, c, "Comments\u{2026}", Icon::Bubble, Action::Menu(MenuAction::Comments));
+            row(ui, c, "Signatures\u{2026}", Icon::Signature, Action::Menu(MenuAction::Signatures));
+            if bars.highlights {
+                row(ui, c, "Export Highlights\u{2026}", Icon::Download, Action::Menu(MenuAction::ExportHighlights));
+            }
+            if bars.attachments {
+                row(ui, c, "Attachments\u{2026}", Icon::Paperclip, Action::Menu(MenuAction::Attachments));
+            }
+        }
+        for t in bars.more_tools {
+            row(ui, c, t.title(), t.icon(), Action::Tool(*t));
+        }
+        if let Some(u) = bars.undo.filter(|_| history) {
+            let label = format!("Undo {u}");
+            row(ui, c, label.trim(), Icon::Undo, Action::Undo);
+        }
+        if let Some(r) = bars.redo.filter(|_| history) {
+            let label = format!("Redo {r}");
+            row(ui, c, label.trim(), Icon::Redo, Action::Redo);
+        }
+        if bars.customize {
+            row(ui, c, "Customize Toolbar\u{2026}", Icon::Sliders, Action::Customize);
+        }
     }
     ui.ctx.set(key, tools);
     if let Some(a) = chosen {

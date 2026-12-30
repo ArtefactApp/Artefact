@@ -278,27 +278,24 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     );
     ui.in_rect("header menu", at, |ui| {
         let mut close = false;
-        let dark_theme = data.theme == ThemeChoice::Dark;
         let menu = crate::kit::header::dots_menu(ui, 236.0, |ui| {
-            if ui.add(MenuItem::new(crate::i18n::tr("common_today")).icon(Icon::Sun)).clicked() {
-                nav.push(Route::Today);
+            let cells = [
+                (Icon::Sun, crate::i18n::tr("common_today")),
+                (Icon::Folder, crate::i18n::tr("home_tab_files")),
+                (Icon::Sliders, crate::i18n::tr("home_tab_tools")),
+            ];
+            if let Some(i) = crate::kit::menu::MenuActions::new(&cells).show(ui) {
+                nav.push([Route::Today, Route::Files, Route::Tools][i]);
                 close = true;
             }
+            crate::kit::menu::menu_divider(ui);
             if ui.add(MenuItem::new(crate::i18n::tr("thought_title")).icon(Icon::Star)).clicked() {
                 nav.push(Route::Thoughts);
-                close = true;
-            }
-            if ui.add(MenuItem::new(crate::i18n::tr("home_tab_files")).icon(Icon::Folder)).clicked() {
-                nav.push(Route::Files);
                 close = true;
             }
             if ui.add(MenuItem::new(crate::i18n::tr("saved_links")).icon(Icon::Link)).clicked() {
                 links::reset(ui.ctx);
                 nav.push(Route::SavedLinks);
-                close = true;
-            }
-            if ui.add(MenuItem::new(crate::i18n::tr("home_tab_tools")).icon(Icon::Sliders)).clicked() {
-                nav.push(Route::Tools);
                 close = true;
             }
             if !data.hidden_categories.contains(&Category::Audio)
@@ -315,13 +312,6 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             };
             if ui.add(MenuItem::new(&trash_label).icon(Icon::Trash)).clicked() {
                 crate::screens::files::open_trash(ui.ctx);
-                close = true;
-            }
-            ui.separator();
-            let (label, icon) =
-                if dark_theme { ("Light theme", Icon::Sun) } else { ("Dark theme", Icon::Moon) };
-            if ui.add(MenuItem::new(label).icon(icon)).clicked() {
-                data.theme = if dark_theme { ThemeChoice::Light } else { ThemeChoice::Dark };
                 close = true;
             }
             if ui.add(MenuItem::new(crate::i18n::tr("home_settings")).icon(Icon::Gear)).clicked() {

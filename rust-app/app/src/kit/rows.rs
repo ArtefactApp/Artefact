@@ -144,6 +144,12 @@ pub fn panel<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui, &mut List) -> R) -> R {
     out
 }
 
+/// Rows straight on the page, with no panel behind them.
+pub fn plain<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui, &mut List) -> R) -> R {
+    ui.spacing = 0.0;
+    f(ui, &mut List::default())
+}
+
 /// The coloured tile of an icon, as `SettingsRow` draws it.
 pub fn icon_tile(ui: &mut Ui, center: Vec2, glyph: impl Into<Glyph>, color: Color) {
     let tile = Rect::from_center_size(center, Vec2::splat(TILE));
