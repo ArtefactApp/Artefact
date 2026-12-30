@@ -468,6 +468,36 @@ impl State {
     }
 }
 
+/// Where the image viewer asks the editor to start.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Start {
+    Adjust,
+    Crop,
+    Markup,
+}
+
+/// The next editor to open starts in `start`'s mode.
+pub fn start_in(ctx: &mut Context, start: Start) {
+    let mode = match start {
+        Start::Adjust => ADJUST,
+        Start::Crop => CROP,
+        Start::Markup => DRAW,
+    };
+    ctx.set(Id::new("photo editor start"), Some(mode));
+}
+
+/// How many times a picture has been saved: a viewer reads its file again
+/// when this moves.
+pub fn saves(ctx: &mut Context) -> u64 {
+    ctx.get(Id::new("photo editor saves"))
+}
+
+/// The file name of a picture that was opened from a file.
+pub fn opened_name(id: PhotoId) -> Option<String> {
+    let file = OPENED_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    file.as_ref().filter(|f| f.0 == id).map(|f| f.1.clone())
+}
+
 /// The largest rectangle of `ratio` (width over height) in `area`, centered.
 /// A picture opened from a file, not from a note: its id and file name.
 static OPENED_FILE: std::sync::Mutex<Option<(PhotoId, String)>> = std::sync::Mutex::new(None);
@@ -555,6 +585,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.free_images(ctx);
         *state = State::default();
         state.opened = Some(id);
+        if let Some(mode) = ctx.get::<Option<usize>>(Id::new("photo editor start")) {
+            state.mode = mode;
+            state.thumb = Spring::new(mode as f32);
+            ctx.set(Id::new("photo editor start"), None::<usize>);
+        }
         state.seed = data.photo(id).map_or(11, |p| p.seed);
         state.real_path = crate::store::photo_path(data, id).filter(|p| p.is_file());
         // A camera picture stored turned is stood upright first (EXIF 2 to 8).
@@ -769,6 +804,10 @@ fn editor(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data:
                         ctx.toast(Some(Icon::Warning), "The picture couldn't be saved.");
                     }
                 }
+            }
+            if saved_real {
+                let n = saves(ctx) + 1;
+                ctx.set(Id::new("photo editor saves"), n);
             }
             if saved_real && save_copy(ctx, data, id) {
                 nav.back();
