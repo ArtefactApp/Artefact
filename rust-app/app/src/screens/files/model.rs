@@ -124,20 +124,20 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
             .filter(|d| state.folders.contains(&d.folder) || data.recents.contains(&d.id))
             .filter(|d| d.name.to_lowercase().contains(&query))
             .collect();
-        found.sort_by_key(|d| (!d.name.to_lowercase().starts_with(&query), d.modified));
+        found.sort_by_key(|d| (!d.name.to_lowercase().starts_with(&query), std::cmp::Reverse(d.modified)));
         found
     } else {
         match state.tab {
             Tab::Recent => data.recent_docs(),
             Tab::Starred => {
                 let mut v = data.starred_docs();
-                v.sort_by_key(|d| d.modified);
+                v.sort_by_key(|d| std::cmp::Reverse(d.modified));
                 v
             }
             Tab::Device => {
                 let mut v: Vec<&Document> =
                     data.documents.iter().filter(|d| state.folders.contains(&d.folder)).collect();
-                v.sort_by_key(|d| d.modified);
+                v.sort_by_key(|d| std::cmp::Reverse(d.modified));
                 v
             }
         }
