@@ -516,17 +516,17 @@ fn deck_entries(data: &Data, shelf: usize) -> Vec<Entry> {
                 .iter()
                 .filter(|n| !n.body.trim().is_empty() || !n.title.trim().is_empty())
                 .collect();
-            notes.sort_by_key(|n| (!n.thought, n.updated));
+            notes.sort_by_key(|n| (!n.thought, std::cmp::Reverse(n.updated)));
             notes.iter().map(|n| Entry::Note(n.id)).collect()
         }
         1 => {
             let mut notes: Vec<_> = data.notes.iter().filter(|n| !n.pictures.is_empty()).collect();
-            notes.sort_by_key(|n| (!n.thought, n.updated));
+            notes.sort_by_key(|n| (!n.thought, std::cmp::Reverse(n.updated)));
             notes.iter().map(|n| Entry::Note(n.id)).collect()
         }
         _ => {
             let mut v: Vec<_> = data.voices.iter().collect();
-            v.sort_by_key(|n| n.updated);
+            v.sort_by_key(|n| std::cmp::Reverse(n.updated));
             v.iter().map(|n| Entry::Voice(n.id)).collect()
         }
     }

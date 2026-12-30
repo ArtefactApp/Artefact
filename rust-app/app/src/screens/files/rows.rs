@@ -42,43 +42,44 @@ pub fn thumb(ui: &mut Ui, rect: Rect, kind: DocKind) {
     let paper = Color::rgb(0.985, 0.98, 0.97);
     let line = Color::black(0.10);
     let accent = kind_color(kind);
+    let k = rect.height() / 52.0;
     let mut p = ui.painter();
     p.fill(rect, 6.0, paper);
-    let inner = rect.shrink2(vec2(6.0, 7.0));
+    let inner = rect.shrink2(vec2(6.0, 7.0) * k);
     match kind {
         DocKind::Sheets => {
             // A grid, with a header band.
-            let head = Rect::from_min_size(inner.min, vec2(inner.width(), 5.0));
+            let head = Rect::from_min_size(inner.min, vec2(inner.width(), 5.0 * k));
             p.fill(head, 1.5, accent.fade(0.85));
             for i in 1..5 {
-                let y = inner.min.y + 5.0 + i as f32 * 6.0;
+                let y = inner.min.y + (5.0 + i as f32 * 6.0) * k;
                 p.fill(Rect::from_min_size(vec2(inner.min.x, y), vec2(inner.width(), 1.0)), 0.0, line);
             }
             let x = inner.min.x + inner.width() * 0.42;
-            p.fill(Rect::from_min_size(vec2(x, inner.min.y + 5.0), vec2(1.0, 30.0)), 0.0, line);
+            p.fill(Rect::from_min_size(vec2(x, inner.min.y + 5.0 * k), vec2(1.0, 30.0 * k)), 0.0, line);
         }
         DocKind::Slides => {
             let slide = Rect::from_min_size(inner.min, vec2(inner.width(), inner.width() * 0.62));
             p.fill(slide, 3.0, accent.fade(0.25));
             p.fill(
-                Rect::from_min_size(slide.min + vec2(3.0, 3.5), vec2(slide.width() * 0.5, 3.0)),
+                Rect::from_min_size(slide.min + vec2(3.0, 3.5) * k, vec2(slide.width() * 0.5, 3.0 * k)),
                 1.5,
                 accent,
             );
             for i in 0..3 {
                 let w = if i == 2 { 0.55 } else { 1.0 };
-                let y = slide.max.y + 5.0 + i as f32 * 5.0;
-                p.fill(Rect::from_min_size(vec2(inner.min.x, y), vec2(inner.width() * w, 2.5)), 1.25, line);
+                let y = slide.max.y + (5.0 + i as f32 * 5.0) * k;
+                p.fill(Rect::from_min_size(vec2(inner.min.x, y), vec2(inner.width() * w, 2.5 * k)), 1.25 * k, line);
             }
         }
         _ => {
             if kind != DocKind::Text {
-                p.fill(Rect::from_min_size(inner.min, vec2(inner.width() * 0.62, 3.5)), 1.75, accent);
+                p.fill(Rect::from_min_size(inner.min, vec2(inner.width() * 0.62, 3.5 * k)), 1.75 * k, accent);
             }
             for i in 0..5 {
                 let w = if i == 4 { 0.55 } else { 1.0 };
-                let y = inner.min.y + 8.0 + i as f32 * 5.5;
-                p.fill(Rect::from_min_size(vec2(inner.min.x, y), vec2(inner.width() * w, 2.5)), 1.25, line);
+                let y = inner.min.y + (8.0 + i as f32 * 5.5) * k;
+                p.fill(Rect::from_min_size(vec2(inner.min.x, y), vec2(inner.width() * w, 2.5 * k)), 1.25 * k, line);
             }
         }
     }
@@ -150,24 +151,23 @@ pub struct Select {
     pub chosen: bool,
 }
 
-/// One row. While selecting, a tick circle replaces the star and ⋯; `recent`
-/// is whether the file menu offers "Remove from recent".
-pub fn file_row(
+/// Height of a tile of the grid: the page, its name and its date.
+pub const TILE_H: f32 = 182.0;
+/// The page on a tile.
+const PAGE: Vec2 = Vec2 { x: 82.0, y: 108.0 };
+
+/// One file of the grid: a tap opens it, a long press selects it, and the ⋯
+/// by its date opens its menu; `recent` offers "Remove from recent" there.
+pub fn file_tile(
     ui: &mut Ui,
-    list: &mut List,
+    rect: Rect,
     nav: &mut Nav,
     data: &mut Data,
     doc: &Document,
     select: Select,
     recent: bool,
 ) {
-    let (selecting, selected) = (select.on, select.chosen);
-    // Clean appearance: the hairline runs from the panel's edge, not from the name.
-    let hairline = if data.prefs.clean { 14.0 } else { TEXT_AT };
-    let r = list.custom(ui, ROW_H, ("file row", doc.id.0), hairline);
-    let rect = r.rect;
-
-    // A finger that rests on the row selects it.
+    let r = ui.interact(ui.make_id(("file tile", doc.id.0)), rect, Sense::Click);
     let now = ui.ctx.time;
     let mut hold: Hold = ui.ctx.get(r.id.with("hold"));
     if r.pressed {
@@ -192,89 +192,63 @@ pub fn file_row(
     }
     ui.ctx.set(r.id.with("hold"), hold);
 
-    // The look: a highlight while pressed or chosen.
-    let accent = ui.ctx.theme.accent;
-    let held = ui.ctx.animate_bool(r.id.with("held"), r.held, rust_glass::animation::Tuning::SNAP);
-    let chosen = ui.ctx.animate_bool(r.id.with("chosen"), selected, rust_glass::animation::Tuning::SNAP);
-    let fill = ui.surface.fill_color();
-    let (ink, soft) = (ui.surface.text_color(), ui.surface.secondary_color());
-    let hl = rect.shrink2(vec2(6.0, 2.0));
-    {
-        let mut p = ui.painter();
-        p.fill(hl, 14.0, accent.alpha(0.14 * chosen));
-        p.fill(hl, 14.0, fill.fade(held));
+    let dark = crate::screens::files::backdrop_dark(ui.ctx);
+    let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
+    let sink = ui.ctx.animate(r.id.with("sink"), if r.held { 0.94 } else { 1.0 }, fluid::press_in());
+    let page = Rect::from_center_size(vec2(rect.center().x, rect.min.y + PAGE.y * 0.5 + 4.0), PAGE * sink);
+    ui.painter().shadow(page, 8.0, 14.0, Color::black(0.16));
+    thumb(ui, page, doc.kind);
+    if doc.starred {
+        ui.painter().icon(page.max - vec2(12.0, 12.0), 14.0, Icon::Star, Color::YELLOW);
+    }
+    if select.on {
+        tick(ui, r.id, page.min + vec2(14.0, 14.0), select.chosen);
     }
 
-    // The trailing controls: the star and the ⋯, or the tick circle.
-    let trailing = BOX;
-    let end =
-        Rect::from_min_size(vec2(rect.max.x - 2.0 - BOX, rect.center().y - BOX * 0.5), Vec2::splat(BOX));
-    let thumb_rect = Rect::from_min_size(vec2(rect.min.x + 14.0, rect.center().y - THUMB.y * 0.5), THUMB);
-    thumb(ui, thumb_rect, doc.kind);
-
-    // The name and its meta.
-    let x = rect.min.x + TEXT_AT;
-    let text_w = (rect.max.x - trailing - 8.0 - x).max(40.0);
+    let text_w = rect.width() - 6.0;
     let name = ui.layout_text(
         &doc.title(),
-        &TextStyle::new(16.0).weight(Weight::Medium).wrap(text_w).max_lines(1),
+        &TextStyle::new(13.5).weight(Weight::Medium).wrap(text_w).max_lines(2).align(TextAlign::Center),
     );
-    let starred = if doc.starred { 16.0 } else { 0.0 };
-    let meta = ui.layout_text(
-        &model::meta(doc),
-        &TextStyle::new(13.0).wrap(text_w - starred).max_lines(1),
-    );
-    let block = name.size.y + 2.0 + meta.size.y;
-    let top = rect.center().y - block * 0.5;
+    let when = ui.layout_text(&doc.modified.when_label(), &TextStyle::new(12.0).wrap(text_w - 26.0).max_lines(1));
+    let top = rect.min.y + PAGE.y + 12.0;
+    let meta_y = top + name.size.y + 3.0;
+    let dots = 24.0;
+    let left = rect.center().x - (when.size.x + dots) * 0.5;
     {
         let mut p = ui.painter();
-        p.text(vec2(x, top), &name, ink);
-        p.text(vec2(x + starred, top + name.size.y + 2.0), &meta, soft);
-        if doc.starred {
-            let at = vec2(x + 6.0, top + name.size.y + 2.0 + meta.size.y * 0.5);
-            p.icon(at, 12.0, Icon::Star, Color::YELLOW);
+        p.text(vec2(rect.center().x - name.size.x * 0.5, top), &name, ink);
+        if !select.on {
+            p.text(vec2(left, meta_y), &when, ink.fade(0.6));
         }
     }
-
-    let id = r.id;
-    if selecting {
-        tick(ui, id, end.center(), selected);
-    } else {
-        let more = end;
-        let menu_id = id.with("menu");
-        let b = ui.interact(id.with("more"), more, Sense::Click);
+    if !select.on {
+        let menu_id = r.id.with("menu");
+        let c = vec2(left + when.size.x + dots * 0.5 + 2.0, meta_y + when.size.y * 0.5);
+        let more = Rect::from_center_size(c, Vec2::splat(30.0));
+        let b = ui.interact(r.id.with("more"), more, Sense::Click);
         if let Some(n) = ui.access(b.id, rust_glass::accessibility::Role::Button, more) {
             n.label(format!("More options for {}", doc.title()));
         }
         if b.clicked {
             ui.ctx.set_popup(menu_id, true);
         }
-        let sink = ui.ctx.animate(b.id.with("sink"), if b.held { 0.85 } else { 1.0 }, fluid::press_in());
         let shown = rust_glass::widgets::popup::glyph_alpha(ui.ctx, menu_id, 0.22);
-        let dots_color = soft.fade(shown);
-        let c = more.center();
         {
             let mut p = ui.painter();
-            for dx in [-6.0f32, 0.0, 6.0] {
-                p.fill(
-                    Rect::from_center_size(c + vec2(dx * sink, 0.0), Vec2::splat(3.6 * sink)),
-                    Corner::Capsule,
-                    dots_color,
-                );
+            for dx in [-4.5f32, 0.0, 4.5] {
+                p.fill(Rect::from_center_size(c + vec2(dx, 0.0), Vec2::splat(3.0)), Corner::Capsule, ink.fade(0.6 * shown));
             }
         }
         let doc_id = doc.id;
         let width = menu::width(ui.ctx);
-        popup(ui.ctx, menu_id, more, width, |ui| {
-            menu::file_menu(ui, menu_id, doc_id, recent, data, nav)
-        });
+        popup(ui.ctx, menu_id, more, width, |ui| menu::file_menu(ui, menu_id, doc_id, recent, data, nav));
     }
 
-    // What the tap does.
     if long {
         actions::with(ui.ctx, |s| s.toggle(doc.id));
     } else if r.clicked && !fired {
-        if selecting {
+        if select.on {
             actions::with(ui.ctx, |s| s.toggle(doc.id));
         } else {
             actions::open(nav, data, doc.id);

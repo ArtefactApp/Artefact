@@ -118,10 +118,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let top = area.min.y - ctx.screen.min.y;
     let bottom = ctx.screen.max.y - area.max.y;
     region(ctx, "files", page, |ui| {
-        // A plain page, as the Files app's: nothing to blur behind the rows.
-        let paper = if ui.ctx.theme.dark { Color::BLACK } else { Color::WHITE };
-        let screen = ui.ctx.screen;
-        ui.painter().fill(screen, 0.0, paper);
         ScrollArea::new()
             .id("files")
             .fade(top.clamp(12.0, 40.0), CLEARANCE)
@@ -277,18 +273,16 @@ fn selection_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data,
     }
 }
 
-/// The page's name, large.
+/// The page's name, on the wallpaper.
 fn title(ui: &mut Ui) {
-    ui.space(10.0);
-    let ink = page_ink(ui.ctx);
-    ui.padded(vec2(4.0, 0.0), |ui| {
-        ui.styled_text("Files", TextStyle::new(34.0).weight(Weight::Bold), ink);
-    });
+    ui.space(12.0);
+    text::page_title(ui, "Files");
 }
 
-/// The text colour on the plain page.
-fn page_ink(ctx: &Context) -> Color {
-    if ctx.theme.dark { Color::gray(0.97) } else { Color::gray(0.04) }
+/// The text colour straight on the wallpaper, and whether it is dark.
+fn page_ink(ctx: &mut Context) -> (Color, bool) {
+    let dark = backdrop_dark(ctx);
+    (if dark { Color::gray(0.97) } else { Color::gray(0.04) }, dark)
 }
 
 // ------------------------------------------------------------ search and tabs
@@ -352,20 +346,21 @@ fn content(
             Some(title) => group_title(ui, title),
             None => ui.space(12.0),
         }
-        panel_rows::plain(ui, |ui, list| {
-            for id in &g.docs {
-                let Some(doc) = data.doc(*id).cloned() else { continue };
-                rows::file_row(
-                    ui,
-                    list,
-                    nav,
-                    data,
-                    &doc,
-                    rows::Select { on: !ticked.is_empty(), chosen: ticked.contains(id) },
-                    recent,
-                );
+        // Pages side by side, as wide a grid as fits.
+        let gap = 10.0;
+        let w = ui.available_width();
+        let cols = ((w + gap) / (112.0 + gap)).floor().max(3.0) as usize;
+        let tile = vec2((w - gap * (cols - 1) as f32) / cols as f32, rows::TILE_H);
+        let docs: Vec<_> = g.docs.iter().filter_map(|id| data.doc(*id).cloned()).collect();
+        for line in docs.chunks(cols) {
+            let row = ui.allocate(vec2(w, tile.y));
+            for (i, doc) in line.iter().enumerate() {
+                let at = Rect::from_min_size(row.min + vec2(i as f32 * (tile.x + gap), 0.0), tile);
+                let select = rows::Select { on: !ticked.is_empty(), chosen: ticked.contains(&doc.id) };
+                rows::file_tile(ui, at, nav, data, doc, select, recent);
             }
-        });
+            ui.space(8.0);
+        }
     }
     if state.tab == Tab::Recent && !searching {
         more_places(state, ui);
@@ -374,12 +369,12 @@ fn content(
 
 /// The title of a group.
 fn group_title(ui: &mut Ui, title: &str) {
-    let ink = page_ink(ui.ctx);
-    ui.space(22.0);
-    ui.padded(vec2(14.0, 0.0), |ui| {
-        ui.styled_text(title, TextStyle::new(20.0).weight(Weight::Bold), ink);
-    });
-    ui.space(4.0);
+    let (ink, dark) = page_ink(ui.ctx);
+    let layout = ui.layout_text(title, &TextStyle::new(18.0).weight(Weight::Semibold));
+    ui.space(20.0);
+    let row = ui.allocate(vec2(ui.available_width(), layout.size.y));
+    shaded_text(ui, row.min + vec2(8.0, 0.0), &layout, ink, dark);
+    ui.space(10.0);
 }
 
 /// An empty tab, or a search that found nothing.
@@ -472,7 +467,7 @@ fn more_places(state: &mut State, ui: &mut Ui) {
         ("Photos", Icon::Photo.into(), Color::YELLOW),
         ("Look in other folders", Icon::Folder.into(), Color::TEAL),
     ];
-    panel_rows::plain(ui, |ui, list| {
+    panel_rows::panel(ui, |ui, list| {
         for (i, (label, mark, tint)) in places.into_iter().enumerate() {
             if place_row(ui, list, i, label, mark, tint) {
                 match i {
