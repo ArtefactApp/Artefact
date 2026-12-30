@@ -3,7 +3,9 @@ package com.chethan616.artefact.rustui;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -36,6 +38,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Documents in and out of the app: files other apps share or open with Artefact, the system
@@ -121,6 +125,7 @@ final class DocBridge {
      * {@code super.onCreate}.
      */
     void prepareStart(Intent intent) {
+        rememberHandOff(intent);
         if (intent == null || intent.hasExtra("RUST_GLASS_ARTEFACT_OPEN")) {
             return;
         }
@@ -140,6 +145,7 @@ final class DocBridge {
         if (intent == null) {
             return;
         }
+        rememberHandOff(intent);
         String path = intent.getStringExtra("RUST_GLASS_ARTEFACT_OPEN");
         if (path != null && !path.isEmpty()) {
             String name = intent.getStringExtra("RUST_GLASS_ARTEFACT_OPEN_NAME");
@@ -238,11 +244,16 @@ final class DocBridge {
                 String name = safe(displayName(uri));
                 long size = size(uri);
                 File target = new File(dir, name);
-                if (target.isFile() && size >= 0 && target.length() == size) {
-                    out.add(new String[] {target.getAbsolutePath(), name});
-                    continue;
+                // A Markdown file opened again takes the original's words, not the old copy's.
+                boolean again = uri.toString().equals(sources().getString(target.getAbsolutePath(), null));
+                if (!again) {
+                    if (target.isFile() && size >= 0 && target.length() == size) {
+                        remember(target, uri);
+                        out.add(new String[] {target.getAbsolutePath(), name});
+                        continue;
+                    }
+                    target = free(dir, name);
                 }
-                target = free(dir, name);
                 File part = new File(dir, "." + target.getName() + ".part");
                 try (InputStream in = activity.getContentResolver().openInputStream(uri);
                      OutputStream o = new FileOutputStream(part)) {
@@ -259,12 +270,76 @@ final class DocBridge {
                     part.delete();
                     continue;
                 }
+                remember(target, uri);
                 out.add(new String[] {target.getAbsolutePath(), target.getName()});
             } catch (Exception e) {
                 Log.w(TAG, "copy " + uri, e);
             }
         }
         return out;
+    }
+
+    // ----- writing a Markdown file back -----
+
+    private SharedPreferences sources() {
+        return activity.getSharedPreferences("sources", Context.MODE_PRIVATE);
+    }
+
+    private static boolean markdown(File file) {
+        String n = file.getName().toLowerCase(java.util.Locale.ROOT);
+        return n.endsWith(".md") || n.endsWith(".markdown");
+    }
+
+    private void remember(File copy, Uri source) {
+        if (!markdown(copy) || !"content".equals(source.getScheme())) {
+            return;
+        }
+        try {
+            activity.getContentResolver().takePersistableUriPermission(source,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (SecurityException notOffered) {
+            // The grant lasts as long as the activity; saving back works until then.
+        }
+        sources().edit().putString(copy.getAbsolutePath(), source.toString()).apply();
+    }
+
+    /** Quick Preview hands over its copy and the address it was made from. */
+    private void rememberHandOff(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        String copy = intent.getStringExtra("RUST_GLASS_ARTEFACT_OPEN");
+        String source = intent.getStringExtra("RUST_GLASS_ARTEFACT_SOURCE");
+        if (copy != null && source != null) {
+            remember(new File(copy), Uri.parse(source));
+        }
+    }
+
+    private final ExecutorService writer = Executors.newSingleThreadExecutor();
+
+    /** The saved copy at {@code path} into the document it came from, when Android allows it. */
+    void saveBack(String path) {
+        if (path == null) {
+            return;
+        }
+        String source = sources().getString(path, null);
+        if (source == null) {
+            return;
+        }
+        writer.execute(() -> {
+            try (InputStream in = new FileInputStream(path);
+                 OutputStream out = activity.getContentResolver().openOutputStream(Uri.parse(source), "wt")) {
+                if (out == null) {
+                    return;
+                }
+                byte[] buf = new byte[65536];
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    out.write(buf, 0, n);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "save back", e);
+            }
+        });
     }
 
     private String displayName(Uri uri) {
