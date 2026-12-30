@@ -21,11 +21,11 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Document reveal (card rises into the viewer, desk waits to re-sort) | ClearApp.kt reveal, doc 00 §4.3 | ✅ document rises out of the touch (scale 0.3 to 1, corners 44 to 0, fade), desk stays; falls back on Back (rust-glass `cached_layer_scaled`) | shell.rs |
 | Cards hold order while a document moves over the desk (`deskStill`) | HomeScreen.kt:236-240 | ✅ the desk is not redrawn while the document covers it | n/a |
 | PDF tabs (several open documents, tab sheet, PdfTab picker) | viewer/PdfTabSheet.kt, MainActivity.kt:102-179, ToolScreens FilePickKind.PdfTab | ✅ built in the viewer lane (screens/viewer/tabs.rs, Data::pdf_tabs, tab-count button) | screens/viewer/tabs.rs |
-| Open in new window (split screen / tablet) | FileMenu.kt:149 | 🟡 menu row shows when width >= 600, action is a toast | screens/files/menu.rs:108 |
+| Open in new window (split screen / tablet) | FileMenu.kt:149 | ✅ menu row from 600 pt wide opens `WindowActivity` (`host::open_window`) (needs a phone test) | screens/files/menu.rs:108 |
 | Launcher shortcuts (Quick to-do, Open files) | res/xml/shortcuts.xml | ✅ | launch.rs:231, host.rs:122 |
-| Quick Settings To-do tile | todo/QuickTodoTile, SettingsScreen.kt:204 | 🟡 built (Android tile opens the floating Quick to-do); needs a phone test | rust-app/android (QuickTodoActivity), screens/todo/quick.rs |
+| Quick Settings To-do tile | todo/QuickTodoTile, SettingsScreen.kt:204 | ✅ the Android tile opens the floating Quick to-do (needs a phone test) | rust-app/android (QuickTodoActivity), screens/todo/quick.rs |
 | Home-screen widgets (To-Do, Notes, Recent, Starred) | widget/, doc 73 | ✅ built (rendered glass cards, instant ticks); a locked note shows its title and "Locked" only (needs a phone test) | widgets.rs, rust-app/android ArtefactWidgets.kt |
-| Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | 🟡 Quick Preview ported, untested on phone; open-with handoff pending | screens/quick_preview, launch.rs |
+| Open-with / share intents into the app, Quick Preview card | MainActivity.kt openFromIntent, preview/ | ✅ `DocBridge` takes VIEW and SEND, Quick Preview card for VIEW (needs a phone test) | screens/quick_preview, launch.rs |
 | App lock (fingerprint / PIN on start) | Settings lock_app, ClearApp.kt | ✅ Rust side: with the switch on, a full-screen cover and `host::authenticate("Unlock Artefact")` at start; Unlock asks again; Java answers `auth` (untested on a phone) | screens/settings/app_lock.rs, lib.rs |
 | Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | ✅ keys run only while the setting is on (screens/viewer/keys.rs); `lib.rs` also queues them as `ViewerKey` in `Data::viewer_keys` (`take_viewer_keys`), which the viewer does not drain yet (capped at 16) | screens/viewer/keys.rs, mod.rs, lib.rs, mock.rs |
 | Keep screen on (setting, 30 min idle) | doc 00 §4.7, MainActivity | ✅ documents keep the screen on until 30 min without a touch: the viewer (`keep_awake`) and `lib.rs` for a viewer, sheet, Word or pages screen (`host::keep_screen_on`; the two overlap) | screens/viewer/mod.rs keep_awake, lib.rs |
@@ -151,7 +151,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 |---|---|---|---|
 | Header: Back, title "Files" with count ("n files"), ⋯ button | FilesScreen.kt:158-171 | ✅ | screens/files/mod.rs |
 | Search: capsule that stretches out of a button, clear button, IME Search, hint "Search your files" | SearchCapsule :342 | ✅ (rust-glass stretch; Kotlin shows a plain capsule) | mod.rs:246-290 |
-| Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 results grouped with count; starts-with first done (model.rs:125) | files/model.rs |
+| Results title with count, matches starting with the query first, newest first | FilesScreen.kt:131-134 | 🟡 grouped with count, starts-with first; bug: `Stamp` is now a time, so files/model.rs sorts oldest first (needs `Reverse(modified)`, also in the Starred and Device tabs) | files/model.rs |
 | Search remembered as a recent search after 2 s with results | :143-148, vm.addRecentSearch | ✅ n/a: the Kotlin app stores them (`recentSearches`) but no screen lists them, so nothing is seen | n/a |
 | Kind chips under the search | none in Kotlin: kinds are only in the ⋯ menu (FilesScreen.kt:225) | ✅ n/a | files/model.rs Kind |
 | Tabs Recent / Starred / On device (glass tabs, accent colours), clears selection on change | :192-203 | ✅ | mod.rs:246 |
@@ -163,7 +163,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Glass list panels of at most N rows, hairline from the name on | :310-330 | ✅ | mod.rs, rows.rs |
 | Row: paper thumbnail, name, when, star toggle (Rise/Fall haptic), ⋯ file menu | FileListItem (Common.kt) | ✅ | rows.rs:100 |
 | Row tap opens the document by kind; long press ticks / starts selection (Bloom) | FileListItem | ✅ | rows.rs:179 |
-| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | 🟡 close, count, delete, Share (`host::share_docs`; several at once use the `share_many` host command, Java side to answer), Combine (opens on the ticked files), Remove from recent | mod.rs:178-232 |
+| Selection header: close, "n files selected", Share, Combine (>= 2), Remove from recent (Recent tab), Delete | SelectionHeader :373 | ✅ close, count, delete, Share (`share_many` answered in Java), Combine, Remove from recent (needs a phone test) | mod.rs:178-232 |
 | ⋯ menu: Sort by date / name (tick), Reverse order (switch) | :270-275 | ✅ | menu.rs:more_rows |
 | ⋯ menu: Show kind (8 kinds with tick) | :277-281 | ✅ | menu.rs:183 |
 | ⋯ menu: Clear recent (Recent tab, with files) | :284 | ✅ | menu.rs, actions.rs |
@@ -234,13 +234,13 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Look & feel: Customize dock | settings_customize_dock | ✅ see Create dock | dock_page.rs |
 | Look & feel: Home shortcut (Voice / Scan QR / New note / None) | settings_home_shortcut | ✅ row cycles, persisted | mod.rs |
 | Look & feel: Home categories (show, order, move up/down) | settings_home_categories | ✅ (page "Categories", Move up/down) | pages.rs |
-| Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | 🟡 row on Android sends host command quick_todo_tile; Java side to answer | host_rows.rs |
+| Look & feel: To-do tile in Quick Settings | quick_todo_add_tile | ✅ row asks Android to add the tile (`quick_todo_tile`) (needs a phone test) | host_rows.rs |
 | Look & feel: Reduce transparency | settings_reduce_transparency | ✅ in Glass and motion (Accessibility) | glass_motion/lab.rs |
 | Look & feel: App language (page, system default, note value) | settings_language | ✅ page with the 12 languages, system default names the phone's language, value on the row, switch without restart (`i18n::choose`, kept in prefs); only Settings, What's new and the seed cards are translated so far | pages.rs, data.rs, i18n.rs |
 | Look & feel: Liquid glass & motion row with "preset · preset" value | settings_glass_motion | ✅ | mod.rs:236-240 |
 | Look & feel: Haptic feedback toggle | settings_haptics | ✅ | mod.rs:245 |
 | Personalization: Your name (dialog, shown above Today's greeting) | settings_your_name | ✅ | dialogs.rs |
-| Personalization: App lock | lock_app | 🟡 switch kept, host command app_lock?on=; Java side to ask for fingerprint at start | mod.rs, host_rows.rs |
+| Personalization: App lock | lock_app | ✅ switch, cover and prompt on return (`SettingsBridge`) (needs a phone test) | mod.rs, host_rows.rs |
 | Personalization: Wallpaper picker (Aurora, Liquid, Gallery) | WallpaperPicker | ✅ the Gallery tile asks for a picture every time (phone: photo picker, desktop: file dialog) and sets Gallery on success; drawn by wallpaper.rs | mod.rs, host_rows.rs, wallpaper.rs |
 | Home: Documents only (hide notes etc.) | n/a in Kotlin | ✅ Rust extra | mod.rs:272 |
 | Reading: Text recognition language + import language file / remove model | ocr_language, ocr_import_* | ✅ page: English, imported models, Remove, Import (file picker, kept in ocr/); engine use of the model not wired | pages.rs |
