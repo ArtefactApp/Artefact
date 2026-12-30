@@ -84,6 +84,7 @@ fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
             let image = n
                 .pictures
                 .first()
+                .filter(|_| !n.locked)
                 .and_then(|p| crate::store::thumb_path(*p))
                 .filter(|p| p.is_file())
                 .map(|p| p.to_string_lossy().into_owned());
@@ -91,7 +92,7 @@ fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
                 "card": card_entry(dir, &format!("note-{}", n.id.0), &note_sig(n, dark)),
                 "id": n.id.0,
                 "title": n.title,
-                "body": n.body,
+                "body": if n.locked { crate::i18n::tr("lock_note_locked") } else { n.body.as_str() },
                 "updated": millis(n.updated),
                 "thought": n.thought,
                 "image": image,
@@ -202,7 +203,7 @@ fn list_sig(l: &crate::mock::TodoList, dark: bool) -> String {
 }
 
 fn note_sig(n: &crate::mock::Note, dark: bool) -> String {
-    hash_of(&format!("{dark}|{}|{}", n.title, n.body))
+    hash_of(&format!("{dark}|{}|{}|{}", n.title, n.body, n.locked))
 }
 
 /// What the cards folder says about `key`, when it shows the content of `sig`.
