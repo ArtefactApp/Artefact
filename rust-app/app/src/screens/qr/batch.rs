@@ -24,8 +24,6 @@ pub struct Batch {
     design: Option<usize>,
     error: Option<&'static str>,
     running: Option<(Done, Arc<AtomicUsize>, usize)>,
-    #[cfg(not(target_os = "android"))]
-    file: Arc<Mutex<Option<String>>>,
 }
 
 /// Makes the files: the codes at 512 px, captioned, each checked.
@@ -65,9 +63,15 @@ pub fn show(b: &mut Batch, ui: &mut Ui, data: &mut Data) {
         TextStyle::new(13.0).wrap(w),
         soft,
     );
-    #[cfg(not(target_os = "android"))]
-    if let Some(text) = b.file.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        b.csv = text;
+    if let Some(file) = crate::host::take_files("qr-csv").and_then(|f| f.into_iter().next()) {
+        let fits = std::fs::metadata(&file).is_ok_and(|m| m.len() <= export::MAX_BYTES as u64);
+        match fits.then(|| std::fs::read_to_string(&file).ok()).flatten() {
+            Some(text) => {
+                b.csv = text;
+                b.error = None;
+            }
+            None => b.error = Some("That file isn\u{2019}t a UTF-8 CSV under 1 MB."),
+        }
     }
     ui.spacing = 8.0;
     ui.horizontal(|ui| {
@@ -91,21 +95,9 @@ pub fn show(b: &mut Batch, ui: &mut Ui, data: &mut Data) {
         });
     }
     ui.add(TextEdit::new(&mut b.csv).hint("label,url").rows(6).width(w));
-    #[cfg(not(target_os = "android"))]
     if ui.add(Button::new("Import a CSV file").icon(Icon::Download).width(w)).clicked {
-        let (slot, waker) = (b.file.clone(), ui.ctx.waker());
-        std::thread::spawn(move || {
-            if let Some(p) = rfd::FileDialog::new().add_filter("CSV", &["csv", "txt"]).pick_file()
-                && let Ok(meta) = std::fs::metadata(&p)
-                && meta.len() <= export::MAX_BYTES as u64
-                && let Ok(text) = std::fs::read_to_string(p)
-            {
-                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
-            }
-            if let Some(w) = waker {
-                w.wake();
-            }
-        });
+        let types = ["text/csv", "text/comma-separated-values", "text/plain"];
+        crate::host::pick_files(ui.ctx, "qr-csv", &types, false);
     }
     if let Some(e) = b.error {
         ui.styled_text(e, TextStyle::new(13.0), Color::ORANGE);

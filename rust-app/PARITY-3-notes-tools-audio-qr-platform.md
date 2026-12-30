@@ -155,11 +155,11 @@ Big picture
 | Style: rounded modules, frame, centre logo from a picked image, caption under the code | QrArtwork.kt, QrEditor.kt:133 | ✅ (CPU artwork at error level H; the logo picture is copied to `qr-logos/` in the data dir and kept with saved codes and designs) | art.rs, editor.rs |
 | Resolution chips 512 / 768 / 1536 px | QrEditor.kt:142 | ✅ | editor.rs |
 | Output: PNG (save) and Share | QrEditor.kt:156, 172 | ✅ Save image (Photos / Pictures) and Share, both re-checked to read at the chosen size; device test of the share sheet pending | editor.rs |
-| Output: PDF at a chosen size in mm; insert the code into an existing PDF page at x/y percent (`page_add_image`), verify by rendering | QrEditor.kt:175, QrPdf.kt | 🟡 PDF at mm (10..180) and stamping into a PDF of the library (`page_add_image` + `save_as` copy, then the share sheet / Downloads) done; the stamped page is drawn back through the backend and the code read from it before the copy is handed over; the PDF must be one of the app's files, there is no system document picker | editor.rs, export.rs |
+| Output: PDF at a chosen size in mm; insert the code into an existing PDF page at x/y percent (`page_add_image`), verify by rendering | QrEditor.kt:175, QrPdf.kt | ✅ PDF at mm (10..180) and stamping into a PDF of the library or one picked on the phone, drawn back and read before the copy is handed over (needs a phone test) | editor.rs, export.rs |
 | Save code to library (name, 100 chars), "Choose design" saved styles, save/delete designs | QrOrganizer.kt:30, QrLibrary.kt | ✅ | codes.rs |
 | Library: collection list (open, favourite chip, delete), favourites first | QrOrganizer.kt:81 | ✅ | codes.rs:350 |
 | Library: scan history list with "Clear history" | QrOrganizer.kt:95 | ✅ | codes.rs |
-| Library: batch tab: CSV import (label,url, max 300 rows, 1 MB, quoted fields), ZIP of PNGs or PDF contact sheets (12 per A4 page, 3x4), per-row caption, readability check | QrBatch.kt, QrOrganizer.kt:106 | 🟡 all of it, CSV by paste or a desktop file dialog; Android has no system document picker for text files in HostBridge yet (paste works) | batch.rs, export.rs |
+| Library: batch tab: CSV import (label,url, max 300 rows, 1 MB, quoted fields), ZIP of PNGs or PDF contact sheets (12 per A4 page, 3x4), per-row caption, readability check | QrBatch.kt, QrOrganizer.kt:106 | ✅ paste or pick a CSV file (system picker on Android), ZIP of PNGs or PDF contact sheets (needs a phone test) | batch.rs, export.rs |
 | Persistence (SQLite `qr-library.db`: codes, designs, history) | QrLibrary.kt | ✅ codes (with style), designs, history in `artefact-data.json` (`qr` block) | store.rs |
 | Back steps: preview to edit to library to type grid to leave | QrTools.kt:18 | ✅ | codes.rs |
 

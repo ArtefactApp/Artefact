@@ -134,7 +134,7 @@ impl State {
 
 fn title(st: &State) -> &'static str {
     match st.step {
-        Step::Pick => "QR codes",
+        Step::Pick => crate::i18n::tr("whatsnew_f_qr"),
         Step::Details => st.make.title(),
         Step::Preview => "Your code",
         Step::Library => "QR library",
@@ -242,7 +242,7 @@ fn details_view(st: &mut State, ui: &mut Ui) {
     let make = st.make;
     for (i, hint) in make.fields().iter().enumerate() {
         if let Some(text) = st.fields.get_mut(i) {
-            ui.add(TextEdit::new(text).hint(hint).width(w));
+            ui.add(TextEdit::new(text).hint(crate::i18n::tt(hint)).width(w));
         }
     }
     if make == Make::Wifi {
@@ -343,7 +343,7 @@ fn collection_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
         let star_icon = if c.favorite { Color::YELLOW } else { ink.fade(0.35) };
         ui.painter().icon(s.center(), 20.0, Icon::Star, star_icon);
         ui.painter().icon(b.center(), 19.0, Icon::Trash, ink.fade(0.45));
-        for (rect, id, label) in [(s, sr.id, "Favourite"), (b, br.id, "Delete")] {
+        for (rect, id, label) in [(s, sr.id, "Favourite"), (b, br.id, crate::i18n::tr("common_delete"))] {
             if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, rect) {
                 n.label(label);
             }
@@ -394,7 +394,7 @@ fn extras(st: &mut State, ui: &mut Ui, data: &mut Data) {
         let r = ui.interact(ui.make_id(("qr design bin", i)), b, Sense::Click);
         ui.painter().icon(b.center(), 19.0, Icon::Trash, ink.fade(0.45));
         if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, b) {
-            n.label("Delete design");
+            n.label(crate::i18n::tr("qr_delete_design"));
         }
         if r.clicked {
             remove = Some(i);
@@ -452,7 +452,7 @@ fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
         ui.align = Align::Center;
         let ink = ui.surface.text_color();
         ui.styled_text(
-            if st.naming == Naming::Design { "Save design" } else { "Save to library" },
+            if st.naming == Naming::Design { crate::i18n::tr("qr_save_design") } else { "Save to library" },
             TextStyle::new(17.0).weight(Weight::Semibold).align(TextAlign::Center),
             ink,
         );
@@ -568,12 +568,24 @@ fn design_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
 
 /// Choosing the PDF the code goes into.
 fn doc_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
+    if let Some(file) = crate::host::take_files("qr-pdf").and_then(|f| f.into_iter().next()) {
+        match data.backend.add_path(&file) {
+            Ok(doc) => editor::stamp_into(&mut st.ed, ctx, data, doc, &st.content),
+            Err(_) => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t open that PDF."),
+        }
+    }
     if !st.ed.choosing_doc {
         return;
     }
-    let docs = editor::pdfs(data);
-    let names: Vec<String> = docs.iter().map(|d| d.1.clone()).collect();
-    match pick_dialog(ctx, "qr doc dialog", "Which PDF?", &names, "There are no PDFs to put it in.") {
+    let mut docs = editor::pdfs(data);
+    docs.truncate(11);
+    let mut names: Vec<String> = docs.iter().map(|d| d.1.clone()).collect();
+    names.push("Choose a file\u{2026}".into());
+    match pick_dialog(ctx, "qr doc dialog", "Which PDF?", &names, "") {
+        Some(Some(i)) if i == docs.len() => {
+            st.ed.choosing_doc = false;
+            crate::host::pick_files(ctx, "qr-pdf", &["application/pdf"], false);
+        }
         Some(Some(i)) => {
             st.ed.choosing_doc = false;
             if let Some((doc, _)) = docs.get(i) {
