@@ -55,7 +55,7 @@ pub const MODES_H: f32 = 58.0;
 
 /// A glass capsule that says a word; `menu` is the menu it can open, which
 /// then grows out of it.
-fn word(ui: &mut Ui, rect: Rect, text: &str, tint: Option<Color>, menu: Option<Id>) -> bool {
+pub(crate) fn word(ui: &mut Ui, rect: Rect, text: &str, tint: Option<Color>, menu: Option<Id>) -> bool {
     let id = ui.make_id(("photo word", text));
     let r = ui.interact(id, rect, Sense::Click);
     let gel = PressEffect::update(ui.ctx, &r, 1.0);

@@ -12,8 +12,8 @@
 //! asking first when there is something to lose. Pinch zooms the picture in
 //! every mode but Crop.
 
-mod chrome;
-mod controls;
+pub(crate) mod chrome;
+pub(crate) mod controls;
 mod develop;
 mod foot;
 pub mod fonts;

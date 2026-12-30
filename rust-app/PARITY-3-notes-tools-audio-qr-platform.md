@@ -110,18 +110,18 @@ Big picture
 
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| Review screen: title "Scan" / "Page N of M", "Save PDF" pill enabled with 1+ page | ToolScreens.kt:823 | ✅ | tool_screens/scan.rs:120 |
-| File-name row (20 dp FileText glass icon, tap for the name dialog; name dialog prefilled, OK needs non-blank) | ToolScreens.kt:832, 909 | ✅ | tool_screens/scan.rs:191, 312 |
+| Review screen: title "Scan" / "Page N of M", "Save PDF" pill enabled with 1+ page | ToolScreens.kt:823 | ✅ after Files' scan review: page large (swipe to turn) with "Page N of M" under it, Back, the file name as title, tinted "Save PDF" top trailing | tool_screens/scan/review.rs |
+| File-name row (20 dp FileText glass icon, tap for the name dialog; name dialog prefilled, OK needs non-blank) | ToolScreens.kt:832, 909 | ✅ the name is the title; its menu has Rename (same name dialog) | tool_screens/scan/review.rs, scan.rs |
 | Default name "Scan yyyy-MM-dd HH.mm.ss" | AppViewModel.kt:2650 | ✅ | tool_screens/scan.rs:109 |
 | Preview panel with processed page, Crossfade between looks | ToolScreens.kt:843 | ✅ processed page from the engine, looks and pages cross-fade | tool_screens/scan.rs |
-| Thumbnail strip 56x72, Sky border on shown page, tap to select | ToolScreens.kt:870 | ✅ | tool_screens/scan.rs |
-| Look chips: Original / Auto colour (default) / Grayscale / Whiteboard / Light text, lemon #EEF27E chosen fill | ToolScreens.kt:789 | ✅ | tool_screens/scan.rs:18 |
-| Retake, Crop, Delete buttons (delete does not touch the file, no confirm) | ToolScreens.kt:895 | ✅ | tool_screens/scan.rs:290 |
-| Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | ✅ Add page takes a photo through `host::take_photo` (gallery too); desktop draws a seeded page; needs a phone test | tool_screens/scan.rs |
-| Scan from gallery (multi-photo pick, non-JPEG converted to JPEG) | ToolScreens.kt:927, AppViewModel.kt:3280 | ✅ gallery button in the strip, `host::pick_files`, saved as JPEG | tool_screens/scan.rs
-| Crop sub-screen: "Crop" title, Done, Auto-detect (only when engine found edges), "No crop" | ToolScreens.kt:972, 984 | ✅ | tool_screens/scan.rs:577 |
+| Thumbnail strip 56x72, Sky border on shown page, tap to select | ToolScreens.kt:870 | ✅ 56x72 under the page, accent border on the shown one, tap to select | tool_screens/scan/review.rs |
+| Look chips: Original / Auto colour (default) / Grayscale / Whiteboard / Light text, lemon #EEF27E chosen fill | ToolScreens.kt:789 | ✅ moved to Filters in the bottom glass group: a menu of the five looks, the one in use ticked | tool_screens/scan/review.rs |
+| Retake, Crop, Delete buttons (delete does not touch the file, no confirm) | ToolScreens.kt:895 | ✅ Retake, Crop, Filters in one glass group, Delete in the other | tool_screens/scan/review.rs |
+| Add page tile (camera) in the strip, "Add page" label | ToolScreens.kt:861, 883 | ✅ round Add page button after the thumbnails; `host::take_photo`; desktop draws a seeded page; needs a phone test | tool_screens/scan/review.rs, scan.rs |
+| Scan from gallery (multi-photo pick, non-JPEG converted to JPEG) | ToolScreens.kt:927, AppViewModel.kt:3280 | ✅ round button beside Add page, `host::pick_files`, saved as JPEG | tool_screens/scan/review.rs, scan.rs |
+| Crop sub-screen: "Crop" title, Done, Auto-detect (only when engine found edges), "No crop" | ToolScreens.kt:972, 984 | ✅ Cancel and tinted Done, title "Crop", Auto-detect (only when found) and No crop | tool_screens/scan/review.rs |
 | Quad drag: nearest corner within 48 dp, clamp 0..1, convex check with 1e-6 tolerance | ToolScreens.kt:978 | ✅ (`convex()`) | tool_screens/scan.rs:435 |
-| Quad drawing: dim 50 %, 2 dp Sky outline, 11 dp white handle discs with Sky ring | ToolScreens.kt:1002 | ✅ | tool_screens/scan.rs |
+| Quad drawing: dim 50 %, 2 dp Sky outline, 11 dp white handle discs with Sky ring | ToolScreens.kt:1002 | ✅ dim 50 %, accent outline, white handles; a loupe magnifies the held corner | tool_screens/scan/review.rs |
 | Page cap | none in Kotlin | ✅ removed | tool_screens/scan.rs
 | Camera opens at once when no pages (TakePicture to FileProvider uri) | ToolScreens.kt:809, AppViewModel.kt:2618 | ✅ `take_photo` (CAMERA permission asked first, TakePicture into a FileProvider uri), answered to Rust; needs a phone test | host.rs, HostBridge.java, tool_screens/scan.rs |
 | EXIF rotation of the thumbnail, quarter-size thumbs | AppViewModel.kt:2683 | ✅ (`load`, 800 px copy) | tool_screens/scan.rs
@@ -307,22 +307,22 @@ Big picture
 
 | Feature / UX detail | Kotlin ref | Rust status | Rust file |
 |---|---|---|---|
-| Dark ground, rounded picture area, glass chrome, mode switch with sliding Sky capsule (spring 0.78 / 520) | PhotoEditor.kt:240, 1150 | ✅ | screens/photo_editor/mod.rs, ui_bits.rs |
-| Cancel (X, 300 ms beat) and Done (Sky when changed) | PhotoEditor.kt:450 | ✅ | photo_editor/mod.rs |
-| Discard-changes dialog "Keep editing" (new) | PhotoEditor.kt:551 | ✅ | photo_editor/mod.rs |
+| Dark ground, rounded picture area, glass chrome, mode switch with sliding Sky capsule (spring 0.78 / 520) | PhotoEditor.kt:240, 1150 | ✅ replaced by iOS 27 Photos' edit mode: system light or dark ground, picture nearly square-cornered, five floating glass controls, mode bar with a marker that slides | photo_editor/mod.rs, chrome.rs |
+| Cancel (X, 300 ms beat) and Done (Sky when changed) | PhotoEditor.kt:450 | ✅ Cancel and Done as glass capsules, Done tinted when changed | photo_editor/chrome.rs |
+| Discard-changes dialog "Keep editing" (new) | PhotoEditor.kt:551 | ✅ a menu out of Cancel: Discard Changes / Keep Editing | photo_editor/chrome.rs |
 | Adjust: 12 sliders (exposure ±3 2-dec, contrast, highlights, shadows, whites, blacks, vibrance, saturation, clarity, sharpen 0..150, vignette, texture), snap to 0 within 1.2 %, signed readout with U+2212 | PhotoEditor.kt:159, 871 | ✅ (`ADJ`) | photo_editor/develop.rs |
-| Felt slider ticks every 1/40 of the range | PhotoEditor.kt:1050 | ✅ | photo_editor/mod.rs:1050 |
+| Felt slider ticks every 1/40 of the range | PhotoEditor.kt:1050 | ✅ a tick ruler for every value, haptic per tick, tap at zero | photo_editor/controls.rs |
 | Hold the picture to compare, "Original" capsule fade | PhotoEditor.kt:522, 808 | ✅ (`compare`) | photo_editor/mod.rs |
 | Crop: frame with corner arms, Free-shape edge handles, dim 72 %, thirds grid that fades in on drag, 56 dp minimum, constrained to the straightened picture | PhotoEditor.kt:527, 740 | ✅ | photo_editor/geometry.rs, mod.rs:835 |
-| Straighten dial ±45° (9 dp per degree, snap near 0, double-tap to 0, tick per degree) | PhotoEditor.kt:1209 | ✅ | photo_editor/ui_bits.rs (`Dial`) |
-| Rotate (quarter turns), Mirror, shape chips Free / Original / 1:1 / 4:5 / 3:4 / 4:3 / 16:9 / 9:16 | PhotoEditor.kt:380, 193 | ✅ | mod.rs:50 |
+| Straighten dial ±45° (9 dp per degree, snap near 0, double-tap to 0, tick per degree) | PhotoEditor.kt:1209 | ✅ the same ruler, 9 pt per degree, snap near 0, double tap to 0 | photo_editor/controls.rs, foot.rs |
+| Rotate (quarter turns), Mirror, shape chips Free / Original / 1:1 / 4:5 / 3:4 / 4:3 / 16:9 / 9:16 | PhotoEditor.kt:380, 193 | ✅ Rotate and Mirror buttons and the shape chips in Crop; Rotate Left / Right / Flip also in More | photo_editor/foot.rs, chrome.rs |
 | EXIF orientation as the start frame (orientation 1-8) | PhotoEditor.kt:1131 | ✅ a picture stored turned is stood upright (pixels rewritten, q95) when the editor opens it | photo_editor/bake.rs |
 | Blur mode: brush width 2..16 slider with size dot, Blur / Pixelate / Erase chips, Undo, brush ring under the finger | PhotoEditor.kt:916 | ✅ | photo_editor/marks.rs |
-| Draw: pen width 4..40, 10 colours, Undo | PhotoEditor.kt:938 | ✅ | marks.rs |
+| Draw: pen width 4..40, 10 colours, Undo | PhotoEditor.kt:938 | ✅ 10 colour dots and the width ruler; Undo is the editor's own, with Redo, for every mode | photo_editor/foot.rs |
 | Text: Add text, drag with centre snap guide (Lemon), two-finger size and turn, 4 fonts, 3 styles (plain, tag, outline), 10 colours, typing overlay with Done | PhotoEditor.kt:965, 650 | ✅ 4 fonts, 3 styles, 10 inks, pinch to size, two-finger turn (on screen and in the saved picture), snap guide (needs a phone test) | marks.rs, mod.rs |
 | Custom font add / choose / "can't be used" (new) | PhotoEditor.kt (`photo_font_*`) | ✅ the text tool's "Aa" opens a list of fonts (4 built in, the user's own after them, the word's own ticked) with "Add a font…" through `host::pick_files` ("photo-font"); the file is copied to `label_fonts/`, checked as a font (<= 64 MB), registered with the text engine and baked in the export; else the "That file isn't a font Artefact can use" toast. Kotlin has 8 built-in faces, Rust 4. Phone: the picker needs a device test | photo_editor/fonts.rs, mod.rs |
-| Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ | mod.rs:392 |
-| Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | ✅ `Route::PhotoPreview`: black, fitted in the safe area, pinch 1-5, drag, double tap, glass Back circle (Kotlin has only that: no share, edit or delete); the full file is read on a thread. a tapped photo of a note opens it, and a More menu (Edit picture) opens the editor from it (owner's rule; Kotlin opens the editor from the note) | photo_preview/mod.rs |
+| Reset pill (Lemon, fades in when changed) | PhotoEditor.kt:850 | ✅ More ▸ Revert to Original; More ▸ Show Original too | photo_editor/chrome.rs |
+| Full-screen photo preview with pinch zoom (new `PhotoPreview`) | PhotoPreview.kt, PhotoEditor.kt:566 | ✅ `Route::PhotoPreview` as iOS 27 Preview's image viewer: Back, name, Edit, More (Save to Downloads, Full Screen); Markup and Crop, Info and Share; a tap puts the bars away; pinch 1-5, drag, double tap | photo_preview/mod.rs |
 | Real image source: load the note's file, LightCraft engine `render` / `exportJpeg` (preview 1280 px, debounce 70 ms) | photo.rs (engine), PhotoEditor.kt:347 | ✅ real photos use `artefact::PhotoEditor`: 720 px while a control moves, 1280 px off the UI thread once it rests for 70 ms; mock fallback when no file on disk (needs a phone test) | photo_editor/mod.rs |
 | Save: export JPEG q92, paint marks, replace the note's image, "The picture couldn't be saved." | PhotoEditor.kt:451 | ✅ LightCraft export, then blur / pixelate, pen and words painted into the JPEG (needs a phone test for the system monospace face) | photo_editor/bake.rs, mod.rs |
 | Open an image file (Files, Recent, another app), save as "<name> edited.jpg" to Downloads | AppViewModel.kt:239, 2895 | 🟡 a picture opened from another app or the picker goes to the editor, Done saves "<name> edited.jpg"; images are not listed in Files / Recent (Files and Home screens) | lib.rs, photo_editor/mod.rs |
