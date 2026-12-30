@@ -2,7 +2,7 @@
 //! labels and 22 points at the sides, as in the Kotlin app. They are the
 //! library's large button, at a control height that makes it that tall.
 
-use rust_glass::widgets::popup::{glyph_alpha, hand_over, publish_look};
+use rust_glass::widgets::popup::{fold_offset, glyph_alpha, hand_over, publish_look};
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 use std::rc::Rc;
@@ -71,6 +71,11 @@ fn solo(ui: &mut Ui, it: &Item) {
     let clean = clean::on(ui.ctx);
     let dark = ui.ctx.theme.dark;
     let shape = if it.selected || clean { gel.rect } else { gel.rect.shrink(OVERHANG) };
+    // The fold pushes its button past its place and lets it settle: the chip
+    // rides along, or the menu lands beside it.
+    let off = fold_offset(ui.ctx, it.id.with("ctx"));
+    // The menu folds back to the size the chip is drawn at.
+    ui.ctx.set(it.id.with("ctx").with("shape"), Some((ui.ctx.frame, shape)));
     let mut m = ui.ctx.theme.regular;
     if it.selected && clean {
         m = clean::solid(tone::paper(dark).lerp(CLEAN_CHOSEN, 0.16));
@@ -80,7 +85,7 @@ fn solo(ui: &mut Ui, it: &Item) {
         m.tint_follow = 0.0;
         m.inner_glow = 0.04;
     }
-    let mut g = Glass::new(shape, Corner::Capsule, m);
+    let mut g = Glass::new(shape.translate(off), Corner::Capsule, m);
     let a = ui.ctx.prepare_glass(it.id, &mut g, true);
     // While its menu is out the chip has become the menu, which folds back
     // into the chip's own glass.
@@ -90,7 +95,7 @@ fn solo(ui: &mut Ui, it: &Item) {
         let shown = glyph_alpha(ui.ctx, menu, 0.22);
         if shown > 0.01 {
             let ink = if it.selected { CHOSEN_INK } else { a.surface().text_color() };
-            ui.painter().text_centered(gel.rect, &it.text, ink.fade(shown), gel.scale);
+            ui.painter().text_centered(gel.rect.translate(off), &it.text, ink.fade(shown), gel.scale);
         }
         return;
     }
@@ -103,7 +108,7 @@ fn solo(ui: &mut Ui, it: &Item) {
     } else {
         a.surface().text_color()
     };
-    ui.painter().text_centered(gel.rect, &it.text, ink, gel.scale);
+    ui.painter().text_centered(gel.rect.translate(off), &it.text, ink, gel.scale);
     ui.focus_ring(it.id, shape, Corner::Capsule);
 }
 
