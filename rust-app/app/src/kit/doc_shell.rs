@@ -952,6 +952,22 @@ pub fn bottom_bar<'a, A: Copy>(
     handed: f32,
     menus: &mut dyn FnMut(&mut Ui, A) -> bool,
 ) -> BottomOut<A> {
+    bottom_bar_as(ctx, "doc shell bottom", m, shown, items, cover, handed, menus)
+}
+
+/// [`bottom_bar`] under its own id, for a mode's groups that are drawn while
+/// the viewer's are still leaving.
+#[allow(clippy::too_many_arguments)]
+pub fn bottom_bar_as<'a, A: Copy>(
+    ctx: &mut Context,
+    key: &str,
+    m: &Metrics,
+    shown: f32,
+    items: &'a [Item<'a, A>],
+    cover: f32,
+    handed: f32,
+    menus: &mut dyn FnMut(&mut Ui, A) -> bool,
+) -> BottomOut<A> {
     let lead: Vec<&'a Item<'a, A>> =
         items.iter().filter(|i| i.placement == Placement::BottomLeading).collect();
     let trail: Vec<&'a Item<'a, A>> =
@@ -984,7 +1000,7 @@ pub fn bottom_bar<'a, A: Copy>(
     let over = (shown - 1.0).max(0.0) * 10.0;
     let dy = away * (m.screen.max.y - m.bottom_row().min.y) * 0.8 - over;
     let row = m.bottom_row().translate(vec2(0.0, dy));
-    let id = Id::new("doc shell bottom");
+    let id = Id::new(key);
     let layer = ctx.layer(id, Order::Bar);
     let mut ui = Ui::new(ctx, layer, id, row);
     ui.opacity = shown.clamp(0.0, 1.0);

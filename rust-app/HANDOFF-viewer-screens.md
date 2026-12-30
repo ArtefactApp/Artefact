@@ -19,6 +19,19 @@ Written 2026-12-30 for the agent taking over. Read it all once before you touch 
   capture's first page), nothing compared with the iPhone at high zoom, no dark mode. Treat it as half
   done.
 
+## Progress since (2026-12-30, second agent)
+
+**Fill & Sign and Edit Text are finished** (checked in plain, Legacy, Experimental, light and dark:
+`viewer_fill_edit`, captures `viewer-110` to `122`). This replaces next steps 1 and 2 below.
+- Add Form Item: title, quick row and 40 pt rows match the iPhone's to about 1 pt; a row puts its mark
+  at the finger. Field tint is Preview's (224, 240, 255 over white). The old element picker is gone;
+  a signature picked in the sign panel waits in `FillState::pending` for the next tap.
+- Edit Text's foot: `doc_shell::bottom_bar_as` (its own id): Add (+, menu Add Text / Add Image) and
+  Organize Pages, Share. The viewer's groups are gone before these come in. The format bar is
+  `bar::sub_bar_sized` at 48 pt on the same row; its panels grow out of their buttons (`popup_from`,
+  `publish_fill`). Escape closes an open menu before it leaves the mode.
+- Not checked: the keyboard cases (no keyboard in desktop captures), a phone.
+
 ## What the first pass changed
 
 ### Fill & Sign: Preview's form filling

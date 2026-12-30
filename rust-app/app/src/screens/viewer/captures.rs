@@ -886,25 +886,59 @@ fn glass_mode(rig: &mut Rig, mode: &str) {
 fn viewer_fill_edit() -> Result<(), String> {
     std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
     let iphone = (428, 926);
-    for mode in GLASS_MODES {
-        let mut rig = start_sized(7, false, iphone, 47.0, 20.0, None)?;
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        let tag = if dark { format!("{mode}-dark") } else { mode.to_string() };
+        let mut rig = start_sized(7, dark, iphone, 47.0, 20.0, None)?;
         glass_mode(&mut rig, mode);
         quiet(&mut rig);
         pump(&mut rig, 0.5);
         tap(&mut rig, vec2(116.0, 874.0));
         rig.park_pointer();
         pump(&mut rig, 1.0);
-        save(&rig, &format!("110-fill-{mode}"))?;
-        rig.key(Key::Escape);
+        save(&rig, &format!("110-fill-{tag}"))?;
+        // Off the fields: Add Form Item at the finger.
+        tap(&mut rig, vec2(150.0, 520.0));
+        rig.park_pointer();
+        rig.wait(70);
+        save(&rig, &format!("111-fill-menu-{tag}"))?;
+        // A row of it puts its mark where the finger was.
+        tap(&mut rig, vec2(225.0, 724.0));
+        rig.park_pointer();
         pump(&mut rig, 1.0);
-        let mut rig = start_sized(7, false, iphone, 47.0, 20.0, None)?;
+        save(&rig, &format!("111b-fill-dot-{tag}"))?;
+        assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()), "the dot is placed");
+        // The form's own fields are on the last page.
+        while rig.app.screens.viewer.canvas().map().current_page() < 8 {
+            swipe(&mut rig, vec2(214.0, 700.0), vec2(214.0, 200.0), 8);
+            pump(&mut rig, 0.6);
+        }
+        for _ in 0..2 {
+            swipe(&mut rig, vec2(214.0, 700.0), vec2(214.0, 200.0), 8);
+            pump(&mut rig, 0.6);
+        }
+        rig.park_pointer();
+        pump(&mut rig, 1.5);
+        save(&rig, &format!("112-fill-fields-{tag}"))?;
+        let mut rig = start_sized(7, dark, iphone, 47.0, 20.0, None)?;
         glass_mode(&mut rig, mode);
         quiet(&mut rig);
         pump(&mut rig, 0.5);
         tap(&mut rig, vec2(179.0, 874.0));
         rig.park_pointer();
         pump(&mut rig, 1.0);
-        save(&rig, &format!("120-edit-{mode}"))?;
+        save(&rig, &format!("120-edit-{tag}"))?;
+        // Add's menu out of the + button.
+        tap(&mut rig, vec2(54.0, 874.0));
+        rig.park_pointer();
+        rig.wait(70);
+        save(&rig, &format!("121-edit-add-{tag}"))?;
+        rig.key(Key::Escape);
+        pump(&mut rig, 1.0);
+        // A paragraph picked: the format bar on the bottom row.
+        tap(&mut rig, vec2(214.0, 196.0));
+        rig.park_pointer();
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("122-edit-picked-{tag}"))?;
     }
     Ok(())
 }

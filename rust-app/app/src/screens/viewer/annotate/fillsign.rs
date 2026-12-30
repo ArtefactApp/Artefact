@@ -20,7 +20,9 @@ use super::{Annotator, Chrome};
 
 /// The state of Fill & Sign.
 pub(super) struct FillState {
-    pub element: FillKind,
+    /// A signature or initials picked in the sign panel, waiting for the tap
+    /// that places it.
+    pub pending: Option<FillKind>,
     /// The colours of the selected mark are out.
     pub palette: bool,
     pub sign_panel: bool,
@@ -37,7 +39,7 @@ pub(super) struct FillState {
 impl Default for FillState {
     fn default() -> Self {
         Self {
-            element: FillKind::Text,
+            pending: None,
             palette: false,
             sign_panel: false,
             place_at: None,
@@ -62,77 +64,7 @@ const ADD_MENU_W: f32 = 250.0;
 /// The four colours of a selected mark's palette.
 const MARK_COLORS: [Rgb; 4] = [0x000000, 0x0000FF, 0xE52237, 0x6AD928];
 
-const ELEMENTS: [(FillKind, &str); 6] = [
-    (FillKind::Text, "Add text"),
-    (FillKind::Cross, "Add a cross"),
-    (FillKind::Check, "Add a checkmark"),
-    (FillKind::Dot, "Add a dot"),
-    (FillKind::Box, "Add a rounded box"),
-    (FillKind::Line, "Add a line"),
-];
-
 impl Annotator {
-    pub(super) fn fill_items(&self, host: &mut dyn EditHost) -> Vec<Item<'static>> {
-        let has_fields = host.fields().iter().any(|f| f.is_fillable() || f.kind != FieldKind::Button);
-        let signing =
-            matches!(self.fill.element, FillKind::Signature | FillKind::Initials) || self.fill.sign_panel;
-        let mut items = Vec::new();
-        if !has_fields {
-            for (kind, label) in ELEMENTS {
-                let face = match kind {
-                    FillKind::Text => Face::A,
-                    FillKind::Cross => Face::Icon(Icon::Close),
-                    FillKind::Check => Face::Icon(Icon::Check),
-                    FillKind::Dot => Face::Dot,
-                    FillKind::Box => Face::Mark(Mark::Box),
-                    _ => Face::Icon(Icon::Minus),
-                };
-                items.push(Item::Tool { face, label, on: self.fill.element == kind && !signing });
-            }
-            items.push(Item::Tool { face: Face::Mark(Mark::ScanText), label: "Find form fields", on: false });
-        }
-        items.push(Item::Tool {
-            face: Face::Mark(Mark::Signature),
-            label: "Sign or add initials",
-            on: signing,
-        });
-        items
-    }
-
-    pub(super) fn fill_bar_tap(
-        &mut self,
-        ctx: &mut Context,
-        host: &mut dyn EditHost,
-        items: &[Item],
-        i: usize,
-    ) {
-        let Item::Tool { label, .. } = items[i] else { return };
-        self.fill.palette = false;
-        self.selected = None;
-        match label {
-            "Sign or add initials" => {
-                self.fill.sign_panel = !self.fill.sign_panel;
-            }
-            "Find form fields" => {
-                let n = host.detect_fields();
-                let text = if n == 0 {
-                    "No places to fill in were found on this document".to_string()
-                } else if n == 1 {
-                    "1 field found. Tap it to fill it in.".to_string()
-                } else {
-                    format!("{n} fields found. Tap one to fill it in.")
-                };
-                ctx.toast(Some(Icon::Info), text);
-            }
-            _ => {
-                if let Some((kind, _)) = ELEMENTS.iter().find(|(_, l)| *l == label) {
-                    self.fill.element = *kind;
-                    self.fill.sign_panel = false;
-                }
-            }
-        }
-    }
-
     /// A tap on the pages in Fill & Sign, as Preview's form filling: a placed
     /// mark is picked, a field is filled, anywhere else offers Add Form Item
     /// at the finger. Pages scroll under one finger meanwhile.
@@ -156,6 +88,13 @@ impl Annotator {
         if self.selected.take().is_some() {
             self.fill.palette = false;
             return true;
+        }
+        if let Some(kind) = self.fill.pending.take() {
+            let initials = kind == FillKind::Initials;
+            if let Some(s) = self.fill_pending_scribble.take().or_else(|| host.scribble(initials)) {
+                self.place_scribble(host, page, pt, initials, &s, map.page_size(page));
+                return true;
+            }
         }
         if host.can_fill_forms() && self.tap_field_at(host, page, pt) {
             return true;
@@ -280,66 +219,10 @@ impl Annotator {
         }
     }
 
-    /// One touch of the Fill & Sign layer.
+    /// One touch of the Fill & Sign layer, on only while the box of a digital
+    /// signature is being placed.
     pub(super) fn fill_event(&mut self, ev: Ev, ui: &mut Ui, map: &dyn PageMap, host: &mut dyn EditHost) {
-        // Placing the box of a digital signature takes the finger first.
-        if self.cert_event(ev, ui, map, host) {
-            return;
-        }
-        let Ev::Up(at, false) = ev else { return };
-        let Some(page) = map.page_at(at) else { return };
-        let pt = map.to_page(page, at);
-        let annots = host.annots();
-        // A placed mark within 6 points is selected; another tap deselects.
-        let hit = paint::on_page(&annots, page)
-            .iter()
-            .rev()
-            .find(|a| a.kind.is_fill() && a.hit(pt, 6.0))
-            .map(|a| a.id);
-        if let Some(id) = hit {
-            self.selected = Some(id);
-            self.fill.palette = false;
-            return;
-        }
-        if self.selected.take().is_some() {
-            self.fill.palette = false;
-            return;
-        }
-        let signing = matches!(self.fill.element, FillKind::Signature | FillKind::Initials);
-        let fields = host.fields();
-        let has_fields = fields.iter().any(|f| f.kind != FieldKind::Button);
-        if !signing && self.tap_field_at(host, page, pt) {
-            return;
-        }
-        if has_fields && !signing {
-            return;
-        }
-        let size = map.page_size(page);
-        match self.fill.element {
-            FillKind::Text => {
-                self.text = Some(TextPrompt { page, at: pt });
-                self.text_text.clear();
-                self.text_focus = true;
-                self.text_fill = true;
-            }
-            FillKind::Signature | FillKind::Initials => {
-                let initials = self.fill.element == FillKind::Initials;
-                match self.fill_pending_scribble.take().or_else(|| host.scribble(initials)) {
-                    Some(s) => {
-                        self.place_scribble(host, page, pt, initials, &s, size);
-                        // On a form the next tap fills a field again.
-                        if has_fields {
-                            self.fill.element = FillKind::Text;
-                        }
-                    }
-                    None => {
-                        self.fill.place_at = Some((page, pt, self.fill.element));
-                        self.open_pad(initials);
-                    }
-                }
-            }
-            kind => self.place_mark(host, page, pt, kind, size),
-        }
+        self.cert_event(ev, ui, map, host);
     }
 
     /// A mark of the kind placed at `at`, its size by the Fill & Sign size.
@@ -608,7 +491,8 @@ impl Annotator {
                 let initials = k == 1;
                 self.fill.sign_panel = false;
                 if (if initials { &ini } else { &sig }).is_some() {
-                    self.fill.element = if initials { FillKind::Initials } else { FillKind::Signature };
+                    self.fill.pending =
+                        Some(if initials { FillKind::Initials } else { FillKind::Signature });
                     ctx.toast(
                         Some(Icon::Info),
                         if initials {
@@ -649,7 +533,3 @@ pub(super) fn draw_scribble(p: &mut Painter, r: Rect, s: &Scribble, color: Color
         p.stroke_path(&ink::smooth(&pts), &pen, color);
     }
 }
-
-/// Where a mark is on the sub-toolbar's Chrome, for pickers: unused.
-#[allow(dead_code)]
-fn _chrome(_: &Chrome) {}

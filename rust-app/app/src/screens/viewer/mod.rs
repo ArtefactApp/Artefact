@@ -780,7 +780,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     read_aloud(state, ctx, over, data, doc, &title, count);
     let mut dock = [None, None];
     if state.view != View::Present && !state.find.is_shown() {
-        let bottom = shown * (1.0 - edit_t.clamp(0.0, 1.0));
+        let bottom = shown * (1.0 - (edit_t * 2.0).clamp(0.0, 1.0));
         dock = bars::bottom(ctx, &m, bottom, &bars, &mut actions);
     }
 
@@ -869,7 +869,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
     if state.view == View::Pages {
-        state.edit.chrome(ctx, area, undo.is_some(), redo.is_some(), Some(m.bottom));
+        state.edit.chrome(ctx, area, undo.is_some(), redo.is_some(), Some(&m));
         state.edit.flush(ctx, data.backend.as_mut(), doc);
         if let Some((page, at, from_top)) = state.edit.take_goto() {
             state.canvas.go_to_point(page, at, from_top);
@@ -877,6 +877,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         for o in state.edit.take_outs() {
             match o {
                 edit::Out::Organize => nav.push(Route::Pages(doc)),
+                edit::Out::Share => act(state, ctx, nav, data, doc, kind, bars::Action::Share),
             }
         }
     }

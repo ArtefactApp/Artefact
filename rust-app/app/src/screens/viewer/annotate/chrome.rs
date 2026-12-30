@@ -147,6 +147,8 @@ impl Annotator {
                 self.finish_text(host);
                 self.fill.sign_panel = false;
                 self.fill.palette = false;
+                self.fill.pending = None;
+                self.fill_pending_scribble = None;
                 self.cert.placing = false;
                 self.cert.drag = None;
             }
@@ -370,9 +372,8 @@ impl Annotator {
                 Item::Prop { face: mark(Mark::TextSize), label: "Text size", popup: Some(size_id) },
                 Item::Dot { rgb: dot_rgb, label: "Colour", popup: Some(color_id) },
             ],
-            Tool::FillSign => self.fill_items(host),
-            // Markup's palette has its own.
-            Tool::Select => Vec::new(),
+            // Fill & Sign has the viewer's bars, Markup's palette has its own.
+            Tool::FillSign | Tool::Select => Vec::new(),
         };
         // The note bar takes the foot of the screen: the sub-toolbar steps
         // aside while it is there.
@@ -474,7 +475,6 @@ impl Annotator {
                 self.last_tool = self.tool;
                 self.note = None;
             }
-            (Tool::FillSign, _) => self.fill_bar_tap(ctx, host, items, i),
             _ => {}
         }
     }

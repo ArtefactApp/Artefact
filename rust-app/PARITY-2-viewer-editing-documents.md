@@ -210,7 +210,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | ✅ top bar (Done, title, Undo/Redo), tools bar Organize pages, Add text (engine `page_add_text`), Add image (picker, then `page_add_image` at the tap) | viewer/edit/mod.rs, pick.rs |
+| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | ✅ Edit Text mode on the shell: the tinted Edit Text beside More (leaves the mode), Undo/Redo capsule; at the foot Add (+, a menu: Add Text, Add Image) and Organize pages in one group, Share in the other; Add image then asks Photos or Camera at the tapped place. The format bar takes the same row, its panels grow out of their buttons | viewer/edit/mod.rs, kit/doc_shell.rs, pick.rs |
 | Tap a paragraph selects it; move and rewrap by dragging | Edit.kt:456-525, 41 §4.2 | ✅ dashed outlines, frame + handles, menu (Edit text, Select all, Delete), body drag moves, corner drag rewraps (not checked on a phone) | viewer/edit/mod.rs, logic.rs |
 | Inline editor with typing, caret, formatting bar (bold, italic, underline, size, font, colour, align, list) | Edit.kt:222-289, 564-682 | ✅ editor in place on the page's own paper colour (sampled from a thumbnail), words in their own bold/italic/underline, format bar with panels above it (never over it); Bold/Italic/Underline act on the selected words or the whole paragraph; spell check (word list) with red waves and a suggestion bar. Not checked on a phone | viewer/edit/mod.rs, logic.rs, panels.rs, spell.rs, kit/field.rs |
 | Lists (bullet, numbers, letters ... `ListStyle`) | EditLists.kt | ✅ List panel (None, bullet, dash, 1., a., A., i.), detected from the text, styles of the words kept | viewer/edit/logic.rs, panels.rs |
@@ -241,13 +241,13 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Field tints on page | Forms.kt:191-203 | ✅ | viewer/annotate/paint.rs |
+| Field tints on page | Forms.kt:191-203 | ✅ Preview's pale blue, in reading and Fill & Sign | viewer/annotate/paint.rs |
 | Tap field: checkbox toggle, radio set, text editor, combo/list choice | Forms.kt:67-168 | ✅ | viewer/annotate/forms.rs |
 | Step previous / next field; reset | Forms.kt, 43 §4.1 | ✅ | forms.rs:220-234 |
 | Suggestions (autofill from earlier entries) | AppViewModel.kt:3715-3741 | ✅ up to 3 earlier values as chips over the keyboard, kept (200), honours the Settings switch; Settings' "Clear suggestions" does not clear them yet | viewer/annotate/forms.rs, suggest.rs |
-| Fill & Sign bar: Add text, cross, check, dot, rounded box, line, Sign or add initials, Find form fields | FillSign.kt:139-156 | ✅ | viewer/annotate/fillsign.rs:41-91 |
+| Fill & Sign bar: Add text, cross, check, dot, rounded box, line, Sign or add initials, Find form fields | FillSign.kt:139-156 | ✅ moved to Preview's form filling: the viewer keeps its bars with Fill & Sign tinted; a tap off the fields opens Add Form Item at the finger (Text, Tick, Cross; Signature, Initials, Dot, Box; More: Line, Digital ID, Add or Remove Signature, Find Form Fields) | viewer/annotate/fillsign.rs `fill_add_menu` |
 | Selected element menu: smaller, bigger, colour, delete | FillSign.kt:350-389 | ✅ | fillsign.rs:284 |
-| Sign panel: Add signature / Add initials, saved ones | FillSign.kt:158-207 | ✅ | fillsign.rs:376 |
+| Sign panel: Add signature / Add initials, saved ones | FillSign.kt:158-207 | ✅ More ▸ Add or Remove Signature in Add Form Item; a saved one picked there is placed by the next tap | fillsign.rs `sign_panel` |
 | Signature pad (vector scribble, saved) | FillSign.kt:234-307 | ✅ | viewer/annotate/sigpad.rs |
 | Digital signature: place a box, sign with ID (look, reason, location, password), busy "Signing..." | DigitalSign.kt:213-365 | ✅ (mock host decides result) | viewer/annotate/digital.rs |
 | Create a digital ID (name, details, password twice) | DigitalSign.kt:456-505 | ✅ | digital.rs:488-510 |

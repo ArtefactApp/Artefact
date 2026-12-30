@@ -6,7 +6,7 @@
 use rust_glass::motion::tween;
 use rust_glass::path::{Path, Stroke};
 use rust_glass::prelude::*;
-use rust_glass::widgets::popup::popup_progress;
+use rust_glass::widgets::popup::{fill_alpha, fold_offset, glyph_alpha, hand_over, publish_fill};
 use rust_glass::widgets::press::PressEffect;
 
 use super::glyph::{self, Mark};
@@ -86,6 +86,16 @@ pub fn bar_clearance() -> f32 {
 /// Draws the sub-toolbar at the foot of `area`. `appear` runs from 0 (gone)
 /// to 1 (at rest): the bar rises out of the edge as it comes.
 pub fn sub_bar(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appear: f32) -> BarOut {
+    sub_bar_sized(ctx, area, id, items, appear, BAR_HEIGHT)
+}
+
+/// The disc an item of the bar is drawn on: what its picker grows out of.
+pub fn disc(cell: Rect) -> Rect {
+    Rect::from_center_size(cell.center(), Vec2::splat(cell.height()))
+}
+
+/// [`sub_bar`] `height` tall.
+pub fn sub_bar_sized(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appear: f32, height: f32) -> BarOut {
     let mut out = BarOut::default();
     if appear <= 0.001 {
         return out;
@@ -94,9 +104,9 @@ pub fn sub_bar(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appear: f3
     let room = (area.width() - 24.0).max(120.0);
     let fit = (room / natural).min(1.0);
     let width = natural * fit;
-    let rise = (1.0 - appear) * BAR_HEIGHT * 0.9;
-    let top = area.max.y - BAR_GAP - BAR_HEIGHT + rise;
-    let rect = Rect::from_min_size(vec2(area.center().x - width * 0.5, top), vec2(width, BAR_HEIGHT));
+    let rise = (1.0 - appear) * height * 0.9;
+    let top = area.max.y - BAR_GAP - height + rise;
+    let rect = Rect::from_min_size(vec2(area.center().x - width * 0.5, top), vec2(width, height));
     out.rect = rect;
     let layer = ctx.layer(id, Order::Bar);
     let mut ui = Ui::new(ctx, layer, id, rect);
@@ -105,7 +115,7 @@ pub fn sub_bar(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appear: f3
     ui.ctx.interact(id.with("block"), rect, Rect::EVERYTHING, layer, Sense::Hover);
 
     let mut x = rect.min.x + 4.0 * fit;
-    let h = BAR_HEIGHT - 8.0;
+    let h = height - 8.0;
     let mut cells = Vec::with_capacity(items.len());
     for (i, item) in items.iter().enumerate() {
         let w = item.width() * fit;
@@ -174,35 +184,48 @@ pub fn sub_bar(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appear: f3
                 let (Some(res), Some(g)) = (res, gel) else { continue };
                 let open = popup.is_some_and(|p| ui.ctx.popup_open(p));
                 let shade = ui.ctx.animate_bool(res.id.with("shade"), open, Tuning::SMOOTH);
-                let disc = Rect::from_center_size(c, Vec2::splat(r.height()) * g.scale);
+                let d = Rect::from_center_size(c, Vec2::splat(r.height()) * g.scale);
                 let fill = surface.fill_color().fade(g.hover * 0.8 + shade);
-                ui.painter().fill(disc, Corner::Capsule, fill);
-                let gone = popup.map_or(0.0, |p| popup_progress(ui.ctx, p));
-                face_draw(&mut ui, c, 22.0 * g.scale, face, ink.fade(1.0 - gone));
+                // The picker grows out of this disc and lands back in it.
+                let (mut under, mut glyph, mut nudge) = (1.0, 1.0, Vec2::ZERO);
+                if let Some(p) = popup {
+                    ui.ctx.set(p.with("shape"), Some((ui.ctx.frame, disc(*r))));
+                    if hand_over(ui.ctx, p) {
+                        publish_fill(ui.ctx, p, surface.fill_color());
+                        under = fill_alpha(ui.ctx, p);
+                        glyph = glyph_alpha(ui.ctx, p, 0.22);
+                        nudge = fold_offset(ui.ctx, p);
+                    }
+                }
+                ui.painter().fill(d.translate(nudge), Corner::Capsule, fill.fade(under));
+                face_draw(&mut ui, c + nudge, 22.0 * g.scale, face, ink.fade(glyph));
                 tip(&mut ui, res, label);
             }
             Item::Dot { rgb, label, popup } => {
                 let (Some(res), Some(g)) = (res, gel) else { continue };
                 let open = popup.is_some_and(|p| ui.ctx.popup_open(p));
                 let ring = ui.ctx.animate_bool(res.id.with("ring"), open, Tuning::SMOOTH);
-                let gone = popup.map_or(0.0, |p| popup_progress(ui.ctx, p));
                 let col = color_of(rgb);
+                let (mut under, mut nudge) = (1.0, Vec2::ZERO);
                 // The picker's morph starts as this dot.
                 if let Some(p) = popup {
                     ui.ctx.set(p.with("tint"), Some(col));
-                    ui.ctx.set(
-                        p.with("shape"),
-                        Some((ui.ctx.frame, Rect::from_center_size(c, Vec2::splat(26.0) * g.scale))),
-                    );
+                    let dot = Rect::from_center_size(c, Vec2::splat(26.0));
+                    ui.ctx.set(p.with("shape"), Some((ui.ctx.frame, dot)));
+                    if hand_over(ui.ctx, p) {
+                        publish_fill(ui.ctx, p, col);
+                        under = fill_alpha(ui.ctx, p);
+                        nudge = fold_offset(ui.ctx, p);
+                    }
                 }
                 let d = 26.0 * g.scale;
                 let mut p = ui.painter();
-                let dot = Rect::from_center_size(c, Vec2::splat(d));
-                p.fill(dot, Corner::Capsule, col.fade(1.0 - gone));
-                p.stroke(dot, Corner::Capsule, 2.0, Color::white(0.85 * (1.0 - gone)));
+                let dot = Rect::from_center_size(c + nudge, Vec2::splat(d));
+                p.fill(dot, Corner::Capsule, col.fade(under));
+                p.stroke(dot, Corner::Capsule, 2.0, Color::white(0.85 * under));
                 if ring > 0.002 {
                     let big = Rect::from_center_size(c, Vec2::splat(34.0 + 4.0 * ring) * g.scale);
-                    p.stroke(big, Corner::Capsule, 2.0, ink.fade(0.5 * ring * (1.0 - gone)));
+                    p.stroke(big, Corner::Capsule, 2.0, ink.fade(0.5 * ring * under));
                 }
                 tip(&mut ui, res, label);
             }
