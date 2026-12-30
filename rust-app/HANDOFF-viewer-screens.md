@@ -32,6 +32,11 @@ Written 2026-12-30 for the agent taking over. Read it all once before you touch 
   `publish_fill`). Escape closes an open menu before it leaves the mode.
 - Not checked: the keyboard cases (no keyboard in desktop captures), a phone.
 
+**Find is at the foot** (`viewer/search.rs`, `viewer_find`, captures `viewer-130` to `135`):
+Close circle, field (magnifier menu with Match Case / Whole Words, count, Clear), Previous/Next.
+48 pt, 16 pt in, 8 apart, 8 over the keyboard or on the bottom groups' row; `Search::rise` hides the
+viewer's groups first. `kit::menu::Art::None` is an unchecked row's empty icon column.
+
 ## What the first pass changed
 
 ### Fill & Sign: Preview's form filling

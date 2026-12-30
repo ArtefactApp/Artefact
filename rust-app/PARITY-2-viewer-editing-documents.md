@@ -100,13 +100,13 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Haptic: Tick per glyph change while dragging a handle (35 ms floor) | ViewerScreen.kt:198 | ✅ | viewer/select.rs |
 | Tap anywhere clears the selection; opening Find clears it | ViewerScreen.kt:254, 414 | ✅ | viewer/select.rs, mod.rs |
 | Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ✅ markup and comment icons dimmed without annotate, Copy/Translate/Share rows gone without copy, Bold/Edit text gone on read-only | viewer/select.rs |
-| Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ | viewer/search.rs |
+| Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ as Preview's: at the foot, over the keyboard: Close circle, field (magnifier with search options, count, Clear), Previous/Next capsule; the viewer's groups leave as it rises, the top bar stays | viewer/search.rs |
 | Previous / Next, wrap around | Search.kt | ✅ | viewer/search.rs |
 | Count text "n/m" and "No matches"; Kotlin shows count only if Extra Features "search count" is on | AppViewModel.kt:1001 | ✅ "n of m" only with the "search count" setting; "No matches" always | viewer/search.rs |
-| Clear (X) button in field | ViewerBars.kt | ✅ small X in the field while there are words; the round button closes Find | viewer/search.rs |
+| Clear (X) button in field | ViewerBars.kt | ✅ small X in the field while there are words; the Close circle closes Find | viewer/search.rs |
 | Search runs page by page from the current page, hits stream in | Search.kt:48-84 | ✅ | viewer/search.rs |
 | Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | ✅ #E8461E 60 %, others #FFE24D 40 % | viewer/search.rs |
-| Case sensitive / whole words | Search.kt (never set) | n/a: Kotlin never exposes them in its UI | n/a |
+| Case sensitive / whole words | Search.kt (never set) | ✅ Match Case and Whole Words in the magnifier's menu (Preview's; Kotlin never exposed them) | viewer/search.rs |
 | Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | ✅ toast "These words are pictures." with "Recognize text", which opens the tool | viewer/search.rs, lib.rs |
 | Back closes Find first | ViewerScreen.kt:221 | ✅ | viewer/mod.rs |
 

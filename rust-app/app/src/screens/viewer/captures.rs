@@ -942,3 +942,47 @@ fn viewer_fill_edit() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Find at the foot and over the keyboard, with its options, in each glass
+/// mode.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_find() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        let tag = if dark { format!("{mode}-dark") } else { mode.to_string() };
+        let mut rig = start_sized(1, dark, iphone, 47.0, 20.0, None)?;
+        glass_mode(&mut rig, mode);
+        quiet(&mut rig);
+        pump(&mut rig, 0.5);
+        tap(&mut rig, vec2(374.0, 874.0));
+        rig.park_pointer();
+        rig.wait(9);
+        save(&rig, &format!("130-find-coming-{tag}"))?;
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("131-find-{tag}"))?;
+        // The keyboard comes up: the bar rides on it.
+        rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 300.0]);
+        pump(&mut rig, 0.6);
+        rig.step(&[Event::Text("the".into())]);
+        pump(&mut rig, 1.5);
+        save(&rig, &format!("132-find-typed-{tag}"))?;
+        tap(&mut rig, vec2(98.0, 594.0));
+        rig.park_pointer();
+        rig.wait(70);
+        save(&rig, &format!("133-find-options-{tag}"))?;
+        rig.key(Key::Escape);
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("134-find-options-closed-{tag}"))?;
+        assert!(rig.app.screens.viewer.finding(), "Escape closes the menu before Find");
+        // Close: the viewer's groups come back.
+        tap(&mut rig, vec2(40.0, 594.0));
+        rig.park_pointer();
+        rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 0.0]);
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("135-find-closed-{tag}"))?;
+        assert!(!rig.app.screens.viewer.finding());
+    }
+    Ok(())
+}

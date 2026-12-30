@@ -179,6 +179,12 @@ impl State {
     }
 
     /// The canvas, for captures and tests.
+    /// Find is open (the captures ask).
+    #[cfg(test)]
+    pub fn finding(&self) -> bool {
+        self.find.open
+    }
+
     pub fn canvas(&self) -> &Canvas {
         &self.canvas
     }
@@ -698,7 +704,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         (tools[..fit].to_vec(), more)
     };
     let about = about_of(kind, info.file_size, count);
-    let find_t = ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0));
     let bars = bars::Bars {
         title: &title,
         pdf,
@@ -720,7 +725,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         active: state.active_tool(),
         find: state.view == View::Pages,
         customize: pdf,
-        content: 1.0 - find_t,
+        content: 1.0,
         sidebar: side,
         cover: screen.min.x + push,
         markup: if markup { markup_t } else { 0.0 },
@@ -728,6 +733,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         can_undo,
         can_redo,
     };
+    let find_t = state.find.rise();
     let mut actions = std::mem::take(&mut state.actions);
     actions.clear();
 
@@ -769,8 +775,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     bars::top(ctx, &m, shown, &bars, &mut state.swap, &mut actions);
     if state.view == View::Pages && !tool_bars {
-        let left = m.leading(1).max.x + 8.0;
-        if state.find.bar(ctx, m.top_row(), left) {
+        if state.find.bar(ctx, &m) {
             state.find.close(data.backend.as_mut(), doc);
         }
     }
@@ -779,8 +784,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let over = Rect { min: area.min, max: vec2(area.max.x, foot) };
     read_aloud(state, ctx, over, data, doc, &title, count);
     let mut dock = [None, None];
-    if state.view != View::Present && !state.find.is_shown() {
-        let bottom = shown * (1.0 - (edit_t * 2.0).clamp(0.0, 1.0));
+    if state.view != View::Present {
+        // A mode's bar, and Find's, come once these have left.
+        let taken = (edit_t.max(state.find.rise()) * 2.0).clamp(0.0, 1.0);
+        let bottom = shown * (1.0 - taken);
         dock = bars::bottom(ctx, &m, bottom, &bars, &mut actions);
     }
 
@@ -937,6 +944,7 @@ fn act(
         }
         Action::Info => state.sheets.info = true,
         Action::Thumbnails => {
+            state.find.close(data.backend.as_mut(), doc);
             if state.view == View::Pages && !state.page_tool() && !state.edit.is_on() {
                 state.thumbnails.bar.toggle();
             }
