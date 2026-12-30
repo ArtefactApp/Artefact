@@ -137,8 +137,6 @@ struct Core {
     // The bars.
     last_top: Option<f32>,
     bottom_bars: f32,
-    dock_chosen: bool,
-    dock_since: f64,
     /// A cell to scroll into view, and to choose, once the layout is here.
     want_cell: Option<(u32, u32, bool)>,
     text_orig: String,
@@ -146,8 +144,18 @@ struct Core {
     last_covered: f32,
     stats_want: Option<(usize, Span, u32)>,
     find_reset: bool,
-    save_anchor: Rect,
-    fill_anchor: Rect,
+    /// How far Find has the foot.
+    find_rise: f32,
+    /// What Find found, kept while its count fades.
+    find_words: String,
+
+    /// The editing view (Numbers' Edit): typing, Format, Insert.
+    editing_view: bool,
+    /// The choice has its edit menu.
+    menu_on: bool,
+    format_open: bool,
+    info_open: bool,
+    swap: crate::kit::doc_shell::Swap,
     /// The places of the bars and the grid in the last frame, for captures.
     rects: Rects,
 }
@@ -164,6 +172,9 @@ pub struct Rects {
     pub tabs: Rect,
     pub dock: Rect,
     pub done: Rect,
+    pub edit: Rect,
+    pub menu: Rect,
+    pub find_bar: Rect,
 }
 
 impl State {
@@ -189,6 +200,11 @@ impl State {
     /// The chosen range, as the name box says it ("B4", "B4:D9").
     pub fn chosen(&self) -> String {
         self.core.grid.name()
+    }
+
+    /// The editing view is up.
+    pub fn editing_view(&self) -> bool {
+        self.core.editing_view
     }
 
     pub fn editing(&self) -> bool {
@@ -239,9 +255,6 @@ impl State {
         r.intersects(&pane.clip).then_some(r)
     }
 }
-
-/// How tall the strip of bars at the top is before Find and the formula bar.
-pub(crate) const TOP_ROW: f32 = 44.0;
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     let Route::Sheet(id) = nav.current() else { return };

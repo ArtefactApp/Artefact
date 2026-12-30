@@ -260,6 +260,7 @@ impl Core {
                 // Held still: the cell is the anchor of a range.
                 self.grid.choose(Span::cell(row, col), (row, col));
                 self.motion.mode = Mode::Select;
+                self.menu_on = true;
                 ui.ctx.haptic(Feel::Press);
             }
         }
@@ -325,6 +326,8 @@ impl Core {
                         }
                     }
                 }
+                // A range or lines dragged out have their menu.
+                Mode::Select | Mode::Lines(_) => self.menu_on = true,
                 _ => {}
             }
         }
@@ -391,25 +394,34 @@ impl Core {
     }
 
     /// A tap: a column letter or a row number chooses the whole column or
-    /// row; a cell is chosen, and a cell already chosen is typed into.
+    /// row; a cell is chosen. A cell already chosen is typed into in the
+    /// editing view, and shows its menu while reading.
     fn tap(&mut self, ctx: &mut Context, hit: Hit) {
         match hit {
             Hit::Col(c) => {
                 self.leave_text(ctx);
                 self.grid.choose_line(None, Some(c));
+                self.menu_on = true;
                 ctx.haptic(Feel::Tick);
             }
             Hit::Row(r) => {
                 self.leave_text(ctx);
                 self.grid.choose_line(Some(r), None);
+                self.menu_on = true;
                 ctx.haptic(Feel::Tick);
             }
             Hit::Cell(row, col) => {
                 let first = self.layout().merge_of(row, col).map_or((row, col), |m| (m.row0, m.col0));
                 let chosen = self.grid.single() && self.grid.sel.is_some_and(|s| s.active == first);
                 if chosen && !self.editing {
-                    self.start_editing(ctx);
+                    if self.editing_view {
+                        self.menu_on = false;
+                        self.start_editing(ctx);
+                    } else {
+                        self.menu_on = !self.menu_on;
+                    }
                 } else {
+                    self.menu_on = false;
                     self.leave_text(ctx);
                     self.grid.choose(Span::cell(row, col), (row, col));
                     ctx.haptic(Feel::Tick);

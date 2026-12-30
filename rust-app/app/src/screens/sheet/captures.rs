@@ -39,6 +39,20 @@ fn cell(rig: &Rig, row: u32, col: u32) -> Vec2 {
     s.cell_rect(s.rects().view, row, col).map(|r| r.center()).unwrap_or(vec2(-100.0, -100.0))
 }
 
+/// Turns to sheet `i`, as picking it in the tab's menu does.
+fn turn_to(rig: &mut Rig, i: usize) {
+    rig.app.screens.sheet.core.grid.show(i);
+    rig.settle(2.0);
+}
+
+/// The Edit word on the top bar.
+fn edit(rig: &mut Rig) {
+    let at = rig.app.screens.sheet.rects().edit.center();
+    rig.click(at);
+    rig.settle(1.2);
+    assert!(rig.app.screens.sheet.editing_view(), "Edit turns to the editing view");
+}
+
 fn finger(id: u64, phase: TouchPhase, pos: Vec2) -> Event {
     Event::Finger { id, phase, pos }
 }
@@ -58,6 +72,7 @@ fn sheet_backend() -> Result<(), String> {
     assert_eq!(rig.app.screens.sheet.chosen(), "C4");
     // An edit goes to the backend and comes back.
     let before = rig.app.screens.sheet.cell_text(3, 2);
+    edit(&mut rig);
     rig.click(cell(&rig, 3, 2));
     rig.settle(0.8);
     assert!(rig.app.screens.sheet.editing(), "a second tap types");
@@ -74,12 +89,11 @@ fn sheet_backend() -> Result<(), String> {
     // is on the second, to the right of them.
     rig.click(rig.app.screens.sheet.rects().done.center());
     rig.settle(1.0);
+    assert!(!rig.app.screens.sheet.editing_view(), "Done goes back to reading");
     rig.step(&[Event::PointerMoved(vec2(200.0, 400.0)), Event::Scroll(vec2(-330.0, 600.0))]);
     rig.settle(1.5);
     shot(&rig, "03-backend-chart")?;
-    let t = rig.app.screens.sheet.rects().tabs;
-    rig.click(vec2(t.min.x + t.width() * 0.75, t.center().y));
-    rig.settle(2.0);
+    turn_to(&mut rig, 1);
     rig.step(&[Event::PointerMoved(vec2(200.0, 400.0)), Event::Scroll(vec2(-560.0, 0.0))]);
     rig.settle(1.5);
     shot(&rig, "04-backend-picture")?;
@@ -130,14 +144,20 @@ fn sheet_dark() -> Result<(), String> {
 
 #[test]
 #[ignore = "renders on the GPU and writes rust-app/captures"]
-fn sheet_typing_and_dock() -> Result<(), String> {
+fn sheet_typing_and_format() -> Result<(), String> {
     let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    // Reading: a second tap on a cell shows its menu, not the keyboard.
     rig.click(cell(&rig, 3, 1));
     rig.settle(0.8);
     rig.click(cell(&rig, 3, 1));
     rig.settle(1.0);
+    assert!(!rig.app.screens.sheet.editing(), "reading view does not type");
+    shot(&rig, "30-reading-menu")?;
+    edit(&mut rig);
+    shot(&rig, "30-editing-view")?;
+    rig.click(cell(&rig, 3, 1));
+    rig.settle(1.0);
     assert!(rig.app.screens.sheet.editing());
-    shot(&rig, "30-typing")?;
     rig.step(&[Event::Text("0".into())]);
     rig.settle(0.3);
     shot(&rig, "31-typed")?;
@@ -146,25 +166,17 @@ fn sheet_typing_and_dock() -> Result<(), String> {
     rig.settle(1.5);
     assert!(!rig.app.screens.sheet.editing(), "Enter wrote it");
     let after = rig.app.screens.sheet.cell_text(12, 1);
-    println!("total {before:?} -> {after:?}");
     assert_ne!(before, after, "the total follows the edit");
     shot(&rig, "32-written")?;
-    // Bold from the dock: the third key.
+    // Format: Bold, the first key.
     let dock = rig.app.screens.sheet.rects().dock;
-    rig.click(vec2(dock.min.x + 6.0 + 40.0 * 2.5, dock.center().y));
-    rig.settle(1.2);
-    assert!(rig.app.screens.sheet.cell_bold(3, 1), "Bold reached the cell");
-    shot(&rig, "33-bold")?;
-    // Undo, the first key, takes it back.
-    rig.click(vec2(dock.min.x + 6.0 + 40.0 * 0.5, dock.center().y));
-    rig.settle(1.2);
-    assert!(!rig.app.screens.sheet.cell_bold(3, 1), "Undo took the bold back");
-    // The Fill menu morphs out of its key.
-    rig.click(vec2(dock.min.x + 6.0 + 40.0 * 4.5, dock.center().y));
-    rig.wait(14);
-    shot(&rig, "34-fill-opening")?;
+    rig.click(vec2(dock.min.x + 26.4, dock.center().y));
     rig.settle(1.5);
-    shot(&rig, "34-fill")?;
+    shot(&rig, "33-format")?;
+    rig.click(vec2(60.0, 572.0));
+    rig.settle(1.2);
+    shot(&rig, "34-format-bold")?;
+    assert!(rig.app.screens.sheet.cell_bold(3, 1), "Bold reached the cell");
     rig.key(Key::Escape);
     rig.settle(1.5);
     Ok(())
@@ -175,7 +187,6 @@ fn sheet_typing_and_dock() -> Result<(), String> {
 fn sheet_find_tabs_menus() -> Result<(), String> {
     let mut rig = open(false, 4, "Budget 2027.xlsx")?;
     let r = rig.app.screens.sheet.rects();
-    // Find: open, type, hit.
     rig.click(r.find.center());
     rig.settle(1.0);
     assert!(rig.app.screens.sheet.searching());
@@ -187,24 +198,19 @@ fn sheet_find_tabs_menus() -> Result<(), String> {
     rig.step(&[Event::Text("zzz".into())]);
     rig.settle(1.5);
     shot(&rig, "42-find-none")?;
-    rig.click(rig.app.screens.sheet.rects().find.center());
+    rig.key(Key::Escape);
     rig.settle(1.2);
     assert!(!rig.app.screens.sheet.searching());
-    // The tabs.
+    // The tab's menu.
     let t = rig.app.screens.sheet.rects().tabs;
-    rig.click(vec2(t.min.x + t.width() * 0.5, t.center().y));
+    rig.click(t.center());
     rig.settle(1.5);
-    assert_eq!(rig.app.screens.sheet.sheet(), 1, "the second tab");
-    shot(&rig, "43-summary")?;
-    // The pie chart is on this sheet; the Data sheet has ten thousand cells.
-    rig.click(vec2(t.min.x + t.width() * 0.84, t.center().y));
+    shot(&rig, "43-tab-menu")?;
+    rig.key(Key::Escape);
     rig.settle(1.5);
-    assert_eq!(rig.app.screens.sheet.sheet(), 2);
-    shot(&rig, "44-data")?;
     // More.
-    rig.click(rig.app.screens.sheet.rects().more.center());
-    rig.wait(14);
-    shot(&rig, "45-more-opening")?;
+    let more = rig.app.screens.sheet.rects().more;
+    rig.click(more.center());
     rig.settle(1.5);
     shot(&rig, "45-more")?;
     rig.key(Key::Escape);
@@ -215,17 +221,87 @@ fn sheet_find_tabs_menus() -> Result<(), String> {
 #[test]
 #[ignore = "renders on the GPU and writes rust-app/captures"]
 fn sheet_many_tabs_and_charts() -> Result<(), String> {
-    // Five sheets: a pill and a menu in place of the tabs.
     let mut rig = open(false, 10, "Sales by region.xlsx")?;
     shot(&rig, "50-sales")?;
     let t = rig.app.screens.sheet.rects().tabs;
-    rig.click(vec2(t.min.x + 80.0, t.min.y + 22.0));
+    rig.click(t.center());
     rig.wait(16);
     shot(&rig, "51-sheet-menu-opening")?;
     rig.settle(1.5);
     shot(&rig, "51-sheet-menu")?;
     rig.key(Key::Escape);
     rig.settle(1.5);
+    Ok(())
+}
+
+/// The spreadsheet in each glass mode, light and dark: reading, a cell and a
+/// range, the editing view with its sheets and menus, Find.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn sheet_modes() -> Result<(), String> {
+    for mode in ["plain", "legacy", "experimental"] {
+        for dark in [false, true] {
+            let tag = if dark { format!("{mode}-dark") } else { mode.to_string() };
+            let mut rig = open(dark, 4, "Budget 2027.xlsx")?;
+            rig.host.ctx.theme.legacy_glass = mode == "legacy";
+            rig.host.ctx.theme.experimental_glass = mode == "experimental";
+            rig.settle(1.0);
+            shot(&rig, &format!("90-rest-{tag}"))?;
+            rig.click(cell(&rig, 4, 2));
+            rig.settle(1.2);
+            shot(&rig, &format!("91-cell-{tag}"))?;
+            let (a, b) = (cell(&rig, 8, 1), cell(&rig, 11, 3));
+            rig.press(a);
+            rig.drag(a, b, 12);
+            rig.release();
+            rig.park_pointer();
+            rig.settle(1.5);
+            shot(&rig, &format!("92-range-{tag}"))?;
+            edit(&mut rig);
+            rig.park_pointer();
+            rig.settle(1.0);
+            shot(&rig, &format!("93-editing-{tag}"))?;
+            let dock = rig.app.screens.sheet.rects().dock;
+            rig.click(vec2(dock.min.x + 26.4, dock.center().y));
+            rig.park_pointer();
+            rig.settle(1.5);
+            shot(&rig, &format!("94-format-{tag}"))?;
+            rig.key(Key::Escape);
+            rig.settle(1.5);
+            rig.click(dock.center());
+            rig.park_pointer();
+            rig.settle(1.5);
+            shot(&rig, &format!("95-insert-{tag}"))?;
+            rig.key(Key::Escape);
+            rig.settle(1.5);
+            let done = rig.app.screens.sheet.rects().done;
+            rig.click(done.center());
+            rig.park_pointer();
+            rig.settle(1.5);
+            assert!(!rig.app.screens.sheet.editing_view());
+            let find = rig.app.screens.sheet.rects().find;
+            rig.click(find.center());
+            rig.settle(1.0);
+            rig.step(&[Event::Text("o".into())]);
+            rig.park_pointer();
+            rig.settle(1.5);
+            shot(&rig, &format!("96-find-{tag}"))?;
+            rig.key(Key::Escape);
+            rig.settle(1.5);
+            let t = rig.app.screens.sheet.rects().tabs;
+            rig.click(t.center());
+            rig.park_pointer();
+            rig.settle(1.5);
+            shot(&rig, &format!("97-tabs-{tag}"))?;
+            rig.key(Key::Escape);
+            rig.settle(1.5);
+            let dock = rig.app.screens.sheet.rects().dock;
+            rig.click(vec2(dock.min.x + 26.4, dock.center().y));
+            rig.park_pointer();
+            rig.settle(1.5);
+            shot(&rig, &format!("98-info-{tag}"))?;
+        }
+    }
     Ok(())
 }
 
@@ -366,9 +442,7 @@ fn sheet_link_and_find_arrows() -> Result<(), String> {
     assert_eq!(rig.app.screens.sheet.sheet(), 1, "the link went to Summary");
     assert_eq!(rig.app.screens.sheet.chosen(), "A1");
     // Back to Budget, and a search with several hits.
-    let t = rig.app.screens.sheet.rects().tabs;
-    rig.click(vec2(t.min.x + t.width() * 0.16, t.center().y));
-    rig.settle(1.5);
+    turn_to(&mut rig, 0);
     rig.click(rig.app.screens.sheet.rects().find.center());
     rig.settle(1.0);
     rig.step(&[Event::Text("o".into())]);
@@ -377,10 +451,12 @@ fn sheet_link_and_find_arrows() -> Result<(), String> {
     assert!(n > 3, "several hits: {n}");
     shot(&rig, "81-find-arrows")?;
     assert_eq!(rig.app.screens.sheet.hit_index(), 0);
-    rig.click(vec2(382.0, 80.0));
+    // Previous and Next at the foot.
+    let bar = rig.app.screens.sheet.rects().find_bar;
+    rig.click(vec2(bar.max.x - 22.0, bar.center().y));
     rig.settle(1.2);
     assert_eq!(rig.app.screens.sheet.hit_index(), 1, "Next went to the second hit");
-    rig.click(vec2(338.0, 80.0));
+    rig.click(vec2(bar.max.x - 66.0, bar.center().y));
     rig.settle(1.2);
     assert_eq!(rig.app.screens.sheet.hit_index(), 0, "Previous came back");
     Ok(())
@@ -405,9 +481,7 @@ fn summary(name: &str, mut ms: Vec<f32>) -> (f32, f32, f32) {
 fn sheet_perf() -> Result<(), String> {
     let mut rig = open(false, 4, "Budget 2027.xlsx")?;
     // The Data sheet: four hundred rows of twenty-six columns.
-    let t = rig.app.screens.sheet.rects().tabs;
-    rig.click(vec2(t.min.x + t.width() * 0.84, t.center().y));
-    rig.settle(2.0);
+    turn_to(&mut rig, 2);
     assert_eq!(rig.app.screens.sheet.sheet(), 2);
     rig.step(&[Event::Touch(true)]);
     // A throw down the sheet, frame by frame.

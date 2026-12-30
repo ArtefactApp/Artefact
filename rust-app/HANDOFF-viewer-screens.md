@@ -78,6 +78,16 @@ grows out of the speed capsule; Stop fades it out. The audio screen and office v
   sits at the top.
 - Nothing here has run on a phone: keyboard heights, haptics, blur cost and 120 fps are unchecked.
 
+**Spreadsheets** (`screens/sheet`, captures `sheet-90` to `98` from `sheet_modes`, all `sheet_*`
+captures pass): on the shared shell, after Numbers on iPhone. Reading view: Back, title, **Edit**
+(new `doc_shell::Top::word`), More (export, Save as, Print); sheet-tab capsule and Info, Share, Find
+at the foot; a read-only cell bar. Editing view: Undo/Redo and Done (shell `Mode`), formula bar,
+Format sheet (brush), Insert menu. A range, row or column has an edit menu (Copy; Cut, Clear,
+Insert while editing). Find is now `kit/find_bar.rs`, shared with the PDF viewer. The dock, the top
+Find row, the tab segmented control and the "edited" subtitle are gone. Not built: Paste (the
+library has no clipboard read), Merge Cells / Autofill / charts from Numbers' range sheet (the engine
+has no commands), deselecting a cell. Nothing checked on a phone or with a real keyboard.
+
 ## What the first pass changed
 
 ### Fill & Sign: Preview's form filling

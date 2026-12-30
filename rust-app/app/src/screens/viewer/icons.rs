@@ -67,6 +67,8 @@ pub enum Glyph {
     CommentPlus,
     /// Thumbnails: a window with a column on its leading side.
     Sidebar,
+    /// Format: a paint brush.
+    Brush,
     /// Markup: a nib in a circle.
     Markup,
     /// Fill & Sign: a field with a pen over it.
@@ -289,6 +291,10 @@ impl Glyph {
                 "M8.5 5 L8.5 19.5",
                 "w1.1 M12.4 18.9 L19.0 12.3",
                 "w1.3 M20.5 10.8 L21.3 10.0",
+            ],
+            Glyph::Brush => &[
+                "M18.4 2.9 A2 2 0 0 1 21.2 5.7 L13 14.4 L9.8 11.2 Z",
+                "M9.8 11.4 C6.8 11.2 5.6 13.4 5.5 15.6 C5.4 17.4 4.3 18.6 3 19.2 C4.9 20.8 11.9 21.6 12.8 15.9 L12.9 14.3",
             ],
             Glyph::InfoMark => &[
                 "M8.62 10 L12.22 10 L12.22 19.78",

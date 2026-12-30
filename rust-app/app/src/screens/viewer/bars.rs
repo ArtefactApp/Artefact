@@ -174,6 +174,7 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
         content: bars.content,
         sidebar: bars.sidebar,
         mode,
+        word: None,
     };
     let mut picked = Vec::new();
     let hit = shell::top_bar(ctx, m, shown, &top, swap, &mut |ui, which| match which {
@@ -194,7 +195,7 @@ pub fn not_open(ctx: &mut Context, m: &Metrics, title: &str, swap: &mut Swap, ou
             .enabled(false),
         Item::new(Action::Back, "Back", Symbol::Glyph(Glyph::BackBar), Placement::Leading).back(),
     ];
-    let top = shell::Top { items: &items, title, title_menu: None, content: 1.0, sidebar: 0.0, mode: None };
+    let top = shell::Top { items: &items, title, title_menu: None, content: 1.0, sidebar: 0.0, mode: None, word: None };
     if let Some(a) = shell::top_bar(ctx, m, 1.0, &top, swap, &mut |_, _| false) {
         out.push(a);
     }

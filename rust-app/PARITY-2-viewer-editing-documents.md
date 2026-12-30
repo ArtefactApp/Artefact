@@ -263,16 +263,16 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Top row: Back, title capsule, Find circle (tinted when on), More | SheetViewer.kt:768-793 | ✅ | sheet/bars.rs |
-| Find row: field (tomato when not found), "Not found", n/total, Clear, Previous/Next (wrap) | SheetViewer.kt:822-931 | ✅ (labels verified) | sheet/bars.rs, edit.rs |
+| Top row: Back, title capsule, Find circle (tinted when on), More | SheetViewer.kt:768-793 | ✅ on the shared shell, after Numbers: Back, plain title, Edit and More; in the editing view Undo/Redo and the tinted Done beside More | sheet/bars.rs |
+| Find row: field (tomato when not found), "Not found", n/total, Clear, Previous/Next (wrap) | SheetViewer.kt:822-931 | ✅ at the foot, the viewers' Find bar: Close, field (red with Not found), n of total, Clear, Previous/Next (wrap) | kit/find_bar.rs, sheet/bars.rs |
 | Find live after 180 ms, scroll hit into view, limit 1000 | SheetViewer.kt:705-718 | ✅ verified: 180 ms debounce, first hit scrolled into view, 1000 hits | sheet/edit.rs |
-| Formula bar: name box (B4, B4:D9, B:D, 4:9), stats (Sum / Average / Count), Open link, edit field, Done check | SheetViewer.kt:944 | ✅ | sheet/bars.rs |
+| Formula bar: name box (B4, B4:D9, B:D, 4:9), stats (Sum / Average / Count), Open link, edit field, Done check | SheetViewer.kt:944 | ✅ a cell bar under the top row: read only while reading (name, value or stats, Open link), the formula bar in the editing view | sheet/bars.rs |
 | Placeholder "Tap to type a value or =formula" | SheetViewer.kt | ✅ | sheet/bars.rs |
-| Sheet tabs switcher (tab colours, hidden sheets) | 70 §2.4 | ✅ | sheet/bars.rs:621 |
-| Dock keys: Export as PDF, Save as, Print, Share, Undo, Redo, Bold, Italic, Fill colour, Align L/C/R, Wrap, Percent, Thousands, Insert row, Insert column, Clear contents | 70 §2.5 | ✅ | sheet/bars.rs |
-| Fill menu: Yellow, Green, Blue, Pink, No fill | 70 §3 | ✅ | sheet/bars.rs |
+| Sheet tabs switcher (tab colours, hidden sheets) | 70 §2.4 | ✅ a capsule at the foot with the sheet's name and colour; its menu lists the sheets (five, then More). Hidden sheets are not listed, as before | sheet/bars.rs:621 |
+| Dock keys: Export as PDF, Save as, Print, Share, Undo, Redo, Bold, Italic, Fill colour, Align L/C/R, Wrap, Percent, Thousands, Insert row, Insert column, Clear contents | 70 §2.5 | ✅ no dock: Export as PDF, Save as and Print in More; Share in the foot group; Undo/Redo on the editing view's top bar; B, I, alignment, Wrap, fill, Percent, Thousands in the Format sheet; Insert row/column in the + menu and on a whole row or column; Clear in the edit menu (with Cut and Copy) | sheet/bars.rs |
+| Fill menu: Yellow, Green, Blue, Pink, No fill | 70 §3 | ✅ the Format sheet's CELL FILL swatches | sheet/bars.rs |
 | Virtualised grid, 4 panes, frozen rows/cols, merges, gridlines, borders, data bars, fills | SheetViewer.kt:1077-1531 | ✅ | sheet/geo.rs, model.rs, view.rs |
-| Tap cell / column letter / row number / merge; second tap edits | SheetViewer.kt:549-566 | ✅ | sheet/input.rs |
+| Tap cell / column letter / row number / merge; second tap edits | SheetViewer.kt:549-566 | ✅ reading view: tap selects, a second tap shows the menu (Copy, Open Link); editing view: a second tap types | sheet/input.rs |
 | Long press range with handles, edge autoscroll | SheetViewer.kt:567-657 | ✅ (`edge_scroll`) | sheet/input.rs:270 |
 | Pan, fling, pinch zoom 0.4..6 | SheetViewer.kt:1439-1531 | ✅ (plus ctrl+wheel and touchpad) | sheet/input.rs |
 | Charts (bar, line, pie) drawn as vector steps | SheetCharts.kt | ✅ | sheet/chart.rs |
