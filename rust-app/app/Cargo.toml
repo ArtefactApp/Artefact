@@ -19,6 +19,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The caption under a code is drawn into its picture (the interface face, no system fonts).
 cosmic-text = "0.19"
+unicode-bidi = "0.3"
 # The local time zone, for dates and times.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # The engine, called directly (crate `artefact`; no UniFFI on this path).
