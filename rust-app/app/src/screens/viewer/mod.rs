@@ -364,7 +364,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // Markup: the bottom bar grows into the palette and the top bar takes
     // the mode's buttons, on the bars' morph spring.
     let markup_on = state.markup_on();
-    let markup_t = ctx.animate(Id::new("viewer markup"), markup_on as u32 as f32, glass::morph(&ctx.motion()));
+    let markup_t = ctx.animate(Id::new("viewer markup"), markup_on as u32 as f32, ctx.tuning(Tuning::new(0.34, 1.0)));
     let markup = markup_on || markup_t > 0.002;
     // The thumbnail sidebar pushes the pages aside; a tool, Find, Reading
     // Mode and Present have the whole screen.

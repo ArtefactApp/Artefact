@@ -34,8 +34,6 @@ pub const FOOT: f32 = 21.0;
 /// The panel's height and corners.
 pub const HEIGHT: f32 = 100.0;
 const CORNER: f32 = 31.0;
-/// The bottom groups' corners, which the panel grows out of.
-const GROUP_CORNER: f32 = 24.0;
 /// The tools: the first one's middle from the panel's start, between two.
 const FIRST: f32 = 64.2;
 const PITCH: f32 = 48.0;
@@ -138,7 +136,8 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
     if mode <= 0.002 {
         return out;
     }
-    let tune = ctx.tuning(glass::morph(&ctx.motion()));
+    // Settles straight into place: no swing past it.
+    let tune = ctx.tuning(Tuning::new(0.34, 1.0));
     let fold = ctx.animate_bool(id.with("fold"), p.folded, tune);
     let aside = p.aside.clamp(0.0, 1.0);
     let drop = aside * (screen.max.y - rest.min.y + 12.0);
@@ -154,14 +153,17 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
     }
 
     // One drop of glass: the two groups grow into the panel and fuse.
-    let m = mode.clamp(-0.05, 1.08);
+    let m = mode.clamp(0.0, 1.0);
     let shapes: Vec<GlassShape> = if m < 0.999 && p.from.iter().any(Option::is_some) {
         p.from
             .iter()
             .flatten()
             .map(|r| {
-                let r = lerp_rect(*r, body, m.clamp(0.0, 1.08));
-                let c = GROUP_CORNER + (corner - GROUP_CORNER) * m.clamp(0.0, 1.0);
+                let r = lerp_rect(*r, body, m);
+                // Round ended all the way, easing to the panel's own corners only as it lands:
+                // never a box on the way.
+                let ends = r.height() * 0.5;
+                let c = ends + (corner - ends) * smoothstep(0.75, 1.0, m);
                 GlassShape::new(r, Corner::Radius(c.min(r.height() * 0.5)))
             })
             .collect()

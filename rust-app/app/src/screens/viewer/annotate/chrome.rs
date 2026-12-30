@@ -228,7 +228,7 @@ impl Annotator {
         self.announce_signatures(ctx, host);
 
         let on = self.tool.is_some();
-        let appear = ctx.animate(Id::new("annotate bars"), on as u32 as f32, Tuning::new(0.42, 0.84));
+        let appear = ctx.animate(Id::new("annotate bars"), on as u32 as f32, Tuning::new(0.42, 1.0));
         if !on && appear < 0.003 {
             self.last_tool = None;
         }
@@ -375,7 +375,7 @@ impl Annotator {
         // The note bar takes the foot of the screen: the sub-toolbar steps
         // aside while it is there.
         let aside =
-            ctx.animate_bool(Id::new("annotate sub aside"), self.note.is_some(), Tuning::new(0.34, 0.9));
+            ctx.animate_bool(Id::new("annotate sub aside"), self.note.is_some(), Tuning::new(0.34, 1.0));
         let bar_out =
             bar::sub_bar(ctx, info.area, Id::new("annotate sub bar"), &items, appear * (1.0 - aside));
         if let Some(i) = bar_out.tapped {
@@ -505,7 +505,7 @@ impl Annotator {
     fn note_bar(&mut self, ctx: &mut Context, host: &mut dyn EditHost) {
         let id = Id::new("annotate note bar");
         let open = self.note.is_some();
-        let t = ctx.animate(id.with("rise"), open as u32 as f32, Tuning::new(0.4, 0.86));
+        let t = ctx.animate(id.with("rise"), open as u32 as f32, Tuning::new(0.4, 1.0));
         if !open && t < 0.004 {
             return;
         }

@@ -340,7 +340,7 @@ impl Annotator {
         let (rgb, _) = self.prefs.style(self.palette_style(current));
         // Typing, a note bar, the signature pad: the palette steps down.
         let busy = self.text.is_some() || self.note.is_some() || self.pad.is_some();
-        let aside = ctx.animate_bool(Id::new("markup palette aside"), busy, Tuning::new(0.34, 0.9));
+        let aside = ctx.animate_bool(Id::new("markup palette aside"), busy, Tuning::new(0.34, 1.0));
         let p = Palette {
             tools: &shown,
             color: color_of(rgb),
@@ -663,7 +663,7 @@ impl Annotator {
     /// keyboard.
     fn text_accessory(&mut self, ctx: &mut Context) {
         let typing = self.text.is_some() && !self.text_fill;
-        let appear = ctx.animate_bool(Id::new("markup text bar"), typing, Tuning::new(0.3, 0.9));
+        let appear = ctx.animate_bool(Id::new("markup text bar"), typing, Tuning::new(0.3, 1.0));
         if appear < 0.003 {
             return;
         }
