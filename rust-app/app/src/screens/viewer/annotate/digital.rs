@@ -591,11 +591,10 @@ impl Annotator {
         let height =
             (150.0 + 62.0 * rows + extra + 84.0).clamp(280.0, (ctx.screen.height() * 0.85).min(660.0));
         let expanded = &mut self.cert.expanded;
+        let mut close = false;
         sheet(ctx, id, &mut open, width, height, |ui| {
             let ink = ui.surface.text_color();
-            let h = ui.layout_text("Signatures", &TextStyle::new(20.0).weight(Weight::Semibold));
-            let r = ui.allocate(h.size);
-            ui.painter().text(r.min, &h, ink);
+            close = crate::screens::viewer::sheets::header(ui, "Signatures", None).close;
             ui.space(6.0);
             ScrollArea::new().id("signatures").fade(6.0, 12.0).hide_bars().show(ui, |ui| {
                 ui.spacing = 2.0;
@@ -723,7 +722,7 @@ impl Annotator {
                 ui.space(24.0);
             });
         });
-        self.cert.sheet = open;
+        self.cert.sheet = open && !close;
         if let Some((field, on)) = trust {
             host.set_trusted(&field, on);
             if on {

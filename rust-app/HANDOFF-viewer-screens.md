@@ -42,6 +42,26 @@ to `144`): one capsule (Copy, Highlight, Add Note, Read Aloud, chevron), Highlig
 colours plus Underline and Strikethrough, the chevron's menu (Translate, Share, Bold; Edit Text and
 what did not fit). The region Selection tool of Preview's bar is not built.
 
+**Sheets** (`viewer_sheets`, captures `viewer-150-*`): one header for all of them (`sheets::header`:
+Close disc, centred title, blue tick where it saves; flat discs, no glass on glass). The back arrow
+into More is gone, with `doc_shell::open_menu`. Go to Page reads "Go to Page" / "Go". Info, View
+Settings, Attachments, Export Highlights, Bookmarks & Contents, PDF Tabs, Customize Toolbar,
+Signatures (both) and Add Image use it. The comment list (a drawer) and the signature pad are as before.
+
+**Library change needed for detents** (do not build it in the app): `widgets::dialog::sheet` has a
+grabber and drag-to-close but one fixed height. It needs:
+- `sheet_detents(ctx, id, &mut open, width, &[f32] heights (e.g. half the screen, full), &mut current,
+  |ui, height| ..)`: opens at `current`, springs (critically damped, no bounce) to the nearest detent
+  on release, a flick's velocity picking the next one; drag below the lowest closes.
+- Drag from the grabber **and** from the content: an upward drag grows the sheet before the content's
+  `ScrollArea` scrolls, a downward drag shrinks it once the content is at its top (scroll hand-off, so
+  the library must be able to claim the drag from a `ScrollArea`).
+- The closure is told the height live, so scroll areas size themselves; no re-blur while only the
+  height is unchanged.
+- At the large detent: edge to edge with concentric corners under the status bar; the dim may stay 0
+  at medium (nonmodal option, taps reach the page) for View Settings and Contents.
+- The content blur while rising stays off on touch screens, as now.
+
 ## What the first pass changed
 
 ### Fill & Sign: Preview's form filling

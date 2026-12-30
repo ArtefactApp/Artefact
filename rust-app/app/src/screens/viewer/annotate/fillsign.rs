@@ -421,11 +421,10 @@ impl Annotator {
         let ini = host.scribble(true);
         let mut act: Option<u8> = None;
         let width = (ctx.screen.width() - 16.0).min(560.0);
-        sheet(ctx, id, &mut open, width, 350.0, |ui| {
+        let mut close = false;
+        sheet(ctx, id, &mut open, width, 360.0, |ui| {
             let ink = ui.surface.text_color();
-            let h = ui.layout_text("Fill & Sign", &TextStyle::new(20.0).weight(Weight::Semibold));
-            let r = ui.allocate(h.size);
-            ui.painter().text(r.min, &h, ink);
+            close = crate::screens::viewer::sheets::header(ui, "Signatures", None).close;
             ui.space(8.0);
             for (n, (label, saved, kind)) in
                 [("Add signature", &sig, 0u8), ("Add initials", &ini, 1u8)].into_iter().enumerate()
@@ -483,7 +482,7 @@ impl Annotator {
                 act = Some(2);
             }
         });
-        if was && !open {
+        if was && (!open || close) {
             self.fill.sign_panel = false;
         }
         match act {

@@ -1,6 +1,8 @@
 //! The viewer's sheets that More opens: the document's info, its attachments,
-//! Export highlights and View settings. Each has a back arrow that returns to
-//! More (Kotlin `ViewerSheets`).
+//! Export highlights and View settings. Every sheet of the viewer wears one
+//! header ([`header`]): Close at the leading end, the title in the middle,
+//! and Done at the trailing end where something is saved. None goes back
+//! into a menu.
 
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
@@ -14,8 +16,6 @@ use crate::mock::{Data, DocId, DocKind};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Out {
     None,
-    /// The back arrow: open More again.
-    BackToMore,
     /// A layout card: 0 continuous, 1 single, 2 two pages, 3 reading.
     Layout(usize),
 }
@@ -33,27 +33,43 @@ pub fn pressed(ctx: &mut Context, r: &Response) -> f32 {
     ((1.0 - scale) / (1.0 - rust_glass::motion::fluid::PRESSED_SCALE)).clamp(0.0, 1.0)
 }
 
-/// A back arrow and the sheet's title. True when the arrow was tapped.
-pub fn header(ui: &mut Ui, title: &str) -> bool {
+/// What a sheet's header was asked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Head {
+    pub close: bool,
+    pub done: bool,
+}
+
+/// The header of a sheet: a Close disc, the title in the middle and, with
+/// `done` (its name for a screen reader), a blue tick. Flat discs: glass on
+/// the sheet's glass would cost a pass.
+pub fn header(ui: &mut Ui, title: &str, done: Option<&str>) -> Head {
     let ink = ui.surface.text_color();
     let width = ui.available_width();
-    let rect = ui.allocate(vec2(width, 40.0));
-    let back = Rect::from_min_size(vec2(rect.min.x - 8.0, rect.min.y), Vec2::splat(40.0));
-    let id = ui.make_id("sheet back");
-    let r = ui.interact(id, back, Sense::Click);
-    let k = pressed(ui.ctx, &r);
-    if r.clicked {
-        ui.ctx.haptic(Feel::Tap);
-    }
-    if let Some(n) = ui.access(id, Role::Button, back) {
-        n.label("Back to More");
-    }
-    let t = ui.layout_text(title, &TextStyle::new(17.0).weight(Weight::Semibold).truncate(width - 48.0));
-    ui.painter().fill(back.shrink(3.0), Corner::Capsule, ink.alpha(0.07 + 0.07 * k));
-    icons::draw(ui, back.center(), 18.0, Glyph::Back, ink, 0.0);
-    ui.painter().text(vec2(back.max.x + 8.0, rect.center().y - t.size.y * 0.5), &t, ink);
-    ui.space(6.0);
-    r.clicked
+    let rect = ui.allocate(vec2(width, 44.0));
+    let disc = |ui: &mut Ui, x: f32, key: &str, glyph: Glyph, fill: Color, ink: Color, label: &str| {
+        let area = Rect::from_center_size(vec2(x, rect.center().y), Vec2::splat(44.0));
+        let id = ui.make_id(key);
+        let r = ui.interact(id, area, Sense::Click);
+        let k = pressed(ui.ctx, &r);
+        if r.clicked {
+            ui.ctx.haptic(Feel::Tap);
+        }
+        if let Some(n) = ui.access(id, Role::Button, area) {
+            n.label(label);
+        }
+        let d = area.shrink(6.0 + k);
+        ui.painter().fill(d, Corner::Capsule, fill.fade(1.0 - 0.25 * k));
+        icons::draw(ui, d.center(), 17.0, glyph, ink, 0.0);
+        r.clicked
+    };
+    let close = disc(ui, rect.min.x + 16.0, "sheet close", Glyph::Close, ink.alpha(0.09), ink, "Close");
+    let done = done.is_some_and(|label| {
+        disc(ui, rect.max.x - 16.0, "sheet done", Glyph::Check, Color::BLUE, Color::WHITE, label)
+    });
+    let t = ui.layout_text(title, &TextStyle::new(17.0).weight(Weight::Semibold).truncate(width - 96.0));
+    ui.painter().text(rect.center() - t.size * 0.5, &t, ink);
+    Head { close, done }
 }
 
 /// What the attachment list holds.
@@ -165,9 +181,9 @@ impl Sheets {
         let mut bright = data.viewer_prefs.brightness;
         self.poll(ctx, data, doc);
         let mut out = Out::None;
-        self.info_sheet(ctx, data, doc, info, title, &mut out);
-        self.attachments_sheet(ctx, data, doc, &mut out);
-        self.highlights_sheet(ctx, data, doc, title, &mut out);
+        self.info_sheet(ctx, data, doc, info, title);
+        self.attachments_sheet(ctx, data, doc);
+        self.highlights_sheet(ctx, data, doc, title);
         self.settings_sheet(ctx, layout, night, &mut bright, &mut out);
         data.viewer_prefs.brightness = bright;
         out
@@ -217,7 +233,7 @@ impl Sheets {
         }
     }
 
-    fn info_sheet(&mut self, ctx: &mut Context, data: &Data, doc: DocId, info: &DocInfo, title: &str, out: &mut Out) {
+    fn info_sheet(&mut self, ctx: &mut Context, data: &Data, doc: DocId, info: &DocInfo, title: &str) {
         let id = Id::new("viewer info sheet");
         if !self.info && !ctx.popup_open(id) {
             return;
@@ -230,21 +246,18 @@ impl Sheets {
             .backend
             .path(doc)
             .and_then(|p| p.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()));
-        let mut back = false;
+        let mut close = false;
         sheet(ctx, id, &mut open, w, h, |ui| {
-            back = header(ui, "Document info");
+            close = header(ui, "Info", None).close;
             let height = (ui.max_rect.max.y - ui.next_pos().y).max(80.0);
             ScrollArea::new().id("viewer info scroll").height(height).hide_bars().fade(14.0, 18.0).show(ui, |ui| {
                 info_body(ui, info, title, &size, place.as_deref());
             });
         });
-        self.info = open && !back;
-        if back {
-            *out = Out::BackToMore;
-        }
+        self.info = open && !close;
     }
 
-    fn attachments_sheet(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId, out: &mut Out) {
+    fn attachments_sheet(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId) {
         let id = Id::new("viewer attachments sheet");
         if !self.attachments && !ctx.popup_open(id) {
             return;
@@ -253,10 +266,10 @@ impl Sheets {
         let w = (ctx.screen.width() - 16.0).min(480.0);
         let h = (ctx.screen.height() * 0.6).min(520.0);
         let files = self.files.clone();
-        let mut back = false;
+        let mut close = false;
         let mut pick: Option<(Attachment, bool)> = None;
         sheet(ctx, id, &mut open, w, h, |ui| {
-            back = header(ui, "Attachments");
+            close = header(ui, "Attachments", None).close;
             let ink = ui.surface.text_color();
             let sec = ui.surface.secondary_color();
             let width = ui.available_width();
@@ -293,24 +306,21 @@ impl Sheets {
                 open = false;
             }
         }
-        self.attachments = open && !back;
-        if back {
-            *out = Out::BackToMore;
-        }
+        self.attachments = open && !close;
     }
 
-    fn highlights_sheet(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId, title: &str, out: &mut Out) {
+    fn highlights_sheet(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId, title: &str) {
         let id = Id::new("viewer highlights sheet");
         if !self.highlights && !ctx.popup_open(id) {
             return;
         }
         let mut open = self.highlights;
         let w = (ctx.screen.width() - 16.0).min(480.0);
-        let mut back = false;
+        let mut close = false;
         let mut pick = None;
         let mut notes = self.notes;
         sheet(ctx, id, &mut open, w, 280.0, |ui| {
-            back = header(ui, "Export highlights");
+            close = header(ui, "Export Highlights", None).close;
             ui.space(6.0);
             ui.add(Toggle::new(&mut notes).label("Include notes"));
             ui.space(12.0);
@@ -334,10 +344,7 @@ impl Sheets {
             self.start(data, doc, "artefact_highlights", args, Job::Highlights { markdown }, path, name);
             open = false;
         }
-        self.highlights = open && !back;
-        if back {
-            *out = Out::BackToMore;
-        }
+        self.highlights = open && !close;
     }
 
     fn settings_sheet(&mut self, ctx: &mut Context, layout: usize, night: &mut bool, bright: &mut f32, out: &mut Out) {
@@ -347,13 +354,13 @@ impl Sheets {
         }
         let mut open = self.settings;
         let w = (ctx.screen.width() - 16.0).min(480.0);
-        let mut back = false;
+        let mut close = false;
         let mut chosen = None;
         let mut on = *night;
         let mut level = *bright;
         let h = if level > 0.0 { 370.0 } else { 320.0 };
         sheet(ctx, id, &mut open, w, h, |ui| {
-            back = header(ui, "View settings");
+            close = header(ui, "View Settings", None).close;
             ui.space(6.0);
             let width = ui.available_width();
             let gap = 8.0;
@@ -386,10 +393,7 @@ impl Sheets {
         });
         *night = on;
         *bright = level;
-        self.settings = open && !back && chosen.is_none();
-        if back {
-            *out = Out::BackToMore;
-        }
+        self.settings = open && !close && chosen.is_none();
         if let Some(i) = chosen
             && i != layout
         {

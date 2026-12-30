@@ -1247,11 +1247,6 @@ fn enter_present(state: &mut State, ctx: &mut Context) {
     state.view = View::Present;
 }
 
-/// A sheet's back arrow: More opens out of its button again.
-fn back_to_more(ctx: &mut Context) {
-    doc_shell::open_menu(ctx, "More");
-}
-
 /// Switches to Reading Mode, or back to the pages in `mode`.
 fn set_view(state: &mut State, reading: bool, mode: Option<Mode>) {
     let page = state.page();
@@ -1448,7 +1443,7 @@ fn dialogs(
         let previous = state.previous.filter(|(_, at)| ctx.time - at < PREVIOUS_PAGE).map(|p| p.0);
         modal(ctx, Id::new("viewer go to"), &mut open, 300.0, |ui| {
             let ink = ui.surface.text_color();
-            ui.styled_text("Go to page", TextStyle::new(17.0).weight(Weight::Semibold), ink);
+            ui.styled_text("Go to Page", TextStyle::new(17.0).weight(Weight::Semibold), ink);
             ui.styled_text(&format!("1 - {count}"), TextStyle::new(14.0), ui.surface.secondary_color());
             ui.space(4.0);
             let w = ui.available_width();
@@ -1479,7 +1474,7 @@ fn dialogs(
                 }
                 let ready = !state.go_to_text.is_empty();
                 let ok =
-                    ui.add_enabled(ready, |ui| ui.add(Button::new("OK").prominent().width(bw)).clicked());
+                    ui.add_enabled(ready, |ui| ui.add(Button::new("Go").prominent().width(bw)).clicked());
                 if (ok || submit) && ready {
                     match state.go_to_text.parse::<usize>() {
                         Ok(n) if (1..=count).contains(&n) => go = Some(Some(n - 1)),
@@ -1542,10 +1537,6 @@ fn dialogs(
                 state.canvas.go_to_page(p);
                 state.contents.open = false;
             }
-            contents::Out::Back => {
-                state.contents.open = false;
-                back_to_more(ctx);
-            }
             contents::Out::None => {}
         }
     }
@@ -1566,7 +1557,6 @@ fn dialogs(
     }
     match out {
         sheets::Out::None => {}
-        sheets::Out::BackToMore => back_to_more(ctx),
         sheets::Out::Layout(i) => match i {
             0 => set_view(state, false, Some(Mode::Continuous)),
             1 => set_view(state, false, Some(Mode::Single)),

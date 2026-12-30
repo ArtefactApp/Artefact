@@ -58,7 +58,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ | viewer/mod.rs, bars.rs |
 | Edit PDF | ViewerSheets.kt:105 | ✅ More and the dock start Edit PDF (`viewer/edit`) | viewer/mod.rs, edit/ |
 | Print | ViewerSheets.kt:106 | ✅ `host::hand_doc` Print | viewer/mod.rs:549 |
-| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, Night Mode and Lock brightness, back arrow. Kotlin's "Toolbars beside / over the page" choice is not carried over (the bars here always float) | viewer/sheets.rs |
+| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, Night Mode and Lock brightness, Close in the header. Kotlin's "Toolbars beside / over the page" choice is not carried over (the bars here always float) | viewer/sheets.rs |
 | View settings: Night Mode switch row (grape tint) | ViewerSheets.kt:202 | ✅ | viewer/mod.rs |
 | Night mode on/off item in More | ViewerSheets.kt:108 | ✅ | viewer/bars.rs |
 | Pages (opens Pages screen) | ViewerSheets.kt:113 | ✅ | viewer/mod.rs (`Route::Pages`) |
@@ -71,9 +71,9 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Save a copy | ViewerSheets.kt | ✅ copy to Downloads (`Hand::Downloads`) | viewer/mod.rs |
 | Undo X / Redo X in More | ViewerSheets.kt | ✅ labelled with the engine's action names | viewer/bars.rs |
 | Document info sheet: header glyph, type chip, size, page size name, modified date, made-by, fact badges (encrypted, tagged, etc.), tiles | ViewerSheets.kt:585-735 | ✅ paper glyph, type + PDF version chip, Protected chip, tiles (pages, size, page size name, folder), About rows, Protected / Signed / Accessible badges, form fields and attachments tiles (no modified date: Kotlin's sheet has none either) | viewer/sheets.rs |
-| Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ modal (not a sheet with back arrow) | viewer/mod.rs |
+| Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ modal (not a sheet) | viewer/mod.rs |
 | Save as sheet (format list per doc kind) | ViewerSheets.kt:776 | ✅ in office; in the PDF viewer `SaveAs` tool is a toast | office/mod.rs:63, viewer/mod.rs:603 |
-| Back arrow in each sheet header returns to More | 44 §2.x | ✅ Info, View settings, Attachments, Export highlights and Bookmarks & contents have a back arrow that opens More again (slide notes are office-only) | viewer/sheets.rs, contents.rs |
+| Back arrow in each sheet header returns to More | 44 §2.x | ✅ replaced, as Preview's: every sheet has one header (Close; Done where it saves) and none goes back into More (`viewer/sheets.rs` `header`). Detents wait for the library | viewer/sheets.rs, contents.rs |
 | More tools card: tile grid with gradient squares per tool group | ViewerSheets.kt:531-586 | ✅ Kotlin's current More tools is a grouped morph menu: groups Edit and mark up, Pages, Convert, Security in fixed order; the gradient tool squares are in Customize toolbar | viewer/quick.rs, customize.rs |
 
 ## 3. Text selection and Find (doc 31)

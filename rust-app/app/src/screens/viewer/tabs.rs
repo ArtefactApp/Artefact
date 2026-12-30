@@ -46,14 +46,12 @@ impl Tabs {
         let mut open = self.open;
         let w = (ctx.screen.width() - 16.0).min(480.0);
         let h = (ctx.screen.height() * 0.6).min(540.0);
+        let mut close = false;
         sheet(ctx, Id::new("viewer tabs"), &mut open, w, h, |ui| {
             let ink = ui.surface.text_color();
             let sec = ui.surface.secondary_color();
-            ui.styled_text(
-                if self.adding { "Open a PDF" } else { "PDF tabs" },
-                TextStyle::new(17.0).weight(Weight::Semibold),
-                ink,
-            );
+            let title = if self.adding { "Open a PDF" } else { "PDF Tabs" };
+            close = super::sheets::header(ui, title, None).close;
             ui.space(8.0);
             let width = ui.available_width();
             let foot = 64.0;
@@ -95,7 +93,7 @@ impl Tabs {
                 self.adding = !self.adding;
             }
         });
-        if matches!(out, Out::Switch(_) | Out::Close(_)) {
+        if close || matches!(out, Out::Switch(_) | Out::Close(_)) {
             open = false;
         }
         self.open = open;
@@ -110,7 +108,6 @@ fn row(ui: &mut Ui, width: f32, title: &str, sub: &str, active: bool, ink: Color
     let k = pressed(ui.ctx, &res);
     let t = ui.layout_text(title, &TextStyle::new(15.0).weight(Weight::Semibold).truncate(width - 70.0));
     let s = ui.layout_text(sub, &TextStyle::new(12.0));
-    let tick = ui.layout_text("OK", &TextStyle::new(12.0).weight(Weight::Semibold));
     let mut p = ui.painter();
     if active {
         p.fill(rect, 12.0, ink.alpha(0.10));
@@ -121,7 +118,7 @@ fn row(ui: &mut Ui, width: f32, title: &str, sub: &str, active: bool, ink: Color
     p.text(vec2(rect.min.x + 14.0, y), &t, ink);
     p.text(vec2(rect.min.x + 14.0, y + t.size.y), &s, sec);
     if active {
-        p.text(vec2(rect.max.x - 14.0 - tick.size.x, rect.center().y - tick.size.y * 0.5), &tick, ink);
+        p.icon(vec2(rect.max.x - 22.0, rect.center().y), 17.0, Icon::Check, Color::BLUE);
     }
     res.clicked
 }

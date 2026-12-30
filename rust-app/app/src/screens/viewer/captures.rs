@@ -1039,3 +1039,32 @@ fn viewer_selection() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// The viewer's sheets and dialogs, in each glass mode.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_sheets() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    type Open = fn(&mut super::State);
+    let sheets: [(&str, Open); 7] = [
+        ("info", |s| s.sheets.info = true),
+        ("view", |s| s.sheets.settings = true),
+        ("highlights", |s| s.sheets.highlights = true),
+        ("contents", |s| s.contents.show()),
+        ("tabs", |s| s.tabs.show()),
+        ("customize", |s| s.customize.open = true),
+        ("goto", |s| s.go_to = true),
+    ];
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        let tag = if dark { format!("{mode}-dark") } else { mode.to_string() };
+        for (name, open) in sheets {
+            let mut rig = start_sized(1, dark, (428, 926), 47.0, 20.0, None)?;
+            glass_mode(&mut rig, mode);
+            quiet(&mut rig);
+            open(&mut rig.app.screens.viewer);
+            pump(&mut rig, 1.5);
+            save(&rig, &format!("150-sheet-{name}-{tag}"))?;
+        }
+    }
+    Ok(())
+}

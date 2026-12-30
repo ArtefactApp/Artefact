@@ -33,8 +33,6 @@ pub struct Contents {
 pub enum Out {
     None,
     Page(usize),
-    /// The back arrow: to More.
-    Back,
 }
 
 /// A change to the bookmarks.
@@ -92,12 +90,11 @@ impl Contents {
         let h = (ctx.screen.height() * 0.62).min(560.0);
         let empty = Vec::new();
         let list = outline.map_or(&empty, |o| &**o);
+        let mut close = false;
         sheet(ctx, Id::new("viewer contents"), &mut open, w, h, |ui| {
             let ink = ui.surface.text_color();
             let sec = ui.surface.secondary_color();
-            if super::sheets::header(ui, "Bookmarks & contents") {
-                out = Out::Back;
-            }
+            close = super::sheets::header(ui, "Bookmarks & Contents", None).close;
             ui.space(4.0);
             let mut tab = if self.tab == Tab::Contents { 0 } else { 1 };
             ui.add(Segmented::new(&mut tab, &["Contents", "Bookmarks"]).width(ui.available_width()));
@@ -175,7 +172,7 @@ impl Contents {
                 },
             );
         });
-        self.open = open;
+        self.open = open && !close;
         (out, edit)
     }
 }
