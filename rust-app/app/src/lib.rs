@@ -357,6 +357,10 @@ impl App for ArtefactApp {
         log::info!("artefact: setup at {} ms", startup_ms());
         kit::fonts::register(ctx);
         log::info!("artefact: fonts in at {} ms", startup_ms());
+        // Glass always at its full look. The library's automatic step took the
+        // shadows off menus a few frames into a slow opening and drew the whole
+        // window again at each step, down and back up.
+        ctx.quality = rust_glass::Quality::Full;
     }
 
     fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
