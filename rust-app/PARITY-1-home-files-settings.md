@@ -30,7 +30,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Keyboard shortcuts in the viewer (setting) | doc 00 §4.6, AppViewModel.viewerKey | ✅ keys run only while the setting is on (screens/viewer/keys.rs); `lib.rs` also queues them as `ViewerKey` in `Data::viewer_keys` (`take_viewer_keys`), which the viewer does not drain yet (capped at 16) | screens/viewer/keys.rs, mod.rs, lib.rs, mock.rs |
 | Keep screen on (setting, 30 min idle) | doc 00 §4.7, MainActivity | ✅ documents keep the screen on until 30 min without a touch: the viewer (`keep_awake`) and `lib.rs` for a viewer, sheet, Word or pages screen (`host::keep_screen_on`; the two overlap) | screens/viewer/mod.rs keep_awake, lib.rs |
 | Tablet / wide layouts: desk columns follow width, Tools columns follow width | HomeScreen deskColumns, ToolsScreen WideTile | ✅ desk columns(), Tools columns follow width (2 to 6, max 1100), Files list centred (max 760); Settings is Codex's | screens/home/mod.rs:40, screens/tools/mod.rs, screens/files/mod.rs |
-| RTL, TalkBack labels, large font | doc 00 §7 | 🟡 Arabic mirrors the library's layout (`Theme::rtl`); some `ui.access` labels. TalkBack needs an Android accessibility adapter in rust-glass (only the desktop window has one) and large font a text scale in rust-glass: both library changes | kit/ |
+| RTL, TalkBack labels, large font | doc 00 §7 | 🟡 `Theme::rtl` stays off: with it on, `Ui::padded` in rust-glass does not mirror and screen titles and section labels are cut off at the right edge (library fix needed). Some `ui.access` labels. TalkBack needs an Android accessibility adapter and large font a text scale, both in rust-glass | kit/ |
 
 ## 2. Onboarding (doc 01) and What's new
 
@@ -290,16 +290,16 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
 | App language page: system default + list, selected tick, restart-free switch | SettingsScreen.kt:416, AppLocale.kt | ✅ 12 languages, tick, switches live (cached layers laid out again) | pages.rs |
-| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | ✅ `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages; notes, tools, QR, audio, mind map, sheet, Word and settings strings that Kotlin has go through `tr`; Arabic mirrors the library's layout. English still where Kotlin has no string, and in the Files, viewer and Home code where a literal is left | i18n.rs, screens/settings/ |
+| 12 shipped translations (ar, de, es, fr, it, pt, pt-BR, ru, tr, vi, zh-CN, night resources) | res/values-* | ✅ `i18n.rs` + `tools/gen_i18n.py` read the Kotlin strings.xml of the 12 languages; notes, tools, QR, audio, mind map, sheet, Word and settings strings that Kotlin has go through `tr`; Arabic is not mirrored (see the RTL row). English still where Kotlin has no string, and in the Files, viewer and Home code where a literal is left | i18n.rs, screens/settings/ |
 | Read aloud language page | :477 | ✅ system default, the engine's languages, loading and no-voice states, Voice settings (needs a phone test) | pages.rs |
-| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | ✅ `i18n::plural(key, n)` with CLDR rules, tested; dates follow the chosen language; right to left: `Theme::rtl` is on for Arabic (rows, sliders, switches, tab bar, menus mirror); hand-painted pieces keep their places (needs a phone test) | i18n.rs |
+| Plurals ("n files", "Delete n files?"), date formats per locale, RTL | strings.xml plurals | 🟡 `i18n::plural(key, n)` with CLDR rules, tested; dates follow the chosen language; Arabic is not mirrored. `Theme::rtl` stays off: with it on, `Ui::padded` in rust-glass does not mirror and screen titles and section labels are cut off at the right edge | i18n.rs |
 | Per-app language via Android LocaleManager | AppLocale.kt:35-49 | ✅ Settings choice told to Android (`app_language`: LocaleManager 13+, base-context locale before); the phone's language reaches Rust as `ARTEFACT_LOCALE` from the activity; needs a phone test | i18n.rs |
 
 ---
 
 ## Counts (rows by status)
 
-✅ 234 done, 🟡 4 partial, ❌ 0 missing (recounted 2026-12-30). The table and list below are older.
+✅ 233 done, 🟡 5 partial, ❌ 0 missing (recounted 2026-12-30). The table and list below are older.
 
 | Screen | ✅ | 🟡 | ❌ |
 |---|---|---|---|

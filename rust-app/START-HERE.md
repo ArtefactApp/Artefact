@@ -7,16 +7,16 @@ This page is the entry point for any agent or person picking up the work. Read i
 ## Current status (2026-12-30, branch `parity`)
 | Checklist | ✅ done | 🟡 partial | ❌ missing |
 |---|---|---|---|
-| PARITY-1 | 234 | 4 | 0 |
+| PARITY-1 | 233 | 5 | 0 |
 | PARITY-2 | 241 | 0 | 0 |
 | PARITY-3 | 265 | 4 | 0 |
-| **Total** | **740** | **8** | **0** |
+| **Total** | **739** | **9** | **0** |
 
 Nothing marked "needs a phone test" has been run on a phone.
 
 ## Partial rows still open
 - Files, Home and viewer screens (another session's work): results sorted oldest first (`files/model.rs`; the desk's lists and notes in `home/pages.rs` sort the same way), Copy offered on a locked note, dock to toolbar morph, images not listed in Files / Recent.
-- Needs a rust-glass change: TalkBack and large font on Android, tilted cards (cached layers cannot turn), separate PDF cards in Recents (one window per process).
+- Needs a rust-glass change: Arabic mirroring (`Ui::padded` ignores `Theme::rtl`, so it stays off), TalkBack and large font on Android, tilted cards (cached layers cannot turn), separate PDF cards in Recents (one window per process).
 - Mind map PDF is a picture, not vector.
 
 ## What this is
