@@ -454,5 +454,52 @@ pub fn shots(dir: &str) -> Result<(), String> {
         }
         host.settle(&mut app, 3.0);
     }
+    // The desk flung up and down, plain and crowded, and its menu opening.
+    let (w2, h2) = (w as f32 / ppp, h as f32 / ppp);
+    for crowded in [false, true] {
+        if crowded {
+            crowd(&mut app.data, 48);
+            app.nav.push(Route::Files);
+            host.settle(&mut app, 3.0);
+            host.step(&mut app, DT, &[Event::Key(Key::Escape)]);
+            host.settle(&mut app, 3.0);
+        }
+        let tag = if crowded { "crowded" } else { "desk" };
+        for (dir_name, dy) in [("up", -40.0), ("down", 40.0)] {
+            let mut p = vec2(w2 * 0.5, h2 * 0.55);
+            host.step(&mut app, DT, &[Event::Touch(true), Event::PointerMoved(p), Event::PointerDown]);
+            for i in 0..8 {
+                p.y += dy;
+                host.step(&mut app, DT, &[Event::PointerMoved(p)]);
+                if i % 3 == 1 {
+                    save(&host, &format!("{tag}-{dir_name}-drag-{i}"))?;
+                }
+            }
+            host.step(&mut app, DT, &[Event::PointerUp]);
+            for i in 0..40 {
+                host.step(&mut app, DT, &[]);
+                if i % 6 == 2 {
+                    save(&host, &format!("{tag}-{dir_name}-coast-{i:02}"))?;
+                }
+            }
+            host.settle(&mut app, 3.0);
+        }
+    }
+    let at = vec2(w2 - 16.0 - 2.0 - 22.0, 139.0 / ppp + 8.0 + 25.0);
+    host.step(&mut app, DT, &[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+    host.step(&mut app, DT, &[Event::PointerUp]);
+    for i in 0..40 {
+        host.step(&mut app, DT, &[]);
+        if i % 4 == 1 {
+            save(&host, &format!("menu-open-{i:02}"))?;
+        }
+    }
+    host.step(&mut app, DT, &[Event::Key(Key::Escape)]);
+    for i in 0..40 {
+        host.step(&mut app, DT, &[]);
+        if i % 4 == 1 {
+            save(&host, &format!("menu-close-{i:02}"))?;
+        }
+    }
     Ok(())
 }
