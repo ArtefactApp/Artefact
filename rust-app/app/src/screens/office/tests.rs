@@ -64,11 +64,10 @@ fn editing_a_paragraph_keeps_the_text_and_one_undo_step() {
     s.step(&[Event::Text("!".into())]);
     s.wait(3);
     // The key turns bold on (the engine's paragraphs say nothing of it).
-    let bold = vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * 2.5 + 4.0, 874.0 - 10.0 - 24.0);
-    s.click(bold);
+    click(&mut s, "Bold");
     assert!(st(&s).paras.paras[0].look.bold, "bold on after the key");
     // Done.
-    s.click(vec2(12.0 + 24.0, 874.0 - 10.0 - 24.0));
+    click(&mut s, "Done");
     s.wait(40);
     assert!(!st(&s).word.editing);
     let first = &st(&s).paras.paras[0];
@@ -84,15 +83,15 @@ fn undo_takes_a_format_back() {
     let mut s = open(WORD);
     click(&mut s, "Edit");
     s.click(vec2(206.0, 135.0));
-    s.wait(4);
-    let key = |i: f32| vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * (i + 0.5) + 2.0 * i, 874.0 - 10.0 - 24.0);
-    // Italic, then Undo.
-    s.click(key(3.0));
+    s.wait(30);
+    click(&mut s, "Italic");
     assert!(st(&s).paras.paras[0].look.italic);
-    s.click(key(0.0));
+    s.wait(10);
+    click(&mut s, "Undo");
+    s.wait(10);
     assert!(!st(&s).paras.paras[0].look.italic);
-    // Redo.
-    s.click(key(1.0));
+    click(&mut s, "Redo");
+    s.wait(10);
     assert!(st(&s).paras.paras[0].look.italic);
 }
 
@@ -101,12 +100,14 @@ fn bullets_turn_a_paragraph_into_a_list_item_and_numbers_count() {
     let mut s = open(WORD);
     click(&mut s, "Edit");
     s.click(vec2(206.0, 135.0));
-    s.wait(4);
-    let key = |i: f32| vec2(12.0 + 48.0 + 10.0 + 8.0 + 40.0 * (i + 0.5) + 2.0 * i, 874.0 - 10.0 - 24.0);
-    s.click(key(5.0));
-    assert_eq!(st(&s).paras.paras[0].look.style, ParaStyle::Bullet);
-    s.click(key(5.0));
-    assert_eq!(st(&s).paras.paras[0].look.style, ParaStyle::Body);
+    s.wait(30);
+    for want in [ParaStyle::Bullet, ParaStyle::Body] {
+        click(&mut s, "List");
+        s.wait(30);
+        click(&mut s, "Bullets");
+        s.wait(60);
+        assert_eq!(st(&s).paras.paras[0].look.style, want);
+    }
 }
 
 #[test]

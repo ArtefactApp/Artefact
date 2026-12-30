@@ -201,3 +201,33 @@ fn office_slides() {
         save(&rig, &format!("17-deck-export-{tag}"));
     }
 }
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn office_word() {
+    for (mode, dark, tag) in modes() {
+        let mut rig = phone(Route::Office(crate::mock::DocId(3)), dark, mode);
+        save(&rig, &format!("20-word-{tag}"));
+        rig.scroll(vec2(214.0, 500.0), 420.0);
+        run(&mut rig, 20);
+        save(&rig, &format!("21-word-scrolled-{tag}"));
+        rig.scroll(vec2(214.0, 500.0), -4000.0);
+        run(&mut rig, 150);
+        click(&mut rig, "Edit");
+        run(&mut rig, 90);
+        save(&rig, &format!("22-word-edit-{tag}"));
+        tap(&mut rig, vec2(214.0, 190.0));
+        run(&mut rig, 90);
+        save(&rig, &format!("23-word-typing-{tag}"));
+        for (panel, n) in [("Paragraph style", 24), ("Align text", 25), ("List", 26)] {
+            click(&mut rig, panel);
+            run(&mut rig, 70);
+            save(&rig, &format!("{n}-word-panel-{tag}"));
+            rig.key(Key::Escape);
+            run(&mut rig, 60);
+        }
+        click(&mut rig, "Done");
+        run(&mut rig, 260);
+        save(&rig, &format!("27-word-done-{tag}"));
+    }
+}

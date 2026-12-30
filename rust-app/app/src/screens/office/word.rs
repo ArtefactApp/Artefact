@@ -1,19 +1,23 @@
 //! The Word and text view: the document as pages of paper that scroll, each
-//! paragraph laid out inside its page. Edit makes a paragraph a text box you
-//! type in; the dock above the keyboard formats it (undo, redo, bold, italic,
-//! underline, bullets, numbering, alignment, heading, body text) and Done puts
-//! the changes in, to the engine, and saves them.
+//! paragraph laid out inside its page, as Files and Pages show it. Edit makes
+//! a paragraph a text box you type in; the format bar over the keyboard holds
+//! bold, italic, underline, the paragraph's style, alignment and lists, and the
+//! top bar holds Done, Undo and Redo. Done puts the changes in, to the engine,
+//! and saves them.
 
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
-use rust_glass::widgets::panel::Panel;
+use rust_glass::widgets::popup::popup_from;
 use rust_glass::widgets::scroll::scroll_offset;
 
 use super::content::{Align, Para, ParaStyle, Table, Words};
 use crate::backend::{Backend, DocId, DocInfo, PxRect, Scale, Ticket, TileKey};
+use crate::kit::doc_shell::{self as shell, Metrics};
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
-use crate::kit::line_icons::{self, Line};
+use crate::kit::menu::{Art, Row};
+use crate::screens::viewer::annotate::bar::{self, Face as BarFace, Item as BarItem};
+use crate::screens::viewer::annotate::glyph::Mark;
 
 /// The accent of the office tools.
 pub const SKY: Color = Color::rgb(0.039, 0.518, 1.0);
@@ -21,7 +25,13 @@ pub const SKY: Color = Color::rgb(0.039, 0.518, 1.0);
 /// A page is this much taller than wide (US Letter).
 const PAGE_RATIO: f32 = 1.294;
 /// Space between pages.
-const GAP: f32 = 14.0;
+const GAP: f32 = 10.0;
+/// The desk left and right of a page.
+const SIDE: f32 = 8.0;
+/// How long the page indicator stays after the pages move, in seconds.
+const INDICATOR: f64 = 1.5;
+/// The format panels' width.
+const PANEL_W: f32 = 210.0;
 
 /// What the screen reaches the engine with.
 pub struct Cx<'a> {
@@ -53,6 +63,11 @@ pub struct State {
     pub held: Option<Vec2>,
     /// The word to select in the box that a long press has just opened.
     pick: Option<(usize, usize)>,
+    /// The scroll offset last frame, and when the pages last moved.
+    off: f32,
+    moved_at: f64,
+    /// Where the format bar (and its open panel) is: a press there is not the page's.
+    bar_zone: Option<Rect>,
     /// The pictures of the document: asked for, and uploaded.
     shots: std::collections::HashMap<TileKey, ImageId>,
     shot_gen: u64,
@@ -83,7 +98,7 @@ fn word_around(s: &str, at: usize) -> (usize, usize) {
     (s[..at].trim_end_matches(is).len(), s.len() - s[at..].trim_start_matches(is).len())
 }
 
-/// What the format dock can do.
+/// What the format bar, its panels and the top bar can do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Key2 {
     Undo,
@@ -99,21 +114,6 @@ enum Key2 {
     Heading,
     Body,
 }
-
-const KEYS: [(Key2, Line, &str); 12] = [
-    (Key2::Undo, Line::Undo, crate::i18n::tk("common_undo")),
-    (Key2::Redo, Line::Redo, crate::i18n::tk("common_redo")),
-    (Key2::Bold, Line::Bold, crate::i18n::tk("word_bold")),
-    (Key2::Italic, Line::Italic, crate::i18n::tk("word_italic")),
-    (Key2::Underline, Line::Underline, crate::i18n::tk("edit_underline")),
-    (Key2::Bullets, Line::Bullets, crate::i18n::tk("word_bullets")),
-    (Key2::Numbering, Line::Numbering, crate::i18n::tk("word_numbering")),
-    (Key2::Left, Line::AlignLeft, crate::i18n::tk("word_align_left")),
-    (Key2::Center, Line::AlignCenter, crate::i18n::tk("word_align_center")),
-    (Key2::Right, Line::AlignRight, crate::i18n::tk("word_align_right")),
-    (Key2::Heading, Line::Heading, crate::i18n::tk("word_heading")),
-    (Key2::Body, Line::Body, crate::i18n::tk("word_body_text")),
-];
 
 /// The paper and its ink, for light and dark.
 fn paper(dark: bool) -> (Color, Color) {
@@ -287,7 +287,7 @@ pub fn show(
         ctx.request_repaint();
     }
     let (paper_c, ink) = paper(ctx.theme.dark);
-    let page_w = (area.width() - 24.0).clamp(240.0, 840.0);
+    let page_w = (area.width() - SIDE * 2.0).clamp(240.0, 840.0);
     let ratio = cx.info.page(0).map_or(PAGE_RATIO, |p| (p.height / p.width.max(1.0)).clamp(1.0, 1.8));
     let page_h = page_w * ratio;
     // Text grows with the page, but slower: a page of 840 points is read at
@@ -303,29 +303,31 @@ pub fn show(
     let mut pages_n = 1;
     let editing = st.editing;
     let open = st.open;
+    // The paragraphs that can be typed in are outlined, as Edit Text does.
+    let outline = ctx.animate_bool(Id::new("office outlines"), editing, Tuning::new(0.3, 1.0));
     let mut text_now = open.and_then(|i| doc.paras.get(i)).map(|p| p.text.clone());
     let focus = st.focus_frames < 3;
-    // A press on the dock must not take the keyboard from the paragraph.
+    // A press on the format bar must not take the keyboard from the paragraph.
+    let dock_zone = st.bar_zone.filter(|_| editing).unwrap_or(Rect::NOTHING);
     if let Some(i) = open {
-        let dock = Rect { min: vec2(area.min.x, area.max.y - 10.0 - 48.0), max: area.max }.expand(6.0);
-        crate::kit::field::keep_focus(ctx, Id::new(("office word field", i)), dock);
+        crate::kit::field::keep_focus(ctx, Id::new(("office word field", i)), dock_zone);
     }
     let shots = receive_shots(st, ctx, cx);
     let mut wanted: Vec<(u32, crate::backend::PtRect, f32)> = Vec::new();
-    let dock_zone = Rect { min: vec2(area.min.x, area.max.y - 10.0 - 48.0), max: area.max }.expand(6.0);
     region(ctx, "office word", area, |ui| {
         ScrollArea::new()
             .id("office word scroll")
-            .fade(top.min(28.0), 30.0)
+            // The shell's band softens the top edge.
+            .fade(0.0, 30.0)
             .hide_bars()
             .insets(top, bottom)
-            .content_width(page_w + 24.0)
+            .content_width(page_w + SIDE * 2.0)
             .show(ui, |ui| {
                 let (placed, pages) = paginate(ui, doc, content, scale);
                 pages_n = pages;
                 for pg in 0..pages {
                     // The page in the middle of its row, not against the left edge.
-                    let row = ui.allocate(vec2(page_w + 24.0, page_h));
+                    let row = ui.allocate(vec2(page_w + SIDE * 2.0, page_h));
                     let rect = Rect::from_center_size(row.center(), vec2(page_w, page_h));
                     // A page far out of view is not painted, but for the one typed in.
                     let typing = open.and_then(|i| placed.get(i)).is_some_and(|at| at.page == pg)
@@ -348,8 +350,8 @@ pub fn show(
                     }
                     {
                         let mut p = ui.painter();
-                        p.shadow(rect.translate(vec2(0.0, 3.0)), 6.0, 12.0, Color::black(0.18));
-                        p.fill(rect, 6.0, paper_c);
+                        p.shadow(rect.translate(vec2(0.0, 2.0)), 2.0, 8.0, Color::black(0.10));
+                        p.fill(rect, 2.0, paper_c);
                     }
                     for (i, (para, at)) in doc.paras.iter().zip(&placed).enumerate() {
                         if at.page != pg || at.hide {
@@ -399,6 +401,10 @@ pub fn show(
                         let ind = indent(para, scale);
                         let origin = rect.min + vec2(margin, margin + at.y);
                         let box_rect = Rect::from_min_size(origin, vec2(content.x, at.h));
+                        if outline > 0.01 && open != Some(i) {
+                            let line = SKY.fade(0.3 * outline);
+                            ui.painter().stroke(box_rect.expand(3.0), 3.0, 1.0, line);
+                        }
                         if editing {
                             let r = ui.interact(ui.make_id(("para", i)), box_rect, Sense::Click);
                             // The dock floats over the page: a tap on it is the dock's.
@@ -425,21 +431,16 @@ pub fn show(
                             paint_para(ui, para, &doc.paras, i, origin, content.x, scale, ink);
                         }
                     }
-                    let label = ui.layout_text(&format!("{}", pg + 1), &TextStyle::new(10.0 * scale));
-                    ui.painter().text(
-                        vec2(
-                            rect.center().x - label.size.x * 0.5,
-                            rect.max.y - margin * 0.6 - label.size.y * 0.5,
-                        ),
-                        &label,
-                        ink.fade(0.4),
-                    );
                     ui.space(GAP);
                 }
             });
         offset = scroll_offset(ui, "office word scroll");
     });
     request_shots(st, ctx, cx, &wanted);
+    if (offset.y - st.off).abs() > 0.5 {
+        st.off = offset.y;
+        st.moved_at = ctx.time;
+    }
     // The page in the middle of the view.
     let mid = offset.y + area.height() * 0.5 - top;
     st.page = ((mid / (page_h + GAP)).floor().max(0.0) as usize).min(pages_n - 1);
@@ -612,7 +613,7 @@ fn commit(st: &mut State, doc: &mut Words, cx: &mut Cx) {
 pub fn start(st: &mut State, ctx: &mut Context) {
     st.editing = true;
     st.changed = false;
-    ctx.toast(Some(Icon::Pencil), "Tap a paragraph to edit it. Done puts the changes in.");
+    ctx.haptic(Feel::Tap);
 }
 
 /// Leaves editing; gives the save when something changed.
@@ -639,6 +640,17 @@ fn command(key: Key2) -> (&'static str, &'static str) {
         Key2::Undo => ("edit.undo", "{}"),
         Key2::Redo => ("edit.redo", "{}"),
     }
+}
+
+/// "2 of 4" under the top bar while the pages move, as Preview's.
+pub fn indicator(st: &State, ctx: &mut Context, m: &Metrics) {
+    let on = st.pages >= 2 && !st.editing && st.moved_at > 0.0 && ctx.time - st.moved_at < INDICATOR;
+    if on {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(INDICATOR - (ctx.time - st.moved_at) + 0.01));
+    }
+    let fade = if on { Tuning::new(0.15, 1.0) } else { Tuning::new(0.3, 1.0) };
+    let alpha = ctx.animate_bool(Id::new("office indicator"), on, fade);
+    shell::page_indicator(ctx, m, alpha, st.page, st.pages);
 }
 
 /// Undo or Redo, from the top bar.
@@ -711,79 +723,139 @@ fn lit(st: &State, doc: &Words, key: Key2) -> bool {
     }
 }
 
-/// The dock that replaces the bar while editing: Done, and the format keys on
-/// a glass capsule that scrolls sideways. Returns `true` when Done was tapped.
-pub fn dock(st: &mut State, ctx: &mut Context, area: Rect, doc: &mut Words, cx: &mut Cx) -> bool {
-    let h = 48.0;
-    let y = area.max.y - 10.0 - h;
-    // On a wide window the dock keeps to a column in the middle.
-    let col = crate::kit::header::column(area, 840.0);
-    let done = Rect::from_min_size(vec2(col.min.x + 12.0, y), Vec2::splat(h));
-    let strip = Rect { min: vec2(done.max.x + 10.0, y), max: vec2(col.max.x - 12.0, y + h) };
-    let finished;
-    let mut pressed: Option<Key2> = None;
+/// A row of a format panel, checked when it is how the paragraph looks.
+fn choice(ui: &mut Ui, pressed: &mut Option<Key2>, st: &State, doc: &Words, label: &str, key: Key2) -> bool {
+    let art = if lit(st, doc, key) { Art::from(Icon::Check) } else { Art::None };
+    let hit = Row::new(label, art).show(ui);
+    if hit {
+        *pressed = Some(key);
+    }
+    hit
+}
 
-    // Above the page, which paragraphs under the button would otherwise share.
-    let layer = ctx.layer(Id::new("office dock done"), Order::Bar);
-    let mut ui = Ui::new(ctx, layer, Id::new("office dock done"), done);
-    finished = ui.add(Button::icon_only(Icon::Check).tinted(SKY).large().back_beat()).clicked();
-    let keys: Vec<(Key2, Line, &str, bool, bool)> = KEYS
-        .iter()
-        .map(|(k, icon, label)| {
-            let enabled = match k {
-                Key2::Undo => {
-                    cx.info.undo.is_some()
-                        || st.open.is_some_and(|i| doc.paras.get(i).is_some_and(|p| p.text != st.started))
-                }
-                Key2::Redo => cx.info.redo.is_some(),
-                _ => st.open.is_some(),
-            };
-            (*k, *icon, *label, lit(st, doc, *k), enabled)
-        })
-        .collect();
-    Panel::new("office dock keys", strip)
-        .corner(Corner::Capsule)
-        .material(ctx.theme.regular)
-        .padding(0.0)
-        .show(ctx, |ui| {
-            ScrollArea::horizontal()
-                .id("office dock scroll")
-                .height(h)
-                .hide_bars()
-                .fade_sides(14.0, 14.0)
-                .show(ui, |ui| {
-                    ui.spacing = 2.0;
-                    ui.space(8.0);
-                    for (k, icon, label, on, enabled) in &keys {
-                        let slot = ui.allocate(vec2(40.0, h));
-                        let r = ui.interact(ui.make_id(("dock key", label)), slot, Sense::Click);
-                        if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, slot) {
-                            n.label(crate::i18n::tt(label));
-                        }
-                        let ink = ui.surface.text_color();
-                        if *on {
-                            ui.painter().fill(slot.shrink2(vec2(0.0, 5.0)), Corner::Capsule, SKY.fade(0.28));
-                        }
-                        let color = if *on { SKY } else { ink };
-                        line_icons::draw(
-                            ui,
-                            slot.center(),
-                            21.0,
-                            *icon,
-                            color.fade(if *enabled { 1.0 } else { 0.38 }),
-                        );
-                        if r.clicked && *enabled {
-                            ui.ctx.haptic(Feel::Tick);
-                            pressed = Some(*k);
-                        }
-                    }
-                    ui.space(8.0);
-                });
+/// The format bar over the keyboard while a paragraph is open: bold, italic,
+/// underline, then the style, alignment and list panels, each growing out of
+/// its button. `shown` is how far Edit mode has the screen. Returns `true`
+/// when Escape asks to leave the mode.
+pub fn format_bar(
+    st: &mut State,
+    ctx: &mut Context,
+    area: Rect,
+    m: &Metrics,
+    shown: f32,
+    doc: &mut Words,
+    cx: &mut Cx,
+) -> bool {
+    let picked = st.editing && st.open.is_some();
+    let t = ctx.animate_bool(Id::new("office format"), picked, Tuning::new(0.3, 0.9));
+    let style_id = Id::new("office style panel");
+    let align_id = Id::new("office align panel");
+    let list_id = Id::new("office list panel");
+    let panels = [style_id, align_id, list_id];
+    if !picked {
+        for p in panels {
+            ctx.set_popup(p, false);
+        }
+    }
+    let mut pressed: Option<Key2> = None;
+    let mut zone = None;
+    if t * shown > 0.002 {
+        let align = st.open.and_then(|i| doc.paras.get(i)).map_or(0, |p| match p.look.align {
+            Align::Left => 0,
+            Align::Center => 1,
+            Align::Right => 2,
         });
+        let items = [
+            BarItem::Tool {
+                face: BarFace::Letter { text: "B", bold: true, italic: false },
+                label: crate::i18n::tr("word_bold"),
+                on: lit(st, doc, Key2::Bold),
+            },
+            BarItem::Tool {
+                face: BarFace::Letter { text: "I", bold: false, italic: true },
+                label: crate::i18n::tr("word_italic"),
+                on: lit(st, doc, Key2::Italic),
+            },
+            BarItem::Tool {
+                face: BarFace::Mark(Mark::Underline),
+                label: crate::i18n::tr("edit_underline"),
+                on: lit(st, doc, Key2::Underline),
+            },
+            BarItem::Divider,
+            BarItem::Prop {
+                face: BarFace::Letter { text: "Aa", bold: false, italic: false },
+                label: "Paragraph style",
+                popup: Some(style_id),
+            },
+            BarItem::Prop { face: BarFace::Align(align), label: "Align text", popup: Some(align_id) },
+            BarItem::Prop {
+                face: BarFace::Letter { text: "1.", bold: false, italic: false },
+                label: "List",
+                popup: Some(list_id),
+            },
+        ];
+        // On the bottom groups' row, riding over the keyboard.
+        let base = (m.bottom + bar::BAR_GAP).min(ctx.usable_area().max.y);
+        let foot = Rect { min: area.min, max: vec2(area.max.x, base) };
+        let out = bar::sub_bar_sized(ctx, foot, Id::new("office format bar"), &items, t * shown, shell::GROUP_H);
+        zone = Some(out.rect.expand(6.0));
+        match out.tapped {
+            Some(0) => pressed = Some(Key2::Bold),
+            Some(1) => pressed = Some(Key2::Italic),
+            Some(2) => pressed = Some(Key2::Underline),
+            Some(i @ 4..=6) => {
+                let id = panels[i - 4];
+                let open = ctx.popup_open(id);
+                for p in panels {
+                    ctx.set_popup(p, false);
+                }
+                ctx.set_popup(id, !open);
+            }
+            _ => {}
+        }
+        // The panels open from a strip just above the bar, never over it.
+        let strip = Rect::from_min_size(
+            vec2(out.rect.center().x - PANEL_W * 0.5, out.rect.min.y - 44.0),
+            vec2(PANEL_W, 40.0),
+        );
+        let home = |i: usize| bar::disc(out.rects.get(i).copied().unwrap_or(out.rect));
+        let mut close = None;
+        popup_from(ctx, style_id, strip, home(4), PANEL_W, |ui| {
+            let a = choice(ui, &mut pressed, st, doc, crate::i18n::tr("word_heading"), Key2::Heading);
+            let b = choice(ui, &mut pressed, st, doc, crate::i18n::tr("word_body_text"), Key2::Body);
+            if a || b {
+                close = Some(style_id);
+            }
+        });
+        popup_from(ctx, align_id, strip, home(5), PANEL_W, |ui| {
+            let a = choice(ui, &mut pressed, st, doc, crate::i18n::tr("word_align_left"), Key2::Left);
+            let b = choice(ui, &mut pressed, st, doc, crate::i18n::tr("word_align_center"), Key2::Center);
+            let c = choice(ui, &mut pressed, st, doc, crate::i18n::tr("word_align_right"), Key2::Right);
+            if a || b || c {
+                close = Some(align_id);
+            }
+        });
+        popup_from(ctx, list_id, strip, home(6), PANEL_W, |ui| {
+            let a = choice(ui, &mut pressed, st, doc, crate::i18n::tr("word_bullets"), Key2::Bullets);
+            let b = choice(ui, &mut pressed, st, doc, crate::i18n::tr("word_numbering"), Key2::Numbering);
+            if a || b {
+                close = Some(list_id);
+            }
+        });
+        if let Some(id) = close {
+            ctx.set_popup(id, false);
+        }
+        // The open panel is the bar's too: a press there keeps the keyboard.
+        if panels.iter().any(|p| ctx.popup_open(*p)) {
+            zone = zone.map(|r| r.union(Rect { min: strip.min - vec2(16.0, 130.0), max: strip.max + vec2(16.0, 0.0) }));
+        }
+    }
+    st.bar_zone = zone;
     if let Some(k) = pressed {
         apply(st, doc, cx, k);
     }
-    finished || ctx.input.take_key(Key::Escape)
+    // After the panels: an open one takes Escape before the mode does.
+    st.editing && ctx.input.take_key(Key::Escape)
 }
 
 /// The key a picture of page `page` is asked under, at `width` points on the screen.

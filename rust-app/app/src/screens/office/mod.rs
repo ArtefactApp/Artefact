@@ -359,9 +359,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         chrome::bottom(ctx, &m, 1.0 - edit_t, &bars, &mut act);
     }
 
-    // The format dock while editing.
-    if !deck && state.word.editing && word::dock(&mut state.word, ctx, area, &mut state.paras, &mut cx) {
-        act = Some(Act::Done);
+    // The format bar while editing.
+    if !deck {
+        if word::format_bar(&mut state.word, ctx, area, &m, edit_t, &mut state.paras, &mut cx) {
+            act = Some(Act::Done);
+        }
+        word::indicator(&state.word, ctx, &m);
     }
 
     // A long press on a page (not while typing) opens its menu under the finger.
