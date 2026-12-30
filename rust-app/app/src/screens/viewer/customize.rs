@@ -8,7 +8,7 @@ use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 use super::sheets::pressed;
 
-use super::icons::{self, Glyph};
+use super::icons;
 use super::quick::{self, QuickTool, PDF_BAR, PDF_MORE};
 use crate::mock::ViewerPrefs;
 

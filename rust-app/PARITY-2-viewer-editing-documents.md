@@ -305,7 +305,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Player bar over pages; plays page text, turns pages | ReadAloud.kt:1-593 | ✅ real speech through `voice::Speech`, paragraph by paragraph, turns pages, skips empty ones; timer fallback with the no-voice notice; notification title via `host::read_aloud_title` | viewer/aloud.rs |
+| Player bar over pages; plays page text, turns pages | ReadAloud.kt:1-593 | ✅ a glass accessory over the bottom groups (back, play, forward, title and page, speed menu, stop, progress); real speech through `voice::Speech`, paragraph by paragraph, turns pages, skips empty ones; timer fallback with the no-voice notice; notification title via `host::read_aloud_title` | viewer/aloud.rs |
 | Speeds list | ReadAloud.kt | ✅ `SPEEDS` | audio/player.rs |
 | Skip 15 s back/forward, highlight of spoken sentence on page | ReadAloud.kt | ✅ skip ~15 s in words across paragraphs and pages; paragraph pale yellow and word stronger on the page, page follows | viewer/aloud.rs |
 | Start from selection ("Read from here") | ViewerOverlays.kt:260 | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |

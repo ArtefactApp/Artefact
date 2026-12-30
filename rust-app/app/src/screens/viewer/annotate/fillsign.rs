@@ -8,7 +8,7 @@ use rust_glass::prelude::*;
 use rust_glass::widgets::dialog::sheet;
 use rust_glass::widgets::press::flat_press;
 
-use super::bar::{self, Face, Item};
+use super::bar::{self, Face};
 use super::commit::TextPrompt;
 use super::glyph::Mark;
 use super::host::{EditHost, PageMap};

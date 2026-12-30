@@ -62,6 +62,19 @@ grabber and drag-to-close but one fixed height. It needs:
   at medium (nonmodal option, taps reach the page) for View Settings and Contents.
 - The content blur while rising stays off on touch screens, as now.
 
+**Read Aloud** (`viewer_aloud`, captures `viewer-160`/`161`): `player::Bar::accessory`, a 68 pt
+glass capsule over the bottom groups with flat buttons; the speed menu (1.0, 1.25, 1.5, 2.0, More)
+grows out of the speed capsule; Stop fades it out. The audio screen and office viewer keep
+`Bar::show`.
+
+**What is left**
+- Sheet detents (library change below), the password screen as Preview's calm locked page, and the
+  comment list and signature pad in the new sheet family.
+- Preview's region Selection tool.
+- The field editor's Reset / previous / next bar (`annotate/forms.rs`) still has the old look and
+  sits at the top.
+- Nothing here has run on a phone: keyboard heights, haptics, blur cost and 120 fps are unchecked.
+
 ## What the first pass changed
 
 ### Fill & Sign: Preview's form filling

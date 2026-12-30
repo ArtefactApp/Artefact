@@ -1068,3 +1068,40 @@ fn viewer_sheets() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Read aloud's accessory over the bottom groups, its speed menu and Stop,
+/// in each glass mode, and on a narrow phone.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_aloud() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    crate::voice::disable();
+    let phones = [((428, 926), 47.0, 20.0, "428"), ((360, 780), 24.0, 16.0, "360")];
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        for (size, top, foot, phone) in phones {
+            if phone == "360" && (mode != "plain" || dark) {
+                continue;
+            }
+            let tag = format!("{phone}-{mode}{}", if dark { "-dark" } else { "" });
+            let mut rig = start_sized(1, dark, size, top, foot, None)?;
+            glass_mode(&mut rig, mode);
+            quiet(&mut rig);
+            rig.app.screens.viewer.aloud = Some(super::aloud::Aloud::new(0, None));
+            pump(&mut rig, 2.0);
+            save(&rig, &format!("160-aloud-{tag}"))?;
+            if phone == "428" {
+                tap(&mut rig, vec2(333.0, 803.5));
+                rig.park_pointer();
+                rig.wait(70);
+                save(&rig, &format!("161-aloud-speed-{tag}"))?;
+                rig.key(Key::Escape);
+                pump(&mut rig, 1.0);
+                tap(&mut rig, vec2(376.0, 803.5));
+                rig.park_pointer();
+                pump(&mut rig, 1.0);
+                assert!(rig.app.screens.viewer.aloud.is_none(), "{tag}: Stop puts it away");
+            }
+        }
+    }
+    Ok(())
+}

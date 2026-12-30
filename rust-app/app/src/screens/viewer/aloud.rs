@@ -141,6 +141,9 @@ pub struct Aloud {
     /// The marks fading in after the paragraph changes, 0 to 1.
     fade: f32,
     faded_for: Option<(usize, usize)>,
+    /// How much of the accessory shows, and whether Stop was tapped.
+    appear: f32,
+    leaving: bool,
 }
 
 const START_OVER: &str = "read aloud start over";
@@ -190,6 +193,8 @@ impl Aloud {
             lang: "",
             texts: HashMap::new(),
             tapped: Rc::new(Cell::new(None)),
+            appear: 0.0,
+            leaving: false,
             fade: 0.0,
             faded_for: None,
         }
@@ -226,6 +231,7 @@ impl Aloud {
         self.finished = false;
         self.playing = true;
         self.resync = true;
+        self.leaving = false;
     }
 
     fn speak_here(&mut self) -> bool {
@@ -460,7 +466,15 @@ impl Aloud {
             phase: (ctx.time as f32 * 2.0) % std::f32::consts::TAU,
             problem,
         };
-        let mut out = bar.show(ctx, area);
+        // The accessory fades in, and out after Stop.
+        let target = if self.leaving { 0.0 } else { 1.0 };
+        if self.appear != target {
+            let step = if ctx.theme.reduce_motion { 1.0 } else { ctx.dt / 0.2 };
+            self.appear += (target - self.appear).clamp(-step, step);
+            ctx.request_repaint();
+        }
+        let eased = self.appear * self.appear * (3.0 - 2.0 * self.appear);
+        let mut out = bar.accessory(ctx, area, eased);
         // The notification's buttons (ReadAloudService) do what the bar's do.
         for m in crate::host::take_media() {
             use crate::host::Media;
@@ -504,7 +518,12 @@ impl Aloud {
                 self.resync = true;
             }
         }
-        out.stop
+        if out.stop && !self.leaving {
+            self.leaving = true;
+            self.playing = false;
+            self.halt();
+        }
+        self.leaving && self.appear <= 0.0
     }
 
     fn pump(&mut self, dt: f32, count: usize) {

@@ -5,8 +5,11 @@
 //! what was tapped, so the PDF viewer can show the same bar over its pages.
 
 use rust_glass::prelude::*;
+use rust_glass::accessibility::Role;
 use rust_glass::widgets::menu::{MenuButton, MenuItem};
 use rust_glass::widgets::panel::Panel;
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup_from, publish_fill, fill_alpha};
+use rust_glass::widgets::press::flat_press;
 
 use super::waveform::{self, SKY};
 use crate::kit::fonts::Face;
@@ -55,7 +58,169 @@ pub fn rect(area: Rect) -> Rect {
     Rect::from_min_size(vec2(area.min.x + 12.0, area.max.y - 8.0 - HEIGHT), vec2(area.width() - 24.0, HEIGHT))
 }
 
+/// The viewer's accessory: its height, and the speed menu's width and rows
+/// (the rest under More).
+pub const ACCESSORY_H: f32 = 68.0;
+const SPEED_W: f32 = 160.0;
+const COMMON: [usize; 4] = [2, 3, 4, 6];
+
+/// A flat button on the accessory's glass: its hit area, whether it was
+/// tapped, and the scale to draw at.
+fn flat(ui: &mut Ui, id: Id, at: Vec2, size: f32, label: &str) -> (bool, f32) {
+    let r = Rect::from_center_size(at, Vec2::splat(size));
+    let res = ui.interact(id, r, Sense::Click);
+    let k = flat_press(ui.ctx, &res);
+    ui.ctx.focusable(id);
+    if let Some(n) = ui.access(id, Role::Button, r) {
+        n.label(label);
+    }
+    if res.clicked {
+        ui.ctx.haptic(Feel::Tap);
+    }
+    (res.clicked, k)
+}
+
 impl Bar<'_> {
+    /// Read aloud over the viewer's bottom groups: one capsule of glass with
+    /// flat buttons on it (back, play, forward; title and page; speed; stop)
+    /// and the progress along its foot. `appear` runs from 0 to 1.
+    pub fn accessory(self, ctx: &mut Context, area: Rect, appear: f32) -> Out {
+        let mut out = Out::default();
+        if appear <= 0.002 {
+            return out;
+        }
+        let side = if area.width() >= 400.0 { 28.0 } else { 16.0 };
+        let extra = if self.problem.is_some() { 20.0 } else { 0.0 };
+        let h = ACCESSORY_H + extra;
+        let r = Rect::from_min_size(
+            vec2(area.min.x + side, area.max.y - 2.0 - h + (1.0 - appear) * 12.0),
+            vec2(area.width() - 2.0 * side, h),
+        );
+        let id = Id::new("read aloud accessory");
+        let layer = ctx.layer(id, Order::Bar);
+        ctx.interact(id.with("block"), r, Rect::EVERYTHING, layer, Sense::Hover);
+        let mut g = Glass::new(r, Corner::Radius(ACCESSORY_H * 0.5), ctx.theme.regular).presence(appear);
+        let a = ctx.prepare_glass(id, &mut g, true);
+        ctx.painter(layer, Rect::EVERYTHING).glass(&g);
+        let mut ui = Ui::new(ctx, layer, id, r);
+        ui.surface = a.surface();
+        ui.opacity = appear.clamp(0.0, 1.0);
+        let ink = ui.surface.text_color();
+        let cy = r.min.y + 30.0;
+
+        // The transport, at the leading end.
+        let skip = [
+            (r.min.x + 30.0, Line::RotateCcw, "read_aloud_back_15"),
+            (r.min.x + 118.0, Line::RotateCw, "read_aloud_forward_15"),
+        ];
+        for (i, (x, icon, key)) in skip.into_iter().enumerate() {
+            let c = vec2(x, cy);
+            let (hit, k) = flat(&mut ui, id.with(key), c, 40.0, crate::i18n::tr(key));
+            line_icons::draw(&mut ui, c, 24.0 * k, icon, ink);
+            let l = ui.layout_text("15", &TextStyle::new(7.5).weight(Weight::Semibold));
+            ui.painter().text(c + vec2(0.0, 0.5) - l.size * 0.5, &l, ink);
+            if hit && i == 0 {
+                out.back = true;
+            } else if hit {
+                out.forward = true;
+            }
+        }
+        let (icon, label) = if self.playing {
+            (Line::Pause, crate::i18n::tr("common_pause"))
+        } else if self.finished {
+            (Line::Restart, crate::i18n::tr("read_aloud_read_again"))
+        } else {
+            (Line::Play, crate::i18n::tr("common_play"))
+        };
+        let c = vec2(r.min.x + 74.0, cy);
+        let (hit, k) = flat(&mut ui, id.with("play"), c, 44.0, label);
+        ui.painter().fill(Rect::from_center_size(c, Vec2::splat(42.0 * k)), Corner::Capsule, SKY);
+        line_icons::draw(&mut ui, c, 20.0 * k, icon, Color::WHITE);
+        out.toggle = hit;
+
+        // Stop at the far end, the speed before it.
+        let c = vec2(r.max.x - 24.0, cy);
+        let (hit, k) = flat(&mut ui, id.with("stop"), c, 36.0, crate::i18n::tr("read_aloud_stop_reading"));
+        ui.painter().icon(c, 14.0 * k, Icon::Close, ink);
+        out.stop = hit;
+        let pill = Rect::from_min_size(vec2(r.max.x - 44.0 - 46.0, cy - 15.0), vec2(46.0, 30.0));
+        self.speed_menu(&mut ui, id.with("speed"), pill, &mut out);
+
+        // The title and where it is, in what is left.
+        let x = r.min.x + 148.0;
+        let width = pill.min.x - 8.0 - x;
+        if width > 24.0 {
+            let t = ui.layout_text(self.title, &Face::Jakarta(600).at(14.0).truncate(width));
+            let c = ui.layout_text(self.caption, &TextStyle::new(11.5).truncate(width));
+            let ty = cy - (t.size.y + c.size.y) * 0.5;
+            ui.painter().text(vec2(x, ty), &t, ink);
+            ui.painter().text(vec2(x, ty + t.size.y), &c, ink.fade(0.65));
+        }
+        let wave = Rect::from_min_size(
+            vec2(r.min.x + 30.0, r.min.y + ACCESSORY_H - 13.0),
+            vec2(r.width() - 60.0, 7.0),
+        );
+        waveform::wavy(&mut ui, wave, self.progress, self.phase, SKY, ink.fade(0.14));
+        if let Some(p) = self.problem {
+            let l = ui.layout_text(p, &TextStyle::new(11.5).truncate(r.width() - 40.0));
+            ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.max.y - 22.0), &l, waveform::TOMATO);
+        }
+        out
+    }
+
+    /// The speed on a flat capsule; its menu grows out of it.
+    fn speed_menu(&self, ui: &mut Ui, id: Id, pill: Rect, out: &mut Out) {
+        let ink = ui.surface.text_color();
+        let res = ui.interact(id.with("button"), pill, Sense::Click);
+        let k = flat_press(ui.ctx, &res);
+        ui.ctx.focusable(res.id);
+        let label = speed_label(SPEEDS[self.speed.min(SPEEDS.len() - 1)]);
+        if let Some(n) = ui.access(res.id, Role::Button, pill) {
+            n.label(format!("Speed {label}"));
+        }
+        if res.clicked && !ui.ctx.popup_open(id) {
+            ui.ctx.haptic(Feel::Tap);
+            ui.ctx.set_popup(id, true);
+        }
+        let fill = ink.fade(0.09);
+        ui.ctx.set(id.with("shape"), Some((ui.ctx.frame, pill)));
+        if hand_over(ui.ctx, id) {
+            publish_fill(ui.ctx, id, fill);
+        }
+        let (under, shown) = (fill_alpha(ui.ctx, id), glyph_alpha(ui.ctx, id, 0.22));
+        ui.painter().fill(pill.scale_from_center(k, k), Corner::Capsule, ink.fade(0.09 * under));
+        let l = ui.layout_text(&label, &TextStyle::new(13.0).weight(Weight::Semibold));
+        ui.painter().text(pill.center() - l.size * 0.5, &l, ink.fade(shown));
+        let more_id = id.with("more");
+        let mut more: bool = ui.ctx.get(more_id);
+        let mut chosen = None;
+        let speed = self.speed;
+        popup_from(ui.ctx, id, pill, pill, SPEED_W, |m| {
+            let mut row = |m: &mut Ui, i: usize| {
+                if m.add(MenuItem::new(&speed_label(SPEEDS[i])).checked(i == speed)).clicked() {
+                    chosen = Some(i);
+                }
+            };
+            for i in COMMON {
+                row(m, i);
+            }
+            if m.add(MenuItem::new("More").expands(more)).clicked() {
+                more = !more;
+            }
+            if more {
+                for i in (0..SPEEDS.len()).filter(|i| !COMMON.contains(i)) {
+                    row(m, i);
+                }
+            }
+        });
+        if let Some(i) = chosen {
+            out.speed = Some(i);
+            ui.ctx.set_popup(id, false);
+        }
+        more &= ui.ctx.popup_open(id);
+        ui.ctx.set(more_id, more);
+    }
+
     pub fn show(self, ctx: &mut Context, area: Rect) -> Out {
         // A problem gets its own line under the transport: the bar grows.
         let extra = if self.problem.is_some() { 22.0 } else { 0.0 };
