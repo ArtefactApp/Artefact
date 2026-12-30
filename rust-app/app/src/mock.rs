@@ -835,6 +835,8 @@ pub struct Data {
     pub notes: Vec<Note>,
     pub todos: Vec<TodoList>,
     pub maps: Vec<MindMap>,
+    /// The names of the phone's folders the user added.
+    pub phone_folders: Vec<String>,
     /// The Quick to-do panel is out (launcher shortcut or tile) instead of the list page.
     pub quick_todo: bool,
     /// A map shown read-only (a text note seen as a map); dropped when left.
@@ -1379,6 +1381,7 @@ impl Data {
             ],
             theme: ThemeChoice::Light,
             hidden_categories: Vec::new(),
+            phone_folders: Vec::new(),
             category_order,
             desk_order: HashMap::new(),
             desk_shelf: None,
@@ -1420,6 +1423,8 @@ pub struct LinkLibrary {
 pub struct SettingsPrefs {
     pub night_mode: bool,
     pub keep_copies: bool,
+    /// The phone's added folders as chips on Home.
+    pub folder_chips: bool,
     pub keep_screen_on: bool,
     pub status_bar: bool,
     pub search_count: bool,
@@ -1508,6 +1513,7 @@ impl Default for SettingsPrefs {
         Self {
             night_mode: false,
             keep_copies: false,
+            folder_chips: true,
             keep_screen_on: false,
             status_bar: false,
             search_count: false,

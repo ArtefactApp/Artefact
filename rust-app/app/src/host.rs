@@ -730,6 +730,36 @@ pub fn take_files(tag: &str) -> Option<Vec<PathBuf>> {
     take(tag).pop().map(|f| f.into_iter().map(|(p, _)| p).collect())
 }
 
+/// Android's folder picker; the folder's documents are copied in and come
+/// back through [`take_folder_files`].
+pub fn pick_folder(ctx: &mut Context) {
+    if ANDROID {
+        remember_waker(ctx);
+        ask(ctx, "pick_folder", &[]);
+    }
+}
+
+/// Looks through the added folders again.
+pub fn scan_folders(ctx: &mut Context) {
+    if ANDROID {
+        remember_waker(ctx);
+        ask(ctx, "scan_folders", &[]);
+    }
+}
+
+/// Stops listing the folder `name`.
+pub fn remove_folder(ctx: &mut Context, name: &str) {
+    if ANDROID {
+        remember_waker(ctx);
+        ask(ctx, "remove_folder", &[("name", name)]);
+    }
+}
+
+/// What the added folders hold now, once after each look: (file, folder).
+pub fn take_folder_files() -> Option<Vec<(PathBuf, String)>> {
+    take("device-folders").pop()
+}
+
 /// The system file picker for documents to open (several at once). They are
 /// copied into the app's documents and the first one opens.
 pub fn pick_documents(ctx: &mut Context) {

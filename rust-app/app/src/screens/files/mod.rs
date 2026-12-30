@@ -9,6 +9,7 @@
 //! Everything is mock: the documents of `mock::Data`; the folders the On
 //! device tab lists are kept in [`State`].
 
+pub mod phone;
 mod actions;
 #[cfg(test)]
 mod captures;
@@ -100,6 +101,10 @@ const ADD_TYPES: &[&str] = &[
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     prune_copies(data);
+    phone::sync(ctx, data);
+    if crate::host::ANDROID {
+        state.folders = data.phone_folders.clone();
+    }
     // Documents picked with "Add files": all join the library, none opens.
     if let Some(files) = crate::host::take_files("add-files") {
         let added = files.iter().filter(|p| data.backend.add_path(p).is_ok()).count();
@@ -193,6 +198,7 @@ fn header_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         Some(Pick::AddFolder) => add_folder(state, ui.ctx),
         Some(Pick::AddFiles) => crate::host::pick_files(ui.ctx, "add-files", ADD_TYPES, true),
         Some(Pick::StopListing(f)) => {
+            crate::host::remove_folder(ui.ctx, &f);
             state.folders.retain(|g| *g != f);
             ui.ctx.toast(Some(Icon::Folder), format!("Stopped listing {f}"));
         }
@@ -202,6 +208,10 @@ fn header_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
 
 /// What a picker would grant: the next of the phone's folders.
 fn add_folder(state: &mut State, ctx: &mut Context) {
+    if crate::host::ANDROID {
+        crate::host::pick_folder(ctx);
+        return;
+    }
     match model::FOLDERS.iter().find(|f| !state.folders.iter().any(|g| g == *f)) {
         Some(f) => {
             state.folders.push(f.to_string());

@@ -81,6 +81,8 @@ struct Drag {
 }
 
 pub struct State {
+    /// The phone folder whose documents the desk shows.
+    phone: Option<String>,
     /// The shelf shown.
     pub filter: Category,
     /// The id of the region the desk's scroll area is in, to reach its scroll
@@ -106,6 +108,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            phone: None,
             filter: Category::All,
             desk_region: None,
             scroll_to: None,
@@ -473,6 +476,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let mut picked = None;
     let mut hide = None;
     let mut arrange = false;
+    crate::screens::files::phone::sync(ui.ctx, data);
     let row = ScrollArea::horizontal().id("desk chips").height(crate::kit::chips::ROW).hide_bars();
     row.fade_sides(28.0, 28.0).show(ui, |ui| {
         ui.spacing = 10.0;
@@ -504,9 +508,22 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 });
             }
         }
+        // The phone's folders, after the categories.
+        for name in data.phone_folders.iter().filter(|_| data.prefs.folder_chips) {
+            let selected = state.phone.as_deref() == Some(name.as_str());
+            let id = ui.make_id(("phone chip", name.as_str()));
+            if chips.add(ui, id, name, selected, false).clicked {
+                state.phone = (!selected).then(|| name.clone());
+                state.filter = Category::All;
+                state.intro_start = ui.ctx.time;
+            }
+        }
         chips.finish(ui);
         ui.space(MARGIN);
     });
+    if picked.is_some() {
+        state.phone = None;
+    }
     if let Some(c) = picked
         && c != state.filter
     {
@@ -598,6 +615,9 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let width = ui.available_width();
     let col_w = column_width(width, columns(width));
     let mut cards = model::cards(data, state.filter);
+    if let Some(folder) = &state.phone {
+        cards = data.documents.iter().filter(|d| &d.folder == folder).map(|d| model::Card::Doc(d.id)).collect();
+    }
     if let Some(saved) = data.desk_order.get(&state.filter) {
         model::apply_order(&mut cards, saved);
     }
