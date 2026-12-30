@@ -8,6 +8,7 @@ pub mod clean;
 pub mod doc_shell;
 pub mod editor;
 pub mod field;
+pub mod find_bar;
 pub mod fonts;
 pub mod glyph_button;
 pub mod glyphs;

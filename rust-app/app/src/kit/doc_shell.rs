@@ -300,6 +300,9 @@ pub struct Top<'a, A> {
     pub sidebar: f32,
     /// A mode that has the screen (Markup).
     pub mode: Option<Mode<'a, A>>,
+    /// A button that is a word, before the trailing circles (Numbers' Edit);
+    /// it gives way to a mode.
+    pub word: Option<(A, &'a str)>,
 }
 
 /// A mode that has the screen, as Preview's Markup: the mode's button,
@@ -423,6 +426,21 @@ fn top_row<A: Copy>(
             let end = m.trailing(0).max.x;
             let undo_start = end - PAIR - GAP - PAIR;
             right += (undo_start - GAP - right) * mt;
+        }
+        if let Some((action, word)) = top.word {
+            // Gone before the mode's capsules reach its place.
+            let here = 1.0 - smoothstep(0.0, 0.25, mt);
+            let l = ui.layout_text(word, &TextStyle::new(TITLE).weight(Weight::Semibold));
+            let w = l.size.x + 32.0;
+            let rect = Rect::from_min_size(vec2(right - w, m.top), vec2(w, BUTTON));
+            if here > 0.01 {
+                ui.opacity = base * c * here;
+                if word_button(ui, rect, word, &l) && here > 0.5 && c > 0.5 {
+                    hit = Some(action);
+                }
+                ui.opacity = base * c;
+            }
+            right -= (w + GAP) * here;
         }
         let room = Rect { min: vec2(left, m.top), max: vec2(right, m.top + BUTTON) };
         title(ui, room, top, swap, menus);
@@ -681,6 +699,26 @@ pub fn circle(
     }
     ui.ctx.set(key, at);
     fire
+}
+
+/// A glass capsule that says a word.
+fn word_button(ui: &mut Ui, rect: Rect, word: &str, l: &std::rc::Rc<rust_glass::text::TextLayout>) -> bool {
+    let id = ui.make_id(("word button", word));
+    let r = ui.interact(id, rect, Sense::Click);
+    let gel = PressEffect::update(ui.ctx, &r, 1.0);
+    if r.clicked {
+        ui.ctx.haptic(Feel::Tap);
+    }
+    if let Some(n) = ui.access(id, Role::Button, rect) {
+        n.label(word);
+    }
+    ui.ctx.focusable(id);
+    let mut g = Glass::new(gel.rect, Corner::Capsule, ui.ctx.theme.regular);
+    let a = ui.ctx.prepare_glass(id, &mut g, true);
+    gel.apply(&mut g);
+    ui.painter().glass(&g);
+    ui.painter().text(gel.rect.center() - l.size * 0.5, l, a.surface().text_color());
+    r.clicked
 }
 
 /// A round morph-menu button with a symbol: the library's `MenuButton` (its
