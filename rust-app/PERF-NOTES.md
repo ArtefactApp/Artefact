@@ -49,3 +49,104 @@ costs nothing unless its page is open.
   which moves with it; ours is one screen-space picture per pass, so holding it would smear.
 - Open: the number of passes (up to 8; each scene pass loads the whole screen on a tiled GPU), and the
   union of changed areas being one rectangle. Read the wait/draw/show split before choosing.
+
+## Measured and changed (30 December, branch `perf`)
+
+How it was measured: no phone. `artefact-app --perf 2` (headless, the phone's 1240 x 2772 at 3.5,
+120 Hz steps) in each glass mode and theme (`PERF_GLASS=plain|legacy|experimental`, `PERF_DARK=1`),
+on an AMD integrated GPU. Pixels and passes are exact; desktop GPU times are only a guide. Every
+renderer change was checked pixel for pixel against the build before it (`--scenario viewer-more,
+legacy-glass, menus, toast-modes, experimental-glass`, `--capture` of every route, light and dark,
+and `--perf-shots` frames of the Files and document moves in all six modes): identical, except the
+document move and the morph opening, below. Tools: `RUST_GLASS_PASSES=1` prints each canvas's passes,
+captures and why each glass captures again; `RUST_GLASS_HOLD=1` holds backdrops on desktop as on
+Android; `--scenario morph-press` prints, frame by frame at 120 Hz, how much the picture around a
+menu button changes from the press to the open menu.
+
+Causes found, by measurement:
+
+1. **Every scroll redrew the whole window and re-captured every glass.** The virtual light moves a
+   little while scrolling, and a change of light invalidated the whole frame. The light only shades
+   glass, so it now goes into the look of the glass it lights. Files fling: captured 183 -> 71 kpx a
+   frame; Tools fling: redrawn 2742 -> 1284 kpx; chips fling: captured 1244 -> 839 (plain), 917 -> 512
+   (legacy), 968 -> 565 (experimental).
+2. **The document opening and closing was drawn in full on every frame**, desk and document, 10
+   passes, 2.0 to 2.7 Mpx captured a frame, 16 to 20 ms GPU on the desktop. The sky crossfades behind
+   them; the desk was drawn live and the document's layer took the window's fading sky, so every glass
+   re-captured. Now the desk is held as one cached picture over its own sky (`held_layer_over`) and the
+   document reads its own sky: 4 passes, 0.3 to 0.5 Mpx captured, about 4 ms (measured on the scaled
+   reveal). The same for the Genie move that replaced it (`cached_layer_genie_over`): captured 1150 ->
+   275 kpx a frame, redrawn 1951 -> 1417 kpx, CPU encode p95 5.5 -> 2.5 ms (plain light; the other
+   modes alike). Visible difference, only during the move: the desk's glass shows the
+   desk's sky rather than the crossfade (as the Files and Settings moves already did), and the desk's
+   dock now stays under the growing document instead of floating over it.
+3. A wallpaper change under a cached layer redrew the whole layer: it now marks only the tiles where
+   it shows, and a solid opaque fill hides what is under it from the damage tracker.
+4. **Quality::Auto was on in the app.** Over 14 ms of GPU for three large frames it dropped the
+   shadows (a menu lost its shadow a few frames into opening) and redrew everything; back up after
+   120 fast frames, redrawing everything again. The app now asks for `Quality::Full`. Suspected to have
+   caused some of the 33 ms worst frames in perf4.log; the new log line shows `quality=` to confirm.
+5. The morph's first frames barely moved (spring from rest, 25 ms size hold) after the press, which
+   read as a stop. The drop now leaves with the speed it would have a frame later and its size eases
+   in; motion in the frames after the release, plain glass: 0.87, 1.04, 1.49 -> 1.31, 1.87, 2.33 (mean
+   pixel change). The menu is laid out hidden while the button is held (text shaped and rasterized,
+   size measured), which halved the UI time of the release frame (1.14 -> 0.42 ms plain).
+
+Suspected, for the phone to confirm:
+
+- First menu of a session: the backdrops of passes 4 and 5 (about 18 MB each) were made in the middle
+  of the opening; they are now made while the window is idle.
+- First start or after clearing the cache: Android's driver keeps no pipeline cache for Vulkan apps,
+  so every pipeline was compiled before the first frame; a wgpu pipeline cache now lives in the app's
+  files (`rust-glass-pipelines`), which clearing the cache leaves. And the page and thumbnail renderer
+  threads were started from the drawing thread and so ran at its urgent display priority, taking cores
+  from frames while the empty caches refilled; they now run at normal priority.
+- Dark viewer lag: not reproduced on the desktop (light and dark capture the same). Possible causes
+  on the phone: adaptive glass easing over the white pages lost the every-other-frame hold (fixed:
+  shading changes keep it), or Quality::Auto stepping (fixed). Compare `theme=dark` lines.
+
+### Second round: Home scrolling, menus over the desk, dark mode
+
+6. **Glass that sees only the wallpaper samples it blurred once.** The wallpaper (the window's
+   background layers) is drawn and blurred whole into its own backdrop when it changes, and used
+   while it holds still (not during a page move, when it fades). The planner marks glass whose
+   reads, with a margin for the blur chain, hold nothing but the wallpaper in the passes before it;
+   that glass captures nothing, its probes read the wallpaper's backdrop. `RUST_GLASS_NO_WALL=1`
+   turns it off. Gain is modest on the desk because most glass cards sit near paper cards, the title
+   or other content that must be captured: crowded desk fling, captured 1091 -> 987 kpx a frame.
+   Pixels: identical in every frame checked but one Legacy frame at the end of a desk coast (max
+   3/255 on the dock's rim), where the old path read a sliver of stale backdrop.
+7. **A growing menu captured on every frame.** The morph menu now gives the renderer the whole way
+   it travels (`Glass::capture_hint`, from its button to the menu and a swing past it); its
+   backdrop is captured once over all of it, blurred to the last level, and kept while what is
+   under it holds still. Glass that keeps its backdrop while its look changes is measured from
+   what it kept, so its adaptive shadow follows as before.
+8. **Every glass after the morph re-captured when the drop changed its number of shapes.** The
+   damage tracker hashed glass and shapes with their positions in the frame's lists; one shape
+   more early in the list (the drip, the neck, the content blur appearing) changed every later
+   glass. Glass and shapes are now hashed by content (shapes' and masks' own contents), while
+   measurements still follow the old positions, so adaptive tones step exactly as before.
+9. **The desk was held as a picture while its menu was open** (Home's `held = 0.998`): opening the
+   menu drew the whole desk into a cached layer, closing it drew the whole window again, and while
+   held the desk was 0.2 % translucent. With 7 and 8 the menu needs no picture: removed (the dock's
+   moving items still hold the desk). First frame of the desk menu: 6948 -> 291 kpx redrawn, 5.8 Mpx
+   -> 0 captured.
+
+   Desk menu, captured per frame over open and close: 137 -> 91 kpx; Files menu 68 -> 53. The menu
+   frames differ by at most 1/255 from before (a capture kept instead of taken again: the old one
+   carried a little more edge blur), Legacy at most 3/255 in one frame.
+
+Dark mode: still not reproduced on the desktop. The perf line now proves or rules out the suspects:
+`quality=` (Auto stepping), `held=` (backdrops held per frame, Android's every-other-frame hold),
+`easing=` (frames in that second where some glass eased its light or dark tone or shadow), `eased=`
+(glass-frames easing), `measured=` / `tone=` (backdrop measurements applied, and how many changed a
+tone), `whole=` (frames drawn in full), `wall=` (glass on the blurred wallpaper per frame). A dark
+viewer scroll whose `easing` and `tone` stay high while light stays near zero confirms that adaptive
+glass over the white pages is what differs.
+
+Still costly: desk scrolling stays at 7 passes (cards, chips on cards, and the dock's four stacked
+pieces each read the one below); the first and last frame of a page move draw both pages once.
+
+The Android perf line now reads `perf theme=.. glass=.. quality=.. frames=.. late=.. ... passes=..
+gpu_passes=.. redrawn_kpx=.. captured_kpx=.. glasses=.. whole=.. wall=.. held=.. easing=.. eased=..
+measured=.. tone=..` (see the dark mode paragraph above).

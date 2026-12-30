@@ -60,6 +60,8 @@ struct Frames {
     allocs: Vec<u64>,
     passes: Vec<u32>,
     glasses: Vec<u32>,
+    captured: Vec<u64>,
+    redrawn: Vec<u64>,
 }
 
 struct Rig {
@@ -81,17 +83,21 @@ impl Rig {
         }
         if std::env::var_os("PERF_FRAMES").is_some() {
             println!(
-                "  frame ui {:5.2} gpu {:6.2} redrawn {:5} kpx captured {:5} kpx passes {} glass {} repaint {}",
+                "  frame ui {:5.2} enc {:5.2} gpu {:6.2} redrawn {:5} kpx captured {:5} kpx passes {} rp {} glass {} repaint {}",
                 i.last.ui_ms,
+                i.last.encode_ms,
                 i.last.gpu_ms.unwrap_or(-1.0),
                 i.gpu.redrawn_px / 1000,
                 i.gpu.captured_px / 1000,
                 i.gpu.passes,
+                i.gpu.render_passes,
                 i.gpu.glasses,
                 self.host.ctx.wants_repaint()
             );
         }
         f.passes.push(i.gpu.passes);
+        f.captured.push(i.gpu.captured_px);
+        f.redrawn.push(i.gpu.redrawn_px);
         f.glasses.push(i.gpu.glasses);
         if self.full_gpu {
             f.full_gpu.push(self.host.redraw_timed(4) as f32);
@@ -157,8 +163,10 @@ fn report(name: &str, f: &Frames) {
     let max_allocs = f.allocs.iter().max().copied().unwrap_or(0);
     let gpu = if f.full_gpu.is_empty() { &f.gpu } else { &f.full_gpu };
     println!(
-        "{name:<22} {:>4} fr | ui med {:5.2} p95 {:5.2} max {:6.2} | enc p95 {:5.2} | gpu med {:5.2} p95 {:5.2} max {:6.2} | cpu>8.3ms {:>3} | allocs/fr {:7.0} max {:6} | passes p95 {:3.0} glass {:3.0}",
+        "{name:<22} {:>4} fr | kpx/fr redrawn {:5} captured {:5} | ui med {:5.2} p95 {:5.2} max {:6.2} | enc p95 {:5.2} | gpu med {:5.2} p95 {:5.2} max {:6.2} | cpu>8.3ms {:>3} | allocs/fr {:7.0} max {:6} | passes p95 {:3.0} glass {:3.0}",
         f.ui.len(),
+        f.redrawn.iter().sum::<u64>() / f.redrawn.len().max(1) as u64 / 1000,
+        f.captured.iter().sum::<u64>() / f.captured.len().max(1) as u64 / 1000,
         percentile(&f.ui, 0.5),
         percentile(&f.ui, 0.95),
         percentile(&f.ui, 1.0),
@@ -181,17 +189,25 @@ pub fn run(rounds: usize, full_gpu: bool, only: Option<&str>) -> Result<(), Stri
     // The phone's status bar and gesture bar.
     host.ctx.set_insets([0.0, 139.0 / ppp, 0.0, 56.0 / ppp, 0.0]);
     let mut app = ArtefactApp::new();
+    // PERF_DARK=1 and PERF_GLASS=legacy|experimental pick the theme and the glass.
+    if std::env::var_os("PERF_DARK").is_some() {
+        app.data.theme = crate::mock::ThemeChoice::Dark;
+    }
+    app.data.onboarded = true;
     app.setup(&mut host.ctx);
+    let glass = std::env::var("PERF_GLASS").unwrap_or_default();
+    host.ctx.theme.legacy_glass = glass == "legacy";
+    host.ctx.theme.experimental_glass = glass == "experimental";
     let mut rig = Rig { host, app, full_gpu };
     rig.host.step(&mut rig.app, DT, &[Event::Touch(true), Event::PointerMoved(vec2(-50.0, -50.0))]);
     rig.rest();
-    println!("{}", rig.host.describe());
+    println!("{} dark={} glass={glass}", rig.host.describe(), rig.host.ctx.theme.dark);
 
     let size = rig.host.ctx.screen.size();
     let mid = vec2(size.x * 0.5, size.y * 0.55);
     let want = |name: &str| only.is_none_or(|o| name.contains(o));
 
-    for (name, route) in [("files", Route::Files), ("settings", Route::Settings), ("tools", Route::Tools), ("scanner", Route::QrScanner)] {
+    for (name, route) in [("files", Route::Files), ("settings", Route::Settings), ("tools", Route::Tools), ("scanner", Route::QrScanner), ("viewer", Route::Viewer(crate::mock::DocId(1)))] {
         let label = format!("home->{name}->back");
         if !want(&label) {
             continue;
@@ -249,6 +265,37 @@ pub fn run(rounds: usize, full_gpu: bool, only: Option<&str>) -> Result<(), Stri
         }
         report("fling chips", &f);
     }
+    // A tap that opens a menu at `at` on `route`, and Escape that shuts it.
+    let menu_on = |rig: &mut Rig, label: &str, route: Route, at: Vec2| {
+        if !want(label) {
+            return;
+        }
+        rig.app.nav.push(route);
+        rig.rest();
+        let mut f = Frames::default();
+        for _ in 0..rounds {
+            rig.step(&mut f, &[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+            rig.step(&mut f, &[Event::PointerUp]);
+            // PERF_SHOT=DIR keeps a picture of the menu opening, to see what was timed.
+            if let Ok(dir) = std::env::var("PERF_SHOT") {
+                for _ in 0..12 {
+                    rig.step(&mut f, &[]);
+                }
+                let (w, h, _) = PHONE;
+                let path = format!("{dir}/{}.png", label.replace(' ', "-"));
+                let _ = image::save_buffer(&path, &rig.host.pixels(), w, h, image::ColorType::Rgba8);
+            }
+            rig.settle(&mut f, 240);
+            rig.step(&mut f, &[Event::Key(Key::Escape)]);
+            rig.settle(&mut f, 240);
+        }
+        report(label, &f);
+        rig.step(&mut Frames::default(), &[Event::Key(Key::Escape)]);
+        rig.rest();
+    };
+    menu_on(&mut rig, "files menu", Route::Files, vec2(size.x - 34.0, 67.0));
+    menu_on(&mut rig, "viewer menu", Route::Viewer(crate::mock::DocId(1)), vec2(size.x - 36.0, 62.0));
+    flings(&mut rig, "fling viewer", Some(Route::Viewer(crate::mock::DocId(1))));
     flings(&mut rig, "fling files", Some(Route::Files));
     flings(&mut rig, "fling settings", Some(Route::Settings));
     flings(&mut rig, "fling tools", Some(Route::Tools));
@@ -327,6 +374,7 @@ pub fn breakdown() -> Result<(), String> {
         ("settings", Route::Settings, false),
         ("tools", Route::Tools, false),
         ("today", Route::Today, false),
+        ("viewer", Route::Viewer(crate::mock::DocId(1)), false),
     ] {
         let mut host = Headless::new(w, h, ppp)?;
         host.ctx.set_insets([0.0, 139.0 / ppp, 0.0, 56.0 / ppp, 0.0]);
@@ -334,7 +382,14 @@ pub fn breakdown() -> Result<(), String> {
         if crowded {
             crowd(&mut app.data, 48);
         }
+        if std::env::var_os("PERF_DARK").is_some() {
+            app.data.theme = crate::mock::ThemeChoice::Dark;
+        }
+        app.data.onboarded = true;
         app.setup(&mut host.ctx);
+        let glass = std::env::var("PERF_GLASS").unwrap_or_default();
+        host.ctx.theme.legacy_glass = glass == "legacy";
+        host.ctx.theme.experimental_glass = glass == "experimental";
         host.step(&mut app, DT, &[Event::Touch(true), Event::PointerMoved(vec2(-50.0, -50.0))]);
         host.settle(&mut app, 3.0);
         let mut line = format!("{name:<14}");
@@ -361,7 +416,15 @@ pub fn shots(dir: &str) -> Result<(), String> {
     let mut host = Headless::new(w, h, ppp)?;
     host.ctx.set_insets([0.0, 139.0 / ppp, 0.0, 56.0 / ppp, 0.0]);
     let mut app = ArtefactApp::new();
+    // PERF_DARK=1 and PERF_GLASS=legacy|experimental, as for `--perf`.
+    if std::env::var_os("PERF_DARK").is_some() {
+        app.data.theme = crate::mock::ThemeChoice::Dark;
+    }
+    app.data.onboarded = true;
     app.setup(&mut host.ctx);
+    let glass = std::env::var("PERF_GLASS").unwrap_or_default();
+    host.ctx.theme.legacy_glass = glass == "legacy";
+    host.ctx.theme.experimental_glass = glass == "experimental";
     host.step(&mut app, DT, &[Event::Touch(true), Event::PointerMoved(vec2(-50.0, -50.0))]);
     host.settle(&mut app, 3.0);
     let save = |host: &Headless, name: &str| -> Result<(), String> {
@@ -371,20 +434,71 @@ pub fn shots(dir: &str) -> Result<(), String> {
         println!("{path}");
         Ok(())
     };
-    app.nav.push(Route::Files);
-    for i in 0..60 {
-        host.step(&mut app, DT, &[]);
-        if matches!(i, 6 | 14 | 30) {
-            save(&host, &format!("push-{i:02}"))?;
+    // Every few frames of a page moving in and back out.
+    for (name, route) in [("files", Route::Files), ("viewer", Route::Viewer(crate::mock::DocId(1)))] {
+        app.nav.push(route);
+        for i in 0..60 {
+            host.step(&mut app, DT, &[]);
+            if i % 4 == 2 && i < 50 {
+                save(&host, &format!("{name}-push-{i:02}"))?;
+            }
+        }
+        host.settle(&mut app, 3.0);
+        save(&host, name)?;
+        host.step(&mut app, DT, &[Event::Key(Key::Escape)]);
+        for i in 0..60 {
+            host.step(&mut app, DT, &[]);
+            if i % 4 == 2 && i < 50 {
+                save(&host, &format!("{name}-back-{i:02}"))?;
+            }
+        }
+        host.settle(&mut app, 3.0);
+    }
+    // The desk flung up and down, plain and crowded, and its menu opening.
+    let (w2, h2) = (w as f32 / ppp, h as f32 / ppp);
+    for crowded in [false, true] {
+        if crowded {
+            crowd(&mut app.data, 48);
+            app.nav.push(Route::Files);
+            host.settle(&mut app, 3.0);
+            host.step(&mut app, DT, &[Event::Key(Key::Escape)]);
+            host.settle(&mut app, 3.0);
+        }
+        let tag = if crowded { "crowded" } else { "desk" };
+        for (dir_name, dy) in [("up", -40.0), ("down", 40.0)] {
+            let mut p = vec2(w2 * 0.5, h2 * 0.55);
+            host.step(&mut app, DT, &[Event::Touch(true), Event::PointerMoved(p), Event::PointerDown]);
+            for i in 0..8 {
+                p.y += dy;
+                host.step(&mut app, DT, &[Event::PointerMoved(p)]);
+                if i % 3 == 1 {
+                    save(&host, &format!("{tag}-{dir_name}-drag-{i}"))?;
+                }
+            }
+            host.step(&mut app, DT, &[Event::PointerUp]);
+            for i in 0..40 {
+                host.step(&mut app, DT, &[]);
+                if i % 6 == 2 {
+                    save(&host, &format!("{tag}-{dir_name}-coast-{i:02}"))?;
+                }
+            }
+            host.settle(&mut app, 3.0);
         }
     }
-    host.settle(&mut app, 3.0);
-    save(&host, "files")?;
-    host.step(&mut app, DT, &[Event::Key(Key::Escape)]);
-    for i in 0..60 {
+    let at = vec2(w2 - 16.0 - 2.0 - 22.0, 139.0 / ppp + 8.0 + 25.0);
+    host.step(&mut app, DT, &[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+    host.step(&mut app, DT, &[Event::PointerUp]);
+    for i in 0..40 {
         host.step(&mut app, DT, &[]);
-        if matches!(i, 6 | 14 | 30) {
-            save(&host, &format!("back-{i:02}"))?;
+        if i % 4 == 1 {
+            save(&host, &format!("menu-open-{i:02}"))?;
+        }
+    }
+    host.step(&mut app, DT, &[Event::Key(Key::Escape)]);
+    for i in 0..40 {
+        host.step(&mut app, DT, &[]);
+        if i % 4 == 1 {
+            save(&host, &format!("menu-close-{i:02}"))?;
         }
     }
     Ok(())

@@ -42,6 +42,7 @@ impl State {
         let waker = ctx.waker();
         let path = path.to_path_buf();
         std::thread::spawn(move || {
+            rust_glass::worker_thread();
             let made = image::open(path).ok().map(|img| {
                 let img = if img.width().max(img.height()) > LONGEST { img.thumbnail(LONGEST, LONGEST) } else { img };
                 let rgba = img.to_rgba8();

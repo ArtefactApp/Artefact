@@ -899,6 +899,54 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             sheet(&frames, 8, &format!("{dir}/plus-close-120{suffix}.png"))?;
             Ok(())
         }
+        // The desk's menu button pressed, held, let go and its menu opening,
+        // at 120 Hz in each glass mode: how much the picture around the
+        // button changes from frame to frame, to find frames where the motion
+        // stops, and what each frame costs.
+        "morph-press" => {
+            let button = vec2(376.0, 33.0);
+            for tag in ["plain", "legacy", "experimental"] {
+                let mut app = crate::ArtefactApp::at(Route::Home);
+                app.data.onboarded = true;
+                app.data.home_shortcut = 0;
+                if dark {
+                    app.data.theme = crate::mock::ThemeChoice::Dark;
+                }
+                let mut rig = Rig::new(app, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+                rig.settle(2.5);
+                let zoom = |rig: &Rig| {
+                    let f = rig.grab(0.0, 1.0);
+                    image::imageops::crop_imm(&f, 480, 0, 344, 420).to_image()
+                };
+                let fast = 1.0 / 120.0;
+                let mut frames = Vec::new();
+                let mut last = zoom(&rig);
+                println!("{tag}: frame phase motion ui_ms encode_ms");
+                for i in 0..48 {
+                    let events: Vec<Event> = match i {
+                        0 => vec![Event::Touch(true), Event::PointerMoved(button), Event::PointerDown],
+                        12 => vec![Event::PointerUp],
+                        _ => vec![],
+                    };
+                    rig.host.step(&mut rig.app, fast, &events);
+                    let now = zoom(&rig);
+                    let diff: u64 = now.as_raw().iter().zip(last.as_raw()).map(|(a, b)| a.abs_diff(*b) as u64).sum();
+                    let motion = diff as f64 / now.as_raw().len() as f64;
+                    let phase = if i < 12 { "held" } else { "open" };
+                    let info = rig.host.info.last;
+                    println!("{tag}: {i:2} {phase} {motion:6.3} {:5.2} {:5.2}", info.ui_ms, info.encode_ms);
+                    if i >= 8 && i < 32 {
+                        frames.push(now.clone());
+                    }
+                    last = now;
+                }
+                sheet(&frames, 8, &format!("{dir}/morph-press-{tag}{suffix}.png"))?;
+            }
+            Ok(())
+        }
         "menu-dots" => {
             // The four dots while the desk's menu opens and closes, 60 Hz.
             let mut rig = rig_at(Route::Home, dark, size)?;

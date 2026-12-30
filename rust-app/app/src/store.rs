@@ -420,6 +420,7 @@ pub fn request_photo(ctx: &mut Context, data: &Data, target: Target) -> bool {
     {
         let waker = ctx.waker();
         std::thread::spawn(move || {
+            rust_glass::worker_thread();
             let path = rfd::FileDialog::new()
                 .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "bmp", "gif"])
                 .pick_file();

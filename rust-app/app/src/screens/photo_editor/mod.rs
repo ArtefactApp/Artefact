@@ -127,6 +127,7 @@ impl Sharpen {
         let (out, waker) = (done.clone(), ctx.waker());
         self.job = Some((key, done));
         std::thread::spawn(move || {
+            rust_glass::worker_thread();
             let made = engine.render(file, json, PREVIEW_SHARP).ok();
             let made = made.map(|i| develop::Developed { w: i.width, h: i.height, rgba: i.rgba });
             *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(made);

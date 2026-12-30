@@ -155,6 +155,7 @@ impl Editor {
         {
             let waker = ctx.waker();
             std::thread::spawn(move || {
+                rust_glass::worker_thread();
                 let path = rfd::FileDialog::new()
                     .add_filter("Pictures", &["jpg", "jpeg", "png"])
                     .pick_file();

@@ -447,21 +447,22 @@ impl Shell {
                 match mv {
                     // A document rises out of the touch over the desk, which stays
                     // (Kotlin's Reveal: scale 0.3 to 1, corners 44 to 0, fading in).
+                    // Both are drawn once and only composited: each page's glass
+                    // reads its own sky, not the one fading behind them, which
+                    // made every glass of the desk and the document read again
+                    // on every frame of the move.
                     Move::Push if to_doc && !from_doc => {
-                        ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch);
-                            shade(ctx, p);
-                        });
+                        ctx.held_layer_over(("page", from), under_from, |ctx| draw(ctx, from, area, &mut scratch));
+                        // Outside the held page, so the page is not drawn again for it.
+                        shade(ctx, p);
                         let at = OPENED_AT.lock().ok().and_then(|o| *o).unwrap_or_else(|| small(spot));
-                        ctx.cached_layer_genie(("page", to), at, 1.0 - p, |ctx| draw(ctx, to, area, nav));
+                        ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav));
                     }
                     // and falls back into the same spot.
                     Move::Back if from_doc && !to_doc => {
-                        ctx.cached_layer_over(("page", to), Vec2::ZERO, 1.0, under_to, |ctx| {
-                            draw(ctx, to, area, nav);
-                            shade(ctx, 1.0 - p);
-                        });
-                        ctx.cached_layer_genie(("page", from), home, p, |ctx| {
+                        ctx.held_layer_over(("page", to), under_to, |ctx| draw(ctx, to, area, nav));
+                        shade(ctx, 1.0 - p);
+                        ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
                     }

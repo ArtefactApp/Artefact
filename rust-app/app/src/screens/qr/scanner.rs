@@ -176,6 +176,7 @@ impl State {
         let (tx, rx) = channel();
         let waker = ctx.waker();
         std::thread::spawn(move || {
+            rust_glass::worker_thread();
             let _ = tx.send(work());
             if let Some(w) = waker {
                 w.wake();

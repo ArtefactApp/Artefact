@@ -181,9 +181,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let bottom = ctx.screen.max.y - area.max.y;
     // While the dock's items move, the desk under them is drawn once and held
     // as a picture (a hair under opaque asks for it), so they cost little.
-    // The ⋯ menu too: its glass then reads that picture, not the cards.
-    let menu = state.header_menu.is_some_and(|id| ctx.popup_open(id) || popup_progress(ctx, id) > 0.001);
-    let held = if state.dock.holds_still() || menu { 0.998 } else { 1.0 };
+    // The ⋯ menu needs no picture: its glass captures the still desk once and
+    // keeps it, and holding the desk drew all of it again as the menu opened
+    // and once more as it closed.
+    let held = if state.dock.holds_still() { 0.998 } else { 1.0 };
     // Read before the desk, which lets go of both as the finger lifts.
     let holding = state.drag.is_some() || state.press.as_ref().is_some_and(|p| p.long);
     ctx.cached_layer("home page", Vec2::ZERO, held, |ctx| {

@@ -42,6 +42,7 @@ impl Picture {
         let slot = me.reading.clone();
         let waker = ctx.waker();
         std::thread::spawn(move || {
+            rust_glass::worker_thread();
             let result = read(&path);
             *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
             if let Some(w) = waker {

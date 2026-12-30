@@ -165,6 +165,7 @@ impl<S: Source> Hub<S> {
             std::thread::Builder::new()
                 .name("artefact-commands".into())
                 .spawn(move || {
+                    rust_glass::worker_thread();
                     while let Ok(job) = crx.recv() {
                         let msg = job(&s);
                         if t.send(msg).is_err() {
@@ -179,7 +180,10 @@ impl<S: Source> Hub<S> {
                 let (s, t, w, r) = (src.clone(), tx.clone(), wake.clone(), render.clone());
                 std::thread::Builder::new()
                     .name(format!("artefact-render-{n}"))
-                    .spawn(move || render_loop(&*s, &r, &t, &w))
+                    .spawn(move || {
+                        rust_glass::worker_thread();
+                        render_loop(&*s, &r, &t, &w)
+                    })
                     .expect("spawn a render thread");
             }
         }
@@ -686,6 +690,7 @@ impl<S: Source> Backend for Hub<S> {
         let (src, tx, wake, current) =
             (self.src.clone(), self.tx.clone(), self.wake.clone(), self.search_serial.clone());
         let _ = std::thread::Builder::new().name("artefact-search".into()).spawn(move || {
+            rust_glass::worker_thread();
             for (n, page) in order.iter().enumerate() {
                 if current.load(Ordering::SeqCst) != serial {
                     return;
