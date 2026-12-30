@@ -259,6 +259,33 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         }
         // Legacy liquid glass over the desk: at rest, its menu opening and
         // closing frame by frame, and a chip held and dragged far.
+        // The viewer's ••• menu opening and closing, in each glass mode.
+        "viewer-more" => {
+            for tag in ["plain", "legacy", "experimental"] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+                rig.settle(2.5);
+                save(&rig, &format!("{tag}-viewer"))?;
+                let mut frames = Vec::new();
+                for at in [vec2(412.0 - 38.0, 38.0), vec2(30.0, 700.0)] {
+                    rig.click(at);
+                    for _ in 0..12 {
+                        rig.wait(3);
+                        frames.push(rig.grab(0.0, 0.5));
+                    }
+                    rig.settle(1.0);
+                }
+                let (w, h) = (frames[0].width(), frames[0].height());
+                let mut sheet = image::RgbaImage::new(w * 12, h * 2);
+                for (i, f) in frames.iter().enumerate() {
+                    image::imageops::overlay(&mut sheet, f, (i as u32 % 12 * w) as i64, (i as u32 / 12 * h) as i64);
+                }
+                sheet.save(format!("{dir}/{tag}-more.png")).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
         "legacy-glass" => {
             for tag in ["legacy", "experimental"] {
             let mut app = crate::ArtefactApp::at(Route::Home);
