@@ -77,4 +77,5 @@
     <string name="quick_todo_name">Hızlı yapılacaklar</string>
     <string name="quick_todo_long">Hızlı yapılacaklar listesi</string>
     <string name="home_tab_files">Dosyalar</string>
+    <string name="preview_choose_apps">Aç için uygulamaları seçin. Doğrudan Artefact\'ta açmak için hepsini temizleyin.</string>
 </resources>

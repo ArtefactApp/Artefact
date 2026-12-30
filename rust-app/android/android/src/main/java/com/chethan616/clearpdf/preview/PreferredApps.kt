@@ -28,3 +28,17 @@ internal fun preferredTargets(context: Context, selected: Set<String>, mime: Str
 internal fun openInPreferredApp(uri: Uri, mime: String, pkg: String): Intent =
     Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).setPackage(pkg)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+/** Settings ▸ Preferred apps: which apps Quick Preview's Open offers. */
+fun configurePreferredApps(context: Context) {
+    val apps = viewers(context, "*/*")
+    val packages = apps.keys.toList()
+    val selected = preferredApps(context).intersect(packages.toSet()).toMutableSet()
+    AlertDialog.Builder(context).setTitle(R.string.preview_choose_apps)
+        .setMultiChoiceItems(apps.values.toTypedArray(), BooleanArray(packages.size) { packages[it] in selected }) { _, index, checked ->
+            if (checked) selected.add(packages[index]) else selected.remove(packages[index])
+        }.setNegativeButton(R.string.common_cancel, null)
+        .setPositiveButton(android.R.string.ok) { _, _ ->
+            context.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putStringSet(KEY, selected.toSet()).apply()
+        }.show()
+}

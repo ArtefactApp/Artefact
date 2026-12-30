@@ -247,10 +247,10 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Reading: Read aloud language | settings_read_aloud_language | ✅ the languages of the phone's speech engine by name, kept as a language tag; Voice settings opens Android's (needs a phone test) | pages.rs |
 | Reading: Open PDFs in night mode | settings_open_in_night_mode | ✅ documents open in the chosen mode; turning it in the viewer keeps the choice | mod.rs, viewer/mod.rs |
 | Reading: Quick Preview toggle | settings_quick_preview | ✅ | mod.rs |
-| Reading: Preferred apps for Quick Preview | preview_preferred_apps | 🟡 row (shown when Quick Preview is on) sends host command preferred_apps; Java picker to do | mod.rs |
+| Reading: Preferred apps for Quick Preview | preview_preferred_apps | ✅ row (when Quick Preview is on) opens the app picker (`configurePreferredApps`) (needs a phone test) | mod.rs |
 | Reading: Keep copies of opened files | settings_keep_copies | ✅ (row only) | mod.rs |
 | Reading: Open button in documents | settings_open_button | ✅ Open takes Share's place; holding it shares | viewer/bars.rs |
-| Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch kept, host command pdf_recents_cards?on=; Java side to do | mod.rs |
+| Reading: Separate PDF cards in Android Recents | settings_pdf_recents_cards | 🟡 switch and pref only. A card per PDF needs several windows in one process (rust-glass runs one event loop per process, and processes would overwrite each other's store) | mod.rs |
 | Reading: Keep the screen on | home_keep_screen_on | ✅ row and behaviour (30 min idle; section 1) | mod.rs, lib.rs, viewer/mod.rs |
 | Reading: Show the status bar in documents | home_status_bar_in_documents | ✅ the viewer hides the status bar unless on and the bars show (host command status_bar?hidden=; Java side to answer) | viewer/mod.rs, host.rs |
 | Reading: Show the number of search results | home_search_count | ✅ (row) | mod.rs |
