@@ -169,7 +169,7 @@ const RULER_SNAP: f32 = 22.0;
 /// The popovers' widths.
 const OPTIONS_W: f32 = 270.0;
 const MENU_W: f32 = 250.0;
-const COLORS_W: f32 = 304.0;
+const COLORS_W: f32 = 216.0;
 /// The marker's widths, in points.
 pub const MARKER_WIDTHS: [f32; 5] = [4.0, 7.0, 10.0, 15.0, 22.0];
 /// The pixel eraser's sizes (radii), in points.
@@ -1118,10 +1118,9 @@ fn grid_color(row: usize, col: usize) -> Rgb {
 fn colors(ui: &mut Ui, current: Rgb, opacity: Option<&mut f32>) -> (Option<Rgb>, bool) {
     let mut chosen = None;
     let ink = ui.surface.text_color();
-    let head = ui.layout_text("Colors", &TextStyle::new(17.0).weight(Weight::Semibold));
-    let hr = ui.allocate(vec2(ui.available_width(), head.size.y + 10.0));
-    ui.painter().text(vec2(hr.center().x - head.size.x * 0.5, hr.min.y + 2.0), &head, ink);
-    let (cols, rows) = (12usize, 10usize);
+    // Every other shade or so: a short grid keeps the menu small.
+    const SHADES: [usize; 7] = [0, 2, 3, 4, 5, 6, 8];
+    let (cols, rows) = (12usize, SHADES.len());
     let w = ui.available_width();
     let cell = (w / cols as f32).floor();
     let grid = Rect::from_min_size(ui.next_pos() + vec2((w - cell * cols as f32) * 0.5, 0.0), vec2(cell * cols as f32, cell * rows as f32));
@@ -1133,7 +1132,7 @@ fn colors(ui: &mut Ui, current: Rgb, opacity: Option<&mut f32>) -> (Option<Rgb>,
             for r in 0..rows {
                 for c in 0..cols {
                     let q = Rect::from_min_size(grid.min + vec2(c as f32 * cell, r as f32 * cell), Vec2::splat(cell));
-                    p.fill(q.expand(0.3), 0.0, color_of(grid_color(r, c)));
+                    p.fill(q.expand(0.3), 0.0, color_of(grid_color(SHADES[r], c)));
                 }
             }
         });
@@ -1148,14 +1147,14 @@ fn colors(ui: &mut Ui, current: Rgb, opacity: Option<&mut f32>) -> (Option<Rgb>,
     {
         let c = (((pt.x - grid.min.x) / cell) as usize).min(cols - 1);
         let r = (((pt.y - grid.min.y) / cell) as usize).min(rows - 1);
-        chosen = Some(grid_color(r, c));
+        chosen = Some(grid_color(SHADES[r], c));
         ui.ctx.haptic(Feel::Tick);
     }
     // The cell of the colour in use, ringed.
     let now = chosen.unwrap_or(current);
     for r in 0..rows {
         for c in 0..cols {
-            if grid_color(r, c) == now {
+            if grid_color(SHADES[r], c) == now {
                 let q = Rect::from_min_size(grid.min + vec2(c as f32 * cell, r as f32 * cell), Vec2::splat(cell));
                 let mut p = ui.painter();
                 p.stroke(q.shrink(1.0), 3.0, 2.4, Color::WHITE);
@@ -1168,15 +1167,14 @@ fn colors(ui: &mut Ui, current: Rgb, opacity: Option<&mut f32>) -> (Option<Rgb>,
         ui.space(10.0);
         changed = pickers::opacity_slider(ui, now, o);
     }
-    // The saved swatches: the eighteen of the app.
-    ui.space(10.0);
-    let per = 9usize;
-    let d = 24.0;
-    let gap = ((w - d * per as f32) / (per as f32 - 1.0)).max(4.0);
-    let area = ui.allocate(vec2(w, d * 2.0 + 10.0));
-    for (i, (rgb, name)) in PALETTE.iter().enumerate() {
-        let (r, c) = (i / per, i % per);
-        let q = Rect::from_min_size(area.min + vec2(c as f32 * (d + gap), r as f32 * (d + 10.0)), Vec2::splat(d));
+    // One row of saved swatches: the first eight of the app's.
+    ui.space(8.0);
+    let per = 8usize;
+    let d = 20.0;
+    let gap = (w - d * per as f32) / (per as f32 - 1.0);
+    let area = ui.allocate(vec2(w, d + 4.0));
+    for (i, (rgb, name)) in PALETTE.iter().take(per).enumerate() {
+        let q = Rect::from_min_size(area.min + vec2(i as f32 * (d + gap), 2.0), Vec2::splat(d));
         let id = ui.make_id(("saved", i));
         let res = ui.interact(id, q.expand(4.0), Sense::Click);
         if let Some(n) = ui.access(id, Role::RadioButton, q) {

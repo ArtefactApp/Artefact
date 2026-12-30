@@ -23,8 +23,9 @@ fn title(ui: &mut Ui, text: &str) {
 pub fn color_grid(ui: &mut Ui, current: Rgb) -> Option<Rgb> {
     let mut chosen = None;
     let width = ui.available_width();
-    let swatch = 34.0;
-    let gap_y = 12.0;
+    // Six across with a little air: smaller where the menu is narrow.
+    let swatch = ((width - 12.0) / 6.0 - 9.0).clamp(22.0, 34.0);
+    let gap_y = swatch * 0.34;
     let accent = ui.ctx.theme.accent;
     let rect = ui.allocate(vec2(width, swatch * 3.0 + gap_y * 2.0 + 8.0));
     let gap_x = (width - 12.0 - swatch * 6.0) / 5.0;

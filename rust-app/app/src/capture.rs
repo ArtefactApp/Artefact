@@ -286,6 +286,27 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // Markup's colour menu: opened, then shut by taps on the page and on
+        // the toolbar.
+        "markup-pop" => {
+            let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+            rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+            rig.settle(2.0);
+            rig.click(vec2(52.0, 837.0));
+            rig.settle(2.0);
+            save(&rig, "1-markup")?;
+            let wheel = vec2(std::env::var("WHEEL_X").ok().and_then(|v| v.parse().ok()).unwrap_or(318.0),
+                std::env::var("WHEEL_Y").ok().and_then(|v| v.parse().ok()).unwrap_or(830.0));
+            for (name, away) in [("page", vec2(60.0, 250.0)), ("toolbar", vec2(wheel.x - 90.0, wheel.y - 30.0))] {
+                rig.click(wheel);
+                rig.settle(1.5);
+                save(&rig, &format!("2-{name}-open"))?;
+                rig.click(away);
+                rig.settle(1.5);
+                save(&rig, &format!("3-{name}-shut"))?;
+            }
+            Ok(())
+        }
         "legacy-glass" => {
             for tag in ["legacy", "experimental"] {
             let mut app = crate::ArtefactApp::at(Route::Home);
