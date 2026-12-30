@@ -58,7 +58,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Present (slides) / Speaker notes (slides) | ViewerSheets.kt:104 | ✅ | viewer/mod.rs, bars.rs |
 | Edit PDF | ViewerSheets.kt:105 | ✅ More and the dock start Edit PDF (`viewer/edit`) | viewer/mod.rs, edit/ |
 | Print | ViewerSheets.kt:106 | ✅ `host::hand_doc` Print | viewer/mod.rs:549 |
-| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, Night Mode and Lock brightness, back arrow. Kotlin's "Toolbars beside / over the page" choice is not carried over (the bars here always float) | viewer/sheets.rs |
+| View settings sheet: layout cards (Continuous, Single, Two pages, Reading Mode) | ViewerSheets.kt:202-276 | ✅ four 96 pt icon cards, the chosen one lit blue, Night Mode and Lock brightness, Close in the header. Kotlin's "Toolbars beside / over the page" choice is not carried over (the bars here always float) | viewer/sheets.rs |
 | View settings: Night Mode switch row (grape tint) | ViewerSheets.kt:202 | ✅ | viewer/mod.rs |
 | Night mode on/off item in More | ViewerSheets.kt:108 | ✅ | viewer/bars.rs |
 | Pages (opens Pages screen) | ViewerSheets.kt:113 | ✅ | viewer/mod.rs (`Route::Pages`) |
@@ -71,9 +71,9 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Save a copy | ViewerSheets.kt | ✅ copy to Downloads (`Hand::Downloads`) | viewer/mod.rs |
 | Undo X / Redo X in More | ViewerSheets.kt | ✅ labelled with the engine's action names | viewer/bars.rs |
 | Document info sheet: header glyph, type chip, size, page size name, modified date, made-by, fact badges (encrypted, tagged, etc.), tiles | ViewerSheets.kt:585-735 | ✅ paper glyph, type + PDF version chip, Protected chip, tiles (pages, size, page size name, folder), About rows, Protected / Signed / Accessible badges, form fields and attachments tiles (no modified date: Kotlin's sheet has none either) | viewer/sheets.rs |
-| Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ modal (not a sheet with back arrow) | viewer/mod.rs |
+| Speaker notes sheet (slide N, notes text) | ViewerSheets.kt:739 | ✅ modal (not a sheet) | viewer/mod.rs |
 | Save as sheet (format list per doc kind) | ViewerSheets.kt:776 | ✅ in office; in the PDF viewer `SaveAs` tool is a toast | office/mod.rs:63, viewer/mod.rs:603 |
-| Back arrow in each sheet header returns to More | 44 §2.x | ✅ Info, View settings, Attachments, Export highlights and Bookmarks & contents have a back arrow that opens More again (slide notes are office-only) | viewer/sheets.rs, contents.rs |
+| Back arrow in each sheet header returns to More | 44 §2.x | ✅ replaced, as Preview's: every sheet has one header (Close; Done where it saves) and none goes back into More (`viewer/sheets.rs` `header`). Detents wait for the library | viewer/sheets.rs, contents.rs |
 | More tools card: tile grid with gradient squares per tool group | ViewerSheets.kt:531-586 | ✅ Kotlin's current More tools is a grouped morph menu: groups Edit and mark up, Pages, Convert, Security in fixed order; the gradient tool squares are in Customize toolbar | viewer/quick.rs, customize.rs |
 
 ## 3. Text selection and Find (doc 31)
@@ -84,29 +84,29 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 | Teardrop handles that stretch the range (26 dp-ish hit) | ViewerOverlays.kt:421-467 | ✅ | viewer/select.rs |
 | Glass magnifier lens above the finger (132x52 capsule, 1.4x, refraction) | ViewerScreen.kt:749-784 | ✅ (header says lens magnifies; not pixel verified) | viewer/select.rs |
 | Selection highlight rects | 31 §2.1 | ✅ | viewer/select.rs |
-| Selection menu placement: below/above, centred, 8 dp from edges | ViewerOverlays.kt:203-213 | ✅ | viewer/select.rs:195 |
-| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | ✅ card scales 0.6 to 1 wide, 0.4 to 1 high from the selection, spring 0.31 s / 0.68, fades both ways | viewer/select.rs |
-| Menu hides while a handle drags | ViewerScreen.kt:501 | ✅ folds away while a handle or the mouse drags, back after | viewer/select.rs |
+| Selection menu placement: below/above, centred, 8 dp from edges | ViewerOverlays.kt:203-213 | ✅ over the selection when there is room, else under the handles; kept inside the pages | viewer/select.rs:195 |
+| Menu unfold spring (0.68 / 420, scale 0.6 to 1) | ViewerOverlays.kt:222-236 | ✅ as iOS's edit menu: a short fade and grow from 0.9, no bounce | viewer/select.rs |
+| Menu hides while a handle drags | ViewerScreen.kt:501 | ✅ goes while a handle or the mouse drags, back after | viewer/select.rs |
 | Menu actions: Copy | AppViewModel.kt:1225 | ✅ | viewer/mod.rs:260 |
 | Menu action: Add comment on the selection (note bar) | ViewerOverlays.kt:240 | ✅ (`Ask::Comment`) | viewer/select.rs |
-| Menu actions: Highlight / Underline / Strikethrough with saved colour+opacity | ViewerOverlays.kt:216-219 | ✅ | viewer/select.rs |
-| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ✅ Bold in the menu's icon row (`Ask::Bold`, `edit::bold_selection`) | viewer/select.rs, mod.rs |
-| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ✅ text row, opens the editor at that paragraph; hidden on read-only files | viewer/select.rs |
+| Menu actions: Highlight / Underline / Strikethrough with saved colour+opacity | ViewerOverlays.kt:216-219 | ✅ Highlight turns the capsule into five colours (the picked one is saved), Underline and Strikethrough with their saved colour | viewer/select.rs |
+| Menu action: Bold (bold only those words in page text) | AppViewModel.kt:1831 | ✅ Bold in the chevron's menu (`Ask::Bold`, `edit::bold_selection`) | viewer/select.rs, mod.rs |
+| Menu row: Edit text (enter Edit PDF) | ViewerOverlays.kt:253 | ✅ Edit Text in the chevron's menu, opens the editor at that paragraph; hidden on read-only files | viewer/select.rs |
 | Menu row: Translate (ACTION_PROCESS_TEXT chooser) | AppViewModel.kt:1202 | ✅ `host::translate` (Java must answer `translate?text=` with the PROCESS_TEXT / TRANSLATE chooser); desktop copies | viewer/select.rs, host.rs |
 | Menu row: Read aloud / "Read from here" from the selection | ViewerOverlays.kt:260 | ✅ starts or moves the reading to the selection; says "Read from here" while reading | viewer/select.rs, aloud.rs |
 | Menu: Share (Rust-only addition) | n/a | ✅ `host::share_text` (Java must answer `share_text?text=`); desktop copies | viewer/select.rs, host.rs |
-| Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | ✅ Kotlin card: 236 pt, icon row, inset divider, text rows | viewer/select.rs |
+| Menu is a 6-button capsule strip; Kotlin has icon row + divider + text rows card | ViewerOverlays.kt:238-265 | ✅ iOS 27's edit menu instead: one capsule Copy, Highlight, Add Note, Read Aloud, and a chevron with Translate, Share, Bold, Edit Text; what a narrow screen cannot hold moves into the chevron | viewer/select.rs |
 | Haptic: Bloom on first selection | ViewerScreen.kt:196-209 | ✅ | viewer/mod.rs:359 |
 | Haptic: Tick per glyph change while dragging a handle (35 ms floor) | ViewerScreen.kt:198 | ✅ | viewer/select.rs |
 | Tap anywhere clears the selection; opening Find clears it | ViewerScreen.kt:254, 414 | ✅ | viewer/select.rs, mod.rs |
-| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ✅ markup and comment icons dimmed without annotate, Copy/Translate/Share rows gone without copy, Bold/Edit text gone on read-only | viewer/select.rs |
-| Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ | viewer/search.rs |
+| Permissions: copy / annotate disabled per PDF flags | 31 §3.5 | ✅ Copy/Translate/Share gone without copy, Highlight/Add Note gone without annotate, Bold/Edit Text gone on read-only | viewer/select.rs |
+| Find bar morph from the pill (width start = max(full-88, full/2), content fade 0.35..0.8, focus delay 180 ms) | ViewerBars.kt:259-346 | ✅ as Preview's: at the foot, over the keyboard: Close circle, field (magnifier with search options, count, Clear), Previous/Next capsule; the viewer's groups leave as it rises, the top bar stays | viewer/search.rs |
 | Previous / Next, wrap around | Search.kt | ✅ | viewer/search.rs |
 | Count text "n/m" and "No matches"; Kotlin shows count only if Extra Features "search count" is on | AppViewModel.kt:1001 | ✅ "n of m" only with the "search count" setting; "No matches" always | viewer/search.rs |
-| Clear (X) button in field | ViewerBars.kt | ✅ small X in the field while there are words; the round button closes Find | viewer/search.rs |
+| Clear (X) button in field | ViewerBars.kt | ✅ small X in the field while there are words; the Close circle closes Find | viewer/search.rs |
 | Search runs page by page from the current page, hits stream in | Search.kt:48-84 | ✅ | viewer/search.rs |
 | Hit colours: current `#E8461E` 60 %, others `#FFE24D` 40 % | ViewerScreen.kt:598-618 | ✅ #E8461E 60 %, others #FFE24D 40 % | viewer/search.rs |
-| Case sensitive / whole words | Search.kt (never set) | n/a: Kotlin never exposes them in its UI | n/a |
+| Case sensitive / whole words | Search.kt (never set) | ✅ Match Case and Whole Words in the magnifier's menu (Preview's; Kotlin never exposed them) | viewer/search.rs |
 | Image-only file: toast "words are pictures" with "Recognize text" action | AppViewModel.kt:574-590 | ✅ toast "These words are pictures." with "Recognize text", which opens the tool | viewer/search.rs, lib.rs |
 | Back closes Find first | ViewerScreen.kt:221 | ✅ | viewer/mod.rs |
 
@@ -210,7 +210,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | ✅ top bar (Done, title, Undo/Redo), tools bar Organize pages, Add text (engine `page_add_text`), Add image (picker, then `page_add_image` at the tap) | viewer/edit/mod.rs, pick.rs |
+| Edit PDF top bar, bottom tools bar (nothing selected) | Edit.kt:181-200 | ✅ Edit Text mode on the shell: the tinted Edit Text beside More (leaves the mode), Undo/Redo capsule; at the foot Add (+, a menu: Add Text, Add Image) and Organize pages in one group, Share in the other; Add image then asks Photos or Camera at the tapped place. The format bar takes the same row, its panels grow out of their buttons | viewer/edit/mod.rs, kit/doc_shell.rs, pick.rs |
 | Tap a paragraph selects it; move and rewrap by dragging | Edit.kt:456-525, 41 §4.2 | ✅ dashed outlines, frame + handles, menu (Edit text, Select all, Delete), body drag moves, corner drag rewraps (not checked on a phone) | viewer/edit/mod.rs, logic.rs |
 | Inline editor with typing, caret, formatting bar (bold, italic, underline, size, font, colour, align, list) | Edit.kt:222-289, 564-682 | ✅ editor in place on the page's own paper colour (sampled from a thumbnail), words in their own bold/italic/underline, format bar with panels above it (never over it); Bold/Italic/Underline act on the selected words or the whole paragraph; spell check (word list) with red waves and a suggestion bar. Not checked on a phone | viewer/edit/mod.rs, logic.rs, panels.rs, spell.rs, kit/field.rs |
 | Lists (bullet, numbers, letters ... `ListStyle`) | EditLists.kt | ✅ List panel (None, bullet, dash, 1., a., A., i.), detected from the text, styles of the words kept | viewer/edit/logic.rs, panels.rs |
@@ -241,13 +241,13 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Field tints on page | Forms.kt:191-203 | ✅ | viewer/annotate/paint.rs |
+| Field tints on page | Forms.kt:191-203 | ✅ Preview's pale blue, in reading and Fill & Sign | viewer/annotate/paint.rs |
 | Tap field: checkbox toggle, radio set, text editor, combo/list choice | Forms.kt:67-168 | ✅ | viewer/annotate/forms.rs |
 | Step previous / next field; reset | Forms.kt, 43 §4.1 | ✅ | forms.rs:220-234 |
 | Suggestions (autofill from earlier entries) | AppViewModel.kt:3715-3741 | ✅ up to 3 earlier values as chips over the keyboard, kept (200), honours the Settings switch; Settings' "Clear suggestions" does not clear them yet | viewer/annotate/forms.rs, suggest.rs |
-| Fill & Sign bar: Add text, cross, check, dot, rounded box, line, Sign or add initials, Find form fields | FillSign.kt:139-156 | ✅ | viewer/annotate/fillsign.rs:41-91 |
+| Fill & Sign bar: Add text, cross, check, dot, rounded box, line, Sign or add initials, Find form fields | FillSign.kt:139-156 | ✅ moved to Preview's form filling: the viewer keeps its bars with Fill & Sign tinted; a tap off the fields opens Add Form Item at the finger (Text, Tick, Cross; Signature, Initials, Dot, Box; More: Line, Digital ID, Add or Remove Signature, Find Form Fields) | viewer/annotate/fillsign.rs `fill_add_menu` |
 | Selected element menu: smaller, bigger, colour, delete | FillSign.kt:350-389 | ✅ | fillsign.rs:284 |
-| Sign panel: Add signature / Add initials, saved ones | FillSign.kt:158-207 | ✅ | fillsign.rs:376 |
+| Sign panel: Add signature / Add initials, saved ones | FillSign.kt:158-207 | ✅ More ▸ Add or Remove Signature in Add Form Item; a saved one picked there is placed by the next tap | fillsign.rs `sign_panel` |
 | Signature pad (vector scribble, saved) | FillSign.kt:234-307 | ✅ | viewer/annotate/sigpad.rs |
 | Digital signature: place a box, sign with ID (look, reason, location, password), busy "Signing..." | DigitalSign.kt:213-365 | ✅ (mock host decides result) | viewer/annotate/digital.rs |
 | Create a digital ID (name, details, password twice) | DigitalSign.kt:456-505 | ✅ | digital.rs:488-510 |
@@ -305,7 +305,7 @@ Legend: ✅ done, 🟡 partial, ❌ missing. Rust paths are relative to `rust-ap
 
 | Feature / UX detail | Kotlin reference | Rust status | Rust file |
 |---|---|---|---|
-| Player bar over pages; plays page text, turns pages | ReadAloud.kt:1-593 | ✅ real speech through `voice::Speech`, paragraph by paragraph, turns pages, skips empty ones; timer fallback with the no-voice notice; notification title via `host::read_aloud_title` | viewer/aloud.rs |
+| Player bar over pages; plays page text, turns pages | ReadAloud.kt:1-593 | ✅ a glass accessory over the bottom groups (back, play, forward, title and page, speed menu, stop, progress); real speech through `voice::Speech`, paragraph by paragraph, turns pages, skips empty ones; timer fallback with the no-voice notice; notification title via `host::read_aloud_title` | viewer/aloud.rs |
 | Speeds list | ReadAloud.kt | ✅ `SPEEDS` | audio/player.rs |
 | Skip 15 s back/forward, highlight of spoken sentence on page | ReadAloud.kt | ✅ skip ~15 s in words across paragraphs and pages; paragraph pale yellow and word stronger on the page, page follows | viewer/aloud.rs |
 | Start from selection ("Read from here") | ViewerOverlays.kt:260 | ✅ selection menu "Read" starts or moves the reading to the first selected word | viewer/select.rs, aloud.rs |

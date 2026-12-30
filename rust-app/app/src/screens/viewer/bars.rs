@@ -50,7 +50,7 @@ pub enum Action {
     ScrubPage(usize),
     /// The More button (it opens a menu; never asked for).
     More,
-    /// The tinted Markup button of Markup mode: leave the mode.
+    /// The tinted button of Markup or Edit Text mode: leave the mode.
     Done,
 }
 
@@ -134,6 +134,8 @@ pub struct Bars<'a> {
     /// How far Markup mode has the screen, 0 to 1, and whether its Undo and
     /// Redo would do anything.
     pub markup: f32,
+    /// How far Edit Text mode has the screen, 0 to 1.
+    pub edit: f32,
     pub can_undo: bool,
     pub can_redo: bool,
 }
@@ -150,9 +152,16 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
             .priority(100),
         Item::new(Action::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W).priority(100),
     ];
-    let mode = (bars.markup > 0.001).then(|| shell::Mode {
-        t: bars.markup,
-        button: Item::new(Action::Done, "Markup", Symbol::Glyph(Glyph::Markup), Placement::Trailing).active(true),
+    // Markup and Edit Text take the top bar the same way: the mode's button,
+    // tinted, beside More, and Undo and Redo before them.
+    let (t, name, glyph) = if bars.edit > 0.001 {
+        (bars.edit, "Edit Text", Glyph::EditText)
+    } else {
+        (bars.markup, "Markup", Glyph::Markup)
+    };
+    let mode = (t > 0.001).then(|| shell::Mode {
+        t,
+        button: Item::new(Action::Done, name, Symbol::Glyph(glyph), Placement::Trailing).active(true),
         undo: Item::new(Action::Undo, "Undo", Symbol::Glyph(Glyph::Undo), Placement::Trailing)
             .enabled(bars.can_undo),
         redo: Item::new(Action::Redo, "Redo", Symbol::Glyph(Glyph::Redo), Placement::Trailing)
@@ -227,7 +236,7 @@ fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     row(ui, c, "View Options\u{2026}", Icon::Eye, Action::Menu(MenuAction::ViewSettings));
     row(ui, c, "Organize Pages", Icon::Grid, Action::Menu(MenuAction::Pages));
     // In Markup, Undo and Redo are on the bar: one action, one place.
-    let history = bars.markup <= 0.001;
+    let history = bars.markup <= 0.001 && bars.edit <= 0.001;
     if ui.add(MenuItem::new("More").icon(Icon::Ellipsis).expands(tools.open)).clicked() {
         tools.open = !tools.open;
     }

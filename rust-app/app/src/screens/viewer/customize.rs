@@ -8,7 +8,7 @@ use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 use super::sheets::pressed;
 
-use super::icons::{self, Glyph};
+use super::icons;
 use super::quick::{self, QuickTool, PDF_BAR, PDF_MORE};
 use crate::mock::ViewerPrefs;
 
@@ -86,18 +86,9 @@ impl Customize {
             let sec = ui.surface.secondary_color();
             let width = ui.available_width();
 
-            // The title, a cross and the blue tick.
-            let head = ui.allocate(vec2(width, 40.0));
-            let title = ui.layout_text("Customize toolbar", &TextStyle::new(18.0).weight(Weight::Bold));
-            ui.painter().text(vec2(head.min.x, head.center().y - title.size.y * 0.5), &title, ink);
-            let tick = Rect::from_min_size(vec2(head.max.x - 36.0, head.min.y + 2.0), Vec2::splat(36.0));
-            let cross = tick.translate(vec2(-44.0, 0.0));
-            if round_button(ui, "custom cross", cross, Glyph::Close, ink.alpha(0.10), ink, "Cancel") {
-                cancel = true;
-            }
-            if round_button(ui, "custom tick", tick, Glyph::Check, Color::hex(0x2E9BFF), Color::WHITE, "Save toolbar") {
-                save = true;
-            }
+            let head = super::sheets::header(ui, "Customize Toolbar", Some("Save toolbar"));
+            cancel |= head.close;
+            save |= head.done;
             ui.styled_text(
                 &format!("Drag along the bar to reorder, tap to remove. The bar holds {slots} tools."),
                 TextStyle::new(13.0).wrap(width),
@@ -226,21 +217,6 @@ impl Customize {
 fn header(ui: &mut Ui, text: &str, color: Color) {
     ui.styled_text(text, TextStyle::new(11.5).weight(Weight::Bold), color);
     ui.space(6.0);
-}
-
-fn round_button(ui: &mut Ui, key: &str, r: Rect, glyph: Glyph, fill: Color, ink: Color, label: &str) -> bool {
-    let id = ui.make_id(key);
-    let res = ui.interact(id, r, Sense::Click);
-    let k = pressed(ui.ctx, &res);
-    if let Some(n) = ui.access(id, Role::Button, r) {
-        n.label(label);
-    }
-    if res.clicked {
-        ui.ctx.haptic(Feel::Tap);
-    }
-    ui.painter().fill(r, Corner::Capsule, fill.fade(1.0 - 0.3 * k));
-    icons::draw(ui, r.center(), 18.0, glyph, ink, 0.0);
-    res.clicked
 }
 
 /// A tool's square in its own colour (lighter at the top), glyph in white.

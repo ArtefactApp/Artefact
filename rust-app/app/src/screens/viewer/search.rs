@@ -1,17 +1,23 @@
-//! Find in document: the library's search button stretching into a search
-//! bar beside Back, Previous and Next beside it, how many matches under it,
-//! and the matches painted on the pages (the current one stronger).
+//! Find in document, as Preview's: at the foot, above the keyboard, a Close
+//! circle, the field with its search options (Match Case, Whole Words) and
+//! the count, and Previous and Next in one capsule; the matches painted on
+//! the pages (the current one stronger). The top bar stays.
 //!
 //! The backend searches page by page from the page being read; the hits
 //! come in while it runs.
 
 use std::sync::Arc;
 
+use rust_glass::accessibility::Role;
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup_from, publish_fill};
+use rust_glass::widgets::press::{PressEffect, flat_press};
 
-use super::bars;
 use super::canvas::{Overlay, PageMap};
+use crate::kit::doc_shell::{self as shell, Metrics, Symbol};
+use crate::kit::field::{self, Field};
+use crate::kit::menu::{Art, Row};
 use crate::backend::{Backend, Fetch, SearchHit, SearchOptions};
 use crate::mock::DocId;
 
@@ -22,6 +28,14 @@ pub const RECOGNIZE: &str = "find recognize text";
 /// Whether the count of matches shows (Settings, Extra Features), put in the
 /// context by the app.
 pub const SHOW_COUNT: &str = "pref search count";
+
+/// The bar's height, the gap between its pieces, its margin and its room
+/// over the keyboard, measured on the owner's iPhone.
+const HEIGHT: f32 = 48.0;
+const SPACE: f32 = 8.0;
+const SIDE: f32 = 16.0;
+const STEPS_W: f32 = 88.0;
+const OPTIONS_W: f32 = 200.0;
 
 /// The query waits this long after the last key before it runs.
 const DEBOUNCE: f64 = 0.25;
@@ -43,6 +57,13 @@ pub struct Search {
     current: Option<usize>,
     /// The bar is still on screen (closing).
     alive: bool,
+    /// How far the bar is up, 0 to 1.
+    rise: f32,
+    /// The field takes the keyboard on the next frame.
+    focus: bool,
+    options: SearchOptions,
+    /// The options the backend runs.
+    asked_options: SearchOptions,
     /// Go to the current match on the next frame.
     reveal: bool,
     /// The count label as last shown, kept while it fades.
@@ -59,6 +80,12 @@ impl Search {
     pub fn start(&mut self) {
         self.open = true;
         self.alive = true;
+        self.focus = true;
+    }
+
+    /// How far the bar has the foot: the viewer's groups leave as it comes.
+    pub fn rise(&self) -> f32 {
+        self.rise
     }
 
     /// Closes Find and forgets the matches.
@@ -92,12 +119,13 @@ impl Search {
             return;
         }
         let q = self.query.trim().to_string();
-        if q != self.asked {
+        if q != self.asked || self.options != self.asked_options {
             if ctx.time - self.changed_at >= DEBOUNCE {
                 self.asked = q.clone();
+                self.asked_options = self.options;
                 self.current = None;
                 self.hits = Arc::new(Vec::new());
-                backend.search(doc, &q, SearchOptions::default(), from_page as u32);
+                backend.search(doc, &q, self.options, from_page as u32);
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(
                     DEBOUNCE - (ctx.time - self.changed_at) + 0.01,
@@ -166,94 +194,194 @@ impl Search {
         Some(Ask::Reveal(h.page as usize, Rect { min: vec2(r.x0, r.y0), max: vec2(r.x1, r.y1) }))
     }
 
-    /// The bar, in the top bar's row, from `left` to the right edge. Returns
+    /// The bar, on the viewer's bottom row or over the keyboard. Returns
     /// whether Find closed itself (its close button or Escape).
-    pub fn bar(&mut self, ctx: &mut Context, row: Rect, left: f32) -> bool {
-        if !self.is_shown() {
+    pub fn bar(&mut self, ctx: &mut Context, m: &Metrics) -> bool {
+        let id = Id::new("viewer find");
+        self.rise = ctx.animate_bool(id.with("rise"), self.open, Tuning::new(0.34, 1.0));
+        self.alive = self.open || self.rise > 0.002;
+        // It comes as the viewer's groups have left: glass never crosses glass.
+        let shown = ((self.rise - 0.5) * 2.0).clamp(0.0, 1.0);
+        if !self.alive || shown <= 0.002 {
             return false;
         }
-        let id = Id::new("viewer find");
+        let foot = m.bottom.min(ctx.usable_area().max.y - SPACE);
+        let row = Rect {
+            min: vec2(m.screen.min.x + SIDE, foot - HEIGHT),
+            max: vec2(m.screen.max.x - SIDE, foot),
+        }
+        .translate(vec2(0.0, (1.0 - shown) * (HEIGHT + 24.0)));
         let layer = ctx.layer(id, Order::Bar);
         let mut ui = Ui::new(ctx, layer, id, row);
-        let group_w = 2.0 * (bars::BUTTON + 4.0);
-        let bar = Rect {
-            min: vec2(left, row.center().y - bars::BUTTON * 0.5),
-            max: vec2(row.max.x - bars::SIDE - group_w - 8.0, row.center().y + bars::BUTTON * 0.5),
+        ui.opacity = shown;
+        let close = Rect::from_min_size(row.min, Vec2::splat(HEIGHT));
+        let steps = Rect { min: vec2(row.max.x - STEPS_W, row.min.y), max: row.max };
+        let field = Rect {
+            min: vec2(close.max.x + SPACE, row.min.y),
+            max: vec2(steps.min.x - SPACE, row.max.y),
         };
+        // The bar takes its touches: none reach the page under it.
+        ui.interact(id.with("block"), row, Sense::Hover);
         let before = self.open;
-        let mut closed = false;
-        bars::sized(&mut ui, |ui| {
-            ui.in_rect("find bar", bar, |ui| {
-                let r = SearchButton::new(&mut self.query)
-                    .hint("Find in document")
-                    .width(bar.width())
-                    .open(&mut self.open)
-                    .show(ui);
-                if r.changed {
-                    self.changed_at = ui.ctx.time;
-                }
-                if r.submitted {
-                    self.step(1);
-                }
-                self.alive = r.open;
-                // Clear the words, staying in Find (the round button closes it).
-                let typed = self.open && !self.query.is_empty();
-                let t = ui.ctx.animate_bool(id.with("clear"), typed, Tuning::new(0.2, 1.0));
-                if t > 0.01 {
-                    let h = ui.ctx.theme.control_height;
-                    let c = vec2(bar.max.x - h - 8.0 - 20.0, bar.center().y);
-                    let cr = Rect::from_center_size(c, Vec2::splat(36.0));
-                    let res = ui.interact(id.with("clear button"), cr, Sense::Click);
-                    let ink = ui.surface.secondary_color();
-                    ui.painter().icon(c, 13.0, Icon::Close, ink.fade(t * if res.held { 0.6 } else { 1.0 }));
-                    if let Some(n) = ui.access(res.id, rust_glass::accessibility::Role::Button, cr) {
-                        n.label("Clear");
-                    }
-                    if res.clicked && typed {
-                        ui.ctx.haptic(Feel::Tap);
-                        self.query.clear();
-                        self.changed_at = ui.ctx.time;
-                    }
-                }
-            });
-            if self.open {
-                let group = Rect::from_min_size(
-                    vec2(row.max.x - bars::SIDE - group_w, bar.min.y - 2.0),
-                    vec2(group_w, bars::BUTTON + 4.0),
-                );
-                ui.in_rect("find steps", group, |ui| {
-                    let items = [(Icon::ChevronUp, "Previous match"), (Icon::ChevronDown, "Next match")];
-                    match ButtonGroup::new(&items).show(ui) {
-                        Some(0) => self.step(-1),
-                        Some(_) => self.step(1),
-                        None => {}
-                    }
-                });
-            }
-        });
+        if shell::circle(&mut ui, close, id.with("close"), Symbol::Icon(Icon::Close), "Close", false, false)
+            && self.open
+        {
+            self.open = false;
+        }
+        self.field(&mut ui, id, field);
+        self.steps(&mut ui, id, steps);
+        // After the bar: an open menu takes Escape before Find does.
         if self.open && ui.ctx.input.take_key(Key::Escape) {
             self.open = false;
         }
-        if before && !self.open {
-            closed = true;
+        before && !self.open
+    }
+
+    /// The field: search options, the words, how many, and Clear.
+    fn field(&mut self, ui: &mut Ui, id: Id, rect: Rect) {
+        let mut g = Glass::new(rect, Corner::Capsule, ui.ctx.theme.regular);
+        let a = ui.ctx.prepare_glass(id.with("field"), &mut g, true);
+        ui.painter().glass(&g);
+        let surface = a.surface();
+        let outer = ui.surface;
+        ui.surface = surface;
+        let ink = surface.text_color();
+        let grey = surface.secondary_color();
+        let text_id = id.with("text");
+        // A tap anywhere in the capsule writes in it.
+        if ui.interact(id.with("field tap"), rect, Sense::Click).clicked {
+            self.focus = true;
         }
-        // How many, under the bar (the position only when Extra Features asks).
+
+        // Search options, out of the magnifier.
+        let menu = id.with("options");
+        let home = Rect::from_center_size(vec2(rect.min.x + 27.0, rect.center().y), Vec2::splat(40.0));
+        let r = ui.interact(menu.with("button"), home, Sense::Click);
+        let k = flat_press(ui.ctx, &r);
+        ui.ctx.focusable(r.id);
+        if let Some(n) = ui.access(r.id, Role::Button, home) {
+            n.label("Search options");
+        }
+        if r.clicked && !ui.ctx.popup_open(menu) {
+            ui.ctx.haptic(Feel::Tap);
+            ui.ctx.set_popup(menu, true);
+        }
+        ui.ctx.set(menu.with("shape"), Some((ui.ctx.frame, home)));
+        if hand_over(ui.ctx, menu) {
+            publish_fill(ui.ctx, menu, surface.fill_color().fade(0.0));
+        }
+        let glyph = ink.fade(glyph_alpha(ui.ctx, menu, 0.22));
+        let c = home.center();
+        ui.painter().icon(c, 22.0 * k, Icon::Search, glyph);
+        ui.painter().icon(c + vec2(13.0, 1.0), 11.0 * k, Icon::ChevronDown, glyph);
+        let mut options = self.options;
+        popup_from(ui.ctx, menu, home, home, OPTIONS_W, |ui| {
+            let mark = |on: bool| if on { Art::from(Icon::Check) } else { Art::None };
+            if Row::new("Match Case", mark(options.case_sensitive)).show(ui) {
+                options.case_sensitive = !options.case_sensitive;
+            }
+            if Row::new("Whole Words", mark(options.whole_words)).show(ui) {
+                options.whole_words = !options.whole_words;
+            }
+        });
+        if options != self.options {
+            self.options = options;
+            self.changed_at = ui.ctx.time - DEBOUNCE;
+            ui.ctx.request_repaint();
+        }
+
+        // Clear at the end, the count before it.
+        let mut end = rect.max.x - 10.0;
+        let typed = !self.query.is_empty();
+        let t = ui.ctx.animate_bool(id.with("clear"), typed, Tuning::new(0.2, 1.0));
+        if t > 0.01 {
+            let cr = Rect::from_center_size(vec2(end - 16.0, rect.center().y), Vec2::splat(36.0));
+            let res = ui.interact(id.with("clear button"), cr, Sense::Click);
+            ui.painter().icon(cr.center(), 13.0, Icon::Close, grey.fade(t * if res.held { 0.6 } else { 1.0 }));
+            if let Some(n) = ui.access(res.id, Role::Button, cr) {
+                n.label("Clear");
+            }
+            if res.clicked && typed {
+                ui.ctx.haptic(Feel::Tap);
+                self.query.clear();
+                self.changed_at = ui.ctx.time;
+                self.focus = true;
+            }
+            end -= 34.0 * t;
+        }
+        // The position only when Extra Features asks; "No matches" always.
         let show = ui.ctx.try_get::<bool>(Id::new(SHOW_COUNT)).unwrap_or(false);
-        let text = (self.open && !self.asked.is_empty())
+        let text = (typed && !self.asked.is_empty())
             .then(|| count_label(self.hits.len(), self.current, self.done, show))
             .flatten();
         let t = ui.ctx.animate_bool(id.with("count shown"), text.is_some(), Tuning::new(0.2, 1.0));
         if let Some(text) = text {
             self.label = text;
         }
-        if t > 0.01 && !self.label.is_empty() {
-            let l = ui.layout_text(&self.label, &TextStyle::new(12.5).weight(Weight::Medium));
-            let r = Rect::from_min_size(vec2(bar.min.x, row.max.y + 2.0), l.size + vec2(24.0, 12.0));
-            ui.opacity = t;
-            let s = ui.glass(id.with("count"), r, Corner::Capsule, ui.ctx.theme.regular, true);
-            ui.painter().text(r.min + vec2(12.0, 6.0), &l, s.text_color());
+        if t > 0.01 && typed {
+            let l = ui.layout_text(&self.label, &TextStyle::new(13.0));
+            ui.painter().text(vec2(end - 4.0 - l.size.x, rect.center().y - l.size.y * 0.5), &l, grey.fade(t));
+            end -= (l.size.x + 10.0) * t;
         }
-        closed
+
+        let x = rect.min.x + 62.0;
+        let h = 24.0;
+        let at = Rect {
+            min: vec2(x, rect.center().y - h * 0.5),
+            max: vec2(end.max(x + 40.0), rect.center().y + h * 0.5),
+        };
+        let focus = std::mem::take(&mut self.focus);
+        let query = &mut self.query;
+        let out = ui.in_rect("find words", at, |ui| {
+            Field::new(text_id, query)
+                .hint("Find")
+                .style(TextStyle::new(18.0))
+                .ink(ink)
+                .hint_ink(grey)
+                .width(at.width())
+                .focus(focus)
+                .show(ui)
+        });
+        if out.changed {
+            self.changed_at = ui.ctx.time;
+        }
+        if out.enter {
+            self.step(1);
+        }
+        // The bar's other buttons leave the keyboard up.
+        field::keep_focus(ui.ctx, text_id, rect.expand2(vec2(rect.min.x + SPACE, 0.0)));
+        ui.surface = outer;
+    }
+
+    /// Previous and Next, one capsule.
+    fn steps(&mut self, ui: &mut Ui, id: Id, rect: Rect) {
+        let half = rect.width() * 0.5;
+        let cells = [(Icon::ChevronUp, "Previous match", -1), (Icon::ChevronDown, "Next match", 1)];
+        let mut press: f32 = 0.0;
+        let mut drawn = Vec::with_capacity(2);
+        for (i, (icon, label, dir)) in cells.into_iter().enumerate() {
+            let cell = Rect::from_min_size(rect.min + vec2(half * i as f32, 0.0), vec2(half, rect.height()));
+            let r = ui.interact(id.with(label), cell, Sense::Click);
+            let gel = PressEffect::update(ui.ctx, &r, 1.0);
+            press = press.max(gel.amount);
+            ui.ctx.focusable(r.id);
+            if let Some(n) = ui.access(r.id, Role::Button, cell) {
+                n.label(label);
+            }
+            if r.clicked && !self.hits.is_empty() {
+                ui.ctx.haptic(Feel::Tap);
+                self.step(dir);
+            }
+            drawn.push((icon, cell.center(), gel.scale));
+        }
+        let mut g = Glass::new(rect, Corner::Capsule, ui.ctx.theme.regular);
+        let a = ui.ctx.prepare_glass(id.with("steps"), &mut g, true);
+        g.brightness = 0.02 * press;
+        ui.painter().glass(&g);
+        let ink = a.surface().text_color().fade(if self.hits.is_empty() { 0.35 } else { 1.0 });
+        for (icon, c, scale) in drawn {
+            ui.painter().icon(c, 20.0 * scale, icon, ink);
+        }
     }
 
     /// The matches on the pages, as an overlay.

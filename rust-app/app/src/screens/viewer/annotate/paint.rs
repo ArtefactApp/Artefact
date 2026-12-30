@@ -305,7 +305,8 @@ pub fn field_tints(ui: &mut Ui, map: &dyn PageMap, fields: &[Field]) {
             continue;
         }
         let r = map.rect_to_screen(f.page, f.rect);
-        p.fill(r, 2.0, Color::hex(0x3D6BEB).alpha(0.22));
+        // Preview's pale blue (224, 240, 255 over white).
+        p.fill(r, 2.0, Color::hex(0x0A7AFF).alpha(0.125));
     }
 }
 

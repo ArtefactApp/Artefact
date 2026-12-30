@@ -12,13 +12,15 @@ use rust_glass::prelude::*;
 pub use rust_glass::widgets::menu::{MenuActions, menu_divider};
 
 use crate::screens::files::glyphs as files;
+use crate::kit::line_icons::{self, Line};
 use crate::screens::pages::icons as pages;
+use crate::screens::viewer::annotate::glyph as viewer;
 
 // The library's menu metrics, in points at the iOS body size.
-const ICON_X: f32 = 35.0;
+const ICON_X: f32 = 39.3;
 const ICON_SIZE: f32 = 20.0;
 /// How much further in a label starts after an icon than without one.
-const INDENT: f32 = 57.0 - 20.0;
+const INDENT: f32 = 64.2 - 20.0;
 /// The room a menu keeps at each side of its rows; rows draw over it.
 const INSET: f32 = 8.0;
 const ACTION_HEIGHT: f32 = 49.0;
@@ -32,11 +34,23 @@ const ACTION_ICON_SIZE: f32 = 22.0;
 pub enum Art {
     Files(files::Mark),
     Pages(pages::Mark),
+    Viewer(viewer::Mark),
+    Line(Line),
+    /// A filled dot (Fill & Sign's).
+    Dot,
+    /// Nothing, keeping the column: a choice that is off beside one checked.
+    None,
 }
 
 impl From<Icon> for Art {
     fn from(icon: Icon) -> Self {
         Art::Files(icon.into())
+    }
+}
+
+impl From<viewer::Mark> for Art {
+    fn from(mark: viewer::Mark) -> Self {
+        Art::Viewer(mark)
     }
 }
 
@@ -62,6 +76,10 @@ fn draw(ui: &mut Ui, center: Vec2, size: f32, art: Art, color: Color) {
     match art {
         Art::Files(mark) => files::draw(ui, center, size, mark, color),
         Art::Pages(mark) => pages::draw(&mut ui.painter(), center, size, mark, color),
+        Art::Viewer(mark) => viewer::draw(ui, center, size, mark, color),
+        Art::Line(line) => line_icons::draw(ui, center, size, line, color),
+        Art::Dot => ui.painter().fill(Rect::from_center_size(center, Vec2::splat(size * 0.36)), Corner::Capsule, color),
+        Art::None => {}
     }
 }
 

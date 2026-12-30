@@ -179,6 +179,12 @@ impl State {
     }
 
     /// The canvas, for captures and tests.
+    /// Find is open (the captures ask).
+    #[cfg(test)]
+    pub fn finding(&self) -> bool {
+        self.find.open
+    }
+
     pub fn canvas(&self) -> &Canvas {
         &self.canvas
     }
@@ -366,6 +372,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let markup_on = state.markup_on();
     let markup_t = ctx.animate(Id::new("viewer markup"), markup_on as u32 as f32, ctx.tuning(Tuning::new(0.34, 1.0)));
     let markup = markup_on || markup_t > 0.002;
+    // Edit Text the same way on the top bar; its own bar takes the foot.
+    let edit_on = state.view == View::Pages && state.edit.is_on();
+    let edit_t = ctx.animate(Id::new("viewer edit mode"), edit_on as u32 as f32, ctx.tuning(Tuning::new(0.34, 1.0)));
+    let edit_mode = edit_on || edit_t > 0.002;
+    // Fill & Sign keeps the bars, its tool tinted, as Preview's form filling.
+    let fill_on = state.annot.as_ref().is_some_and(|a| a.tool() == Some(annotate::Tool::FillSign));
     // The thumbnail sidebar pushes the pages aside; a tool, Find, Reading
     // Mode and Present have the whole screen.
     let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
@@ -462,9 +474,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                             }
                             state.select.clear();
                         }
-                        select::Ask::Mark(kind, page, rects) => {
+                        select::Ask::Mark(kind, page, rects, color) => {
                             if let Some(a) = &mut state.annot {
-                                a.mark_text(kind, page, rects);
+                                a.mark_text(kind, page, rects, color);
                             }
                             state.select.clear();
                         }
@@ -568,7 +580,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     for e in events {
         match e {
             // In Markup the bars stay: the page is for the tools.
-            Event::Tap(_) | Event::DoubleTap(_) | Event::Scrolled(_) if markup => state.travel = 0.0,
+            Event::Tap(_) | Event::DoubleTap(_) | Event::Scrolled(_) if markup || edit_mode || fill_on => {
+                state.travel = 0.0
+            }
             Event::Tap(at) if !locked => {
                 let tooled = state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool();
                 if state.view == View::Pages && !tooled && !state.select.is_active() {
@@ -646,8 +660,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     let mut shown = if ctx.theme.reduce_motion { (!state.hidden) as u8 as f32 } else { state.bars.value };
     // A tool has the bars: its own top bar and sub-toolbar take their place.
-    let tool_bars = state.view == View::Pages
-        && (state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.edit.is_on() || state.page_tool());
+    let tool_bars =
+        state.view == View::Pages && (state.annot.as_ref().is_some_and(|a| a.owns_bars()) || state.page_tool());
     if tool_bars {
         state.hidden = false;
         shown = 0.0;
@@ -664,7 +678,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let starred = data.doc(doc).is_some_and(|d| d.starred);
     let undo = info.undo.clone();
     let redo = info.redo.clone();
-    let (can_undo, can_redo) = state.annot.as_ref().map_or((false, false), |a| (a.can_undo(), a.can_redo()));
+    let (can_undo, can_redo) = if edit_mode {
+        (info.undo.is_some(), info.redo.is_some())
+    } else {
+        state.annot.as_ref().map_or((false, false), |a| (a.can_undo(), a.can_redo()))
+    };
     let pdf = kind == DocKind::Pdf;
     // The document's tools on the bar; More ▸ Tools lists the rest.
     let (tools, more_tools): (Vec<QuickTool>, Vec<QuickTool>) = if pdf {
@@ -686,7 +704,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         (tools[..fit].to_vec(), more)
     };
     let about = about_of(kind, info.file_size, count);
-    let find_t = ctx.animate_bool(Id::new("viewer find shown"), state.find.is_shown(), Tuning::new(0.2, 1.0));
     let bars = bars::Bars {
         title: &title,
         pdf,
@@ -708,13 +725,15 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         active: state.active_tool(),
         find: state.view == View::Pages,
         customize: pdf,
-        content: 1.0 - find_t,
+        content: 1.0,
         sidebar: side,
         cover: screen.min.x + push,
         markup: if markup { markup_t } else { 0.0 },
+        edit: if edit_mode { edit_t } else { 0.0 },
         can_undo,
         can_redo,
     };
+    let find_t = state.find.rise();
     let mut actions = std::mem::take(&mut state.actions);
     actions.clear();
 
@@ -756,8 +775,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 
     bars::top(ctx, &m, shown, &bars, &mut state.swap, &mut actions);
     if state.view == View::Pages && !tool_bars {
-        let left = m.leading(1).max.x + 8.0;
-        if state.find.bar(ctx, m.top_row(), left) {
+        if state.find.bar(ctx, &m) {
             state.find.close(data.backend.as_mut(), doc);
         }
     }
@@ -766,8 +784,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let over = Rect { min: area.min, max: vec2(area.max.x, foot) };
     read_aloud(state, ctx, over, data, doc, &title, count);
     let mut dock = [None, None];
-    if state.view != View::Present && !state.find.is_shown() {
-        dock = bars::bottom(ctx, &m, shown, &bars, &mut actions);
+    if state.view != View::Present {
+        // A mode's bar, and Find's, come once these have left.
+        let taken = (edit_t.max(state.find.rise()) * 2.0).clamp(0.0, 1.0);
+        let bottom = shown * (1.0 - taken);
+        dock = bars::bottom(ctx, &m, bottom, &bars, &mut actions);
     }
 
     for a in actions.drain(..) {
@@ -855,7 +876,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
     }
     if state.view == View::Pages {
-        state.edit.chrome(ctx, area, undo.is_some(), redo.is_some());
+        state.edit.chrome(ctx, area, undo.is_some(), redo.is_some(), Some(&m));
         state.edit.flush(ctx, data.backend.as_mut(), doc);
         if let Some((page, at, from_top)) = state.edit.take_goto() {
             state.canvas.go_to_point(page, at, from_top);
@@ -863,6 +884,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         for o in state.edit.take_outs() {
             match o {
                 edit::Out::Organize => nav.push(Route::Pages(doc)),
+                edit::Out::Share => act(state, ctx, nav, data, doc, kind, bars::Action::Share),
             }
         }
     }
@@ -890,11 +912,14 @@ fn act(
             }
             nav.back();
         }
+        Action::Done if state.edit.is_on() => state.edit.leave(),
         Action::Done => {
             if let Some(an) = &mut state.annot {
                 an.leave_tool();
             }
         }
+        Action::Undo if state.edit.is_on() => state.edit.ask_undo(),
+        Action::Redo if state.edit.is_on() => state.edit.ask_redo(),
         Action::Undo if markup => {
             if let Some(an) = &mut state.annot {
                 an.undo();
@@ -919,6 +944,7 @@ fn act(
         }
         Action::Info => state.sheets.info = true,
         Action::Thumbnails => {
+            state.find.close(data.backend.as_mut(), doc);
             if state.view == View::Pages && !state.page_tool() && !state.edit.is_on() {
                 state.thumbnails.bar.toggle();
             }
@@ -1221,11 +1247,6 @@ fn enter_present(state: &mut State, ctx: &mut Context) {
     state.view = View::Present;
 }
 
-/// A sheet's back arrow: More opens out of its button again.
-fn back_to_more(ctx: &mut Context) {
-    doc_shell::open_menu(ctx, "More");
-}
-
 /// Switches to Reading Mode, or back to the pages in `mode`.
 fn set_view(state: &mut State, reading: bool, mode: Option<Mode>) {
     let page = state.page();
@@ -1422,7 +1443,7 @@ fn dialogs(
         let previous = state.previous.filter(|(_, at)| ctx.time - at < PREVIOUS_PAGE).map(|p| p.0);
         modal(ctx, Id::new("viewer go to"), &mut open, 300.0, |ui| {
             let ink = ui.surface.text_color();
-            ui.styled_text("Go to page", TextStyle::new(17.0).weight(Weight::Semibold), ink);
+            ui.styled_text("Go to Page", TextStyle::new(17.0).weight(Weight::Semibold), ink);
             ui.styled_text(&format!("1 - {count}"), TextStyle::new(14.0), ui.surface.secondary_color());
             ui.space(4.0);
             let w = ui.available_width();
@@ -1453,7 +1474,7 @@ fn dialogs(
                 }
                 let ready = !state.go_to_text.is_empty();
                 let ok =
-                    ui.add_enabled(ready, |ui| ui.add(Button::new("OK").prominent().width(bw)).clicked());
+                    ui.add_enabled(ready, |ui| ui.add(Button::new("Go").prominent().width(bw)).clicked());
                 if (ok || submit) && ready {
                     match state.go_to_text.parse::<usize>() {
                         Ok(n) if (1..=count).contains(&n) => go = Some(Some(n - 1)),
@@ -1516,10 +1537,6 @@ fn dialogs(
                 state.canvas.go_to_page(p);
                 state.contents.open = false;
             }
-            contents::Out::Back => {
-                state.contents.open = false;
-                back_to_more(ctx);
-            }
             contents::Out::None => {}
         }
     }
@@ -1540,7 +1557,6 @@ fn dialogs(
     }
     match out {
         sheets::Out::None => {}
-        sheets::Out::BackToMore => back_to_more(ctx),
         sheets::Out::Layout(i) => match i {
             0 => set_view(state, false, Some(Mode::Continuous)),
             1 => set_view(state, false, Some(Mode::Single)),
