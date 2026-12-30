@@ -103,6 +103,8 @@ pub struct Out {
     pub plus_rect: Rect,
     /// The panel at rest.
     pub rect: Rect,
+    /// A tap on the palette itself, away from its buttons.
+    pub dismiss: bool,
 }
 
 /// Where the palette rests on a screen whose safe area is `area`: over the
@@ -149,29 +151,14 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
     let live = mode > 0.9 && aside < 0.1;
     if live {
         // The pages under it take no touch.
-        ui.ctx.interact(id.with("block"), body, Rect::EVERYTHING, layer, Sense::Hover);
+        out.dismiss = ui.ctx.interact(id.with("block"), body, Rect::EVERYTHING, layer, Sense::Click).clicked;
     }
 
-    // One drop of glass: the two groups grow into the panel and fuse.
+    // At its own size from the first frame; it rises into place as it fades in.
     let m = mode.clamp(0.0, 1.0);
-    let shapes: Vec<GlassShape> = if m < 0.999 && p.from.iter().any(Option::is_some) {
-        p.from
-            .iter()
-            .flatten()
-            .map(|r| {
-                let r = lerp_rect(*r, body, m);
-                // Round ended all the way, easing to the panel's own corners only as it lands:
-                // never a box on the way.
-                let ends = r.height() * 0.5;
-                let c = ends + (corner - ends) * smoothstep(0.75, 1.0, m);
-                GlassShape::new(r, Corner::Radius(c.min(r.height() * 0.5)))
-            })
-            .collect()
-    } else {
-        vec![GlassShape::new(body, Corner::Radius(corner))]
-    };
-    let presence = if p.from.iter().any(Option::is_some) { 1.0 } else { smoothstep(0.0, 0.5, mode) };
-    let mut g = Glass::group(shapes, ui.ctx.theme.regular).fuse(16.0).presence(presence * (1.0 - aside));
+    let body = body.translate(vec2(0.0, (1.0 - m) * 24.0));
+    let mut g = Glass::new(body, Corner::Radius(corner), ui.ctx.theme.regular)
+        .presence(smoothstep(0.0, 0.7, m) * (1.0 - aside));
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     ui.painter().glass(&g);
     let dark = ui.ctx.theme.dark;
@@ -179,10 +166,10 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
 
     // What it holds comes in once the glass has most of its shape, and
     // leaves first.
-    let content = smoothstep(0.45, 0.95, mode) * (1.0 - aside);
+    let content = smoothstep(0.2, 0.9, mode) * (1.0 - aside);
     let open = content * (1.0 - smoothstep(0.0, 0.45, fold));
     let shut = content * smoothstep(0.55, 1.0, fold);
-    let rise = (1.0 - smoothstep(0.45, 0.95, mode)) * 18.0;
+    let rise = 0.0;
 
     let wheel_c = vec2(body.max.x - WHEEL_END, body.center().y + rise);
     let plus_c = vec2(body.max.x - PLUS_END, body.center().y + rise);

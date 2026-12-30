@@ -234,13 +234,6 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
             crate::screens::viewer::edit::capture::run(&mut rig, &save)
         }
-        "glass-lab" => {
-            let mut rig = rig_at(Route::GlassAndMotion, dark, size)?;
-            rig.app.data.glass_advanced = true;
-            rig.scroll(vec2(206.0, 500.0), 780.0);
-            rig.wait(30);
-            save(&rig, "glass-lab")
-        }
         // Experimental liquid glass against the glass as it is: the desk with
         // its dock, and the top of Liquid glass & motion with the switch.
         "experimental-glass" => {

@@ -31,7 +31,6 @@ pub struct Look {
     pub reduce_motion: bool,
     pub increase_contrast: bool,
     /// Advanced liquid glass is on: `custom` replaces the library's materials.
-    pub advanced: bool,
     /// Experimental liquid glass: Apple's glass as measured, in place of the
     /// style and the materials, which are kept as they are.
     pub experimental: bool,
@@ -45,33 +44,6 @@ pub struct Look {
     pub legacy_surface: f32,
     pub legacy_shadows: bool,
     pub experimental_shadows: bool,
-    /// The materials tuned in the Material Lab, in [`GLASSES`] order. Kept
-    /// while Advanced is off.
-    pub custom: Glasses,
-}
-
-/// The glasses the Material Lab tunes apart: buttons and controls, cards,
-/// open menus, sheets and dialogs, clear glass.
-pub type Glasses = [Material; 5];
-
-/// The names of the [`Glasses`], in order.
-pub const GLASSES: [&str; 5] = ["Buttons", "Cards", "Menus", "Sheets", "Clear"];
-
-/// The library's own [`Glasses`].
-pub fn default_glasses() -> Glasses {
-    let d = Theme::default();
-    [d.regular, d.card, d.menu, d.thick, d.clear]
-}
-
-/// Puts the glasses on `theme`: the tuned ones while Advanced is on, the
-/// library's otherwise.
-pub fn put_glasses(theme: &mut Theme, advanced: bool, custom: &Glasses) {
-    let [regular, card, menu, thick, clear] = if advanced { *custom } else { default_glasses() };
-    theme.regular = regular;
-    theme.card = card;
-    theme.menu = menu;
-    theme.thick = thick;
-    theme.clear = clear;
 }
 
 impl Default for Look {
@@ -85,7 +57,6 @@ impl Default for Look {
             reduce_transparency: d.reduce_transparency,
             reduce_motion: d.reduce_motion,
             increase_contrast: d.increase_contrast,
-            advanced: false,
             experimental: d.experimental_glass,
             experimental_tint: d.experimental_tint,
             experimental_refraction: d.experimental_refraction,
@@ -94,14 +65,13 @@ impl Default for Look {
             legacy_surface: d.legacy_surface,
             legacy_shadows: d.legacy_shadows,
             experimental_shadows: d.experimental_shadows,
-            custom: default_glasses(),
         }
     }
 }
 
 impl Look {
     /// The look of `theme`.
-    pub fn of(theme: &Theme, legacy: bool, advanced: bool, custom: Glasses) -> Self {
+    pub fn of(theme: &Theme, legacy: bool) -> Self {
         Self {
             style: theme.glass_style,
             legacy,
@@ -110,7 +80,6 @@ impl Look {
             reduce_transparency: theme.reduce_transparency,
             reduce_motion: theme.reduce_motion,
             increase_contrast: theme.increase_contrast,
-            advanced,
             experimental: theme.experimental_glass,
             experimental_tint: theme.experimental_tint,
             experimental_refraction: theme.experimental_refraction,
@@ -119,7 +88,6 @@ impl Look {
             legacy_surface: theme.legacy_surface,
             legacy_shadows: theme.legacy_shadows,
             experimental_shadows: theme.experimental_shadows,
-            custom,
         }
     }
 
@@ -139,7 +107,6 @@ impl Look {
         theme.legacy_surface = self.legacy_surface;
         theme.legacy_shadows = self.legacy_shadows;
         theme.experimental_shadows = self.experimental_shadows;
-        put_glasses(theme, self.advanced, &self.custom);
     }
 
     fn line(&self) -> String {
@@ -162,16 +129,12 @@ impl Look {
             self.reduce_motion as u8,
             self.increase_contrast as u8,
         ) + &format!(
-            "glass_advanced={}
-glass_custom={}
-glass_experimental={}
+            "glass_experimental={}
 glass_experimental_tint={}
 glass_experimental_bend={},{}
 glass_legacy_liquid={},{}
 glass_shadows={},{}
 ",
-            self.advanced as u8,
-            self.custom.iter().map(material_line).collect::<Vec<_>>().join(";"),
             self.experimental as u8,
             self.experimental_tint,
             self.experimental_refraction,
@@ -245,7 +208,6 @@ impl Prefs {
                     }
                 }
                 Some(("glass_more", v)) => p.look.parse_more(v),
-                Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
                 Some(("glass_experimental", v)) => p.look.experimental = v.trim() == "1",
                 Some(("glass_shadows", v)) => {
                     let mut parts = v.trim().split(',');
@@ -271,22 +233,6 @@ impl Prefs {
                         && t.is_finite()
                     {
                         p.look.experimental_tint = t.clamp(0.0, 1.0);
-                    }
-                }
-                Some(("glass_custom", v)) => {
-                    let parts: Vec<&str> = v.split(';').collect();
-                    if parts.len() == 5 {
-                        for (slot, part) in p.look.custom.iter_mut().zip(parts) {
-                            parse_material(part, slot);
-                        }
-                    } else if parts.len() == 3 {
-                        // Saved before cards and menus were tuned apart: controls,
-                        // menus and sheets, clear. Cards took the controls' glass.
-                        let mut old = [Material::REGULAR; 3];
-                        for (slot, part) in old.iter_mut().zip(parts) {
-                            parse_material(part, slot);
-                        }
-                        p.look.custom = [old[0], old[0], old[1], old[1], old[2]];
                     }
                 }
                 _ => {}
@@ -408,8 +354,6 @@ impl Data {
         self.theme = p.theme;
         self.quick_preview = p.quick_preview;
         self.glass_legacy = p.look.legacy;
-        self.glass_advanced = p.look.advanced;
-        self.glass_custom = p.look.custom;
         self.pending_look = Some(p.look);
     }
 }
@@ -614,45 +558,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
-
-/// The Material Lab's parameters of `m`, comma separated.
-fn material_line(m: &Material) -> String {
-    MATERIAL_FIELDS.iter().map(|f| f(&mut m.clone()).to_string()).collect::<Vec<_>>().join(",")
-}
-
-/// Reads what [`material_line`] wrote onto `m`; a malformed line changes nothing.
-fn parse_material(v: &str, m: &mut Material) {
-    let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-    if n.len() == MATERIAL_FIELDS.len() && n.iter().all(|x| x.is_finite()) {
-        for (f, x) in MATERIAL_FIELDS.iter().zip(n) {
-            *f(m) = x;
-        }
-    }
-}
-
-/// The material parameters the Material Lab edits, in a fixed order.
-type Field = fn(&mut Material) -> &mut f32;
-const MATERIAL_FIELDS: [Field; 19] = [
-    |m| &mut m.refraction,
-    |m| &mut m.depth,
-    |m| &mut m.outer_refraction,
-    |m| &mut m.dispersion,
-    |m| &mut m.magnify,
-    |m| &mut m.blur,
-    |m| &mut m.saturation,
-    |m| &mut m.light_range.0,
-    |m| &mut m.rim,
-    |m| &mut m.rim_width,
-    |m| &mut m.dark_edge,
-    |m| &mut m.light_spill,
-    |m| &mut m.inner_glow,
-    |m| &mut m.inner_shadow,
-    |m| &mut m.shadow,
-    |m| &mut m.shadow_tint,
-    |m| &mut m.shadow_radius,
-    |m| &mut m.liquidity,
-    |m| &mut m.style_response,
-];
 
 #[cfg(test)]
 mod go_tests {

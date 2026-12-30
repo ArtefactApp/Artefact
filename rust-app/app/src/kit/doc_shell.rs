@@ -721,11 +721,9 @@ pub fn menu_circle(
     r
 }
 
-/// The ink the library gives glass over `rect`, from what is behind it.
-fn adaptive_ink(ui: &mut Ui, rect: Rect) -> Color {
-    let id = Id::new(("doc shell ink", (rect.min.x as i32, rect.min.y as i32)));
-    let mut g = Glass::new(rect, Corner::Capsule, ui.ctx.theme.regular);
-    ui.ctx.prepare_glass(id, &mut g, true).surface().text_color()
+/// The top bar's ink: the theme's, as the title's is, over the band under it.
+fn adaptive_ink(ui: &mut Ui, _rect: Rect) -> Color {
+    Color::BLACK.lerp(Color::WHITE, ui.ctx.theme.dark as u32 as f32)
 }
 
 /// The title: plain text over the band, not on glass, with a small chevron

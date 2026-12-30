@@ -263,7 +263,7 @@ fn rows(ui: &mut Ui, data: &mut Data, work: &mut Work, view: Rect) {
         let from = ui.ctx.access_nodes().len();
         if ui
             .in_rect(("create menu switch", item.key), at, |ui| {
-                ui.add(Toggle::new(&mut value).tint(Color::TEAL))
+                ui.add(Toggle::new(&mut value))
             })
             .changed
         {

@@ -361,6 +361,9 @@ impl Annotator {
         if let Some(i) = out.tool {
             self.palette_tap(ctx, host, map, tools[i]);
         }
+        if out.dismiss {
+            self.close_popovers(ctx);
+        }
         if out.wheel {
             self.toggle_popover(ctx, "color");
         }
@@ -435,7 +438,7 @@ impl Annotator {
                 moved = pickers::opacity_slider(ui, rgb, &mut opacity);
                 ui.space(2.0);
                 ui.in_rect("snap", Rect::from_min_size(ui.next_pos() + vec2(10.0, 0.0), vec2(ui.available_width() - 20.0, 40.0)), |ui| {
-                    ui.add(Toggle::new(&mut snap).label("Snap to Shape").tint(Color::TEAL));
+                    ui.add(Toggle::new(&mut snap).label("Snap to Shape"));
                 });
                 ui.allocate(vec2(ui.available_width(), 40.0));
             });

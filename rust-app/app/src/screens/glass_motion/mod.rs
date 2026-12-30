@@ -54,13 +54,6 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         stage(state, ui);
         lab::glass_section(&mut state.lab, ui, &mut data.glass_legacy);
         lab::accessibility_section(ui, data.glass_legacy && !ui.ctx.theme.experimental_glass);
-        lab::material_section(
-            &mut state.lab,
-            ui,
-            data.glass_legacy,
-            &mut data.glass_advanced,
-            &mut data.glass_custom,
-        );
         motion::style_section(&mut state.motion, ui);
         motion::haptics_section(ui, phone);
         motion::press_section(&mut state.motion, ui);
@@ -94,8 +87,6 @@ fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
         let row = Row::new("Reset to defaults").icon(Icon::Backward, Color::RED);
         if list.nav(ui, row).clicked {
             data.glass_legacy = false;
-            data.glass_advanced = false;
-            data.glass_custom = crate::launch::default_glasses();
             let d = Theme::default();
             let t = &mut ui.ctx.theme;
             t.experimental_glass = d.experimental_glass;

@@ -142,7 +142,7 @@ pub fn categories(ui: &mut Ui, data: &mut Data) {
             );
             let mut on = shown;
             let from = ui.ctx.access_nodes().len();
-            if ui.in_rect(("shown", i), at, |ui| ui.add(Toggle::new(&mut on).tint(Color::TEAL))).changed {
+            if ui.in_rect(("shown", i), at, |ui| ui.add(Toggle::new(&mut on))).changed {
                 flip = Some(*category);
             }
             ui.ctx.access_label_since(from, category.chip());

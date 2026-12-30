@@ -192,7 +192,7 @@ impl List {
             vec2(r.rect.max.x - PAD - SWITCH.x, r.rect.center().y - SWITCH.y * 0.5),
             SWITCH,
         );
-        ui.in_rect(r.id.with("switch"), at, |ui| ui.add(Toggle::new(on).tint(row.tint)));
+        ui.in_rect(r.id.with("switch"), at, |ui| ui.add(Toggle::new(on)));
         ui.ctx.access_label_since(from, row.label);
         before != *on
     }
