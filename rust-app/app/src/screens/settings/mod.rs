@@ -386,7 +386,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         }
         let s = &mut data.prefs;
         let mut quick_preview = data.quick_preview;
-        let toggles: [(&str, &str, Icon, Color, &mut bool); 9] = [
+        let toggles: [(&str, &str, Icon, Color, &mut bool); 10] = [
             (
                 tr("settings_open_in_night_mode"),
                 tr("settings_open_in_night_mode_body"),
@@ -407,6 +407,13 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 Icon::Copy,
                 Color::TEAL,
                 &mut s.keep_copies,
+            ),
+            (
+                "Phone folders on Home",
+                "A chip for each folder you added in Files.",
+                Icon::Folder,
+                Color::BLUE,
+                &mut s.folder_chips,
             ),
             (
                 tr("settings_open_button"),

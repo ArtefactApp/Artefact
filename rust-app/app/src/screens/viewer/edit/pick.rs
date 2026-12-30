@@ -27,8 +27,9 @@ pub enum Source {
 /// The "Add image" sheet: Photos or Camera. `open` closes on a choice.
 pub fn source_sheet(ctx: &mut Context, open: &mut bool) -> Option<Source> {
     let mut chosen = None;
-    rust_glass::widgets::dialog::sheet(ctx, Id::new("edit pdf image source"), open, 380.0, 190.0, |ui| {
-        ui.heading("Add image");
+    let mut close = false;
+    rust_glass::widgets::dialog::sheet(ctx, Id::new("edit pdf image source"), open, 380.0, 210.0, |ui| {
+        close = crate::screens::viewer::sheets::header(ui, "Add Image", None).close;
         ui.space(6.0);
         for (i, (label, icon, source)) in
             [("Photos", Icon::Photo, Source::Photos), ("Camera", Icon::Camera, Source::Camera)].into_iter().enumerate()
@@ -50,7 +51,7 @@ pub fn source_sheet(ctx: &mut Context, open: &mut bool) -> Option<Source> {
             }
         }
     });
-    if chosen.is_some() {
+    if chosen.is_some() || close {
         *open = false;
     }
     chosen

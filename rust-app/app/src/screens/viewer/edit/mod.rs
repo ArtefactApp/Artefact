@@ -5,8 +5,8 @@
 //! text, Select all, Delete); dragging the frame moves the paragraph, a
 //! corner rewraps it; a tap on the frame opens the editor in place (a text
 //! box on the paper, in the paragraph's face, size and colour). At the foot:
-//! the tools bar (Organize pages, Add text) or, with a paragraph picked, the
-//! format bar (Bold, Italic, Text size, Font, Colour, Align) whose panels
+//! the shell's groups (Add with its menu, Organize pages; Share) or, with a
+//! paragraph picked, the format bar (Bold, Italic, Text size, Font, Colour, Align) whose panels
 //! grow out of it. Every change goes to the engine through
 //! [`Backend::edit_paragraph`]; Undo and Redo through the document's
 //! history.
@@ -27,7 +27,11 @@ use std::sync::Arc;
 use rust_glass::input::Key;
 use rust_glass::path::{Path, Stroke};
 use rust_glass::prelude::*;
-use rust_glass::widgets::popup::popup;
+use rust_glass::widgets::popup::popup_from;
+
+use crate::kit::doc_shell::{self as shell, Item as ShellItem, Metrics, Placement, Symbol};
+use crate::kit::menu::Row;
+use crate::screens::viewer::icons::Glyph;
 
 use super::annotate::bar::{self, Face, Item, Top};
 use super::annotate::glyph::Mark;
@@ -38,6 +42,9 @@ use crate::backend::{
 use crate::kit::field::{self, Field};
 use crate::mock::DocId;
 use logic::{Format, Look, Runs, Which};
+
+/// The width of Add's menu in Edit Text's foot.
+const FOOT_MENU_W: f32 = 220.0;
 
 /// The frame sits this far (screen points) outside the paragraph.
 const PAD: f32 = 3.0;
@@ -121,6 +128,15 @@ struct Sel {
 pub enum Out {
     /// Open the Pages screen.
     Organize,
+    Share,
+}
+
+/// An item of Edit Text's bottom groups.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Foot {
+    Add,
+    Organize,
+    Share,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -581,7 +597,22 @@ impl EditPdf {
 
     /// The top bar, the tools or format bar and its panels. `area` is the
     /// screen's content area.
-    pub fn chrome(&mut self, ctx: &mut Context, area: Rect, can_undo: bool, can_redo: bool) {
+    /// Undo, as from the top bar: what is being typed goes in first.
+    pub fn ask_undo(&mut self) {
+        self.commit();
+        self.undo += 1;
+    }
+
+    /// Redo, as from the top bar.
+    pub fn ask_redo(&mut self) {
+        self.commit();
+        self.redo += 1;
+    }
+
+    /// The bars of Edit PDF. `shell` is the viewer's shell in Edit Text mode,
+    /// where its top bar holds Done, Undo and Redo: then only the foot is
+    /// drawn, as the shell's bottom groups and the format bar on their row.
+    pub fn chrome(&mut self, ctx: &mut Context, area: Rect, can_undo: bool, can_redo: bool, shell: Option<&Metrics>) {
         let appear = ctx.animate(Id::new("edit pdf bars"), self.on as u32 as f32, Tuning::new(0.42, 0.84));
         if appear < 0.002 {
             self.bar_rect = Rect::NOTHING;
@@ -590,28 +621,27 @@ impl EditPdf {
         if std::mem::take(&mut self.tick) {
             ctx.haptic(Feel::Tap);
         }
-        let top = Top { title: "Edit PDF", subtitle: "", back: false, can_undo, can_redo };
-        let t = bar::top_bar(ctx, area, Id::new("edit pdf top"), &top, appear);
-        if t.done && self.on {
-            ctx.haptic(Feel::Tap);
-            self.leave();
-            return;
+        if shell.is_none() {
+            let top = Top { title: "Edit PDF", subtitle: "", back: false, can_undo, can_redo };
+            let t = bar::top_bar(ctx, area, Id::new("edit pdf top"), &top, appear);
+            if t.done && self.on {
+                ctx.haptic(Feel::Tap);
+                self.leave();
+                return;
+            }
+            if t.undo && can_undo {
+                self.ask_undo();
+            }
+            if t.redo && can_redo {
+                self.ask_redo();
+            }
         }
-        if t.undo && can_undo {
-            self.commit();
-            self.undo += 1;
-        }
-        if t.redo && can_redo {
-            self.commit();
-            self.redo += 1;
-        }
-        if self.on && self.typing.is_none() && ctx.input.take_key(Key::Escape) {
-            self.back();
-        }
-
-        // The foot rides above the keyboard while typing.
+        // The foot rides above the keyboard while typing. On the viewer's row
+        // the bar's middle meets the bottom groups' middle.
         let usable = ctx.usable_area();
-        let foot = Rect { min: area.min, max: vec2(area.max.x, area.max.y.min(usable.max.y)) };
+        // The format bar lies on the bottom groups' row, as tall as they are.
+        let base = shell.map_or(area.max.y, |m| m.bottom + bar::BAR_GAP);
+        let foot = Rect { min: area.min, max: vec2(area.max.x, base.min(usable.max.y)) };
         let picked = self.sel.is_some() && self.on;
         let fmt = ctx.animate_bool(Id::new("edit pdf format"), picked, Tuning::new(0.3, 0.9));
 
@@ -630,30 +660,57 @@ impl EditPdf {
             None if was && !self.choosing => self.add_at = None,
             None => {}
         }
-        let tools = [
-            Item::Tool { face: Face::Icon(Icon::Grid), label: "Organize pages", on: false },
-            Item::Tool { face: Face::A, label: "Add text", on: self.mode == Mode::AddText },
-            Item::Tool { face: Face::Mark(Mark::Image), label: "Add image", on: self.mode == Mode::AddImage },
-        ];
-        let out = bar::sub_bar(ctx, foot, Id::new("edit pdf tools"), &tools, appear * (1.0 - fmt));
-        let mut bar_rect = out.rect;
-        match out.tapped {
-            Some(0) => self.outs.push(Out::Organize),
-            Some(1) => {
-                self.mode = if self.mode == Mode::AddText { Mode::Select } else { Mode::AddText };
-                if self.mode == Mode::AddText {
-                    ctx.toast(Some(Icon::Pencil), "Tap the page where the text should go");
+        // The groups come in as the viewer's have left, so glass never
+        // crosses glass.
+        let shown = ((appear - 0.5) * 2.0).max(0.0) * (1.0 - fmt);
+        let mut bar_rect = Rect::NOTHING;
+        if let Some(m) = shell {
+            let lead = Placement::BottomLeading;
+            let items = [
+                ShellItem::new(Foot::Add, "Add", Symbol::Icon(Icon::Plus), lead)
+                    .menu(FOOT_MENU_W)
+                    .active(self.mode != Mode::Select),
+                ShellItem::new(Foot::Organize, "Organize pages", Symbol::Icon(Icon::Grid), lead),
+                ShellItem::new(Foot::Share, "Share", Symbol::Glyph(Glyph::ShareBox), Placement::BottomTrailing),
+            ];
+            let mut add = None;
+            let mode = self.mode;
+            let out = shell::bottom_bar_as(ctx, "edit pdf foot", m, shown, &items, 0.0, 0.0, &mut |ui, _| {
+                let text = Row::new("Add Text", Mark::TextBox).show(ui);
+                let image = Row::new("Add Image", Mark::Image).show(ui);
+                if text {
+                    add = Some(if mode == Mode::AddText { Mode::Select } else { Mode::AddText });
+                }
+                if image {
+                    add = Some(if mode == Mode::AddImage { Mode::Select } else { Mode::AddImage });
+                }
+                text || image
+            });
+            for r in [out.lead, out.trail].into_iter().flatten() {
+                bar_rect = bar_rect.union(r);
+            }
+            match out.hit {
+                Some(Foot::Organize) => self.outs.push(Out::Organize),
+                Some(Foot::Share) => {
+                    self.commit();
+                    self.outs.push(Out::Share);
+                }
+                _ => {}
+            }
+            if let Some(mode) = add {
+                self.mode = mode;
+                match mode {
+                    Mode::AddText => {
+                        ctx.toast(Some(Icon::Pencil), "Tap the page where the text should go");
+                    }
+                    Mode::AddImage => {
+                        self.sel = None;
+                        self.pic = None;
+                        ctx.toast(Some(Icon::Photo), "Tap the page where the picture should go");
+                    }
+                    Mode::Select => {}
                 }
             }
-            Some(2) => {
-                self.mode = if self.mode == Mode::AddImage { Mode::Select } else { Mode::AddImage };
-                if self.mode == Mode::AddImage {
-                    self.sel = None;
-                    self.pic = None;
-                    ctx.toast(Some(Icon::Photo), "Tap the page where the picture should go");
-                }
-            }
-            _ => {}
         }
 
         let size_id = Id::new("edit pdf size panel");
@@ -700,7 +757,7 @@ impl EditPdf {
                     popup: Some(list_id),
                 },
             ];
-            let out = bar::sub_bar(ctx, foot, Id::new("edit pdf format bar"), &items, appear * fmt);
+            let out = bar::sub_bar_sized(ctx, foot, Id::new("edit pdf format bar"), &items, appear * fmt, shell::GROUP_H);
             bar_rect = bar_rect.union(out.rect);
             self.format_rects.clone_from(&out.rects);
             match out.tapped {
@@ -732,14 +789,19 @@ impl EditPdf {
                 vec2(out.rect.center().x - panels::WIDTH * 0.5, out.rect.min.y - 44.0),
                 vec2(panels::WIDTH, 40.0),
             );
+            // Each grows out of its own button and folds back into it.
+            let home = |i: usize| bar::disc(out.rects.get(i).copied().unwrap_or(out.rect));
             let mut v = self.size_value;
-            popup(ctx, size_id, strip, panels::WIDTH, |ui| chosen = chosen.or(panels::size(ui, &mut v)));
+            popup_from(ctx, size_id, strip, home(4), panels::WIDTH, |ui| chosen = chosen.or(panels::size(ui, &mut v)));
             self.size_value = v;
-            popup(ctx, font_id, strip, panels::WIDTH, |ui| chosen = chosen.or(panels::font(ui, &look)));
-            ctx.set(color_id.with("tint"), Some(Color::hex(look.color)));
-            popup(ctx, color_id, strip, panels::WIDTH, |ui| chosen = chosen.or(panels::color(ui, look.color)));
-            popup(ctx, align_id, strip, panels::WIDTH, |ui| chosen = chosen.or(panels::align(ui, look.align)));
-            popup(ctx, list_id, strip, panels::WIDTH, |ui| chosen = chosen.or(panels::list(ui, look.list)));
+            popup_from(ctx, font_id, strip, home(5), panels::WIDTH, |ui| chosen = chosen.or(panels::font(ui, &look)));
+            popup_from(ctx, color_id, strip, home(6), panels::WIDTH, |ui| {
+                chosen = chosen.or(panels::color(ui, look.color))
+            });
+            popup_from(ctx, align_id, strip, home(7), panels::WIDTH, |ui| {
+                chosen = chosen.or(panels::align(ui, look.align))
+            });
+            popup_from(ctx, list_id, strip, home(8), panels::WIDTH, |ui| chosen = chosen.or(panels::list(ui, look.list)));
             if let Some(f) = chosen {
                 self.apply(f);
             }
@@ -752,6 +814,10 @@ impl EditPdf {
             }
         }
         self.bar_rect = bar_rect;
+        // After the bars: an open menu takes Escape before the mode does.
+        if self.on && self.typing.is_none() && ctx.input.take_key(Key::Escape) {
+            self.back();
+        }
         if self.on && (self.drag != Vec2::ZERO || !self.tickets.is_empty()) {
             ctx.request_repaint();
         }

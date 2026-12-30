@@ -50,7 +50,7 @@ pub enum Action {
     ScrubPage(usize),
     /// The More button (it opens a menu; never asked for).
     More,
-    /// The tinted Markup button of Markup mode: leave the mode.
+    /// The tinted button of Markup or Edit Text mode: leave the mode.
     Done,
 }
 
@@ -134,6 +134,8 @@ pub struct Bars<'a> {
     /// How far Markup mode has the screen, 0 to 1, and whether its Undo and
     /// Redo would do anything.
     pub markup: f32,
+    /// How far Edit Text mode has the screen, 0 to 1.
+    pub edit: f32,
     pub can_undo: bool,
     pub can_redo: bool,
 }
@@ -150,9 +152,16 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
             .priority(100),
         Item::new(Action::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W).priority(100),
     ];
-    let mode = (bars.markup > 0.001).then(|| shell::Mode {
-        t: bars.markup,
-        button: Item::new(Action::Done, "Markup", Symbol::Glyph(Glyph::Markup), Placement::Trailing).active(true),
+    // Markup and Edit Text take the top bar the same way: the mode's button,
+    // tinted, beside More, and Undo and Redo before them.
+    let (t, name, glyph) = if bars.edit > 0.001 {
+        (bars.edit, "Edit Text", Glyph::EditText)
+    } else {
+        (bars.markup, "Markup", Glyph::Markup)
+    };
+    let mode = (t > 0.001).then(|| shell::Mode {
+        t,
+        button: Item::new(Action::Done, name, Symbol::Glyph(glyph), Placement::Trailing).active(true),
         undo: Item::new(Action::Undo, "Undo", Symbol::Glyph(Glyph::Undo), Placement::Trailing)
             .enabled(bars.can_undo),
         redo: Item::new(Action::Redo, "Redo", Symbol::Glyph(Glyph::Redo), Placement::Trailing)
@@ -227,7 +236,7 @@ fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     row(ui, c, "View Options\u{2026}", Icon::Eye, Action::Menu(MenuAction::ViewSettings));
     row(ui, c, "Organize Pages", Icon::Grid, Action::Menu(MenuAction::Pages));
     // In Markup, Undo and Redo are on the bar: one action, one place.
-    let history = bars.markup <= 0.001;
+    let history = bars.markup <= 0.001 && bars.edit <= 0.001;
     if ui.add(MenuItem::new("More").icon(Icon::Ellipsis).expands(tools.open)).clicked() {
         tools.open = !tools.open;
     }
@@ -277,36 +286,45 @@ fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
         out.push(Action::Share);
         return true;
     }
+    // Short, so it opens quickly: three side by side, a few rows, the rest
+    // under More.
+    let key = Id::new("viewer doc more");
+    let (mut open, seen): (bool, u64) = ui.ctx.get(key);
+    if ui.ctx.frame > seen + 1 {
+        open = false;
+    }
     let c = &mut chosen;
-    let star = if bars.starred { "Remove from Starred" } else { "Add to Starred" };
-    row(ui, c, star, Icon::Star, Action::Menu(MenuAction::Star));
+    let star = if bars.starred { "Unstar" } else { "Star" };
+    let cells = [(Icon::Star, star), (Icon::Pencil, "Rename"), (Icon::Folder, "Move")];
+    match MenuActions::new(&cells).show(ui) {
+        Some(0) => *c = Some(Action::Menu(MenuAction::Star)),
+        Some(1) => *c = Some(Action::Menu(MenuAction::Rename)),
+        Some(_) => *c = Some(Action::Menu(MenuAction::Move)),
+        None => {}
+    }
     menu_divider(ui);
-    row(ui, c, "Rename\u{2026}", Icon::Pencil, Action::Menu(MenuAction::Rename));
-    row(ui, c, "Move\u{2026}", Icon::Folder, Action::Menu(MenuAction::Move));
     row(ui, c, "Duplicate", Icon::Copy, Action::Menu(MenuAction::SaveCopy));
-    menu_divider(ui);
     row(ui, c, "Export\u{2026}", Icon::Share, Action::Menu(MenuAction::ExportAs));
-    if bars.pdf {
-        row(ui, c, "Compress\u{2026}", Icon::Archive, Action::Menu(MenuAction::Compress));
-        row(ui, c, "Combine With\u{2026}", Icon::Layers, Action::Menu(MenuAction::Combine));
-        row(ui, c, "Split\u{2026}", Icon::Scissors, Action::Menu(MenuAction::Split));
-        menu_divider(ui);
-        row(ui, c, "Lock\u{2026}", Icon::Lock, Action::Menu(MenuAction::SetPassword));
-    } else {
-        menu_divider(ui);
-    }
     row(ui, c, "Print\u{2026}", Icon::Printer, Action::Menu(MenuAction::Print));
-    let tabs = bars.pdf && bars.tabs > 0;
-    if tabs || bars.open {
-        menu_divider(ui);
+    if ui.add(MenuItem::new("More").icon(Icon::Ellipsis).expands(open)).clicked() {
+        open = !open;
     }
-    if tabs {
-        let label = format!("Tabs ({})\u{2026}", bars.tabs);
-        row(ui, c, &label, Icon::Window, Action::Menu(MenuAction::Tabs));
+    if open {
+        if bars.pdf {
+            row(ui, c, "Compress\u{2026}", Icon::Archive, Action::Menu(MenuAction::Compress));
+            row(ui, c, "Combine With\u{2026}", Icon::Layers, Action::Menu(MenuAction::Combine));
+            row(ui, c, "Split\u{2026}", Icon::Scissors, Action::Menu(MenuAction::Split));
+            row(ui, c, "Lock\u{2026}", Icon::Lock, Action::Menu(MenuAction::SetPassword));
+        }
+        if bars.pdf && bars.tabs > 0 {
+            let label = format!("Tabs ({})\u{2026}", bars.tabs);
+            row(ui, c, &label, Icon::Window, Action::Menu(MenuAction::Tabs));
+        }
+        if bars.open {
+            row(ui, c, "Open Another File\u{2026}", Icon::Document, Action::Open);
+        }
     }
-    if bars.open {
-        row(ui, c, "Open Another File\u{2026}", Icon::Document, Action::Open);
-    }
+    ui.ctx.set(key, (open, ui.ctx.frame));
     if let Some(a) = chosen {
         out.push(a);
         return true;

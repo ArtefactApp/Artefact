@@ -1,8 +1,10 @@
 //! Text selection: a long press selects the word under the finger, two
 //! teardrop handles stretch it (the system magnifies what is under the
-//! finger meanwhile), and a glass menu card by it (an icon row, a divider,
-//! text rows) marks, copies, translates, shares or reads it. A tap anywhere
-//! clears it.
+//! finger meanwhile), and iOS's edit menu by it, one glass capsule: Copy,
+//! Highlight, Add Note, Read Aloud and a chevron. Highlight turns the
+//! capsule into five colours, Underline and Strikethrough; the chevron opens
+//! a menu of the rest (Translate, Share, Bold, Edit Text, and what a narrow
+//! screen left out). A tap anywhere clears it.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -11,10 +13,10 @@ use std::sync::Arc;
 use rust_glass::Painter;
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
+use rust_glass::widgets::popup::{glyph_alpha, hand_over, popup_from, popup_progress, publish_fill};
 use rust_glass::widgets::press::flat_press;
 
 use super::canvas::{Overlay, PageMap};
-use super::sheets::pressed;
 use crate::backend::{Backend, Fetch, PageText, PtRect};
 use crate::mock::DocId;
 
@@ -22,16 +24,26 @@ use crate::mock::DocId;
 const SLOP: f32 = 12.0;
 use super::annotate::MarkupKind;
 use super::annotate::glyph::{self, Mark};
-use crate::kit::line_icons::{self, Line};
+use super::annotate::model::{Rgb, color_of};
+use crate::kit::line_icons::Line;
+use crate::kit::menu::{Art, Cell, Row, cells, menu_divider};
 
 const KNOB: f32 = 9.0;
 
-/// The menu: its width, the room between it and the selection, its rows.
-const MENU_W: f32 = 236.0;
-const MENU_GAP: f32 = 29.0;
-const PAD: f32 = 6.0;
-const ICONS_H: f32 = 61.0;
-const ROW_H: f32 = 46.0;
+/// The edit menu: its height, the room over the selection, under it (past
+/// the handles), a word's padding, the chevron's cell, a colour's and the
+/// width of its menu.
+const STRIP_H: f32 = 44.0;
+const ABOVE: f32 = 10.0;
+const BELOW: f32 = KNOB * 2.0 + 10.0;
+const WORD_PAD: f32 = 13.0;
+const CHEVRON_W: f32 = 42.0;
+const SWATCH_W: f32 = 40.0;
+const MORE_W: f32 = 230.0;
+
+/// The highlight colours: yellow, green, blue, pink, purple.
+const HIGHLIGHTS: [(Rgb, &str); 5] =
+    [(0xFFD100, "Yellow"), (0x6AD928, "Green"), (0x5AC8FA, "Blue"), (0xFF6482, "Pink"), (0xAF7AFF, "Purple")];
 
 /// What the document lets the menu do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,8 +62,12 @@ impl Default for Perms {
 /// The menu as last shown, kept so it can fade away.
 #[derive(Clone)]
 struct Shot {
-    rect: Rect,
-    down: bool,
+    /// The selection's middle, top and bottom on screen, and where the menu
+    /// may be.
+    cx: f32,
+    top: f32,
+    bottom: f32,
+    area: Rect,
     perms: Perms,
     sel: Sel,
     words: String,
@@ -60,75 +76,79 @@ struct Shot {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Item {
-    Comment,
-    Bold,
-    Highlight,
-    Underline,
-    Strike,
-    EditText,
     Copy,
+    Highlight,
+    Note,
+    Read,
     Translate,
     Share,
-    Read,
+    Bold,
+    EditText,
 }
 
 impl Item {
-    fn label(self) -> &'static str {
+    fn label(self, reading: bool) -> &'static str {
         match self {
-            Item::Comment => "Add comment",
-            Item::Bold => "Bold",
+            Item::Copy => "Copy",
             Item::Highlight => "Highlight",
-            Item::Underline => "Underline",
-            Item::Strike => "Strikethrough",
-            Item::EditText => "Edit text",
-            Item::Copy => "Copy text",
+            Item::Note => "Add Note",
+            Item::Read if reading => "Read From Here",
+            Item::Read => "Read Aloud",
             Item::Translate => "Translate",
             Item::Share => "Share",
-            Item::Read => "Read aloud",
+            Item::Bold => "Bold",
+            Item::EditText => "Edit Text",
         }
     }
 
-    fn draw(self, ui: &mut Ui, c: Vec2, size: f32, ink: Color) {
+    fn art(self) -> Art {
         match self {
-            Item::Comment => glyph::draw(ui, c, size, Mark::Comment, ink),
-            Item::Highlight => glyph::draw(ui, c, size, Mark::Highlighter, ink),
-            Item::Underline => glyph::draw(ui, c, size, Mark::Underline, ink),
-            Item::Strike => glyph::draw(ui, c, size, Mark::Strikethrough, ink),
-            Item::Translate => glyph::draw(ui, c, size, Mark::Translate, ink),
-            Item::Bold => line_icons::draw(ui, c, size, Line::Bold, ink),
-            Item::EditText => line_icons::draw(ui, c, size, Line::EditDoc, ink),
-            Item::Read => line_icons::draw(ui, c, size, Line::Speech, ink),
-            Item::Copy => ui.painter().icon(c, size, Icon::Copy, ink),
-            Item::Share => ui.painter().icon(c, size, Icon::Share, ink),
+            Item::Copy => Icon::Copy.into(),
+            Item::Highlight => Mark::Highlighter.into(),
+            Item::Note => Mark::Comment.into(),
+            Item::Read => Art::Line(Line::Speech),
+            Item::Translate => Mark::Translate.into(),
+            Item::Share => Icon::Share.into(),
+            Item::Bold => Art::Line(Line::Bold),
+            Item::EditText => Art::Line(Line::EditDoc),
         }
     }
 }
 
-/// The icon row: each with whether the document allows it.
-fn icon_row(p: &Perms) -> Vec<(Item, bool)> {
-    let mut v = vec![(Item::Comment, p.annotate)];
-    if p.edit {
-        v.push((Item::Bold, true));
-    }
-    v.extend([(Item::Highlight, p.annotate), (Item::Underline, p.annotate), (Item::Strike, p.annotate)]);
-    v
-}
-
-/// The text rows under the divider.
-fn text_rows(p: &Perms) -> Vec<Item> {
+/// The words of the capsule, in order.
+fn strip_items(p: &Perms) -> Vec<Item> {
     let mut v = Vec::new();
-    if p.edit {
-        v.push(Item::EditText);
-    }
     if p.copy {
-        v.extend([Item::Copy, Item::Translate, Item::Share]);
+        v.push(Item::Copy);
+    }
+    if p.annotate {
+        v.extend([Item::Highlight, Item::Note]);
     }
     v.push(Item::Read);
     v
 }
 
-fn menu_height(p: &Perms) -> f32 {
-    PAD + ICONS_H + 5.0 + ROW_H * text_rows(p).len() as f32 + PAD
+/// What the chevron's menu has, besides what did not fit the capsule.
+fn more_items(p: &Perms) -> Vec<Item> {
+    let mut v = Vec::new();
+    if p.copy {
+        v.extend([Item::Translate, Item::Share]);
+    }
+    if p.edit {
+        v.extend([Item::Bold, Item::EditText]);
+    }
+    v
+}
+
+/// How many of the words, `widths` wide, a capsule in `room` holds beside
+/// its chevron: the first ones, at least one.
+fn fitting(widths: &[f32], room: f32) -> usize {
+    let mut used = CHEVRON_W;
+    let n = widths.iter().take_while(|w| {
+        used += **w;
+        used <= room
+    });
+    n.count().max(1).min(widths.len())
 }
 
 /// A selection on one page: glyph indices, `anchor` where it began.
@@ -149,9 +169,9 @@ impl Sel {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Copy(String),
-    /// Mark the selection (highlight, underline, strike): its page and one
-    /// rectangle per line (points).
-    Mark(MarkupKind, usize, Vec<Rect>),
+    /// Mark the selection (highlight, underline, strike): its page, one
+    /// rectangle per line (points) and the colour picked (else the saved one).
+    Mark(MarkupKind, usize, Vec<Rect>, Option<Rgb>),
     /// A comment on the selection.
     Comment(usize, Vec<Rect>),
     /// Read aloud from the selection's first glyph: page, glyph.
@@ -182,6 +202,10 @@ pub struct Select {
     /// A tool of the page has the pointer: no selecting by mouse.
     no_mouse: bool,
     reading: bool,
+    /// Highlight was tapped: the capsule has the colours.
+    colors: bool,
+    #[cfg(test)]
+    menu_at: Rect,
 }
 
 fn rect(r: &PtRect) -> Rect {
@@ -231,9 +255,16 @@ impl Select {
         self.sel.is_some()
     }
 
+    /// Where the edit menu was last drawn (the captures tap it).
+    #[cfg(test)]
+    pub fn menu_rect(&self) -> Rect {
+        self.menu_at
+    }
+
     pub fn clear(&mut self) {
         self.sel = None;
         self.dragging = None;
+        self.colors = false;
     }
 
     /// What the menu asked for since the last call.
@@ -246,85 +277,204 @@ impl Select {
         Some(self.texts.get(&s.page)?.text(s.range()))
     }
 
-    /// The menu card: unfolds out of the selection on the glass spring
-    /// (0.68 damping, stiffness 420), folds back when `open` is false.
+    /// The edit menu: fades and grows a little out of the selection, and
+    /// goes when `open` is false.
     fn menu(&mut self, ui: &mut Ui, id: Id, open: bool) {
         let mid = id.with("menu");
-        let p = ui.ctx.animate(mid.with("unfold"), open as u32 as f32, Tuning::new(0.31, 0.68));
-        let alpha = (p * 1.6).clamp(0.0, 1.0);
-        let Some(shot) = &self.shot else { return };
-        if !open && alpha < 0.01 {
-            self.shot = None;
+        let more = mid.with("more");
+        let p = ui.ctx.animate(mid.with("in"), open as u32 as f32, Tuning::new(0.26, 1.0));
+        let p = p.clamp(0.0, 1.0);
+        if !open {
+            ui.ctx.set_popup(more, false);
+        }
+        if self.shot.is_none() {
             return;
         }
-        let full = shot.rect;
-        let size = vec2(full.width() * (0.6 + 0.4 * p), full.height() * (0.4 + 0.6 * p));
-        let min_y = if shot.down { full.min.y } else { full.max.y - size.y };
-        let card = Rect::from_min_size(vec2(full.center().x - size.x * 0.5, min_y), size);
+        if !open && p < 0.01 && popup_progress(ui.ctx, more) < 0.01 {
+            self.shot = None;
+            self.colors = false;
+            return;
+        }
+        let Some(shot) = self.shot.clone() else { return };
+        // Words to colours and back: the old go, then the new come, as the
+        // capsule takes its new width.
+        let turn = ui.ctx.animate(mid.with("colors"), self.colors as u32 as f32, Tuning::new(0.3, 1.0));
+        let turn = turn.clamp(0.0, 1.0);
+        let words_a = (1.0 - turn * 2.0).max(0.0);
+        let colors_a = (turn * 2.0 - 1.0).max(0.0);
+
+        let style = TextStyle::new(15.0).weight(Weight::Medium);
+        let all = strip_items(&shot.perms);
+        let labels: Vec<_> = all.iter().map(|i| ui.layout_text(i.label(self.reading), &style)).collect();
+        let widths: Vec<f32> = labels.iter().map(|l| l.size.x + 2.0 * WORD_PAD).collect();
+        let area = shot.area;
+        let n = fitting(&widths, area.width() - 16.0);
+        let mut rest: Vec<Item> = all[n..].to_vec();
+        rest.extend(more_items(&shot.perms));
+        let chevron = !rest.is_empty();
+        let words_w = widths[..n].iter().sum::<f32>() + if chevron { CHEVRON_W } else { 8.0 };
+        let colors_w = SWATCH_W * 7.0 + 16.0;
+        let w = words_w + (colors_w - words_w) * turn;
+
+        let above = shot.top - ABOVE - STRIP_H;
+        let y = if above >= area.min.y + 64.0 {
+            above
+        } else {
+            (shot.bottom + BELOW).min(area.max.y - 64.0 - STRIP_H).max(area.min.y + 8.0)
+        };
+        let x = (shot.cx - w * 0.5).clamp(area.min.x + 8.0, (area.max.x - w - 8.0).max(area.min.x + 8.0));
+        let full = Rect::from_min_size(vec2(x, y), vec2(w, STRIP_H));
+        #[cfg(test)]
+        {
+            self.menu_at = full;
+        }
+        let card = full.scale_from_center(0.9 + 0.1 * p, 0.9 + 0.1 * p);
         let layer = ui.ctx.layer(mid, Order::Popup);
         if open {
             ui.ctx.interact(mid.with("block"), card, Rect::EVERYTHING, layer, Sense::Hover);
         }
-        let mut g = Glass::new(card, Corner::Radius(22.0), ui.ctx.theme.regular).presence(alpha);
+        let mut g = Glass::new(card, Corner::Capsule, ui.ctx.theme.regular).presence(p);
         let a = ui.ctx.prepare_glass(mid, &mut g, true);
         ui.ctx.painter(layer, Rect::EVERYTHING).glass(&g);
         let mut mu = Ui::new(ui.ctx, layer, mid, full);
         mu.surface = a.surface();
         mu.clip = card;
-        mu.opacity = alpha;
         mu.enabled = open;
         let ink = mu.surface.text_color();
+        let line = ink.fade(0.14);
         let mut picked = None;
-        let icons = icon_row(&shot.perms);
-        let cell = full.width() / icons.len() as f32;
-        for (i, (item, allowed)) in icons.iter().enumerate() {
-            let c = vec2(full.min.x + cell * (i as f32 + 0.5), full.min.y + PAD + ICONS_H * 0.5);
-            let r = Rect::from_center_size(c, vec2(cell.min(46.0), 48.0));
-            let res = mu.interact(mid.with(("icon", i)), r, Sense::Click);
-            let k = flat_press(mu.ctx, &res);
-            let tint = if !*allowed { ink.fade(0.35) } else { ink };
-            item.draw(&mut mu, c, 23.0 * k, tint);
-            if let Some(n) = mu.access(res.id, Role::Button, r) {
-                n.label(item.label());
+        let mut color = None;
+        let mut mark = None;
+        let mut chevron_at = None;
+
+        if words_a > 0.0 {
+            mu.opacity = p * words_a;
+            let mut at = full.min.x + if chevron { 0.0 } else { 4.0 };
+            for (i, item) in all[..n].iter().enumerate() {
+                let r = Rect::from_min_size(vec2(at, full.min.y), vec2(widths[i], STRIP_H));
+                at += widths[i];
+                let res = mu.interact(mid.with(("word", i)), r, Sense::Click);
+                let k = flat_press(mu.ctx, &res);
+                let l = &labels[i];
+                let shade = if res.held { 0.6 } else { 1.0 };
+                mu.painter().text(r.center() - l.size * 0.5 * k, l, ink.fade(shade));
+                if i + 1 < n || chevron {
+                    let sep = Rect::from_center_size(vec2(r.max.x, r.center().y), vec2(1.0, 18.0));
+                    mu.painter().fill(sep, 0.0, line);
+                }
+                if let Some(node) = mu.access(res.id, Role::Button, r) {
+                    node.label(item.label(self.reading));
+                }
+                if res.clicked && open && !self.colors {
+                    mu.ctx.haptic(Feel::Tap);
+                    picked = Some(*item);
+                }
             }
-            if res.clicked && *allowed && open {
-                mu.ctx.haptic(Feel::Tap);
-                picked = Some(*item);
+            if chevron {
+                let cell = Rect::from_min_size(vec2(at, full.min.y), vec2(CHEVRON_W, STRIP_H));
+                let home = Rect::from_center_size(cell.center(), Vec2::splat(36.0));
+                chevron_at = Some(home);
+                let res = mu.interact(mid.with("chevron"), cell, Sense::Click);
+                let k = flat_press(mu.ctx, &res);
+                mu.ctx.set(more.with("shape"), Some((mu.ctx.frame, home)));
+                if hand_over(mu.ctx, more) {
+                    publish_fill(mu.ctx, more, mu.surface.fill_color().fade(0.0));
+                }
+                let shown = glyph_alpha(mu.ctx, more, 0.22);
+                mu.painter().icon(cell.center(), 16.0 * k, Icon::ChevronRight, ink.fade(shown));
+                if let Some(node) = mu.access(res.id, Role::Button, cell) {
+                    node.label("More");
+                }
+                if res.clicked && open && !self.colors && !mu.ctx.popup_open(more) {
+                    mu.ctx.haptic(Feel::Tap);
+                    mu.ctx.set_popup(more, true);
+                }
             }
         }
-        let mut y = full.min.y + PAD + ICONS_H;
-        let line = ink.fade(0.12);
-        mu.painter().fill(Rect::from_min_size(vec2(full.min.x + 16.0, y), vec2(full.width() - 32.0, 1.0)), 0.0, line);
-        y += 5.0;
-        for (i, item) in text_rows(&shot.perms).iter().enumerate() {
-            let r = Rect::from_min_size(vec2(full.min.x, y), vec2(full.width(), ROW_H));
-            y += ROW_H;
-            let res = mu.interact(mid.with(("row", i)), r, Sense::Click);
-            // The wash under a held row fades in and out.
-            let wash = pressed(mu.ctx, &res);
-            if wash > 0.01 {
-                mu.painter().fill(r.shrink2(vec2(6.0, 1.0)), 12.0, ink.fade(0.07 * wash));
+        if colors_a > 0.0 {
+            mu.opacity = p * colors_a;
+            let start = full.center().x - SWATCH_W * 3.5;
+            for i in 0..7 {
+                let r = Rect::from_min_size(
+                    vec2(start + SWATCH_W * i as f32, full.min.y),
+                    vec2(SWATCH_W, STRIP_H),
+                );
+                let res = mu.interact(mid.with(("swatch", i)), r, Sense::Click);
+                let k = flat_press(mu.ctx, &res);
+                let name = match i {
+                    0..=4 => {
+                        let dot = Rect::from_center_size(r.center(), Vec2::splat(26.0 * k));
+                        let mut pt = mu.painter();
+                        pt.fill(dot, Corner::Capsule, color_of(HIGHLIGHTS[i].0));
+                        pt.stroke(dot, Corner::Capsule, 1.0, Color::black(0.12));
+                        HIGHLIGHTS[i].1
+                    }
+                    5 => {
+                        glyph::draw(&mut mu, r.center(), 22.0 * k, Mark::Underline, ink);
+                        "Underline"
+                    }
+                    _ => {
+                        glyph::draw(&mut mu, r.center(), 22.0 * k, Mark::Strikethrough, ink);
+                        "Strikethrough"
+                    }
+                };
+                if let Some(node) = mu.access(res.id, Role::Button, r) {
+                    node.label(name);
+                }
+                if res.clicked && open && self.colors {
+                    mu.ctx.haptic(Feel::Tap);
+                    match i {
+                        0..=4 => color = Some(HIGHLIGHTS[i].0),
+                        5 => mark = Some(MarkupKind::Underline),
+                        _ => mark = Some(MarkupKind::Strike),
+                    }
+                }
             }
-            item.draw(&mut mu, vec2(r.min.x + 30.0, r.center().y), 20.0, ink);
-            let label = if *item == Item::Read && self.reading { "Read from here" } else { item.label() };
-            let t = mu.layout_text(label, &TextStyle::new(16.0));
-            mu.painter().text(vec2(r.min.x + 54.0, r.center().y - t.size.y * 0.5), &t, ink);
-            if let Some(n) = mu.access(res.id, Role::Button, r) {
-                n.label(label);
+        }
+
+        // The rest, out of the chevron and back into it.
+        let home = chevron_at.unwrap_or_else(|| {
+            Rect::from_center_size(vec2(full.max.x - CHEVRON_W * 0.5, full.center().y), Vec2::splat(36.0))
+        });
+        let quick: Vec<Item> =
+            rest.iter().copied().filter(|i| matches!(i, Item::Translate | Item::Share | Item::Bold)).collect();
+        let rows: Vec<Item> = rest.iter().copied().filter(|i| !quick.contains(i)).collect();
+        let reading = self.reading;
+        let mut close = false;
+        popup_from(ui.ctx, more, home, home, MORE_W, |m| {
+            let row: Vec<Cell> = quick
+                .iter()
+                .map(|i| Cell { art: i.art(), label: i.label(reading), name: i.label(reading), enabled: true })
+                .collect();
+            if let Some(i) = cells(m, &row) {
+                picked = Some(quick[i]);
+                close = true;
             }
-            if res.clicked && open {
-                mu.ctx.haptic(Feel::Tap);
-                picked = Some(*item);
+            if !quick.is_empty() && !rows.is_empty() {
+                menu_divider(m);
             }
+            for item in &rows {
+                if Row::new(item.label(reading), item.art()).show(m) {
+                    picked = Some(*item);
+                }
+            }
+        });
+        if close {
+            ui.ctx.set_popup(more, false);
+        }
+
+        let Shot { sel, words, page_rects, .. } = shot;
+        if let Some(c) = color {
+            self.asks.push(Ask::Mark(MarkupKind::Highlight, sel.page, page_rects.clone(), Some(c)));
+        }
+        if let Some(kind) = mark {
+            self.asks.push(Ask::Mark(kind, sel.page, page_rects.clone(), None));
         }
         let Some(item) = picked else { return };
-        let Shot { sel, words, page_rects, .. } = shot.clone();
         match item {
-            Item::Comment => self.asks.push(Ask::Comment(sel.page, page_rects)),
+            Item::Highlight => self.colors = true,
+            Item::Note => self.asks.push(Ask::Comment(sel.page, page_rects)),
             Item::Bold => self.asks.push(Ask::Bold(sel.page, page_rects, words)),
-            Item::Highlight => self.asks.push(Ask::Mark(MarkupKind::Highlight, sel.page, page_rects)),
-            Item::Underline => self.asks.push(Ask::Mark(MarkupKind::Underline, sel.page, page_rects)),
-            Item::Strike => self.asks.push(Ask::Mark(MarkupKind::Strike, sel.page, page_rects)),
             Item::EditText => {
                 let at = page_rects.first().map_or(Vec2::ZERO, |r| r.center());
                 self.asks.push(Ask::EditText(sel.page, at));
@@ -437,26 +587,15 @@ impl Overlay for Select {
         } else if std::mem::take(&mut self.magnified) {
             ui.ctx.magnify(None);
         }
-        // Where the menu goes: below the selection when there is room, else above.
-        let area = map.area();
+        // The menu keeps to the selection's middle, over it when there is room.
         let sel_now = self.sel.unwrap_or(sel);
         let top = rects.iter().map(|r| r.min.y).fold(f32::MAX, f32::min);
         let bottom = rects.iter().map(|r| r.max.y).fold(f32::MIN, f32::max);
-        let cx = (first.min.x + last.max.x) * 0.5;
-        let h = menu_height(&self.perms);
-        let below = bottom + MENU_GAP;
-        let max_bottom = area.max.y - 64.0;
-        let (y, down) = if below + h < max_bottom {
-            (below, true)
-        } else {
-            let up = top - MENU_GAP - h;
-            let y = up.max(area.min.y + 64.0).min((max_bottom - h).max(area.min.y + 8.0));
-            (y, false)
-        };
-        let x = (cx - MENU_W * 0.5).clamp(area.min.x + 8.0, (area.max.x - MENU_W - 8.0).max(area.min.x + 8.0));
         self.shot = Some(Shot {
-            rect: Rect::from_min_size(vec2(x, y), vec2(MENU_W, h)),
-            down,
+            cx: (first.min.x + last.max.x) * 0.5,
+            top,
+            bottom,
+            area: map.area(),
             perms: self.perms,
             sel: sel_now,
             words: self.text().unwrap_or_default(),
@@ -504,6 +643,7 @@ impl Overlay for Select {
             return false;
         }
         self.sel = Some(Sel { page, anchor: word.start, focus: word.end - 1 });
+        self.colors = false;
         true
     }
 }
@@ -515,11 +655,18 @@ mod tests {
     #[test]
     fn the_menu_follows_the_permissions() {
         let all = Perms::default();
-        assert_eq!(icon_row(&all).len(), 5);
-        assert_eq!(text_rows(&all).len(), 5);
+        assert_eq!(strip_items(&all), vec![Item::Copy, Item::Highlight, Item::Note, Item::Read]);
+        assert_eq!(more_items(&all).len(), 4);
         let locked = Perms { copy: false, annotate: false, edit: false };
-        assert!(icon_row(&locked).iter().all(|(_, ok)| !ok));
-        assert_eq!(text_rows(&locked), vec![Item::Read]);
-        assert!(menu_height(&locked) < menu_height(&all));
+        assert_eq!(strip_items(&locked), vec![Item::Read]);
+        assert!(more_items(&locked).is_empty());
+    }
+
+    #[test]
+    fn a_narrow_screen_keeps_the_first_words() {
+        let words = [61.0, 91.0, 92.0, 102.0];
+        assert_eq!(fitting(&words, 412.0), 4);
+        assert_eq!(fitting(&words, 344.0), 3);
+        assert_eq!(fitting(&words, 40.0), 1);
     }
 }

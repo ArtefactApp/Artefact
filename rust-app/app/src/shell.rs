@@ -277,6 +277,18 @@ fn reveal_of(v: f32) -> (f32, f32, f32) {
 }
 
 static TOUCH: std::sync::Mutex<Option<(f32, f32)>> = std::sync::Mutex::new(None);
+/// Where the open document rose from.
+static OPENED_AT: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
+/// The thumbnail tapped to open a document, until the move takes it.
+static TAPPED: std::sync::Mutex<Option<Rect>> = std::sync::Mutex::new(None);
+
+/// Call with the thumbnail's rectangle when a tap on it opens a document: the
+/// document pours out of it, and back into it when it closes.
+pub fn opening_from(thumbnail: Rect) {
+    if let Ok(mut t) = TAPPED.lock() {
+        *t = Some(thumbnail);
+    }
+}
 
 /// Where the finger last was: the spot a document grows out of (the middle
 /// when nothing touched the screen).
@@ -384,6 +396,8 @@ impl Shell {
                 let from_doc = is_document(from);
                 let to_doc = is_document(to);
                 let spot = last_touch(ctx);
+                let small = |at: Vec2| Rect::from_center_size(at, vec2(84.0, 108.0));
+                let home = OPENED_AT.lock().ok().and_then(|o| *o).unwrap_or_else(|| small(spot));
                 match mv {
                     // A document rises out of the touch over the desk, which stays
                     // (Kotlin's Reveal: scale 0.3 to 1, corners 44 to 0, fading in).
@@ -393,18 +407,23 @@ impl Shell {
                     // on every frame of the move.
                     Move::Push if to_doc && !from_doc => {
                         ctx.held_layer_over(("page", from), under_from, |ctx| draw(ctx, from, area, &mut scratch));
-                        let r = reveal_of(p);
-                        ctx.cached_layer_scaled_over(("page", to), r.0, spot, r.1, r.2, under_to, |ctx| {
-                            draw(ctx, to, area, nav)
-                        });
+                        // The thumbnail tapped, else a small page at the touch.
+                        let from_rect = TAPPED.lock().ok().and_then(|mut t| t.take()).unwrap_or_else(|| small(spot));
+                        let at = OPENED_AT.lock().ok().map(|mut o| *o.get_or_insert(from_rect)).unwrap_or(from_rect);
+                        ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav));
                     }
                     // and falls back into the same spot.
                     Move::Back if from_doc && !to_doc => {
                         ctx.held_layer_over(("page", to), under_to, |ctx| draw(ctx, to, area, nav));
-                        let r = reveal_of(1.0 - p);
-                        ctx.cached_layer_scaled_over(("page", from), r.0, spot, r.1, r.2, under_from, |ctx| {
+                        ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
                             draw(ctx, from, area, &mut scratch)
                         });
+                        // Gone once it has landed: the next document chooses anew.
+                        if p > 0.95
+                            && let Ok(mut o) = OPENED_AT.lock()
+                        {
+                            *o = None;
+                        }
                     }
                     // The new page comes in from the right over the old one.
                     Move::Push => {

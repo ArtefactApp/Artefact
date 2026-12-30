@@ -157,7 +157,7 @@ impl Annotator {
                         self.place_scribble(host, page, at, initials, &s, size);
                     }
                     None => {
-                        self.fill.element = kind;
+                        self.fill.pending = Some(kind);
                         self.fill_pending_scribble = Some(s);
                         ctx.toast(
                             Some(Icon::Info),

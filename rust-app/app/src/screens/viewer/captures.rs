@@ -353,8 +353,8 @@ fn viewer_shell_rest() -> Result<(), String> {
     rig.park_pointer();
     rig.wait(70);
     save(&rig, "48-more-menu-428")?;
-    // Tools opens in place, the menu stays out.
-    tap(&mut rig, vec2(250.0, 572.0));
+    // More opens in place, the menu stays out.
+    tap(&mut rig, vec2(238.0, 314.0));
     rig.park_pointer();
     rig.wait(40);
     save(&rig, "48b-more-tools-428")?;
@@ -871,3 +871,237 @@ fn viewer_markup() -> Result<(), String> {
 const ADD_TEXT_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0;
 const ADD_SHAPE_Y: f32 = 799.0 - (9.0 * 2.0 + 7.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 80.0;
 const ADD_RECTANGLE_Y: f32 = 799.0 - (9.0 * 2.0 + 13.0 * 40.0 + 2.0 * 21.4) + 9.0 + 20.0 + 200.0;
+
+/// The glass modes a viewer screen is checked in: plain, Legacy, Experimental.
+const GLASS_MODES: [&str; 3] = ["plain", "legacy", "experimental"];
+
+fn glass_mode(rig: &mut Rig, mode: &str) {
+    rig.host.ctx.theme.legacy_glass = mode == "legacy";
+    rig.host.ctx.theme.experimental_glass = mode == "experimental";
+}
+
+/// Fill & Sign and Edit Text on the owner's iPhone size, in each glass mode.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_fill_edit() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        let tag = if dark { format!("{mode}-dark") } else { mode.to_string() };
+        let mut rig = start_sized(7, dark, iphone, 47.0, 20.0, None)?;
+        glass_mode(&mut rig, mode);
+        quiet(&mut rig);
+        pump(&mut rig, 0.5);
+        tap(&mut rig, vec2(116.0, 874.0));
+        rig.park_pointer();
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("110-fill-{tag}"))?;
+        // Off the fields: Add Form Item at the finger.
+        tap(&mut rig, vec2(150.0, 520.0));
+        rig.park_pointer();
+        rig.wait(70);
+        save(&rig, &format!("111-fill-menu-{tag}"))?;
+        // A row of it puts its mark where the finger was.
+        tap(&mut rig, vec2(225.0, 724.0));
+        rig.park_pointer();
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("111b-fill-dot-{tag}"))?;
+        assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()), "the dot is placed");
+        // The form's own fields are on the last page.
+        while rig.app.screens.viewer.canvas().map().current_page() < 8 {
+            swipe(&mut rig, vec2(214.0, 700.0), vec2(214.0, 200.0), 8);
+            pump(&mut rig, 0.6);
+        }
+        for _ in 0..2 {
+            swipe(&mut rig, vec2(214.0, 700.0), vec2(214.0, 200.0), 8);
+            pump(&mut rig, 0.6);
+        }
+        rig.park_pointer();
+        pump(&mut rig, 1.5);
+        save(&rig, &format!("112-fill-fields-{tag}"))?;
+        let mut rig = start_sized(7, dark, iphone, 47.0, 20.0, None)?;
+        glass_mode(&mut rig, mode);
+        quiet(&mut rig);
+        pump(&mut rig, 0.5);
+        tap(&mut rig, vec2(179.0, 874.0));
+        rig.park_pointer();
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("120-edit-{tag}"))?;
+        // Add's menu out of the + button.
+        tap(&mut rig, vec2(54.0, 874.0));
+        rig.park_pointer();
+        rig.wait(70);
+        save(&rig, &format!("121-edit-add-{tag}"))?;
+        rig.key(Key::Escape);
+        pump(&mut rig, 1.0);
+        // A paragraph picked: the format bar on the bottom row.
+        tap(&mut rig, vec2(214.0, 196.0));
+        rig.park_pointer();
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("122-edit-picked-{tag}"))?;
+    }
+    Ok(())
+}
+
+/// Find at the foot and over the keyboard, with its options, in each glass
+/// mode.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_find() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let iphone = (428, 926);
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        let tag = if dark { format!("{mode}-dark") } else { mode.to_string() };
+        let mut rig = start_sized(1, dark, iphone, 47.0, 20.0, None)?;
+        glass_mode(&mut rig, mode);
+        quiet(&mut rig);
+        pump(&mut rig, 0.5);
+        tap(&mut rig, vec2(374.0, 874.0));
+        rig.park_pointer();
+        rig.wait(9);
+        save(&rig, &format!("130-find-coming-{tag}"))?;
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("131-find-{tag}"))?;
+        // The keyboard comes up: the bar rides on it.
+        rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 300.0]);
+        pump(&mut rig, 0.6);
+        rig.step(&[Event::Text("the".into())]);
+        pump(&mut rig, 1.5);
+        save(&rig, &format!("132-find-typed-{tag}"))?;
+        tap(&mut rig, vec2(98.0, 594.0));
+        rig.park_pointer();
+        rig.wait(70);
+        save(&rig, &format!("133-find-options-{tag}"))?;
+        rig.key(Key::Escape);
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("134-find-options-closed-{tag}"))?;
+        assert!(rig.app.screens.viewer.finding(), "Escape closes the menu before Find");
+        // Close: the viewer's groups come back.
+        tap(&mut rig, vec2(40.0, 594.0));
+        rig.park_pointer();
+        rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 0.0]);
+        pump(&mut rig, 1.0);
+        save(&rig, &format!("135-find-closed-{tag}"))?;
+        assert!(!rig.app.screens.viewer.finding());
+    }
+    Ok(())
+}
+
+/// Text selection's edit menu: the capsule, the highlight colours and the
+/// chevron's menu, in each glass mode, and on a narrow phone.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_selection() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    let phones = [((428, 926), 47.0, 20.0, "428"), ((360, 780), 24.0, 16.0, "360")];
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        for (size, top, foot, phone) in phones {
+            if phone == "360" && (mode != "plain" || dark) {
+                continue;
+            }
+            let tag = format!("{phone}-{mode}{}", if dark { "-dark" } else { "" });
+            let mut rig = start_sized(1, dark, size, top, foot, None)?;
+            glass_mode(&mut rig, mode);
+            quiet(&mut rig);
+            pump(&mut rig, 0.5);
+            // A long press on a word of the first paragraph below the picture.
+            let at = vec2(size.0 as f32 * 0.45, size.0 as f32 * 0.835);
+            rig.step(&[finger(9, Started, at), Event::PointerMoved(at), Event::PointerDown]);
+            pump(&mut rig, 0.8);
+            rig.step(&[finger(9, Ended, at), Event::PointerUp]);
+            rig.park_pointer();
+            pump(&mut rig, 1.0);
+            assert!(rig.app.screens.viewer.select.is_active(), "{tag}: a word is selected");
+            save(&rig, &format!("140-select-{tag}"))?;
+            let menu = rig.app.screens.viewer.select.menu_rect();
+            // The chevron's menu, then Highlight's colours.
+            tap(&mut rig, vec2(menu.max.x - 21.0, menu.center().y));
+            rig.park_pointer();
+            rig.wait(70);
+            save(&rig, &format!("141-select-more-{tag}"))?;
+            rig.key(Key::Escape);
+            pump(&mut rig, 1.0);
+            tap(&mut rig, vec2(menu.min.x + 92.0, menu.center().y));
+            rig.park_pointer();
+            rig.wait(8);
+            save(&rig, &format!("142-select-turning-{tag}"))?;
+            pump(&mut rig, 1.0);
+            save(&rig, &format!("143-select-colors-{tag}"))?;
+            // Yellow marks the word and lets the selection go.
+            let colors = rig.app.screens.viewer.select.menu_rect();
+            tap(&mut rig, vec2(colors.center().x - 120.0, colors.center().y));
+            rig.park_pointer();
+            pump(&mut rig, 1.0);
+            assert!(!rig.app.screens.viewer.select.is_active(), "{tag}");
+            assert!(rig.app.screens.viewer.annot.as_ref().is_some_and(|a| a.can_undo()), "{tag}: marked");
+            save(&rig, &format!("144-select-marked-{tag}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The viewer's sheets and dialogs, in each glass mode.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_sheets() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    type Open = fn(&mut super::State);
+    let sheets: [(&str, Open); 7] = [
+        ("info", |s| s.sheets.info = true),
+        ("view", |s| s.sheets.settings = true),
+        ("highlights", |s| s.sheets.highlights = true),
+        ("contents", |s| s.contents.show()),
+        ("tabs", |s| s.tabs.show()),
+        ("customize", |s| s.customize.open = true),
+        ("goto", |s| s.go_to = true),
+    ];
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        let tag = if dark { format!("{mode}-dark") } else { mode.to_string() };
+        for (name, open) in sheets {
+            let mut rig = start_sized(1, dark, (428, 926), 47.0, 20.0, None)?;
+            glass_mode(&mut rig, mode);
+            quiet(&mut rig);
+            open(&mut rig.app.screens.viewer);
+            pump(&mut rig, 1.5);
+            save(&rig, &format!("150-sheet-{name}-{tag}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Read aloud's accessory over the bottom groups, its speed menu and Stop,
+/// in each glass mode, and on a narrow phone.
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn viewer_aloud() -> Result<(), String> {
+    std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
+    crate::voice::disable();
+    let phones = [((428, 926), 47.0, 20.0, "428"), ((360, 780), 24.0, 16.0, "360")];
+    for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {
+        for (size, top, foot, phone) in phones {
+            if phone == "360" && (mode != "plain" || dark) {
+                continue;
+            }
+            let tag = format!("{phone}-{mode}{}", if dark { "-dark" } else { "" });
+            let mut rig = start_sized(1, dark, size, top, foot, None)?;
+            glass_mode(&mut rig, mode);
+            quiet(&mut rig);
+            rig.app.screens.viewer.aloud = Some(super::aloud::Aloud::new(0, None));
+            pump(&mut rig, 2.0);
+            save(&rig, &format!("160-aloud-{tag}"))?;
+            if phone == "428" {
+                tap(&mut rig, vec2(333.0, 803.5));
+                rig.park_pointer();
+                rig.wait(70);
+                save(&rig, &format!("161-aloud-speed-{tag}"))?;
+                rig.key(Key::Escape);
+                pump(&mut rig, 1.0);
+                tap(&mut rig, vec2(376.0, 803.5));
+                rig.park_pointer();
+                pump(&mut rig, 1.0);
+                assert!(rig.app.screens.viewer.aloud.is_none(), "{tag}: Stop puts it away");
+            }
+        }
+    }
+    Ok(())
+}

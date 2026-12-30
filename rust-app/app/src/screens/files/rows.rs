@@ -151,6 +151,30 @@ pub struct Select {
     pub chosen: bool,
 }
 
+/// The first page of `doc` as a texture and its size, once the file has been
+/// drawn; asked for only while its tile is on screen.
+fn picture(ui: &mut Ui, data: &mut Data, doc: &Document, at: Rect) -> Option<(ImageId, Vec2)> {
+    // A changed file asks again.
+    let key = Id::new(("file picture", doc.id.0, doc.modified.0));
+    let (mut held, failed): (Option<(ImageId, Vec2)>, bool) = ui.ctx.get(key);
+    if held.is_none() && !failed && at.intersect(ui.ctx.screen).is_positive() {
+        let mut failed = false;
+        match data.backend.file_thumbnail(doc.id, 320) {
+            crate::backend::Fetch::Ready(img) if img.width > 0 && img.height > 0 => {
+                let size = vec2(img.width as f32, img.height as f32);
+                let id = ui.ctx.add_image(img.width, img.height, img.rgba.clone());
+                held = Some((id, size));
+            }
+            crate::backend::Fetch::Pending => {
+                ui.ctx.request_repaint_after(std::time::Duration::from_millis(80));
+            }
+            _ => failed = true,
+        }
+        ui.ctx.set(key, (held, failed));
+    }
+    held
+}
+
 /// Height of a tile of the grid: the page, its name and its date.
 pub const TILE_H: f32 = 182.0;
 /// The page on a tile.
@@ -196,13 +220,34 @@ pub fn file_tile(
     let ink = if dark { Color::gray(0.97) } else { Color::gray(0.04) };
     let sink = ui.ctx.animate(r.id.with("sink"), if r.held { 0.94 } else { 1.0 }, fluid::press_in());
     let page = Rect::from_center_size(vec2(rect.center().x, rect.min.y + PAGE.y * 0.5 + 4.0), PAGE * sink);
-    ui.painter().shadow(page, 8.0, 14.0, Color::black(0.16));
-    thumb(ui, page, doc.kind);
-    if doc.starred {
+    // The file's first page; the drawn paper until it is here.
+    match picture(ui, data, doc, rect) {
+        Some((image, size)) => {
+            let fit = (PAGE.x / size.x).min(PAGE.y / size.y);
+            let shown = Rect::from_center_size(page.center(), size * fit * sink);
+            let mut p = ui.painter();
+            p.shadow(shown, 8.0, 14.0, Color::black(0.16));
+            p.fill(shown, 6.0, Color::WHITE);
+            p.image(shown, 6.0, image, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+            p.stroke(shown, 6.0, 1.0, Color::black(0.12));
+        }
+        None => {
+            ui.painter().shadow(page, 8.0, 14.0, Color::black(0.16));
+            thumb(ui, page, doc.kind);
+        }
+    }
+    if select.chosen {
+        let accent = ui.ctx.theme.accent;
+        ui.painter().stroke(page.expand(2.0), 9.0, 2.5, accent);
+    }
+    if doc.starred && !select.on {
         ui.painter().icon(page.max - vec2(12.0, 12.0), 14.0, Icon::Star, Color::YELLOW);
     }
     if select.on {
-        tick(ui, r.id, page.min + vec2(14.0, 14.0), select.chosen);
+        // A small mark at the page's foot, on white so it reads on any page.
+        let at = page.max - vec2(14.0, 14.0);
+        ui.painter().fill(Rect::from_center_size(at, Vec2::splat(22.0)), Corner::Capsule, Color::WHITE);
+        tick(ui, r.id, at, select.chosen);
     }
 
     let text_w = rect.width() - 6.0;
@@ -251,6 +296,7 @@ pub fn file_tile(
         if select.on {
             actions::with(ui.ctx, |s| s.toggle(doc.id));
         } else {
+            crate::shell::opening_from(page);
             actions::open(nav, data, doc.id);
         }
     }

@@ -76,8 +76,11 @@ final class DocBridge {
     /** What the picker that is open is for. */
     private String picking = "open";
 
+    private final ActivityResultLauncher<Uri> treePicker;
+
     DocBridge(AppCompatActivity activity) {
         this.activity = activity;
+        treePicker = activity.registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::treePicked);
         picker = activity.registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::picked);
     }
 
@@ -277,6 +280,171 @@ final class DocBridge {
             }
         }
         return out;
+    }
+
+    // ----- folders of the phone -----
+
+    private static final int FOLDER_DEPTH = 4;
+    private static final int FOLDER_FILES = 200;
+    private static final long FOLDER_FILE_BYTES = 50L * 1024 * 1024;
+    private static final String FOLDER_KINDS =
+            ".pdf .doc .docx .odt .rtf .ppt .pptx .xls .xlsx .ods .csv .txt .md .markdown .jpg .jpeg .png ";
+
+    void pickFolder() {
+        try {
+            treePicker.launch(null);
+        } catch (Exception e) {
+            Log.w(TAG, "pick folder", e);
+            toast("No app on this phone can do that.");
+        }
+    }
+
+    private void treePicked(Uri tree) {
+        if (tree == null) {
+            return;
+        }
+        try {
+            activity.getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException e) {
+            Log.w(TAG, "keep folder", e);
+        }
+        scanFolders();
+    }
+
+    private List<Uri> trees() {
+        List<Uri> out = new ArrayList<>();
+        for (android.content.UriPermission p : activity.getContentResolver().getPersistedUriPermissions()) {
+            if (p.isReadPermission() && android.provider.DocumentsContract.isTreeUri(p.getUri())) {
+                out.add(p.getUri());
+            }
+        }
+        return out;
+    }
+
+    private String folderName(Uri tree) {
+        String id = android.provider.DocumentsContract.getTreeDocumentId(tree);
+        String name = displayName(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id));
+        return safe(name);
+    }
+
+    void removeFolder(String name) {
+        for (Uri tree : trees()) {
+            if (folderName(tree).equals(name)) {
+                try {
+                    activity.getContentResolver().releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException e) {
+                    Log.w(TAG, "drop folder", e);
+                }
+            }
+        }
+        scanFolders();
+    }
+
+    /**
+     * Copies the documents of every added folder into {@code files/device/<folder>/} and tells Rust
+     * what is there, a line {@code path TAB folder} each. Copies gone from their folder are deleted.
+     */
+    void scanFolders() {
+        new Thread(() -> {
+            synchronized (DocBridge.this) {
+                File root = new File(activity.getFilesDir(), "device");
+                StringBuilder lines = new StringBuilder();
+                java.util.Set<File> kept = new java.util.HashSet<>();
+                for (Uri tree : trees()) {
+                    try {
+                        String folder = folderName(tree);
+                        File dir = new File(root, folder);
+                        //noinspection ResultOfMethodCallIgnored
+                        dir.mkdirs();
+                        walk(tree, android.provider.DocumentsContract.getTreeDocumentId(tree), dir, folder, 0, kept, lines);
+                    } catch (Exception e) {
+                        Log.w(TAG, "scan " + tree, e);
+                    }
+                }
+                File[] dirs = root.listFiles();
+                if (dirs != null) {
+                    for (File dir : dirs) {
+                        File[] files = dir.listFiles();
+                        int left = 0;
+                        if (files != null) {
+                            for (File f : files) {
+                                if (kept.contains(f)) {
+                                    left++;
+                                } else if (!f.delete()) {
+                                    left++;
+                                }
+                            }
+                        }
+                        if (left == 0) {
+                            //noinspection ResultOfMethodCallIgnored
+                            dir.delete();
+                        }
+                    }
+                }
+                send("device-folders", lines.toString());
+            }
+        }, "scan-folders").start();
+    }
+
+    private void walk(Uri tree, String parent, File dir, String folder, int depth, java.util.Set<File> kept,
+            StringBuilder lines) {
+        Uri children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
+        String[] columns = {
+            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            android.provider.DocumentsContract.Document.COLUMN_SIZE,
+            android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        };
+        try (android.database.Cursor c = activity.getContentResolver().query(children, columns, null, null, null)) {
+            while (c != null && c.moveToNext() && kept.size() < FOLDER_FILES) {
+                String id = c.getString(0);
+                String name = safe(c.getString(1));
+                if (android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2))) {
+                    if (depth < FOLDER_DEPTH && !name.startsWith(".")) {
+                        walk(tree, id, dir, folder, depth + 1, kept, lines);
+                    }
+                    continue;
+                }
+                int dot = name.lastIndexOf('.');
+                long size = c.getLong(3);
+                if (dot < 0 || size > FOLDER_FILE_BYTES
+                        || !FOLDER_KINDS.contains(name.substring(dot).toLowerCase(java.util.Locale.ROOT) + " ")) {
+                    continue;
+                }
+                long modified = c.getLong(4);
+                File target = new File(dir, name);
+                if (kept.contains(target)) {
+                    continue;
+                }
+                if (!target.isFile() || target.length() != size || (modified > 0 && target.lastModified() < modified)) {
+                    File part = new File(dir, "." + name + ".part");
+                    Uri doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id);
+                    try (InputStream in = activity.getContentResolver().openInputStream(doc);
+                         OutputStream o = new FileOutputStream(part)) {
+                        if (in == null) {
+                            continue;
+                        }
+                        byte[] buf = new byte[65536];
+                        for (int n; (n = in.read(buf)) > 0; ) {
+                            o.write(buf, 0, n);
+                        }
+                    } catch (Exception e) {
+                        Log.w(TAG, "copy " + name, e);
+                        continue;
+                    }
+                    if (!part.renameTo(target)) {
+                        continue;
+                    }
+                    if (modified > 0) {
+                        //noinspection ResultOfMethodCallIgnored
+                        target.setLastModified(modified);
+                    }
+                }
+                kept.add(target);
+                lines.append(target.getAbsolutePath()).append('\t').append(folder).append('\n');
+            }
+        }
     }
 
     // ----- writing a Markdown file back -----

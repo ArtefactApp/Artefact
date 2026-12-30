@@ -266,6 +266,15 @@ final class HostBridge {
                     case "widgets":
                         ArtefactWidgets.refresh(activity);
                         break;
+                    case "pick_folder":
+                        docs.pickFolder();
+                        break;
+                    case "scan_folders":
+                        docs.scanFolders();
+                        break;
+                    case "remove_folder":
+                        docs.removeFolder(uri.getQueryParameter("name"));
+                        break;
                     case "pick_file":
                         docs.pick(uri.getQueryParameter("purpose"), uri.getQueryParameter("types"));
                         break;
