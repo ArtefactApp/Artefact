@@ -72,7 +72,8 @@ pub fn color_grid(ui: &mut Ui, current: Rgb) -> Option<Rgb> {
 /// The opacity slider: the chosen colour fading in over a checkerboard.
 /// Returns `true` while it changes.
 pub fn opacity_slider(ui: &mut Ui, rgb: Rgb, value: &mut f32) -> bool {
-    let w = ui.available_width() - 20.0;
+    // Inset by the knob's overhang, so it never runs past the panel's edge.
+    let w = ui.available_width() - 48.0;
     ui.space(4.0);
     let (label, pct) = {
         let c = ui.surface.text_color();
@@ -89,7 +90,7 @@ pub fn opacity_slider(ui: &mut Ui, rgb: Rgb, value: &mut f32) -> bool {
     ui.space(6.0);
     let strip_h = 22.0;
     let at = ui.next_pos();
-    let strip = Rect::from_min_size(vec2(at.x + 10.0, at.y), vec2(w, strip_h));
+    let strip = Rect::from_min_size(vec2(at.x + 24.0, at.y), vec2(w, strip_h));
     let col = color_of(rgb);
     {
         let mut p = ui.painter();
@@ -112,7 +113,7 @@ pub fn opacity_slider(ui: &mut Ui, rgb: Rgb, value: &mut f32) -> bool {
     let before = *value;
     ui.in_rect(
         ui.make_id("opacity"),
-        Rect::from_min_size(vec2(at.x, at.y - 5.0), vec2(w + 20.0, strip_h + 10.0)),
+        Rect::from_min_size(vec2(at.x + 14.0, at.y - 5.0), vec2(w + 20.0, strip_h + 10.0)),
         |ui| {
             ui.add(
                 Slider::new(value, 0.25..=1.0)

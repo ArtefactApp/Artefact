@@ -22,6 +22,7 @@ use rust_glass::material::GlassShape;
 use rust_glass::motion::glass;
 use rust_glass::path::{LineCap, Path, Stroke};
 use rust_glass::prelude::*;
+use rust_glass::widgets::popup::{fill_alpha, fold_offset, glyph_alpha};
 use rust_glass::widgets::press::{PressEffect, flat_press};
 
 pub use crate::kit::tool_art::{Art, Look, TextMark};
@@ -38,6 +39,16 @@ const GROUP_CORNER: f32 = 24.0;
 /// The tools: the first one's middle from the panel's start, between two.
 const FIRST: f32 = 64.2;
 const PITCH: f32 = 48.0;
+
+/// The id of the palette's popover `which`, so a button can follow its menu.
+pub fn popover_id(which: &'static str) -> Id {
+    Id::new(("markup popover", which))
+}
+
+/// The + button's flat disc.
+pub fn plus_fill(dark: bool) -> Color {
+    if dark { Color::white(0.24) } else { Color::black(0.12) }
+}
 /// An idle tool's top under the panel's top; the chosen one stands higher.
 const REST_TOP: f32 = 28.3;
 const RAISE: f32 = 14.0;
@@ -201,7 +212,14 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
             min: vec2(body.min.x, body.min.y + 14.0),
             max: vec2(wheel_c.x - BUTTON * 0.5 - 10.0, body.max.y),
         };
-        let content_w = FIRST * 2.0 + PITCH * (p.tools.len().max(1) - 1) as f32 - 28.0;
+        let n = p.tools.len().max(1);
+        let roomy = FIRST * 2.0 + PITCH * (n - 1) as f32 - 28.0;
+        // Tighter on a narrow phone, so every tool shows whole and nothing scrolls.
+        let (first, pitch, content_w) = if roomy <= strip.width() {
+            (FIRST, PITCH, roomy)
+        } else {
+            (28.0, ((strip.width() - 56.0) / (n - 1).max(1) as f32).min(PITCH), strip.width())
+        };
         let mut tapped = None;
         let mut rects = Vec::with_capacity(p.tools.len());
         ui.in_rect("tools", strip, |ui| {
@@ -210,13 +228,13 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
                 .width(strip.width())
                 .height(strip.height())
                 .content_width(content_w)
-                .fade_sides(0.0, 18.0)
+                .fade_sides(0.0, 0.0)
                 .hide_bars()
                 .show(ui, |ui| {
                     let row = ui.allocate(vec2(content_w, strip.height()));
                     for (i, slot) in p.tools.iter().enumerate() {
-                        let x = row.min.x + FIRST + PITCH * i as f32;
-                        let cell = Rect { min: vec2(x - PITCH * 0.5, row.min.y), max: vec2(x + PITCH * 0.5, row.max.y) };
+                        let x = row.min.x + first + pitch * i as f32;
+                        let cell = Rect { min: vec2(x - pitch * 0.5, row.min.y), max: vec2(x + pitch * 0.5, row.max.y) };
                         let tid = ui.make_id(("tool", i));
                         let res = ui.interact(tid, cell, Sense::Click);
                         if let Some(n) = ui.access(tid, Role::Button, cell) {
@@ -262,8 +280,15 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
             ui.ctx.haptic(Feel::Tap);
             out.wheel = true;
         }
+        // Each button is its menu while that is out, and comes back with it.
+        let wheel_id = popover_id("color");
+        let wheel_shown = glyph_alpha(ui.ctx, wheel_id, 0.22);
+        let wheel_at = wheel_c + fold_offset(ui.ctx, wheel_id);
+        let opacity = ui.opacity;
+        ui.opacity = opacity * wheel_shown;
         let mut pt = ui.painter();
-        tool_art::color_wheel(&mut pt, wheel_c, BUTTON * wg.scale, p.color, dark);
+        tool_art::color_wheel(&mut pt, wheel_at, BUTTON * wg.scale, p.color, dark);
+        ui.opacity = opacity;
 
         let pid = id.with("plus");
         let pr = ui.interact(pid, out.plus_rect, Sense::Click);
@@ -277,11 +302,15 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
             out.plus = true;
         }
         let d = BUTTON * pg.scale;
-        let disc = Rect::from_center_size(plus_c, Vec2::splat(d));
-        let fill = if dark { Color::white(0.24) } else { Color::black(0.12) };
+        let add_id = popover_id("add");
+        let under = fill_alpha(ui.ctx, add_id);
+        let shown = glyph_alpha(ui.ctx, add_id, 0.22);
+        let at = plus_c + fold_offset(ui.ctx, add_id);
+        let disc = Rect::from_center_size(at, Vec2::splat(d));
+        let fill = plus_fill(dark);
         let mut pt = ui.painter();
-        pt.fill(disc, Corner::Capsule, fill);
-        plus(&mut pt, plus_c, 12.0 * pg.scale, ink);
+        pt.fill(disc, Corner::Capsule, fill.fade(under));
+        plus(&mut pt, at, 12.0 * pg.scale, ink.fade(shown));
         ui.opacity = 1.0;
     }
 

@@ -443,34 +443,11 @@ impl Hint {
         self.live = false;
     }
 
-    /// Draws the hint over `area` (its middle).
-    pub fn draw(&mut self, ctx: &mut Context, area: Rect) {
-        if !self.live {
-            return;
+    /// Sends the hint as a toast, once: from the top, inked for what is behind it.
+    pub fn draw(&mut self, ctx: &mut Context, _area: Rect) {
+        if std::mem::take(&mut self.live) && ctx.time - self.since < HINT_TIME {
+            ctx.toast(None, self.text.clone());
         }
-        let age = (ctx.time - self.since) as f32;
-        let total = HINT_TIME as f32;
-        if age > total + 0.3 {
-            self.live = false;
-            return;
-        }
-        let into = tween(age, 0.26, ctx.theme.motion_duration, &ctx.theme.motion_curve);
-        let out = if age > total { 1.0 - ((age - total) / 0.26).clamp(0.0, 1.0) } else { 1.0 };
-        let alpha = (into * out).clamp(0.0, 1.0);
-        let grow = if ctx.theme.reduce_motion { 1.0 } else { 0.88 + 0.12 * into };
-        ctx.request_repaint();
-        let id = Id::new("annotate hint");
-        let layer = ctx.layer(id, Order::Toast);
-        let style = TextStyle::new(15.0).weight(Weight::Medium).wrap((area.width() - 80.0).max(120.0));
-        let t = ctx.text.layout(&self.text, &style);
-        let size = t.size + vec2(36.0, 22.0);
-        let r = Rect::from_center_size(area.center() - vec2(0.0, 24.0), size).scale_from_center(grow, grow);
-        let mut g = Glass::new(r, Corner::Capsule, ctx.theme.thick).presence(alpha);
-        let a = ctx.prepare_glass(id, &mut g, false);
-        let mut p = ctx.painter(layer, Rect::EVERYTHING);
-        p.glass(&g);
-        p.opacity = alpha;
-        p.text_centered(r, &t, a.surface().text_color(), grow);
     }
 }
 

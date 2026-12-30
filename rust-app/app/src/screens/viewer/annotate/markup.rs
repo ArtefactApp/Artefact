@@ -15,7 +15,7 @@ use rust_glass::geometry::smoothstep;
 use rust_glass::path::{LineCap, LineJoin, Path, Stroke as Pen};
 use rust_glass::prelude::*;
 use rust_glass::widgets::menu::menu_divider;
-use rust_glass::widgets::popup::{hand_over, popup, popup_from, publish_plain};
+use rust_glass::widgets::popup::{hand_over, popup, popup_from, publish_fill, publish_plain};
 use rust_glass::widgets::press::flat_press;
 
 use super::bar::{self, Face, Item};
@@ -176,7 +176,7 @@ pub const MARKER_WIDTHS: [f32; 5] = [4.0, 7.0, 10.0, 15.0, 22.0];
 const ERASER_SIZES: [f32; 5] = [3.0, 6.0, 10.0, 16.0, 24.0];
 
 fn popover(which: &'static str) -> Id {
-    Id::new(("markup popover", which))
+    palette::popover_id(which)
 }
 
 /// A popover of the palette: it grows out of `home` (a tool, the colour
@@ -184,7 +184,12 @@ fn popover(which: &'static str) -> Id {
 fn popover_from(ctx: &mut Context, id: Id, home: Rect, place: Rect, width: f32, f: impl FnOnce(&mut Ui)) {
     ctx.set(id.with("shape"), Some((ctx.frame, home)));
     if hand_over(ctx, id) {
-        publish_plain(ctx, id);
+        // The + lands as its own flat disc; a tool or the wheel just clears.
+        if id == popover("add") {
+            publish_fill(ctx, id, palette::plus_fill(ctx.theme.dark));
+        } else {
+            publish_plain(ctx, id);
+        }
     }
     popup_from(ctx, id, place, home, width, f);
 }
@@ -430,7 +435,7 @@ impl Annotator {
                 moved = pickers::opacity_slider(ui, rgb, &mut opacity);
                 ui.space(2.0);
                 ui.in_rect("snap", Rect::from_min_size(ui.next_pos() + vec2(10.0, 0.0), vec2(ui.available_width() - 20.0, 40.0)), |ui| {
-                    ui.add(Toggle::new(&mut snap).label("Snap to Shape"));
+                    ui.add(Toggle::new(&mut snap).label("Snap to Shape").tint(Color::TEAL));
                 });
                 ui.allocate(vec2(ui.available_width(), 40.0));
             });
