@@ -255,7 +255,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
         ui.secondary("This style can\u{2019}t be drawn. Pick a darker ink on a lighter paper.");
     }
     let (icon, text, c) = if ed.reads {
-        (Icon::Check, "Reads correctly", Color::GREEN)
+        (Icon::Check, crate::i18n::tr("qr_pass"), Color::GREEN)
     } else {
         (Icon::Warning, RETRY, Color::ORANGE)
     };
@@ -271,7 +271,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
 
     // Appearance.
     ui.space(10.0);
-    ui.secondary("Appearance");
+    ui.secondary(crate::i18n::tr("qr_appearance"));
     let row = ui.allocate(vec2(w, 40.0));
     let (dot, gap) = (30.0, 18.0);
     let total = INKS.len() as f32 * dot + (INKS.len() - 1) as f32 * gap;
@@ -323,7 +323,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
         if chips::add(ui, ui.make_id("qr chip rounded"), "Rounded", a, false).clicked {
             ed.style.rounded = !a;
         }
-        if chips::add(ui, ui.make_id("qr chip frame"), "Frame", b, false).clicked {
+        if chips::add(ui, ui.make_id("qr chip frame"), crate::i18n::tr("qr_frame"), b, false).clicked {
             ed.style.frame = !b;
         }
         let label = if ed.style.logo.is_some() { "Change logo" } else { "Logo" };
@@ -359,7 +359,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
     });
     ui.horizontal(|ui| {
         code = ui.add_enabled(ready, |ui| ui.add(Button::new("Save to library").prominent().width(each))).clicked;
-        design = ui.add_enabled(ready, |ui| ui.add(Button::new("Save design").width(each))).clicked;
+        design = ui.add_enabled(ready, |ui| ui.add(Button::new(crate::i18n::tr("qr_save_design")).width(each))).clicked;
     });
     asked.save_code = code;
     asked.save_design = design;
@@ -381,7 +381,7 @@ pub fn show(ed: &mut Editor, ui: &mut Ui, data: &mut Data, content: &str) -> Ask
 
     // PDF.
     ui.space(6.0);
-    ui.secondary("PDF");
+    ui.secondary(crate::i18n::tr("format_pdf"));
     let mm = ed.mm.trim().parse::<f32>().ok().filter(|v| (10.0..=180.0).contains(v));
     ui.add(TextEdit::new(&mut ed.mm).hint("Size on paper (mm, 10 to 180)").width(w));
     ed.mm.retain(|c| c.is_ascii_digit() || c == '.');

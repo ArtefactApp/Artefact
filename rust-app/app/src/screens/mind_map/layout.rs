@@ -240,7 +240,7 @@ impl Layout {
             let e = extra(i);
             let blank = map.nodes[i].text.trim().is_empty();
             let shown = if blank {
-                if i == 0 { "Central idea" } else { "New idea" }
+                if i == 0 { crate::i18n::tr("mindmap_root_hint") } else { crate::i18n::tr("mindmap_node_hint") }
             } else {
                 map.nodes[i].text.as_str()
             };

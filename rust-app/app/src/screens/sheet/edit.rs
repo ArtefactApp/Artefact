@@ -168,9 +168,9 @@ impl Core {
             ctx,
             Id::new("sheet link alert"),
             &mut self.link_open,
-            "Open web page",
+            crate::i18n::tk("root_open_link_title"),
             &message,
-            &["Cancel", "Open"],
+            &[crate::i18n::tk("common_cancel"), crate::i18n::tk("common_open")],
         );
         if picked == Some(1)
             && let Some(u) = self.link_ask.clone()

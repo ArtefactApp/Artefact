@@ -112,7 +112,7 @@ pub fn section_heading(ui: &mut Ui, title: &str, custom: bool) {
     let dark = backdrop_dark(ui.ctx);
     let size = ui.ctx.theme.caption_size;
     let heading = ui.layout_text(&title.to_uppercase(), &TextStyle::new(size).weight(Weight::Semibold));
-    let tag = custom.then(|| ui.layout_text("Custom", &TextStyle::new(size + 1.0).weight(Weight::Medium)));
+    let tag = custom.then(|| ui.layout_text(crate::i18n::tr("settings_custom"), &TextStyle::new(size + 1.0).weight(Weight::Medium)));
     ui.space(10.0);
     let rect = ui.allocate(vec2(ui.available_width(), heading.size.y + 2.0));
     let ink = Surface::Content { dark }.text_color().fade(0.7);

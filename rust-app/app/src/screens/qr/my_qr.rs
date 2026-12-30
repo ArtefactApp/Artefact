@@ -416,7 +416,7 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
     st.buttons = row;
     let mut at = row.min.x;
     for (k, (label, icon)) in
-        [("Edit", Icon::Pencil), ("Save", Icon::Download), ("Share", Icon::Share)].into_iter().enumerate()
+        [(crate::i18n::tr("mindmap_edit"), Icon::Pencil), (crate::i18n::tr("common_save"), Icon::Download), (crate::i18n::tr("common_share"), Icon::Share)].into_iter().enumerate()
     {
         let cell = Rect::from_min_size(vec2(at, row.min.y), vec2(each, BUTTON));
         at += each + gap;
@@ -438,9 +438,9 @@ fn form(st: &mut MyQr, ui: &mut Ui, w: f32, act: &mut Act) {
     ui.space(10.0);
     let fields: [(&str, usize); 4] = [
         ("Your name", 100),
-        ("Phone (optional)", 50),
-        ("Email (optional)", 160),
-        ("Profile link (optional)", 240),
+        (crate::i18n::tr("my_qr_phone"), 50),
+        (crate::i18n::tr("sign_section_email"), 160),
+        (crate::i18n::tr("my_qr_link"), 240),
     ];
     for (i, (hint, limit)) in fields.into_iter().enumerate() {
         let text = match i {

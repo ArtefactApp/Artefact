@@ -166,7 +166,7 @@ pub fn top(ctx: &mut Context, area: Rect, bar: Top, menu: &mut MenuState, out: &
         });
         name_capsule(ui, name, bar.title);
         ui.in_rect("history", group, |ui| {
-            let items = [(Glyph::Undo, "Undo", bar.can_undo), (Glyph::Redo, "Redo", bar.can_redo)];
+            let items = [(Glyph::Undo, crate::i18n::tr("common_undo"), bar.can_undo), (Glyph::Redo, crate::i18n::tr("common_redo"), bar.can_redo)];
             match GlyphGroup::new(&items).show(ui) {
                 Some(0) => out.push(Action::Undo),
                 Some(_) => out.push(Action::Redo),
@@ -196,7 +196,7 @@ pub(super) fn name_capsule(ui: &mut Ui, rect: Rect, title: &str) {
     ui.interact(id, rect, Sense::Hover);
     let material = ui.ctx.theme.regular;
     let surface = ui.glass(id, rect, Corner::Capsule, material, true);
-    let words = if title.trim().is_empty() { "Mind map" } else { title.trim() };
+    let words = if title.trim().is_empty() { crate::i18n::tr("mindmap_title") } else { title.trim() };
     let size = ui.ctx.theme.body_size + 1.0;
     let room = (rect.width() - 56.0).max(20.0);
     // Kotlin's ClearType.Title: Outfit 700.
@@ -231,14 +231,14 @@ fn more_menu(ui: &mut Ui, bar: &Top, state: &mut MenuState, out: &mut Vec<Action
     let menu = MenuButton::new("").icon(Icon::Ellipsis).menu_width(250.0).show(ui, |ui| match mode {
         MenuMode::Main => {
             let items: [(&str, Icon, Action); 8] = [
-                ("Fit to screen", Icon::ChevronsUpDown, Action::Fit),
-                ("Search in map", Icon::Search, Action::Search),
-                ("Outline view", Icon::Layers, Action::Outline),
-                ("Layout", Icon::Grid, Action::Layout(bar.layout)),
-                ("Direction", Icon::Forward, Action::Direction(bar.direction)),
-                ("Save as image", Icon::Photo, Action::Export("png")),
-                ("Save as PDF", Icon::Download, Action::Export("pdf")),
-                ("Export as OPML", Icon::Share, Action::Export("opml")),
+                (crate::i18n::tr("mindmap_fit"), Icon::ChevronsUpDown, Action::Fit),
+                (crate::i18n::tr("mindmap_search"), Icon::Search, Action::Search),
+                (crate::i18n::tr("mindmap_outline"), Icon::Layers, Action::Outline),
+                (crate::i18n::tr("mindmap_layout"), Icon::Grid, Action::Layout(bar.layout)),
+                (crate::i18n::tr("mindmap_direction"), Icon::Forward, Action::Direction(bar.direction)),
+                (crate::i18n::tr("mindmap_save_image"), Icon::Photo, Action::Export("png")),
+                (crate::i18n::tr("mindmap_save_pdf"), Icon::Download, Action::Export("pdf")),
+                (crate::i18n::tr("mindmap_save_opml"), Icon::Share, Action::Export("opml")),
             ];
             for (k, (label, icon, a)) in items.into_iter().enumerate() {
                 if ui.add(MenuItem::new(label).icon(icon)).clicked() {
@@ -442,14 +442,14 @@ fn tools_rect(area: Rect, t: &Tools) -> Rect {
 
 fn face_of(tool: Tool, folded: bool) -> (Face, &'static str) {
     match tool {
-        Tool::Child => (Face::Icon(Icon::Plus), "Child"),
-        Tool::Sibling => (Face::Glyph(Glyph::RowsAdd), "Sibling"),
-        Tool::Edit => (Face::Icon(Icon::Pencil), "Edit"),
-        Tool::Colour => (Face::Icon(Icon::Palette), "Colour"),
-        Tool::Style => (Face::Icon(Icon::Star), "Style"),
-        Tool::Fold if folded => (Face::Icon(Icon::Eye), "Unfold"),
-        Tool::Fold => (Face::Glyph(Glyph::EyeOff), "Fold"),
-        Tool::Delete => (Face::Icon(Icon::Trash), "Delete"),
+        Tool::Child => (Face::Icon(Icon::Plus), crate::i18n::tr("mindmap_child")),
+        Tool::Sibling => (Face::Glyph(Glyph::RowsAdd), crate::i18n::tr("mindmap_sibling")),
+        Tool::Edit => (Face::Icon(Icon::Pencil), crate::i18n::tr("mindmap_edit")),
+        Tool::Colour => (Face::Icon(Icon::Palette), crate::i18n::tr("edit_colour")),
+        Tool::Style => (Face::Icon(Icon::Star), crate::i18n::tr("mindmap_style")),
+        Tool::Fold if folded => (Face::Icon(Icon::Eye), crate::i18n::tr("mindmap_unfold")),
+        Tool::Fold => (Face::Glyph(Glyph::EyeOff), crate::i18n::tr("mindmap_fold")),
+        Tool::Delete => (Face::Icon(Icon::Trash), crate::i18n::tr("common_delete")),
     }
 }
 
@@ -567,7 +567,7 @@ fn style_cell(ui: &mut Ui, id: Id, cell: Rect, face: Face, label: &str, t: &Tool
             }
         });
         ui.horizontal(|ui| {
-            if chip(ui, "Auto", false) {
+            if chip(ui, crate::i18n::tr("settings_theme_system"), false) {
                 pick = Some(StyleOp::Ink(None));
             }
             for k in [0, 1, 3, 6, 7] {
@@ -633,7 +633,7 @@ pub fn search(
         });
         if !query.trim().is_empty() {
             let words = match found.1 {
-                0 => "No matches".to_string(),
+                0 => crate::i18n::tr("mindmap_no_matches").to_string(),
                 n => format!("{} of {n}", found.0 + 1),
             };
             let l = ui.layout_text(&words, &TextStyle::new(12.0).weight(Weight::Medium));
@@ -726,7 +726,7 @@ fn swatch(ui: &mut Ui, k: usize, current: Option<usize>) -> bool {
         ui.ctx.haptic(Feel::Tick);
     }
     if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
-        n.label(if k == 0 { "Branch colour" } else { "Colour" });
+        n.label(if k == 0 { crate::i18n::tr("mindmap_branch_colour") } else { crate::i18n::tr("edit_colour") });
     }
     ui.ctx.focusable(r.id);
     let on = match current {
@@ -781,7 +781,7 @@ fn hint_content(ctx: &mut Context, area: Rect, opacity: f32, drop: f32, out: &mu
     on_bar(ctx, "hint", text_rect, |ui| {
         ui.opacity = opacity;
         let words =
-            "Tap an idea to pick it, tap it again to type. Drag it to move it, or drop it on another idea.";
+            crate::i18n::tr("mindmap_hint");
         let style = TextStyle::new(caption).wrap(width).align(TextAlign::Center);
         ui.space((text_rect.height() - 40.0).max(0.0));
         text::on_wallpaper(ui, words, style, 0.78);

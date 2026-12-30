@@ -144,7 +144,7 @@ pub fn show(
         *job = Some(next);
     }
     let body = crate::i18n::tr("tools_about_passwords_body");
-    alert(ctx, Id::new("about passwords"), &mut state.info, "About passwords", body, &["OK"]);
+    alert(ctx, Id::new("about passwords"), &mut state.info, crate::i18n::tr("tools_about_passwords"), body, &[crate::i18n::tr("common_ok")]);
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
         if done.ok {
             nav.back();

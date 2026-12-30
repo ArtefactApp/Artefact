@@ -57,7 +57,7 @@ impl Outline {
                     let middle =
                         Rect::from_center_size(field.center(), vec2(field.width(), ui.ctx.theme.control_height));
                     ui.in_rect(("outline row", n), middle, |ui| {
-                        let hint = if n == 0 { "Central idea" } else { "New idea" };
+                        let hint = if n == 0 { crate::i18n::tr("mindmap_root_hint") } else { crate::i18n::tr("mindmap_node_hint") };
                         let edit = ui.add(TextEdit::new(&mut text).hint(hint).frameless().width(field.width()));
                         if self.focus == Some(n) {
                             self.focus = None;

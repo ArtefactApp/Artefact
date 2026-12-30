@@ -77,12 +77,12 @@ impl MapLayout {
     /// Its name in the Layout menu.
     pub fn name(self) -> &'static str {
         match self {
-            MapLayout::Balanced => "Balanced map",
-            MapLayout::Logic => "Logic chart",
-            MapLayout::Org => "Org chart",
-            MapLayout::Tree => "Tree chart",
-            MapLayout::Timeline => "Timeline",
-            MapLayout::Radial => "Radial map",
+            MapLayout::Balanced => crate::i18n::tr("mindmap_layout_balanced"),
+            MapLayout::Logic => crate::i18n::tr("mindmap_layout_logic"),
+            MapLayout::Org => crate::i18n::tr("mindmap_layout_org"),
+            MapLayout::Tree => crate::i18n::tr("mindmap_layout_tree"),
+            MapLayout::Timeline => crate::i18n::tr("mindmap_layout_timeline"),
+            MapLayout::Radial => crate::i18n::tr("mindmap_layout_radial"),
         }
     }
 }
@@ -114,9 +114,9 @@ impl Direction {
 
     pub fn name(self) -> &'static str {
         match self {
-            Direction::Auto => "Automatic",
-            Direction::Ltr => "Left to right",
-            Direction::Rtl => "Right to left",
+            Direction::Auto => crate::i18n::tr("mindmap_dir_auto"),
+            Direction::Ltr => crate::i18n::tr("mindmap_dir_ltr"),
+            Direction::Rtl => crate::i18n::tr("mindmap_dir_rtl"),
         }
     }
 }
@@ -616,7 +616,7 @@ pub fn file_stem(map: &MindMap) -> String {
         .collect();
     let cleaned: String = cleaned.trim().chars().take(60).collect();
     let cleaned = cleaned.trim().to_string();
-    if cleaned.is_empty() { "Mind map".into() } else { cleaned }
+    if cleaned.is_empty() { crate::i18n::tr("mindmap_title").into() } else { cleaned }
 }
 
 

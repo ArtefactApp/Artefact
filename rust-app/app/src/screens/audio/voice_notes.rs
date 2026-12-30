@@ -290,7 +290,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     let mut act: Option<(VoiceId, u8)> = None;
     let mut comment = false;
     let mut order: Vec<Voice> = data.voices.clone();
-    order.sort_by_key(|v| (!v.pinned, v.updated));
+    order.sort_by_key(|v| (!v.pinned, std::cmp::Reverse(v.updated)));
     let waves: Vec<Vec<f32>> = order.iter().map(|v| st.wave(v)).collect();
     let (playing, position, looping) = (st.playing, st.position, st.looping);
     let mut loop_now: Option<bool> = None;
@@ -636,7 +636,7 @@ fn name_sheet(st: &mut State, ctx: &mut Context, data: &mut Data) {
     st.focus += 1;
     let (title, sub) = match kind {
         Naming::New => (
-            "Name this voice note",
+            crate::i18n::tr("voice_name_title"),
             format!("{}  \u{b7}  {}", Stamp::now().short_date(), waveform::clock(st.name_ms)),
         ),
         Naming::Rename(_) => ("Rename voice note", String::new()),

@@ -141,7 +141,7 @@ pub fn placeholder(ctx: &mut Context, area: Rect, nav: &mut Nav, route: Route) {
             ui.secondary("Not built yet.");
             if !nav.can_back() {
                 ui.space(12.0);
-                if ui.button("Open settings").clicked() {
+                if ui.button(crate::i18n::tr("voice_open_settings")).clicked() {
                     nav.push(Route::Settings);
                 }
             }

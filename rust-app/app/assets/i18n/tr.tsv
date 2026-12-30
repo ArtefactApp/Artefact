@@ -6,13 +6,18 @@ comments_copy_text	Metni kopyala
 comments_edit	Yorumu düzenle
 common_back	Geri
 common_cancel	İptal
+common_clear	Temizle
 common_create	Oluştur
 common_delete	Sil
 common_done	Bitti
 common_file_unreadable	Dosya okunamadı.
+common_ok	Tamam
 common_open	Aç
 common_password	Şifre
+common_pause	Duraklat
+common_play	Oynat
 common_post	Gönder
+common_redo	Yinele
 common_rename	Yeniden adlandır
 common_save	Kaydet
 common_save_copy	Kopyasını kaydet
@@ -34,6 +39,7 @@ common_tool_read_aloud	Sesli oku
 common_tool_recognize_text	Metni tanı
 common_tool_scan	Tara
 common_tool_set_password	Şifre belirle
+common_undo	Geri al
 common_wrong_password	Şifre yanlış.
 common_yesterday	Dün
 common_your_name	Adınız
@@ -51,8 +57,10 @@ desk_snapshots	Anlık görüntüler
 desk_text	Metin
 desk_word_pdf	Pdf
 edit_add_link	Bağlantı ekle
+edit_colour	Renk
 edit_font	Yazı tipi
 edit_link_address	Web adresi (https://…)
+edit_underline	Altı çizili
 empty_audio_body	Mikrofona dokunun ve konuşun. Sesli notlarınız bu telefonda kalır.
 empty_audio_title	Bir şey söyleyin
 empty_folders_title	Henüz klasör yok
@@ -90,11 +98,9 @@ folder_new	Yeni klasör
 folder_take_out	Klasörden çıkar
 format_pdf	PDF
 gm_bloom	Parlama
-gm_blur	Buzlanma
 gm_bounce	Sekme
 gm_brightness	Parlaklık
 gm_chromatic	Prizma kenarı
-gm_depth	Derinlik
 gm_duration	Süre
 gm_fine_tune	İnce ayar
 gm_press	Basma
@@ -173,7 +179,12 @@ home_tool_add_comment	Yorum ekle
 home_unstar	Yıldızı kaldır
 home_version	Sürüm %1$s (motor %2$s)
 home_version_copied	Sürüm kopyalandı
+info_author	Yazar
+info_page_size	Sayfa boyutu
 info_size	Boyut
+info_slides	Slaytlar
+info_title	Başlık
+info_where	Konum
 licences_art	Simgeler ve çizimler
 licences_data	Veriler
 licences_engines	Belge motorları
@@ -184,9 +195,13 @@ licences_role_app	Artefact'ın doğduğu Android uygulaması
 licences_role_bridge	Uygulamayı motorlarına bağlar
 licences_role_cmaps	PDF'lerdeki Çince, Japonca ve Korece metinler
 licences_role_doc_fonts	Telefonda olmayan yazı tipleriyle hazırlanmış belgeler
+licences_role_icons	Simgeler
+licences_role_mascots	Maskotlar
 licences_role_ocr	Taramalardaki metni tanır
 licences_role_pdf	PDF'leri okur, çizer, düzenler, imzalar ve kaydeder
+licences_role_pdf_fonts	Kendi yazı tiplerini içermeyen PDF'ler için yazı tipleri
 licences_role_photos	Resimlerinizi işler ve düzenler
+licences_role_rust	Motorların dili ve kitaplıkları
 licences_role_sheets	Elektronik tablolar ve formülleri
 licences_role_signatures	Yazılı imzalar
 licences_role_slides	Sunular ve slayt gösterisi
@@ -205,16 +220,42 @@ lock_note_locked	Kilitli
 lock_note_unlock	Notun kilidini aç
 lock_unlock	Kilidi aç
 lock_unlock_title	Artefact'ın kilidini aç
+md_code	Kod
 md_open_as_pages	Sayfalar olarak aç
 mindmap_add_idea	Fikir ekle
+mindmap_branch_colour	Dal rengi
+mindmap_child	Alt fikir
+mindmap_dir_auto	Otomatik
+mindmap_dir_ltr	Soldan sağa
+mindmap_dir_rtl	Sağdan sola
+mindmap_direction	Yön
+mindmap_edit	Düzenle
 mindmap_fit	Ekrana sığdır
+mindmap_fold	Daralt
+mindmap_hint	Seçmek için bir fikre dokunun, yazmak için tekrar dokunun. Taşımak için sürükleyin ya da başka bir fikrin üzerine bırakın.
 mindmap_indent	Girintiyi artır
+mindmap_layout	Yerleşim
+mindmap_layout_balanced	Dengeli harita
+mindmap_layout_logic	Mantık şeması
+mindmap_layout_org	Organizasyon şeması
+mindmap_layout_radial	Dairesel harita
+mindmap_layout_timeline	Zaman çizelgesi
+mindmap_layout_tree	Ağaç şeması
 mindmap_make	Zihin haritasına dönüştür
 mindmap_map_view	Harita görünümü
+mindmap_no_matches	Eşleşme yok
+mindmap_node_hint	Yeni fikir
 mindmap_outdent	Girintiyi azalt
+mindmap_outline	Taslak görünümü
+mindmap_root_hint	Ana fikir
+mindmap_save_image	Görüntü olarak kaydet
+mindmap_save_opml	OPML olarak dışa aktar
 mindmap_save_pdf	PDF olarak kaydet
+mindmap_search	Haritada ara
 mindmap_sibling	Kardeş fikir
+mindmap_style	Stil
 mindmap_title	Zihin haritası
+mindmap_unfold	Genişlet
 msg_compress_no_gain	Bu dosya zaten olabileceği kadar küçük.
 msg_copied	Kopyalandı
 msg_crop_all	Tüm sayfalar kırpıldı.
@@ -227,6 +268,8 @@ msg_not_opml	Bu dosya bir zihin haritası taslağı (OPML) değil.
 msg_ocr_not_installed	Bu sürümde metin tanıma yüklü değil.
 msg_ocr_nothing	Tanınması gereken sayfa yoktu
 msg_read_aloud_encrypted	Şifreyle korunan belgelerde sesli okuma kullanılamaz.
+msg_read_aloud_resumed	Kaldığınız yerden okumaya devam ediliyor
+msg_read_aloud_start_over	Baştan başla
 msg_saved_downloads	İndirilenler klasörüne %1$s olarak kaydedildi
 msg_saved_downloads_size	İndirilenler klasörüne %1$s olarak kaydedildi (%2$s)
 msg_split_pdf_only	Bölme yalnızca PDF'lerde çalışır
@@ -236,6 +279,8 @@ msg_suggestions_cleared	Öneriler temizlendi
 msg_voice_no_mic	Sesli yorumlar için mikrofon erişimi gerekiyor.
 msg_voice_no_storage	Kayıt için yeterli boş alan yok. Biraz yer açıp tekrar deneyin.
 my_qr	QR kodum
+my_qr_link	Profil bağlantısı (isteğe bağlı)
+my_qr_phone	Telefon (isteğe bağlı)
 my_qr_scan	Kişi eklemek için tarayın
 my_qr_show	QR kodumu göster
 notes_add_item	Madde ekle
@@ -244,9 +289,17 @@ notes_list_empty	Henüz içinde bir şey yok
 notes_list_title_hint	Liste adı
 notes_unpin	Sabitlemeyi kaldır
 office_export_pdf	PDF olarak dışa aktar
+office_save_as	Farklı kaydet
+pages_at_end	Sona
+pages_at_start	Başa
+pages_blank_page	Boş sayfa
 pages_extract	Ayıkla
+pages_from_file	Başka bir dosyadan
+pages_from_scan	Taramadan
+pages_insert	Ekle
 pages_rotate_left	Sol
 pages_rotate_right	Sağ
+pages_title	Sayfalar
 photo_adjust	Ayarla
 photo_blacks	Siyahlar
 photo_blur	Bulanıklaştır
@@ -273,17 +326,30 @@ photo_texture	Yumuşatma / Doku
 photo_vibrance	Canlılık
 photo_vignette	Vinyet
 photo_whites	Beyazlar
+prefs_color_blue	Mavi
+prefs_color_green	Yeşil
+prefs_color_pink	Pembe
+prefs_color_yellow	Sarı
 preview_edit	Düzenle
 preview_preferred_apps	Hızlı Önizleme için tercih edilen uygulamalar
 preview_unlock	Kilidi aç
+qr_camera_unavailable	Kamera kullanılamıyor. Yine de bir görüntüyü tarayabilirsiniz.
 qr_from_image	Görüntüden tara
+qr_image_empty	QR kodu bulunamadı. Başka bir görüntü deneyin.
 qr_scan_prompt	Kamerayı bir QR koduna doğrultun
 qr_scanner	QR Tarayıcı
 quick_todo_add_tile	Hızlı Ayarlar'da Yapılacaklar kutucuğu
 quick_todo_new_list	Yeni liste
+read_aloud_back_15	15 saniye geri
+read_aloud_forward_15	15 saniye ileri
 read_aloud_language_selected	Seçili
+read_aloud_no_voice	Sesli okuma için bu telefonda bir metin okuma sesi gerekiyor.
+read_aloud_read_again	Yeniden oku
 read_aloud_stop_reading	Okumayı durdur
+read_aloud_system_default	Sistem varsayılanı (%1$s)
 read_aloud_voice_settings	Ses ayarları
+root_licence_rust_terms	MIT, Apache-2.0 ve uyumlu lisanslar; ayrıntılar için kaynak koddaki NOTICE dosyasına bakın
+root_open_link_title	Web sayfasını aç
 root_skip	Atla
 rs_archive_n	Arşiv (%d)
 rs_arrange_categories	Kategorileri düzenle
@@ -346,9 +412,11 @@ seed_list_3	Hızlı Önizleme'yi deneyin
 seed_list_title	Başlangıç
 seed_note_body	Her gün yeni bir başlangıçtır. Onu **umut ve cesaretle** karşılayın ve her anın sizi büyümeye, eskisinden daha **parlak** ışıldamaya teşvik etmesine izin verin.
 seed_note_title	Günün düşüncesi
+service_notification_paused	Duraklatıldı
 settings_about	Hakkında
 settings_app_appearance	Uygulama görünümü
 settings_credits_body	Artefact açık kaynak üzerine kuruludur: storytold'un PdfCraft, WordCraft, DeckCraft, GridCraft ve LightCraft motorları, ArtCraft Ekibi'nin PdfCraft for Android uygulaması ve Kyant0'ın sıvı camı.
+settings_custom	Özel
 settings_customize_dock	Dock'u özelleştir
 settings_export_library	Kitaplığı dışa aktar
 settings_export_library_failed	Kitaplık dışa aktarılamadı.
@@ -395,8 +463,19 @@ settings_wallpaper_failed	Bu resim kullanılamadı
 settings_wallpaper_liquid	Sıvı
 settings_your_name	Adınız
 settings_your_name_hint	Bugün ekranındaki selamlamanın üstünde görünür
+sheet_clear	İçeriği temizle
+sheet_comma	Binlik ayırıcı
+sheet_fill	Dolgu rengi
+sheet_fill_none	Dolgu yok
+sheet_insert_column	Sütun ekle
+sheet_insert_row	Satır ekle
+sheet_not_found	Bulunamadı
 sheet_open_link	Bağlantıyı aç
+sheet_percent	Yüzde
+sheet_tap_to_type	Değer veya =formül yazmak için dokunun
+sheet_wrap	Metni kaydır
 sign_password_mismatch	Şifreler eşleşmiyor.
+sign_section_email	E-posta (isteğe bağlı)
 thought_title	Günün düşüncesi
 thoughts_audios	Ses kayıtları
 thoughts_create_new	Yeni oluştur
@@ -412,6 +491,7 @@ tool_encryption	Şifreleme
 tool_split	Böl
 tool_text_to_pdf	Metinden PDF'e
 toolbar_tool_text	Metin
+tools_about_passwords	Şifreler hakkında
 tools_about_passwords_body	Kopya AES-256 ile şifrelenir. Şifreyi güvenli bir yerde saklayın: kurtarılamaz. Şifreyi daha sonra kaldırmak için kopyayı şifresiyle açın ve Şifreyi kaldır'ı seçin.
 tools_add_files	Dosya ekle
 tools_all_pages	Tüm sayfalar
@@ -434,6 +514,13 @@ tools_filter_grayscale	Gri tonlamalı
 tools_filter_light_text	Açık renkli metin
 tools_filter_original	Orijinal
 tools_filter_whiteboard	Beyaz tahta
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	Zengin Metin Biçimi (rtf)
+tools_format_text	Düz metin (txt)
+tools_format_word	Word (docx)
 tools_or_make_new	Ya da yeni bir tane oluşturun
 tools_page_number	Sayfa %1$d
 tools_page_of	Sayfa %1$d/%2$d
@@ -461,16 +548,25 @@ viewer_add_comment	Yorum ekle
 viewer_add_image	Görüntü ekle
 viewer_add_text	Metin ekle
 viewer_copy_text	Metni kopyala
+viewer_find_in_document	Belgede bul
+viewer_find_next	Sonraki
+viewer_find_previous	Önceki
 voice_export	İndirilenler'e kaydet
 voice_export_name	Sesli not
 voice_import	Ses içe aktar
 voice_imported	Ses masanıza eklendi
 voice_limit_warning	Kayıt 30 dakikada durur.
 voice_mic_failed	Mikrofon başlatılamadı. Başka bir uygulama kullanıyor olabilir.
+voice_mic_rationale	Artefact'ın sesli yorum kaydetmek için mikrofona ihtiyacı var. Buna uygulamanın ayarlarından izin verebilirsiniz.
+voice_mic_title	Mikrofon kullanılsın mı?
 voice_name_hint	Ad
 voice_name_it	Adlandır
+voice_name_title	Bu sesli notu adlandırın
+voice_not_now	Şimdi değil
 voice_note	Sesli not
 voice_nothing_recorded	Hiçbir şey kaydedilmedi.
+voice_open_settings	Ayarları aç
+voice_record_again	Yeniden kaydet
 voice_record_comment	Sesli yorum kaydet
 voice_saved	Sesli not kaydedildi
 voice_stop_recording	Kaydı durdur
@@ -553,4 +649,13 @@ whatsnew_x_retyped	Yeniden yazılan PDF metni artık görünmez olmuyor.
 whatsnew_x_rotate	PDF metni yatay moda geçince net kalıyor.
 whatsnew_x_tabs	Uzun sayfa adları sekmelerinin içinde kalıyor.
 whatsnew_x_wallpaper	Metin özel duvar kâğıtlarının üzerinde rahatça okunuyor.
+word_align_center	Ortala
+word_align_left	Sola hizala
+word_align_right	Sağa hizala
+word_body_text	Gövde metni
+word_bold	Kalın
+word_bullets	Madde işaretleri
 word_edit	Belgeyi düzenle
+word_heading	Başlık
+word_italic	İtalik
+word_numbering	Numaralandırma
