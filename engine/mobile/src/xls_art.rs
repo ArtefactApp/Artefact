@@ -241,15 +241,34 @@ fn chart_ref(rgce: &[u8], g: &Globals) -> Option<String> {
     }
 }
 
+/// Skip a nested `BOF..EOF` substream iteratively so crafted records can neither overflow the
+/// call stack nor multiply the sheet's record budget.
+fn skip_substream(data: &[u8], mut at: usize, budget: &mut usize) -> usize {
+    let mut depth = 1usize;
+    while depth > 0 {
+        let Some(left) = budget.checked_sub(1) else { break };
+        *budget = left;
+        let Some((r, next)) = biff_at(data, at) else { break };
+        at = next;
+        match r.kind {
+            BOF => depth = depth.saturating_add(1),
+            EOF => depth -= 1,
+            _ => {}
+        }
+    }
+    at
+}
+
 /// The chart substream starting after its `BOF` at `at`: what it charts, and where it ends.
-fn chart_bits(data: &[u8], mut at: usize, g: &Globals) -> (ChartBits, usize) {
+fn chart_bits(data: &[u8], mut at: usize, g: &Globals, budget: &mut usize) -> (ChartBits, usize) {
     let mut c = ChartBits::default();
     let mut depth = 0usize;
     let mut series_depth: Option<usize> = None;
     let mut text_depth: Option<usize> = None;
     let mut text: Option<String> = None;
     let mut link = 0u16;
-    for _ in 0..MAX_RECORDS {
+    while let Some(left) = budget.checked_sub(1) {
+        *budget = left;
         let Some((r, next)) = biff_at(data, at) else { break };
         at = next;
         let b = r.body;
@@ -257,8 +276,7 @@ fn chart_bits(data: &[u8], mut at: usize, g: &Globals) -> (ChartBits, usize) {
             EOF => break,
             // a chart substream inside this one (not expected) is skipped whole
             BOF => {
-                let (_, end) = chart_bits(data, at, g);
-                at = end;
+                at = skip_substream(data, at, budget);
             }
             0x1033 => depth += 1,
             0x1034 => {
@@ -374,7 +392,9 @@ fn sheet_objects(data: &[u8], start: usize, g: &Globals) -> (Vec<u8>, Vec<(u16, 
     let mut at = start;
     let mut first = true;
     let mut in_drawing = false;
-    for _ in 0..MAX_RECORDS {
+    let mut budget = MAX_RECORDS;
+    while let Some(left) = budget.checked_sub(1) {
+        budget = left;
         let Some((r, next)) = biff_at(data, at) else { break };
         at = next;
         match r.kind {
@@ -382,7 +402,7 @@ fn sheet_objects(data: &[u8], start: usize, g: &Globals) -> (Vec<u8>, Vec<(u16, 
             BOF => {
                 // a chart's own substream follows its Obj
                 let chart = u16_at(r.body, 2) == Some(0x0020);
-                let (bits, end) = chart_bits(data, at, g);
+                let (bits, end) = chart_bits(data, at, g, &mut budget);
                 at = end;
                 if chart && let Some(last) = objects.last_mut().filter(|o| o.0 == 5 && o.1.is_none()) {
                     last.1 = Some(bits);
@@ -537,5 +557,59 @@ mod tests {
         // PtgStr
         let s = [0x17, 3, 0, b'T', b'o', b'p'];
         assert_eq!(chart_ref(&s, &g).as_deref(), Some("\"Top\""));
+    }
+
+    fn push_biff(out: &mut Vec<u8>, kind: u16, body: &[u8]) {
+        out.extend_from_slice(&kind.to_le_bytes());
+        out.extend_from_slice(&(body.len() as u16).to_le_bytes());
+        out.extend_from_slice(body);
+    }
+
+    #[test]
+    fn deeply_nested_chart_bof_records_do_not_overflow_the_stack() {
+        let mut stream = Vec::with_capacity(4 * 20_005);
+        // Sheet BOF, then 20,000 nested BOF records with no matching EOFs.
+        push_biff(&mut stream, BOF, &[0, 0, 0x10, 0]);
+        for _ in 0..20_000 {
+            push_biff(&mut stream, BOF, &[]);
+        }
+        let result = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
+            let g = Globals { bounds: Vec::new(), xti: Vec::new(), pictures: Vec::new() };
+            let (_, objects) = sheet_objects(&stream, 0, &g);
+            objects.len()
+        });
+        let joined = result.ok().and_then(|h| h.join().ok());
+        assert_eq!(joined, Some(0));
+    }
+
+    #[test]
+    fn nested_substream_inside_a_chart_is_skipped_without_losing_outer_series() {
+        let g = Globals { bounds: vec![Bound { at: 0, worksheet: true, name: "Sheet1".into() }], xti: vec![0], pictures: Vec::new() };
+        let mut stream = Vec::new();
+        push_biff(&mut stream, BOF, &[0, 0, 0x10, 0]);
+        // Obj (type 5 = chart)
+        let mut obj = vec![0u8; 6];
+        obj[4..6].copy_from_slice(&5u16.to_le_bytes());
+        push_biff(&mut stream, OBJ, &obj);
+        // Outer chart substream (dt = 0x0020)
+        push_biff(&mut stream, BOF, &[0, 0, 0x20, 0]);
+        // Nested substream carrying a decoy Bar chart record that must be ignored
+        push_biff(&mut stream, BOF, &[0, 0, 0x20, 0]);
+        push_biff(&mut stream, 0x1017, &[0, 0, 0, 0, 1, 0]);
+        push_biff(&mut stream, EOF, &[]);
+        // Outer chart: Line chart + Series with BRAI values pointing to Sheet1!$A$1
+        push_biff(&mut stream, 0x1018, &[0, 0]);
+        push_biff(&mut stream, 0x1003, &[]);
+        let mut brai = vec![1u8, 2, 0, 0, 0, 0, 7, 0];
+        brai.extend_from_slice(&[0x3A, 0, 0, 0, 0, 0, 0xC0]);
+        push_biff(&mut stream, 0x1051, &brai);
+        push_biff(&mut stream, EOF, &[]);
+        push_biff(&mut stream, EOF, &[]);
+
+        let (_, objects) = sheet_objects(&stream, 0, &g);
+        assert_eq!(objects.len(), 1);
+        let chart = objects.first().and_then(|o| o.1.as_ref());
+        assert_eq!(chart.and_then(|c| c.kind), Some(ChartKind::LineMarkers));
+        assert_eq!(chart.and_then(|c| c.series.first()).and_then(|s| s.values.as_deref()), Some("'Sheet1'!$A$1"));
     }
 }
