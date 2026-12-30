@@ -194,6 +194,83 @@ pub fn take_go() -> Vec<String> {
     std::mem::take(&mut *GO.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+/// Android delivers hardware key chords on the activity thread.
+#[cfg(target_os = "android")]
+mod hardware {
+    use super::*;
+    use rust_glass::input::{Key, Modifiers};
+
+    #[derive(Default)]
+    struct Keyboard {
+        enabled: bool,
+        find: bool,
+        typing: bool,
+        paste: String,
+        keys: Vec<(Key, Modifiers)>,
+    }
+
+    static KEYS: Mutex<Keyboard> = Mutex::new(Keyboard {
+        enabled: false, find: false, typing: false, paste: String::new(), keys: Vec::new(),
+    });
+
+    pub fn shortcut(character: i32, ctrl: bool, shift: bool, down: bool) -> bool {
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        if !input.enabled {
+            return false;
+        }
+        let key = match char::from_u32(character as u32) {
+            Some('\n') if input.find && !ctrl => Key::Enter,
+            Some(' ') if !ctrl && !input.typing => Key::Space,
+            Some(c) if ctrl && "acfgopswxyz012/=-+".contains(c) => Key::Char(c),
+            _ => return false,
+        };
+        if down && input.keys.len() < 32 {
+            input.keys.push((key, Modifiers { ctrl, shift, command: ctrl, alt: false }));
+            drop(input);
+            wake();
+        }
+        true
+    }
+
+    /// The Android clipboard is read only on a paste gesture in a focused editor.
+    pub fn can_paste() -> bool {
+        let input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        input.enabled && input.typing
+    }
+
+    pub fn paste(text: String) {
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        if input.enabled && input.typing {
+            input.paste = text;
+            drop(input);
+            wake();
+        }
+    }
+
+    pub(crate) fn route_keys(enabled: bool, find: bool, typing: bool) {
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        input.enabled = enabled;
+        input.find = find;
+        input.typing = typing;
+        if !enabled || !typing {
+            input.paste.clear();
+        }
+        if !enabled {
+            input.keys.clear();
+        }
+    }
+
+    pub(crate) fn drain_keys(ctx: &mut Context) {
+        let mut input = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        ctx.input.keys.append(&mut input.keys);
+        ctx.input.text.push_str(&std::mem::take(&mut input.paste));
+    }
+}
+#[cfg(target_os = "android")]
+pub use hardware::{can_paste, paste, shortcut};
+#[cfg(target_os = "android")]
+pub(crate) use hardware::{drain_keys, route_keys};
+
 /// Lets [`push_go`] wake the window.
 pub fn watch(ctx: &Context) {
     remember_waker(ctx);

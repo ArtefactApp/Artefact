@@ -13,6 +13,7 @@ common_file_unreadable	Не удалось прочитать файл.
 common_open	Открыть
 common_password	Пароль
 common_post	Опубликовать
+common_redo	Повторить
 common_rename	Переименовать
 common_save	Сохранить
 common_save_copy	Сохранить копию
@@ -34,6 +35,7 @@ common_tool_read_aloud	Читать вслух
 common_tool_recognize_text	Распознать текст
 common_tool_scan	Сканировать
 common_tool_set_password	Задать пароль
+common_undo	Отменить
 common_wrong_password	Неверный пароль.
 common_yesterday	Вчера
 common_your_name	Ваше имя
@@ -139,7 +141,6 @@ home_just_now	Только что
 home_keep_screen_on	Не выключать экран
 home_keep_screen_on_body	Экран не гаснет, пока вы читаете, до 30 минут без касаний.
 home_keyboard_shortcuts	Сочетания клавиш
-home_keyboard_shortcuts_body	С подключённой клавиатурой: N или Page Down для следующей страницы, P или Page Up для предыдущей, стрелки для прокрутки, Ctrl+P для печати, Ctrl и + или − для масштаба.
 home_leaving_body	Откроется веб-страница в браузере.
 home_leaving_title	Выход из Artefact
 home_legal_notice	Artefact построен на Rust-движке PdfCraft от storytold и на PdfCraft для Android от команды ArtCraft. MIT OR Apache-2.0. Artefact не связан с Adobe; Acrobat является товарным знаком Adobe Inc.
@@ -313,6 +314,7 @@ rs_glass_refraction	Преломление
 rs_glass_thickness	Толщина
 rs_glass_tinted	Тонированное
 rs_hide_category	Скрыть эту категорию
+rs_home_keyboard_shortcuts_body	Нажмите Ctrl+/ в PDF, чтобы увидеть сочетания клавиш.
 rs_insert_page_after	Вставить страницу после
 rs_level_high	Высокое
 rs_level_low	Низкое
@@ -337,6 +339,13 @@ rs_rotate_right	Повернуть вправо
 rs_saved_n_downloads	%s сохранён в «Загрузки»
 rs_select	Выбрать
 rs_select_pages	Выбрать страницы
+rs_shortcut_actual	Фактический размер
+rs_shortcut_first	Первая страница
+rs_shortcut_last	Последняя страница
+rs_shortcut_reset	Сбросить масштаб
+rs_shortcut_scroll	Прокрутка
+rs_shortcut_select	Выделить текст страницы
+rs_shortcut_width	По ширине
 rs_split_pdf	Разделить PDF
 rs_split_saved	Части сохранены в «Загрузки»
 rs_texture	Текстура
@@ -406,6 +415,7 @@ settings_wallpaper_liquid	Жидкость
 settings_your_name	Ваше имя
 settings_your_name_hint	Показывается над приветствием «Сегодня»
 sheet_open_link	Открыть ссылку
+sheet_print	Печать
 sign_password_mismatch	Пароли не совпадают.
 thought_title	Мысль дня
 thoughts_audios	Аудио
@@ -444,10 +454,12 @@ tools_filter_grayscale	Оттенки серого
 tools_filter_light_text	Светлый текст
 tools_filter_original	Оригинал
 tools_filter_whiteboard	Доска
+tools_next_page	Следующая страница
 tools_or_make_new	Или создайте новый
 tools_page_number	Страница %1$d
 tools_page_of	Страница %1$d из %2$d
 tools_password_rule	От 6 до 128 символов: буквы, цифры и знаки, без пробелов.
+tools_previous_page	Предыдущая страница
 tools_reset	Сбросить
 tools_scan_document	Сканировать документ
 tools_set_password_body	Сохранить копию, которая перед открытием запрашивает пароль
@@ -470,7 +482,14 @@ ui_show_password	Показать пароль
 viewer_add_comment	Добавить комментарий
 viewer_add_image	Добавить изображение
 viewer_add_text	Добавить текст
+viewer_close	Закрыть
 viewer_copy_text	Копировать текст
+viewer_find_in_document	Найти в документе
+viewer_find_next	Далее
+viewer_find_previous	Назад
+viewer_go_to_page	Перейти к странице
+viewer_zoom_in	Увеличить
+viewer_zoom_out	Уменьшить
 voice_export	Сохранить в Загрузки
 voice_export_name	Голосовая заметка
 voice_import	Импортировать аудио

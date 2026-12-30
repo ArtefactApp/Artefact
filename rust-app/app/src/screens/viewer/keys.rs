@@ -8,6 +8,34 @@ use rust_glass::prelude::*;
 use super::State;
 use crate::mock::{Data, DocId};
 
+/// Take Ctrl+/ only when it is a command, leaving a typed slash alone.
+pub(super) fn take_help(ctx: &mut Context) -> bool {
+    let slash = Key::Char('/');
+    ctx.input.keys.iter().any(|&(k, m)| k == slash && (m.ctrl || m.command) && !m.alt && !m.shift)
+        && ctx.input.take_key(slash)
+}
+
+pub(super) fn hint(ctx: &mut Context, label: &'static str, with_keys: &'static str) -> &'static str {
+    if ctx.get::<bool>(Id::new("viewer key hints")) { with_keys } else { label }
+}
+
+#[cfg(test)]
+mod help_tests {
+    use super::*;
+
+    #[test]
+    fn help_leaves_plain_slashes_alone() {
+        let mut ctx = Context::new();
+        let slash = Key::Char('/');
+        ctx.input.keys.push((slash, Modifiers::default()));
+        assert!(!take_help(&mut ctx));
+        assert!(ctx.input.key(slash));
+        ctx.input.keys = vec![(slash, Modifiers { ctrl: true, ..Default::default() })];
+        assert!(take_help(&mut ctx));
+        assert!(!ctx.input.key(slash));
+    }
+}
+
 /// What a key does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {

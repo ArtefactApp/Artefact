@@ -13,6 +13,7 @@ common_file_unreadable	Không thể đọc tệp.
 common_open	Mở
 common_password	Mật khẩu
 common_post	Đăng
+common_redo	Làm lại
 common_rename	Đổi tên
 common_save	Lưu
 common_save_copy	Lưu bản sao
@@ -34,6 +35,7 @@ common_tool_read_aloud	Đọc thành tiếng
 common_tool_recognize_text	Nhận dạng văn bản
 common_tool_scan	Quét
 common_tool_set_password	Đặt mật khẩu
+common_undo	Hoàn tác
 common_wrong_password	Mật khẩu không chính xác.
 common_yesterday	Hôm qua
 common_your_name	Tên của bạn
@@ -137,7 +139,6 @@ home_just_now	Vừa xong
 home_keep_screen_on	Giữ màn hình luôn bật
 home_keep_screen_on_body	Giữ màn hình bật khi bạn đọc, tối đa 30 phút nếu không chạm.
 home_keyboard_shortcuts	Phím tắt
-home_keyboard_shortcuts_body	Khi có bàn phím: N hoặc Page Down để sang trang sau, P hoặc Page Up để về trang trước, phím mũi tên để cuộn, Ctrl+P để in, Ctrl và + hoặc − để thu phóng.
 home_leaving_body	Trang web sẽ mở trong trình duyệt của bạn.
 home_leaving_title	Rời Artefact
 home_legal_notice	Artefact được xây dựng trên engine Rust của PdfCraft do storytold làm, và trên PdfCraft cho Android do ArtCraft Team làm. MIT OR Apache-2.0. Artefact không liên kết với Adobe; Acrobat là nhãn hiệu của Adobe Inc.
@@ -309,6 +310,7 @@ rs_glass_refraction	Khúc xạ
 rs_glass_thickness	Độ dày
 rs_glass_tinted	Phủ màu
 rs_hide_category	Ẩn danh mục này
+rs_home_keyboard_shortcuts_body	Nhấn Ctrl+/ trong PDF để xem phím tắt.
 rs_insert_page_after	Chèn trang phía sau
 rs_level_high	Cao
 rs_level_low	Thấp
@@ -333,6 +335,13 @@ rs_rotate_right	Xoay phải
 rs_saved_n_downloads	Đã lưu %s vào Tải xuống
 rs_select	Chọn
 rs_select_pages	Chọn trang
+rs_shortcut_actual	Kích thước thực
+rs_shortcut_first	Trang đầu
+rs_shortcut_last	Trang cuối
+rs_shortcut_reset	Đặt lại thu phóng
+rs_shortcut_scroll	Cuộn
+rs_shortcut_select	Chọn văn bản trên trang
+rs_shortcut_width	Vừa chiều rộng
 rs_split_pdf	Tách PDF
 rs_split_saved	Đã lưu các phần vào Tải xuống
 rs_texture	Kết cấu
@@ -402,6 +411,7 @@ settings_wallpaper_liquid	Chất lỏng
 settings_your_name	Tên của bạn
 settings_your_name_hint	Hiện phía trên lời chào ở Hôm nay
 sheet_open_link	Mở liên kết
+sheet_print	In
 sign_password_mismatch	Mật khẩu không khớp.
 thought_title	Suy nghĩ trong ngày
 thoughts_audios	Âm thanh
@@ -440,10 +450,12 @@ tools_filter_grayscale	Thang độ xám
 tools_filter_light_text	Văn bản sáng
 tools_filter_original	Gốc
 tools_filter_whiteboard	Bảng trắng
+tools_next_page	Trang tiếp theo
 tools_or_make_new	Hoặc tạo mới
 tools_page_number	Trang %1$d
 tools_page_of	Trang %1$d / %2$d
 tools_password_rule	Dùng 6 đến 128 ký tự: chữ cái, chữ số và ký hiệu, không có dấu cách.
+tools_previous_page	Trang trước
 tools_reset	Đặt lại
 tools_scan_document	Quét tài liệu
 tools_set_password_body	Lưu bản sao cần mật khẩu để mở
@@ -466,7 +478,14 @@ ui_show_password	Hiện mật khẩu
 viewer_add_comment	Thêm nhận xét
 viewer_add_image	Thêm hình ảnh
 viewer_add_text	Thêm văn bản
+viewer_close	Đóng
 viewer_copy_text	Sao chép văn bản
+viewer_find_in_document	Tìm trong tài liệu
+viewer_find_next	Tiếp theo
+viewer_find_previous	Trước
+viewer_go_to_page	Đi tới trang
+viewer_zoom_in	Phóng to
+viewer_zoom_out	Thu nhỏ
 voice_export	Lưu vào Downloads
 voice_export_name	Ghi chú giọng nói
 voice_import	Nhập âm thanh

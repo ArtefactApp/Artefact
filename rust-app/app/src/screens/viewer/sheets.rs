@@ -135,6 +135,7 @@ pub struct Sheets {
     pub attachments: bool,
     pub highlights: bool,
     pub settings: bool,
+    pub shortcuts: bool,
     notes: bool,
     files: Option<Vec<Attachment>>,
     pending: Option<(Ticket, Job, std::path::PathBuf, String)>,
@@ -147,7 +148,7 @@ impl Sheets {
     }
 
     pub fn any_open(&self) -> bool {
-        self.info || self.attachments || self.highlights || self.settings
+        self.shortcuts || self.info || self.attachments || self.highlights || self.settings
     }
 
     /// Draws whichever sheet is open and finishes backend work.
@@ -165,6 +166,7 @@ impl Sheets {
         let mut bright = data.viewer_prefs.brightness;
         self.poll(ctx, data, doc);
         let mut out = Out::None;
+        self.shortcut_sheet(ctx);
         self.info_sheet(ctx, data, doc, info, title, &mut out);
         self.attachments_sheet(ctx, data, doc, &mut out);
         self.highlights_sheet(ctx, data, doc, title, &mut out);
@@ -215,6 +217,81 @@ impl Sheets {
             }
             (_, Err(e)) => ctx.toast(Some(Icon::Warning), e.to_string()),
         }
+    }
+
+    fn shortcut_sheet(&mut self, ctx: &mut Context) {
+        use crate::i18n::tr;
+        use rust_glass::input::Key;
+        use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
+        let id = Id::new("viewer shortcuts");
+        if !self.shortcuts && !ctx.popup_open(id) {
+            return;
+        }
+        let mut open = self.shortcuts && !super::keys::take_help(ctx);
+        let width = (ctx.screen.width() - 16.0).min(530.0);
+        let height = ctx.screen.height() * 0.86;
+        let mut close = false;
+        sheet(ctx, id, &mut open, width, height, |ui| {
+            close = header(ui, tr("home_keyboard_shortcuts"));
+            let height = (ui.max_rect.max.y - ui.next_pos().y).max(80.0);
+            const LIST: &str = "shortcut rows";
+            let input = &mut ui.ctx.input;
+            let delta = if input.take_key(Key::PageDown) || input.take_key(Key::Space) {
+                height * 0.85
+            } else if input.take_key(Key::PageUp) {
+                -height * 0.85
+            } else if input.take_key(Key::Down) {
+                44.0
+            } else if input.take_key(Key::Up) {
+                -44.0
+            } else {
+                0.0
+            };
+            if delta != 0.0 {
+                let y = (scroll_offset(ui, LIST).y + delta).max(0.0);
+                set_scroll_offset(ui, LIST, vec2(0.0, y));
+            }
+            ScrollArea::new().id(LIST).height(height).fade(6.0, 14.0).show(ui, |ui| {
+                for (action, keys) in [
+                    (tr("viewer_copy_text"), "Ctrl+C"),
+                    (tr("rs_shortcut_select"), "Ctrl+A"),
+                    (tr("common_undo"), "Ctrl+Z"),
+                    (tr("common_redo"), "Ctrl+Y / Ctrl+Shift+Z"),
+                    (tr("common_delete"), "Delete"),
+                    (tr("common_open"), "Ctrl+O"),
+                    (tr("common_save"), "Ctrl+S"),
+                    (tr("common_save_copy"), "Ctrl+Shift+S"),
+                    (tr("sheet_print"), "Ctrl+P"),
+                    (tr("viewer_close"), "Ctrl+W"),
+                    (tr("common_cancel"), "Esc"),
+                    (tr("viewer_find_in_document"), "Ctrl+F"),
+                    (tr("viewer_find_next"), "Enter / F3"),
+                    (tr("viewer_find_previous"), "Shift+Enter / Shift+F3"),
+                    (tr("viewer_go_to_page"), "Ctrl+G"),
+                    (tr("tools_previous_page"), "P / PgUp / Shift+Space"),
+                    (tr("tools_next_page"), "N / PgDn / Space"),
+                    (tr("rs_shortcut_first"), "Home"),
+                    (tr("rs_shortcut_last"), "End"),
+                    (tr("rs_shortcut_scroll"), "← ↑ ↓ →"),
+                    (tr("viewer_zoom_in"), "Ctrl++"),
+                    (tr("viewer_zoom_out"), "Ctrl+−"),
+                    (tr("rs_shortcut_reset"), "Ctrl+0"),
+                    (tr("rs_shortcut_actual"), "Ctrl+1"),
+                    (tr("rs_shortcut_width"), "Ctrl+2"),
+                ] {
+                    let w = ui.available_width();
+                    let ink = ui.surface.text_color();
+                    let chord = ui.layout_text(keys, &TextStyle::new(13.0).weight(Weight::Semibold));
+                    let name = ui.layout_text(action, &TextStyle::new(15.0).wrap((w - chord.size.x - 32.0).max(60.0)));
+                    let row = ui.allocate(vec2(w, (name.size.y + 12.0).max(34.0)));
+                    let cap = Rect::from_center_size(vec2(row.max.x - chord.size.x * 0.5 - 9.0, row.center().y), chord.size + vec2(16.0, 8.0));
+                    ui.painter().fill(cap, 7.0, ink.fade(0.08));
+                    ui.painter().text(cap.min + vec2(8.0, 4.0), &chord, ink);
+                    ui.painter().text(vec2(row.min.x, row.center().y - name.size.y * 0.5), &name, ink);
+                }
+            });
+        });
+        self.shortcuts = open && !close;
     }
 
     fn info_sheet(&mut self, ctx: &mut Context, data: &Data, doc: DocId, info: &DocInfo, title: &str, out: &mut Out) {

@@ -13,6 +13,7 @@ common_file_unreadable	Impossible de lire le fichier.
 common_open	Ouvrir
 common_password	Mot de passe
 common_post	Publier
+common_redo	Rétablir
 common_rename	Renommer
 common_save	Enregistrer
 common_save_copy	Enregistrer une copie
@@ -34,6 +35,7 @@ common_tool_read_aloud	Lecture à voix haute
 common_tool_recognize_text	Reconnaître le texte
 common_tool_scan	Numériser
 common_tool_set_password	Définir un mot de passe
+common_undo	Annuler
 common_wrong_password	Le mot de passe est incorrect.
 common_yesterday	Hier
 common_your_name	Votre nom
@@ -137,7 +139,6 @@ home_just_now	À l'instant
 home_keep_screen_on	Garder l'écran allumé
 home_keep_screen_on_body	Garde l'écran allumé pendant la lecture, jusqu'à 30 minutes sans toucher l'écran.
 home_keyboard_shortcuts	Raccourcis clavier
-home_keyboard_shortcuts_body	Avec un clavier connecté : N ou Page suivante pour la page suivante, P ou Page précédente pour la page précédente, les flèches pour faire défiler, Ctrl+P pour imprimer, Ctrl et + ou − pour zoomer.
 home_leaving_body	Une page web va s'ouvrir dans votre navigateur.
 home_leaving_title	Quitter Artefact
 home_legal_notice	Artefact repose sur le moteur Rust de PdfCraft par storytold et sur PdfCraft pour Android par l'équipe ArtCraft. MIT OR Apache-2.0. Artefact n'est pas affilié à Adobe ; Acrobat est une marque d'Adobe Inc.
@@ -309,6 +310,7 @@ rs_glass_refraction	Réfraction
 rs_glass_thickness	Épaisseur
 rs_glass_tinted	Teinté
 rs_hide_category	Masquer cette catégorie
+rs_home_keyboard_shortcuts_body	Appuyez sur Ctrl+/ dans un PDF pour voir les raccourcis clavier.
 rs_insert_page_after	Insérer une page après
 rs_level_high	Élevée
 rs_level_low	Faible
@@ -333,6 +335,13 @@ rs_rotate_right	Pivoter à droite
 rs_saved_n_downloads	%s enregistré dans Téléchargements
 rs_select	Sélectionner
 rs_select_pages	Sélectionner des pages
+rs_shortcut_actual	Taille réelle
+rs_shortcut_first	Première page
+rs_shortcut_last	Dernière page
+rs_shortcut_reset	Réinitialiser le zoom
+rs_shortcut_scroll	Défiler
+rs_shortcut_select	Sélectionner le texte de la page
+rs_shortcut_width	Ajuster à la largeur
 rs_split_pdf	Diviser le PDF
 rs_split_saved	Parties enregistrées dans Téléchargements
 rs_texture	Texture
@@ -402,6 +411,7 @@ settings_wallpaper_liquid	Liquide
 settings_your_name	Votre nom
 settings_your_name_hint	Affiché au-dessus du message d’Aujourd’hui
 sheet_open_link	Ouvrir le lien
+sheet_print	Imprimer
 sign_password_mismatch	Les mots de passe ne correspondent pas.
 thought_title	Pensée du jour
 thoughts_audios	Audios
@@ -440,10 +450,12 @@ tools_filter_grayscale	Niveaux de gris
 tools_filter_light_text	Texte clair
 tools_filter_original	Original
 tools_filter_whiteboard	Tableau blanc
+tools_next_page	Page suivante
 tools_or_make_new	Ou en créer un nouveau
 tools_page_number	Page %1$d
 tools_page_of	Page %1$d sur %2$d
 tools_password_rule	Utilisez de 6 à 128 caractères : lettres, chiffres et symboles, sans espaces.
+tools_previous_page	Page précédente
 tools_reset	Réinitialiser
 tools_scan_document	Numériser un document
 tools_set_password_body	Enregistrer une copie qui demande un mot de passe avant de s'ouvrir
@@ -466,7 +478,14 @@ ui_show_password	Afficher le mot de passe
 viewer_add_comment	Ajouter un commentaire
 viewer_add_image	Ajouter une image
 viewer_add_text	Ajouter du texte
+viewer_close	Fermer
 viewer_copy_text	Copier le texte
+viewer_find_in_document	Rechercher dans le document
+viewer_find_next	Suivant
+viewer_find_previous	Précédent
+viewer_go_to_page	Aller à la page
+viewer_zoom_in	Zoom avant
+viewer_zoom_out	Zoom arrière
 voice_export	Enregistrer dans Téléchargements
 voice_export_name	Note vocale
 voice_import	Importer un audio

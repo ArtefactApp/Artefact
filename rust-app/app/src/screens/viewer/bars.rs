@@ -208,7 +208,8 @@ fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     tools.frame = ui.ctx.frame;
     let mut chosen = None;
     let c = &mut chosen;
-    row(ui, c, "Go to Page\u{2026}", Icon::Hash, Action::GoTo);
+    let label = super::keys::hint(ui.ctx, "Go to Page\u{2026}", "Go to Page\u{2026}    Ctrl+G");
+    row(ui, c, label, Icon::Hash, Action::GoTo);
     if ui.add(MenuItem::new("Night Mode").icon(Icon::Moon).checked(bars.night)).clicked() {
         *c = Some(Action::Menu(MenuAction::Night));
     }
@@ -291,7 +292,8 @@ fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     menu_divider(ui);
     row(ui, c, "Rename\u{2026}", Icon::Pencil, Action::Menu(MenuAction::Rename));
     row(ui, c, "Move\u{2026}", Icon::Folder, Action::Menu(MenuAction::Move));
-    row(ui, c, "Duplicate", Icon::Copy, Action::Menu(MenuAction::SaveCopy));
+    let label = super::keys::hint(ui.ctx, "Duplicate", "Duplicate    Ctrl+Shift+S");
+    row(ui, c, label, Icon::Copy, Action::Menu(MenuAction::SaveCopy));
     menu_divider(ui);
     row(ui, c, "Export\u{2026}", Icon::Share, Action::Menu(MenuAction::ExportAs));
     if bars.pdf {
@@ -303,7 +305,8 @@ fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     } else {
         menu_divider(ui);
     }
-    row(ui, c, "Print\u{2026}", Icon::Printer, Action::Menu(MenuAction::Print));
+    let label = super::keys::hint(ui.ctx, "Print\u{2026}", "Print\u{2026}    Ctrl+P");
+    row(ui, c, label, Icon::Printer, Action::Menu(MenuAction::Print));
     let tabs = bars.pdf && bars.tabs > 0;
     if tabs || bars.open {
         menu_divider(ui);

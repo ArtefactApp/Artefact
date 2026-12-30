@@ -34,6 +34,8 @@ use crate::mock::{Category, Data, ThemeChoice};
 use crate::shell::{Nav, Route};
 
 use dialogs::Answer;
+#[cfg(target_os = "android")]
+pub(crate) use app_lock::locked;
 pub use app_lock::cover as app_lock_cover;
 pub use pickers::{AppFont, Wallpaper};
 
@@ -445,7 +447,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             ),
             (
                 tr("home_keyboard_shortcuts"),
-                tr("home_keyboard_shortcuts_body"),
+                tr("rs_home_keyboard_shortcuts_body"),
                 Icon::Keyboard,
                 Color::INDIGO,
                 &mut s.shortcuts,

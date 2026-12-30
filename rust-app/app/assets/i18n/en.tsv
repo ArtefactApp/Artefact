@@ -15,6 +15,7 @@ common_file_unreadable	The file couldn't be read.
 common_open	Open
 common_password	Password
 common_post	Post
+common_redo	Redo
 common_rename	Rename
 common_save	Save
 common_save_copy	Save a copy
@@ -36,6 +37,7 @@ common_tool_read_aloud	Read aloud
 common_tool_recognize_text	Recognize text
 common_tool_scan	Scan
 common_tool_set_password	Set password
+common_undo	Undo
 common_wrong_password	The password is incorrect.
 common_yesterday	Yesterday
 common_your_name	Your name
@@ -141,7 +143,6 @@ home_just_now	Just now
 home_keep_screen_on	Keep the screen on
 home_keep_screen_on_body	Keeps the screen on while you read, for up to 30 minutes without a touch.
 home_keyboard_shortcuts	Keyboard shortcuts
-home_keyboard_shortcuts_body	With a keyboard connected: N or Page Down for the next page, P or Page Up for the previous one, the arrow keys to scroll, Ctrl+P to print, Ctrl and + or − to zoom.
 home_leaving_body	This opens a web page in your browser.
 home_leaving_title	Leaving Artefact
 home_legal_notice	Artefact is built on the Rust engine of PdfCraft by storytold, and on PdfCraft for Android by the ArtCraft Team. MIT OR Apache-2.0. Artefact is not affiliated with Adobe; Acrobat is a trademark of Adobe Inc.
@@ -318,6 +319,7 @@ rs_glass_refraction	Refraction
 rs_glass_thickness	Thickness
 rs_glass_tinted	Tinted
 rs_hide_category	Hide this category
+rs_home_keyboard_shortcuts_body	Press Ctrl+/ in a PDF to see keyboard shortcuts.
 rs_insert_page_after	Insert page after
 rs_level_high	High
 rs_level_low	Low
@@ -342,6 +344,13 @@ rs_rotate_right	Rotate right
 rs_saved_n_downloads	Saved %s to Downloads
 rs_select	Select
 rs_select_pages	Select pages
+rs_shortcut_actual	Actual size
+rs_shortcut_first	First page
+rs_shortcut_last	Last page
+rs_shortcut_reset	Reset zoom
+rs_shortcut_scroll	Scroll
+rs_shortcut_select	Select page text
+rs_shortcut_width	Fit width
 rs_split_pdf	Split PDF
 rs_split_saved	Saved the parts to Downloads
 rs_texture	Texture
@@ -411,6 +420,7 @@ settings_wallpaper_liquid	Liquid
 settings_your_name	Your name
 settings_your_name_hint	Shown above Today's greeting
 sheet_open_link	Open link
+sheet_print	Print
 sign_password_mismatch	The passwords don't match.
 thought_title	Thought of the day
 thoughts_audios	Audios
@@ -449,10 +459,12 @@ tools_filter_grayscale	Grayscale
 tools_filter_light_text	Light text
 tools_filter_original	Original
 tools_filter_whiteboard	Whiteboard
+tools_next_page	Next page
 tools_or_make_new	Or make a new one
 tools_page_number	Page %1$d
 tools_page_of	Page %1$d of %2$d
 tools_password_rule	Use 6 to 128 characters: letters, numbers and symbols, no spaces.
+tools_previous_page	Previous page
 tools_reset	Reset
 tools_scan_document	Scan a document
 tools_set_password_body	Save a copy that asks for a password before it opens
@@ -475,7 +487,14 @@ ui_show_password	Show password
 viewer_add_comment	Add comment
 viewer_add_image	Add image
 viewer_add_text	Add text
+viewer_close	Close
 viewer_copy_text	Copy text
+viewer_find_in_document	Find in document
+viewer_find_next	Next
+viewer_find_previous	Previous
+viewer_go_to_page	Go to page
+viewer_zoom_in	Zoom in
+viewer_zoom_out	Zoom out
 voice_export	Save to Downloads
 voice_export_name	Voice note
 voice_import	Import audio

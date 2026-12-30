@@ -309,8 +309,14 @@ impl Select {
             let label = if *item == Item::Read && self.reading { "Read from here" } else { item.label() };
             let t = mu.layout_text(label, &TextStyle::new(16.0));
             mu.painter().text(vec2(r.min.x + 54.0, r.center().y - t.size.y * 0.5), &t, ink);
+            let copy_hint = *item == Item::Copy && !super::keys::hint(mu.ctx, "", "Ctrl+C").is_empty();
+            if copy_hint {
+                let hint = mu.layout_text("Ctrl+C", &TextStyle::new(14.0));
+                let pos = vec2(r.max.x - 16.0 - hint.size.x, r.center().y - hint.size.y * 0.5);
+                mu.painter().text(pos, &hint, ink.fade(0.7));
+            }
             if let Some(n) = mu.access(res.id, Role::Button, r) {
-                n.label(label);
+                n.label(if copy_hint { "Copy text Ctrl+C" } else { label });
             }
             if res.clicked && open {
                 mu.ctx.haptic(Feel::Tap);

@@ -13,6 +13,7 @@ common_file_unreadable	No se pudo leer el archivo.
 common_open	Abrir
 common_password	Contraseña
 common_post	Publicar
+common_redo	Rehacer
 common_rename	Cambiar nombre
 common_save	Guardar
 common_save_copy	Guardar una copia
@@ -34,6 +35,7 @@ common_tool_read_aloud	Leer en voz alta
 common_tool_recognize_text	Reconocer texto
 common_tool_scan	Escanear
 common_tool_set_password	Establecer contraseña
+common_undo	Deshacer
 common_wrong_password	La contraseña es incorrecta.
 common_yesterday	Ayer
 common_your_name	Tu nombre
@@ -137,7 +139,6 @@ home_just_now	Ahora mismo
 home_keep_screen_on	Mantener la pantalla encendida
 home_keep_screen_on_body	Mantiene la pantalla encendida mientras lees, hasta 30 minutos sin tocarla.
 home_keyboard_shortcuts	Atajos de teclado
-home_keyboard_shortcuts_body	Con un teclado conectado: N o Av Pág para la página siguiente, P o Re Pág para la anterior, las flechas para desplazarte, Ctrl+P para imprimir y Ctrl y + o − para ampliar.
 home_leaving_body	Esto abre una página web en tu navegador.
 home_leaving_title	Sales de Artefact
 home_legal_notice	Artefact se basa en el motor Rust de PdfCraft de storytold y en PdfCraft para Android del equipo ArtCraft. MIT OR Apache-2.0. Artefact no está afiliado a Adobe; Acrobat es una marca de Adobe Inc.
@@ -309,6 +310,7 @@ rs_glass_refraction	Refracción
 rs_glass_thickness	Grosor
 rs_glass_tinted	Tintado
 rs_hide_category	Ocultar esta categoría
+rs_home_keyboard_shortcuts_body	Pulsa Ctrl+/ en un PDF para ver los atajos de teclado.
 rs_insert_page_after	Insertar página después
 rs_level_high	Alta
 rs_level_low	Baja
@@ -333,6 +335,13 @@ rs_rotate_right	Girar a la derecha
 rs_saved_n_downloads	%s guardado en Descargas
 rs_select	Seleccionar
 rs_select_pages	Seleccionar páginas
+rs_shortcut_actual	Tamaño real
+rs_shortcut_first	Primera página
+rs_shortcut_last	Última página
+rs_shortcut_reset	Restablecer zoom
+rs_shortcut_scroll	Desplazarse
+rs_shortcut_select	Seleccionar texto de la página
+rs_shortcut_width	Ajustar al ancho
 rs_split_pdf	Dividir PDF
 rs_split_saved	Partes guardadas en Descargas
 rs_texture	Textura
@@ -402,6 +411,7 @@ settings_wallpaper_liquid	Líquido
 settings_your_name	Tu nombre
 settings_your_name_hint	Se muestra sobre el saludo de Hoy
 sheet_open_link	Abrir enlace
+sheet_print	Imprimir
 sign_password_mismatch	Las contraseñas no coinciden.
 thought_title	Pensamiento del día
 thoughts_audios	Audios
@@ -440,10 +450,12 @@ tools_filter_grayscale	Escala de grises
 tools_filter_light_text	Texto claro
 tools_filter_original	Original
 tools_filter_whiteboard	Pizarra
+tools_next_page	Página siguiente
 tools_or_make_new	O crear uno nuevo
 tools_page_number	Página %1$d
 tools_page_of	Página %1$d de %2$d
 tools_password_rule	Usa de 6 a 128 caracteres: letras, números y símbolos, sin espacios.
+tools_previous_page	Página anterior
 tools_reset	Restablecer
 tools_scan_document	Escanear un documento
 tools_set_password_body	Guardar una copia que pida contraseña antes de abrirse
@@ -466,7 +478,14 @@ ui_show_password	Mostrar contraseña
 viewer_add_comment	Añadir comentario
 viewer_add_image	Añadir imagen
 viewer_add_text	Añadir texto
+viewer_close	Cerrar
 viewer_copy_text	Copiar texto
+viewer_find_in_document	Buscar en el documento
+viewer_find_next	Siguiente
+viewer_find_previous	Anterior
+viewer_go_to_page	Ir a la página
+viewer_zoom_in	Acercar
+viewer_zoom_out	Alejar
 voice_export	Guardar en Descargas
 voice_export_name	Nota de voz
 voice_import	Importar audio
