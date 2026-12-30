@@ -296,6 +296,7 @@ pub fn file_tile(
         if select.on {
             actions::with(ui.ctx, |s| s.toggle(doc.id));
         } else {
+            crate::shell::opening_from(page);
             actions::open(nav, data, doc.id);
         }
     }

@@ -400,6 +400,28 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // A document pouring out of its tile in Files, and back into it.
+        "genie" => {
+            let mut rig = rig_at(Route::Files, dark, size)?;
+            rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+            rig.settle(2.0);
+            let mut frames = Vec::new();
+            for at in [vec2(76.0, 272.0), vec2(82.0, 28.0)] {
+                rig.click(at);
+                for _ in 0..8 {
+                    rig.wait(3);
+                    frames.push(rig.grab(0.0, 1.0));
+                }
+                rig.settle(1.5);
+            }
+            let (w, h) = (frames[0].width(), frames[0].height());
+            let mut sheet = image::RgbaImage::new(w * 8, h * 2);
+            for (i, f) in frames.iter().enumerate() {
+                image::imageops::overlay(&mut sheet, f, (i as u32 % 8 * w) as i64, (i as u32 / 8 * h) as i64);
+            }
+            sheet.save(format!("{dir}/genie.png")).map_err(|e| e.to_string())?;
+            Ok(())
+        }
         "legacy-glass" => {
             for tag in ["legacy", "experimental"] {
             let mut app = crate::ArtefactApp::at(Route::Home);
