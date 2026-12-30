@@ -101,6 +101,8 @@ fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
             t.experimental_glass = d.experimental_glass;
             t.legacy_glass = d.legacy_glass;
             t.legacy_surface = d.legacy_surface;
+            t.legacy_shadows = d.legacy_shadows;
+            t.experimental_shadows = d.experimental_shadows;
             t.experimental_tint = d.experimental_tint;
             t.experimental_refraction = d.experimental_refraction;
             t.experimental_depth = d.experimental_depth;

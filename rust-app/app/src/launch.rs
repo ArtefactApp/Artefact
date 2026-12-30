@@ -43,6 +43,8 @@ pub struct Look {
     /// Legacy liquid glass and its surface (0 is transparent).
     pub legacy_liquid: bool,
     pub legacy_surface: f32,
+    pub legacy_shadows: bool,
+    pub experimental_shadows: bool,
     /// The materials tuned in the Material Lab, in [`GLASSES`] order. Kept
     /// while Advanced is off.
     pub custom: Glasses,
@@ -90,6 +92,8 @@ impl Default for Look {
             experimental_depth: d.experimental_depth,
             legacy_liquid: d.legacy_glass,
             legacy_surface: d.legacy_surface,
+            legacy_shadows: d.legacy_shadows,
+            experimental_shadows: d.experimental_shadows,
             custom: default_glasses(),
         }
     }
@@ -113,6 +117,8 @@ impl Look {
             experimental_depth: theme.experimental_depth,
             legacy_liquid: theme.legacy_glass,
             legacy_surface: theme.legacy_surface,
+            legacy_shadows: theme.legacy_shadows,
+            experimental_shadows: theme.experimental_shadows,
             custom,
         }
     }
@@ -131,6 +137,8 @@ impl Look {
         theme.experimental_depth = self.experimental_depth;
         theme.legacy_glass = self.legacy_liquid;
         theme.legacy_surface = self.legacy_surface;
+        theme.legacy_shadows = self.legacy_shadows;
+        theme.experimental_shadows = self.experimental_shadows;
         put_glasses(theme, self.advanced, &self.custom);
     }
 
@@ -160,6 +168,7 @@ glass_experimental={}
 glass_experimental_tint={}
 glass_experimental_bend={},{}
 glass_legacy_liquid={},{}
+glass_shadows={},{}
 ",
             self.advanced as u8,
             self.custom.iter().map(material_line).collect::<Vec<_>>().join(";"),
@@ -169,6 +178,8 @@ glass_legacy_liquid={},{}
             self.experimental_depth,
             self.legacy_liquid as u8,
             self.legacy_surface,
+            self.legacy_shadows as u8,
+            self.experimental_shadows as u8,
         )
     }
 
@@ -236,6 +247,11 @@ impl Prefs {
                 Some(("glass_more", v)) => p.look.parse_more(v),
                 Some(("glass_advanced", v)) => p.look.advanced = v.trim() == "1",
                 Some(("glass_experimental", v)) => p.look.experimental = v.trim() == "1",
+                Some(("glass_shadows", v)) => {
+                    let mut parts = v.trim().split(',');
+                    p.look.legacy_shadows = parts.next() != Some("0");
+                    p.look.experimental_shadows = parts.next() != Some("0");
+                }
                 Some(("glass_legacy_liquid", v)) => {
                     let mut parts = v.trim().split(',');
                     p.look.legacy_liquid = parts.next() == Some("1");

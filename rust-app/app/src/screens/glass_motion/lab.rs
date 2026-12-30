@@ -137,8 +137,22 @@ pub fn experimental_section(ui: &mut Ui) {
                 ui.ctx.theme.legacy_surface = if picked == 1 { 0.3 } else { 0.0 };
             }
         });
+        rows::panel(ui, |ui, list| {
+            let mut on = ui.ctx.theme.legacy_shadows;
+            let row = Row::new("Shadows").icon(Icon::Layers, Color::INDIGO).note("Under every glass piece.").tint(Color::TEAL);
+            if list.toggle(ui, row, &mut on) {
+                ui.ctx.theme.legacy_shadows = on;
+            }
+        });
     }
     if ui.ctx.theme.experimental_glass {
+        rows::panel(ui, |ui, list| {
+            let mut on = ui.ctx.theme.experimental_shadows;
+            let row = Row::new("Shadows").icon(Icon::Layers, Color::INDIGO).note("Under menus and sheets.").tint(Color::TEAL);
+            if list.toggle(ui, row, &mut on) {
+                ui.ctx.theme.experimental_shadows = on;
+            }
+        });
         // Clear to tinted, as iOS 27's Liquid Glass setting; live while dragged.
         card(ui, |ui| {
             let mut tint = ui.ctx.theme.experimental_tint;
