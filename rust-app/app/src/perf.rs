@@ -59,6 +59,7 @@ struct Frames {
     full_gpu: Vec<f32>,
     allocs: Vec<u64>,
     passes: Vec<u32>,
+    render_passes: Vec<u32>,
     glasses: Vec<u32>,
     captured: Vec<u64>,
     redrawn: Vec<u64>,
@@ -83,7 +84,7 @@ impl Rig {
         }
         if std::env::var_os("PERF_FRAMES").is_some() {
             println!(
-                "  frame ui {:5.2} enc {:5.2} gpu {:6.2} redrawn {:5} kpx captured {:5} kpx passes {} rp {} glass {} repaint {}",
+                "  frame ui {:5.2} enc {:5.2} gpu {:6.2} redrawn {:5} kpx captured {:5} kpx passes {} rp {} glass {} repaint {} parts {:?} levels {:?}",
                 i.last.ui_ms,
                 i.last.encode_ms,
                 i.last.gpu_ms.unwrap_or(-1.0),
@@ -92,10 +93,13 @@ impl Rig {
                 i.gpu.passes,
                 i.gpu.render_passes,
                 i.gpu.glasses,
-                self.host.ctx.wants_repaint()
+                self.host.ctx.wants_repaint(),
+                i.gpu.gpu_parts.map(|v| (v * 100.0).round() / 100.0),
+                i.gpu.gpu_levels.map(|v| (v * 100.0).round() / 100.0),
             );
         }
         f.passes.push(i.gpu.passes);
+        f.render_passes.push(i.gpu.render_passes);
         f.captured.push(i.gpu.captured_px);
         f.redrawn.push(i.gpu.redrawn_px);
         f.glasses.push(i.gpu.glasses);
@@ -163,7 +167,7 @@ fn report(name: &str, f: &Frames) {
     let max_allocs = f.allocs.iter().max().copied().unwrap_or(0);
     let gpu = if f.full_gpu.is_empty() { &f.gpu } else { &f.full_gpu };
     println!(
-        "{name:<22} {:>4} fr | kpx/fr redrawn {:5} captured {:5} | ui med {:5.2} p95 {:5.2} max {:6.2} | enc p95 {:5.2} | gpu med {:5.2} p95 {:5.2} max {:6.2} | cpu>8.3ms {:>3} | allocs/fr {:7.0} max {:6} | passes p95 {:3.0} glass {:3.0}",
+        "{name:<22} {:>4} fr | kpx/fr redrawn {:5} captured {:5} | ui med {:5.2} p95 {:5.2} max {:6.2} | enc p95 {:5.2} | gpu med {:5.2} p95 {:5.2} max {:6.2} | cpu>8.3ms {:>3} | allocs/fr {:7.0} max {:6} | passes p95 {:3.0} glass {:3.0} | gpu passes mean {:4.1} p95 {:3.0}",
         f.ui.len(),
         f.redrawn.iter().sum::<u64>() / f.redrawn.len().max(1) as u64 / 1000,
         f.captured.iter().sum::<u64>() / f.captured.len().max(1) as u64 / 1000,
@@ -179,6 +183,8 @@ fn report(name: &str, f: &Frames) {
         max_allocs,
         percentile(&f.passes.iter().map(|&p| p as f32).collect::<Vec<_>>(), 0.95),
         percentile(&f.glasses.iter().map(|&p| p as f32).collect::<Vec<_>>(), 0.95),
+        f.render_passes.iter().sum::<u32>() as f32 / f.render_passes.len().max(1) as f32,
+        percentile(&f.render_passes.iter().map(|&p| p as f32).collect::<Vec<_>>(), 0.95),
     );
 }
 
