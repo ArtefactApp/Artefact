@@ -150,3 +150,92 @@ pieces each read the one below); the first and last frame of a page move draw bo
 The Android perf line now reads `perf theme=.. glass=.. quality=.. frames=.. late=.. ... passes=..
 gpu_passes=.. redrawn_kpx=.. captured_kpx=.. glasses=.. whole=.. wall=.. held=.. easing=.. eased=..
 measured=.. tone=..` (see the dark mode paragraph above).
+
+## Third round (31 December): measured on the phone
+
+How it was measured: Perfetto on the phone (`perfetto` over adb), with SurfaceFlinger's own record
+of each buffer it took from the app (`setBuffer ... hasBuffer=true`): the gap between two of them,
+in refreshes at 120 Hz, is what the eye sees. A gap of 2 is a frame shown twice. Each menu was
+opened and closed 10 times by `adb shell input tap`, and every open and close is counted on its own,
+so the spread shows, not only the mean. The library now writes its own sections and counters into
+the system trace (`rg frame`, `rg ui`, `rg render`, `rg gpu_us`, `rg render_passes`,
+`rg redrawn_kpx`, `rg captured_kpx`, why each glass captures again, why a frame is drawn in full,
+and `repaint by file:line`, what asked for the next frame). They cost one check each while no trace
+is recorded.
+
+What the phone showed (before, glass Experimental, light):
+
+| | missed refreshes | GPU per frame | GPU passes per frame |
+|---|---|---|---|
+| Home ⋯ menu, open / close | 70 % / 65 % of all refreshes, every one of 20 | 20 to 26 ms | 27 |
+| Home + fan, open / close | 71 % / 65 % | 25 to 27 ms | 30 to 33 |
+| Files ⋯ menu, open / close | 26 % / 5 % | | |
+| Viewer More (PDF), open / close | 26 % / 24 %, 1 clean of 20 | GPU wait 4 to 18 ms | |
+| Kotlin app, Home menu | 3 % / 0 % | GPU wait about 6 ms | |
+| Kotlin app, Home fling | 3 % | | |
+
+Causes found:
+
+1. **Every frame of a Home menu was drawn in full, every glass capturing again** (`rg whole` = 1 on
+   every frame, 3.5 Mpx redrawn, 1.5 to 2 Mpx captured, and each glass marked "invalid"). An emptied
+   glyph atlas invalidated the whole window. A menu whose rows scale and sharpen rasterizes each glyph
+   and icon at new sizes, and the room for paths (icons) filled and was emptied every few frames. What
+   is drawn again carries its new place in the atlas, which the damage tracker sees, so the
+   invalidation is gone. `RUST_GLASS_ATLAS_CHURN=1` empties the atlas on every frame: the captures of
+   menus, Markup and the viewer are identical with it.
+2. The same for an image written again (the QR scanner's camera, a photo being adjusted): it now
+   counts its writes and only what shows it is drawn again.
+3. **Render passes**: a pass whose glass captures nothing this frame goes on in the render pass of the
+   one before (the same draws in the same order). Desktop, menu open and close: 11.7 -> 5.4 GPU passes
+   a frame (plain), 11.6 -> 5.2 (Legacy); captures identical (`RUST_GLASS_NO_MERGE=1` for comparing).
+4. **A button handing its glass to its menu moved every later glass onto another's backdrop**: glass
+   was matched to what it kept by its place in the list, so the frame a menu opened (and the frame its
+   fold landed) every glass captured again, a whole window. It is now found again by where it reads
+   and how it bends, else by the rectangle it reads. Desktop, desk menu: captured 89 -> 46 kpx a
+   frame, GPU passes p95 17 -> 9; captures identical.
+5. **The animation clock could stand still for 150 to 200 ms after a tap.** A frame driven by a
+   refresh is animated for that refresh's presentation time, and frames never go back in time; in
+   one session nearly every tap (19 of 19 on the desk menu, 17 of 19 on the + fan) was followed by
+   150 to 200 ms of frames in which nothing moved, the menu setting off about 205 ms after the finger
+   lifted. In the next session it was at most 26 ms. The refresh's time is now kept between the clock
+   and 50 ms past it (`rg vsync_ahead_us` shows how far off it was).
+6. The GPU clock sits at its lowest step (220 MHz) when a menu sets off and takes about a third of a
+   second to rise; the Kotlin app's menu frames cost about 6 ms of GPU at 285 MHz, ours 10 to 14 ms
+   at 285 to 440 MHz (the drip and jelly redraw the whole menu every frame, where Kotlin moves a
+   picture of it). Android's load hints that raise the clocks at a touch (`CPU_LOAD_UP`,
+   `GPU_LOAD_UP`, `notifyWorkloadIncrease`) are not public API, so there is no way to ask for it.
+7. Android's buffer queue makes the drawing thread wait in `queueBuffer` until the previous frame's
+   GPU work is done ("Throttling EGL Production", which Vulkan swapchains get too). So GPU time over
+   8.3 ms shows as the drawing thread waiting in present (`show` in the old log line) and as runs of
+   frames shown twice: the "60 fps" stutter. The display ran at 120 Hz throughout (`RenderRate`).
+
+After (same way, 10 opens and closes each; percentages are refreshes missed over all opens or closes):
+
+| | before | after the atlas and merge fixes | after all (last build) |
+|---|---|---|---|
+| Home ⋯ menu, open / close | 70.6 % / 65.5 % | 29.9 % / 21.1 % | 32.4 % / 11.9 % |
+| Home + fan, open / close | 70.7 % / 64.9 % | 24.4 % / 14.2 % | 40.7 % / 19.6 % |
+| Files ⋯ menu, open / close | 25.9 % / 4.6 % | 16.8 % / 8.3 % | |
+| GPU passes a frame, Home menu | 27 | 4.2 | 4.4 |
+| Still frames after a tap | | 150 to 200 ms (one session) | at most 26 ms |
+
+The "before" and middle columns are Experimental glass over the owner's desk. Before the last build
+the owner cleared the app's data, so the last column is plain glass over a new, emptier desk: not the
+same scene, and the + fan's scrim and held desk make it a whole window either way.
+
+Where the GPU time goes now (last build, per render pass): Home menu open 10.6 ms a frame, of which the
+scene pass is 9.2, the copy to the screen 0.7, insides at half resolution 0.3, blur 0.2 (1.4 Mpx
+redrawn). + fan open 13.2 ms: scene 10.8 (3.0 Mpx: the held desk composited, the scrim and the drops),
+blur 1.2, present 0.8. The GPU clock stays at 220 to 580 MHz through these motions.
+
+Still slow, and why:
+
+- The menu's glass is redrawn whole on every frame because its shape changes (the approved drip and
+  jelly); at the lowest GPU clocks that is 9 to 11 ms. Kotlin's menus move a finished picture of the
+  menu and cost about 6 ms at 285 MHz. Making it cheaper without changing the look needs the glass
+  shader itself made cheaper; a profile of that shader on the phone is the next step.
+- A render thread would not help these frames: the drawing thread's own work is 4 to 6 ms (ui plus
+  encode), the rest of each long frame is waiting for the GPU's previous frame.
+- Not measured again in this round: the Genie move, page transitions, Home scrolling, dark mode,
+  first start, and the latest build in Legacy and Experimental.
+
