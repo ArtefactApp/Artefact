@@ -84,7 +84,7 @@ impl Rig {
         }
         if std::env::var_os("PERF_FRAMES").is_some() {
             println!(
-                "  frame ui {:5.2} enc {:5.2} gpu {:6.2} redrawn {:5} kpx captured {:5} kpx passes {} rp {} glass {} repaint {}",
+                "  frame ui {:5.2} enc {:5.2} gpu {:6.2} redrawn {:5} kpx captured {:5} kpx passes {} rp {} glass {} repaint {} parts {:?} levels {:?}",
                 i.last.ui_ms,
                 i.last.encode_ms,
                 i.last.gpu_ms.unwrap_or(-1.0),
@@ -93,7 +93,9 @@ impl Rig {
                 i.gpu.passes,
                 i.gpu.render_passes,
                 i.gpu.glasses,
-                self.host.ctx.wants_repaint()
+                self.host.ctx.wants_repaint(),
+                i.gpu.gpu_parts.map(|v| (v * 100.0).round() / 100.0),
+                i.gpu.gpu_levels.map(|v| (v * 100.0).round() / 100.0),
             );
         }
         f.passes.push(i.gpu.passes);
