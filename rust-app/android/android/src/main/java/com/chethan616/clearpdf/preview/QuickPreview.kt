@@ -159,9 +159,10 @@ private fun Preview(
 
     // the card slides up as an iOS sheet does: one eased curve, never past its place
     LaunchedEffect(Unit) { appear.animateTo(1f, Fluid.rise()) }
-    // the blur behind follows the card in and out
+    // the blur behind follows the card in and out, in 3 px steps: each change is a trip to the window
+    // manager (a relayout of the window), so not one every frame of the rise
     LaunchedEffect(Unit) {
-        snapshotFlow { (appear.value.coerceIn(0f, 1f) * 36f).toInt() }.collect { setBlur(it) }
+        snapshotFlow { (appear.value.coerceIn(0f, 1f) * 12f).toInt() * 3 }.collect { setBlur(it) }
     }
     LaunchedEffect(toast) {
         if (toast != null) {

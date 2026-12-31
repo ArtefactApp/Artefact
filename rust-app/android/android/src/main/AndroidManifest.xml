@@ -130,17 +130,37 @@
                 android:value="artefact_android" />
         </activity>
 
-        <!-- Quick to-do: the shortcut's and the tile's floating panel, translucent over the app in front.
-             Its own task and process (the library holds one window per process), not in Recents. -->
+        <!-- The app's own way in: Quick Preview's Open (a file and where it came from) and Quick to-do's
+             Open in Artefact come here. Not exported, so only the app reaches it; ArtefactActivity
+             drops the file, trace and engine extras from every intent that didn't (see scrub). -->
+        <activity-alias
+            android:name=".ArtefactInternal"
+            android:exported="false"
+            android:targetActivity=".ArtefactActivity" />
+
+        <!-- Quick to-do (the Kotlin app's): the tile's and the shortcut's floating panel, translucent over
+             the app in front, in a task of its own and not in Recents. Compose, in the app's process.
+             Not exported: the tile, the relay below and the app open it. -->
         <activity
             android:name="com.chethan616.clearpdf.todo.QuickTodoActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:label="@string/quick_todo_name"
             android:launchMode="singleTask"
             android:taskAffinity="com.chethan616.clearpdf.quicktodo"
             android:theme="@style/Theme.Artefact.Preview"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- The launcher shortcut's way to the panel (see QuickTodoRelay): nothing to see, and it reads
+             nothing from the intent, so it is safe to leave exported for launchers. -->
+        <activity
+            android:name="com.chethan616.clearpdf.todo.QuickTodoRelay"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity="com.chethan616.clearpdf.quickrelay"
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- Quick Preview (the Kotlin app's, ported): files other apps open with Artefact show first in
              a floating card, translucent over the app that opened them. Its own task and process, not
@@ -159,12 +179,12 @@
             android:theme="@style/Theme.Artefact.Preview"
             android:windowSoftInputMode="adjustResize">
             <!-- An .opml or .excalidraw that a file manager hands over as a generic file (Android doesn't
-                 know the type): matched by its name, opened as a mind map. -->
+                 know the type): matched by its name, opened as a mind map. Only content:// addresses:
+                 with no storage permission a file:// one could only point into the app's own files. -->
             <intent-filter android:label="Artefact">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:host="*" />
                 <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="text/xml" />
@@ -182,7 +202,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="text/x-opml" />
                 <data android:mimeType="application/x-opml" />
                 <data android:mimeType="application/vnd.excalidraw+json" />

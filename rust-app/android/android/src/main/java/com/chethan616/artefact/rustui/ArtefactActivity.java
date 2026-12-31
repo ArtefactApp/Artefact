@@ -118,8 +118,58 @@ public class ArtefactActivity extends GlassActivity {
         host.onPermissionResult(requestCode, grantResults);
     }
 
+    /** The app's own way in (AndroidManifest: an activity-alias that isn't exported). */
+    static final String INTERNAL_ENTRY = "com.chethan616.artefact.rustui.ArtefactInternal";
+
+    /** Where a launcher shortcut or a widget may send the app (see launch::Go and widgets::Tap). */
+    private static final java.util.regex.Pattern PLACES =
+            java.util.regex.Pattern.compile("todo|quicktodo|files|files:recent|files:starred|(doc|todo|note):[0-9]{1,10}");
+
+    /**
+     * The activity is exported (the launcher, the share sheet), and the library turns every extra that
+     * starts with {@code RUST_GLASS_} or {@code WGPU_} into an environment variable: a file to open
+     * by its path, where it came from (which a Markdown file is saved back to), a trace file to write.
+     * Only the app's own way in ({@link #INTERNAL_ENTRY}, which other apps can't reach) may hand those
+     * over; from anyone else they are dropped, except a place to go that is one of the shortcuts' or
+     * widgets' own (as safe as tapping them). The files another app shares come in as content
+     * addresses and are copied in by DocBridge, as before.
+     */
+    static void scrub(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        android.content.ComponentName to = intent.getComponent();
+        // The two ways in other apps can't reach: the alias, and Open in new window's activity.
+        if (to != null && (INTERNAL_ENTRY.equals(to.getClassName()) || WindowActivity.class.getName().equals(to.getClassName()))) {
+            return;
+        }
+        Bundle extras;
+        try {
+            extras = intent.getExtras();
+        } catch (RuntimeException badParcel) {
+            // Extras that can't even be read (a malformed parcel): none of them are used.
+            intent.replaceExtras((Bundle) null);
+            return;
+        }
+        if (extras == null) {
+            return;
+        }
+        for (String key : new java.util.ArrayList<>(extras.keySet())) {
+            if (key.equals(HostBridge.EXTRA_GO)) {
+                Object go = extras.get(key);
+                if (!(go instanceof String) || !PLACES.matcher((String) go).matches()) {
+                    intent.removeExtra(key);
+                }
+            } else if (key.startsWith("RUST_GLASS_") || key.startsWith("WGPU_") || key.startsWith("ARTEFACT_")) {
+                intent.removeExtra(key);
+            }
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Before anything reads the intent (DocBridge, and the library in super.onCreate).
+        scrub(getIntent());
         handOverSystemTheme();
         // A file shared to Artefact or opened with it: copied in, and handed to the library with the
         // start's other extras (read in super.onCreate).
@@ -152,6 +202,7 @@ public class ArtefactActivity extends GlassActivity {
 
     @Override
     protected void onNewIntent(Intent intent) {
+        scrub(intent);
         super.onNewIntent(intent);
         setIntent(intent);
         // A launcher shortcut or a widget tapped while the app runs (at the start the library reads it itself).

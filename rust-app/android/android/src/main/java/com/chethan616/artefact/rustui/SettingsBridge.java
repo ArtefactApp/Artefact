@@ -152,13 +152,29 @@ final class SettingsBridge {
         prefs().edit().putBoolean("app_lock", on).apply();
         // Turned on from inside the app: it is open now.
         unlocked = true;
+        activity.runOnUiThread(this::hideFromRecents);
     }
 
     private boolean locked() {
         return prefs().getBoolean("app_lock", false) && secure();
     }
 
+    /**
+     * With App lock on, Recents shows a blank card instead of a picture of the last screen (the Kotlin
+     * app's {@code setRecentsScreenshotEnabled}); Android 13 and later.
+     */
+    void hideFromRecents() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                activity.setRecentsScreenshotEnabled(!locked());
+            } catch (Exception e) {
+                Log.w(TAG, "recents", e);
+            }
+        }
+    }
+
     void onStart() {
+        hideFromRecents();
         if (!locked()) {
             return;
         }
@@ -232,10 +248,10 @@ final class SettingsBridge {
                         }
                     });
         } catch (Exception e) {
+            // A phone that refuses the prompt outright: the cover stays (tap it to ask again), as the
+            // Kotlin app's AppLock.ask counts it as backing out. Never opened without the proof.
             Log.w(TAG, "prompt", e);
             prompting = false;
-            unlocked = true;
-            hideCover();
         }
     }
 }

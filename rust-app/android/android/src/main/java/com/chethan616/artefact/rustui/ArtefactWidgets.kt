@@ -34,7 +34,7 @@ import java.io.File
  * cards (WidgetCards, the Kotlin app's hand-painted cards) from what the app writes in
  * `files/widgets.json` (see `rust-app/app/src/widgets.rs`). Taps open the app through
  * [HostBridge.EXTRA_GO]: `todo:<id>`, `note:<id>`, `doc:<id>`, `files:recent`, `files:starred`.
- * A tick on the list is drawn at once and left in `files/widget_ticks.txt` for the app.
+ * A tick on the list is drawn at once and left for the app in `files/widget_ticks/` (TickBox).
  */
 object ArtefactWidgets {
     const val ACTION_TOGGLE = "com.chethan616.artefact.widget.TOGGLE"
@@ -66,7 +66,8 @@ object ArtefactWidgets {
 
     private fun save(ctx: Context, json: JSONObject) {
         runCatching {
-            val tmp = File(ctx.filesDir, "widgets.json.tmp")
+            // a temporary name of its own: the app writes widgets.json.tmp, and the two mustn't share one
+            val tmp = File(ctx.filesDir, "widgets.json.widget.tmp")
             tmp.writeText(json.toString())
             tmp.renameTo(File(ctx.filesDir, "widgets.json"))
         }
@@ -311,9 +312,11 @@ object ArtefactWidgets {
                     flipNow(ctx, id, w, h, dark, Note(id = list.toString(), kind = NoteKind.List, title = l.optString("title"), items = before), item)
                 }
                 save(ctx, json)
-                runCatching {
-                    File(ctx.filesDir, "widget_ticks.txt").appendText("$list\t$item\t${if (done) 1 else 0}\t${text.replace('\t', ' ').replace('\n', ' ')}\n")
-                }
+                // left for the app as a file of its own (see TickBox): never lost while the app reads
+                com.chethan616.clearpdf.todo.TickBox.leave(
+                    ctx.filesDir,
+                    com.chethan616.clearpdf.todo.TickBox.line(list.toString(), item.toString(), if (done) "1" else "0", text),
+                )
                 feel(ctx, done)
                 draw(ctx, manager, id, shelf)
             }
@@ -366,7 +369,11 @@ class WidgetPickActivity : Activity() {
         val id = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
         val manager = AppWidgetManager.getInstance(this)
-        val provider = manager.getAppWidgetInfo(id)?.provider?.className ?: ""
+        // Exported (the launcher opens it): only a widget of the app's own is set up here, so another
+        // app can't open the list of note and list names over itself with a made-up id.
+        val info = manager.getAppWidgetInfo(id)
+        if (info == null || info.provider?.packageName != packageName) return finish()
+        val provider = info.provider.className
         val todo = provider.endsWith("TodoWidget")
         val shelf = if (todo) ArtefactWidgets.Shelf.Todo else ArtefactWidgets.Shelf.Note
         val json = runCatching { JSONObject(File(filesDir, "widgets.json").readText()) }.getOrElse { JSONObject() }

@@ -128,7 +128,9 @@ private fun Panel(a: QuickTodoActivity, onClose: () -> Unit, setBlur: (Int) -> U
 
     // nothing rises until App lock is passed (the dim alone shows under Android's prompt)
     LaunchedEffect(a.ready) { if (a.ready) appear.animateTo(1f, Fluid.rise()) }
-    LaunchedEffect(Unit) { snapshotFlow { (appear.value.coerceIn(0f, 1f) * 36f).toInt() }.collect { setBlur(it) } }
+    // the blur behind follows the card in 3 px steps: each change is a trip to the window manager (a
+    // relayout of the window), so not one every frame of the rise
+    LaunchedEffect(Unit) { snapshotFlow { (appear.value.coerceIn(0f, 1f) * 12f).toInt() * 3 }.collect { setBlur(it) } }
 
     fun close() {
         if (leaving) return
@@ -311,7 +313,7 @@ private fun Chip(label: String, tone: CardTone, on: Boolean, icon: androidx.comp
     val wash by animateColorAsState(if (on) onWash else Color.Transparent, Fluid.quick(), label = "chip")
     val ink by animateColorAsState(if (on) onInk else tone.ink, Fluid.quick(), label = "chipInk")
     GlassChip(
-        onClick = onClick, height = 36.dp, fill = { wash }, ink = ink,
+        onClick = onClick, height = 36.dp, fill = { wash }, ink = ink, grow = true,
         contentPadding = PaddingValues(start = if (icon != null) 10.dp else 14.dp, end = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
@@ -358,8 +360,10 @@ private fun ItemPill(item: CheckItem, tone: CardTone, onToggle: () -> Unit, onRe
         onClick = { haptics?.play(if (done) Feel.ToggleOff else Feel.ToggleOn); onToggle() },
         modifier = Modifier.fillMaxWidth(),
         height = 44.dp,
+        // with large text a two-line item grows the pill instead of being cut
+        grow = true,
         fill = { wash },
-        contentPadding = PaddingValues(start = 10.dp, end = 4.dp),
+        contentPadding = PaddingValues(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.Start,
         tap = null,
         ink = ink,

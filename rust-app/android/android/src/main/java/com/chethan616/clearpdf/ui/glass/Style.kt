@@ -193,6 +193,36 @@ object GlassSettings {
         if (wallpaper == Wallpaper.Custom) loadCustom(context)
         if (wallpaper == Wallpaper.Custom && customWallpaper == null) wallpaper = Wallpaper.Aurora
         MotionSettings.load(context)
+        followRustApp(context)
+    }
+
+    /**
+     * Settings ▸ Liquid glass as the Rust app keeps it (`prefs.txt`, see `launch.rs`: `Look::line`),
+     * so Quick Preview and Quick to-do wear the glass chosen there: its preset (the same multipliers,
+     * the Rust app's saturation being this one's over 1.5), adaptive luminance, reduce transparency and
+     * reduce motion. Nothing changes where the file isn't there (the Kotlin app's own choices stand).
+     */
+    private fun followRustApp(context: Context) {
+        val lines = runCatching { java.io.File(context.filesDir, "prefs.txt").readLines() }.getOrNull() ?: return
+        fun value(key: String) = lines.firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.trim()
+        value("glass")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { n -> n.size == 9 && n.all { it.isFinite() } }?.let { n ->
+            style = GlassStyle(
+                blur = n[0].coerceIn(0f, 4f),
+                refractionHeight = n[1].coerceIn(0f, 4f),
+                refractionAmount = n[2].coerceIn(0f, 4f),
+                depthEffect = n[3] != 0f,
+                chromaticAberration = n[4] != 0f,
+                saturation = (n[5] * 1.5f).coerceIn(0f, 4f),
+                brightness = n[6].coerceIn(-1f, 1f),
+                tint = n[7].coerceIn(0f, 4f),
+                highlight = n[8].coerceIn(0f, 2f),
+            )
+        }
+        value("glass_more")?.split(',')?.mapNotNull { it.trim().toFloatOrNull() }?.takeIf { it.size == 6 }?.let { n ->
+            adaptive = n[2] != 0f
+            reduceTransparency = n[3] != 0f
+            if (n[4] != 0f) MotionSettings.calm()
+        }
     }
 
     fun update(context: Context, s: GlassStyle) {

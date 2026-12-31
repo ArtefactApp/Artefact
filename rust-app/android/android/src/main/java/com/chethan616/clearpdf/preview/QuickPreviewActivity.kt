@@ -71,7 +71,7 @@ class QuickPreviewActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         GlassSettings.load(this)
         uri = sourceOf(intent)
-        mime = intent?.type ?: uri?.let { contentResolver.getType(it) }
+        mime = intent?.type ?: uri?.let { runCatching { contentResolver.getType(it) }.getOrNull() }
         if (uri == null) {
             finish()
             return
@@ -123,12 +123,18 @@ class QuickPreviewActivity : ComponentActivity() {
         )
     }
 
-    /** The document's address from a View or a Send intent. */
-    private fun sourceOf(i: Intent?): Uri? = when (i?.action) {
-        Intent.ACTION_VIEW -> i.data
-        Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
-        else -> null
-    }
+    /**
+     * The document's address from a View or a Send intent: another app's `content://` document only
+     * (see [DocumentFiles.isForeign]: a `file://` address or one of the app's own providers would
+     * hand the app's own private files to the card, and on to Share).
+     */
+    private fun sourceOf(i: Intent?): Uri? = runCatching {
+        when (i?.action) {
+            Intent.ACTION_VIEW -> i.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+    }.getOrNull()?.takeIf { files.isForeign(it) }
 
     /**
      * Copy the file in (the caller's grant lasts only as long as this visit), then open it. The
@@ -211,11 +217,25 @@ class QuickPreviewActivity : ComponentActivity() {
      */
     private fun expand() {
         val u = uri ?: return finish()
-        // the full app (the Rust UI) opens the working copy: its path and the name it came with
-        val file = copy ?: runCatching { files.workingCopy(u).also { copy = it } }.getOrNull()
-        if (file == null) return finishQuietly()
+        val made = copy
+        if (made == null) {
+            // copied in off the main thread (a large file must not freeze the card), then handed over
+            lifecycleScope.launch {
+                val file = withContext(Dispatchers.IO) { runCatching { files.workingCopy(u) }.getOrNull() }
+                if (file == null) return@launch finishQuietly()
+                copy = file
+                expand()
+            }
+            return
+        }
+        handOver(u, made)
+    }
+
+    private fun handOver(u: Uri, file: File) {
         val name = runCatching { files.displayName(u) }.getOrDefault(file.name)
-        val open = Intent(this, com.chethan616.artefact.rustui.ArtefactActivity::class.java)
+        // the app's own way in (not exported): only it may hand the full app a file by its path
+        val open = Intent().setClassName(this, "com.chethan616.artefact.rustui.ArtefactInternal")
+            .setAction("com.chethan616.artefact.PREVIEW_OPEN")
             .putExtra("RUST_GLASS_ARTEFACT_OPEN", file.absolutePath)
             .putExtra("RUST_GLASS_ARTEFACT_OPEN_NAME", name)
             .putExtra("RUST_GLASS_ARTEFACT_SOURCE", u.toString())
@@ -232,7 +252,7 @@ class QuickPreviewActivity : ComponentActivity() {
         }
         // the app comes in over the card (which holds still under it) on the sheet curve
         val rise = android.app.ActivityOptions.makeCustomAnimation(this, R.anim.preview_open_enter, R.anim.preview_open_exit).toBundle()
-        startActivity(open, rise)
+        if (runCatching { startActivity(open, rise) }.isFailure) return finishQuietly()
         // no override here: a (0, 0) override would replace the animation above
         finish()
     }
@@ -311,11 +331,13 @@ class QuickPreviewActivity : ComponentActivity() {
         val wm = getSystemService(WindowManager::class.java) ?: return
         if (!wm.isCrossWindowBlurEnabled) return
         val lp = window.attributes
-        if (radius > 0) window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND) else window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        if (lp.blurBehindRadius != radius) {
-            lp.blurBehindRadius = radius
-            window.attributes = lp
-        }
+        val want = if (radius > 0) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0
+        // only when something changes: a window attributes update is a trip to the window manager
+        if (lp.blurBehindRadius == radius && (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == want) return
+        // the flag and the radius in one update (addFlags would be a trip of its own)
+        lp.flags = (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()) or want
+        lp.blurBehindRadius = radius
+        window.attributes = lp
     }
 
     override fun onDestroy() {

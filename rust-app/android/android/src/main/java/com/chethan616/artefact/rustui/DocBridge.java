@@ -70,6 +70,12 @@ final class DocBridge {
         "application/vnd.oasis.opendocument.spreadsheet",
         "text/csv", "text/comma-separated-values", "text/plain", "text/markdown",
     };
+    /**
+     * The most a document coming in may be (a provider that never stops sending must not fill the
+     * phone). Generous for scanned books; the folder scan keeps its own, smaller, limit.
+     */
+    static final long MAX_IN = 1024L * 1024 * 1024;
+
     /** Digital IDs: .p12 and .pfx have no type most file managers know. */
     private static final String[] ID_TYPES = {"application/x-pkcs12", "application/pkcs12", "application/octet-stream"};
 
@@ -126,6 +132,27 @@ final class DocBridge {
     }
 
     /**
+     * What another app hands over, kept to what can safely be read on its behalf: content addresses of
+     * other apps. A {@code file://} address is read with the app's own rights (it has no storage
+     * permission, so it could only reach the app's own private files: its notes, IDs, settings), and
+     * one of the app's own providers would hand back the app's own files; both are dropped.
+     */
+    private List<Uri> trusted(List<Uri> in) {
+        List<Uri> out = new ArrayList<>();
+        String own = activity.getPackageName();
+        for (Uri u : in) {
+            String authority = u == null ? null : u.getAuthority();
+            if (u == null || !"content".equals(u.getScheme()) || authority == null
+                    || authority.equals(own) || authority.startsWith(own + ".")) {
+                Log.w(TAG, "not taken in: " + u);
+                continue;
+            }
+            out.add(u);
+        }
+        return out;
+    }
+
+    /**
      * At the start: copies what the intent carries into the app and puts the first file on the
      * intent as {@code RUST_GLASS_ARTEFACT_OPEN}, which the library hands to Rust. Must run before
      * {@code super.onCreate}.
@@ -135,7 +162,7 @@ final class DocBridge {
         if (intent == null || intent.hasExtra("RUST_GLASS_ARTEFACT_OPEN")) {
             return;
         }
-        List<Uri> uris = uris(intent);
+        List<Uri> uris = trusted(uris(intent));
         if (uris.isEmpty()) {
             return;
         }
@@ -158,7 +185,7 @@ final class DocBridge {
             send("open", path + "\t" + (name == null ? new File(path).getName() : name) + "\n");
             return;
         }
-        List<Uri> uris = uris(intent);
+        List<Uri> uris = trusted(uris(intent));
         if (uris.isEmpty()) {
             return;
         }
@@ -295,16 +322,34 @@ final class DocBridge {
                     }
                     target = free(dir, name);
                 }
+                if (size > MAX_IN) {
+                    Log.w(TAG, "too large: " + size);
+                    continue;
+                }
                 File part = new File(dir, "." + target.getName() + ".part");
+                boolean whole = true;
                 try (InputStream in = activity.getContentResolver().openInputStream(uri);
                      OutputStream o = new FileOutputStream(part)) {
                     if (in == null) {
                         continue;
                     }
                     byte[] buf = new byte[65536];
+                    long total = 0;
                     for (int n; (n = in.read(buf)) > 0; ) {
+                        total += n;
+                        if (total > MAX_IN) {
+                            // More than it said, or more than any document: not kept.
+                            whole = false;
+                            break;
+                        }
                         o.write(buf, 0, n);
                     }
+                }
+                if (!whole) {
+                    //noinspection ResultOfMethodCallIgnored
+                    part.delete();
+                    Log.w(TAG, "too large: " + uri);
+                    continue;
                 }
                 if (!part.renameTo(target)) {
                     //noinspection ResultOfMethodCallIgnored
@@ -587,9 +632,22 @@ final class DocBridge {
     }
 
     private static String safe(String name) {
-        String s = name.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", " ").trim();
-        if (s.startsWith(".")) {
-            s = s.substring(1);
+        String s = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f\\x7f\\u2028\\u2029]", " ").trim();
+        // No hidden names, and never "." or "..": every leading dot goes.
+        while (s.startsWith(".")) {
+            s = s.substring(1).trim();
+        }
+        // A name longer than the file system allows (255 bytes) would fail the copy: the stem is cut,
+        // a whole character at a time, the extension kept.
+        java.nio.charset.Charset utf8 = java.nio.charset.StandardCharsets.UTF_8;
+        if (s.getBytes(utf8).length > 200) {
+            int dot = s.lastIndexOf('.');
+            String ext = dot > 0 && s.length() - dot <= 10 ? s.substring(dot) : "";
+            String stem = s.substring(0, s.length() - ext.length());
+            while (!stem.isEmpty() && (stem + ext).getBytes(utf8).length > 200) {
+                stem = stem.substring(0, stem.offsetByCodePoints(stem.length(), -1));
+            }
+            s = stem.trim() + ext;
         }
         return s.isEmpty() ? "Document" : s;
     }

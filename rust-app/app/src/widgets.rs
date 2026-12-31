@@ -10,8 +10,45 @@ use crate::mock::{Data, DocKind, ListId, Stamp};
 
 /// The file the widgets read.
 pub const FILE: &str = "widgets.json";
-/// Ticks made on the To-Do widget: `list<TAB>item<TAB>done<TAB>text` per line.
+/// Ticks made on the To-Do widget: `list<TAB>item<TAB>done<TAB>text` per line. The old way in, a
+/// file both the widget and the Quick to-do panel appended to; read once more after an update.
 pub const TICKS: &str = "widget_ticks.txt";
+/// The way in now: each change the widget or the Quick to-do panel makes is a small file of its own
+/// here, written whole under a dot name and renamed to `<time>-<seq>-<pid>.t`, so a change made
+/// while the app reads is never lost (an appended line could land between its read and its delete).
+pub const TICKS_DIR: &str = "widget_ticks";
+
+/// The text of the change files waiting in `dir`, oldest first. Each is claimed by a rename before
+/// it is read (only one taker wins a rename: the app's second window doesn't take it again), then
+/// deleted.
+fn claim_ticks(dir: &Path) -> Vec<String> {
+    let pid = std::process::id();
+    let mut out = Vec::new();
+    let mut take = |file: &Path| {
+        let mut claimed = file.as_os_str().to_owned();
+        claimed.push(format!(".{pid}.taking"));
+        let claimed = std::path::PathBuf::from(claimed);
+        if std::fs::rename(file, &claimed).is_err() {
+            return;
+        }
+        if let Ok(text) = std::fs::read_to_string(&claimed) {
+            out.push(text);
+        }
+        let _ = std::fs::remove_file(&claimed);
+    };
+    take(&dir.join(TICKS));
+    let Ok(entries) = std::fs::read_dir(dir.join(TICKS_DIR)) else { return out };
+    let mut names: Vec<_> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.') && n.ends_with(".t"))
+        .collect();
+    names.sort();
+    for n in names {
+        take(&dir.join(TICKS_DIR).join(n));
+    }
+    out
+}
 
 fn kind(k: DocKind) -> &'static str {
     match k {
@@ -117,11 +154,9 @@ fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
 /// Takes in the ticks made on the widget since the app last looked. True when
 /// something changed.
 pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
-    let path = dir.join(TICKS);
-    let Ok(text) = std::fs::read_to_string(&path) else { return false };
-    let _ = std::fs::remove_file(&path);
+    let texts = claim_ticks(dir);
     let mut changed = false;
-    for line in text.lines() {
+    for line in texts.iter().flat_map(|t| t.lines()) {
         if take_change(line, data) {
             changed = true;
             continue;
@@ -133,8 +168,8 @@ pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
         let Some(l) = data.todos.iter_mut().find(|l| l.id == ListId(list)) else { continue };
         // The item by its place, if its words are still there; else by its words.
         let at = match l.items.get(item) {
-            Some(i) if text.is_empty() || i.text == text => Some(item),
-            _ => l.items.iter().position(|i| i.text == text),
+            Some(i) if text.is_empty() || same(&i.text, text) => Some(item),
+            _ => l.items.iter().position(|i| same(&i.text, text)),
         };
         if let Some(i) = at.and_then(|i| l.items.get_mut(i)) {
             let done = done == "1";
@@ -149,11 +184,31 @@ pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
     changed
 }
 
-/// A line of the Quick to-do panel: `+ list text`, `- list text` or `n id title`.
+/// The longest item or list name the panel's lines may carry, in characters.
+const MAX_TEXT: usize = 2000;
+
+/// Words as a line carries them: what could split or hide a line (a tab, a line break, a carriage
+/// return, a Unicode line separator, any control character) a space each, and a pasted book cut
+/// short. The same as the writers' `TickBox.clean`, so an item is found by its words either way.
+fn clean(text: &str) -> String {
+    text.chars()
+        .take(MAX_TEXT)
+        .map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c })
+        .collect()
+}
+
+/// Whether an item's words are the `text` a line carries.
+fn same(item: &str, text: &str) -> bool {
+    item == text || clean(item) == text
+}
+
+/// A line of the Quick to-do panel: `+ list text`, `- list text [place]` or `n id title`.
 fn take_change(line: &str, data: &mut Data) -> bool {
     let mut p = line.split('\t');
     let (Some(what @ ("+" | "-" | "n")), Some(list), Some(text)) = (p.next(), p.next(), p.next()) else { return false };
     let Ok(id) = list.parse::<u32>() else { return false };
+    let text = clean(text);
+    let text = text.as_str();
     if what == "n" {
         if data.todos.iter().all(|l| l.id != ListId(id)) {
             data.todos.push(crate::mock::TodoList {
@@ -170,9 +225,20 @@ fn take_change(line: &str, data: &mut Data) -> bool {
     }
     let Some(l) = data.todos.iter_mut().find(|l| l.id == ListId(id)) else { return false };
     if what == "+" {
+        if text.trim().is_empty() {
+            return false;
+        }
         l.items.retain(|i| !i.text.trim().is_empty());
         l.items.push(crate::mock::TodoItem { text: text.to_string(), done: false, completed_at: None });
-    } else if let Some(at) = l.items.iter().position(|i| i.text == text) {
+    } else {
+        // The item at the place the panel saw it, if its words are still there (of two items with
+        // the same words, the one deleted); else the first with those words.
+        let place = p.next().and_then(|n| n.parse::<usize>().ok());
+        let at = match place.and_then(|n| l.items.get(n).map(|i| (n, i))) {
+            Some((n, i)) if same(&i.text, text) => Some(n),
+            _ => l.items.iter().position(|i| same(&i.text, text)),
+        };
+        let Some(at) = at else { return false };
         l.items.remove(at);
     }
     l.updated = Stamp::now();
@@ -494,6 +560,32 @@ mod tests {
         assert_eq!(data.todos[0].items[0].done, !was);
         assert!(!dir.join(TICKS).exists());
         assert!(!e.tick(&dir, &mut data, false, 2.0), "nothing changed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn quick_todo_changes_come_in_from_their_own_files_in_order() {
+        let mut data = Data::new();
+        let dir = std::env::temp_dir().join(format!("artefact-quick-ticks-{}", std::process::id()));
+        let boxed = dir.join(TICKS_DIR);
+        std::fs::create_dir_all(&boxed).unwrap();
+        // a new list, two items with the same words, the first deleted by its place (the ticked one
+        // stays); a line with a carriage return in its words; a file still being written (dot name)
+        // is left alone
+        std::fs::write(boxed.join("0000000000001-000001-1.t"), "n\t1500000000\tShop\n").unwrap();
+        std::fs::write(boxed.join("0000000000001-000002-1.t"), "+\t1500000000\tMilk\n").unwrap();
+        std::fs::write(boxed.join("0000000000001-000003-1.t"), "+\t1500000000\tMilk\n").unwrap();
+        std::fs::write(boxed.join("0000000000002-000001-1.t"), "1500000000\t1\t1\tMilk\n").unwrap();
+        std::fs::write(boxed.join("0000000000002-000002-1.t"), "-\t1500000000\tMilk\t0\n").unwrap();
+        std::fs::write(boxed.join("0000000000002-000003-1.t"), "+\t1500000000\tEg\rgs\n").unwrap();
+        std::fs::write(boxed.join(".0000000000003-000001-1.t.tmp"), "+\t1500000000\tHalf\n").unwrap();
+        assert!(take_ticks(&dir, &mut data));
+        let l = data.todos.iter().find(|l| l.id == ListId(1_500_000_000)).expect("the list came in");
+        assert_eq!(l.title, "Shop");
+        let items: Vec<_> = l.items.iter().map(|i| (i.text.as_str(), i.done)).collect();
+        assert_eq!(items, [("Milk", true), ("Eg gs", false)]);
+        let left: Vec<_> = std::fs::read_dir(&boxed).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left.len(), 1, "only the unfinished file stays: {left:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

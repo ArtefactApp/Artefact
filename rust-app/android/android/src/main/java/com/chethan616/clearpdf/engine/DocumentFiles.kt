@@ -30,19 +30,36 @@ class DocumentFiles(private val context: Context) {
     /** Files the app creates itself (combine, create, scans) before the user saves them somewhere. */
     val createdDir = File(context.filesDir, "Created").apply { mkdirs() }
 
-    /** The working copy of [uri]: copied in (again) unless it is a file the app already owns. */
+    /**
+     * The working copy of [uri], copied in. Only another app's `content://` document: a `file://`
+     * address would be read with the app's own rights (it has no storage permission, so it could only
+     * reach the app's own private files), and one of the app's own providers would hand back the
+     * app's own files. At most [MAX_COPY] bytes, whatever the provider says or keeps sending.
+     */
     fun workingCopy(uri: Uri): File {
-        if (uri.scheme == ContentResolver.SCHEME_FILE) {
-            val f = File(requireNotNull(uri.path) { context.getString(R.string.files_error_no_path) })
-            if (f.canonicalPath.startsWith(context.filesDir.canonicalPath + File.separator) && !f.extension.equals("pdf", ignoreCase = true)) return f
-        }
+        require(isForeign(uri)) { context.getString(R.string.common_file_unreadable) }
         val name = displayName(uri)
         val dir = File(workDir, sha(uri.toString())).apply { mkdirs() }
         val target = File(dir, name)
         val tmp = File(dir, ".$name.part")
+        size(uri)?.let { require(it <= MAX_COPY) { context.getString(R.string.common_file_unreadable) } }
         resolver.openInputStream(uri).use { input ->
             requireNotNull(input) { context.getString(R.string.common_file_unreadable) }
-            tmp.outputStream().use { input.copyTo(it) }
+            tmp.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_COPY) {
+                        out.close()
+                        tmp.delete()
+                        throw IOException(context.getString(R.string.common_file_unreadable))
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
         }
         if (!tmp.renameTo(target)) {
             tmp.copyTo(target, overwrite = true)
@@ -257,7 +274,17 @@ class DocumentFiles(private val context: Context) {
         }
     }
 
+    /** Another app's content address (not a file path, not one of the app's own providers). */
+    fun isForeign(uri: Uri): Boolean {
+        val auth = uri.authority ?: return false
+        val own = context.packageName
+        return uri.scheme == ContentResolver.SCHEME_CONTENT && auth != own && !auth.startsWith("$own.")
+    }
+
     companion object {
+        /** The most a document handed in may be (as the app's DocBridge.MAX_IN). */
+        const val MAX_COPY = 1024L * 1024 * 1024
+
         /** The most the copies of shared files take with Keep copies off (#239). */
         const val SHARED_COPIES_BUDGET = 200L * 1024 * 1024
 

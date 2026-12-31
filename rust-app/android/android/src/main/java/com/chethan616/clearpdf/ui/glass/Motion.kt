@@ -117,6 +117,11 @@ object MotionSettings {
         )
     }
 
+    /** Reduce motion (the Rust app's Settings): the calmest motion, for this visit (nothing is kept). */
+    fun calm() {
+        style = MotionStyle.Calm
+    }
+
     fun update(context: Context, s: MotionStyle) {
         style = s
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -281,13 +282,15 @@ fun GlassChip(
     onLongClick: (() -> Unit)? = null,
     label: String? = null,
     ink: Color = clear.ink,
+    // [height] as the least, the chip growing with its words (large text in Settings ▸ Display)
+    grow: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalGlassInk provides ink) {
         Row(
             modifier
                 .glassControl(Capsule, onClick, onLongClick, Color.Unspecified, surface, blur, label, fill, tap, bloom, adaptWash = false)
-                .height(height)
+                .then(if (grow) Modifier.heightIn(min = height) else Modifier.height(height))
                 .padding(contentPadding),
             horizontalArrangement = horizontalArrangement,
             verticalAlignment = Alignment.CenterVertically,

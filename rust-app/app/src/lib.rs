@@ -347,6 +347,11 @@ impl ArtefactApp {
 
     /// A tap on a home-screen widget: the note, the list, or Files on its tab.
     pub fn widget_tap(&mut self, tap: widgets::Tap, quietly: bool) {
+        // A list the Quick to-do panel made (or items it added) a moment ago, before Open in Artefact:
+        // its changes come in first, so the list is there to open.
+        if let (widgets::Tap::List(_), Some(dir)) = (tap, self.data.data_dir.clone()) {
+            widgets::take_ticks(&dir, &mut self.data);
+        }
         let route = match tap {
             widgets::Tap::Note(id) if self.data.notes.iter().any(|n| n.id == id) => Route::Note(id),
             widgets::Tap::List(id) if self.data.todos.iter().any(|l| l.id == id) => Route::Todo(id),

@@ -10,12 +10,11 @@
         android:shortcutId="quick_todo"
         android:shortcutLongLabel="@string/quick_todo_long"
         android:shortcutShortLabel="@string/quick_todo_name">
+        <!-- by way of a relay: opened by the launcher itself, the panel sat over black (see QuickTodoRelay) -->
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetClass="com.chethan616.clearpdf.todo.QuickTodoActivity"
-            android:targetPackage="com.chethan616.artefact.rustui">
-            <extra android:name="RUST_GLASS_ARTEFACT_GO" android:value="quicktodo" />
-        </intent>
+            android:targetClass="com.chethan616.clearpdf.todo.QuickTodoRelay"
+            android:targetPackage="com.chethan616.artefact.rustui" />
     </shortcut>
     <shortcut
         android:enabled="true"
