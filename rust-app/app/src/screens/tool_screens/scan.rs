@@ -11,6 +11,7 @@
 
 #[cfg(test)]
 mod captures;
+mod live;
 mod review;
 
 use std::collections::HashMap;
@@ -335,6 +336,8 @@ pub struct State {
     retaking: Option<u32>,
     /// The camera app is out (for the page of `retaking`, or a new one).
     camera_out: bool,
+    /// The scan's own camera, when it is up.
+    live: Option<live::Live>,
     /// Edge detection running, per page.
     finding: Vec<(u32, crate::backend::Ticket)>,
     /// The engine's previews, by page, look and corners: the picture and its ratio.
@@ -372,6 +375,7 @@ impl Default for State {
             reading: 0,
             retaking: None,
             camera_out: false,
+            live: None,
             finding: Vec::new(),
             previews: HashMap::new(),
             making: None,
@@ -456,8 +460,17 @@ impl State {
         *self = State::default();
     }
 
+    /// Opens the scan's camera (for the page of `retake`, or new ones). A
+    /// desktop has none: `false`.
+    fn camera(&mut self, retake: Option<u32>) -> bool {
+        if crate::host::ANDROID {
+            self.live = Some(live::Live::new(retake));
+        }
+        crate::host::ANDROID
+    }
+
     /// Asks the camera app for a photo (for the page of `retake`, or a new one).
-    fn camera(&mut self, ctx: &mut Context, retake: Option<u32>) -> bool {
+    fn camera_app(&mut self, ctx: &mut Context, retake: Option<u32>) -> bool {
         if crate::host::take_photo_file(ctx, CAMERA) {
             self.camera_out = true;
             self.retaking = retake;
@@ -490,9 +503,7 @@ fn begin(state: &mut State, ctx: &mut Context, dir: &Path) {
             return;
         }
     }
-    if crate::host::ANDROID {
-        state.camera(ctx, None);
-    } else {
+    if !state.camera(None) {
         state.add_page();
         state.add_page();
         state.current = 0;
@@ -550,6 +561,25 @@ pub fn show(
             }
         } else {
             read_photos(state, ctx, &dir, files, retake);
+        }
+    }
+    // The scan camera's picture arrived (or could not be taken).
+    if let Some(files) = crate::host::take_files(live::SHOT) {
+        let mut retake = None;
+        if let Some(cam) = state.live.as_mut() {
+            cam.shooting = false;
+            retake = cam.retake;
+        }
+        if files.is_empty() {
+            ctx.toast(Some(Icon::Warning), "That photo couldn't be taken");
+        } else {
+            read_photos(state, ctx, &dir, files, retake);
+            // A retake is one picture: back to the review.
+            if retake.is_some()
+                && let Some(mut cam) = state.live.take()
+            {
+                cam.close(ctx);
+            }
         }
     }
     // Photos picked from the gallery arrive.
@@ -638,6 +668,24 @@ pub fn show(
     }
     preview(state, ctx, data, &dir, doc);
     state.persist(&dir);
+    if let Some(cam) = state.live.as_mut() {
+        let last = state.pages.last().and_then(|p| p.image(state.look));
+        match live::show(cam, ctx, area, data, &dir, doc, state.pages.len(), last) {
+            live::Out::Stay => {}
+            out => {
+                let retake = cam.retake;
+                cam.close(ctx);
+                state.live = None;
+                if out == live::Out::Fallback {
+                    state.camera_app(ctx, retake);
+                } else if out == live::Out::Close && state.pages.is_empty() && state.reading == 0 {
+                    state.finish(ctx, &dir);
+                    nav.back();
+                }
+            }
+        }
+        return;
+    }
     if state.cropping.is_some() {
         review::crop(state, ctx, area);
         return;
@@ -658,7 +706,7 @@ pub fn show(
         let page = &mut state.pages[state.current];
         let id = page.id;
         if page.photo.is_some() || crate::host::ANDROID {
-            if !state.camera(ctx, Some(id)) {
+            if !state.camera(Some(id)) {
                 // No camera here: pick the photo again.
                 state.retaking = Some(id);
                 crate::host::pick_photos(ctx, GALLERY, false);
@@ -681,7 +729,7 @@ pub fn show(
         state.current = state.current.saturating_sub(1);
         ctx.toast(Some(Icon::Trash), "Page deleted");
     }
-    if ask.add && !state.camera(ctx, None) {
+    if ask.add && !state.camera(None) {
         state.add_page();
         ctx.toast(Some(Icon::Camera), "Page added");
     }

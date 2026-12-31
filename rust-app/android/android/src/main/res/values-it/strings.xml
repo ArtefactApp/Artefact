@@ -82,4 +82,15 @@
     <string name="quick_todo_name">Da fare rapido</string>
     <string name="quick_todo_long">Elenco attività rapido</string>
     <string name="home_tab_files">File</string>
+    <string name="quick_todo_new_list">Nuovo elenco</string>
+    <string name="quick_todo_bucket_list">Lista dei desideri</string>
+    <string name="quick_todo_delete_item">Elimina elemento</string>
+    <string name="notes_untitled_list">Da fare</string>
+    <string name="notes_list_empty">Ancora vuota</string>
+    <string name="notes_list_title_hint">Nome della lista</string>
+    <string name="notes_add_item">Aggiungi un elemento</string>
+    <string name="lock_unlock">Sblocca</string>
+    <string name="lock_unlock_title">Sblocca Artefact</string>
+    <string name="lock_note_open">Apri nota bloccata</string>
+    <string name="lock_note_locked">Bloccata</string>
 </resources>

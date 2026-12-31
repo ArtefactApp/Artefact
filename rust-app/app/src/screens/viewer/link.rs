@@ -81,7 +81,7 @@ impl LinkTool {
 
     fn dialog(&mut self, ctx: &mut Context, pages: usize) {
         let id = Id::new("viewer add link");
-        if !self.choosing && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.choosing) {
             return;
         }
         let mut open = self.choosing;

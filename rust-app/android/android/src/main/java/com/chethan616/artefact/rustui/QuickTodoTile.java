@@ -7,6 +7,8 @@ import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
+import com.chethan616.clearpdf.todo.QuickTodoActivity;
+
 /** Quick Settings ▸ Quick to-do: opens the app on the to-do list (the launcher shortcut's `todo`). */
 public final class QuickTodoTile extends TileService {
     @Override

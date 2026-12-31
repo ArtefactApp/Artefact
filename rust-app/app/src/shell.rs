@@ -214,6 +214,22 @@ impl Nav {
         self.pending = Some((Move::Replace, from));
     }
 
+    /// Shows `route` in place of the current one at once, with no page move:
+    /// the tab overview draws the change itself (a tab grows out of its card).
+    pub fn replace_quietly(&mut self, route: Route) {
+        *self.stack.last_mut().expect("never empty") = route;
+    }
+
+    /// Goes back one screen at once, with no page move (the tab overview,
+    /// once its last tab is closed, fades to what was under the document).
+    pub fn back_quietly(&mut self) -> bool {
+        if self.stack.len() <= 1 {
+            return false;
+        }
+        self.stack.pop();
+        true
+    }
+
     /// Puts `route` above the first screen without a move: the start of the app
     /// when a launcher shortcut asked for it.
     pub fn start_at(&mut self, route: Route) {

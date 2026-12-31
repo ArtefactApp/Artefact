@@ -90,4 +90,15 @@
     <string name="widget_note_description">Your latest note as a paper card, the thought of the day to start.</string>
     <string name="widget_starred_description">Your starred documents, the newest one a tap away.</string>
     <string name="preview_choose_apps">Choose apps for Open. Clear all to open directly in Artefact.</string>
+    <string name="quick_todo_new_list">New list</string>
+    <string name="quick_todo_bucket_list">Bucket list</string>
+    <string name="quick_todo_delete_item">Delete item</string>
+    <string name="notes_untitled_list">To-Do</string>
+    <string name="notes_list_empty">Nothing on it yet</string>
+    <string name="notes_list_title_hint">List name</string>
+    <string name="notes_add_item">Add an item</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_unlock_title">Unlock Artefact</string>
+    <string name="lock_note_open">Open locked note</string>
+    <string name="lock_note_locked">Locked</string>
 </resources>

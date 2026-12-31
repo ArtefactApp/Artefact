@@ -34,7 +34,7 @@ fn accents() -> [Color; PAGES] {
 
 /// The wave of Get started: the library's vertical wave, run quicker so the
 /// desk is not kept waiting.
-fn finishing_wave() -> WaveStyle {
+pub(crate) fn finishing_wave() -> WaveStyle {
     let mut style = WaveStyle::new(WaveType::Vertical);
     style.anticipation = 0.3;
     style.travel = 1.3;
@@ -75,6 +75,13 @@ impl State {
         self.wave.reset();
         self.leaving = false;
         self.done = false;
+    }
+}
+
+impl State {
+    /// Something is still over the welcome: its cards wait to fly in.
+    pub fn hold(&mut self) {
+        self.pager.reset();
     }
 }
 

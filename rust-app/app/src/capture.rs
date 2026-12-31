@@ -230,6 +230,8 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         Ok(())
     };
     match name {
+        // The tab overview's motions, frame by frame (`screens::tabs::capture`).
+        n if n == "tabs" || n.starts_with("tabs-") => crate::screens::tabs::capture::run(n, dir, dark, size),
         "edit-pdf" => {
             let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
             crate::screens::viewer::edit::capture::run(&mut rig, &save)
@@ -283,6 +285,258 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                     image::imageops::overlay(&mut sheet, f, (i as u32 % 12 * w) as i64, (i as u32 / 12 * h) as i64);
                 }
                 sheet.save(format!("{dir}/{tag}-more.png")).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
+        // Menus shrinking back into their buttons, frame by frame, in each
+        // glass mode: a desk chip, the desk's +, and the viewer's More.
+        "shrink" => {
+            let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+            for tag in ["plain", "legacy", "experimental"] {
+                for what in ["chip", "dock", "more"] {
+                    let mut rig = if what == "more" {
+                        rig_at(Route::Viewer(DocId(1)), dark, size)?
+                    } else {
+                        let mut app = crate::ArtefactApp::at(Route::Home);
+                        app.data.onboarded = true;
+                        app.data.home_shortcut = 0;
+                        Rig::new(app, size)?
+                    };
+                    rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                    rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                    rig.step(&still);
+                    rig.settle(2.5);
+                    let (band, shut) = match what {
+                        "chip" => {
+                            let at = vec2(env("CHIP_X", 135.0), env("CHIP_Y", 180.0));
+                            rig.step(&[Event::PointerMoved(at), Event::PointerDown]);
+                            rig.wait(50);
+                            rig.step(&[Event::PointerUp]);
+                            ((0.1, 0.45), vec2(380.0, 860.0))
+                        }
+                        "dock" => {
+                            let at = vec2(env("PLUS_X", 176.0), env("PLUS_Y", 850.0));
+                            rig.click(at);
+                            ((0.45, 1.0), at)
+                        }
+                        _ => {
+                            rig.click(vec2(412.0 - 38.0, 38.0));
+                            ((0.0, 0.45), vec2(30.0, 700.0))
+                        }
+                    };
+                    rig.step(&still);
+                    rig.settle(1.5);
+                    save(&rig, &format!("{tag}-{what}-open"))?;
+                    rig.click(shut);
+                    let mut frames = vec![rig.grab(band.0, band.1)];
+                    for _ in 0..23 {
+                        rig.wait(2);
+                        frames.push(rig.grab(band.0, band.1));
+                    }
+                    let (w, h) = (frames[0].width(), frames[0].height());
+                    let mut sheet = image::RgbaImage::new(w * 8, h * 3);
+                    for (i, f) in frames.iter().enumerate() {
+                        let (x, y) = ((i as u32 % 8 * w) as i64, (i as u32 / 8 * h) as i64);
+                        image::imageops::overlay(&mut sheet, f, x, y);
+                    }
+                    sheet.save(format!("{dir}/{tag}-{what}-shut.png")).map_err(|e| e.to_string())?;
+                }
+            }
+            Ok(())
+        }
+        // Markup and the sheet's Edit entered and left frame by frame, the
+        // Info sheet at both heights and Markup's Add menu, in each glass mode.
+        "modes" => {
+            let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            let strip = |rig: &mut Rig, name: String| -> Result<(), String> {
+                let mut frames = vec![rig.grab(0.0, 0.12)];
+                for _ in 0..19 {
+                    rig.wait(2);
+                    frames.push(rig.grab(0.0, 0.12));
+                }
+                let (w, h) = (frames[0].width(), frames[0].height());
+                let mut sheet = image::RgbaImage::new(w * 4, h * 5);
+                for (i, f) in frames.iter().enumerate() {
+                    let (x, y) = ((i as u32 % 4 * w) as i64, (i as u32 / 4 * h) as i64);
+                    image::imageops::overlay(&mut sheet, f, x, y);
+                }
+                sheet.save(format!("{dir}/{name}.png")).map_err(|e| e.to_string())
+            };
+            for tag in ["plain", "legacy", "experimental"] {
+                let open = |route: Route| -> Result<Rig, String> {
+                    let mut rig = rig_at(route, dark, size)?;
+                    rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                    rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                    rig.step(&still);
+                    rig.settle(2.5);
+                    Ok(rig)
+                };
+                let mut rig = open(Route::Viewer(DocId(1)))?;
+                rig.click(vec2(52.0, 837.0));
+                rig.step(&still);
+                rig.settle(2.0);
+                save(&rig, &format!("{tag}-markup-on"))?;
+                rig.click(vec2(360.0, 822.0));
+                rig.step(&still);
+                rig.settle(1.5);
+                save(&rig, &format!("{tag}-add-menu"))?;
+                rig.click(vec2(60.0, 250.0));
+                rig.settle(1.5);
+                rig.click(vec2(330.0, 38.0));
+                strip(&mut rig, format!("{tag}-markup-exit"))?;
+
+                let mut rig = open(Route::Sheet(DocId(4)))?;
+                rig.click(vec2(308.0, 35.0));
+                strip(&mut rig, format!("{tag}-sheet-edit"))?;
+                rig.step(&still);
+                rig.settle(1.5);
+                rig.click(vec2(330.0, 38.0));
+                strip(&mut rig, format!("{tag}-sheet-done"))?;
+
+                let mut rig = open(Route::Viewer(DocId(1)))?;
+                rig.click(vec2(272.0, 837.0));
+                rig.step(&still);
+                rig.settle(2.0);
+                save(&rig, &format!("{tag}-info-half"))?;
+                rig.step(&[Event::PointerMoved(vec2(200.0, 600.0)), Event::PointerDown]);
+                for y in [520.0, 400.0, 280.0, 180.0] {
+                    rig.step(&[Event::PointerMoved(vec2(200.0, y))]);
+                    rig.wait(2);
+                }
+                rig.step(&still);
+                rig.settle(2.0);
+                save(&rig, &format!("{tag}-info-full"))?;
+            }
+            Ok(())
+        }
+        // View Settings in the three glass modes and Clean, light and dark.
+        "view-settings" => {
+            for tag in ["plain", "legacy", "experimental", "clean"] {
+                for night in [false, true] {
+                    let mut rig = rig_at(Route::Viewer(DocId(1)), night, size)?;
+                    rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                    rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                    rig.app.data.prefs.clean = tag == "clean";
+                    rig.host.ctx.set_accessibility(true);
+                    rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+                    rig.settle(2.5);
+                    rig.click(vec2(412.0 - 38.0, 38.0));
+                    rig.settle(1.5);
+                    let row = rig.host.ctx.access_nodes().iter().find(|n| n.label.starts_with("View Options")).map(|n| n.rect.center());
+                    let Some(row) = row else { return Err("no View Options row".into()) };
+                    rig.click(row);
+                    rig.settle(2.0);
+                    save(&rig, &format!("{tag}-{}-view", if night { "dark" } else { "light" }))?;
+                }
+            }
+            Ok(())
+        }
+        // The welcome: each scene part way through and played out.
+        // The welcome: each page while its cards fly in and at rest.
+        "story" => {
+            let next = vec2(206.0, 838.0);
+            let mut rig = rig_at(Route::Onboarding, dark, size)?;
+            rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+            for page in 1..=4 {
+                rig.wait(24);
+                save(&rig, &format!("{page}-mid"))?;
+                rig.settle(3.0);
+                save(&rig, &format!("{page}-end"))?;
+                if page < 4 {
+                    rig.click(next);
+                    rig.step(&[Event::PointerMoved(vec2(-50.0, -50.0))]);
+                }
+            }
+            Ok(())
+        }
+        // The empty Incognito grid and its New Tab sheet.
+        "incognito" => {
+            let away = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            for tag in ["light", "dark", "clean", "clean-dark"] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), tag.ends_with("dark"), size)?;
+                rig.app.data.prefs.clean = tag.starts_with("clean");
+                rig.host.ctx.set_accessibility(true);
+                rig.step(&away);
+                rig.settle(2.0);
+                crate::screens::tabs::request();
+                rig.settle(2.0);
+                let press = |rig: &mut Rig, label: &str| -> Result<(), String> {
+                    let at = rig.host.ctx.access_nodes().iter().find(|n| n.label.starts_with(label)).map(|n| n.rect.center());
+                    let at = at.ok_or_else(|| {
+                        let all: Vec<String> = rig.host.ctx.access_nodes().iter().map(|n| n.label.clone()).collect();
+                        format!("no {label} in {all:?}")
+                    })?;
+                    rig.click(at);
+                    rig.step(&[Event::PointerMoved(vec2(-50.0, -50.0))]);
+                    rig.settle(2.0);
+                    Ok(())
+                };
+                press(&mut rig, "Incognito")?;
+                save(&rig, &format!("{tag}-empty"))?;
+                press(&mut rig, "New Incognito Tab")?;
+                save(&rig, &format!("{tag}-sheet"))?;
+            }
+            Ok(())
+        }
+        // The top capsule leaving Markup, every frame, in each appearance.
+        "capsule" => {
+            for tag in ["plain", "legacy", "experimental", "clean"] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.app.data.prefs.clean = tag == "clean";
+                rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+                rig.settle(2.0);
+                rig.click(vec2(52.0, 837.0));
+                rig.step(&[Event::PointerMoved(vec2(-50.0, -50.0))]);
+                rig.settle(2.0);
+                rig.step(&[Event::PointerMoved(vec2(330.0, 38.0)), Event::PointerDown]);
+                rig.step(&[Event::PointerUp]);
+                rig.step(&[Event::PointerMoved(vec2(-50.0, -50.0))]);
+                for i in 0..40 {
+                    image::imageops::crop_imm(&rig.grab(0.0, 1.0), 400, 24, 424, 104).to_image().save(format!("{dir}/{tag}-{i:02}.png")).map_err(|e| e.to_string())?;
+                    rig.wait(1);
+                }
+            }
+            Ok(())
+        }
+        // The desk's + and microphone at rest, held, open and closing.
+        "fab" => {
+            let away = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            for tag in ["plain", "legacy", "surface", "experimental", "clean"] {
+                let mut rig = rig_at(Route::Home, dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy" || tag == "surface";
+                if tag == "surface" {
+                    rig.host.ctx.theme.legacy_surface = 0.7;
+                }
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.app.data.prefs.clean = tag == "clean";
+                rig.step(&away);
+                rig.settle(3.0);
+                let plus = vec2(176.0, 830.0);
+                let mut shot = |rig: &mut Rig, name: &str| -> Result<(), String> {
+                    let full = rig.grab(0.0, 1.0);
+                    let (w, h) = (full.width(), full.height());
+                    image::imageops::crop_imm(&full, 0, h * 2 / 5, w, h - h * 2 / 5)
+                        .to_image()
+                        .save(format!("{dir}/{tag}-{name}.png"))
+                        .map_err(|e| e.to_string())
+                };
+                shot(&mut rig, "0rest")?;
+                rig.step(&[Event::PointerMoved(plus), Event::PointerDown]);
+                rig.step(&[Event::PointerUp]);
+                rig.step(&away);
+                rig.settle(2.0);
+                shot(&mut rig, "1open")?;
+                rig.step(&[Event::PointerMoved(plus), Event::PointerDown]);
+                rig.wait(40);
+                shot(&mut rig, "2held")?;
+                rig.step(&[Event::PointerUp]);
+                rig.wait(4);
+                shot(&mut rig, "3let-go")?;
+                rig.wait(8);
+                shot(&mut rig, "4closing")?;
             }
             Ok(())
         }

@@ -19,6 +19,8 @@ if [ -z "${ANDROID_NDK_HOME:-}" ] || [ ! -d "$ANDROID_NDK_HOME" ]; then
     export ANDROID_NDK_HOME="$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)"
 fi
 jobs="${JOBS:-4}"
+# PROFILE=fastdebug: far quicker to build, a little bigger and slower to run.
+profile="${PROFILE:-release}"
 
 # One build at a time: two builds writing the same APK leave it broken (no code in it).
 lock="$here/.build.lock"
@@ -28,7 +30,7 @@ trap 'rmdir "$lock" 2>/dev/null' EXIT
 cd "$root"
 targets=""
 for abi in ${ABIS:-arm64-v8a}; do targets="$targets -t $abi"; done
-cargo ndk $targets -P 29 -o "$here/android/src/main/jniLibs" build --release -p artefact-android -j "$jobs"
+cargo ndk $targets -P 29 -o "$here/android/src/main/jniLibs" build --profile "$profile" -p artefact-android -j "$jobs"
 
 # cargo-ndk also copies the dylibs cargo left behind (the engine's own libartefact.so and a few
 # dependencies'); the app's library links all of that statically, so only it ships.

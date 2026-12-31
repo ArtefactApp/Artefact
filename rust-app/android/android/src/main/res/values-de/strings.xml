@@ -76,4 +76,15 @@
     <string name="quick_todo_name">Schnelles To-do</string>
     <string name="quick_todo_long">Schnelle To-do-Liste</string>
     <string name="home_tab_files">Dateien</string>
+    <string name="quick_todo_new_list">Neue Liste</string>
+    <string name="quick_todo_bucket_list">Bucket List</string>
+    <string name="quick_todo_delete_item">Eintrag löschen</string>
+    <string name="notes_untitled_list">To-do</string>
+    <string name="notes_list_empty">Noch nichts drauf</string>
+    <string name="notes_list_title_hint">Name der Liste</string>
+    <string name="notes_add_item">Eintrag hinzufügen</string>
+    <string name="lock_unlock">Entsperren</string>
+    <string name="lock_unlock_title">Artefact entsperren</string>
+    <string name="lock_note_open">Gesperrte Notiz öffnen</string>
+    <string name="lock_note_locked">Gesperrt</string>
 </resources>

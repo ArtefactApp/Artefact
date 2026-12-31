@@ -8,14 +8,14 @@
 
 use rust_glass::prelude::*;
 use rust_glass::widgets::dialog::modal;
-use rust_glass::widgets::press::flat_press;
 
 use super::art::Style;
 use super::payload::Make;
 use super::{batch, editor};
 use crate::kit::field::Field;
 use crate::kit::header;
-use crate::kit::chips;
+use crate::kit::rows::{self, Row};
+use crate::kit::text;
 use crate::kit::qr::Matrix;
 use crate::mock::{Data, SavedQr};
 use crate::shell::Nav;
@@ -165,60 +165,26 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     doc_dialog(st, ctx, data);
 }
 
-/// The kinds, in two columns, and the way to the library.
+/// The way to the library, and the kinds, as grouped rows.
 fn pick_view(st: &mut State, ui: &mut Ui, data: &Data) -> Option<Step> {
     let mut go = None;
-    let w = ui.available_width();
-    let ink = ui.surface.text_color();
-    // The library.
-    let row = ui.allocate(vec2(w, 56.0));
-    let r = ui.interact(ui.make_id("qr library row"), row, Sense::Click);
-    let sink = flat_press(ui.ctx, &r);
-    let shown = row.scale_from_center(sink, sink);
-    ui.painter().fill(shown, 18.0, ink.fade(0.07));
-    ui.painter().icon(shown.min + vec2(28.0, 28.0), 20.0, Icon::Layers, Color::INDIGO);
-    let label = ui.layout_text("QR library", &TextStyle::new(16.0).weight(Weight::Medium));
-    ui.painter().text(vec2(shown.min.x + 52.0, shown.center().y - label.size.y * 0.5), &label, ink);
-    let count = ui.layout_text(&data.qr_library.len().to_string(), &TextStyle::new(15.0));
-    let soft = ui.surface.secondary_color();
-    ui.painter().text(
-        vec2(shown.max.x - 40.0 - count.size.x, shown.center().y - count.size.y * 0.5),
-        &count,
-        soft,
-    );
-    ui.painter().icon(vec2(shown.max.x - 22.0, shown.center().y), 14.0, Icon::ChevronRight, ink.fade(0.4));
-    if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, row) {
-        n.label("QR library");
-    }
-    if r.clicked {
-        go = Some(Step::Library);
-    }
-    ui.space(6.0);
-    ui.secondary("What is the code for?");
-    let gap = 10.0;
-    let col = (w - gap) / 2.0;
-    for pair in Make::ALL.chunks(2) {
-        let y = ui.allocate(vec2(w, 72.0));
-        for (i, make) in pair.iter().enumerate() {
-            let cell = Rect::from_min_size(vec2(y.min.x + i as f32 * (col + gap), y.min.y), vec2(col, 72.0));
-            let tone = tone_of(*make);
-            let r = ui.interact(ui.make_id(("qr kind", make.title())), cell, Sense::Click);
-            let sink = flat_press(ui.ctx, &r);
-            let shown = cell.scale_from_center(sink, sink);
-            ui.painter().fill(shown, 20.0, tone.fade(0.14));
-            ui.painter().icon(vec2(shown.min.x + 30.0, shown.center().y), 22.0, make.icon(), tone);
-            let l = ui
-                .layout_text(make.title(), &TextStyle::new(16.0).weight(Weight::Medium).truncate(col - 64.0));
-            ui.painter().text(vec2(shown.min.x + 54.0, shown.center().y - l.size.y * 0.5), &l, ink);
-            if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, cell) {
-                n.label(make.title());
-            }
-            if r.clicked {
-                st.pick(*make);
+    let count = data.qr_library.len().to_string();
+    rows::panel(ui, |ui, list| {
+        let row = Row::new("QR library").icon(Icon::Layers, Color::INDIGO).value(&count).chevron();
+        if list.nav(ui, row).clicked {
+            go = Some(Step::Library);
+        }
+    });
+    text::section_heading(ui, "What is the code for?", false);
+    rows::panel(ui, |ui, list| {
+        for make in Make::ALL {
+            let row = Row::new(make.title()).icon(make.icon(), tone_of(make)).chevron();
+            if list.nav(ui, row).clicked {
+                st.pick(make);
                 go = Some(Step::Details);
             }
         }
-    }
+    });
     go
 }
 
@@ -293,16 +259,12 @@ fn preview_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
 
 /// The library: its two tabs.
 fn library_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
-    ui.spacing = 8.0;
-    ui.horizontal(|ui| {
-        for (tab, label) in [(Tab::Collection, "Collection"), (Tab::Batch, "Batch")] {
-            if chips::add(ui, ui.make_id(("qr tab", label)), label, st.tab == tab, false).clicked {
-                st.tab = tab;
-            }
-        }
-    });
-    ui.space(4.0);
     ui.spacing = 10.0;
+    let width = ui.available_width();
+    let mut picked = usize::from(st.tab == Tab::Batch);
+    if ui.add(Segmented::new(&mut picked, &["Collection", "Batch"]).width(width)).changed() {
+        st.tab = if picked == 1 { Tab::Batch } else { Tab::Collection };
+    }
     match st.tab {
         Tab::Collection => collection_view(st, ui, data),
         Tab::Batch => batch::show(&mut st.batch, ui, data),
@@ -312,49 +274,54 @@ fn library_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
 /// The saved codes, favourites first; a tap opens one, the star and the bin
 /// are at the end of the row.
 fn collection_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
-    let w = ui.available_width();
-    let ink = ui.surface.text_color();
-    let soft = ui.surface.secondary_color();
     if data.qr_library.is_empty() {
-        ui.space(24.0);
-        ui.secondary("Codes you save show up here.");
-        return;
+        text::footer(ui, "Codes you save show up here.");
     }
     let mut order: Vec<usize> = (0..data.qr_library.len()).collect();
     order.sort_by_key(|i| (!data.qr_library[*i].favorite, std::cmp::Reverse(data.qr_library[*i].id)));
     let (mut star, mut bin, mut open) = (None, None, None);
-    for i in order {
-        let c = &data.qr_library[i];
-        let row = ui.allocate(vec2(w, 64.0));
-        let r = ui.interact(ui.make_id(("qr saved", c.id)), row, Sense::Click);
-        let sink = flat_press(ui.ctx, &r);
-        let shown = row.scale_from_center(sink, sink);
-        ui.painter().fill(shown, 18.0, ink.fade(0.07));
-        let name = ui.layout_text(&c.name, &TextStyle::new(16.0).weight(Weight::Medium).truncate(w - 150.0));
-        let what =
-            ui.layout_text(&c.content.replace(['\r', '\n'], " "), &TextStyle::new(13.0).truncate(w - 150.0));
-        let top = shown.center().y - (name.size.y + what.size.y) * 0.5;
-        ui.painter().text(vec2(shown.min.x + 16.0, top), &name, ink);
-        ui.painter().text(vec2(shown.min.x + 16.0, top + name.size.y), &what, soft);
-        let s = Rect::from_center_size(vec2(shown.max.x - 70.0, shown.center().y), Vec2::splat(44.0));
-        let b = Rect::from_center_size(vec2(shown.max.x - 26.0, shown.center().y), Vec2::splat(44.0));
-        let sr = ui.interact(ui.make_id(("qr star", c.id)), s, Sense::Click);
-        let br = ui.interact(ui.make_id(("qr bin", c.id)), b, Sense::Click);
-        let star_icon = if c.favorite { Color::YELLOW } else { ink.fade(0.35) };
-        ui.painter().icon(s.center(), 20.0, Icon::Star, star_icon);
-        ui.painter().icon(b.center(), 19.0, Icon::Trash, ink.fade(0.45));
-        for (rect, id, label) in [(s, sr.id, "Favourite"), (b, br.id, crate::i18n::tr("common_delete"))] {
-            if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, rect) {
-                n.label(label);
+    if !order.is_empty() {
+        rows::panel(ui, |ui, list| {
+            for i in order {
+                let c = &data.qr_library[i];
+                let r = list.custom(ui, 62.0, ("qr saved", c.id), rows::PAD);
+                let (ink, soft) = (ui.surface.text_color(), ui.surface.secondary_color());
+                let row = r.rect;
+                if r.held {
+                    let fill = ui.surface.fill_color();
+                    ui.painter().fill(row.shrink2(vec2(6.0, 2.0)), 16.0, fill);
+                }
+                let room = row.width() - 130.0;
+                let name = ui.layout_text(&c.name, &TextStyle::new(16.0).weight(Weight::Medium).truncate(room));
+                let what =
+                    ui.layout_text(&c.content.replace(['\r', '\n'], " "), &TextStyle::new(13.0).truncate(room));
+                let top = row.center().y - (name.size.y + what.size.y) * 0.5;
+                ui.painter().text(vec2(row.min.x + rows::PAD, top), &name, ink);
+                ui.painter().text(vec2(row.min.x + rows::PAD, top + name.size.y), &what, soft);
+                if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, row) {
+                    n.label(&c.name);
+                }
+                let s = Rect::from_center_size(vec2(row.max.x - 70.0, row.center().y), Vec2::splat(44.0));
+                let b = Rect::from_center_size(vec2(row.max.x - 28.0, row.center().y), Vec2::splat(44.0));
+                let sr = ui.interact(ui.make_id(("qr star", c.id)), s, Sense::Click);
+                let br = ui.interact(ui.make_id(("qr bin", c.id)), b, Sense::Click);
+                let star_icon = if c.favorite { Color::YELLOW } else { ink.fade(0.35) };
+                ui.painter().icon(s.center(), 20.0, Icon::Star, star_icon);
+                ui.painter().icon(b.center(), 19.0, Icon::Trash, ink.fade(0.45));
+                for (rect, id, label) in [(s, sr.id, "Favourite"), (b, br.id, crate::i18n::tr("common_delete"))] {
+                    if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, rect) {
+                        n.label(label);
+                    }
+                }
+                if sr.clicked {
+                    star = Some(c.id);
+                } else if br.clicked {
+                    bin = Some(c.id);
+                } else if r.clicked {
+                    open = Some((c.content.clone(), c.style.clone()));
+                }
             }
-        }
-        if sr.clicked {
-            star = Some(c.id);
-        } else if br.clicked {
-            bin = Some(c.id);
-        } else if r.clicked {
-            open = Some((c.content.clone(), c.style.clone()));
-        }
+        });
     }
     if let Some(id) = star
         && let Some(c) = data.qr_library.iter_mut().find(|c| c.id == id)
@@ -376,59 +343,55 @@ fn collection_view(st: &mut State, ui: &mut Ui, data: &mut Data) {
 
 /// Saved designs and the scan history, under the collection.
 fn extras(st: &mut State, ui: &mut Ui, data: &mut Data) {
-    let w = ui.available_width();
-    let ink = ui.surface.text_color();
-    let soft = ui.surface.secondary_color();
-    ui.space(10.0);
-    ui.secondary("Designs");
-    if data.qr_designs.is_empty() {
-        ui.styled_text("Save a design in the editor to reuse its look.", TextStyle::new(13.0), soft);
-    }
+    text::section_heading(ui, "Designs", false);
     let mut remove = None;
-    for (i, (name, _)) in data.qr_designs.iter().enumerate() {
-        let row = ui.allocate(vec2(w, 48.0));
-        ui.painter().fill(row, 16.0, ink.fade(0.07));
-        let l = ui.layout_text(name, &TextStyle::new(15.0).truncate(w - 80.0));
-        ui.painter().text(vec2(row.min.x + 16.0, row.center().y - l.size.y * 0.5), &l, ink);
-        let b = Rect::from_center_size(vec2(row.max.x - 26.0, row.center().y), Vec2::splat(44.0));
-        let r = ui.interact(ui.make_id(("qr design bin", i)), b, Sense::Click);
-        ui.painter().icon(b.center(), 19.0, Icon::Trash, ink.fade(0.45));
-        if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, b) {
-            n.label(crate::i18n::tr("qr_delete_design"));
-        }
-        if r.clicked {
-            remove = Some(i);
-        }
+    if data.qr_designs.is_empty() {
+        text::footer(ui, "Save a design in the editor to reuse its look.");
+    } else {
+        rows::panel(ui, |ui, list| {
+            for (i, (name, _)) in data.qr_designs.iter().enumerate() {
+                let r = list.custom(ui, rows::ROW_MIN, ("qr design", i), rows::PAD);
+                let ink = ui.surface.text_color();
+                let row = r.rect;
+                let l = ui.layout_text(name, &TextStyle::new(16.0).truncate(row.width() - 80.0));
+                ui.painter().text(vec2(row.min.x + rows::PAD, row.center().y - l.size.y * 0.5), &l, ink);
+                let b = Rect::from_center_size(vec2(row.max.x - 28.0, row.center().y), Vec2::splat(44.0));
+                let r = ui.interact(ui.make_id(("qr design bin", i)), b, Sense::Click);
+                ui.painter().icon(b.center(), 19.0, Icon::Trash, ink.fade(0.45));
+                if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, b) {
+                    n.label(crate::i18n::tr("qr_delete_design"));
+                }
+                if r.clicked {
+                    remove = Some(i);
+                }
+            }
+        });
     }
     if let Some(i) = remove {
         data.qr_designs.remove(i);
         ui.ctx.haptic(Feel::Fall);
     }
-    ui.space(10.0);
-    ui.secondary("Scan history");
+    text::section_heading(ui, "Scan history", false);
     let mut keep = data.qr_keep_history;
-    ui.horizontal(|ui| {
-        ui.add(Toggle::new(&mut keep));
-        ui.styled_text("Remember what I scan", TextStyle::new(15.0), ink);
+    let mut open = None;
+    let mut clear = false;
+    rows::panel(ui, |ui, list| {
+        list.toggle(ui, Row::new("Remember what I scan"), &mut keep);
+        for text in &data.qr_history {
+            let line = text.replace(['\r', '\n'], " ");
+            if list.nav(ui, Row::new(&line)).clicked {
+                open = Some(text.clone());
+            }
+        }
+        if !data.qr_history.is_empty() {
+            clear = list.nav(ui, Row::new("Clear history").ink(Color::RED)).clicked;
+        }
     });
     if keep != data.qr_keep_history {
         data.qr_keep_history = keep;
         ui.ctx.haptic(Feel::Tap);
     }
-    let mut open = None;
-    for (i, text) in data.qr_history.iter().enumerate() {
-        let row = ui.allocate(vec2(w, 48.0));
-        let r = ui.interact(ui.make_id(("qr history", i)), row, Sense::Click);
-        let sink = flat_press(ui.ctx, &r);
-        let shown = row.scale_from_center(sink, sink);
-        ui.painter().fill(shown, 16.0, ink.fade(0.07));
-        let l = ui.layout_text(&text.replace(['\r', '\n'], " "), &TextStyle::new(14.0).truncate(w - 32.0));
-        ui.painter().text(vec2(shown.min.x + 16.0, shown.center().y - l.size.y * 0.5), &l, ink);
-        if r.clicked {
-            open = Some(text.clone());
-        }
-    }
-    if !data.qr_history.is_empty() && ui.add(Button::new("Clear history").width(w)).clicked {
+    if clear {
         data.qr_history.clear();
         ui.ctx.haptic(Feel::Fall);
     }

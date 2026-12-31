@@ -33,6 +33,13 @@ impl LibrarySync {
             data.documents = docs;
             data.recents = data.backend.recents();
             self.active = true;
+            // Incognito's own files are in no list.
+            let backend = &data.backend;
+            let secret = |d: &crate::mock::Document| backend.path(d.id).is_some_and(|p| super::library::is_private(&p));
+            let (private, listed): (Vec<_>, Vec<_>) = std::mem::take(&mut data.documents).into_iter().partition(secret);
+            data.recents.retain(|r| !private.iter().any(|d| d.id == *r));
+            data.documents = listed;
+            data.private = private;
         }
         self.remember(data);
     }

@@ -181,6 +181,23 @@ mod bridge {
         .resolve::<ThrowRuntimeExAndDefault>()
     }
 
+    /// A colour preview frame of the scan camera. True while it is still wanted.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_HostBridge_nativeColorFrame<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        rgba: JByteArray<'l>,
+        w: jint,
+        h: jint,
+    ) -> jboolean {
+        env.with_env(|env| -> jni::errors::Result<jboolean> {
+            let rgba = env.convert_byte_array(&rgba)?;
+            let ok = w > 0 && h > 0 && rgba.len() == (w as usize) * (h as usize) * 4;
+            Ok(ok && host::push_color_frame(w as usize, h as usize, rgba))
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
     /// The photo picker's answer: 1 an image, 0 cancelled, -1 failed.
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_chethan616_artefact_rustui_HostBridge_nativePicked<'l>(

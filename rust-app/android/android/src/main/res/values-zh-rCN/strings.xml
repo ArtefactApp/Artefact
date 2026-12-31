@@ -74,4 +74,15 @@
     <string name="quick_todo_name">快速待办</string>
     <string name="quick_todo_long">快速待办清单</string>
     <string name="home_tab_files">文件</string>
+    <string name="quick_todo_new_list">新建清单</string>
+    <string name="quick_todo_bucket_list">愿望清单</string>
+    <string name="quick_todo_delete_item">删除事项</string>
+    <string name="notes_untitled_list">待办清单</string>
+    <string name="notes_list_empty">还没有待办事项</string>
+    <string name="notes_list_title_hint">清单名称</string>
+    <string name="notes_add_item">添加事项</string>
+    <string name="lock_unlock">解锁</string>
+    <string name="lock_unlock_title">解锁 Artefact</string>
+    <string name="lock_note_open">打开已锁定的笔记</string>
+    <string name="lock_note_locked">已锁定</string>
 </resources>

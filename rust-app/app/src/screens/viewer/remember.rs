@@ -28,16 +28,12 @@ pub(super) fn sync(state: &mut State, data: &mut Data, doc: DocId) {
         state.remember.applied = true;
         let p = &data.viewer_prefs;
         state.night = p.night;
-        if p.reading_size > 0.0 {
-            state.reading.set_size(p.reading_size);
-        }
         if p.reading_docs.contains(&k) && state.view != View::Reading {
             set_view(state, true, None);
         }
     }
     let p = &mut data.viewer_prefs;
     p.night = state.night;
-    p.reading_size = state.reading.size();
     let on = state.view == View::Reading;
     match (on, p.reading_docs.iter().position(|d| *d == k)) {
         (true, None) => p.reading_docs.push(k.clone()),

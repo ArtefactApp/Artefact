@@ -125,6 +125,8 @@ pub enum Symbol {
     Icon(Icon),
     /// Three dots: More.
     More,
+    /// A rounded square with a number in it: the open tabs.
+    Count(u16),
 }
 
 impl Symbol {
@@ -147,6 +149,7 @@ impl Symbol {
             },
             Symbol::Icon(_) => (24.0, 1.9, 20.0, 0.0),
             Symbol::More => (0.0, 0.0, 19.6, 0.0),
+            Symbol::Count(_) => (20.0, 1.9, 20.0, 0.0),
         }
     }
 
@@ -172,6 +175,14 @@ impl Symbol {
                         color,
                     );
                 }
+            }
+            Symbol::Count(n) => {
+                let side = size * scale;
+                let r = Rect::from_center_size(center, Vec2::splat(side));
+                ui.painter().stroke(r, 5.0 * scale, weight * scale, color);
+                let text = if n > 99 { ":)".to_string() } else { n.to_string() };
+                let l = ui.layout_text(&text, &TextStyle::new(11.5 * scale).weight(Weight::Bold));
+                ui.painter().text(center - l.size * 0.5, &l, color);
             }
         }
     }
@@ -478,14 +489,27 @@ fn mode_items<A: Copy>(
     more: &Item<A>,
     menus: &mut dyn FnMut(&mut Ui, MenuOf<A>) -> bool,
 ) -> Option<A> {
-    let t = md.t;
-    let mt = t.clamp(0.0, 1.0);
+    // Closing never goes past the circle.
+    let t = md.t.max(0.0);
+    let mt = t.min(1.0);
+    // At rest it is More's circle and nothing else.
+    let rest = mt <= 0.002;
+    // Leaving is its own, plainer motion: nothing merges and nothing washes
+    // out. Undo and Redo fade where they are, the blue pill stays solid and
+    // shrinks away, and the capsule draws in to the circle.
+    let was_key = Id::new("doc shell mode was");
+    let (was, leaving): (f32, bool) = ui.ctx.get(was_key);
+    let leaving = if (t - was).abs() < 1e-4 { leaving && !rest } else { t < was };
+    ui.ctx.set(was_key, (t, leaving));
     let circle0 = m.trailing(0);
     let end = circle0.max.x;
     let pair = lerp_rect(circle0, Rect { min: vec2(end - PAIR, circle0.min.y), max: circle0.max }, t);
     let undo_home = Rect { min: vec2(end - PAIR - GAP - PAIR, circle0.min.y), max: vec2(end - PAIR - GAP, circle0.max.y) };
-    let undo = lerp_rect(circle0, undo_home, t);
-    let live = mt > 0.9;
+    let undo = if leaving {
+        undo_home.scale_from_center(0.86 + 0.14 * mt, 0.86 + 0.14 * mt)
+    } else {
+        lerp_rect(circle0, undo_home, t)
+    };
     let mid = Id::new("doc shell mode more");
     let cy = pair.center().y;
 
@@ -503,6 +527,7 @@ fn mode_items<A: Copy>(
     let (mut a_shape, mut b_shape) = (pair, undo);
     for (i, (cell, item)) in cells.iter().zip(items).enumerate() {
         let cid = gid.with(i);
+        let live = mt > 0.9 || (i == 3 && mt < 0.1);
         let res = ui.interact(cid, *cell, if live { Sense::Click } else { Sense::Hover });
         if live && let Some(n) = ui.access(cid, Role::Button, *cell) {
             n.label(item.title);
@@ -551,15 +576,28 @@ fn mode_items<A: Copy>(
             GlassShape::new(a_shape, Corner::Capsule),
             GlassShape::new(b_shape, Corner::Capsule),
         ];
+        // Its own glass while leaving, gone before the capsule is small.
+        if leaving && !handed && !rest {
+            let mut u = Glass::new(b_shape, Corner::Capsule, material);
+            ui.ctx.prepare_glass(gid.with("undo"), &mut u, true);
+            u.presence *= smoothstep(0.55, 0.95, mt);
+            if u.presence > 0.01 {
+                ui.painter().glass(&u);
+            }
+        }
         let mut g = if handed {
             Glass::new(b_shape, Corner::Capsule, material)
+        } else if rest || leaving {
+            Glass::new(a_shape, Corner::Capsule, material)
         } else {
-            Glass::group(shapes, material).fuse(PAIR_FUSE)
+            Glass::group(shapes, material).fuse(PAIR_FUSE * smoothstep(0.0, 0.25, mt))
         };
         let a = ui.ctx.prepare_glass(gid, &mut g, true);
         g.brightness = 0.02 * gels.iter().map(|g| g.amount).fold(0.0, f32::max);
         g.glow = gels.iter().filter_map(|g| g.glow).max_by(|a, b| a.1.total_cmp(&b.1));
-        ui.painter().glass(&g);
+        if !(handed && rest) {
+            ui.painter().glass(&g);
+        }
         if handed {
             let mut lone = Glass::new(a_shape, Corner::Capsule, material);
             ui.ctx.prepare_glass(mid.with("look"), &mut lone, true);
@@ -582,12 +620,13 @@ fn mode_items<A: Copy>(
 
     // The tinted button, coming in as the capsule widens.
     let base = ui.opacity;
-    let pill_in = smoothstep(0.3, 0.9, mt);
+    let pill_in = if leaving { smoothstep(0.45, 1.0, mt) } else { smoothstep(0.3, 0.9, mt) };
     let pc = vec2(pair.min.x + PAIR_END + (gels[2].rect.center().x - cells[2].center().x), cy);
-    if pill_in > 0.001 {
-        let k = (0.7 + 0.3 * pill_in) * gels[2].scale;
+    // Never a speck of blue at the very end of leaving.
+    if pill_in > if leaving { 0.16 } else { 0.001 } {
+        let k = if leaving { pill_in } else { 0.7 + 0.3 * pill_in } * gels[2].scale;
         let pill = Rect::from_center_size(pc, PILL * k);
-        ui.opacity = base * pill_in * fold;
+        ui.opacity = base * if leaving { 1.0 } else { pill_in } * fold;
         ui.painter().fill(pill, Corner::Capsule, Color::BLUE);
         md.button.symbol.draw(ui, pc, k, Color::WHITE);
     }
@@ -597,7 +636,7 @@ fn mode_items<A: Copy>(
     let dots = dots + vec2(gels[3].rect.center().x - cells[3].center().x, 0.0);
     more.symbol.draw(ui, dots, gels[3].scale, ink);
     // Undo and Redo, as their drop parts from it.
-    let glyphs_in = smoothstep(0.45, 1.0, mt);
+    let glyphs_in = if leaving { smoothstep(0.65, 1.0, mt) } else { smoothstep(0.45, 1.0, mt) };
     for (i, x) in [(0, undo.min.x + PAIR_END), (1, undo.max.x - PAIR_END)] {
         let item = items[i];
         let dim = if item.enabled { 1.0 } else { 0.35 };
@@ -1121,41 +1160,64 @@ fn group<A: Copy>(
         gels.push(g);
         cells.push((cid, cell));
     }
-    let mut g = Glass::new(bar, Corner::Capsule, ui.ctx.theme.regular);
+    // A menu takes the whole capsule with it: the capsule becomes the menu.
+    let menus_in: Vec<Id> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| matches!(it.kind, Kind::Menu(_)))
+        .map(|(i, _)| cells[i].0.with("menu"))
+        .collect();
+    for mid in &menus_in {
+        bar = bar.translate(fold_offset(ui.ctx, *mid));
+    }
+    let mut out_mid = None;
+    for mid in &menus_in {
+        ui.ctx.set(mid.with("shape"), Some((ui.ctx.frame, bar)));
+        if hand_over(ui.ctx, *mid) {
+            out_mid = Some(*mid);
+        }
+    }
+    let handed = out_mid.is_some();
+    let material = ui.ctx.theme.regular;
+    let mut g = Glass::new(bar, Corner::Capsule, material);
     let a = ui.ctx.prepare_glass(id, &mut g, true);
     g.brightness = 0.02 * press;
     g.glow = gels.iter().filter_map(|g| g.glow).max_by(|a, b| a.1.total_cmp(&b.1));
-    if glass > 0.01 {
+    if let Some(mid) = out_mid {
+        publish_look(ui.ctx, mid, material, &g);
+    }
+    if glass > 0.01 && !handed {
         g.presence *= glass;
         ui.painter().glass(&g);
     }
     let ink = a.surface().text_color();
+    // The other symbols leave and come back with the capsule.
+    let gone = out_mid.map_or(1.0, |mid| glyph_alpha(ui.ctx, mid, 0.22));
     for (i, item) in items.iter().enumerate() {
         if shown[i] <= 0.01 {
             continue;
         }
         let c = vec2(centres[i] + (gels[i].rect.center().x - cells[i].1.center().x), rect.center().y);
         let on = ui.ctx.animate_bool(id.with(("on", i)), item.active, Tuning::new(0.2, 1.0)) * shown[i];
+        let on = on * gone;
         if on > 0.001 {
             let w = (item.symbol.ink() + 20.0).max(BUTTON) * gels[i].scale;
             let w = w.min(2.0 * (c.x - rect.min.x).min(rect.max.x - c.x) - 10.0);
             let pill = Rect::from_center_size(c, vec2(w, (GROUP_H - 10.0) * gels[i].scale));
             ui.painter().fill(pill, Corner::Capsule, Color::BLUE.fade(on));
         }
-        let mut fade = 1.0;
         if let Kind::Menu(width) = item.kind {
             let mid = cells[i].0.with("menu");
             let mut close = false;
             let action = item.action;
-            popup(ui.ctx, mid, cells[i].1, width, |ui| close = menus(ui, action));
+            popup_from(ui.ctx, mid, cells[i].1, bar, width, |ui| close = menus(ui, action));
             if close {
                 ui.ctx.set_popup(mid, false);
             }
-            fade = glyph_alpha(ui.ctx, mid, 0.22);
         }
         // A held item's symbol sinks a little, back to full when let go.
         let held = ui.ctx.animate_bool(id.with(("held", i)), gels[i].amount > 0.001, Tuning::new(0.18, 1.0));
-        let color = ink.lerp(Color::WHITE, on).fade(shown[i] * fade * if item.enabled { 1.0 } else { 0.35 });
+        let color = ink.lerp(Color::WHITE, on).fade(shown[i] * gone * if item.enabled { 1.0 } else { 0.35 });
         item.symbol.draw(ui, c, gels[i].scale * (1.0 - 0.1 * held), color);
     }
     clicked

@@ -39,6 +39,23 @@ pub fn toggle_heading(text: &str, (a, b): (usize, usize)) -> Edit {
     }
 }
 
+/// A tick box at the start of the caret's line, or off it.
+pub fn toggle_check(text: &str, (a, b): (usize, usize)) -> Edit {
+    let (a, b) = (a.min(text.len()), b.min(text.len()));
+    if !text.is_char_boundary(a) || !text.is_char_boundary(b) {
+        return None;
+    }
+    let line = text[..a].rfind('\n').map_or(0, |p| p + 1);
+    let rest = &text[line..];
+    if rest.starts_with("- [ ] ") || rest.starts_with("- [x] ") {
+        let new = format!("{}{}", &text[..line], &text[line + 6..]);
+        Some((new, (a.saturating_sub(6).max(line), b.saturating_sub(6).max(line))))
+    } else {
+        let new = format!("{}- [ ] {}", &text[..line], rest);
+        Some((new, (a + 6, b + 6)))
+    }
+}
+
 /// The text of a note as plain text, for sharing: without the marks of bold.
 pub fn plain(title: &str, body: &str) -> String {
     let body = body.replace("**", "");

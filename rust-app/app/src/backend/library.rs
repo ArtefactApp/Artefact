@@ -198,6 +198,17 @@ impl Library {
     /// only taken off the lists, never deleted.
     pub fn remove(&self, doc: DocId) -> Result<()> {
         let path = self.path(doc).ok_or(BackendError::NoDocument)?;
+        // Incognito's copy goes for good, and the library forgets it was there.
+        if is_private(&path) {
+            let _ = std::fs::remove_file(&path);
+            if let Ok(mut inner) = self.inner.lock() {
+                inner.saved.files.retain(|e| e.id != doc.0);
+                inner.saved.recents.retain(|r| *r != doc.0);
+                inner.docs = listing(&inner.saved);
+                self.save(&inner.saved);
+            }
+            return Ok(());
+        }
         if path.starts_with(&self.dirs.state) && !path.starts_with(self.trash()) {
             let starred = self.documents().iter().any(|d| d.id == doc && d.starred);
             let folder = path.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
@@ -348,6 +359,13 @@ fn collect(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
 }
 
 /// The documents of the library that exist, newest first.
+/// Where Incognito's own copies of picked files are kept.
+pub const PRIVATE_DIR: &str = "artefact-incognito";
+
+pub fn is_private(path: &Path) -> bool {
+    path.components().any(|c| c.as_os_str() == PRIVATE_DIR)
+}
+
 fn listing(saved: &Saved) -> Vec<Document> {
     let now = SystemTime::now();
     let mut docs: Vec<(SystemTime, Document)> = saved

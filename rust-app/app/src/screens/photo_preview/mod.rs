@@ -100,7 +100,7 @@ impl State {
 }
 
 /// The picture's name: the file it was opened from, its note, or "Photo".
-fn name_of(data: &Data, id: PhotoId) -> String {
+pub(crate) fn name_of(data: &Data, id: PhotoId) -> String {
     if let Some(name) = photo_editor::opened_name(id) {
         return name;
     }
@@ -256,11 +256,17 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         mode: None,
         word: Some((Action::Edit, "Edit")),
     };
-    let hit = shell::top_bar(ctx, &m, chrome, &top, &mut st.title, &mut |ui, of| {
+    // The tab overview takes the bars' place while the picture shrinks into its card.
+    let bars = chrome * crate::screens::tabs::chrome();
+    let hit = shell::top_bar(ctx, &m, bars, &top, &mut st.title, &mut |ui, of| {
         let MenuOf::Item(Action::More) = of else { return false };
         let mut close = false;
         if has_file && ui.add(MenuItem::new("Save to Downloads").icon(Icon::Download)).clicked() {
             picked = Some(Hand::Downloads);
+            close = true;
+        }
+        if ui.add(MenuItem::new("Tabs").icon(Icon::Window)).clicked() {
+            crate::screens::tabs::request();
             close = true;
         }
         if ui.add(MenuItem::new("Full Screen").icon(Icon::Eye)).clicked() {
@@ -269,7 +275,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         }
         close
     });
-    let out = shell::bottom_bar_as(ctx, "photo preview foot", &m, chrome, &foot, 0.0, 0.0, &mut |_, _| false);
+    let out = shell::bottom_bar_as(ctx, "photo preview foot", &m, bars, &foot, 0.0, 0.0, &mut |_, _| false);
 
     let mut edit = None;
     match hit.or(out.hit) {
@@ -296,7 +302,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
 /// Name, size and format.
 fn info_sheet(st: &mut State, ctx: &mut Context, name: &str) {
     let id = Id::new("photo info sheet");
-    if !st.info && !ctx.popup_open(id) {
+    if !crate::kit::showing(ctx, id, st.info) {
         return;
     }
     let mut open = st.info;

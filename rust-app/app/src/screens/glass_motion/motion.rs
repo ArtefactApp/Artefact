@@ -60,8 +60,8 @@ fn rows(ui: &mut Ui, picked: &mut &'static str) {
 /// they make, and each number.
 pub fn style_section(state: &mut Motion, ui: &mut Ui) {
     let custom = !MotionStyle::PRESETS.iter().any(|p| p.1 == ui.ctx.motion());
-    section(ui, tr("settings_motion"), custom, |ui| {
-        hint(ui, "How bouncy, quick and lively everything moves. Bouncy is the default.");
+    let about = "How bouncy, quick and lively everything moves. Bouncy is the default.";
+    section(ui, tr("settings_motion"), custom, about, |ui| {
         let names: Vec<&str> = MotionStyle::PRESETS.iter().map(|p| p.0).collect();
         let width = ui.available_width();
         let mut picked =
@@ -111,8 +111,8 @@ pub fn style_section(state: &mut Motion, ui: &mut Ui) {
 
 /// Each moment of the interface plays one feel; here they are, to try.
 pub fn haptics_section(ui: &mut Ui, phone: bool) {
-    section(ui, "Haptics", false, |ui| {
-        hint(ui, "Each moment plays one feel. On a phone that supports them they are rich compositions.");
+    let about = "Each moment plays one feel. On a phone that supports them they are rich compositions.";
+    section(ui, "Haptics", false, about, |ui| {
         let mut haptics = ui.ctx.theme.haptics;
         if ui.toggle(&mut haptics, "Haptics").changed() {
             ui.ctx.theme.haptics = haptics;
@@ -144,8 +144,7 @@ pub fn haptics_section(ui: &mut Ui, phone: bool) {
 
 /// The glass press: a tap, a long press that blooms, and a drag across.
 pub fn press_section(state: &mut Motion, ui: &mut Ui) {
-    section(ui, tr("gm_press"), false, |ui| {
-        hint(ui, "Tap, or rest a finger on Hold me until it blooms.");
+    section(ui, tr("gm_press"), false, "Tap, or rest a finger on Hold me until it blooms.", |ui| {
         row(ui, "press", 56.0, |ui| {
             if ui.add(Button::new("Tap").prominent()).clicked() {
                 state.taps += 1;
@@ -175,11 +174,8 @@ pub fn press_section(state: &mut Motion, ui: &mut Ui) {
 /// The morph menus: a drop drips out of the button, spreads and pours into
 /// the menu, and flows back the same way.
 pub fn menus_section(state: &mut Motion, ui: &mut Ui, nav: &mut Nav, phone: bool) {
-    section(ui, "Morph menus", false, |ui| {
-        hint(
-            ui,
-            "A drop drips out of the button, spreads and pours into the menu, and flows back the same way.",
-        );
+    let about = "A drop drips out of the button, spreads and pours into the menu, and flows back the same way.";
+    section(ui, "Morph menus", false, about, |ui| {
         let picked = &mut state.picked;
         ui.horizontal(|ui| {
             MenuButton::new(tr("pages_rotate_left")).icon(Icon::Ellipsis).show(ui, |ui| rows(ui, picked));
@@ -222,8 +218,7 @@ pub fn menus_section(state: &mut Motion, ui: &mut Ui, nav: &mut Nav, phone: bool
         ui.caption(&picked);
     });
 
-    section(ui, "Near the bottom", false, |ui| {
-        hint(ui, "A menu with no room below opens upwards.");
+    section(ui, "Near the bottom", false, "A menu with no room below opens upwards.", |ui| {
         let picked = &mut state.picked;
         ui.horizontal(|ui| {
             MenuButton::new("Opens up").icon(Icon::ChevronUp).show(ui, |ui| rows(ui, picked));
@@ -249,8 +244,8 @@ pub fn transitions_section(state: &mut Motion, ui: &mut Ui) {
     let size = ui.ctx.theme.body_size;
     let name_w = ui.ctx.measure(tr("gm_duration"), size, Weight::Regular).x + 12.0;
     let value_w = ui.ctx.measure("×0.00", size, Weight::Regular).x + 2.0;
-    section(ui, tr("gm_transitions"), custom, |ui| {
-        hint(ui, "The curve screens, sheets and fades travel on. Tap the graph to pause it.");
+    let about = "The curve screens, sheets and fades travel on. Tap the graph to pause it.";
+    section(ui, tr("gm_transitions"), custom, about, |ui| {
         graphs::curve(&mut state.screen_curve, ui);
         let slider_w = (ui.available_width() - name_w - value_w - 2.0 * ui.spacing).clamp(80.0, 260.0);
         ui.horizontal(|ui| {

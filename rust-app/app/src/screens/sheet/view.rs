@@ -204,7 +204,9 @@ pub fn prepare(g: &mut Grid, geo: &Geo, text: &mut TextEngine) -> Heads {
     for r in (0..geo.fr).chain(view_rows.0..view_rows.1) {
         let h = (layout.row_y[r as usize + 1] - layout.row_y[r as usize]) * geo.z;
         let l = text.layout(&(r + 1).to_string(), &style);
-        if l.size.y * hs + 2.0 <= h {
+        // By the digits, not the line box: a workbook's own rows (15 pt) are
+        // lower than the box, and would all go unnumbered.
+        if LABEL * hs + 1.0 <= h {
             heads.rows.push((r, l));
         }
     }

@@ -106,22 +106,32 @@ pub fn page_title_in(ui: &mut Ui, title: &str, face: Face) {
     });
 }
 
-/// A section heading above its panel: small capitals on the wallpaper, and
-/// "Custom" at the far end when the setting matches none of its presets.
+/// A section heading above its panel, as iOS 26 sets them: the words as
+/// written, semibold, on the wallpaper, and "Custom" at the far end when the
+/// setting matches none of its presets.
 pub fn section_heading(ui: &mut Ui, title: &str, custom: bool) {
     let dark = backdrop_dark(ui.ctx);
-    let size = ui.ctx.theme.caption_size;
-    let heading = ui.layout_text(&title.to_uppercase(), &TextStyle::new(size).weight(Weight::Semibold));
-    let tag = custom.then(|| ui.layout_text(crate::i18n::tr("settings_custom"), &TextStyle::new(size + 1.0).weight(Weight::Medium)));
-    ui.space(10.0);
+    let size = ui.ctx.theme.body_size;
+    let heading = ui.layout_text(title, &TextStyle::new(size).weight(Weight::Semibold));
+    let tag = custom.then(|| ui.layout_text(crate::i18n::tr("settings_custom"), &TextStyle::new(size - 2.0).weight(Weight::Medium)));
+    ui.space(12.0);
     let rect = ui.allocate(vec2(ui.available_width(), heading.size.y + 2.0));
-    let ink = Surface::Content { dark }.text_color().fade(0.7);
-    shaded_text(ui, rect.min + vec2(14.0, 0.0), &heading, ink, dark);
+    let ink = Surface::Content { dark }.text_color().fade(0.66);
+    shaded_text(ui, rect.min + vec2(16.0, 0.0), &heading, ink, dark);
     if let Some(tag) = tag {
-        shaded_text(ui, vec2(rect.max.x - 14.0 - tag.size.x, rect.min.y), &tag, ink, dark);
+        shaded_text(ui, vec2(rect.max.x - 16.0 - tag.size.x, rect.max.y - tag.size.y - 2.0), &tag, ink, dark);
     }
     let id = ui.next_id();
     if let Some(node) = ui.access(id, Role::Heading, rect) {
         node.label(title);
     }
+}
+
+/// The note under a panel (iOS's section footer): small grey words.
+pub fn footer(ui: &mut Ui, text: &str) {
+    let wrap = (ui.available_width() - 32.0).max(40.0);
+    let style = TextStyle::new(ui.ctx.theme.caption_size + 0.5).wrap(wrap);
+    ui.padded(vec2(16.0, 1.0), |ui| {
+        on_wallpaper(ui, text, style, 0.62);
+    });
 }

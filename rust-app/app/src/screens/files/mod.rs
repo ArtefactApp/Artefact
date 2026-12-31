@@ -17,7 +17,7 @@ mod empty;
 pub(crate) mod glyphs;
 mod menu;
 mod model;
-mod rows;
+pub(crate) mod rows;
 mod to_folder;
 
 use rust_glass::animation::Tuning;

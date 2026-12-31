@@ -22,7 +22,8 @@ use rust_glass::prelude::*;
 
 use crate::kit::editor::{self, Picture};
 use crate::kit::field::{self, Field};
-use crate::kit::glyphs::Glyph;
+use crate::kit::doc_shell::{self as shell, Item, Placement, Symbol};
+use crate::screens::viewer::icons::Glyph as Art;
 use crate::mock::{Data, MapId, MapNode, Note, NoteId, Photo, PhotoId, Stamp};
 use crate::shell::{Nav, Route};
 
@@ -64,6 +65,18 @@ pub struct State {
 }
 
 /// What a tap asked for that needs more than the note itself.
+#[derive(Clone, Copy, PartialEq)]
+enum Tool {
+    Check,
+    Camera,
+    Photo,
+    Draw,
+    Format,
+    Bold,
+    Heading,
+    Map,
+}
+
 enum Act {
     Back,
     AddPhoto,
@@ -72,6 +85,7 @@ enum Act {
     Delete,
     Share(String),
     OpenPhoto(PhotoId),
+    Draw,
 }
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
@@ -122,7 +136,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     };
 
     // A press on the toolbar must not take the keyboard from the body.
-    let bar = editor::toolbar_rect(ctx, area, 5).expand(10.0);
+    let bar = shell::Metrics::new(ctx, area).bottom_row().expand(10.0);
     field::keep_focus(ctx, title_id, bar);
     field::keep_focus(ctx, body_id, bar);
 
@@ -196,6 +210,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             .hint("Tap here to continue…")
             .style(TextStyle::new(body_size))
             .markdown(head_size)
+            .checks()
             .newline()
             .ink(ink)
             .hint_ink(ink.fade(0.38))
@@ -250,29 +265,40 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     }
     link_sheet(state, ctx);
 
-    // The toolbar.
+    // The toolbar, as Apple's Notes has it, with the gallery beside the camera.
     let items = [
-        (Glyph::Bold, "Bold", true),
-        (Glyph::Heading, "Heading", true),
-        (Glyph::MindMap, "Mind map", true),
-        (Glyph::Camera, "Take a photo", true),
-        (Glyph::ImagePlus, "Add a photo", true),
+        Item::new(Tool::Check, "Checklist", Symbol::Glyph(Art::Checklist), Placement::BottomLeading),
+        Item::new(Tool::Camera, "Take a photo", Symbol::Glyph(Art::Camera), Placement::BottomLeading),
+        Item::new(Tool::Photo, "Add a photo", Symbol::Glyph(Art::ImagePlus), Placement::BottomLeading),
+        Item::new(Tool::Draw, "Markup", Symbol::Glyph(Art::Markup), Placement::BottomLeading),
+        Item::new(Tool::Format, "Format", Symbol::Glyph(Art::TextFormat), Placement::BottomTrailing).menu(220.0),
     ];
-    match editor::toolbar(ctx, area, &items) {
-        Some(0) => {
-            field::apply(ctx, body_id, &mut note.body, markdown::toggle_bold);
+    let mut style = None;
+    let m = shell::Metrics::new(ctx, area);
+    let out = shell::bottom_bar_as(ctx, "note bar", &m, 1.0, &items, 0.0, 0.0, &mut |ui, _| {
+        for (label, tool) in [("Bold", Tool::Bold), ("Heading", Tool::Heading), ("Mind map", Tool::Map)] {
+            if ui.add(MenuItem::new(label)).clicked() {
+                style = Some(tool);
+            }
+        }
+        style.is_some()
+    });
+    match style.or(out.hit) {
+        Some(tool @ (Tool::Check | Tool::Bold | Tool::Heading)) => {
+            let change = match tool {
+                Tool::Check => markdown::toggle_check,
+                Tool::Bold => markdown::toggle_bold,
+                _ => markdown::toggle_heading,
+            };
+            field::apply(ctx, body_id, &mut note.body, change);
             note.updated = Stamp::now();
             state.focus = Some((Target::Body, false));
         }
-        Some(1) => {
-            field::apply(ctx, body_id, &mut note.body, markdown::toggle_heading);
-            note.updated = Stamp::now();
-            state.focus = Some((Target::Body, false));
-        }
-        Some(2) => acts.push(Act::MindMap),
-        Some(3) => acts.push(Act::TakePhoto),
-        Some(_) => acts.push(Act::AddPhoto),
-        None => {}
+        Some(Tool::Map) => acts.push(Act::MindMap),
+        Some(Tool::Camera) => acts.push(Act::TakePhoto),
+        Some(Tool::Photo) => acts.push(Act::AddPhoto),
+        Some(Tool::Draw) => acts.push(Act::Draw),
+        Some(Tool::Format) | None => {}
     }
 
     // Back hides the keyboard first, then leaves.
@@ -299,6 +325,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 }
             }
             Act::AddPhoto => add_photo(ctx, data, id),
+            Act::Draw => {
+                if live_nav {
+                    draw_page(ctx, data, nav, id);
+                }
+            }
             Act::TakePhoto => {
                 if !crate::store::request_camera(ctx, data, crate::store::Target::Note(id)) {
                     add_photo(ctx, data, id);
@@ -465,6 +496,24 @@ fn add_photo(ctx: &mut Context, data: &mut Data, note: NoteId) {
         n.updated = Stamp::now();
     }
     ctx.toast(Some(Icon::Photo), "Photo added");
+}
+
+/// Markup: a blank page on the note, opened in the photo editor's pen.
+fn draw_page(ctx: &mut Context, data: &mut Data, nav: &mut Nav, note: NoteId) {
+    let id = PhotoId(data.new_id());
+    let blank = std::env::temp_dir().join("artefact-blank-page.png");
+    let page = image::RgbImage::from_pixel(1240, 1650, image::Rgb([255, 255, 255]));
+    if page.save(&blank).is_err() || !crate::store::keep_photo(data, id, &blank) {
+        ctx.toast(Some(Icon::Warning), "Could not start a drawing");
+        return;
+    }
+    data.photos.push(Photo { id, note, list: None, seed: 3 });
+    if let Some(n) = data.note_mut(note) {
+        n.pictures.push(id);
+        n.updated = Stamp::now();
+    }
+    crate::screens::photo_editor::start_in(ctx, crate::screens::photo_editor::Start::Markup);
+    nav.push(Route::PhotoEditor(id));
 }
 
 /// Continues a Markdown list after Enter. An empty item exits the list.

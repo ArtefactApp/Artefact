@@ -98,6 +98,8 @@ fn field_capsule(ui: &mut Ui, id: Id, rect: Rect, find: &mut Find, out: &mut Out
     let ink = surface.text_color();
     let grey = surface.secondary_color();
     let text_id = id.with("text");
+    // The bar's other buttons leave the keyboard up: before the field is drawn.
+    field::keep_focus(ui.ctx, text_id, rect.expand2(vec2(rect.min.x + SPACE, 0.0)));
     // A tap anywhere in the capsule writes in it.
     if ui.interact(id.with("field tap"), rect, Sense::Click).clicked {
         *find.focus = true;
@@ -183,6 +185,7 @@ fn field_capsule(ui: &mut Ui, id: Id, rect: Rect, find: &mut Find, out: &mut Out
     let words = if find.none { red } else { ink };
     let typed = ui.in_rect("find words", at, |ui| {
         Field::new(text_id, query)
+            .single_line()
             .hint(hint)
             .style(TextStyle::new(18.0))
             .ink(words)
@@ -195,8 +198,6 @@ fn field_capsule(ui: &mut Ui, id: Id, rect: Rect, find: &mut Find, out: &mut Out
     if typed.enter {
         out.step = Some(1);
     }
-    // The bar's other buttons leave the keyboard up.
-    field::keep_focus(ui.ctx, text_id, rect.expand2(vec2(rect.min.x + SPACE, 0.0)));
     ui.surface = outer;
 }
 

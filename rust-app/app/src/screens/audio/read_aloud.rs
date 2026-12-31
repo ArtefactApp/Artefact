@@ -426,7 +426,9 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     let (title, pages) = (st.title.clone(), st.pages);
     let mut follow = st.follow.take();
     let follow_to = st.follow_to;
-    region(ctx, "read aloud page", pad_rect, |ui| {
+    let top = header::scroll_top(ctx, area);
+    region(ctx, "read aloud page", Rect { min: vec2(pad_rect.min.x, top), max: pad_rect.max }, |ui| {
+        let page_off = scroll_offset(ui, scroll_id).y;
         let off = scroll_offset(ui, scroll_id);
         // Follow: the page eases to where the paragraph is.
         if let Some(sp) = &mut follow {
@@ -443,13 +445,13 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         }
         ScrollArea::new()
             .id(scroll_id)
-            .fade(20.0, 40.0)
+            .fade(header::FADE, 40.0)
             .hide_bars()
-            .insets(8.0, bar_rect.height() + 28.0)
+            .insets(header::FADE, bar_rect.height() + 28.0)
             .content_width(width)
             .show(ui, |ui| {
                 ui.spacing = 6.0;
-                back = header::screen_header_in(ui, crate::i18n::tr("common_tool_read_aloud"), Face::FrauncesTools);
+                header::large_title(ui, crate::i18n::tr("common_tool_read_aloud"), Face::FrauncesTools);
                 // The document's name.
                 let l = ui.layout_text(&title, &TextStyle::new(13.0).weight(Weight::Medium));
                 let c = crate::kit::editor::ink(ui.ctx);
@@ -522,6 +524,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                 let note_ink = crate::kit::editor::ink(ui.ctx).fade(0.5);
                 ui.painter().text(r.min, &l, note_ink);
             });
+        back = header::bar(ui, area, "read aloud", crate::i18n::tr("common_tool_read_aloud"), Face::FrauncesTools, page_off);
     });
     st.block_y = block_y;
     st.follow = follow.or(st.follow.take());

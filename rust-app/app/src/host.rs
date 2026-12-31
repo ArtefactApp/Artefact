@@ -366,6 +366,53 @@ pub fn camera_watch(ctx: &mut Context) {
     }
 }
 
+/// [`camera_watch`] for the scan: colour frames ([`take_color_frame`]) and a
+/// shutter ([`camera_shutter`]).
+pub fn scan_camera_watch(ctx: &mut Context) {
+    if !ANDROID {
+        return;
+    }
+    let now = millis();
+    let before = WATCHED.swap(now, Ordering::Relaxed);
+    if before == 0 || now - before > WATCH_MS {
+        remember_waker(ctx);
+        ask(ctx, "camera", &[("scan", "1")]);
+    }
+}
+
+/// Takes the page: a full picture, which arrives through [`take_files`] with
+/// `scan-shot` (no file: it failed).
+pub fn camera_shutter(ctx: &mut Context) {
+    if ANDROID {
+        remember_waker(ctx);
+        ask(ctx, "shutter", &[]);
+    }
+}
+
+/// The scan camera's torch.
+pub fn camera_torch(ctx: &mut Context, on: bool) {
+    if ANDROID {
+        ask(ctx, "torch", &[("on", if on { "1" } else { "0" })]);
+    }
+}
+
+static COLOR_FRAME: Mutex<Option<(usize, usize, Vec<u8>)>> = Mutex::new(None);
+
+/// A colour frame from the camera (called by the activity through JNI).
+pub fn push_color_frame(w: usize, h: usize, rgba: Vec<u8>) -> bool {
+    if !camera_wanted() {
+        return false;
+    }
+    *COLOR_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some((w, h, rgba));
+    wake();
+    true
+}
+
+/// The newest colour frame, once: width, height, RGBA.
+pub fn take_color_frame() -> Option<(usize, usize, Vec<u8>)> {
+    COLOR_FRAME.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
 /// Stops the camera at once (the scanner is leaving), without waiting for the
 /// watch to run out, and drops the frame that was waiting.
 pub fn camera_stop(ctx: &mut Context) {
@@ -749,7 +796,7 @@ fn extensions(types: &[&str]) -> Vec<&'static str> {
     out
 }
 
-const DOC_TYPES: &[&str] = &[
+pub(crate) const DOC_TYPES: &[&str] = &[
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",

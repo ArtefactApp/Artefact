@@ -84,7 +84,7 @@ fn stage(state: &mut State, ui: &mut Ui) {
 fn reset(state: &mut State, ui: &mut Ui, data: &mut Data) {
     ui.space(10.0);
     rows::panel(ui, |ui, list| {
-        let row = Row::new("Reset to defaults").icon(Icon::Backward, Color::RED);
+        let row = Row::new("Reset to defaults").ink(Color::RED);
         if list.nav(ui, row).clicked {
             data.glass_legacy = false;
             let d = Theme::default();

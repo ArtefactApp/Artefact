@@ -37,6 +37,8 @@ pub(super) struct Chrome<'a> {
     pub cover: f32,
     /// The document is open: its tools are there.
     pub ready: bool,
+    /// Open tabs, in the group of the one in front.
+    pub tabs: usize,
 }
 
 pub(super) fn top(ctx: &mut Context, m: &Metrics, c: &Chrome, swap: &mut Swap, act: &mut Option<Act>) {
@@ -54,7 +56,7 @@ pub(super) fn top(ctx: &mut Context, m: &Metrics, c: &Chrome, swap: &mut Swap, a
             items.push(Item::new(Act::Present, "Present", Symbol::Icon(Icon::Play), Placement::Trailing));
         }
     }
-    let mode = (c.edit > 0.001).then(|| shell::Mode {
+    let mode = Some(shell::Mode {
         t: c.edit,
         button: Item::new(Act::Done, "Done", Symbol::Glyph(Glyph::EditText), Placement::Trailing).active(true),
         undo: Item::new(Act::Undo, "Undo", Symbol::Glyph(Glyph::Undo), Placement::Trailing).enabled(c.can_undo),
@@ -70,7 +72,8 @@ pub(super) fn top(ctx: &mut Context, m: &Metrics, c: &Chrome, swap: &mut Swap, a
         word: None,
     };
     let mut picked = None;
-    let hit = shell::top_bar(ctx, m, 1.0, &top, swap, &mut |ui, which| match which {
+    let shown = crate::screens::tabs::chrome();
+    let hit = shell::top_bar(ctx, m, shown, &top, swap, &mut |ui, which| match which {
         MenuOf::Title => doc_menu(ui, c, &mut picked),
         MenuOf::Item(_) => more_menu(ui, c, &mut picked),
     });
@@ -85,7 +88,11 @@ pub(super) fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, c: &Chrome, act
     }
     let trail = Placement::BottomTrailing;
     items.push(Item::new(Act::Info, "Info", Symbol::Glyph(Glyph::InfoMark), trail).priority(60));
-    items.push(Item::new(Act::Share, "Share", Symbol::Glyph(Glyph::ShareBox), trail).priority(90));
+    if c.ready {
+        let n = c.tabs.clamp(1, u16::MAX as usize) as u16;
+        items.push(Item::new(Act::Tabs, "Tabs", Symbol::Count(n), trail).priority(70));
+    }
+    let shown = shown * crate::screens::tabs::chrome();
     let out = shell::bottom_bar(ctx, m, shown, &items, c.cover, 0.0, &mut |_, _| false);
     *act = out.hit.or(*act);
 }
@@ -98,14 +105,15 @@ fn doc_menu(ui: &mut Ui, c: &Chrome, act: &mut Option<Act>) -> bool {
         return true;
     }
     let star = if c.starred { "Unstar" } else { "Star" };
-    let cells = [(Icon::Star, star), (Icon::Pencil, "Rename"), (Icon::Folder, "Move")];
+    let cells = [(Icon::Star, star), (Icon::Pencil, "Rename"), (Icon::Window, "Tabs")];
     match MenuActions::new(&cells).show(ui) {
         Some(0) => chosen = Some(Act::Star),
         Some(1) => chosen = Some(Act::Rename),
-        Some(_) => chosen = Some(Act::Move),
+        Some(_) => chosen = Some(Act::Tabs),
         None => {}
     }
     menu_divider(ui);
+    row(ui, &mut chosen, "Move\u{2026}", Icon::Folder, Act::Move);
     row(ui, &mut chosen, "Export as PDF", Icon::Document, Act::ExportPdf);
     row(ui, &mut chosen, "Export\u{2026}", Icon::Share, Act::SaveAs);
     row(ui, &mut chosen, "Print\u{2026}", Icon::Printer, Act::Print);

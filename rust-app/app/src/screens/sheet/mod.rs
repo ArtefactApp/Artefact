@@ -68,6 +68,8 @@ enum Act {
     /// Choose hit `i` of the search.
     Hit(usize),
     Back,
+    /// The tab overview.
+    Tabs,
 }
 
 /// What a finished edit is for.
@@ -98,6 +100,8 @@ struct Core {
     grid: Grid,
     motion: input::Motion,
     actions: Vec<Act>,
+    leave: crate::kit::leave::Leave,
+    ask_leave: bool,
     ops: Vec<(Op, Pending)>,
     /// The backend's own workbook (not a stand-in): the file can be handed on.
     real: bool,
@@ -158,6 +162,8 @@ struct Core {
     swap: crate::kit::doc_shell::Swap,
     /// The places of the bars and the grid in the last frame, for captures.
     rects: Rects,
+    /// Where its tab was left: the sheet and the pan, once the layout is here.
+    restore: Option<crate::tabs::Place>,
 }
 
 /// Where things were drawn last frame, in points: for captures and tests.
@@ -263,7 +269,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // A new visit, or another workbook: start from the first sheet.
     if core.doc != Some(id) || ctx.time - core.seen > 1.0 {
         let keep = std::mem::take(&mut core.ops);
-        *core = Core { doc: Some(id), ops: keep, ..Core::default() };
+        let restore = data.tabs.place_of(crate::tabs::Target::Doc(id)).filter(|p| p.page > 0 || p.x != 0.0 || p.y != 0.0);
+        *core = Core { doc: Some(id), ops: keep, restore, ..Core::default() };
         *bridge = bridge::Bridge::default();
     }
     core.seen = ctx.time;
@@ -274,6 +281,36 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             data.backend.poll();
             let mut book = bridge::BackendBook { backend: data.backend.as_mut(), doc: id, st: bridge };
             core.frame(ctx, area, nav, &mut book, &title);
+        }
+    }
+    if core.real {
+        let be = data.backend.as_mut();
+        if std::mem::take(&mut core.ask_leave) || core.leave.taken(ctx, be, id, false) {
+            core.leave.back(be, id, true);
+        }
+        if core.leave.show(ctx, be, id) {
+            nav.back();
+            ctx.request_repaint();
+            ctx.request_relayout();
+        }
+    }
+    // Back where its tab was left, then keep where it is.
+    if core.grid.layout.is_some() {
+        match core.restore {
+            Some(p) if (p.page as usize) != core.grid.current && (p.page as usize) < core.grid.sheets.len() => {
+                core.grid.show(p.page as usize);
+            }
+            Some(p) => {
+                if (p.page as usize) == core.grid.current {
+                    core.grid.pan = vec2(p.x, p.y);
+                }
+                core.restore = None;
+            }
+            None => {
+                let pan = core.grid.pan;
+                let place = crate::tabs::Place { page: core.grid.current as u32, x: pan.x.round(), y: pan.y.round() };
+                data.tabs.set_place(crate::tabs::Target::Doc(id), place);
+            }
         }
     }
     if let Some(how) = core.hand.take() {

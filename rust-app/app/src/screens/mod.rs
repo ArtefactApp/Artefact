@@ -29,6 +29,7 @@ pub mod qr;
 pub mod quick_preview;
 pub mod settings;
 pub mod sheet;
+pub mod tabs;
 pub mod todo;
 pub mod tool_screens;
 pub mod tools;

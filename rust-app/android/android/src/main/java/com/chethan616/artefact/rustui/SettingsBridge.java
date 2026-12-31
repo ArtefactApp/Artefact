@@ -129,8 +129,8 @@ final class SettingsBridge {
         if (Build.VERSION.SDK_INT >= 33) {
             StatusBarManager bar = activity.getSystemService(StatusBarManager.class);
             if (bar != null) {
-                bar.requestAddTileService(new ComponentName(activity, QuickTodoTile.class), "Quick to-do",
-                        Icon.createWithResource(activity, R.drawable.ic_shortcut_todo_glyph), activity.getMainExecutor(), result -> { });
+                bar.requestAddTileService(new ComponentName(activity, QuickTodoTile.class), "To-do",
+                        Icon.createWithResource(activity, R.drawable.ic_tile_todo), activity.getMainExecutor(), result -> { });
                 return;
             }
         }

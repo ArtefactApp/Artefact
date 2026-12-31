@@ -14,10 +14,12 @@ use rust_glass::widgets::button::tinted;
 use rust_glass::widgets::dialog;
 use rust_glass::widgets::menu::{MenuButton, MenuItem};
 use rust_glass::widgets::panel::Panel;
+use rust_glass::widgets::scroll::scroll_offset;
 
 use super::voice_sheet::{self, Outcome, VoiceSheet};
 use super::waveform::{self, SKY, TOMATO, Wave};
 use crate::kit::field::Field;
+use crate::kit::rows::{self, Row};
 use crate::kit::fonts::Face;
 use crate::kit::header;
 use crate::kit::line_icons::{self, Line};
@@ -294,21 +296,25 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
     let waves: Vec<Vec<f32>> = order.iter().map(|v| st.wave(v)).collect();
     let (playing, position, looping) = (st.playing, st.position, st.looping);
     let mut loop_now: Option<bool> = None;
-    region(ctx, "voice notes page", pad_rect, |ui| {
+    let top = header::scroll_top(ctx, area);
+    region(ctx, "voice notes page", Rect { min: vec2(pad_rect.min.x, top), max: pad_rect.max }, |ui| {
+        let off = scroll_offset(ui, "voice notes scroll").y;
         ScrollArea::new()
             .id("voice notes scroll")
-            .fade(20.0, 40.0)
+            .fade(header::FADE, 40.0)
             .hide_bars()
-            .insets(8.0, 120.0)
+            .insets(header::FADE, 120.0)
             .content_width(560.0)
             .show(ui, |ui| {
                 ui.spacing = 6.0;
-                back = header::screen_header_in(ui, "Voice notes", Face::BricolageAudio);
+                header::large_title(ui, "Voice notes", Face::BricolageAudio);
                 if !order.is_empty() {
                     let mut on = looping;
-                    if ui.checkbox(&mut on, "Play again when it ends").changed {
-                        loop_now = Some(on);
-                    }
+                    rows::panel(ui, |ui, list| {
+                        if list.toggle(ui, Row::new("Play again when it ends"), &mut on) {
+                            loop_now = Some(on);
+                        }
+                    });
                 }
                 if order.is_empty() {
                     ui.space(40.0);
@@ -323,7 +329,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                     let now = playing == Some(v.id);
                     {
                         let mut p = ui.painter();
-                        p.gradient(shown, 22.0, a, b, vec2(0.6, 1.0));
+                        p.gradient(shown, 26.0, a, b, vec2(0.6, 1.0));
                     }
                     // The play mark in a soft circle.
                     let mark = Rect::from_min_size(shown.min + vec2(14.0, 12.0), Vec2::splat(36.0));
@@ -397,18 +403,12 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                     });
                 }
                 ui.space(12.0);
-                let l =
-                    ui.layout_text("Record a voice comment", &TextStyle::new(14.0).weight(Weight::Medium));
-                let r = ui.allocate(vec2(ui.available_width(), 40.0));
-                let hit = ui.interact(ui.make_id("voice comment link"), r, Sense::Click);
-                let c = crate::kit::editor::ink(ui.ctx);
-                ui.painter().text(
-                    vec2(r.center().x - l.size.x * 0.5, r.center().y - l.size.y * 0.5),
-                    &l,
-                    c.fade(0.7),
-                );
-                comment = hit.clicked;
+                rows::panel(ui, |ui, list| {
+                    let row = Row::new("Record a voice comment").ink(Color::BLUE);
+                    comment = list.nav(ui, row).clicked;
+                });
             });
+        back = header::bar(ui, area, "voice notes", "Voice notes", Face::BricolageAudio, off);
     });
 
     // The recorder at the foot.

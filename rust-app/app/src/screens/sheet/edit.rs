@@ -128,15 +128,20 @@ impl Core {
                     self.ops.push((op, Pending::File));
                 }
                 Act::Print => self.hand_on(book, Hand::Print, Deliver::Print),
+                Act::Tabs => crate::screens::tabs::request(),
                 Act::Share => self.hand_on(book, Hand::Share, Deliver::Share),
                 Act::Link(link) => self.go_to(ctx, &link),
                 Act::Hit(i) => self.go_to_hit(ctx, i),
                 Act::Back => {
-                    if book.state().dirty {
-                        let op = book.save();
-                        self.ops.push((op, Pending::Save));
+                    if self.real && book.state().dirty {
+                        self.ask_leave = true;
+                    } else {
+                        if book.state().dirty {
+                            let op = book.save();
+                            self.ops.push((op, Pending::Save));
+                        }
+                        nav.back();
                     }
-                    nav.back();
                     ctx.request_repaint();
                     ctx.request_relayout();
                 }

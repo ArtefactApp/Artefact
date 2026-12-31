@@ -30,7 +30,7 @@ impl Item {
 
 /// How wide a button of the bar is, at most, and how tall the bar is.
 const CELL: f32 = 62.0;
-const HEIGHT: f32 = 56.0;
+const HEIGHT: f32 = 48.0;
 /// Side room inside the capsule.
 const PAD: f32 = 6.0;
 

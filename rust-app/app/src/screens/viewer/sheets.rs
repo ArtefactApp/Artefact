@@ -6,11 +6,12 @@
 
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
+use rust_glass::widgets::dialog::sheet_detents;
 use rust_glass::widgets::press::flat_press;
 
 use super::icons::{self, Glyph};
 use crate::backend::{DocInfo, Ticket};
-use crate::mock::{Data, DocId, DocKind};
+use crate::mock::{Data, DocId, DocKind, Stamp};
 
 /// What a sheet asks the screen for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -233,33 +234,51 @@ impl Sheets {
         }
     }
 
-    fn info_sheet(&mut self, ctx: &mut Context, data: &Data, doc: DocId, info: &DocInfo, title: &str) {
+    fn info_sheet(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId, info: &DocInfo, title: &str) {
         let id = Id::new("viewer info sheet");
-        if !self.info && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.info) {
             return;
         }
         let mut open = self.info;
         let w = (ctx.screen.width() - 16.0).min(480.0);
-        let h = ctx.screen.height() * 0.86;
+        let medium = ctx.screen.height() * 0.55;
         let size = data.doc(doc).map(|d| d.size_label()).unwrap_or_else(|| format_size(info.file_size));
-        let place = data
-            .backend
-            .path(doc)
-            .and_then(|p| p.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()));
+        let path = data.backend.path(doc);
+        let meta = path.as_deref().and_then(|p| std::fs::metadata(p).ok());
+        let day = |t: std::io::Result<std::time::SystemTime>| {
+            let secs = t.ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            Some(Stamp((secs / 60) as u32).short_date())
+        };
+        let shown = data.doc(doc).cloned();
+        let facts = Facts {
+            size,
+            place: path
+                .as_deref()
+                .and_then(|p| p.parent()?.file_name().map(|n| n.to_string_lossy().into_owned())),
+            created: meta.as_ref().and_then(|m| day(m.created())),
+            modified: meta.as_ref().and_then(|m| day(m.modified())),
+        };
         let mut close = false;
-        sheet(ctx, id, &mut open, w, h, |ui| {
+        sheet_detents(ctx, id, &mut open, w, medium, |ui, full| {
             close = header(ui, "Info", None).close;
-            let height = (ui.max_rect.max.y - ui.next_pos().y).max(80.0);
-            ScrollArea::new().id("viewer info scroll").height(height).hide_bars().fade(14.0, 18.0).show(ui, |ui| {
-                info_body(ui, info, title, &size, place.as_deref());
-            });
+            let mut body = |ui: &mut Ui| {
+                let at = ui.max_rect;
+                let picture = shown.as_ref().and_then(|d| crate::screens::files::rows::picture(ui, data, d, at));
+                info_body(ui, info, title, picture, &facts);
+            };
+            if full {
+                let height = (ui.max_rect.max.y - ui.next_pos().y).max(80.0);
+                ScrollArea::new().id("viewer info scroll").height(height).hide_bars().fade(14.0, 18.0).show(ui, body);
+            } else {
+                body(ui);
+            }
         });
         self.info = open && !close;
     }
 
     fn attachments_sheet(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId) {
         let id = Id::new("viewer attachments sheet");
-        if !self.attachments && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.attachments) {
             return;
         }
         let mut open = self.attachments;
@@ -311,7 +330,7 @@ impl Sheets {
 
     fn highlights_sheet(&mut self, ctx: &mut Context, data: &mut Data, doc: DocId, title: &str) {
         let id = Id::new("viewer highlights sheet");
-        if !self.highlights && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.highlights) {
             return;
         }
         let mut open = self.highlights;
@@ -349,7 +368,7 @@ impl Sheets {
 
     fn settings_sheet(&mut self, ctx: &mut Context, layout: usize, night: &mut bool, bright: &mut f32, out: &mut Out) {
         let id = Id::new("viewer settings");
-        if !self.settings && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.settings) {
             return;
         }
         let mut open = self.settings;
@@ -358,37 +377,42 @@ impl Sheets {
         let mut chosen = None;
         let mut on = *night;
         let mut level = *bright;
-        let h = if level > 0.0 { 370.0 } else { 320.0 };
+        let h = if level > 0.0 { 330.0 } else { 290.0 };
         sheet(ctx, id, &mut open, w, h, |ui| {
             close = header(ui, "View Settings", None).close;
-            ui.space(6.0);
+            ui.space(2.0);
+            chosen = layout_strip(ui, layout);
+            ui.space(12.0);
+            // One card for the switches, as iOS groups its settings.
             let width = ui.available_width();
-            let gap = 8.0;
-            let cell = (width - gap * 3.0) / 4.0;
-            let row = ui.allocate(vec2(width, 96.0));
-            let cards = [
-                (Glyph::Pages, "Continuous"),
-                (Glyph::Page, "Single page"),
-                (Glyph::Columns, "Two pages"),
-                (Glyph::BookOpen, "Reading"),
-            ];
-            for (i, (glyph, label)) in cards.into_iter().enumerate() {
-                let r = Rect::from_min_size(row.min + vec2((cell + gap) * i as f32, 0.0), vec2(cell, 96.0));
-                if layout_card(ui, i, r, glyph, label, i == layout) {
-                    chosen = Some(i);
-                }
-            }
-            ui.space(14.0);
-            ui.add(Toggle::new(&mut on).label("Night Mode"));
-            ui.space(10.0);
+            let rows = if level > 0.0 { 3.0 } else { 2.0 };
+            let card = ui.allocate(vec2(width, 46.0 * rows));
+            let ink = ui.surface.text_color();
+            ui.painter().fill(card, 18.0, ink.alpha(0.05));
+            let row = |n: f32| {
+                Rect::from_min_size(card.min + vec2(0.0, 46.0 * n), vec2(width, 46.0)).shrink2(vec2(16.0, 0.0))
+            };
+            let line = |ui: &mut Ui, n: f32| {
+                let at = Rect::from_min_size(card.min + vec2(16.0, 46.0 * n), vec2(width - 32.0, 1.0));
+                ui.painter().fill(at, 0.0, ink.alpha(0.08));
+            };
             let mut locked = level > 0.0;
-            ui.add(Toggle::new(&mut locked).label("Lock brightness"));
+            ui.in_rect("night mode", row(0.0).shrink2(vec2(0.0, 7.0)), |ui| {
+                ui.add(Toggle::new(&mut on).label("Night Mode"));
+            });
+            line(ui, 1.0);
+            ui.in_rect("lock brightness", row(1.0).shrink2(vec2(0.0, 7.0)), |ui| {
+                ui.add(Toggle::new(&mut locked).label("Lock Brightness"));
+            });
+            if level > 0.0 {
+                line(ui, 2.0);
+                ui.in_rect("brightness", row(2.0).shrink2(vec2(0.0, 9.0)), |ui| {
+                    let w = ui.available_width();
+                    ui.add(Slider::new(&mut level, 0.05..=1.0).width(w));
+                });
+            }
             if locked != (level > 0.0) {
                 level = if locked { 0.5 } else { 0.0 };
-            }
-            if level > 0.0 {
-                ui.space(10.0);
-                ui.add(Slider::new(&mut level, 0.05..=1.0).width(width));
             }
         });
         *night = on;
@@ -402,30 +426,52 @@ impl Sheets {
     }
 }
 
-/// A way for the pages to run: a card with its glyph and name; the chosen one
-/// is lit in blue.
-fn layout_card(ui: &mut Ui, i: usize, rect: Rect, glyph: Glyph, label: &str, chosen: bool) -> bool {
-    let id = ui.make_id(("layout card", i));
-    let r = ui.interact(id, rect, Sense::Click);
-    let k = pressed(ui.ctx, &r);
-    if r.clicked {
-        ui.ctx.haptic(Feel::Tap);
-    }
-    if let Some(n) = ui.access(id, Role::Button, rect) {
-        n.label(label);
-    }
-    let lit = ui.ctx.animate_bool(id.with("lit"), chosen, Tuning::new(0.25, 1.0));
+/// The ways the pages can run, as one slim segmented strip: a pill slides
+/// under the chosen one. Returns the one tapped.
+fn layout_strip(ui: &mut Ui, chosen: usize) -> Option<usize> {
+    const HIGH: f32 = 58.0;
+    let cells = [
+        (Glyph::Pages, "Continuous"),
+        (Glyph::Page, "Single"),
+        (Glyph::Columns, "Two Pages"),
+        (Glyph::BookOpen, "Reading"),
+    ];
+    let width = ui.available_width();
+    let track = ui.allocate(vec2(width, HIGH));
     let ink = ui.surface.text_color();
     let sec = ui.surface.secondary_color();
-    let fill = ink.alpha(0.06 + 0.05 * k).lerp(SKY.alpha(0.18), lit);
-    let text = ui.layout_text(label, &TextStyle::new(12.5).weight(Weight::Medium).truncate(rect.width() - 6.0));
-    ui.painter().fill(rect, 22.0, fill);
-    if lit > 0.01 {
-        ui.painter().stroke(rect, 22.0, 1.5, SKY.fade(lit));
+    let dark = ui.surface.darkness() > 0.5;
+    ui.painter().fill(track, 18.0, ink.alpha(0.06));
+    let inner = track.shrink(3.0);
+    let cell = inner.width() / cells.len() as f32;
+    let at = ui.ctx.animate(ui.make_id("layout pill"), chosen.min(3) as f32, Tuning::new(0.3, 1.0));
+    let pill = Rect::from_min_size(inner.min + vec2(cell * at, 0.0), vec2(cell, inner.height()));
+    let mut p = ui.painter();
+    p.shadow(pill, 15.0, 6.0, Color::black(if dark { 0.3 } else { 0.10 }));
+    p.fill(pill, 15.0, if dark { Color::white(0.16) } else { Color::WHITE });
+    let accent = ui.ctx.theme.accent;
+    let mut picked = None;
+    for (i, (glyph, label)) in cells.into_iter().enumerate() {
+        let r = Rect::from_min_size(inner.min + vec2(cell * i as f32, 0.0), vec2(cell, inner.height()));
+        let id = ui.make_id(("layout cell", i));
+        let res = ui.interact(id, r, Sense::Click);
+        let k = pressed(ui.ctx, &res);
+        if res.clicked {
+            ui.ctx.haptic(Feel::Tap);
+            picked = Some(i);
+        }
+        if let Some(n) = ui.access(id, Role::Button, r) {
+            n.label(label);
+            n.selected(i == chosen);
+        }
+        // How much of the pill is under this one: the colour travels with it.
+        let lit = (1.0 - (at - i as f32).abs()).clamp(0.0, 1.0);
+        let fade = 1.0 - 0.4 * k;
+        icons::draw(ui, vec2(r.center().x, r.min.y + 18.0), 20.0, glyph, sec.lerp(accent, lit).fade(fade), 0.0);
+        let l = ui.layout_text(label, &TextStyle::new(11.0).weight(Weight::Medium).truncate(cell - 4.0));
+        ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.min.y + 32.0), &l, ink.lerp(accent, lit).fade(fade));
     }
-    icons::draw(ui, rect.center() - vec2(0.0, 12.0), 26.0, glyph, sec.lerp(SKY, lit), 0.0);
-    ui.painter().text(vec2(rect.center().x - text.size.x * 0.5, rect.center().y + 14.0), &text, ink.lerp(SKY, lit));
-    r.clicked
+    picked
 }
 
 fn note(ui: &mut Ui, text: &str, color: Color) {
@@ -461,174 +507,109 @@ fn attachment_row(ui: &mut Ui, width: f32, name: &str, size: &str, ink: Color, s
     (res.clicked && !sr.clicked, sr.clicked)
 }
 
-/// A coloured capsule with a word.
-fn chip(ui: &mut Ui, at: Vec2, text: &str, color: Color) -> f32 {
-    let l = ui.layout_text(text, &TextStyle::new(12.0).weight(Weight::Semibold));
-    let r = Rect::from_min_size(at, l.size + vec2(20.0, 8.0));
-    ui.painter().fill(r, Corner::Capsule, color.alpha(0.16));
-    ui.painter().text(r.min + vec2(10.0, 4.0), &l, color);
-    r.width()
+/// What Info knows of the file beyond what is in it.
+struct Facts {
+    size: String,
+    place: Option<String>,
+    created: Option<String>,
+    modified: Option<String>,
 }
 
-fn info_body(ui: &mut Ui, info: &DocInfo, title: &str, size: &str, place: Option<&str>) {
+/// The page, the name, then iOS's grouped rows.
+fn info_body(ui: &mut Ui, info: &DocInfo, title: &str, picture: Option<(ImageId, Vec2)>, facts: &Facts) {
     ui.spacing = 0.0;
     let ink = ui.surface.text_color();
     let sec = ui.surface.secondary_color();
     let width = ui.available_width();
     let pdf = info.kind == DocKind::Pdf;
 
-    // The document: a little paper, its name and kind.
-    let name = ui.layout_text(title, &TextStyle::new(19.0).weight(Weight::Bold).wrap(width - 90.0).max_lines(3));
-    let head = ui.allocate(vec2(width, (name.size.y + 36.0).max(90.0)));
-    paper_glyph(ui, Rect::from_min_size(head.min + vec2(4.0, 2.0), vec2(62.0, 82.0)), info.kind.badge());
-    let x = head.min.x + 82.0;
-    ui.painter().text(vec2(x, head.min.y + 6.0), &name, ink);
-    let kind = if pdf && !info.pdf_version.is_empty() {
-        format!("{} {}", info.kind.badge(), info.pdf_version)
-    } else {
-        info.kind.badge().to_string()
-    };
-    let at = vec2(x, head.min.y + 12.0 + name.size.y);
-    let used = chip(ui, at, &kind, TOMATO);
-    if info.encrypted {
-        chip(ui, at + vec2(used + 6.0, 0.0), "Protected", GRAPE);
+    let frame = vec2(104.0, 136.0);
+    let slot = ui.allocate(vec2(width, frame.y));
+    let size = picture.map_or(frame, |(_, s)| s * (frame.x / s.x).min(frame.y / s.y));
+    let page = Rect::from_center_size(slot.center(), size);
+    let mut p = ui.painter();
+    p.shadow(page, 8.0, 14.0, Color::black(0.16));
+    p.fill(page, 6.0, Color::WHITE);
+    if let Some((image, _)) = picture {
+        p.image(page, 6.0, image, rust_glass::rect(0.0, 0.0, 1.0, 1.0), Color::WHITE);
     }
+    p.stroke(page, 6.0, 1.0, Color::black(0.12));
     ui.space(12.0);
+    let style = TextStyle::new(17.0).weight(Weight::Semibold).wrap(width).max_lines(3).align(TextAlign::Center);
+    ui.styled_text(title, style, ink);
+    ui.space(3.0);
+    let kind = format!("{} Document", info.kind.badge());
+    let under = format!("{kind} \u{b7} {}", facts.size);
+    ui.styled_text(&under, TextStyle::new(13.0).wrap(width).align(TextAlign::Center), sec);
 
-    // The numbers, as tiles two to a row.
-    let mut tiles: Vec<(Glyph, &str, String)> = vec![
-        (Glyph::Page, if info.kind == DocKind::Slides { "Slides" } else { "Pages" }, info.pages.len().to_string()),
-        (Glyph::Archive, "Size", size.to_string()),
-    ];
-    if let Some(p) = info.pages.first() {
-        tiles.push((Glyph::Crop, "Page size", page_size_name(p.width, p.height)));
-    }
-    if let Some(p) = place {
-        tiles.push((Glyph::Folder, "Where", p.to_string()));
-    }
-    tile_rows(ui, &tiles);
-
-    // What the file says about itself.
-    let about: Vec<(&str, String)> = [
-        ("Title", info.title.clone()),
-        ("Author", info.author.clone()),
-        ("Subject", info.subject.clone()),
-        ("Keywords", info.keywords.clone()),
-        ("Creator", info.creator.clone()),
-        ("Producer", info.producer.as_deref().map(|p| made_by(p).to_string())),
-        ("Read only", info.read_only.clone()),
-    ]
-    .into_iter()
-    .filter_map(|(k, v)| v.filter(|v| !v.trim().is_empty()).map(|v| (k, v)))
-    .collect();
-    if !about.is_empty() {
-        ui.space(18.0);
-        ui.styled_text("ABOUT", TextStyle::new(11.5).weight(Weight::Bold), sec);
-        ui.space(6.0);
-        let value_w = width * 0.6 - 16.0;
-        let layouts: Vec<_> = about
-            .iter()
-            .map(|(k, v)| {
-                (
-                    ui.layout_text(k, &TextStyle::new(13.0).weight(Weight::Medium)),
-                    ui.layout_text(v, &TextStyle::new(14.0).wrap(value_w).max_lines(4).align(TextAlign::Right)),
-                )
-            })
-            .collect();
-        let total: f32 = layouts.iter().map(|(_, v)| v.size.y + 22.0).sum();
-        let card = ui.allocate(vec2(width, total));
-        ui.painter().fill(card, 20.0, ink.alpha(0.05));
-        let mut y = card.min.y;
-        for (i, (k, v)) in layouts.iter().enumerate() {
-            if i > 0 {
-                let line = Rect::from_min_size(vec2(card.min.x + 16.0, y), vec2(width - 16.0, 1.0));
-                ui.painter().fill(line, 0.0, ink.alpha(0.07));
-            }
-            ui.painter().text(vec2(card.min.x + 16.0, y + 11.0), k, sec);
-            ui.painter().text(vec2(card.max.x - 16.0 - v.size.x, y + 11.0), v, ink);
-            y += v.size.y + 22.0;
-        }
-    }
-
-    // Yes or no facts.
-    ui.space(16.0);
-    let mut facts = vec![(Glyph::Lock, "Protected", info.encrypted)];
-    if pdf {
-        facts.push((Glyph::Signature, "Signed", info.signed));
-        facts.push((Glyph::Info, "Accessible", info.tagged));
-    }
-    let gap = 8.0;
-    let cell = (width - gap * (facts.len() as f32 - 1.0)) / facts.len() as f32;
-    let row = ui.allocate(vec2(width, 68.0));
-    for (i, (glyph, label, on)) in facts.into_iter().enumerate() {
-        let r = Rect::from_min_size(row.min + vec2((cell + gap) * i as f32, 0.0), vec2(cell, 68.0));
-        let tint = if on { MINT } else { sec };
-        ui.painter().fill(r, 18.0, if on { MINT.alpha(0.14) } else { ink.alpha(0.04) });
-        icons::draw(ui, r.center() - vec2(0.0, 12.0), 22.0, glyph, tint, 0.0);
-        let badge = Rect::from_center_size(r.center() - vec2(-12.0, 4.0), Vec2::splat(13.0));
-        ui.painter().fill(badge, Corner::Capsule, if on { MINT } else { sec.fade(0.5) });
-        if on {
-            icons::draw(ui, badge.center(), 10.0, Glyph::Check, Color::WHITE, 0.0);
-        } else {
-            ui.painter().fill(Rect::from_center_size(badge.center(), vec2(6.0, 1.5)), 0.0, Color::WHITE);
-        }
-        let l = ui.layout_text(label, &TextStyle::new(12.0));
-        ui.painter().text(vec2(r.center().x - l.size.x * 0.5, r.max.y - 22.0), &l, if on { ink } else { sec });
-    }
-    if pdf && (info.fields > 0 || info.attachments > 0) {
-        ui.space(8.0);
-        let mut tiles = Vec::new();
-        if info.fields > 0 {
-            tiles.push((Glyph::FilePen, "Form fields", info.fields.to_string()));
-        }
-        if info.attachments > 0 {
-            tiles.push((Glyph::Paperclip, "Attachments", info.attachments.to_string()));
-        }
-        tile_rows(ui, &tiles);
-    }
+    let count = if info.kind == DocKind::Slides { "Slides" } else { "Pages" };
+    let text = |v: &Option<String>| v.clone().filter(|v| !v.trim().is_empty());
+    let yes = |on: bool| Some(if on { "Yes" } else { "No" }.to_string());
+    group(ui, "Information", vec![
+        ("Kind", Some(kind)),
+        ("Size", Some(facts.size.clone())),
+        (count, Some(info.pages.len().to_string())),
+        ("Page Size", info.pages.first().map(|p| page_size_name(p.width, p.height))),
+        ("Where", facts.place.clone()),
+        ("Created", facts.created.clone()),
+        ("Modified", facts.modified.clone()),
+    ]);
+    group(ui, "Document", vec![
+        ("Title", text(&info.title)),
+        ("Author", text(&info.author)),
+        ("Subject", text(&info.subject)),
+        ("Keywords", text(&info.keywords)),
+        ("Creator", text(&info.creator)),
+        ("Producer", text(&info.producer).map(|p| made_by(&p).to_string())),
+        ("PDF Version", (pdf && !info.pdf_version.is_empty()).then(|| info.pdf_version.clone())),
+    ]);
+    group(ui, "Security", vec![
+        ("Protected", yes(info.encrypted)),
+        ("Signed", yes(info.signed).filter(|_| pdf)),
+        ("Accessible", yes(info.tagged).filter(|_| pdf)),
+        ("Form Fields", (pdf && info.fields > 0).then(|| info.fields.to_string())),
+        ("Attachments", (pdf && info.attachments > 0).then(|| info.attachments.to_string())),
+        ("Read Only", text(&info.read_only)),
+    ]);
     ui.space(14.0);
 }
 
-/// Tiles of a number about the document, two to a row.
-fn tile_rows(ui: &mut Ui, tiles: &[(Glyph, &str, String)]) {
+/// A titled card of rows: a name, and its value at the far side.
+fn group(ui: &mut Ui, heading: &str, rows: Vec<(&str, Option<String>)>) {
+    let rows: Vec<(&str, String)> = rows.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
+    if rows.is_empty() {
+        return;
+    }
     let ink = ui.surface.text_color();
     let sec = ui.surface.secondary_color();
     let width = ui.available_width();
-    let cell = (width - 8.0) / 2.0;
-    for (n, pair) in tiles.chunks(2).enumerate() {
-        if n > 0 {
-            ui.space(8.0);
+    ui.space(20.0);
+    ui.styled_text(heading, TextStyle::new(13.0).weight(Weight::Semibold), sec);
+    ui.space(7.0);
+    let value_w = width * 0.6 - 16.0;
+    let laid: Vec<_> = rows
+        .iter()
+        .map(|(k, v)| {
+            (
+                ui.layout_text(k, &TextStyle::new(15.0)),
+                ui.layout_text(v, &TextStyle::new(15.0).wrap(value_w).max_lines(4).align(TextAlign::Right)),
+            )
+        })
+        .collect();
+    let tall = |v: f32| (v + 24.0).max(44.0);
+    let card = ui.allocate(vec2(width, laid.iter().map(|(_, v)| tall(v.size.y)).sum()));
+    ui.painter().fill(card, 20.0, ink.alpha(0.05));
+    let mut y = card.min.y;
+    for (i, (k, v)) in laid.iter().enumerate() {
+        let h = tall(v.size.y);
+        if i > 0 {
+            let line = Rect::from_min_size(vec2(card.min.x + 16.0, y), vec2(width - 32.0, 1.0));
+            ui.painter().fill(line, 0.0, ink.alpha(0.08));
         }
-        let laid: Vec<_> = pair
-            .iter()
-            .map(|(_, _, v)| ui.layout_text(v, &TextStyle::new(16.0).weight(Weight::Semibold).wrap(cell - 28.0).max_lines(2)))
-            .collect();
-        let h = 50.0 + laid.iter().map(|l| l.size.y).fold(0.0, f32::max);
-        let row = ui.allocate(vec2(width, h));
-        for (i, ((glyph, label, _), value)) in pair.iter().zip(&laid).enumerate() {
-            let r = Rect::from_min_size(row.min + vec2((cell + 8.0) * i as f32, 0.0), vec2(cell, h));
-            ui.painter().fill(r, 20.0, ink.alpha(0.05));
-            icons::draw(ui, r.min + vec2(21.0, 21.0), 15.0, *glyph, sec, 0.0);
-            let l = ui.layout_text(label, &TextStyle::new(12.0).truncate(cell - 40.0));
-            ui.painter().text(vec2(r.min.x + 34.0, r.min.y + 21.0 - l.size.y * 0.5), &l, sec);
-            ui.painter().text(vec2(r.min.x + 14.0, r.min.y + 36.0), value, ink);
-        }
+        ui.painter().text(vec2(card.min.x + 16.0, y + (h - k.size.y) * 0.5), k, ink);
+        ui.painter().text(vec2(card.max.x - 16.0 - v.size.x, y + (h - v.size.y) * 0.5), v, sec);
+        y += h;
     }
-}
-
-/// A document as a little paper with grey lines and a red corner.
-fn paper_glyph(ui: &mut Ui, rect: Rect, badge: &str) {
-    ui.painter().shadow(rect, 8.0, 8.0, Color::black(0.16));
-    ui.painter().fill(rect, 8.0, Color::WHITE);
-    for k in 0..5 {
-        let w = (rect.width() - 16.0) * if k == 4 { 0.6 } else { 1.0 };
-        let line = Rect::from_min_size(rect.min + vec2(8.0, 12.0 + k as f32 * 8.0), vec2(w, 3.0));
-        ui.painter().fill(line, Corner::Capsule, Color::black(0.14));
-    }
-    let l = ui.layout_text(badge, &TextStyle::new(9.0).weight(Weight::Bold));
-    let r = Rect::from_min_size(rect.max - l.size - vec2(12.0, 10.0), l.size + vec2(8.0, 4.0));
-    ui.painter().fill(r, 4.0, TOMATO);
-    ui.painter().text(r.min + vec2(4.0, 2.0), &l, Color::WHITE);
 }
 
 #[cfg(test)]

@@ -1,5 +1,8 @@
 package com.chethan616.artefact.rustui;
 
+import android.view.DragEvent;
+import android.view.DragAndDropPermissions;
+import android.content.ClipDescription;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.ContentValues;
@@ -163,6 +166,40 @@ final class DocBridge {
     }
 
     /**
+     * Files dragged here from another app (split screen, a pop-up window): copied in and opened.
+     * The permission to read them lasts until the copy is done.
+     */
+    boolean drag(DragEvent event) {
+        ClipData clip = event.getClipData();
+        if (event.getAction() == DragEvent.ACTION_DRAG_STARTED) {
+            // Only what has a file behind it; a dragged word is not ours.
+            ClipDescription what = event.getClipDescription();
+            return what != null && event.getLocalState() == null && !what.hasMimeType("text/plain");
+        }
+        if (event.getAction() != DragEvent.ACTION_DROP || clip == null) {
+            return true;
+        }
+        List<Uri> uris = new ArrayList<>();
+        for (int i = 0; i < clip.getItemCount(); i++) {
+            Uri uri = clip.getItemAt(i).getUri();
+            if (uri != null && "content".equals(uri.getScheme())) {
+                uris.add(uri);
+            }
+        }
+        if (uris.isEmpty()) {
+            return false;
+        }
+        DragAndDropPermissions held = activity.requestDragAndDropPermissions(event);
+        new Thread(() -> {
+            report("open", copyIn(uris, docsDir()));
+            if (held != null) {
+                held.release();
+            }
+        }, "drop").start();
+        return true;
+    }
+
+    /**
      * The system file picker: {@code purpose} {@code open} (documents, into the library), {@code id}
      * (a digital ID) or any other tag (copied into {@code files/picked/}); {@code types} MIME types
      * separated by commas, or none for the purpose's own.
@@ -209,7 +246,8 @@ final class DocBridge {
             return;
         }
         File dir = "id".equals(purpose) ? new File(activity.getFilesDir(), "ids")
-                : "open".equals(purpose) ? docsDir() : new File(activity.getFilesDir(), "picked");
+                : "tab-private".equals(purpose) ? new File(activity.getCacheDir(), "artefact-incognito")
+                : "open".equals(purpose) || "tab".equals(purpose) ? docsDir() : new File(activity.getFilesDir(), "picked");
         new Thread(() -> report(purpose, copyIn(uris, dir)), "pick-file").start();
     }
 

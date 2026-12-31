@@ -83,6 +83,10 @@ pub enum Glyph {
     BackBar,
     /// Find on a bar: a ring and a heavier handle.
     Magnifier,
+    /// Two circles and their lines: a checklist.
+    Checklist,
+    /// "Aa": text styles.
+    TextFormat,
 }
 
 impl Glyph {
@@ -272,6 +276,18 @@ impl Glyph {
                 "w0.65 M5.24 13.77 L6.67 13.77",
             ],
             Glyph::BackBar => &["M14.1 5.78 L8.13 12 L14.1 18.22"],
+            Glyph::Checklist => &[
+                "M5.5 3 A3.5 3.5 0 1 0 5.5 10 A3.5 3.5 0 1 0 5.5 3 Z",
+                "M5.5 14 A3.5 3.5 0 1 0 5.5 21 A3.5 3.5 0 1 0 5.5 14 Z",
+                "M13 6.5 L21 6.5",
+                "M13 17.5 L21 17.5",
+            ],
+            Glyph::TextFormat => &[
+                "M2 19 L7.5 5 L13 19",
+                "M4.2 14 L10.8 14",
+                "M18.5 11 A4 4 0 1 0 18.5 19 A4 4 0 1 0 18.5 11 Z",
+                "M22.5 11 L22.5 19",
+            ],
             Glyph::Markup => &[
                 "M12 3.81 A8.42 8.42 0 1 0 12 20.65 A8.42 8.42 0 1 0 12 3.81 Z",
                 "F M12 7.72 L15.35 14.14 L8.65 14.14 Z",
@@ -314,6 +330,8 @@ impl Glyph {
     pub fn name(self) -> &'static str {
         match self {
             Glyph::Back => "Back",
+            Glyph::Checklist => "Checklist",
+            Glyph::TextFormat => "Format",
             Glyph::Search => "Find in document",
             Glyph::Share => "Share",
             Glyph::More => "More options",

@@ -133,20 +133,14 @@
         <!-- Quick to-do: the shortcut's and the tile's floating panel, translucent over the app in front.
              Its own task and process (the library holds one window per process), not in Recents. -->
         <activity
-            android:name=".QuickTodoActivity"
-            android:process=":quicktodo"
-            android:autoRemoveFromRecents="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:name="com.chethan616.clearpdf.todo.QuickTodoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Artefact.Floating"
-            android:windowSoftInputMode="adjustResize">
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="artefact_android" />
-        </activity>
+            android:taskAffinity="com.chethan616.clearpdf.quicktodo"
+            android:theme="@style/Theme.Artefact.Preview"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Quick Preview (the Kotlin app's, ported): files other apps open with Artefact show first in
              a floating card, translucent over the app that opened them. Its own task and process, not
@@ -271,8 +265,8 @@
         <service
             android:name=".QuickTodoTile"
             android:exported="true"
-            android:icon="@drawable/ic_shortcut_todo_glyph"
-            android:label="Quick to-do"
+            android:icon="@drawable/ic_tile_todo"
+            android:label="To-do"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

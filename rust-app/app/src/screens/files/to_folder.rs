@@ -46,7 +46,7 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
     let a: Ask = ctx.get(key());
     let id = Id::new("files folder picker");
     let mut open = a.doc.is_some() && !a.naming;
-    if !open && !ctx.popup_open(id) && !a.naming {
+    if !crate::kit::showing(ctx, id, open) && !a.naming {
         return;
     }
     let Some(doc) = a.doc else { return };

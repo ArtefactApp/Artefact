@@ -64,6 +64,9 @@ struct Saved {
     /// The welcome was finished. Files from before this field were.
     #[serde(default)]
     onboarded: Option<bool>,
+    /// The open tabs (never the Incognito ones), each where it was left.
+    #[serde(default)]
+    tabs: Option<crate::tabs::Saved>,
 }
 
 impl Saved {
@@ -102,6 +105,7 @@ impl Saved {
             saved_links: d.saved_links.clone(),
             owner_name: d.owner_name.clone(),
             onboarded: Some(d.onboarded),
+            tabs: Some(d.tabs.saved()),
         }
     }
 
@@ -158,6 +162,9 @@ impl Saved {
         }
         d.owner_name = self.owner_name;
         d.onboarded = self.onboarded.unwrap_or(true);
+        if let Some(t) = self.tabs {
+            d.tabs.restore(t);
+        }
     }
 }
 
@@ -761,7 +768,7 @@ mod tests {
         assert!(b.onboarded);
         assert_eq!((b.owner_name.as_str(), b.home_shortcut), ("Ada", 2));
         assert_eq!((b.prefs.wallpaper, b.prefs.font), (Wallpaper::Liquid, AppFont::Jakarta));
-        assert!(b.prefs.keep_screen_on && b.prefs.toolbar_labels);
+        assert!(b.prefs.keep_screen_on);
         assert_eq!(b.prefs.language, Some(2));
         let _ = std::fs::remove_dir_all(&d);
     }

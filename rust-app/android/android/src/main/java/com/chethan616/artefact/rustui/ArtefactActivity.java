@@ -1,6 +1,5 @@
 package com.chethan616.artefact.rustui;
 
-import android.animation.ObjectAnimator;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -9,23 +8,20 @@ import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
-import android.provider.Settings;
 import android.system.Os;
 import android.view.Choreographer;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.Interpolator;
-import android.view.animation.PathInterpolator;
 
+import android.graphics.Bitmap;
+import android.os.Build;
+import android.view.PixelCopy;
+import android.view.SurfaceView;
+import android.widget.ImageView;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.splashscreen.SplashScreenViewProvider;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
 
 import dev.rustglass.GlassActivity;
 
@@ -69,12 +65,9 @@ public class ArtefactActivity extends GlassActivity {
     /** The sky, over the surface until the first frame (it is black before it has one). */
     private View sky;
     private boolean splashLeaving;
-    /** Where the mark of the desk's header is, from the top left, in dp: the splash's mark flies there. */
-    private static final float MARK_X_DP = 50f;
-    private static final float MARK_Y_DP = 34f;
-    private static final float MARK_SIZE_DP = 44f;
-    /** The handover, in milliseconds. */
-    private static final long HANDOVER_MS = 380;
+    /** The last screen as it was, over the window between coming back and Rust's next frame. */
+    private ImageView cover;
+    private Bitmap lastScreen;
 
     /**
      * The library's open-link channel is also how the Rust app asks for the
@@ -92,6 +85,10 @@ public class ArtefactActivity extends GlassActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        // Never stays for ever, should no frame be told.
+        if (cover != null) {
+            main.postDelayed(this::uncover, 1200);
+        }
         host.settings.onStart();
     }
 
@@ -99,11 +96,13 @@ public class ArtefactActivity extends GlassActivity {
     protected void onStop() {
         host.settings.onStop();
         super.onStop();
+        cover();
     }
 
     @Override
     protected void onPause() {
         host.onPause();
+        takeLastScreen();
         super.onPause();
     }
 
@@ -140,6 +139,9 @@ public class ArtefactActivity extends GlassActivity {
             ((ViewGroup) getWindow().getDecorView()).addView(sky, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        if (!floating()) {
+            getWindow().getDecorView().setOnDragListener((v, event) -> host.docs.drag(event));
+        }
         mark("created");
         host.setFirstFrameListener(this::firstFrame);
         // Recently Deleted is emptied of what is past its 30 days once a day, also while the app is closed.
@@ -162,7 +164,73 @@ public class ArtefactActivity extends GlassActivity {
     private void firstFrame() {
         mark("first frame told");
         Choreographer c = Choreographer.getInstance();
-        c.postFrameCallback(t -> c.postFrameCallback(t2 -> setReady()));
+        c.postFrameCallback(t -> c.postFrameCallback(t2 -> {
+            setReady();
+            uncover();
+        }));
+    }
+
+    /** A picture of the surface while it is still there: coming back starts from it, not from black. */
+    private void takeLastScreen() {
+        if (floating() || !ready || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return;
+        }
+        SurfaceView surface = surfaceIn(getWindow().getDecorView());
+        if (surface == null || surface.getWidth() <= 0 || surface.getHeight() <= 0) {
+            return;
+        }
+        Bitmap shot = Bitmap.createBitmap(surface.getWidth(), surface.getHeight(), Bitmap.Config.ARGB_8888);
+        try {
+            PixelCopy.request(surface, shot, result -> {
+                if (result == PixelCopy.SUCCESS) {
+                    lastScreen = shot;
+                    if (cover != null) {
+                        cover.setImageBitmap(shot);
+                    }
+                }
+            }, main);
+        } catch (IllegalArgumentException gone) {
+            Log.w("ArtefactStart", "no surface to copy", gone);
+        }
+    }
+
+    private static SurfaceView surfaceIn(View v) {
+        if (v instanceof SurfaceView) {
+            return (SurfaceView) v;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                SurfaceView found = surfaceIn(g.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void cover() {
+        if (floating() || !ready || cover != null) {
+            return;
+        }
+        cover = new ImageView(this);
+        cover.setScaleType(ImageView.ScaleType.FIT_XY);
+        cover.setBackgroundColor(getColor(R.color.window_background));
+        if (lastScreen != null) {
+            cover.setImageBitmap(lastScreen);
+        }
+        ((ViewGroup) getWindow().getDecorView()).addView(cover, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void uncover() {
+        if (cover == null) {
+            return;
+        }
+        ((ViewGroup) getWindow().getDecorView()).removeView(cover);
+        cover = null;
+        lastScreen = null;
     }
 
     /** A translucent window over another app (Quick to-do): no splash, no sky. */
@@ -208,63 +276,14 @@ public class ArtefactActivity extends GlassActivity {
         }).start();
     }
 
-    /**
-     * The splash's mark leaves for the logo's place at the top left, small and fading, while the sky
-     * fades off the desk. Short and calm; with Reduce Motion it only fades.
-     */
+    /** The system's splash is the sky alone, as the app's first frame is: it simply goes. */
     private void leaveSplash(SplashScreenViewProvider splash) {
         splashLeaving = true;
         mark("splash leaving");
-        // The splash is opaque over the sky: the sky can go at once.
         revealSky(0);
-        View view = splash.getView();
-        View icon = splash.getIconView();
-        boolean still = reduceMotion();
-        long ms = still ? 200 : HANDOVER_MS;
-        // The mark's flight: a standard ease (the sheet curve is too front-loaded to be seen at this size).
-        Interpolator curve = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
-        Interpolator soft = new PathInterpolator(0.3f, 0f, 0.4f, 1f);
-        float density = getResources().getDisplayMetrics().density;
-        if (icon != null && !still && icon.getWidth() > 0) {
-            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
-            float top = insets != null ? insets.getInsets(WindowInsetsCompat.Type.statusBars()).top : 24 * density;
-            int[] at = new int[2];
-            icon.getLocationOnScreen(at);
-            float dx = MARK_X_DP * density - (at[0] + icon.getWidth() / 2f);
-            float dy = top + MARK_Y_DP * density - (at[1] + icon.getHeight() / 2f);
-            // The visible disc is two thirds of the icon's box.
-            float scale = MARK_SIZE_DP * density / (icon.getWidth() * 0.667f);
-            icon.animate().translationX(dx).translationY(dy).scaleX(scale).scaleY(scale)
-                    .setDuration(ms).setInterpolator(curve).start();
-            ObjectAnimator fade = ObjectAnimator.ofFloat(icon, View.ALPHA, 1f, 0f);
-            fade.setStartDelay(ms * 35 / 100);
-            fade.setDuration(ms * 65 / 100);
-            fade.setInterpolator(soft);
-            fade.start();
-        }
-        view.animate().alpha(0f).setDuration(ms).setInterpolator(soft).withEndAction(splash::remove).start();
+        splash.remove();
     }
 
-    /** Reduce Motion in Settings, or no animations in the system's developer options. */
-    private boolean reduceMotion() {
-        try {
-            if (Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) {
-                return true;
-            }
-            // prefs.txt: glass_more=legacy,tint,adaptive,reduce_transparency,reduce_motion,contrast
-            try (BufferedReader in = new BufferedReader(new FileReader(new File(getFilesDir(), "prefs.txt")))) {
-                for (String line; (line = in.readLine()) != null; ) {
-                    if (line.startsWith("glass_more=")) {
-                        String[] v = line.substring("glass_more=".length()).split(",");
-                        return v.length > 4 && v[4].trim().equals("1");
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-            // Motion stays on.
-        }
-        return false;
-    }
 
     /** Sets {@code ARTEFACT_SYSTEM_DARK} for the library, which reads it on its own thread. */
     @Override

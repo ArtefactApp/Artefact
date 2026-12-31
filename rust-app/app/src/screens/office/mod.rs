@@ -39,6 +39,8 @@ const SLIDE_MAX: f32 = 1240.0;
 #[derive(Default)]
 pub struct State {
     opened: Option<DocId>,
+    leave: crate::kit::leave::Leave,
+    left: Option<f64>,
     word: word::State,
     slides: slides::State,
     save_as: bool,
@@ -64,6 +66,8 @@ pub struct State {
     deck_len: usize,
     /// The document's info as last read, kept while a new one is coming.
     info: Option<std::sync::Arc<DocInfo>>,
+    /// Where its tab was left, until the document is here to go back to it.
+    restore: Option<crate::tabs::Place>,
 }
 
 /// What a ticket was for.
@@ -87,6 +91,7 @@ enum Act {
     Info,
     Rename,
     Move,
+    Tabs,
     Present,
     ReadAloud,
     ExportPdf,
@@ -234,12 +239,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         return;
     };
-    if state.opened != Some(id) {
+    let stale = state.left.is_some_and(|at| ctx.time - at > 0.7);
+    if state.opened != Some(id) || stale {
         state.slides.pics.clear(ctx);
         state.word.clear(ctx);
         state.thumbs.clear(ctx);
         *state = State::default();
         state.opened = Some(id);
+        state.restore = data.tabs.place_of(crate::tabs::Target::Doc(id)).filter(|p| p.page > 0 || p.y > 0.0);
     }
     data.backend.poll();
     let deck = doc.kind == DocKind::Slides;
@@ -283,8 +290,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 sidebar: 0.0,
                 cover: 0.0,
                 ready: false,
+                tabs: 0,
             };
-            doc_shell::edge_bands(ctx, &m, 1.0, 0.0);
+            doc_shell::edge_bands(ctx, &m, crate::screens::tabs::chrome(), 0.0);
             chrome::top(ctx, &m, &bars, &mut state.swap, &mut act);
             if act == Some(Act::Back) {
                 nav.back();
@@ -299,6 +307,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         state.slides = slides::State::for_deck(count.max(1));
         state.slides.ratio =
             info.page(0).map_or(16.0 / 9.0, |p| (p.width / p.height.max(1.0)).clamp(0.5, 3.0));
+    }
+    if deck
+        && count > 0
+        && let Some(p) = state.restore.take()
+    {
+        state.slides.pager.go_to(ctx, (p.page as usize).min(count - 1));
     }
     settle(state, ctx, data.backend.as_mut());
     let mut cx = Cx { be: data.backend.as_mut(), id, info: &info };
@@ -336,7 +350,26 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         }
         thumbnails(state, ctx, &m, area, &mut cx);
     } else {
+        // Back where its tab was left, once there is something to scroll.
+        if let Some(p) = state.restore
+            && !state.paras.loading
+            && !state.paras.paras.is_empty()
+        {
+            region(ctx, "office word", body, |ui| {
+                rust_glass::widgets::scroll::set_scroll_offset(ui, "office word scroll", vec2(0.0, p.y));
+            });
+            state.restore = None;
+        }
         word::show(&mut state.word, ctx, body, top_pad, bottom_pad, &mut state.paras, &mut cx);
+    }
+    // The tab keeps where it is: the slide, or how far the pages are scrolled.
+    if state.restore.is_none() {
+        let place = if deck {
+            crate::tabs::Place::page(state.slides.page())
+        } else {
+            crate::tabs::Place { page: state.word.page as u32, x: 0.0, y: state.word.offset().round() }
+        };
+        data.tabs.set_place(crate::tabs::Target::Doc(id), place);
     }
 
     // The bars.
@@ -360,8 +393,9 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         sidebar: state.sidebar.progress(),
         cover: push,
         ready: true,
+        tabs: data.tabs.len(if data.tabs.incognito_now() { crate::tabs::Group::Incognito } else { crate::tabs::Group::Normal }),
     };
-    doc_shell::edge_bands(ctx, &m, 1.0, 0.0);
+    doc_shell::edge_bands(ctx, &m, crate::screens::tabs::chrome(), 0.0);
     chrome::top(ctx, &m, &bars, &mut state.swap, &mut act);
     if edit_t < 0.999 {
         chrome::bottom(ctx, &m, 1.0 - edit_t, &bars, &mut act);
@@ -406,14 +440,22 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     let notes = if deck && state.notes { notes_of(cx.be, id, page) } else { String::new() };
     notes_sheet(state, ctx, &notes);
 
+    let typing = state.word.editing;
+    if act.is_none() && state.leave.taken(ctx, cx.be, id, typing && info.undo.is_some()) {
+        act = Some(Act::Back);
+    }
+
     // What was asked.
     match act {
         Some(Act::Back) => {
             state.menu.close(ctx);
-            state.slides.pics.clear(ctx);
-            state.word.clear(ctx);
-            state.thumbs.clear(ctx);
-            nav.back();
+            let pending = word::hold(&mut state.word, &mut state.paras, &mut cx);
+            if state.leave.back(cx.be, id, pending) {
+                state.slides.pics.clear(ctx);
+                state.word.clear(ctx);
+                state.thumbs.clear(ctx);
+                nav.back();
+            }
         }
         Some(Act::Thumbnails) => state.sidebar.toggle(),
         Some(Act::Edit) => match &info.read_only {
@@ -453,6 +495,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         Some(Act::Downloads) => crate::host::hand_doc(ctx, data, id, crate::host::Hand::Downloads),
         Some(Act::Rename) => crate::screens::files::perform(ctx, nav, data, id, FileAct::Rename),
         Some(Act::Move) => crate::screens::files::perform(ctx, nav, data, id, FileAct::AddToFolder),
+        Some(Act::Tabs) => crate::screens::tabs::request(),
         Some(Act::Star) => {
             if let Some(d) = data.documents.iter_mut().find(|d| d.id == id) {
                 d.starred = !d.starred;
@@ -462,6 +505,12 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         Some(Act::Notes) => state.notes_hidden = !state.notes_hidden,
         Some(Act::QuickPreview) => nav.push(Route::QuickPreview(id)),
         None => {}
+    }
+    if state.leave.show(ctx, data.backend.as_mut(), id) {
+        state.left = Some(ctx.time);
+        nav.back();
+        ctx.request_repaint();
+        ctx.request_relayout();
     }
 }
 

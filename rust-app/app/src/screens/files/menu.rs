@@ -76,8 +76,9 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
 
     // Shut again each time the menu opens.
     let key = menu.with("more rows");
-    let (mut open, seen): (bool, u64) = ui.ctx.get(key);
-    if ui.ctx.frame > seen + 1 {
+    let (mut open, seen): (bool, f64) = ui.ctx.get(key);
+    // A tapped row is carried out after the menu folds: still open then.
+    if ui.ctx.time - seen > 1.0 {
         open = false;
     }
     let item = |ui: &mut Ui, data: &mut Data, nav: &mut Nav, act: Act, label: &str| {
@@ -110,7 +111,7 @@ pub fn file_menu(ui: &mut Ui, menu: Id, doc: DocId, recent: bool, data: &mut Dat
         item(ui, data, nav, Act::Compress, tr("common_tool_compress"));
         item(ui, data, nav, Act::SetPassword, tr("common_tool_set_password"));
     }
-    ui.ctx.set(key, (open, ui.ctx.frame));
+    ui.ctx.set(key, (open, ui.ctx.time));
     menu_divider(ui);
     if recent {
         item(ui, data, nav, Act::RemoveFromRecent, tr("home_remove_from_recent"));
@@ -160,14 +161,15 @@ pub fn more_rows(
         pick = Some(Pick::ReverseFlip);
     }
     let key = Id::new("files kinds open");
-    let (mut open, seen): (bool, u64) = ui.ctx.get(key);
-    if ui.ctx.frame > seen + 1 {
+    let (mut open, seen): (bool, f64) = ui.ctx.get(key);
+    // A tapped row is carried out after the menu folds: still open then.
+    if ui.ctx.time - seen > 1.0 {
         open = false;
     }
     if ui.add(MenuItem::new(kind.label()).chevron()).clicked() {
         open = !open;
     }
-    ui.ctx.set(key, (open, ui.ctx.frame));
+    ui.ctx.set(key, (open, ui.ctx.time));
     for k in Kind::ALL.into_iter().filter(|_| open) {
         let item = MenuItem::new(k.label());
         let r = ui.add(item);

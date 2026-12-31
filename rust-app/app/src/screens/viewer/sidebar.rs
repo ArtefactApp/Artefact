@@ -62,6 +62,8 @@ pub struct Thumbnails {
 pub struct Allowed {
     pub edit: bool,
     pub pages: usize,
+    /// Reading: the thumbnails only, with nothing to change the pages.
+    pub viewing: bool,
 }
 
 impl Thumbnails {
@@ -104,7 +106,7 @@ impl Thumbnails {
             return asks;
         }
 
-        let edit = allowed.edit;
+        let edit = allowed.edit && !allowed.viewing;
         let select = [MenuRow { action: PageAct::Select, label: "Select Pages", short: "Select", art: Icon::Check.into(), destructive: false }];
         let turn = [
             MenuRow { action: PageAct::RotateLeft, label: "Rotate Left", short: "Left", art: PageGlyph::RotateLeft.into(), destructive: false },
@@ -124,7 +126,7 @@ impl Thumbnails {
             if allowed.pages > 1 {
                 groups.push(&delete[..]);
             }
-        } else {
+        } else if !allowed.viewing {
             groups.push(&insert[3..]);
         }
         let view = View {

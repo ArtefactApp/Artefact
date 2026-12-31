@@ -11,18 +11,23 @@ mod tests;
 
 use rust_glass::prelude::*;
 use rust_glass::widgets::dialog::{alert, modal, sheet};
-use rust_glass::widgets::menu::{MenuButton, MenuItem, context_menu};
+use rust_glass::widgets::menu::{MenuItem, context_menu};
 use rust_glass::widgets::press::flat_press;
+use rust_glass::widgets::scroll::scroll_offset;
 
 use crate::i18n::tr;
+use crate::kit::doc_shell::{self, Metrics, Symbol};
 use crate::kit::field::Field;
 use crate::kit::fonts::Face;
 use crate::kit::mascot::{self, Mood};
 use crate::kit::menu::{MenuActions, menu_divider};
-use crate::kit::rows;
+use crate::kit::header;
+use crate::kit::rows::{self, Row};
 use crate::kit::text::{backdrop_dark, hero_text};
 use crate::mock::{Data, FOLDER_ICONS, FolderId};
 use crate::screens::home::cards;
+use crate::screens::viewer::icons::Glyph;
+use crate::screens::viewer::sheets;
 use crate::screens::home::model::{self, Card};
 use crate::screens::home::{GAP, MARGIN, column_width, columns, masonry};
 use crate::shell::{Nav, Route};
@@ -252,7 +257,7 @@ pub fn overlays(ctx: &mut Context, nav: &mut Nav, data: &mut Data) {
 fn naming(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
     let id = Id::new("folder name dialog");
     let mut open = a.naming != Naming::None;
-    if !open && !ctx.popup_open(id) {
+    if !crate::kit::showing(ctx, id, open) {
         return;
     }
     let renaming = match a.naming {
@@ -350,7 +355,7 @@ fn naming(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
 fn icon_sheet(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
     let id = Id::new("folder icon sheet");
     let mut open = a.icon_for.is_some();
-    if !open && !ctx.popup_open(id) {
+    if !crate::kit::showing(ctx, id, open) {
         return;
     }
     let target = a.icon_for;
@@ -358,8 +363,9 @@ fn icon_sheet(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
         target.and_then(|f| data.folder(f)).map_or((String::new(), String::new()), |f| (f.name.clone(), f.icon.clone()));
     let mut chosen: Option<&'static str> = None;
     let mut ask_picture = false;
-    sheet(ctx, id, &mut open, 380.0, 470.0, |ui| {
-        ui.heading("Folder icon");
+    let mut dismiss = false;
+    sheet(ctx, id, &mut open, 380.0, 500.0, |ui| {
+        dismiss |= sheets::header(ui, "Folder icon", None).close;
         ui.secondary(&name);
         ui.space(10.0);
         let w = ui.available_width();
@@ -449,6 +455,9 @@ fn icon_sheet(ctx: &mut Context, data: &mut Data, a: &mut Ask) {
         ctx.haptic(Feel::Tap);
         open = false;
     }
+    if dismiss {
+        open = false;
+    }
     if !open {
         a.icon_for = None;
     }
@@ -479,13 +488,13 @@ fn delete_alert(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) 
 fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
     let id = Id::new("folder picker");
     let mut open = a.picking.is_some();
-    if !open && !ctx.popup_open(id) {
+    if !crate::kit::showing(ctx, id, open) {
         return;
     }
     let key = a.picking.clone().unwrap_or_default();
     let current = data.folder_holding(&key);
     let rows_n = data.folders.len() + 1 + usize::from(current.is_some());
-    let height = (110.0 + rows_n as f32 * 52.0).min(ctx.screen.height() * 0.7);
+    let height = (150.0 + rows_n as f32 * 52.0).min(ctx.screen.height() * 0.7);
     enum Pick {
         Into(FolderId),
         New,
@@ -494,37 +503,39 @@ fn picker(ctx: &mut Context, nav: &mut Nav, data: &mut Data, a: &mut Ask) {
     let mut pick = None;
     let folders: Vec<(FolderId, String, Icon)> =
         data.folders.iter().rev().map(|f| (f.id, f.name.clone(), icon_of(&f.icon))).collect();
+    let mut dismiss = false;
     sheet(ctx, id, &mut open, 380.0, height, |ui| {
-        ui.heading(if current.is_some() { "Move to folder" } else { "Add to folder" });
+        let title = if current.is_some() { "Move to folder" } else { "Add to folder" };
+        dismiss |= sheets::header(ui, title, None).close;
         ui.space(6.0);
         ScrollArea::new().id("folder picker rows").hide_bars().fade(8.0, 16.0).show(ui, |ui| {
-            let ink = ui.surface.text_color();
-            let row = |ui: &mut Ui, n: usize, icon: Icon, label: &str, ticked: bool| -> bool {
-                let rect = ui.allocate(vec2(ui.available_width(), 48.0));
-                let r = ui.interact(ui.make_id(("pick row", n)), rect, Sense::Click);
-                let sink = flat_press(ui.ctx, &r);
-                let shown = rect.scale_from_center(sink, sink);
-                ui.painter().icon(vec2(shown.min.x + 22.0, shown.center().y), 20.0, icon, ink.fade(0.85));
-                let l = ui.layout_text(label, &TextStyle::new(16.0).truncate(shown.width() - 90.0));
-                ui.painter().text(vec2(shown.min.x + 48.0, shown.center().y - l.size.y * 0.5), &l, ink);
-                if ticked {
-                    ui.painter().icon(vec2(shown.max.x - 20.0, shown.center().y), 18.0, Icon::Check, Color::BLUE);
+            if !folders.is_empty() {
+                rows::panel(ui, |ui, list| {
+                    for (fid, name, icon) in &folders {
+                        let row = Row::new(name).icon(*icon, Color::BLUE).checked(current == Some(*fid));
+                        if list.nav(ui, row).clicked {
+                            pick = Some(Pick::Into(*fid));
+                        }
+                    }
+                });
+                ui.space(12.0);
+            }
+            rows::panel(ui, |ui, list| {
+                if list.nav(ui, Row::new("New folder\u{2026}").icon(Icon::Plus, Color::GREEN)).clicked {
+                    pick = Some(Pick::New);
                 }
-                r.clicked
-            };
-            for (i, (fid, name, icon)) in folders.iter().enumerate() {
-                if row(ui, i, *icon, name, current == Some(*fid)) {
-                    pick = Some(Pick::Into(*fid));
+                if current.is_some() {
+                    let row = Row::new("Take out of folder").icon(Icon::Minus, Color::ORANGE);
+                    if list.nav(ui, row).clicked {
+                        pick = Some(Pick::Out);
+                    }
                 }
-            }
-            if row(ui, 1000, Icon::Plus, "New folder…", false) {
-                pick = Some(Pick::New);
-            }
-            if current.is_some() && row(ui, 1001, Icon::Minus, "Take out of folder", false) {
-                pick = Some(Pick::Out);
-            }
+            });
         });
     });
+    if dismiss {
+        open = false;
+    }
     match pick {
         Some(Pick::Into(f)) => {
             let moved = current.is_some();
@@ -573,17 +584,19 @@ pub fn show(state: &mut State, id: FolderId, ctx: &mut Context, area: Rect, nav:
     let bottom = ctx.screen.max.y - area.max.y;
     let mut back = false;
     region(ctx, ("folder page", id.0), page, |ui| {
+        let off = scroll_offset(ui, "folder page scroll").y;
         ScrollArea::new()
             .id("folder page scroll")
             .insets(0.0, bottom + 24.0)
             .content_width(crate::screens::home::CONTENT_MAX)
             .hide_bars()
-            .fade(top + 16.0, bottom + 40.0)
+            .fade(top + 40.0, bottom + 40.0)
             .show(ui, |ui| {
                 ui.spacing = 0.0;
                 ui.space(top + 8.0);
                 ui.padded(vec2(MARGIN, 0.0), |ui| {
-                    back = header(ui, id, nav);
+                    // The bar's room.
+                    ui.allocate(vec2(ui.available_width(), 50.0));
                     title(ui, &folder.name);
                     ui.space(18.0);
                     let cards = model::folder_cards(data, id);
@@ -594,34 +607,36 @@ pub fn show(state: &mut State, id: FolderId, ctx: &mut Context, area: Rect, nav:
                     }
                 });
             });
+        back = bar(ui, area, id, &folder.name, nav, off);
     });
     if back {
         nav.back();
     }
 }
 
-/// Back where the desk's mark is, the folder's ⋯ menu where the desk's menu is.
-fn header(ui: &mut Ui, id: FolderId, nav: &mut Nav) -> bool {
-    let w = ui.available_width();
-    let rect = ui.allocate(vec2(w, 50.0));
-    let h = ui.ctx.theme.control_height;
-    let mut back = false;
-    let b = Rect::from_min_size(vec2(rect.min.x + 2.0, rect.center().y - h * 0.5), Vec2::splat(h));
-    ui.in_rect("folder back", b, |ui| {
-        if ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked() {
-            back = true;
-        }
-    });
-    let m = Rect::from_min_size(vec2(rect.max.x - h - 2.0, rect.center().y - h * 0.5), Vec2::splat(h));
-    ui.in_rect("folder more", m, |ui| {
+/// The bar: Back, the folder's menu, and its name small between them once
+/// the big one has scrolled away.
+fn bar(ui: &mut Ui, area: Rect, id: FolderId, name: &str, nav: &mut Nav, off: f32) -> bool {
+    let m = Metrics::new(ui.ctx, area);
+    let back = doc_shell::circle(
+        ui,
+        m.leading(0),
+        Id::new(("folder back", id.0)),
+        Symbol::Glyph(Glyph::BackBar),
+        tr("common_back"),
+        false,
+        true,
+    );
+    ui.in_rect("folder more", m.trailing(0), |ui| {
         let mut close = false;
-        let menu = MenuButton::new("").icon(Icon::Ellipsis).menu_width(230.0).show(ui, |ui| {
+        let menu = doc_shell::menu_circle(ui, Symbol::More, "Menu", 230.0, |ui| {
             close = folder_menu(ui, id, nav, true);
         });
         if close {
             ui.ctx.set_popup(menu.id, false);
         }
     });
+    header::small_title(ui, area, name, Face::Outfit(600), rust_glass::geometry::smoothstep(64.0, 92.0, off));
     back
 }
 

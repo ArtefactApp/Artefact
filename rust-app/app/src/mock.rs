@@ -437,9 +437,6 @@ pub struct ViewerPrefs {
     /// Bookmarks: document, page (0-based), name (empty for "Page N").
     #[serde(default)]
     pub bookmarks: Vec<(String, u32, String)>,
-    /// The PDF tools on the dock, by label, in order (empty: the default bar).
-    #[serde(default)]
-    pub bar: Vec<String>,
     /// The annotation tools' settings (colours, widths, hint counts) as JSON,
     /// written by `viewer::annotate`.
     #[serde(default)]
@@ -831,6 +828,10 @@ pub enum ThemeChoice {
 
 /// Everything the screens show and change.
 pub struct Data {
+    /// Files and pictures picked from the device into Incognito: in no list,
+    /// and deleted with the last Incognito tab.
+    pub private: Vec<Document>,
+    pub private_photos: Vec<PhotoId>,
     pub documents: Vec<Document>,
     pub notes: Vec<Note>,
     pub todos: Vec<TodoList>,
@@ -848,8 +849,9 @@ pub struct Data {
     /// Files another app handed over, shown by Quick Preview; its card closes
     /// and expands through the platform when this is set.
     pub preview_external: bool,
-    /// PDFs open as tabs in the viewer, with the page each shows.
-    pub pdf_tabs: Vec<(DocId, usize)>,
+    /// The open tabs (documents and pictures, ordinary and Incognito), each
+    /// where it was left.
+    pub tabs: crate::tabs::TabSet,
     /// Whether a file another app opens shows in the floating card first.
     pub quick_preview: bool,
     /// What Settings keeps (switches, language, name on comments, OCR models).
@@ -924,7 +926,7 @@ impl Default for Data {
 
 impl Data {
     pub fn doc(&self, id: DocId) -> Option<&Document> {
-        self.documents.iter().find(|d| d.id == id)
+        self.documents.iter().chain(&self.private).find(|d| d.id == id)
     }
     pub fn note(&self, id: NoteId) -> Option<&Note> {
         self.notes.iter().find(|n| n.id == id)
@@ -1327,6 +1329,8 @@ impl Data {
         ];
         Self {
             backend: Box::new(crate::backend::MockBackend::with_documents(documents.clone())),
+            private: Vec::new(),
+            private_photos: Vec::new(),
             documents,
             notes,
             todos,
@@ -1339,7 +1343,7 @@ impl Data {
             preview_external: false,
             map_preview: None,
             quick_todo: false,
-            pdf_tabs: Vec::new(),
+            tabs: crate::tabs::TabSet::default(),
             quick_preview: true,
             prefs: SettingsPrefs::default(),
             data_dir: None,
@@ -1435,7 +1439,6 @@ pub struct SettingsPrefs {
     pub create_order: Vec<String>,
     /// The + menu's items the user switched on or off.
     pub create_switched: std::collections::BTreeMap<String, bool>,
-    pub toolbar_labels: bool,
     pub open_button: bool,
     pub pdf_recents_cards: bool,
     pub app_lock: bool,
@@ -1479,10 +1482,6 @@ pub enum ViewerKey {
 }
 
 impl SettingsPrefs {
-    /// Name each tool under its glyph in the bars (Toolbar labels).
-    pub fn toolbar_labels(&self) -> bool {
-        self.toolbar_labels
-    }
     /// In a document the Share button becomes Open, for another file (hold it to share).
     pub fn open_button_in_viewer(&self) -> bool {
         self.open_button
@@ -1522,7 +1521,6 @@ impl Default for SettingsPrefs {
             dock_search: false,
             create_order: Vec::new(),
             create_switched: Default::default(),
-            toolbar_labels: true,
             open_button: false,
             pdf_recents_cards: false,
             app_lock: false,

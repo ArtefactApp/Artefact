@@ -27,6 +27,7 @@ use super::model::*;
 use super::pickers;
 use super::tools::*;
 use super::{Annotator, Chrome};
+use crate::kit::menu::{Cell, cells};
 use crate::kit::markup_palette::{self as palette, Art, Look, Palette, Slot, TextMark};
 use rust_glass::widgets::menu::MenuItem;
 
@@ -534,41 +535,61 @@ impl Annotator {
             let mut shapes: bool = ctx.get(key);
             let home = Rect::from_center_size(out.plus_rect.center(), Vec2::splat(30.0));
             popover_from(ctx, popover("add"), home, above(out.rect, screen, None), MENU_W, |ui| {
-                if row(ui, "Add Text", Mark::TextBox.into(), None) {
-                    picked = Some(Add::Text);
+                let cell = |art: Mark, label: &'static str, name: &'static str| Cell {
+                    art: art.into(),
+                    label,
+                    name,
+                    enabled: true,
+                };
+                let top = [
+                    cell(Mark::TextBox, "Text", "Add Text"),
+                    cell(Mark::Signature, "Signature", "Add Signature"),
+                    cell(Mark::Note, "Note", "Add Note"),
+                ];
+                if let Some(i) = cells(ui, &top) {
+                    picked = Some([Add::Text, Add::Signature, Add::Note][i]);
                 }
-                if row(ui, "Add Signature", Mark::Signature.into(), None) {
-                    picked = Some(Add::Signature);
+                let low = [
+                    cell(Mark::Image, "Image", "Add Image"),
+                    cell(Mark::Mic, "Voice", "Add Voice Note"),
+                    Cell { art: Icon::Link.into(), label: "Link", name: "Add Link", enabled: true },
+                ];
+                match cells(ui, &low) {
+                    Some(0) => {
+                        if let Some((page, at)) = view_point(map) {
+                            self.asks.push(Ask::Image(page, at));
+                        }
+                        ui.ctx.set_popup(popover("add"), false);
+                    }
+                    Some(1) => picked = Some(Add::VoiceNote),
+                    Some(_) => {
+                        self.asks.push(Ask::Link);
+                        ui.ctx.set_popup(popover("add"), false);
+                    }
+                    None => {}
                 }
+                menu_divider(ui);
                 if row(ui, "Add Shape", Mark::ShapePair.into(), Some(shapes)) {
                     shapes = !shapes;
                 }
                 if shapes {
-                    for s in Shape::ALL {
-                        if row(ui, s.label(), s.mark().into(), None) {
-                            picked = Some(Add::Shape(s));
+                    for three in Shape::ALL.chunks(3) {
+                        let tiles: Vec<Cell> = three
+                            .iter()
+                            .map(|s| {
+                                let short = if *s == Shape::Bubble { "Bubble" } else { s.label() };
+                                cell(s.mark(), short, s.label())
+                            })
+                            .collect();
+                        if let Some(i) = cells(ui, &tiles) {
+                            picked = Some(Add::Shape(three[i]));
                         }
                     }
-                }
-                menu_divider(ui);
-                if row(ui, "Add Note", Mark::Note.into(), None) {
-                    picked = Some(Add::Note);
-                }
-                if row(ui, "Add Voice Note", Mark::Mic.into(), None) {
-                    picked = Some(Add::VoiceNote);
-                }
-                menu_divider(ui);
-                if row(ui, "Add Image", Mark::Image.into(), None) {
-                    if let Some((page, at)) = view_point(map) {
-                        self.asks.push(Ask::Image(page, at));
-                    }
-                }
-                if row(ui, "Add Link", RowArt::Icon(Icon::Link), None) {
-                    self.asks.push(Ask::Link);
                 }
             });
             ctx.set(key, shapes);
             if let Some(a) = picked {
+                ctx.set_popup(popover("add"), false);
                 self.add_item(ctx, map, host, a);
             }
         }

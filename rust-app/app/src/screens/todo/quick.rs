@@ -117,7 +117,7 @@ pub fn show(q: &mut Quick, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &
                 }
                 ui.horizontal(|ui| {
                     let mut done = it.done;
-                    if ui.checkbox(&mut done, "").changed {
+                    if { let ring = ui.surface.text_color(); crate::kit::tick::check(ui, &mut done, ring) }.changed {
                         toggle = Some(i);
                     }
                     let size = ui.ctx.theme.body_size + 1.0;

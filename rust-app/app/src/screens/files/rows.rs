@@ -153,7 +153,7 @@ pub struct Select {
 
 /// The first page of `doc` as a texture and its size, once the file has been
 /// drawn; asked for only while its tile is on screen.
-fn picture(ui: &mut Ui, data: &mut Data, doc: &Document, at: Rect) -> Option<(ImageId, Vec2)> {
+pub(crate) fn picture(ui: &mut Ui, data: &mut Data, doc: &Document, at: Rect) -> Option<(ImageId, Vec2)> {
     // A changed file asks again.
     let key = Id::new(("file picture", doc.id.0, doc.modified.0));
     let (mut held, failed): (Option<(ImageId, Vec2)>, bool) = ui.ctx.get(key);

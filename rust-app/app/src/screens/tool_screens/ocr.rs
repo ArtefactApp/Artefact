@@ -12,6 +12,8 @@ use crate::shell::Nav;
 #[derive(Default)]
 pub struct State {
     pub skip_text_pages: bool,
+    /// The wave is on its way up: the file opens as it passes.
+    reveal: bool,
 }
 
 pub fn show(
@@ -63,10 +65,22 @@ pub fn show(
                 message = crate::i18n::tr("msg_ocr_nothing").into();
                 nav.back();
             } else {
-                super::to_viewer(nav, doc.id);
+                if crate::kit::flourish::start(ctx) {
+                    state.reveal = true;
+                } else {
+                    super::to_viewer(nav, doc.id);
+                }
             }
         }
         ctx.toast(Some(done.icon), message);
+    }
+    if state.reveal {
+        if crate::kit::flourish::passed(ctx) {
+            state.reveal = false;
+            super::to_viewer(nav, doc.id);
+        } else {
+            ctx.request_repaint();
+        }
     }
 }
 

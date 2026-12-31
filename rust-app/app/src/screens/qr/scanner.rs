@@ -633,10 +633,10 @@ enum Act {
 
 /// Save code: the name the code is kept under in the library.
 fn name_dialog(st: &mut State, ctx: &mut Context, data: &mut Data) {
-    if !st.naming {
+    if !crate::kit::showing(ctx, Id::new("qr save code"), st.naming) {
         return;
     }
-    let mut open = true;
+    let mut open = st.naming;
     let mut name = st.name.clone();
     let mut answer = None;
     dialog::modal(ctx, Id::new("qr save code"), &mut open, 320.0, |ui| {

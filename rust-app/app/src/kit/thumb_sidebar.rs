@@ -47,9 +47,6 @@ const TARGET: f32 = 44.0;
 const MENU_W: f32 = 250.0;
 const TITLE_H: f32 = 38.0;
 const TITLE_X: f32 = 27.0;
-const ROW_H: f32 = 40.0;
-const DIVIDER_H: f32 = 21.4;
-const MENU_PAD: f32 = 9.0;
 const ROWS: &str = "thumb sidebar rows";
 
 /// The picture of a page, if it is in, and how far it has faded in.
@@ -126,8 +123,8 @@ pub struct Sidebar {
     drag: Option<Drag>,
     springs: HashMap<usize, Spring>,
     veils: HashMap<usize, Spring>,
-    /// The page whose menu is out, and whether it opened above the page.
-    menu: Option<(usize, bool)>,
+    /// The page whose menu is out.
+    menu: Option<usize>,
     menu_idle: u8,
     follow: Option<(Spring, f32)>,
     current: Option<usize>,
@@ -138,9 +135,6 @@ pub struct Sidebar {
     origin: Vec2,
     /// The rows were laid out in the scroll area in the frame before.
     measured: bool,
-    /// The menu fits on neither side of its page: the column scrolls the
-    /// page up this far once the finger is off it.
-    shift: f32,
 }
 
 fn thumb_size(page: Vec2) -> Vec2 {
@@ -283,21 +277,8 @@ impl Sidebar {
         want.clamp(0.0, max)
     }
 
-    fn open_menu(&mut self, ctx: &mut Context, slot: usize, card: Rect, rows: usize, groups: usize, top: f32) {
-        let k = (ctx.theme.body_size / 17.0).max(1.0);
-        let h = 2.0 * MENU_PAD
-            + (TITLE_H + rows as f32 * ROW_H + groups.saturating_sub(1) as f32 * DIVIDER_H) * k;
-        let area = ctx.usable_area();
-        let below = card.max.y + 6.0 + h <= area.max.y - 8.0;
-        let above = !below && card.min.y - 6.0 - h >= area.min.y + 8.0;
-        // Neither: the page goes up until the menu fits under it, as far as
-        // the top of the column.
-        self.shift = if below || above {
-            0.0
-        } else {
-            (card.min.y - (area.max.y - 14.0 - h - card.height()).max(top)).max(0.0)
-        };
-        self.menu = Some((slot, above));
+    fn open_menu(&mut self, ctx: &mut Context, slot: usize) {
+        self.menu = Some(slot);
         self.menu_idle = 0;
         ctx.set_popup(Id::new("thumb sidebar menu"), true);
     }
@@ -380,14 +361,6 @@ impl Sidebar {
                 self.follow = None;
             }
         }
-        if self.shift > 0.0 && !ui.ctx.input.down {
-            let off = scroll_offset(&mut ui, ROWS).y;
-            self.follow = Some((Spring::new(off), (off + self.shift).clamp(0.0, max)));
-            self.shift = 0.0;
-        }
-        if self.drag.is_some() {
-            self.shift = 0.0;
-        }
         if self.drag.is_some() && self.speed.abs() > 1.0 {
             let off = scroll_offset(&mut ui, ROWS).y;
             let dt = ui.ctx.dt;
@@ -396,7 +369,7 @@ impl Sidebar {
         }
 
         let mut menu_card = None;
-        let hl = self.menu.map_or(current, |m| m.0.min(n - 1));
+        let hl = self.menu.map_or(current, |m| m.min(n - 1));
         ScrollArea::new()
             .id(ROWS)
             .hide_bars()
@@ -411,16 +384,11 @@ impl Sidebar {
 
         // The page menu, out of the ••• of its page.
         let rows: usize = v.menu.iter().map(|g| g.len()).sum();
-        if let (Some((slot, above)), Some(card)) = (self.menu, menu_card) {
-            let anchor = if above {
-                Rect { min: vec2(card.min.x, card.min.y - 6.0 - DOTS), max: vec2(card.max.x, card.min.y - 6.0) }
-            } else {
-                Rect { min: vec2(card.min.x, card.max.y + 6.0), max: vec2(card.max.x, card.max.y + 6.0 + DOTS) }
-            };
+        if let (Some(slot), Some(card)) = (self.menu, menu_card) {
             let mut chosen = None;
-            // Out of the ••• and back into it, though the menu sits beside the page.
+            // Out of the page's middle, where its button is, and over it.
             let home = Rect::from_center_size(card.center(), Vec2::splat(DOTS));
-            popup_from(ctx, menu_id, anchor, home, MENU_W, |ui| {
+            popup_from(ctx, menu_id, home, home, MENU_W, |ui| {
                 menu_title(ui, &format!("Page {}", slot + 1));
                 for (g, group) in v.menu.iter().enumerate() {
                     if g > 0 {
@@ -508,7 +476,6 @@ impl Sidebar {
         let dark = ui.ctx.theme.dark;
         let menu_id = Id::new("thumb sidebar menu");
         let menu_drawn = self.menu.is_some();
-        let groups = v.menu.len();
         let rows: usize = v.menu.iter().map(|g| g.len()).sum();
 
         let reach = if self.drag.is_some() { 200.0 } else { 40.0 };
@@ -534,7 +501,7 @@ impl Sidebar {
         }
         self.veils.retain(|s, _| (first..last).contains(s));
 
-        let mut menu_card = self.menu.map(|(s, _)| {
+        let mut menu_card = self.menu.map(|s| {
             let s = s.min(n - 1);
             self.card_rect(origin, s, self.tops[s])
         });
@@ -544,7 +511,7 @@ impl Sidebar {
             }
             let y = self.springs.get(&s).map_or(self.tops[s], |sp| sp.value);
             let rect = self.card_rect(origin, s, y);
-            if Some(s) == self.menu.map(|m| m.0) {
+            if Some(s) == self.menu {
                 menu_card = Some(rect);
             }
             let tid = ui.make_id(("thumb", s));
@@ -561,7 +528,7 @@ impl Sidebar {
             }
             if (long || r.secondary_clicked) && rows > 0 {
                 ui.ctx.haptic(Feel::Bloom);
-                self.open_menu(ui.ctx, s, rect, rows, groups, v.below + BELOW_BAR);
+                self.open_menu(ui.ctx, s);
             }
             if r.clicked && !held_long {
                 ui.ctx.haptic(Feel::Tick);
@@ -585,7 +552,7 @@ impl Sidebar {
             let veil = sp.value.clamp(0.0, 1.0);
             card(ui, rect, pictures(ui.ctx, s), veil, 0.0, dark);
             if veil > 0.01 && rows > 0 && dots(ui, menu_id, rect.center(), veil, s, s == hl, menu_drawn) {
-                self.open_menu(ui.ctx, s, rect, rows, groups, v.below + BELOW_BAR);
+                self.open_menu(ui.ctx, s);
             }
         }
 

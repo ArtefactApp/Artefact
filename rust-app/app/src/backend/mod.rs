@@ -29,7 +29,7 @@
 
 mod edit;
 mod hub;
-mod library;
+pub(crate) mod library;
 mod mock;
 mod source;
 mod sync;

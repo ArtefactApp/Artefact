@@ -78,4 +78,15 @@
     <string name="quick_todo_long">Hızlı yapılacaklar listesi</string>
     <string name="home_tab_files">Dosyalar</string>
     <string name="preview_choose_apps">Aç için uygulamaları seçin. Doğrudan Artefact\'ta açmak için hepsini temizleyin.</string>
+    <string name="quick_todo_new_list">Yeni liste</string>
+    <string name="quick_todo_bucket_list">Hayat listesi</string>
+    <string name="quick_todo_delete_item">Maddeyi sil</string>
+    <string name="notes_untitled_list">Yapılacaklar</string>
+    <string name="notes_list_empty">Henüz içinde bir şey yok</string>
+    <string name="notes_list_title_hint">Liste adı</string>
+    <string name="notes_add_item">Madde ekle</string>
+    <string name="lock_unlock">Kilidi aç</string>
+    <string name="lock_unlock_title">Artefact\'ın kilidini aç</string>
+    <string name="lock_note_open">Kilitli notu aç</string>
+    <string name="lock_note_locked">Kilitli</string>
 </resources>

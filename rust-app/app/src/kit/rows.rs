@@ -10,11 +10,11 @@ use rust_glass::context::Cursor;
 use rust_glass::prelude::*;
 
 /// The least height of a row, in points.
-pub const ROW_MIN: f32 = 46.0;
+pub const ROW_MIN: f32 = 52.0;
 /// Space at the sides of a row.
 pub const PAD: f32 = 16.0;
 /// The coloured square that holds a row's icon.
-pub const TILE: f32 = 28.0;
+pub const TILE: f32 = 30.0;
 /// Where the text of a row starts when it has an icon: the hairlines between
 /// rows start there too.
 pub const TEXT_AT: f32 = PAD + TILE + 12.0;
@@ -25,7 +25,7 @@ const CHEVRON: f32 = 24.0;
 /// Space between the rows and the edge of the panel, above and below.
 const PANEL_PAD: f32 = 4.0;
 /// Corner radius of the panel.
-const RADIUS: f32 = 20.0;
+const RADIUS: f32 = 26.0;
 
 #[derive(Clone, Copy, Default)]
 struct Height(f32);
@@ -60,11 +60,14 @@ pub struct Row<'a> {
     chevron: bool,
     tint: Color,
     muted: bool,
+    value: Option<&'a str>,
+    checked: bool,
+    ink: Option<Color>,
 }
 
 impl<'a> Row<'a> {
     pub fn new(label: &'a str) -> Self {
-        Self { icon: None, label, note: None, chevron: false, tint: Color::GREEN, muted: false }
+        Self { icon: None, label, note: None, chevron: false, tint: Color::GREEN, muted: false, value: None, checked: false, ink: None }
     }
     /// A white icon on a tile of `color` before the label.
     pub fn icon(mut self, icon: impl Into<Glyph>, color: Color) -> Self {
@@ -84,6 +87,21 @@ impl<'a> Row<'a> {
     /// Like [`Self::note`] for an optional line.
     pub fn note_if(mut self, note: Option<&'a str>) -> Self {
         self.note = note.filter(|n| !n.is_empty());
+        self
+    }
+    /// The setting's value, grey at the end of the row (before the chevron).
+    pub fn value(mut self, value: &'a str) -> Self {
+        self.value = Some(value).filter(|v| !v.is_empty());
+        self
+    }
+    /// The blue tick at the end of the chosen row of a list to pick from.
+    pub fn checked(mut self, on: bool) -> Self {
+        self.checked = on;
+        self
+    }
+    /// The label in `color`, for a row that is an action (Reset).
+    pub fn ink(mut self, color: Color) -> Self {
+        self.ink = Some(color);
         self
     }
     /// A chevron at the end: the row opens something.
@@ -126,7 +144,7 @@ pub fn panel<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui, &mut List) -> R) -> R {
     } else {
         Color::white(if solid { 1.0 } else { 0.86 })
     };
-    ui.painter().fill(Rect::from_min_size(start, vec2(w, h)), RADIUS, fill);
+    ui.painter().fill(Rect::from_min_size(start, vec2(w, h)), RADIUS.min(h * 0.5), fill);
     let inner = Rect {
         min: start + vec2(0.0, PANEL_PAD),
         max: vec2(start.x + w, ui.max_rect.max.y.max(start.y + PANEL_PAD)),
@@ -154,7 +172,7 @@ pub fn plain<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui, &mut List) -> R) -> R {
 pub fn icon_tile(ui: &mut Ui, center: Vec2, glyph: impl Into<Glyph>, color: Color) {
     let tile = Rect::from_center_size(center, Vec2::splat(TILE));
     let mut p = ui.painter();
-    p.gradient(tile, 8.0, color.lerp(Color::WHITE, 0.14), color, vec2(0.0, 1.0));
+    p.gradient(tile, 8.5, color.lerp(Color::WHITE, 0.14), color, vec2(0.0, 1.0));
     match glyph.into() {
         Glyph::Icon(icon) => p.icon(tile.center(), 17.0, icon, Color::WHITE),
         Glyph::Globe => {
@@ -173,13 +191,16 @@ pub fn icon_tile(ui: &mut Ui, center: Vec2, glyph: impl Into<Glyph>, color: Colo
 impl List {
     /// A row that opens something or does something when tapped.
     pub fn nav(&mut self, ui: &mut Ui, row: Row) -> Response {
-        let trailing = if row.chevron { CHEVRON } else { 0.0 };
+        let trailing = if row.chevron { CHEVRON } else { 0.0 } + if row.checked { CHEVRON } else { 0.0 };
         let r = self.frame(ui, &row, trailing);
         if r.clicked {
             ui.ctx.haptic(Feel::Tap);
         }
         if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
             n.label(row.label);
+            if row.checked {
+                n.selected(true);
+            }
         }
         r
     }
@@ -225,7 +246,7 @@ impl List {
     fn hairline(&self, ui: &mut Ui, rect: Rect, inset: f32) {
         if self.count > 0 {
             let line = ui.surface.separator_color();
-            let top = Rect { min: rect.min + vec2(inset, 0.0), max: vec2(rect.max.x, rect.min.y + 1.0) };
+            let top = Rect { min: rect.min + vec2(inset, 0.0), max: vec2(rect.max.x - PAD, rect.min.y + 1.0) };
             ui.painter().fill(top, 0.0, line);
         }
     }
@@ -234,9 +255,11 @@ impl List {
     fn frame(&mut self, ui: &mut Ui, row: &Row, trailing: f32) -> Response {
         let w = ui.available_width();
         let lead = if row.icon.is_some() { TEXT_AT } else { PAD };
-        let text_w = (w - lead - PAD - trailing).max(40.0);
         let body = ui.ctx.theme.body_size;
         let caption = ui.ctx.theme.caption_size;
+        let room = (w - lead - PAD - trailing).max(40.0);
+        let value = row.value.map(|v| ui.layout_text(v, &TextStyle::new(body).truncate(room * 0.48)));
+        let text_w = (room - value.as_ref().map_or(0.0, |v| v.size.x + 10.0)).max(40.0);
         let label = ui.layout_text(row.label, &TextStyle::new(body).wrap(text_w).max_lines(2));
         let note = row.note.map(|n| ui.layout_text(n, &TextStyle::new(caption).wrap(text_w).max_lines(2)));
         let text_h = label.size.y + note.as_ref().map_or(0.0, |n| n.size.y + 2.0);
@@ -259,7 +282,16 @@ impl List {
         }
         let top = c.y - text_h * 0.5;
         let mut p = ui.painter();
-        p.text(vec2(r.rect.min.x + lead, top), &label, if row.muted { soft } else { ink });
+        let label_ink = row.ink.unwrap_or(if row.muted { soft } else { ink });
+        p.text(vec2(r.rect.min.x + lead, top), &label, label_ink);
+        if let Some(v) = &value {
+            let right = r.rect.max.x - PAD - trailing;
+            p.text(vec2(right - v.size.x, c.y - v.size.y * 0.5), v, soft);
+        }
+        if row.checked {
+            let x = r.rect.max.x - PAD - 8.0 - if row.chevron { CHEVRON } else { 0.0 };
+            p.icon(vec2(x, c.y), 18.0, Icon::Check, Color::BLUE);
+        }
         if let Some(n) = &note {
             p.text(vec2(r.rect.min.x + lead, top + label.size.y + 2.0), n, soft);
         }

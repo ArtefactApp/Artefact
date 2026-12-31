@@ -11,11 +11,11 @@ mod tile;
 use rust_glass::motion::tween;
 use rust_glass::prelude::*;
 use rust_glass::widgets::press::flat_press;
-use rust_glass::widgets::scroll::set_scroll_offset;
+use rust_glass::widgets::scroll::{scroll_offset, set_scroll_offset};
 
 use crate::i18n::tt;
 use crate::kit::fonts::Face;
-use crate::kit::{text, tone};
+use crate::kit::{header as bar, rows, text, tone};
 use crate::mock::{Data, DocId, DocKind, PhotoId};
 use crate::shell::{Nav, Route, ToolKind};
 use catalog::{Filter, Go, Tool};
@@ -31,9 +31,7 @@ const MIN_COLUMN: f32 = 170.0;
 const CONTENT_MAX: f32 = 1100.0;
 /// The widest the Clean list of rows gets.
 const CLEAN_MAX: f32 = 640.0;
-/// How far the tiles dissolve into the top and the foot of the page. The back
-/// button sits this far under the status bar, as in the Kotlin app.
-const FADE_TOP: f32 = 16.0;
+/// How far the tiles dissolve into the foot of the page.
 const FADE_FOOT: f32 = 28.0;
 
 pub struct State {
@@ -95,17 +93,19 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if state.intro_start == f64::NEG_INFINITY {
         state.intro_start = ctx.time;
     }
-    // The page runs from under the status bar to the foot of the screen, so
-    // the tiles scroll under both and dissolve into them.
-    let page = Rect { min: area.min, max: vec2(area.max.x, ctx.screen.max.y) };
+    // The page runs from under the bar to the foot of the screen, so the
+    // tiles scroll under both and dissolve into them.
+    let start = bar::scroll_top(ctx, area);
+    let page = Rect { min: vec2(area.min.x, start), max: vec2(area.max.x, ctx.screen.max.y) };
     let bottom = ctx.screen.max.y - area.max.y;
     let mut back = false;
     region(ctx, "tools", page, |ui| {
+        let off = scroll_offset(ui, "tools").y;
         let scroll = ScrollArea::new().id("tools").hide_bars();
-        scroll.fade(FADE_TOP, FADE_FOOT + bottom).insets(FADE_TOP, FOOT + bottom).show(ui, |ui| {
+        scroll.fade(bar::FADE, FADE_FOOT + bottom).insets(bar::FADE, FOOT + bottom).show(ui, |ui| {
             ui.spacing = 0.0;
             let clean = data.prefs.clean;
-            ui.padded(vec2(MARGIN, 0.0), |ui| back = header(ui, clean));
+            ui.padded(vec2(MARGIN, 0.0), |ui| header(ui, clean));
             chips(state, ui);
             if clean {
                 ui.padded(vec2(MARGIN, 0.0), |ui| clean_list(state, ui, nav, data));
@@ -113,35 +113,26 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 ui.padded(vec2(MARGIN, 0.0), |ui| bento(state, ui, nav, data));
             }
         });
+        back = bar::bar(ui, area, "tools", "Tools", face(data.prefs.clean), off);
     });
     if back {
         nav.back();
     }
 }
 
-/// The back button and the big title, spaced as the Kotlin app's `ScreenHeader`
-/// and in the face it sets the title in. Returns `true` on the beat after Back
-/// was tapped.
-fn header(ui: &mut Ui, clean: bool) -> bool {
-    // Kotlin's back button is 40 across.
-    let usual = std::mem::replace(&mut ui.ctx.theme.control_height, 40.0);
-    let back = ui.add(Button::icon_only(Icon::ChevronLeft).back_beat()).clicked();
-    ui.ctx.theme.control_height = usual;
-    ui.space(18.0);
+/// The title's face, as the Kotlin app sets it; Clean uses the interface's.
+fn face(clean: bool) -> Face {
+    if clean { Face::Outfit(600) } else { Face::FrauncesTools }
+}
+
+/// The big title, in the face the Kotlin app sets it in.
+fn header(ui: &mut Ui, clean: bool) {
+    ui.space(16.0);
     ui.padded(vec2(6.0, 0.0), |ui| {
-        // Clean appearance sets it in the interface's own face (`ClearType.Display`).
-        let face = if clean {
-            Face::Outfit(600).at(42.0).line_height(46.0 / 42.0)
-        } else {
-            Face::FrauncesTools.at(44.0).line_height(55.0 / 44.0)
-        };
-        text::hero_on_wallpaper(ui, "Tools", face);
+        let line = if clean { 46.0 / 42.0 } else { 55.0 / 44.0 };
+        let size = if clean { 42.0 } else { 44.0 };
+        text::hero_on_wallpaper(ui, "Tools", face(clean).at(size).line_height(line));
     });
-    if back {
-        ui.ctx.request_repaint();
-        ui.ctx.request_relayout();
-    }
-    back
 }
 
 /// The category chips, in a row that scrolls sideways under a fade.
@@ -265,49 +256,50 @@ fn tapped(state: &mut State, ui: &mut Ui, tool: &'static Tool, nav: &mut Nav, da
     }
 }
 
-/// Clean appearance: the tools as plain solid rows with their icon, name and
+/// Clean appearance: the tools as grouped rows with their icon, name and
 /// what they do, a column in the middle of a wide screen.
 fn clean_list(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     ui.space(6.0);
     let avail = ui.available_width();
     let width = avail.min(CLEAN_MAX);
+    let tools = catalog::shown(state.filter);
     let dark = ui.ctx.theme.dark;
-    let (ink, soft, paper) = (tone::ink(dark), tone::ink_soft(dark), tone::paper(dark));
     let accent = tone::Tone::Paper.card(dark).accent;
-    // Kotlin's BodyStrong and Body: 15 on lines of 22.
-    let body = TextStyle::new(15.0).line_height(22.0 / 15.0);
-    // The text starts after the padding, the glyph and the gap to it.
-    const TEXT_AT: f32 = 16.0 + 22.0 + 14.0;
-    for tool in catalog::shown(state.filter) {
-        let room = width - TEXT_AT - 16.0;
-        let name = ui.layout_text(tt(tool.label), &body.clone().weight(Weight::Semibold).wrap(room));
-        let about = ui.layout_text(tt(tool.about), &body.clone().wrap(room));
-        let h = 16.0 + name.size.y + about.size.y + 16.0;
-        let mut row = ui.allocate(vec2(avail, h + 6.0));
-        row.min.x += (avail - width) * 0.5;
-        row.max.x = row.min.x + width;
-        let row = Rect { min: row.min + vec2(0.0, 3.0), max: row.max - vec2(0.0, 3.0) };
-        let id = ui.make_id(("clean tool", tool.key));
-        let hit = ui.interact(id, row, Sense::Click);
-        ui.ctx.focusable(id);
-        if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, row) {
-            n.label(format!("{}. {}", tt(tool.label), tt(tool.about)));
-        }
-        let sink = flat_press(ui.ctx, &hit);
-        let shown = row.scale_from_center(sink, sink);
-        ui.painter().fill(shown, 16.0, paper);
-        crate::kit::tool_icons::draw(ui, vec2(shown.min.x + 16.0 + 11.0, shown.center().y), 22.0, tool.glyph, accent);
-        let x = shown.min.x + TEXT_AT;
-        let top = shown.center().y - (name.size.y + about.size.y) * 0.5;
-        {
-            let mut p = ui.painter();
-            p.text(vec2(x, top), &name, ink);
-            p.text(vec2(x, top + name.size.y), &about, soft);
-        }
-        ui.focus_ring(id, shown, 16.0);
-        if hit.clicked {
-            tapped(state, ui, tool, nav, data);
-        }
+    let mut picked = None;
+    ui.padded(vec2((avail - width) * 0.5, 0.0), |ui| {
+        rows::panel(ui, |ui, list| {
+            for tool in tools {
+                const TEXT_AT: f32 = 16.0 + 24.0 + 14.0;
+                let room = (ui.available_width() - TEXT_AT - 40.0).max(80.0);
+                let body = ui.ctx.theme.body_size;
+                let name = ui.layout_text(tt(tool.label), &TextStyle::new(body).weight(Weight::Semibold).wrap(room));
+                let about = ui.layout_text(tt(tool.about), &TextStyle::new(ui.ctx.theme.caption_size).wrap(room));
+                let r = list.custom(ui, name.size.y + about.size.y + 24.0, ("clean tool", tool.key), TEXT_AT);
+                let row = r.rect;
+                if r.held {
+                    let fill = ui.surface.fill_color();
+                    ui.painter().fill(row.shrink2(vec2(6.0, 2.0)), 16.0, fill);
+                }
+                let (ink, soft, faint) =
+                    (ui.surface.text_color(), ui.surface.secondary_color(), ui.surface.tertiary_color());
+                crate::kit::tool_icons::draw(ui, vec2(row.min.x + 28.0, row.center().y), 22.0, tool.glyph, accent);
+                let x = row.min.x + TEXT_AT;
+                let top = row.center().y - (name.size.y + about.size.y) * 0.5;
+                let mut p = ui.painter();
+                p.text(vec2(x, top), &name, ink);
+                p.text(vec2(x, top + name.size.y), &about, soft);
+                p.icon(vec2(row.max.x - 20.0, row.center().y), 14.0, Icon::ChevronRight, faint);
+                if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Button, row) {
+                    n.label(format!("{}. {}", tt(tool.label), tt(tool.about)));
+                }
+                if r.clicked {
+                    picked = Some(tool);
+                }
+            }
+        });
+    });
+    if let Some(tool) = picked {
+        tapped(state, ui, tool, nav, data);
     }
 }
 

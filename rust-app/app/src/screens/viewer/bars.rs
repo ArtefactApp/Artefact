@@ -33,6 +33,8 @@ pub enum Action {
     Info,
     Find,
     Share,
+    /// The tab overview.
+    Tabs,
     /// Open another file.
     Open,
     Undo,
@@ -40,8 +42,6 @@ pub enum Action {
     Menu(MenuAction),
     /// A tool of the bar or of More ▸ Tools.
     Tool(QuickTool),
-    /// More ▸ Customize Toolbar.
-    Customize,
     /// Go to Page.
     GoTo,
     /// The scrubber was dragged to this fraction of the document.
@@ -106,7 +106,7 @@ pub struct Bars<'a> {
     /// Undo and Redo, with what they would do.
     pub undo: Option<&'a str>,
     pub redo: Option<&'a str>,
-    /// Open PDF tabs.
+    /// Open tabs, in the group of the one in front.
     pub tabs: usize,
     /// The document menu offers Open Another File (Settings).
     pub open: bool,
@@ -124,8 +124,10 @@ pub struct Bars<'a> {
     pub active: Option<QuickTool>,
     /// Find in the bottom group (not in Reading Mode).
     pub find: bool,
-    /// Customize Toolbar in More (PDFs).
-    pub customize: bool,
+    /// The document carries a digital signature.
+    pub signed: bool,
+    /// Reading: nothing that changes the document.
+    pub viewing: bool,
     /// The title and More, fading while Find takes the row.
     pub content: f32,
     /// How far the thumbnail sidebar is in, and where it ends on screen.
@@ -159,7 +161,7 @@ pub fn top(ctx: &mut Context, m: &Metrics, shown: f32, bars: &Bars, swap: &mut S
     } else {
         (bars.markup, "Markup", Glyph::Markup)
     };
-    let mode = (t > 0.001).then(|| shell::Mode {
+    let mode = Some(shell::Mode {
         t,
         button: Item::new(Action::Done, name, Symbol::Glyph(glyph), Placement::Trailing).active(true),
         undo: Item::new(Action::Undo, "Undo", Symbol::Glyph(Glyph::Undo), Placement::Trailing)
@@ -202,53 +204,50 @@ pub fn not_open(ctx: &mut Context, m: &Metrics, title: &str, swap: &mut Swap, ou
 }
 
 /// Whether More ▸ Tools is open, and the frame More was last drawn.
-#[derive(Clone, Copy, Default)]
-struct ToolsOpen {
-    open: bool,
-    frame: u64,
-}
-
 /// More: View, Navigate, Read, Review, Tools, then Undo, Redo and
 /// Customize Toolbar. Returns true when a row was picked.
 fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
-    let key = Id::new("viewer more tools");
-    let mut tools: ToolsOpen = ui.ctx.get(key);
-    if tools.frame + 1 < ui.ctx.frame {
-        tools.open = false;
-    }
-    tools.frame = ui.ctx.frame;
     let mut chosen = None;
     let c = &mut chosen;
     // Short, so the glass stays small: three side by side, four rows, and
     // the rest under More.
-    let night = if bars.night { "Day" } else { "Night" };
     let mark = if bars.bookmarked { "Unmark" } else { "Bookmark" };
-    let night_icon = if bars.night { Icon::Sun } else { Icon::Moon };
-    let cells = [(night_icon, night), (Icon::Bookmark, mark), (Icon::Volume, "Read")];
+    let cells = [(Icon::Bookmark, mark), (Icon::Volume, "Read"), (Icon::Search, "Find")];
     match MenuActions::new(&cells).show(ui) {
-        Some(0) => *c = Some(Action::Menu(MenuAction::Night)),
-        Some(1) => *c = Some(Action::Menu(MenuAction::Bookmark)),
-        Some(_) => *c = Some(Action::Menu(MenuAction::ReadAloud)),
+        Some(0) => *c = Some(Action::Menu(MenuAction::Bookmark)),
+        Some(1) => *c = Some(Action::Menu(MenuAction::ReadAloud)),
+        Some(_) => *c = Some(Action::Find),
         None => {}
     }
     menu_divider(ui);
     row(ui, c, "Go to Page\u{2026}", Icon::Hash, Action::GoTo);
     row(ui, c, "Contents & Bookmarks\u{2026}", Icon::List, Action::Menu(MenuAction::Bookmarks));
     row(ui, c, "View Options\u{2026}", Icon::Eye, Action::Menu(MenuAction::ViewSettings));
-    row(ui, c, "Organize Pages", Icon::Grid, Action::Menu(MenuAction::Pages));
-    // In Markup, Undo and Redo are on the bar: one action, one place.
-    let history = bars.markup <= 0.001 && bars.edit <= 0.001;
-    if ui.add(MenuItem::new("More").icon(Icon::Ellipsis).expands(tools.open)).clicked() {
-        tools.open = !tools.open;
+    if !bars.viewing {
+        row(ui, c, "Organize Pages", Icon::Grid, Action::Menu(MenuAction::Pages));
     }
-    if tools.open {
+    // The rest folds under More, so the menu stays short and quick to draw.
+    let key = Id::new("viewer more rows");
+    let (mut open, seen): (bool, f64) = ui.ctx.get(key);
+    // A tapped row is carried out after the menu folds: still open then.
+    if ui.ctx.time - seen > 1.0 {
+        open = false;
+    }
+    let extra = bars.slides || bars.pdf || !bars.more_tools.is_empty();
+    if extra && ui.add(MenuItem::new("More").icon(Icon::Ellipsis).expands(open)).clicked() {
+        open = !open;
+    }
+    if open {
         if bars.slides {
             row(ui, c, "Present", Icon::Play, Action::Menu(MenuAction::Present));
             row(ui, c, "Slide Notes", Icon::Info, Action::Menu(MenuAction::SlideNotes));
         }
         if bars.pdf {
             row(ui, c, "Comments\u{2026}", Icon::Bubble, Action::Menu(MenuAction::Comments));
-            row(ui, c, "Signatures\u{2026}", Icon::Signature, Action::Menu(MenuAction::Signatures));
+            // Checking a document's digital signatures: only where there is one.
+            if bars.signed {
+                row(ui, c, "Signatures\u{2026}", Icon::Signature, Action::Menu(MenuAction::Signatures));
+            }
             if bars.highlights {
                 row(ui, c, "Export Highlights\u{2026}", Icon::Download, Action::Menu(MenuAction::ExportHighlights));
             }
@@ -259,19 +258,8 @@ fn more_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
         for t in bars.more_tools {
             row(ui, c, t.title(), t.icon(), Action::Tool(*t));
         }
-        if let Some(u) = bars.undo.filter(|_| history) {
-            let label = format!("Undo {u}");
-            row(ui, c, label.trim(), Icon::Undo, Action::Undo);
-        }
-        if let Some(r) = bars.redo.filter(|_| history) {
-            let label = format!("Redo {r}");
-            row(ui, c, label.trim(), Icon::Redo, Action::Redo);
-        }
-        if bars.customize {
-            row(ui, c, "Customize Toolbar\u{2026}", Icon::Sliders, Action::Customize);
-        }
     }
-    ui.ctx.set(key, tools);
+    ui.ctx.set(key, (open, ui.ctx.time));
     if let Some(a) = chosen {
         out.push(a);
         return true;
@@ -290,20 +278,22 @@ fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
     // Short, so it opens quickly: three side by side, a few rows, the rest
     // under More.
     let key = Id::new("viewer doc more");
-    let (mut open, seen): (bool, u64) = ui.ctx.get(key);
-    if ui.ctx.frame > seen + 1 {
+    let (mut open, seen): (bool, f64) = ui.ctx.get(key);
+    // A tapped row is carried out after the menu folds: still open then.
+    if ui.ctx.time - seen > 1.0 {
         open = false;
     }
     let c = &mut chosen;
     let star = if bars.starred { "Unstar" } else { "Star" };
-    let cells = [(Icon::Star, star), (Icon::Pencil, "Rename"), (Icon::Folder, "Move")];
+    let cells = [(Icon::Star, star), (Icon::Pencil, "Rename"), (Icon::Window, "Tabs")];
     match MenuActions::new(&cells).show(ui) {
         Some(0) => *c = Some(Action::Menu(MenuAction::Star)),
         Some(1) => *c = Some(Action::Menu(MenuAction::Rename)),
-        Some(_) => *c = Some(Action::Menu(MenuAction::Move)),
+        Some(_) => *c = Some(Action::Menu(MenuAction::Tabs)),
         None => {}
     }
     menu_divider(ui);
+    row(ui, c, "Move\u{2026}", Icon::Folder, Action::Menu(MenuAction::Move));
     row(ui, c, "Duplicate", Icon::Copy, Action::Menu(MenuAction::SaveCopy));
     row(ui, c, "Export\u{2026}", Icon::Share, Action::Menu(MenuAction::ExportAs));
     row(ui, c, "Print\u{2026}", Icon::Printer, Action::Menu(MenuAction::Print));
@@ -314,18 +304,16 @@ fn doc_menu(ui: &mut Ui, bars: &Bars, out: &mut Vec<Action>) -> bool {
         if bars.pdf {
             row(ui, c, "Compress\u{2026}", Icon::Archive, Action::Menu(MenuAction::Compress));
             row(ui, c, "Combine With\u{2026}", Icon::Layers, Action::Menu(MenuAction::Combine));
-            row(ui, c, "Split\u{2026}", Icon::Scissors, Action::Menu(MenuAction::Split));
+            if !bars.viewing {
+                row(ui, c, "Split\u{2026}", Icon::Scissors, Action::Menu(MenuAction::Split));
+            }
             row(ui, c, "Lock\u{2026}", Icon::Lock, Action::Menu(MenuAction::SetPassword));
-        }
-        if bars.pdf && bars.tabs > 0 {
-            let label = format!("Tabs ({})\u{2026}", bars.tabs);
-            row(ui, c, &label, Icon::Window, Action::Menu(MenuAction::Tabs));
         }
         if bars.open {
             row(ui, c, "Open Another File\u{2026}", Icon::Document, Action::Open);
         }
     }
-    ui.ctx.set(key, (open, ui.ctx.frame));
+    ui.ctx.set(key, (open, ui.ctx.time));
     if let Some(a) = chosen {
         out.push(a);
         return true;
@@ -396,10 +384,10 @@ pub fn tools_that_fit(m: &Metrics, tools: &[QuickTool], find: bool) -> usize {
         .enumerate()
         .map(|(i, t)| (Symbol::Glyph(t.glyph()).ink(), 70u8.saturating_sub(i as u8 * 5)))
         .collect();
-    let mut trail = vec![(Symbol::Glyph(Glyph::InfoMark).ink(), 60), (Symbol::Glyph(Glyph::ShareBox).ink(), 90)];
-    if find {
-        trail.push((Symbol::Glyph(Glyph::Magnifier).ink(), 80));
-    }
+    let mut trail = vec![
+        (Symbol::Glyph(Glyph::InfoMark).ink(), 60),
+        (Symbol::Count(1).ink(), 70),
+    ];
     let gone = shell::bottom_layout(m, &lead, &trail).dropped.iter().filter(|d| d.0).count();
     tools.len() - gone
 }
@@ -428,10 +416,8 @@ pub fn bottom(
     }
     let trail = Placement::BottomTrailing;
     items.push(Item::new(Action::Info, "Info", Symbol::Glyph(Glyph::InfoMark), trail).priority(60));
-    items.push(Item::new(Action::Share, "Share", Symbol::Glyph(Glyph::ShareBox), trail).priority(90));
-    if bars.find {
-        items.push(Item::new(Action::Find, "Find", Symbol::Glyph(Glyph::Magnifier), trail).priority(80));
-    }
+    let count = bars.tabs.clamp(1, u16::MAX as usize) as u16;
+    items.push(Item::new(Action::Tabs, "Tabs", Symbol::Count(count), trail).priority(70));
     let b = shell::bottom_bar(ctx, m, shown, &items, bars.cover, bars.markup, &mut |_, _| false);
     if let Some(a) = b.hit {
         out.push(a);

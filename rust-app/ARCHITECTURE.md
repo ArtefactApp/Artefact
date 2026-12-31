@@ -161,3 +161,25 @@ wiring work):
   `PageMap` and the overlay hook only.
 - `screens/pages/` — page thumbnails and organize.
 - `screens/sheet/` — spreadsheets.
+
+## Tabs
+- `app/src/tabs.rs` — the model: every document (PDF, Word, slides, text and Markdown, spreadsheets)
+  and picture on screen is a tab (`Data::tabs`, a `TabSet` of two groups). `lib.rs` tracks the
+  route on top (`TabSet::track`); screens report where they are (`set_place`: the PDF viewer's
+  page and the point at the top of the screen, Word's scroll offset, the slide, the sheet and its
+  pan) and start there (`place_of`). The store keeps the ordinary tabs (`store::Saved::tabs`);
+  Incognito tabs live only in memory, never join Recents (so no widget, desk card or widget page
+  file), keep no viewer memory (`viewer::remember` is skipped) and go on `close_requested`.
+- `screens/tabs/` — the overview, after Safari's on iOS 26 and Chrome's: a grid of cards
+  (`grid.rs`: two columns on a phone, up to 232 pt wide elsewhere), the name under each, ✕,
+  a swipe to the left to close, search by name then "Found in Text", "+" (`picker.rs`), the
+  Tabs / Incognito switch (the grid slides across, Incognito's is dark) and Done. Asked for with
+  `screens::tabs::request()` (document menu ▸ Tabs, the count button of the bottom groups,
+  `doc_shell::Symbol::Count`). It runs before the shell each frame and tells it how to draw each
+  route (`Role`): the document under it is drawn by its own screen into one cached texture
+  (`Context::cached_layer_framed`, rust-glass) and only moved, cropped and rounded into its card,
+  with no input. The other cards are thumbnails seen through one camera zoomed onto that card.
+  Document screens multiply their bars by `screens::tabs::chrome()` and skip their opening
+  motion while `screens::tabs::quiet()`. `Nav::replace_quietly` swaps the document under the
+  overview without a page move. Motion: `--scenario tabs` (and `tabs-legacy`,
+  `tabs-experimental`).

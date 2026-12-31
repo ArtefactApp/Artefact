@@ -118,6 +118,23 @@ fn close_of(line: &str, from: usize, mark: &str) -> Option<usize> {
     line[start..].find(mark).map(|p| start + p)
 }
 
+/// How long a task line's marker is (`- [ ] `), and its circle's size.
+const TASK: usize = 6;
+const CHECK: f32 = 22.0;
+
+/// The task lines of `text`: where each marker starts and whether it is done.
+pub fn tasks(text: &str) -> impl Iterator<Item = (usize, bool)> + '_ {
+    let mut off = 0;
+    text.split('\n').filter_map(move |line| {
+        let start = off;
+        off += line.len() + 1;
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        let mark = line.get(indent..indent + TASK)?.as_bytes();
+        let task = matches!(mark[0], b'-' | b'*') && mark[1..3] == *b" [" && mark[4..] == *b"] ";
+        (task && matches!(mark[3], b' ' | b'x' | b'X')).then(|| (start + indent, mark[3] != b' '))
+    })
+}
+
 // ------------------------------------------------------------ the flow
 
 /// A word (and the spaces after it) set in one style.
@@ -425,6 +442,8 @@ struct Edit {
     handle: u8,
     /// Had focus in the last frame.
     focused: bool,
+    /// How far a single line is scrolled sideways.
+    scroll: f32,
 }
 
 /// Up to this many words of a markdown field get the shade of text on the wallpaper.
@@ -638,6 +657,7 @@ pub struct Field<'a> {
     hint_ink: Option<Color>,
     caret: Option<Color>,
     newline: bool,
+    single_line: bool,
     markdown: Option<f32>,
     min_height: f32,
     centered: bool,
@@ -650,6 +670,7 @@ pub struct Field<'a> {
     squiggles: &'a [(usize, usize)],
     line: f32,
     links: &'a [(usize, usize)],
+    checks: bool,
 }
 
 impl<'a> Field<'a> {
@@ -665,6 +686,7 @@ impl<'a> Field<'a> {
             hint_ink: None,
             caret: None,
             newline: false,
+            single_line: false,
             markdown: None,
             min_height: 0.0,
             centered: false,
@@ -677,6 +699,7 @@ impl<'a> Field<'a> {
             squiggles: &[],
             line: 0.0,
             links: &[],
+            checks: false,
         }
     }
     /// Draws runs in their own style: byte ranges of the text covering all
@@ -685,6 +708,12 @@ impl<'a> Field<'a> {
     pub fn marks(mut self, marks: &'a [(usize, usize, u8)], line: f32) -> Self {
         self.marks = Some(marks);
         self.line = line;
+        self
+    }
+    /// Draws the `- [ ] ` and `- [x] ` of task lines as tick circles that a
+    /// tap flips. Needs [`Field::markdown`].
+    pub fn checks(mut self) -> Self {
+        self.checks = true;
         self
     }
     /// Byte ranges that are web links: drawn in blue with a line under
@@ -731,6 +760,11 @@ impl<'a> Field<'a> {
     /// [`Out::enter`] and the field keeps its focus.
     pub fn newline(mut self) -> Self {
         self.newline = true;
+        self
+    }
+    /// Never wraps: long text scrolls sideways under the caret.
+    pub fn single_line(mut self) -> Self {
+        self.single_line = true;
         self
     }
     /// Draws `# ` lines in `head_size` and `**bold**` runs.
@@ -797,6 +831,7 @@ impl<'a> Field<'a> {
                 ui.ctx.set(id, cache);
                 Shaped::Flow(flow)
             }
+            None if self.single_line => Shaped::Plain(ui.layout_text(shown, &self.base)),
             None => Shaped::Plain(ui.layout_text(shown, &self.base.wrap(width))),
         }
     }
@@ -855,6 +890,26 @@ impl<'a> Field<'a> {
         }
         let before = self.text.clone();
         e.clamp(self.text);
+        // A tap on a tick circle flips it and leaves the caret where it was.
+        if self.checks
+            && (if touch { r.clicked } else { r.pressed })
+            && let Some(p) = r.pointer.or(ui.ctx.input.pointer)
+        {
+            let q = p - rect.min - vec2(0.0, self.drop_in(rect, &shaped, one_line));
+            let hit = tasks(self.text).find(|&(at, _)| {
+                let (x, y, h) = shaped.caret(at);
+                q.y >= y && q.y < y + h && q.x >= x - 8.0 && q.x < x + CHECK + 10.0
+            });
+            if let Some((at, done)) = hit {
+                hist.record(EditKind::Other, self.text, &e, now);
+                self.text.replace_range(at + 3..at + 4, if done { " " } else { "x" });
+                ui.ctx.haptic(if done { Feel::ToggleOff } else { Feel::ToggleOn });
+                r.clicked = false;
+                r.pressed = false;
+                r.held = false;
+                r.double_clicked = false;
+            }
+        }
         if self.focus {
             e.blink = now;
             if self.caret_end {
@@ -1028,7 +1083,7 @@ impl<'a> Field<'a> {
 
         // A finger held still selects the word under it.
         let still = r.pointer.is_some_and(|p| (p - ui.ctx.input.press_origin).length() < 8.0);
-        let origin = rect.min + vec2(0.0, self.drop_in(rect, &shaped, one_line));
+        let origin = rect.min + vec2(-e.scroll, self.drop_in(rect, &shaped, one_line));
         if touch && r.held && !e.long && still && preedit.is_none() {
             let held = now - e.press_at;
             if held >= LONG_PRESS {
@@ -1106,6 +1161,14 @@ impl<'a> Field<'a> {
                 password: false,
             });
         }
+        // A single line follows its caret; at rest it shows the start.
+        e.scroll = if self.single_line && r.focused {
+            let room = rect.width() - 2.0;
+            e.scroll.min(cx).max(cx - room).min((shaped.size().x - room).max(0.0)).max(0.0)
+        } else {
+            0.0
+        };
+        let origin = rect.min + vec2(-e.scroll, self.drop_in(rect, &shaped, one_line));
         let old_clip = ui.clip;
         ui.clip = ui.clip.intersect(rect.expand(3.0));
         let dark = ui.ctx.theme.dark;
@@ -1150,8 +1213,16 @@ impl<'a> Field<'a> {
             Shaped::Flow(fl) => {
                 // The shade is dozens of copies of each word: a long text goes without.
                 let shade = self.shade && fl.words <= SHADED_WORDS;
+                let boxes: Vec<(usize, bool)> = if self.checks { tasks(&shown).collect() } else { Vec::new() };
                 for line in &fl.lines {
                     for fr in &line.frags {
+                        // The marker itself is not written: its circle stands there.
+                        if boxes.iter().any(|&(at, _)| fr.start >= at && fr.start < at + TASK) {
+                            continue;
+                        }
+                        let done = boxes.iter().any(|&(at, done)| {
+                            done && fr.start >= at && !shown[at..fr.start].contains('\n')
+                        });
                         let linked = !r.focused
                             && self.links.iter().any(|&(a, b)| fr.start >= a && fr.end - fr.trail <= b);
                         let color = match fr.kind {
@@ -1161,6 +1232,7 @@ impl<'a> Field<'a> {
                             Kind::Struck => ink.fade(0.6),
                             Kind::Marker | Kind::HeadMarker => ink.fade(0.30),
                         };
+                        let color = if done { color.fade(0.5) } else { color };
                         let at = origin + vec2(fr.x, line.top + (line.h - fr.layout.size.y) * 0.5);
                         if shade {
                             shaded_text(ui, at, &fr.layout, color, dark);
@@ -1181,6 +1253,21 @@ impl<'a> Field<'a> {
                             ui.painter().line(vec2(at.x, y), vec2(at.x + w, y), 1.2, color);
                         }
                     }
+                }
+            }
+        }
+        if self.checks {
+            let mut p = ui.painter();
+            for (at, done) in tasks(&shown) {
+                let (x, y, h) = shaped.caret(at);
+                let c = Rect::from_center_size(origin + vec2(x + CHECK * 0.5, y + h * 0.5), Vec2::splat(CHECK));
+                if done {
+                    p.fill(c, Corner::Capsule, accent);
+                    let m = c.center();
+                    p.line(m + vec2(-4.6, 0.3), m + vec2(-1.4, 3.6), 2.0, Color::WHITE);
+                    p.line(m + vec2(-1.4, 3.6), m + vec2(4.8, -3.6), 2.0, Color::WHITE);
+                } else {
+                    p.stroke(c, Corner::Capsule, 1.5, ink.fade(0.35));
                 }
             }
         }
@@ -1239,7 +1326,10 @@ impl<'a> Field<'a> {
             let mut e2 = e;
             for (k, at) in [(1u8, ra), (2u8, rb)] {
                 let (hx, hy, hh) = shaped.caret(at.min(shown.len()));
-                let tip = origin + vec2(hx, hy + hh);
+                let mut tip = origin + vec2(hx, hy + hh);
+                if self.single_line {
+                    tip.x = tip.x.clamp(rect.min.x, rect.max.x);
+                }
                 let center = tip + vec2(0.0, HANDLE + 1.0);
                 let hit = Rect::from_center_size(center, vec2(34.0, 34.0));
                 let hd = ui.interact(id.with(("handle", k)), hit, Sense::Drag);
@@ -1310,6 +1400,13 @@ mod tests {
     #[test]
     fn plain_line_is_one_run() {
         assert_eq!(kinds("hello world"), vec![("hello world", Kind::Body)]);
+    }
+
+    #[test]
+    fn task_lines_are_found_with_their_indent() {
+        let text = "Trip\n- [ ] Tickets\n  * [x] Pass\n- Socks\n- [] no";
+        let found: Vec<_> = tasks(text).collect();
+        assert_eq!(found, vec![(5, false), (21, true)]);
     }
 
     #[test]

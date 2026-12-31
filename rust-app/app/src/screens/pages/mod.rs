@@ -42,6 +42,8 @@ use crate::backend::{Backend, DocInfo, Fetch, PageOp, Result as BackendResult, T
 use crate::kit::fonts::Face;
 use crate::kit::text::shaded_text;
 use crate::mock::{Data, DocId};
+use crate::kit::doc_shell::{self, BUTTON, Metrics, Symbol};
+use crate::screens::viewer::icons::Glyph as Glyph2;
 use crate::shell::{Nav, Route, ToolKind};
 use grid::{Ev, Geometry, Grid, PageView, View};
 use icons::Glyph;
@@ -709,8 +711,8 @@ impl State {
     /// The room the grid has, the cards' geometry and the size to ask
     /// thumbnails at.
     fn plan(&self, ctx: &Context, area: Rect) -> Plan {
-        let head = ctx.theme.control_height + 22.0;
-        let view = Rect { min: vec2(area.min.x, area.min.y + head), max: area.max };
+        let head = Metrics::new(ctx, area).top + BUTTON + 10.0;
+        let view = Rect { min: vec2(area.min.x, head), max: area.max };
         let geo = Geometry::new(view.width(), ctx.screen.width() > ctx.screen.height());
         let long = (geo.card.x * 0.736).max(geo.card.y * 0.716);
         let max_side =
@@ -840,23 +842,19 @@ impl State {
         }
     }
 
-    /// Back or Done, the title, and what is at the far end.
+    /// The bar: Back (or Undo while organizing) at the start, the title in
+    /// the middle, Done or All at the end.
     fn header(&mut self, ui: &mut Ui, area: Rect, acts: &mut Vec<Act>) {
-        let h = ui.ctx.theme.control_height;
-        let y = area.min.y + 8.0;
-        let lead = Rect::from_min_size(vec2(area.min.x + 12.0, y), Vec2::splat(h));
-        let mode = self.mode;
-        let lead_id = ui.make_id("pages lead");
-        let pressed = ui.in_rect("pages lead", lead, |ui| {
-            let b = match mode {
-                Mode::Organizing => Button::icon_only(Icon::Check).prominent(),
-                _ => Button::icon_only(Icon::ChevronLeft),
-            };
-            let r = ui.add(b.id(lead_id).back_beat());
-            ui.ctx.access_label(r.id, if mode == Mode::Organizing { "Done" } else { "Back" });
-            r.clicked
-        });
-        if pressed {
+        let m = Metrics::new(ui.ctx, area);
+        let organizing = self.mode == Mode::Organizing;
+        let at = if organizing { m.trailing(0) } else { m.leading(0) };
+        let (symbol, label) = if organizing {
+            (Symbol::Icon(Icon::Check), "Done")
+        } else {
+            (Symbol::Glyph(Glyph2::BackBar), "Back")
+        };
+        let id = ui.make_id(("pages lead", organizing));
+        if doc_shell::circle(ui, at, id, symbol, label, organizing, true) {
             ui.ctx.request_repaint();
             ui.ctx.request_relayout();
             acts.push(Act::Lead);
@@ -864,20 +862,22 @@ impl State {
 
         // The title, swapping without a ghost.
         let dark = ui.ctx.theme.dark;
-        let ink = Surface::Content { dark }.text_color();
-        let style = Face::Outfit(700).at(21.0);
-        let height = ui.layout_text("Ag", &style).size.y;
-        let at = vec2(lead.max.x + 14.0, y + (h - height) * 0.5);
-        swap_text(ui, "pages title", &self.title(), &style, at, ink, dark);
+        let ink = doc_shell::title_ink(dark);
+        let style = Face::Outfit(700).at(doc_shell::TITLE);
+        let title = self.title();
+        let size = ui.layout_text(&title, &style).size;
+        let at = vec2(area.center().x, m.leading(0).center().y) - size * 0.5;
+        swap_text(ui, "pages title", &title, &style, at, ink, dark);
 
-        // The far end: Undo while organizing, All or None while picking.
-        let end = Rect::from_min_size(vec2(area.max.x - 12.0 - h, y), Vec2::splat(h));
         match self.mode {
             Mode::Organizing => {
                 let (u, r) = self.info.as_ref().map_or((None, None), |i| (i.undo.clone(), i.redo.clone()));
                 if (u.is_some() || r.is_some()) && self.synced {
-                    let choice =
-                        ui.in_rect("pages undo", end, |ui| undo::show(ui, u.as_deref(), r.as_deref()));
+                    let usual = std::mem::replace(&mut ui.ctx.theme.control_height, BUTTON);
+                    let choice = ui.in_rect("pages undo", m.leading(0), |ui| {
+                        undo::show(ui, u.as_deref(), r.as_deref())
+                    });
+                    ui.ctx.theme.control_height = usual;
                     if let Some(c) = choice {
                         acts.push(Act::Undo(c));
                     }
@@ -886,7 +886,8 @@ impl State {
             Mode::PickImages(_) => {
                 let all = !self.pages.is_empty() && self.ticks.len() == self.pages.len();
                 let label = if all { "None" } else { "All" };
-                let rect = Rect::from_min_size(vec2(area.max.x - 12.0 - 72.0, y), vec2(72.0, h));
+                let end = m.trailing(0);
+                let rect = Rect { min: vec2(end.max.x - 72.0, end.min.y), max: end.max };
                 let tapped =
                     ui.in_rect("pages all", rect, |ui| ui.add(Button::new(label).width(72.0)).clicked());
                 if tapped {

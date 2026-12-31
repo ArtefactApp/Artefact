@@ -72,6 +72,9 @@ final class HostBridge {
     /** A greyscale camera frame (upright) for the scanner. False: no longer wanted, stop. */
     private static native boolean nativeFrame(byte[] luma, int w, int h);
 
+    /** A colour preview frame for the scan camera (upright RGBA). */
+    private static native boolean nativeColorFrame(byte[] rgba, int w, int h);
+
     /** The picker's answer: 1 an image (RGBA pixels), 0 cancelled, -1 failed. */
     private static native void nativePicked(int status, byte[] rgba, int w, int h);
 
@@ -122,7 +125,13 @@ final class HostBridge {
         android.graphics.Rect active;
         float maxZoom = 1f;
         boolean hasFlash;
+        /** The scan camera: colour preview frames, and full pictures on the shutter. */
+        boolean scan;
+        ImageReader stills;
     }
+
+    /** The camera was asked for by the scan (colour) and not the QR reader (grey). */
+    private boolean scanMode;
 
     /** The scanner's torch and zoom (kept between runs of the camera). */
     private boolean torch;
@@ -173,6 +182,27 @@ final class HostBridge {
         } catch (RuntimeException e) {
             Log.w(TAG, "beep", e);
         }
+    }
+
+    private android.media.SoundPool sounds;
+    private final android.util.SparseIntArray loaded = new android.util.SparseIntArray();
+
+    /** A short sound of the app, only while the phone's ringer is on. */
+    private void sound(int res) {
+        android.media.AudioManager audio = activity.getSystemService(android.media.AudioManager.class);
+        if (audio == null || audio.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL) return;
+        if (sounds == null) {
+            sounds = new android.media.SoundPool.Builder().setMaxStreams(3)
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).build())
+                    .build();
+            sounds.setOnLoadCompleteListener((pool, id, status) -> {
+                if (status == 0) pool.play(id, 1f, 1f, 1, 0, 1f);
+            });
+        }
+        int id = loaded.get(res);
+        if (id == 0) loaded.put(res, sounds.load(activity, res, 1));
+        else sounds.play(id, 1f, 1f, 1, 0, 1f);
     }
 
     /** One command: {@code <PREFIX><what>?<arguments>}. */
@@ -259,6 +289,15 @@ final class HostBridge {
                     case "beep":
                         beep();
                         break;
+                    case "sound_plip":
+                        sound(R.raw.sound_plip);
+                        break;
+                    case "sound_tick":
+                        sound(R.raw.sound_tick);
+                        break;
+                    case "sound_chime":
+                        sound(R.raw.sound_chime);
+                        break;
                     case "quick_todo_close":
                         activity.finish();
                         activity.overridePendingTransition(0, 0);
@@ -278,8 +317,17 @@ final class HostBridge {
                     case "pick_file":
                         docs.pick(uri.getQueryParameter("purpose"), uri.getQueryParameter("types"));
                         break;
-                    case "camera":
+                    case "camera": {
+                        boolean scan = "1".equals(uri.getQueryParameter("scan"));
+                        if (session != null && session.scan != scan) {
+                            stopCamera();
+                        }
+                        scanMode = scan;
                         startCamera();
+                        break;
+                    }
+                    case "shutter":
+                        shutter();
                         break;
                     case "torch":
                         torch = "1".equals(uri.getQueryParameter("on"));
@@ -865,6 +913,7 @@ final class HostBridge {
             return;
         }
         Session s = new Session();
+        s.scan = scanMode;
         session = s;
         try {
             CameraManager manager = (CameraManager) activity.getSystemService(android.content.Context.CAMERA_SERVICE);
@@ -899,12 +948,14 @@ final class HostBridge {
             Integer sensor = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
             s.sensor = sensor == null ? 90 : sensor;
             StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            // The scan shows its preview in colour, so it asks for a finer one.
+            long want = s.scan ? 1280L * 960L : 640L * 480L;
             Size size = new Size(640, 480);
             long best = Long.MAX_VALUE;
             if (map != null && map.getOutputSizes(ImageFormat.YUV_420_888) != null) {
                 for (Size candidate : map.getOutputSizes(ImageFormat.YUV_420_888)) {
                     // About 640 by 480, of the 4:3 shape when there is one.
-                    long cost = Math.abs((long) candidate.getWidth() * candidate.getHeight() - 640L * 480L)
+                    long cost = Math.abs((long) candidate.getWidth() * candidate.getHeight() - want)
                             + (candidate.getWidth() * 3 == candidate.getHeight() * 4 ? 0 : 200000);
                     if (cost < best) {
                         best = cost;
@@ -917,6 +968,21 @@ final class HostBridge {
             Handler handler = new Handler(s.thread.getLooper());
             s.reader = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 2);
             s.reader.setOnImageAvailableListener(r -> onImage(s, r), handler);
+            if (s.scan && map != null && map.getOutputSizes(ImageFormat.JPEG) != null) {
+                // The page's picture: the largest 4:3 one up to 4096 long.
+                Size still = null;
+                for (Size candidate : map.getOutputSizes(ImageFormat.JPEG)) {
+                    boolean fits = Math.max(candidate.getWidth(), candidate.getHeight()) <= 4096
+                            && candidate.getWidth() * 3 == candidate.getHeight() * 4;
+                    if (fits && (still == null || candidate.getWidth() > still.getWidth())) {
+                        still = candidate;
+                    }
+                }
+                if (still != null) {
+                    s.stills = ImageReader.newInstance(still.getWidth(), still.getHeight(), ImageFormat.JPEG, 2);
+                    s.stills.setOnImageAvailableListener(r -> onStill(r), handler);
+                }
+            }
             manager.openCamera(id, new CameraDevice.StateCallback() {
                 @Override
                 public void onOpened(CameraDevice device) {
@@ -953,7 +1019,12 @@ final class HostBridge {
             CaptureRequest.Builder request = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             request.addTarget(surface);
             request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-            device.createCaptureSession(Collections.singletonList(surface), new CameraCaptureSession.StateCallback() {
+            java.util.List<Surface> outputs = new java.util.ArrayList<>();
+            outputs.add(surface);
+            if (s.stills != null) {
+                outputs.add(s.stills.getSurface());
+            }
+            device.createCaptureSession(outputs, new CameraCaptureSession.StateCallback() {
                 @Override
                 public void onConfigured(CameraCaptureSession capture) {
                     main.post(() -> {
@@ -997,6 +1068,10 @@ final class HostBridge {
                 return;
             }
             s.last = now;
+            if (s.scan) {
+                colorFrame(s, image);
+                return;
+            }
             int w = image.getWidth();
             int h = image.getHeight();
             Image.Plane plane = image.getPlanes()[0];
@@ -1051,6 +1126,107 @@ final class HostBridge {
         } finally {
             image.close();
         }
+    }
+
+    /** How far a picture from the sensor turns to stand the way the screen does. */
+    private int uprightTurn(Session s, int w, int h) {
+        int turn = (s.sensor - displayDegrees() + 360) % 360;
+        android.util.DisplayMetrics dm = activity.getResources().getDisplayMetrics();
+        boolean screenPortrait = dm.heightPixels >= dm.widthPixels;
+        boolean picturePortrait = (turn % 180 == 0) ? h >= w : w >= h;
+        return screenPortrait != picturePortrait ? (turn + 90) % 360 : turn;
+    }
+
+    /** A colour preview frame at half size, upright, to Rust. */
+    private void colorFrame(Session s, Image image) {
+        int w = image.getWidth();
+        int h = image.getHeight();
+        Image.Plane[] planes = image.getPlanes();
+        ByteBuffer y = planes[0].getBuffer();
+        ByteBuffer u = planes[1].getBuffer();
+        ByteBuffer v = planes[2].getBuffer();
+        int yRow = planes[0].getRowStride();
+        int cRow = planes[1].getRowStride();
+        int cPixel = planes[1].getPixelStride();
+        int hw = w / 2;
+        int hh = h / 2;
+        int turn = uprightTurn(s, w, h);
+        int ow = turn % 180 == 0 ? hw : hh;
+        int oh = turn % 180 == 0 ? hh : hw;
+        byte[] out = new byte[ow * oh * 4];
+        for (int row = 0; row < hh; row++) {
+            for (int col = 0; col < hw; col++) {
+                int luma = y.get(row * 2 * yRow + col * 2) & 0xff;
+                int at = row * cRow + col * cPixel;
+                int cb = (u.get(at) & 0xff) - 128;
+                int cr = (v.get(at) & 0xff) - 128;
+                int r = luma + ((359 * cr) >> 8);
+                int g = luma - ((88 * cb + 183 * cr) >> 8);
+                int b = luma + ((454 * cb) >> 8);
+                int x = turn == 90 ? hh - 1 - row : turn == 180 ? hw - 1 - col : turn == 270 ? row : col;
+                int yy = turn == 90 ? col : turn == 180 ? hh - 1 - row : turn == 270 ? hw - 1 - col : row;
+                int i = (yy * ow + x) * 4;
+                out[i] = (byte) Math.max(0, Math.min(255, r));
+                out[i + 1] = (byte) Math.max(0, Math.min(255, g));
+                out[i + 2] = (byte) Math.max(0, Math.min(255, b));
+                out[i + 3] = (byte) 255;
+            }
+        }
+        if (!nativeColorFrame(out, ow, oh)) {
+            main.post(() -> end(s));
+        }
+    }
+
+    /** The scan's shutter: one full picture, with the torch as it is. */
+    private void shutter() {
+        Session s = session;
+        if (s == null || s.dead || s.capture == null || s.stills == null) {
+            docs.send("scan-shot", "");
+            return;
+        }
+        try {
+            CaptureRequest.Builder still = s.device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            still.addTarget(s.stills.getSurface());
+            still.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+            if (s.hasFlash && torch) {
+                still.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH);
+            }
+            // The turn goes in the picture's EXIF, which the scan applies.
+            android.util.Size size = new android.util.Size(s.stills.getWidth(), s.stills.getHeight());
+            still.set(CaptureRequest.JPEG_ORIENTATION, uprightTurn(s, size.getWidth(), size.getHeight()));
+            s.capture.capture(still.build(), null, s.handler);
+        } catch (Exception e) {
+            Log.w(TAG, "shutter", e);
+            docs.send("scan-shot", "");
+        }
+    }
+
+    /** The full picture arrived: a file the scan reads, as the camera app's is. */
+    private void onStill(ImageReader reader) {
+        Image image = reader.acquireLatestImage();
+        if (image == null) {
+            return;
+        }
+        String line = "";
+        try {
+            ByteBuffer buf = image.getPlanes()[0].getBuffer();
+            byte[] jpeg = new byte[buf.remaining()];
+            buf.get(jpeg);
+            File dir = new File(activity.getFilesDir(), "camera");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            File file = new File(dir, "scan-" + System.currentTimeMillis() + ".jpg");
+            try (java.io.FileOutputStream os = new java.io.FileOutputStream(file)) {
+                os.write(jpeg);
+            }
+            line = file.getAbsolutePath() + "\t" + file.getName() + "\n";
+        } catch (Throwable e) {
+            Log.w(TAG, "still", e);
+        } finally {
+            image.close();
+        }
+        String send = line;
+        main.post(() -> docs.send("scan-shot", send));
     }
 
     @SuppressWarnings("deprecation")
@@ -1122,6 +1298,9 @@ final class HostBridge {
             }
             if (s.reader != null) {
                 s.reader.close();
+            }
+            if (s.stills != null) {
+                s.stills.close();
             }
         } catch (Exception e) {
             Log.w(TAG, "close", e);

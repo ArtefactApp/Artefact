@@ -193,7 +193,7 @@ impl Measure {
 
     fn scale_dialog(&mut self, ctx: &mut Context) {
         let id = Id::new("viewer measure scale");
-        if !self.calibrating && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.calibrating) {
             return;
         }
         let mut open = self.calibrating;

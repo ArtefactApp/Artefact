@@ -74,7 +74,7 @@ impl QuickTool {
         }
     }
 
-    /// The tool's own colour (Kotlin `ToolHues`), for Customize toolbar.
+    /// The tool's own colour (Kotlin `ToolHues`).
     pub fn hue(self) -> Color {
         use QuickTool::*;
         Color::hex(match self {
@@ -224,7 +224,7 @@ impl QuickTool {
 /// The PDF bar's tools, as Preview's leading group: Markup, Fill & Sign,
 /// Edit Text.
 pub const PDF_BAR: [QuickTool; 3] = [QuickTool::Markup, QuickTool::FillSign, QuickTool::Edit];
-/// Every other PDF tool Customize toolbar can put on the bar.
+/// Every other PDF tool the app can run from here.
 pub const PDF_MORE: [QuickTool; 17] = [
     QuickTool::Draw,
     QuickTool::Highlight,
@@ -249,7 +249,7 @@ pub const PDF_MORE: [QuickTool; 17] = [
 pub const MARKUP: [QuickTool; 4] =
     [QuickTool::Draw, QuickTool::Highlight, QuickTool::Comment, QuickTool::Text];
 /// The tools More ▸ Tools may list: those not on the bar.
-pub const TOOLS: [QuickTool; 13] = [
+pub const TOOLS: [QuickTool; 11] = [
     QuickTool::Markup,
     QuickTool::Draw,
     QuickTool::Highlight,
@@ -261,8 +261,6 @@ pub const TOOLS: [QuickTool; 13] = [
     QuickTool::Crop,
     QuickTool::Measure,
     QuickTool::AddLink,
-    QuickTool::Create,
-    QuickTool::Scan,
 ];
 pub const WORD_BAR: [QuickTool; 5] =
     [QuickTool::Edit, QuickTool::ReadAloud, QuickTool::ExportPdf, QuickTool::SaveAs, QuickTool::Print];
@@ -313,9 +311,7 @@ mod tests {
                 QuickTool::Ocr,
                 QuickTool::Crop,
                 QuickTool::Measure,
-                QuickTool::AddLink,
-                QuickTool::Create,
-                QuickTool::Scan
+                QuickTool::AddLink
             ]
         );
     }

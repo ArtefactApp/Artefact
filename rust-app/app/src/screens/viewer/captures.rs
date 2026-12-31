@@ -500,11 +500,6 @@ fn viewer_shell_captures() -> Result<(), String> {
     save(&rig, "32-attachments")?;
     rig.app.screens.viewer.sheets.attachments = false;
     rig.wait(50);
-    rig.app.screens.viewer.customize.open = true;
-    rig.wait(50);
-    save(&rig, "33-customize")?;
-    rig.app.screens.viewer.customize.open = false;
-    rig.wait(50);
     rig.app.screens.viewer.page_menu.show_at(
         0,
         vec2(100.0, 100.0),
@@ -1123,13 +1118,11 @@ fn viewer_selection() -> Result<(), String> {
 fn viewer_sheets() -> Result<(), String> {
     std::fs::create_dir_all(DIR).map_err(|e| e.to_string())?;
     type Open = fn(&mut super::State);
-    let sheets: [(&str, Open); 7] = [
+    let sheets: [(&str, Open); 5] = [
         ("info", |s| s.sheets.info = true),
         ("view", |s| s.sheets.settings = true),
         ("highlights", |s| s.sheets.highlights = true),
         ("contents", |s| s.contents.show()),
-        ("tabs", |s| s.tabs.show()),
-        ("customize", |s| s.customize.open = true),
         ("goto", |s| s.go_to = true),
     ];
     for (mode, dark) in GLASS_MODES.iter().flat_map(|m| [(*m, false), (*m, true)]) {

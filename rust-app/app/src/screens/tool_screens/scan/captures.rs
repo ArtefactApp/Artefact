@@ -98,3 +98,30 @@ fn scan_modes() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// The scan camera with a frame and the sheet found in it (a desktop has no
+/// camera: the frame is the photo of the other captures).
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn scan_camera() -> Result<(), String> {
+    for (mode, dark) in MODES.iter().map(|m| (*m, false)) {
+        let mut rig = open(mode, dark)?;
+        let file = std::env::temp_dir().join("artefact-scan-live.jpg");
+        photo(&file, 1);
+        let small = image::imageops::resize(
+            &image::open(&file).map_err(|e| e.to_string())?.to_rgba8(),
+            480,
+            640,
+            image::imageops::FilterType::Triangle,
+        );
+        let mut cam = live::Live::new(None);
+        cam.frame(&mut rig.host.ctx, 480, 640, small.into_raw());
+        // The mock finds no sheet: no look is taken, and the one given stays.
+        cam.frame.clear();
+        cam.found(Some([vec2(0.11, 0.09), vec2(0.90, 0.12), vec2(0.88, 0.91), vec2(0.08, 0.88)]));
+        rig.app.screens.tool_screens.scan.live = Some(cam);
+        run(&mut rig, 60);
+        save(&mut rig, &format!("scan-20-camera-{mode}"))?;
+    }
+    Ok(())
+}

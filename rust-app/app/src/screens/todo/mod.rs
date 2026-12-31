@@ -212,7 +212,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 ui.horizontal(|ui| {
                     ui.spacing = 10.0;
                     let mut done = list.items[i].done;
-                    if ui.checkbox(&mut done, "").changed {
+                    if round_check(ui, &mut done).changed {
                         archive::set_done(&mut list.items[i], done);
                         list.updated = Stamp::now();
                     }
@@ -395,9 +395,16 @@ fn delete_list(data: &mut Data, id: ListId) {
     crate::screens::note::forget_photos(data, &photos);
 }
 
+/// Apple's tick box: a ring that fills when the item is done.
+fn round_check(ui: &mut Ui, on: &mut bool) -> Response {
+    let ring = editor::ink(ui.ctx);
+    crate::kit::tick::check(ui, on, ring)
+}
+
 /// "Completed Dec 23, 2026, 14:05", faded in under a ticked row.
 fn completion_line(ui: &mut Ui, rid: Id, item: &TodoItem) {
-    let t = ui.ctx.animate_bool(rid.with("when"), item.done, Tuning::SMOOTH);
+    let known = item.done && item.completed_at.is_some();
+    let t = ui.ctx.animate_bool(rid.with("when"), known, Tuning::SMOOTH);
     if t < 0.01 {
         return;
     }

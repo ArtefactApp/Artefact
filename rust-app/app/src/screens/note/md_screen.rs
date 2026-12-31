@@ -434,7 +434,7 @@ fn block(ui: &mut Ui, i: usize, b: &Block, folder: &Path, ink: Color, taps: &mut
                 match (b.checked, b.number) {
                     (Some(done), _) => {
                         let mut v = done;
-                        if ui.checkbox(&mut v, "").changed {
+                        if { let ring = ui.surface.text_color(); crate::kit::tick::check(ui, &mut v, ring) }.changed {
                             taps.push(Tap::Tick(i));
                         }
                     }

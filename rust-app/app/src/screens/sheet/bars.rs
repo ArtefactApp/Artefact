@@ -253,7 +253,7 @@ impl Core {
         let back = Item::new(Do::Back, "Back", Symbol::Glyph(Bar::BackBar), Placement::Leading).back();
         let more = Item::new(Do::More, "More", Symbol::More, Placement::Trailing).menu(MENU_W);
         let items = [back, more];
-        let mode = (edit_t > 0.001).then(|| shell::Mode {
+        let mode = Some(shell::Mode {
             t: edit_t,
             button: Item::new(Do::Done, "Done", Symbol::Icon(Icon::Check), Placement::Trailing).active(true),
             undo: Item::new(Do::Undo, "Undo", Symbol::Glyph(Bar::Undo), Placement::Trailing)
@@ -273,7 +273,7 @@ impl Core {
         };
         let formats = self.formats.clone();
         let mut chosen = None;
-        let hit = shell::top_bar(ctx, m, 1.0, &top, &mut self.swap, &mut |ui, which| {
+        let hit = shell::top_bar(ctx, m, crate::screens::tabs::chrome(), &top, &mut self.swap, &mut |ui, which| {
             if matches!(which, MenuOf::Item(_)) {
                 more_items(ui, &formats, &mut chosen);
             }
@@ -398,6 +398,7 @@ impl Core {
         };
         let chosen = self.grid.sel.is_some();
         let mut insert = None;
+        let shown = shown * crate::screens::tabs::chrome();
         let out = shell::bottom_bar_as(ctx, "sheet foot", m, shown, &items, 0.0, 0.0, &mut |ui, _| {
             for (label, command) in [
                 ("Insert Row Above", Command::InsertRows),
@@ -675,7 +676,7 @@ impl Core {
     /// choice.
     fn format_sheet(&mut self, ctx: &mut Context) {
         let id = Id::new("sheet format");
-        if !self.format_open && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.format_open) {
             return;
         }
         let mut open = self.format_open;
@@ -752,7 +753,7 @@ impl Core {
 
     fn info_sheet(&mut self, ctx: &mut Context, title: &str) {
         let id = Id::new("sheet info");
-        if !self.info_open && !ctx.popup_open(id) {
+        if !crate::kit::showing(ctx, id, self.info_open) {
             return;
         }
         let mut open = self.info_open;
@@ -992,6 +993,9 @@ fn key(ui: &mut Ui, r: Rect, name: &str, on: bool, draw: impl FnOnce(&mut Ui, Ve
 
 /// The rows of More: PDF, a copy in each other format, Print.
 fn more_items(ui: &mut Ui, formats: &[String], out: &mut Option<Act>) {
+    if ui.add(MenuItem::new("Tabs").icon(Icon::Window)).clicked {
+        *out = Some(Act::Tabs);
+    }
     if ui.add(MenuItem::new(crate::i18n::tr("office_export_pdf")).icon(Icon::Download)).clicked {
         *out = Some(Act::Export("pdf".into()));
     }

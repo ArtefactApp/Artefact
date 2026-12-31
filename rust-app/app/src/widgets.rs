@@ -71,6 +71,7 @@ fn export_in(data: &Data, dark: bool, dir: Option<&Path>) -> String {
                 "card": card_entry(dir, &format!("todo-{}", l.id.0), &list_sig(l, dark)),
                 "id": l.id.0,
                 "title": l.title,
+                "pinned": l.pinned,
                 "updated": millis(l.updated),
                 "items": l.items.iter().map(|i| serde_json::json!({ "text": i.text, "done": i.done })).collect::<Vec<_>>(),
             })
@@ -121,6 +122,10 @@ pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
     let _ = std::fs::remove_file(&path);
     let mut changed = false;
     for line in text.lines() {
+        if take_change(line, data) {
+            changed = true;
+            continue;
+        }
         let mut p = line.split('\t');
         let (Some(list), Some(item), Some(done)) = (p.next(), p.next(), p.next()) else { continue };
         let text = p.next().unwrap_or("");
@@ -142,6 +147,36 @@ pub fn take_ticks(dir: &Path, data: &mut Data) -> bool {
         }
     }
     changed
+}
+
+/// A line of the Quick to-do panel: `+ list text`, `- list text` or `n id title`.
+fn take_change(line: &str, data: &mut Data) -> bool {
+    let mut p = line.split('\t');
+    let (Some(what @ ("+" | "-" | "n")), Some(list), Some(text)) = (p.next(), p.next(), p.next()) else { return false };
+    let Ok(id) = list.parse::<u32>() else { return false };
+    if what == "n" {
+        if data.todos.iter().all(|l| l.id != ListId(id)) {
+            data.todos.push(crate::mock::TodoList {
+                id: ListId(id),
+                title: text.to_string(),
+                items: Vec::new(),
+                updated: Stamp::now(),
+                pinned: false,
+                pictures: Vec::new(),
+                archived: Vec::new(),
+            });
+        }
+        return true;
+    }
+    let Some(l) = data.todos.iter_mut().find(|l| l.id == ListId(id)) else { return false };
+    if what == "+" {
+        l.items.retain(|i| !i.text.trim().is_empty());
+        l.items.push(crate::mock::TodoItem { text: text.to_string(), done: false, completed_at: None });
+    } else if let Some(at) = l.items.iter().position(|i| i.text == text) {
+        l.items.remove(at);
+    }
+    l.updated = Stamp::now();
+    true
 }
 
 /// Keeps the widgets' file up to date: writes it when the content changed.

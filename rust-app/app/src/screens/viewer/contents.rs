@@ -82,7 +82,7 @@ impl Contents {
     ) -> (Out, Edit) {
         let mut out = Out::None;
         let mut edit = Edit::None;
-        if !self.open && !ctx.popup_open(Id::new("viewer contents")) {
+        if !crate::kit::showing(ctx, Id::new("viewer contents"), self.open) {
             return (out, edit);
         }
         let mut open = self.open;

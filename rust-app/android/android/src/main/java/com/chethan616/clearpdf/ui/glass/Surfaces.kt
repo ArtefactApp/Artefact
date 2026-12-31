@@ -270,3 +270,26 @@ fun Modifier.fadingVerticalScroll(): Modifier {
     val state = androidx.compose.foundation.rememberScrollState()
     return scrollEdgeFade(state).then(Modifier.verticalScroll(state))
 }
+
+/**
+ * A painted surface (a desk card) that glass can sit on: [paint] is drawn as a sibling layer under
+ * [content], so a [GlassChip] inside refracts the card's own colour instead of the wallpaper behind it.
+ * (A glass control can't refract the layer it is drawn in, hence two layers.)
+ */
+@Composable
+fun GlassHost(
+    modifier: Modifier = Modifier,
+    paint: @Composable BoxScope.() -> Unit,
+    opaque: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val below = LocalBackdrop.current
+    val layer = rememberLayerBackdrop()
+    // an opaque paint hides what's below anyway; sampling only it keeps the glass on it still while
+    // the whole host scrolls (nothing to re-blur), where the wallpaper behind would move every frame
+    val combined = if (opaque) layer else rememberCombinedBackdrop(below, layer)
+    Box(modifier) {
+        Box(Modifier.matchParentSize().layerBackdrop(layer), content = paint)
+        CompositionLocalProvider(LocalBackdrop provides combined) { content() }
+    }
+}

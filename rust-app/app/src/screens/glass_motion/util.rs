@@ -5,23 +5,26 @@
 
 use rust_glass::prelude::*;
 
-use crate::kit::text;
+use crate::kit::{rows, text};
 
-/// A section: its heading on the wallpaper (with "Custom" at the far end when
-/// `custom`), then a card the controls of `f` sit on.
-pub fn section(ui: &mut Ui, title: &str, custom: bool, f: impl FnOnce(&mut Ui)) {
+/// A section, as iOS groups settings: its heading on the wallpaper (with
+/// "Custom" at the far end when `custom`), a card the controls of `f` sit
+/// on, and `footer` under it, which says what they are for.
+pub fn section(ui: &mut Ui, title: &str, custom: bool, footer: &str, f: impl FnOnce(&mut Ui)) {
     text::section_heading(ui, title, custom);
-    ui.card(|ui| {
-        ui.spacing = 10.0;
-        f(ui);
-    });
+    card(ui, f);
+    if !footer.is_empty() {
+        text::footer(ui, footer);
+    }
 }
 
-/// A card on its own, with the controls of `f`.
+/// A card on its own, with the controls of `f`: the rows' panel, padded.
 pub fn card(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
-    ui.card(|ui| {
-        ui.spacing = 10.0;
-        f(ui);
+    rows::panel(ui, |ui, _| {
+        ui.padded(vec2(18.0, 12.0), |ui| {
+            ui.spacing = 10.0;
+            f(ui);
+        });
     });
 }
 

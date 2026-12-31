@@ -76,8 +76,14 @@ fn settings_captures() -> Result<(), String> {
 #[ignore = "renders on the GPU"]
 fn settings_taps() -> Result<(), String> {
     let mut rig = rig_at(Route::Settings, false, PHONE)?;
+    let at = |rig: &Rig, label: &str| {
+        rig.host.ctx.access_nodes().iter().find(|n| n.label == label).map(|n| n.rect.center()).expect("a row")
+    };
+    rig.host.ctx.set_accessibility(true);
+    rig.settle(0.5);
     // App language opens its page, and Escape comes back.
-    rig.click(vec2(200.0, 475.0));
+    let row = at(&rig, crate::i18n::tr("settings_language"));
+    rig.click(row);
     rig.settle(1.5);
     assert_eq!(rig.app.screens.settings.page, Page::AppLanguage);
     rig.key(Key::Escape);
@@ -86,11 +92,13 @@ fn settings_taps() -> Result<(), String> {
     assert_eq!(rig.app.nav.current(), Route::Settings);
     // The haptics row flips its switch from anywhere on the row.
     assert!(rig.host.ctx.theme.haptics);
-    rig.click(vec2(150.0, 585.0));
+    let row = at(&rig, crate::i18n::tr("settings_haptics"));
+    rig.click(row);
     rig.settle(1.0);
     assert!(!rig.host.ctx.theme.haptics);
     // Liquid glass & motion is a screen of its own.
-    rig.click(vec2(200.0, 532.0));
+    let row = at(&rig, crate::i18n::tr("settings_glass_motion"));
+    rig.click(row);
     rig.settle(2.0);
     assert_eq!(rig.app.nav.current(), Route::GlassAndMotion);
     Ok(())

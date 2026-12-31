@@ -11,7 +11,6 @@ mod app_lock;
 #[cfg(test)]
 mod captures;
 mod data;
-mod dock_page;
 mod dialogs;
 mod export;
 mod host_rows;
@@ -233,8 +232,8 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             [(false, tr("app_style_glass"), tr("app_style_glass_detail")), (true, "Clean", tr("app_style_clean_detail"))]
         {
             let on = data.prefs.clean == clean;
-            let icon = if on { Icon::Check } else { Icon::Layers };
-            let row = Row::new(name).icon(icon, if on { Color::BLUE } else { Color::INDIGO }).note(note);
+            let icon = if clean { Icon::Layers } else { Icon::Drop };
+            let row = Row::new(name).icon(icon, if clean { Color::INDIGO } else { Color::BLUE }).note(note).checked(on);
             if list.nav(ui, row).clicked && !on {
                 data.prefs.clean = clean;
                 // Clean is solid surfaces: the glass setting that does that.
@@ -246,17 +245,12 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             data.prefs.font = AppFont::ALL[i];
         }
         list.block();
-        let row = Row::new(tr("settings_toolbar_labels"))
-            .icon(Icon::Keyboard, Color::TEAL)
-            .note(tr("settings_toolbar_labels_body"))
-            .tint(Color::TEAL);
-        list.toggle(ui, row, &mut data.prefs.toolbar_labels);
         let quick = Row::new(tr("quick_todo_add_tile")).icon(Icon::Check, Color::TEAL);
         if host::ANDROID && list.nav(ui, quick).clicked {
             host_rows::ask(ui.ctx, "quick_todo_tile", "");
         }
         let language = data.prefs.language.map_or(crate::i18n::system_name(), |i| data::LANGUAGES[i].name);
-        let row = Row::new(tr("settings_language")).globe(Color::BLUE).note(language).chevron();
+        let row = Row::new(tr("settings_language")).globe(Color::BLUE).value(language).chevron();
         if list.nav(ui, row).clicked {
             state.page = Page::AppLanguage;
         }
@@ -271,7 +265,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             },
             motion_name(&ui.ctx.theme.motion_style())
         );
-        let row = Row::new(tr("settings_glass_motion")).icon(Icon::Drop, Color::INDIGO).note(&both).chevron();
+        let row = Row::new(tr("settings_glass_motion")).icon(Icon::Drop, Color::INDIGO).value(&both).chevron();
         if list.nav(ui, row).clicked {
             nav.push(Route::GlassAndMotion);
         }
@@ -286,7 +280,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     text::section_heading(ui, tr("settings_personalization"), false);
     rows::panel(ui, |ui, list| {
         let name = data.owner_name.clone();
-        let row = Row::new(tr("settings_your_name")).icon(Icon::User, Color::ORANGE).note_if(Some(&name)).chevron();
+        let row = Row::new(tr("settings_your_name")).icon(Icon::User, Color::ORANGE).value(&name).chevron();
         if list.nav(ui, row).clicked {
             state.name_text = data.owner_name.clone();
             state.name_open = true;
@@ -354,7 +348,6 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             .note("Instead of the microphone that records a voice note")
             .tint(Color::TEAL);
         list.toggle(ui, row, &mut data.prefs.dock_search);
-        dock_page::row(ui, list, data);
         let row = Row::new(tr("rs_plus_menu")).icon(Icon::Plus, Color::GREEN).note(tr("rs_plus_menu_note")).chevron();
         if list.nav(ui, row).clicked {
             create_menu::request(ui.ctx);
@@ -362,7 +355,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let names = [tr("voice_note"), tr("home_scan_qr"), tr("create_note"), "None"];
         let row = Row::new(tr("settings_home_shortcut"))
             .icon(Icon::Sliders, Color::PURPLE)
-            .note(names[data.home_shortcut.min(3)])
+            .value(names[data.home_shortcut.min(3)])
             .tint(Color::TEAL);
         if list.nav(ui, row).clicked {
             data.home_shortcut = (data.home_shortcut + 1) % names.len();
@@ -374,7 +367,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     text::section_heading(ui, tr("settings_reading"), false);
     rows::panel(ui, |ui, list| {
         let ocr = data.prefs.ocr_model.as_deref().map_or("English".to_string(), host_rows::model_label);
-        let row = Row::new(tr("ocr_language")).icon(Icon::Keyboard, Color::BLUE).note(&ocr).chevron();
+        let row = Row::new(tr("ocr_language")).icon(Icon::Keyboard, Color::BLUE).value(&ocr).chevron();
         if list.nav(ui, row).clicked {
             state.page = Page::Ocr;
         }
@@ -382,7 +375,7 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             None => trf("settings_language_system", &[&crate::i18n::system_name()]),
             Some(tag) => pages::speech_languages().into_iter().find(|(t, _)| t == tag).map_or_else(|| tag.clone(), |(_, n)| n),
         };
-        let row = Row::new(tr("settings_read_aloud_language")).icon(Icon::Volume, Color::INDIGO).note(&voice).chevron();
+        let row = Row::new(tr("settings_read_aloud_language")).icon(Icon::Volume, Color::INDIGO).value(&voice).chevron();
         if list.nav(ui, row).clicked {
             state.page = Page::ReadAloud;
         }
@@ -512,11 +505,8 @@ fn root(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
                 None => ui.ctx.toast(Some(Icon::Warning), tr("settings_export_library_failed")),
             }
         }
-        ui.padded(vec2(18.0, 6.0), |ui| {
-            ui.caption(tr("settings_export_library_scope"))
-        });
-        list.block();
     });
+    text::footer(ui, tr("settings_export_library_scope"));
 
     // ---- About
     text::section_heading(ui, tr("settings_about"), false);
@@ -620,4 +610,9 @@ fn load_logo(ctx: &mut Context) -> Option<ImageId> {
     let image = image.resize(176, 176, image::imageops::FilterType::Triangle).to_rgba8();
     let (w, h) = image.dimensions();
     Some(ctx.add_image(w, h, image.into_raw()))
+}
+
+/// One of the app's short sounds, on the phone (silent when the phone is).
+pub(crate) fn sound(ctx: &mut Context, name: &str) {
+    host_rows::ask(ctx, &format!("sound_{name}"), "");
 }

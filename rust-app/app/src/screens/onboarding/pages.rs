@@ -9,7 +9,6 @@ use super::cards;
 use super::fly::{self, Fly};
 use super::icons::{self, Pic};
 use crate::kit::glyphs;
-use crate::kit::mascot::{self, Mood};
 use crate::kit::pager::Page;
 use crate::kit::text::shaded_text;
 use crate::kit::tone::{self, Tone};
@@ -156,7 +155,7 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
     fly::card(ctx, page, "picture", Fly::new(6.0, (220.0, 40.0), 220), |ctx, off, alpha| {
         region(ctx, ("welcome picture", page.index), area, |ui| {
             ui.opacity = alpha;
-            cards::highlights(ui, picture.translate(off), page);
+            cards::highlights(ui, picture.translate(off));
         });
     });
     fly::card(ctx, page, "day", Fly::new(-2.0, (0.0, 200.0), 320), |ctx, off, alpha| {
@@ -320,8 +319,11 @@ fn promise(ctx: &mut Context, page: &Page) {
     fly::card(ctx, page, "star", Fly::new(0.0, (0.0, 160.0), 100), |ctx, off, alpha| {
         region(ctx, ("welcome star", page.index), area, |ui| {
             ui.opacity = alpha;
-            let paused = page.offset.abs() > 0.6;
-            mascot::show(ui, "promise bot", star.translate(off), "star", Mood::Happy, paused, page.tap, 1.0);
+            let disc = star.translate(off);
+            let id = ui.make_id("welcome promise disc");
+            let material = ui.ctx.theme.regular;
+            let ink = ui.glass(id, disc, Corner::Capsule, material, false).text_color();
+            icons::draw(ui, disc.center(), 46.0, Pic::Shield, ink);
         });
     });
     for (key, color, label, i) in rows {

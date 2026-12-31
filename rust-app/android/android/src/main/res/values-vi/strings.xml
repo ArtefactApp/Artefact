@@ -74,4 +74,15 @@
     <string name="quick_todo_name">Việc nhanh</string>
     <string name="quick_todo_long">Danh sách việc nhanh</string>
     <string name="home_tab_files">Tệp</string>
+    <string name="quick_todo_new_list">Danh sách mới</string>
+    <string name="quick_todo_bucket_list">Danh sách ước mơ</string>
+    <string name="quick_todo_delete_item">Xóa mục</string>
+    <string name="notes_untitled_list">Việc cần làm</string>
+    <string name="notes_list_empty">Chưa có gì</string>
+    <string name="notes_list_title_hint">Tên danh sách</string>
+    <string name="notes_add_item">Thêm mục</string>
+    <string name="lock_unlock">Mở khóa</string>
+    <string name="lock_unlock_title">Mở khóa Artefact</string>
+    <string name="lock_note_open">Mở ghi chú đã khóa</string>
+    <string name="lock_note_locked">Đã khóa</string>
 </resources>

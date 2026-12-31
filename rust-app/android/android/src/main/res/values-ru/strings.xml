@@ -79,4 +79,15 @@
     <string name="quick_todo_name">Быстрые задачи</string>
     <string name="quick_todo_long">Быстрый список дел</string>
     <string name="home_tab_files">Файлы</string>
+    <string name="quick_todo_new_list">Новый список</string>
+    <string name="quick_todo_bucket_list">Список желаний</string>
+    <string name="quick_todo_delete_item">Удалить пункт</string>
+    <string name="notes_untitled_list">Задачи</string>
+    <string name="notes_list_empty">Пока пусто</string>
+    <string name="notes_list_title_hint">Название списка</string>
+    <string name="notes_add_item">Добавить пункт</string>
+    <string name="lock_unlock">Разблокировать</string>
+    <string name="lock_unlock_title">Разблокировать Artefact</string>
+    <string name="lock_note_open">Открыть заблокированную заметку</string>
+    <string name="lock_note_locked">Заблокировано</string>
 </resources>

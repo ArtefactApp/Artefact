@@ -8,6 +8,7 @@ use rust_glass::prelude::*;
 
 use super::util::{Param, card, group, hint, section};
 use crate::kit::rows::{self, Row};
+use crate::kit::text;
 
 
 /// The glass of the Kotlin app's Crystal (`GlassStyle.Crystal`): blur 0.3, lens
@@ -147,14 +148,12 @@ pub fn glass_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool) {
     ui.add_enabled(!experimental, |ui| style_section(lab, ui, legacy, experimental));
     rows::panel(ui, |ui, list| {
         let mut adaptive = ui.ctx.theme.adaptive;
-        let row = Row::new("Adapt glass to background")
-            .icon(Icon::Drop, Color::YELLOW)
-            .note("Glass turns light or dark to suit what is behind it.")
-            .tint(Color::TEAL);
+        let row = Row::new("Adapt glass to background").icon(Icon::Drop, Color::YELLOW).tint(Color::TEAL);
         if list.toggle(ui, row, &mut adaptive) {
             ui.ctx.theme.adaptive = adaptive;
         }
     });
+    text::footer(ui, "Glass turns light or dark to suit what is behind it.");
 }
 
 fn style_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool, experimental: bool) {
@@ -163,11 +162,8 @@ fn style_section(lab: &mut Lab, ui: &mut Ui, legacy: &mut bool, experimental: bo
     } else {
         !GlassStyle::PRESETS.iter().any(|p| p.1 == ui.ctx.theme.glass_style)
     };
-    section(ui, tr("settings_glass"), custom, |ui| {
-        hint(
-            ui,
-            "The glass every control, bar and sheet is made of. Lite draws fastest. Legacy is the Kotlin app's Crystal glass, with only the settings that app had.",
-        );
+    let about = "The glass every control, bar and sheet is made of. Lite draws fastest. Legacy is the Kotlin app's Crystal glass, with only the settings that app had.";
+    section(ui, tr("settings_glass"), custom, about, |ui| {
         if experimental {
             hint(ui, tr("rs_experimental_glass_on"));
         }
@@ -256,7 +252,7 @@ fn inset_separator(ui: &mut Ui, inset: f32) {
 pub fn accessibility_section(ui: &mut Ui, legacy: bool) {
     /// Where the text of a row starts, after the icon.
     const TEXT_AT: f32 = 40.0;
-    section(ui, "Accessibility", false, |ui| {
+    section(ui, "Accessibility", false, "", |ui| {
         ui.spacing = 4.0;
         let mut theme = ui.ctx.theme.clone();
         SettingsRow::new("Reduce Transparency").icon(Icon::Eye, Color::BLUE).show(ui, |ui| {

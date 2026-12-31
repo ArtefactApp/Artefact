@@ -55,7 +55,9 @@ pub struct Out {
 
 /// The rectangle of the bar at the foot of `area`.
 pub fn rect(area: Rect) -> Rect {
-    Rect::from_min_size(vec2(area.min.x + 12.0, area.max.y - 8.0 - HEIGHT), vec2(area.width() - 24.0, HEIGHT))
+    // A column in the middle of a wide window.
+    let w = (area.width() - 24.0).min(560.0);
+    Rect::from_min_size(vec2(area.center().x - w * 0.5, area.max.y - 8.0 - HEIGHT), vec2(w, HEIGHT))
 }
 
 /// The viewer's accessory: its height, and the speed menu's width and rows

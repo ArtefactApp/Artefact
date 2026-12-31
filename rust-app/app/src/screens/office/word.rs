@@ -76,6 +76,10 @@ pub struct State {
 }
 
 impl State {
+    /// How far the pages are scrolled, in points (the tab keeps it).
+    pub fn offset(&self) -> f32 {
+        self.off
+    }
     /// The open paragraph holds typing not yet sent: Undo can take it back.
     pub fn typed(&self, doc: &Words) -> bool {
         self.open.and_then(|i| doc.paras.get(i)).is_some_and(|p| p.text != self.started)
@@ -634,6 +638,15 @@ pub fn start(st: &mut State, ctx: &mut Context) {
     st.editing = true;
     st.changed = false;
     ctx.haptic(Feel::Tap);
+}
+
+/// Sends what is being typed to the engine, without saving; true when the
+/// document was changed since Edit began.
+pub fn hold(st: &mut State, doc: &mut Words, cx: &mut Cx) -> bool {
+    if st.editing {
+        commit(st, doc, cx);
+    }
+    st.editing && st.changed
 }
 
 /// Leaves editing; gives the save when something changed.

@@ -257,3 +257,41 @@ fun GlassCircle(
         ) { content() }
     }
 }
+
+/**
+ * A small glass capsule that holds anything (a filter, a count, a checklist row, a fan item): the very
+ * glass of [GlassPill], Back and the menu buttons, so it swells, leans and blooms the same way.
+ * [fill] is an optional colour over the glass (a chosen chip's lemon, a ticked row), read while
+ * drawing so it can animate for free. [tap] is the haptic on a tap; null leaves it to the caller.
+ * [bloom] false keeps a long press from growing a control that has no long-press job.
+ */
+@Composable
+fun GlassChip(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 40.dp,
+    // natural glass, as the header circles and the old app's chips: no wash of its own
+    surface: Color = Color.Unspecified,
+    fill: (() -> Color)? = null,
+    blur: Dp = 2.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    tap: Feel? = Feel.Tap,
+    bloom: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    label: String? = null,
+    ink: Color = clear.ink,
+    content: @Composable RowScope.() -> Unit,
+) {
+    CompositionLocalProvider(LocalGlassInk provides ink) {
+        Row(
+            modifier
+                .glassControl(Capsule, onClick, onLongClick, Color.Unspecified, surface, blur, label, fill, tap, bloom, adaptWash = false)
+                .height(height)
+                .padding(contentPadding),
+            horizontalArrangement = horizontalArrangement,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}

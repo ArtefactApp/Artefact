@@ -202,7 +202,7 @@ pub fn cells(ui: &mut Ui, cells: &[Cell]) -> Option<usize> {
             vec2(row.min.x + cell_w * col as f32, row.min.y),
             vec2(cell_w, row.height()),
         );
-        let id = ui.make_id(("menu cell", i));
+        let id = ui.make_id(("menu cell", c.name, i));
         let r = ui.interact(id, cell, if c.enabled { Sense::Click } else { Sense::Hover });
         if let Some(node) = ui.access(r.id, Role::MenuItem, cell) {
             node.label(c.name);

@@ -148,6 +148,23 @@ pub fn play_voice(id: crate::mock::VoiceId) {
     cards::toggle_inline(id);
 }
 
+/// The note whose lock waits for the owner to be known.
+fn unlocking() -> Id {
+    Id::new("desk note to unlock")
+}
+
+/// Takes the lock off once the fingerprint or PIN passed. Called every frame.
+pub fn ask_unlock(ctx: &mut Context, data: &mut Data) {
+    let Some(id) = ctx.get::<Option<crate::mock::NoteId>>(unlocking()) else { return };
+    if let Some(passed) = crate::host::take_auth() {
+        ctx.set(unlocking(), None::<crate::mock::NoteId>);
+        if passed && let Some(note) = data.note_mut(id) {
+            note.locked = false;
+        }
+        ctx.request_repaint();
+    }
+}
+
 pub fn show_today(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     pages::today(state, ctx, area, nav, data);
 }
@@ -274,7 +291,12 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         Color::WHITE
     };
     // The mark, in the ink the wallpaper's text uses.
-    glyphs::draw(ui, vec2(rect.min.x + 6.0 + 28.0, rect.center().y), 44.0, Glyph::Mark, ink);
+    let mark = vec2(rect.min.x + 6.0 + 28.0, rect.center().y);
+    ui.ctx.set(crate::kit::splash::mark_at(), Some((mark, ink)));
+    // Not until the launch's A has landed here.
+    if !ui.ctx.get::<bool>(crate::kit::splash::holding()) {
+        glyphs::draw(ui, mark, 44.0, Glyph::Mark, ink);
+    }
     let button = ui.ctx.theme.control_height;
     let at = Rect::from_min_size(
         vec2(rect.max.x - button - 2.0, rect.center().y - button * 0.5),
@@ -951,7 +973,9 @@ enum Quick {
 fn note_menu(ui: &mut Ui, card: Card, data: &mut Data, nav: &mut Nav) -> bool {
     let mut close = false;
     let pinned = is_pinned(data, card);
-    let text = copy_text_of(data, card);
+    // A locked note's words stay behind its lock.
+    let locked = matches!(card, Card::Note(n) | Card::Picture(n) if data.note(n).is_some_and(|x| x.locked));
+    let text = copy_text_of(data, card).filter(|_| !locked);
     let mut quick = vec![
         (Quick::Open, Icon::Window, tr("common_open")),
         (Quick::Pin, Icon::Heart, if pinned { tr("notes_unpin") } else { tr("rs_pin") }),
@@ -990,7 +1014,11 @@ fn note_menu(ui: &mut Ui, card: Card, data: &mut Data, nav: &mut Nav) -> bool {
         let locked = data.note(n).is_some_and(|x| x.locked);
         let label = if locked { tr("lock_note_unlock") } else { tr("lock_note_lock") };
         if ui.add(MenuItem::new(label).icon(Icon::Eye)).clicked() {
-            if let Some(x) = data.note_mut(n) {
+            // Taking the lock off asks who it is first (see `ask_unlock`).
+            let asked = locked && crate::host::authenticate(ui.ctx, tr("lock_note_unlock"));
+            if asked {
+                ui.ctx.set(unlocking(), Some(n));
+            } else if let Some(x) = data.note_mut(n) {
                 x.locked = !locked;
             }
             close = true;

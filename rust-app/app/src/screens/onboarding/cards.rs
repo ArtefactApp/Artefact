@@ -7,8 +7,7 @@ use rust_glass::prelude::*;
 
 use super::icons::{self, Pic};
 use crate::kit::fonts::Face;
-use crate::kit::mascot::{self, Mood};
-use crate::kit::pager::Page;
+use rust_glass::path::Path;
 use crate::kit::tone::{self, Tone};
 use crate::kit::{chips, clean};
 
@@ -84,8 +83,8 @@ pub fn thought(ui: &mut Ui, rect: Rect, title: &str, date: &str, body: &str) {
     p.text(vec2(x, y), &b, s.secondary_color());
 }
 
-/// The picture card: a soft gradient, a mascot and a title.
-pub fn highlights(ui: &mut Ui, rect: Rect, page: &Page) {
+/// The picture card: a soft sky with a sun over two hills, and a title.
+pub fn highlights(ui: &mut Ui, rect: Rect) {
     let top = Color::BLUE.lerp(Color::WHITE, 0.5);
     let bottom = Color::PINK.lerp(Color::WHITE, 0.6);
     let mut p = ui.painter();
@@ -93,10 +92,20 @@ pub fn highlights(ui: &mut Ui, rect: Rect, page: &Page) {
     p.gradient(rect, RADIUS, top, bottom, vec2(0.35, 1.0));
     let t = ui.layout_text(tr("photo_highlights"), &style(15.0, Weight::Semibold));
     ui.painter().text(rect.min + vec2(14.0, 14.0), &t, Color::WHITE);
-    let side = (rect.width() * 0.66).min(rect.height() * 0.5);
-    let bot = Rect::from_center_size(vec2(rect.center().x, rect.center().y + 14.0), Vec2::splat(side));
-    let paused = page.offset.abs() > 0.6;
-    mascot::show(ui, "highlights bot", bot, "flower", Mood::Happy, paused, page.tap, 1.0);
+    let (w, h) = (rect.width(), rect.height());
+    let at = |x: f32, y: f32| rect.min + vec2(w * x, h * y);
+    let sun = Rect::from_center_size(at(0.68, 0.40), Vec2::splat(w * 0.20));
+    ui.painter().fill(sun, Corner::Capsule, Color::white(0.92));
+    for (ridge, color) in [
+        ([(0.0, 0.70), (0.30, 0.46), (0.66, 0.80)], Color::white(0.45)),
+        ([(0.24, 0.84), (0.68, 0.56), (1.0, 0.76)], Color::white(0.72)),
+    ] {
+        let mut hill = Path::new();
+        hill.move_to(at(ridge[0].0, ridge[0].1));
+        hill.quad_to(at(ridge[1].0, ridge[1].1), at(ridge[2].0, ridge[2].1));
+        hill.line_to(at(ridge[2].0, 0.90)).line_to(at(ridge[0].0, 0.90)).close();
+        ui.painter().fill_path(&hill, color);
+    }
 }
 
 /// Today on paper: the weekday, the date and a caption.

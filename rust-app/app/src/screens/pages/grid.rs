@@ -50,7 +50,7 @@ pub struct Geometry {
 const CARD: Vec2 = Vec2 { x: 136.0, y: 162.0 };
 /// How far the page sits in from the card's sides and its top and bottom, as
 /// fractions of the card (Kotlin's 100 by 116 in 136 by 162).
-const PAGE_INSET: Vec2 = Vec2 { x: 0.132, y: 0.142 };
+const PAGE_INSET: Vec2 = Vec2 { x: 0.09, y: 0.06 };
 
 impl Geometry {
     /// Two columns upright and four sideways on a phone, 24 apart (22
@@ -541,22 +541,11 @@ fn draw_card(ui: &mut Ui, v: &View, pv: PageView, rect: Rect, cid: Id, look: &Lo
     let sel = ui.ctx.animate_bool(cid.with("sel"), look.selected || look.current, Tuning::SNAP);
     let tick = ui.ctx.animate_bool(cid.with("tick"), look.selected, glass::pop(&ui.ctx.motion()));
     let paper_alpha = 1.0;
-    // The wash: frosted paper on the sky, as Kotlin's washPanel.
-    let (wash, rim) = if dark {
-        (Color::white(0.10), Color::white(0.16))
-    } else {
-        (Color::white(0.34), Color::white(0.62))
-    };
-    {
-        let mut p = ui.painter();
-        // A card in the air is solid, so its shadow does not show through it.
+    // At rest there is no card, only the page, as Preview lays pages out. A
+    // page in the air gets a solid one, so its shadow does not show through.
+    if look.lifted > 0.002 {
         let solid = if dark { Color::gray(0.22) } else { Color::white(0.94) };
-        p.fill(rect, Corner::Radius(radius), wash.lerp(solid, look.lifted));
-        p.stroke(rect, Corner::Radius(radius), 1.0, rim);
-        if sel > 0.002 {
-            p.fill(rect, Corner::Radius(radius), accent.fade(0.13 * sel));
-            p.stroke(rect, Corner::Radius(radius), 2.0, accent.fade(sel));
-        }
+        ui.painter().fill(rect, Corner::Radius(radius), solid.fade(look.lifted));
     }
     // The page, fitted in the card's middle.
     let inset = vec2(rect.width() * PAGE_INSET.x, rect.height() * PAGE_INSET.y);
@@ -588,6 +577,9 @@ fn draw_card(ui: &mut Ui, v: &View, pv: PageView, rect: Rect, cid: Id, look: &Lo
         ui.painter().image(paper, Corner::Radius(r), image, whole, Color::WHITE.fade(k));
     }
     ui.painter().stroke(paper, Corner::Radius(r), 1.0, Color::black(if dark { 0.30 } else { 0.07 }));
+    if sel > 0.002 {
+        ui.painter().stroke(paper.expand(3.5), Corner::Radius(r + 3.5), 2.5, accent.fade(sel));
+    }
 
     // The number, under the card.
     let ink = Surface::Content { dark }.secondary_color();
@@ -596,18 +588,19 @@ fn draw_card(ui: &mut Ui, v: &View, pv: PageView, rect: Rect, cid: Id, look: &Lo
     let at = vec2(rect.center().x - layout.size.x * 0.5, rect.max.y + 8.0);
     ui.painter().text(at, &layout, ink.fade(1.0 - 0.4 * look.lifted));
 
-    // The tick, at the card's top left.
+    // The tick, at the page's foot.
     if look.shown_ticks {
-        let c = rect.min + vec2(8.0 + 12.0, 8.0 + 12.0);
+        let c = paper.max - vec2(8.0 + 11.0, 8.0 + 11.0);
         let ring = Rect::from_center_size(c, Vec2::splat(22.0));
-        let faint = Surface::Content { dark }.tertiary_color();
         let mut p = ui.painter();
         let on = tick.clamp(0.0, 1.2);
-        p.fill(ring, Corner::Capsule, Color::white(if dark { 0.14 } else { 0.55 }).fade(1.0 - on.min(1.0)));
-        p.stroke(ring, Corner::Capsule, 2.0, faint.fade(1.0 - on.min(1.0)));
+        let off = 1.0 - on.min(1.0);
+        p.fill(ring, Corner::Capsule, Color::white(0.7 * off));
+        p.stroke(ring, Corner::Capsule, 1.6, Color::gray(0.55).fade(off));
         if on > 0.01 {
             p.fill(Rect::from_center_size(c, Vec2::splat(22.0 * on)), Corner::Capsule, accent);
-            p.icon(c, 14.0 * on, Icon::Check, Color::WHITE);
+            p.stroke(Rect::from_center_size(c, Vec2::splat(22.0 * on)), Corner::Capsule, 1.6, Color::white(on.min(1.0)));
+            p.icon(c, 13.0 * on, Icon::Check, Color::WHITE);
         }
     }
     if look.grip {

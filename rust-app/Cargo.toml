@@ -17,6 +17,14 @@ opt-level = 1
 opt-level = 3
 debug = false
 
+# For testing: release speed, a quicker rebuild, a bigger binary. Not for publishing.
+[profile.fastdebug]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
+incremental = true
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -11,11 +11,6 @@ use crate::kit::rows::{self, Row};
 use crate::kit::text;
 use crate::mock::{Category, Data};
 
-/// The rows with the word "Selected" under the chosen one.
-fn choice_icon(selected: bool, other: Icon) -> Icon {
-    if selected { Icon::Check } else { other }
-}
-
 /// App language: the phone's, or one of the twelve the interface is translated to.
 pub fn language(ui: &mut Ui, data: &mut Data) {
     text::intro(ui, tr("settings_language_body"));
@@ -23,17 +18,14 @@ pub fn language(ui: &mut Ui, data: &mut Data) {
     rows::panel(ui, |ui, list| {
         let system = trf("settings_language_system", &[&crate::i18n::system_name()]);
         let on = data.prefs.language.is_none();
-        let row = Row::new(&system).note_if(on.then_some(tr("read_aloud_language_selected")));
-        let row = if on { row.icon(Icon::Check, Color::BLUE) } else { row.globe(Color::BLUE) };
+        let row = Row::new(&system).checked(on);
         if list.nav(ui, row).clicked {
             data.prefs.language = None;
             ui.ctx.request_relayout();
         }
         for (i, language) in LANGUAGES.iter().enumerate() {
             let on = data.prefs.language == Some(i);
-            let tile = if on { Color::BLUE } else { Color::INDIGO };
-            let row = Row::new(language.name).note_if(on.then_some(tr("read_aloud_language_selected")));
-            let row = if on { row.icon(Icon::Check, tile) } else { row.globe(tile) };
+            let row = Row::new(language.name).checked(on);
             if list.nav(ui, row).clicked {
                 data.prefs.language = Some(i);
                 // Every text is laid out again in the new language, with no restart.
@@ -67,9 +59,7 @@ pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
     rows::panel(ui, |ui, list| {
         let system = trf("read_aloud_system_default", &[&crate::i18n::system_name()]);
         let on = data.prefs.speech_tag.is_none();
-        let row = Row::new(&system)
-            .icon(choice_icon(on, Icon::Volume), Color::BLUE)
-            .note_if(on.then_some(tr("read_aloud_language_selected")));
+        let row = Row::new(&system).checked(on);
         if list.nav(ui, row).clicked {
             data.prefs.speech_tag = None;
         }
@@ -79,9 +69,7 @@ pub fn read_aloud(ui: &mut Ui, data: &mut Data) {
         }
         for (tag, name) in &languages {
             let on = data.prefs.speech_tag.as_ref() == Some(tag);
-            let tile = if on { Color::BLUE } else { Color::INDIGO };
-            let row =
-                Row::new(name).icon(choice_icon(on, Icon::Volume), tile).note_if(on.then_some(tr("read_aloud_language_selected")));
+            let row = Row::new(name).checked(on);
             if list.nav(ui, row).clicked {
                 data.prefs.speech_tag = Some(tag.clone());
             }
@@ -261,14 +249,14 @@ pub fn ocr(state: &mut State, ui: &mut Ui, data: &mut Data) {
     let mut choose = None;
     rows::panel(ui, |ui, list| {
         let on = data.prefs.ocr_model.is_none();
-        let row = Row::new("English").icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some(tr("read_aloud_language_selected")));
+        let row = Row::new("English").checked(on);
         if list.nav(ui, row).clicked {
             choose = Some(None);
         }
         for name in &data.prefs.ocr_models {
             let on = data.prefs.ocr_model.as_deref() == Some(name.as_str());
             let label = super::host_rows::model_label(name);
-            let row = Row::new(&label).icon(choice_icon(on, Icon::Keyboard), Color::BLUE).note_if(on.then_some(tr("read_aloud_language_selected")));
+            let row = Row::new(&label).checked(on);
             if list.nav(ui, row).clicked {
                 choose = Some(Some(name.clone()));
             }

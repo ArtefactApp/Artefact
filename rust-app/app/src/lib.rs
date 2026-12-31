@@ -28,8 +28,11 @@ pub mod perf;
 pub mod screens;
 pub mod shell;
 pub mod store;
+pub mod tabs;
 pub mod thoughts;
 mod thoughts_i18n;
+#[cfg(test)]
+mod rest_captures;
 #[cfg(test)]
 mod soft;
 pub mod voice;
@@ -76,6 +79,11 @@ pub struct ArtefactApp {
     starting: Option<backend::Starting>,
     /// Frames drawn so far (the first ones tell the platform the app is up).
     frames: u32,
+    /// Frames still to draw, back from the background, before the platform
+    /// takes its picture of the last screen off the new, still black window.
+    returning: u8,
+    /// When the launch's splash began, while it plays.
+    splash: Option<f64>,
     /// A launcher shortcut that needs the library (a document): done in the first frame.
     pending_go: Option<launch::Go>,
     /// The recent documents last handed to the launcher icon's menu.
@@ -86,6 +94,8 @@ pub struct ArtefactApp {
     pending_open: Option<launch::Handed>,
     /// The home-screen widgets' file, kept up to date.
     widgets: widgets::Export,
+    /// The tab overview, over whatever document is open.
+    pub tabs_ui: screens::tabs::Overview,
 }
 
 impl Default for ArtefactApp {
@@ -119,11 +129,14 @@ impl ArtefactApp {
             store: None,
             starting: None,
             frames: 0,
+            returning: 0,
+            splash: None,
             pending_go: None,
             published: Vec::new(),
             host_watching: false,
             pending_open: None,
             widgets: widgets::Export::default(),
+            tabs_ui: screens::tabs::Overview::default(),
         }
     }
 
@@ -279,6 +292,59 @@ impl ArtefactApp {
         }
     }
 
+    /// A file the tab overview asked the device for: one more tab.
+    fn take_in_tab(&mut self, ctx: &mut Context) {
+        let (files, private) = match host::take_files("tab") {
+            Some(f) => (f, false),
+            None => match host::take_files("tab-private") {
+                Some(f) => (f, true),
+                None => return,
+            },
+        };
+        let Some(mut path) = files.into_iter().next() else { return };
+        let name = path.file_name().map_or_else(|| "Document".into(), |n| n.to_string_lossy().into_owned());
+        // A desktop's picker hands over the file itself: Incognito takes a copy
+        // of its own, which it may delete.
+        if private && !backend::library::is_private(&path) {
+            let dir = std::env::temp_dir().join(backend::library::PRIVATE_DIR);
+            let copy = dir.join(&name);
+            if std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(&path, &copy)).is_err() {
+                ctx.toast(Some(Icon::Warning), "Artefact can\u{2019}t open this file.");
+                return;
+            }
+            path = copy;
+        }
+        let target = match screens::photo_editor::open_file(&mut self.data, &path, &name) {
+            Some(id) => {
+                if private {
+                    self.data.private_photos.push(id);
+                    let _ = std::fs::remove_file(&path);
+                }
+                Some(crate::tabs::Target::Photo(id))
+            }
+            None => self.take_in(&path, &name).map(crate::tabs::Target::Doc),
+        };
+        match target {
+            Some(t) => self.tabs_ui.add_picked(ctx, &mut self.nav, &mut self.data, t),
+            None => ctx.toast(Some(Icon::Warning), "Artefact can\u{2019}t open this file."),
+        }
+    }
+
+    /// With the last Incognito tab gone (or at the next start, if the app was
+    /// stopped), what was picked into it is deleted.
+    fn drop_private(&mut self) {
+        if (self.data.private.is_empty() && self.data.private_photos.is_empty())
+            || self.data.tabs.len(crate::tabs::Group::Incognito) > 0
+        {
+            return;
+        }
+        for d in std::mem::take(&mut self.data.private) {
+            let _ = self.data.backend.remove(d.id);
+        }
+        let photos = std::mem::take(&mut self.data.private_photos);
+        screens::note::forget_photos(&mut self.data, &photos);
+    }
+
     /// A tap on a home-screen widget: the note, the list, or Files on its tab.
     pub fn widget_tap(&mut self, tap: widgets::Tap, quietly: bool) {
         let route = match tap {
@@ -342,11 +408,23 @@ impl ArtefactApp {
 
 impl App for ArtefactApp {
     fn close_requested(&mut self, ctx: &mut Context) -> bool {
+        // Incognito tabs leave with the app.
+        self.data.tabs.forget_incognito();
+        self.drop_private();
         self.paused(ctx);
         true
     }
 
+    /// A file dropped on the window: opened like one another app handed over.
+    fn file_dropped(&mut self, ctx: &mut Context, path: &std::path::Path) {
+        if path.is_file() {
+            host::push_files("open", &format!("{}\t\n", path.display()));
+            ctx.request_repaint();
+        }
+    }
+
     fn paused(&mut self, _ctx: &mut Context) {
+        self.returning = 2;
         if let Some(store) = &mut self.store {
             store.flush(&self.data);
         }
@@ -391,6 +469,9 @@ impl App for ArtefactApp {
             self.nav.replace(launch::full_route(kind, id));
         }
         self.take_in_all(ctx);
+        self.drop_private();
+        self.take_in_tab(ctx);
+        screens::home::ask_unlock(ctx, &mut self.data);
         host::poll_docs(ctx, &mut self.data);
         // Choices the viewer's find bar reads, and its "Recognize text" button.
         ctx.set(rust_glass::context::Id::new(screens::viewer::search::SHOW_COUNT), self.data.prefs.search_count);
@@ -409,13 +490,32 @@ impl App for ArtefactApp {
         // away once it is on the display. The desk's cards rise in as that
         // handover starts, not before it.
         if self.frames == 1 {
+            // The person's own start, not a capture or a test.
+            let desk = matches!(self.nav.current(), Route::Home | Route::Onboarding);
+            if self.store.is_some() && desk && !ctx.theme.reduce_motion {
+                self.splash = Some(ctx.time);
+                ctx.set(kit::splash::holding(), true);
+            }
             ctx.request_repaint();
         } else if self.frames == 2 {
-            self.screens.home.intro_start_now(ctx.time + 0.06);
+            let wait = if let Some(since) = &mut self.splash {
+                *since = ctx.time + 0.06;
+                splash_wait()
+            } else {
+                0.06
+            };
+            self.screens.home.intro_start_now(ctx.time + wait);
             host::first_frame(ctx);
             ctx.request_repaint();
         } else if self.frames >= 4 {
             self.publish_recents(ctx);
+        }
+        if self.frames > 2 && self.returning > 0 {
+            self.returning -= 1;
+            if self.returning == 0 {
+                host::first_frame(ctx);
+            }
+            ctx.request_repaint();
         }
         // Finished document work comes in; workers wake the window when
         // they finish, and without a waker the frames keep coming instead.
@@ -483,20 +583,56 @@ impl App for ArtefactApp {
         i18n::choose(self.data.prefs.language, &self.system_tag);
         host::follow_language(ctx, self.data.prefs.language);
         self.wallpaper.draw(ctx, wallpaper::Mood::of(self.nav.current()), moving);
-        let Self { shell, nav, screens, data, wallpaper, library, waking, last_touch, .. } = self;
+        let Self { shell, nav, screens, data, wallpaper, library, waking, last_touch, tabs_ui, frames, splash, .. } = self;
         #[cfg(target_os = "android")]
         host::drain_keys(ctx);
+        // The tab overview first: it decides where the document on screen is
+        // drawn (framed into its card) before the shell draws it.
+        tabs_ui.show(ctx, nav, data, moving.is_some());
         shell.update(
             ctx,
             nav,
             |ctx, route| wallpaper.backdrop(ctx, wallpaper::Mood::of(route)),
-            |ctx, route, area, nav| screens.show(route, ctx, area, nav, data),
+            |ctx, route, area, nav| match tabs_ui.role(route) {
+                screens::tabs::Role::Plain => screens.show(route, ctx, area, nav, data),
+                screens::tabs::Role::Framed(f) => {
+                    screens::tabs::framed(ctx, f, |ctx| screens.show(route, ctx, area, nav, data))
+                }
+                screens::tabs::Role::Hidden => {}
+            },
         );
+        // Every document or picture on screen is a tab, where it was left.
+        if !tabs_ui.active()
+            && let Some(t) = tabs::Target::of(nav.current())
+        {
+            data.tabs.track(t);
+        }
+        if library.active() && frames.is_multiple_of(120) {
+            let gone: std::collections::HashSet<tabs::Target> = [tabs::Group::Normal, tabs::Group::Incognito]
+                .iter()
+                .flat_map(|g| data.tabs.tabs(*g).iter().map(|t| t.target))
+                .filter(|t| !tabs::exists(data, *t))
+                .collect();
+            if !gone.is_empty() {
+                data.tabs.prune(|t| !gone.contains(&t));
+            }
+        }
         // The rename and delete dialogs of the file menu, from any page, and
         // the welcome's wave, finishing over the desk.
         screens::files::overlays(ctx, data);
         screens::folders::overlays(ctx, nav, data);
         screens::onboarding::overlay(&mut screens.onboarding, ctx);
+        kit::flourish::overlay(ctx);
+        if let Some(since) = *splash {
+            if nav.current() == Route::Onboarding && ctx.time < since + kit::splash::LEAVES {
+                screens.onboarding.hold();
+            }
+            if kit::splash::show(ctx, since) {
+                ctx.request_repaint();
+            } else {
+                *splash = None;
+            }
+        }
         screens::qr::overlays(&mut screens.qr, ctx, data);
         screens::settings::app_lock_cover(ctx, data);
         // Keep the screen on while a document is open: up to 30 minutes without a touch.
@@ -538,6 +674,11 @@ impl App for ArtefactApp {
             log::info!("artefact: frame {} updated at {} ms", self.frames, startup_ms());
         }
     }
+}
+
+/// The desk's cards rise as the splash clears.
+fn splash_wait() -> f64 {
+    0.06 + kit::splash::LEAVES
 }
 
 /// How long a document keeps the screen on without a touch (Kotlin `MainActivity`).
@@ -619,7 +760,13 @@ pub fn main_with_args(args: Vec<String>) {
     if let Some(name) = value("--scenario") {
         let dir = value("--out").unwrap_or_else(|| "captures".into());
         let size = value("--size").and_then(|s| capture::parse_size(&s)).unwrap_or(capture::PHONE);
-        if let Err(e) = capture::scenario(&name, &dir, args.iter().any(|a| a == "--dark"), size) {
+        let dark = args.iter().any(|a| a == "--dark");
+        // Its many arms share one stack frame: more than the main thread has.
+        let run = std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn(move || capture::scenario(&name, &dir, dark, size));
+        let done = run.map_err(|e| e.to_string()).and_then(|t| t.join().unwrap_or_else(|_| Err("panicked".into())));
+        if let Err(e) = done {
             eprintln!("{e}");
             std::process::exit(1);
         }
