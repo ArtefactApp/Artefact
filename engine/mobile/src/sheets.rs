@@ -602,11 +602,25 @@ impl SheetBook {
         Ok(out)
     }
 
-    /// A sheet's used size in points (at least a screenful of the default grid).
+    /// The rows and columns a sheet's picture shows: its top left corner,
+    /// shaped like a page. The whole used range would draw a long or wide
+    /// sheet as a few faint hairlines in a thumbnail.
+    fn window(s: &Sheet) -> (u32, u32) {
+        let cols = s.used_range().map_or(5, |r| r.end.col.saturating_add(1).clamp(3, 6));
+        let width: f32 = (0..cols).map(|c| s.col_width(c) * PT).sum();
+        let (mut rows, mut height) = (0, 0.0);
+        while height < width * 1.3 && rows < 200 {
+            height += (s.row_height(rows) * PT).max(1.0);
+            rows += 1;
+        }
+        (rows.max(1), cols)
+    }
+
+    /// The size of that window in points. The grid the app draws does not use it.
     fn extent(s: &Sheet) -> (f32, f32) {
-        let (rows, cols) = s.used_range().map_or((20, 8), |r| (r.end.row.saturating_add(1).max(20), r.end.col.saturating_add(1).max(8)));
-        let w: f32 = (0..cols.min(200)).map(|c| s.col_width(c) * PT).sum();
-        let h: f32 = (0..rows.min(2_000)).map(|r| s.row_height(r) * PT).sum();
+        let (rows, cols) = Self::window(s);
+        let w: f32 = (0..cols).map(|c| s.col_width(c) * PT).sum();
+        let h: f32 = (0..rows).map(|r| s.row_height(r) * PT).sum();
         (w.max(1.0), h.max(1.0))
     }
 }
@@ -686,7 +700,7 @@ impl OfficeDoc for SheetBook {
                 px.copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]);
             }
         };
-        let (rows, cols) = s.used_range().map_or((20, 8), |r| (r.end.row.saturating_add(1).clamp(20, 200), r.end.col.saturating_add(1).clamp(8, 60)));
+        let (rows, cols) = Self::window(s);
         let col_x: Vec<f32> = std::iter::once(0.0)
             .chain((0..cols).scan(0.0, |a, c| {
                 *a += s.col_width(c) * PT;
@@ -705,26 +719,46 @@ impl OfficeDoc for SheetBook {
             else {
                 continue;
             };
-            // a cell with text gets a grey bar for its words, a filled one its fill
-            let fill = cell.fill.or((!cell.text.is_empty()).then_some(0x00C8_CDD6));
-            let Some(color) = fill else { continue };
-            let inset = if cell.fill.is_some() { 0.0 } else { (y1 - y0) * 0.3 };
-            for y in ((y0 + inset) * scale) as i64..((y1 - inset) * scale) as i64 {
-                for x in (x0 * scale) as i64..(x1 * scale) as i64 {
-                    put(x, y, color);
+            // A filled cell gets its fill, and words a bar about as long as they are.
+            let mut block = |ax: f32, bx: f32, ay: f32, by: f32, color: u32| {
+                for y in (ay * scale) as i64..(by * scale) as i64 {
+                    for x in (ax * scale) as i64..(bx * scale) as i64 {
+                        put(x, y, color);
+                    }
                 }
+            };
+            if let Some(fill) = cell.fill {
+                block(*x0, *x1, *y0, *y1, fill);
+            }
+            if !cell.text.is_empty() {
+                let dark_fill = cell.fill.is_some_and(|c| {
+                    let (r, g, b) = (c >> 16 & 0xFF, c >> 8 & 0xFF, c & 0xFF);
+                    r * 3 + g * 6 + b < 1_400
+                });
+                let ink = if dark_fill { 0x00FF_FFFF } else { 0x0069_7283 };
+                let (h, pad) = (y1 - y0, 3.0);
+                let long = (cell.text.chars().count() as f32 * 5.5).min((x1 - x0 - 2.0 * pad).max(0.0));
+                // Numbers sit at the end of their cell, words at its start.
+                let number = cell.text.trim().parse::<f64>().is_ok();
+                let start = if number { x1 - pad - long } else { x0 + pad };
+                block(start, start + long, y0 + h * 0.3, y1 - h * 0.28, ink);
             }
         }
         if s.show_gridlines {
-            let line = 0x00E2_E5EA;
+            let line = 0x00C6_CCD6;
+            let thick = (scale * 0.8).round().max(1.0) as i64;
             for x in &col_x {
-                for y in 0..full_h {
-                    put((x * scale) as i64, i64::from(y), line);
+                for k in 0..thick {
+                    for y in 0..full_h {
+                        put((x * scale) as i64 + k, i64::from(y), line);
+                    }
                 }
             }
             for y in &row_y {
-                for x in 0..full_w {
-                    put(i64::from(x), (y * scale) as i64, line);
+                for k in 0..thick {
+                    for x in 0..full_w {
+                        put(i64::from(x), (y * scale) as i64 + k, line);
+                    }
                 }
             }
         }
