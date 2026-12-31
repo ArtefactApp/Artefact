@@ -73,7 +73,15 @@ fn heading(ui: &mut Ui, area: Rect, eyebrow: &str, title: &str, accent: &str, bo
     // in four pieces, each clipped to where its colour holds.
     let big = ui.ctx.theme.title_size + 20.0;
     let full = format!("{title} {accent}");
-    let l = ui.layout_text(&full, &TextStyle::new(big).weight(Weight::Bold).wrap(width));
+    // The lines are evened out: the narrowest width that needs no more of
+    // them, so no word is left alone on the last.
+    let style = TextStyle::new(big).weight(Weight::Bold);
+    let tall = ui.layout_text(&full, &style.clone().wrap(width)).size.y;
+    let mut even = width;
+    while even > width * 0.6 && ui.layout_text(&full, &style.clone().wrap(even - 8.0)).size.y <= tall {
+        even -= 8.0;
+    }
+    let l = ui.layout_text(&full, &style.wrap(even));
     let (ax, top, height) = l.caret(title.len() + 1);
     let at = vec2(x, y);
     let old = ui.clip;
@@ -94,6 +102,13 @@ fn heading(ui: &mut Ui, area: Rect, eyebrow: &str, title: &str, accent: &str, bo
     let b = ui.layout_text(body, &TextStyle::new(ui.ctx.theme.body_size + 1.0).wrap(width));
     shaded_text(ui, vec2(x, y), &b, c.soft, c.dark);
     y + b.size.y
+}
+
+/// Where the foot of a picture `tall` high comes, standing in the middle of
+/// the room between the text (ending at `head`) and the page's foot.
+fn middle(head: f32, area: Rect, tall: f32) -> f32 {
+    let room = area.max.y - 8.0 - head;
+    head + (room + tall).min(2.0 * room) * 0.5
 }
 
 // ------------------------------------------------------------ page 1
@@ -170,8 +185,9 @@ fn hello(ctx: &mut Context, page: &Page, data: &Data) {
 
 fn desk(ctx: &mut Context, page: &Page) {
     let area = page.area;
+    let mut head = area.min.y;
     region(ctx, ("welcome title", page.index), area, |ui| {
-        heading(
+        head = heading(
             ui,
             area,
             tr("welcome_desk_eyebrow"),
@@ -183,8 +199,8 @@ fn desk(ctx: &mut Context, page: &Page) {
     let w = area.width();
     let gap = 12.0;
     let col = (w - 2.0 * 20.0 - gap) / 2.0;
+    let floor = middle(head, area, 178.0 + gap + 114.0);
     let (left, right) = (area.min.x + 20.0, area.min.x + 20.0 + col + gap);
-    let floor = area.max.y - 8.0;
     let small = 114.0;
     let files = Rect::from_min_size(vec2(left, floor - small), vec2(col, small));
     let list = Rect::from_min_size(vec2(left, files.min.y - gap - 178.0), vec2(col, 178.0));
@@ -226,8 +242,9 @@ fn desk(ctx: &mut Context, page: &Page) {
 
 fn tools(ctx: &mut Context, page: &Page) {
     let area = page.area;
+    let mut head = area.min.y;
     region(ctx, ("welcome title", page.index), area, |ui| {
-        heading(
+        head = heading(
             ui,
             area,
             tr("welcome_tools_eyebrow"),
@@ -237,8 +254,8 @@ fn tools(ctx: &mut Context, page: &Page) {
         );
     });
     let w = area.width();
-    let height = 340.0f32.min(area.height() * 0.6);
-    let stage = Rect::from_min_size(vec2(area.min.x, area.max.y - height), vec2(w, height));
+    let height = 360.0f32.min(area.max.y - head - 24.0);
+    let stage = Rect::from_min_size(vec2(area.min.x, middle(head, area, height) - height), vec2(w, height));
     let sheet_w = (w * 0.55).min(240.0);
     let sheet = Rect::from_center_size(stage.center(), vec2(sheet_w, sheet_w * 1.33));
     fly::card(ctx, page, "sheet", Fly::new(-4.0, (0.0, 220.0), 60), |ctx, off, alpha| {
@@ -293,8 +310,9 @@ fn tools(ctx: &mut Context, page: &Page) {
 
 fn promise(ctx: &mut Context, page: &Page) {
     let area = page.area;
+    let mut head = area.min.y;
     region(ctx, ("welcome title", page.index), area, |ui| {
-        heading(
+        head = heading(
             ui,
             area,
             tr("welcome_promise_eyebrow"),
@@ -307,7 +325,7 @@ fn promise(ctx: &mut Context, page: &Page) {
     let side = 24.0;
     let row_h = 58.0;
     let gap = 10.0;
-    let floor = area.max.y - 8.0;
+    let floor = middle(head, area, 104.0 + 24.0 + 3.0 * row_h + 2.0 * gap);
     let rows = [
         ("ads", Color::GREEN, tr("welcome_promise_1"), 0usize),
         ("account", Color::BLUE, tr("welcome_promise_2"), 1),

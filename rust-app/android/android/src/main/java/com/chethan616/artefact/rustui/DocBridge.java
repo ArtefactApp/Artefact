@@ -274,7 +274,7 @@ final class DocBridge {
         }
         File dir = "id".equals(purpose) ? new File(activity.getFilesDir(), "ids")
                 : "tab-private".equals(purpose) ? new File(activity.getCacheDir(), "artefact-incognito")
-                : "open".equals(purpose) || "tab".equals(purpose) ? docsDir() : new File(activity.getFilesDir(), "picked");
+                : "open".equals(purpose) || "tab".equals(purpose) || "add-files".equals(purpose) ? docsDir() : new File(activity.getFilesDir(), "picked");
         new Thread(() -> report(purpose, copyIn(uris, dir)), "pick-file").start();
     }
 
@@ -391,6 +391,8 @@ final class DocBridge {
         } catch (SecurityException e) {
             Log.w(TAG, "keep folder", e);
         }
+        // Copying a folder takes a while: say that it has begun.
+        toast("Adding " + folderName(tree) + "\u2026");
         scanFolders();
     }
 

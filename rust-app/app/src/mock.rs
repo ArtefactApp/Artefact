@@ -831,6 +831,10 @@ pub struct Data {
     /// Files and pictures picked from the device into Incognito: in no list,
     /// and deleted with the last Incognito tab.
     pub private: Vec<Document>,
+    /// Files were added to the library: its list is to be read again.
+    pub pull_library: bool,
+    /// Which added folder of the device each of its documents is listed under.
+    pub device_files: Vec<(DocId, String)>,
     pub private_photos: Vec<PhotoId>,
     pub documents: Vec<Document>,
     pub notes: Vec<Note>,
@@ -1329,6 +1333,8 @@ impl Data {
         ];
         Self {
             backend: Box::new(crate::backend::MockBackend::with_documents(documents.clone())),
+            pull_library: false,
+            device_files: Vec::new(),
             private: Vec::new(),
             private_photos: Vec::new(),
             documents,

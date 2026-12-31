@@ -18,6 +18,8 @@
 
 pub mod backend;
 pub mod capture;
+#[cfg(not(target_os = "android"))]
+mod desktop_folders;
 pub mod host;
 pub mod i18n;
 pub mod kit;
@@ -424,8 +426,11 @@ impl App for ArtefactApp {
     fn file_dropped(&mut self, ctx: &mut Context, path: &std::path::Path) {
         if path.is_file() {
             host::push_files("open", &format!("{}\t\n", path.display()));
-            ctx.request_repaint();
+        } else if path.is_dir() {
+            host::add_dropped_folder(path);
+            ctx.toast(Some(Icon::Folder), "Folder added to On device");
         }
+        ctx.request_repaint();
     }
 
     fn paused(&mut self, _ctx: &mut Context) {
@@ -472,6 +477,10 @@ impl App for ArtefactApp {
             self.data.touch_recent(id);
             let kind = self.data.doc(id).map_or(mock::DocKind::Pdf, |d| d.kind);
             self.nav.replace(launch::full_route(kind, id));
+        }
+        if std::mem::take(&mut self.data.pull_library) {
+            self.library.pull(&mut self.data);
+            ctx.request_repaint();
         }
         self.take_in_all(ctx);
         self.drop_private();

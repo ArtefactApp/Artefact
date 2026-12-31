@@ -40,6 +40,11 @@ impl LibrarySync {
             data.recents.retain(|r| !private.iter().any(|d| d.id == *r));
             data.documents = listed;
             data.private = private;
+            for (id, folder) in &data.device_files {
+                if let Some(d) = data.documents.iter_mut().find(|d| d.id == *id) {
+                    d.folder = folder.clone();
+                }
+            }
         }
         self.remember(data);
     }

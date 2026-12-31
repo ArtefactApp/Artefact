@@ -26,11 +26,13 @@ pub fn sync(ctx: &mut Context, data: &mut Data) {
         }
     }
     data.backend.rescan();
-    for (id, folder) in added {
-        if let Some(d) = data.documents.iter_mut().find(|d| d.id == id) {
-            d.folder = folder;
+    for (id, folder) in &added {
+        if let Some(d) = data.documents.iter_mut().find(|d| d.id == *id) {
+            d.folder = folder.clone();
         }
     }
+    data.device_files = added;
+    data.pull_library = true;
     names.sort();
     data.phone_folders = names;
     ctx.request_repaint();

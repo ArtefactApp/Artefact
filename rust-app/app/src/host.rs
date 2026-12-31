@@ -847,30 +847,76 @@ pub fn take_files(tag: &str) -> Option<Vec<PathBuf>> {
     take(tag).pop().map(|f| f.into_iter().map(|(p, _)| p).collect())
 }
 
-/// Android's folder picker; the folder's documents are copied in and come
-/// back through [`take_folder_files`].
+/// The folder picker. The folder's documents come back through
+/// [`take_folder_files`] (Android copies them in; a desktop lists them where
+/// they are).
 pub fn pick_folder(ctx: &mut Context) {
+    remember_waker(ctx);
     if ANDROID {
-        remember_waker(ctx);
         ask(ctx, "pick_folder", &[]);
+    } else {
+        desktop_folder(ctx);
     }
 }
 
 /// Looks through the added folders again.
 pub fn scan_folders(ctx: &mut Context) {
+    remember_waker(ctx);
     if ANDROID {
-        remember_waker(ctx);
         ask(ctx, "scan_folders", &[]);
+    } else {
+        desktop_scan();
     }
 }
 
 /// Stops listing the folder `name`.
 pub fn remove_folder(ctx: &mut Context, name: &str) {
+    remember_waker(ctx);
     if ANDROID {
-        remember_waker(ctx);
         ask(ctx, "remove_folder", &[("name", name)]);
+    } else {
+        #[cfg(not(target_os = "android"))]
+        crate::desktop_folders::remove(name);
+        desktop_scan();
     }
 }
+
+/// A folder dropped on the window joins the list.
+pub fn add_dropped_folder(path: &Path) {
+    #[cfg(not(target_os = "android"))]
+    {
+        crate::desktop_folders::add(path);
+        desktop_scan();
+    }
+    #[cfg(target_os = "android")]
+    let _ = path;
+}
+
+/// Walking folders takes a moment: off the drawing thread.
+fn desktop_scan() {
+    #[cfg(not(target_os = "android"))]
+    std::thread::spawn(|| {
+        push_files("device-folders", &crate::desktop_folders::scan());
+        wake();
+    });
+}
+
+#[cfg(not(target_os = "android"))]
+fn desktop_folder(ctx: &mut Context) {
+    let waker = ctx.waker();
+    std::thread::spawn(move || {
+        rust_glass::worker_thread();
+        let Some(folder) = rfd::FileDialog::new().pick_folder() else { return };
+        crate::desktop_folders::add(&folder);
+        push_files("device-folders", &crate::desktop_folders::scan());
+        if let Some(w) = waker {
+            w.wake();
+        }
+    });
+}
+
+#[cfg(target_os = "android")]
+fn desktop_folder(_ctx: &mut Context) {}
 
 /// What the added folders hold now, once after each look: (file, folder).
 pub fn take_folder_files() -> Option<Vec<(PathBuf, String)>> {

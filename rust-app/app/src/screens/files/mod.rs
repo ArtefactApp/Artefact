@@ -102,7 +102,8 @@ const ADD_TYPES: &[&str] = &[
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     prune_copies(data);
     phone::sync(ctx, data);
-    if crate::host::ANDROID {
+    // The user's own folders; only a run with nothing of its own makes them up.
+    if real_folders(data) {
         state.folders = data.phone_folders.clone();
     }
     // Documents picked with "Add files": all join the library, none opens.
@@ -110,8 +111,11 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
         let added = files.iter().filter(|p| data.backend.add_path(p).is_ok()).count();
         if added > 0 {
             data.backend.rescan();
+            data.pull_library = true;
             ctx.haptic(Feel::Confirm);
             ctx.toast(Some(Icon::Plus), crate::i18n::plural("files_count", added as i64));
+        } else if !files.is_empty() {
+            ctx.toast(Some(Icon::Warning), "Artefact can\u{2019}t open those files.");
         }
     }
     let groups = model::groups(state, data);
@@ -195,20 +199,29 @@ fn header_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
             state.scanning_until = ui.ctx.time + SCAN;
             ui.ctx.toast(Some(Icon::Search), "Looking for PDFs\u{2026}");
         }
-        Some(Pick::AddFolder) => add_folder(state, ui.ctx),
+        Some(Pick::AddFolder) => add_folder(state, ui.ctx, data),
         Some(Pick::AddFiles) => crate::host::pick_files(ui.ctx, "add-files", ADD_TYPES, true),
         Some(Pick::StopListing(f)) => {
             crate::host::remove_folder(ui.ctx, &f);
             state.folders.retain(|g| *g != f);
+            // A desktop's files stay where they are: only off the lists.
+            if !crate::host::ANDROID && real_folders(data) {
+                data.documents.retain(|d| d.folder != f);
+                data.phone_folders.retain(|g| *g != f);
+            }
             ui.ctx.toast(Some(Icon::Folder), format!("Stopped listing {f}"));
         }
         None => {}
     }
 }
 
+fn real_folders(data: &Data) -> bool {
+    crate::host::ANDROID || data.data_dir.is_some()
+}
+
 /// What a picker would grant: the next of the phone's folders.
-fn add_folder(state: &mut State, ctx: &mut Context) {
-    if crate::host::ANDROID {
+fn add_folder(state: &mut State, ctx: &mut Context, data: &Data) {
+    if real_folders(data) {
         crate::host::pick_folder(ctx);
         return;
     }
@@ -462,7 +475,7 @@ fn no_rows(state: &mut State, ui: &mut Ui, data: &Data, searching: bool) {
             state.kind = Kind::All;
         } else {
             match state.tab {
-                Tab::Device => add_folder(state, ui.ctx),
+                Tab::Device => add_folder(state, ui.ctx, data),
                 _ => crate::host::pick_documents(ui.ctx),
             }
         }

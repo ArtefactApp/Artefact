@@ -221,10 +221,10 @@ pub fn list(ui: &mut Ui, rect: Rect, key: &str, title: &str, lines: [(&str, bool
         };
         let label_ink = if flat { ink } else { ink.lerp(Color::WHITE, tick) };
         let rest = if flat { tone::ink(dark).alpha(0.06) } else { Color::white(0.20) };
-        let label = ui.layout_text(
-            text,
-            &style(13.0, Weight::Medium).truncate(pill.width() - 8.0 - 24.0 - 10.0 - 12.0),
-        );
+        let room = pill.width() - 8.0 - 24.0 - 10.0 - 10.0;
+        let wide = ui.layout_text(text, &style(13.0, Weight::Medium)).size.x;
+        let size = if wide > room { (13.0 * room / wide).max(10.0) } else { 13.0 };
+        let label = ui.layout_text(text, &style(size, Weight::Medium).truncate(room));
         let mut p = ui.painter();
         p.fill(pill, Corner::Capsule, rest.fade(1.0 - tick));
         p.fill(pill, Corner::Capsule, wash.fade(tick));
