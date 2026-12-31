@@ -469,6 +469,20 @@ impl State {
         crate::host::ANDROID
     }
 
+    /// The camera as a phone shows it, for `--scenario scan-camera`, with
+    /// `pages` pages taken.
+    pub(super) fn camera_demo(&mut self, ctx: &mut Context, pages: usize) {
+        self.seeded = true;
+        self.pages.clear();
+        self.next_id = 1;
+        for _ in 0..pages {
+            self.add_page();
+        }
+        if let Some(mut old) = self.live.replace(live::Live::demo(ctx)) {
+            old.close(ctx);
+        }
+    }
+
     /// Asks the camera app for a photo (for the page of `retake`, or a new one).
     fn camera_app(&mut self, ctx: &mut Context, retake: Option<u32>) -> bool {
         if crate::host::take_photo_file(ctx, CAMERA) {
@@ -574,11 +588,11 @@ pub fn show(
             ctx.toast(Some(Icon::Warning), "That photo couldn't be taken");
         } else {
             read_photos(state, ctx, &dir, files, retake);
-            // A retake is one picture: back to the review.
+            // A retake is one picture: back to the review, as the wave passes.
             if retake.is_some()
-                && let Some(mut cam) = state.live.take()
+                && let Some(cam) = state.live.as_mut()
             {
-                cam.close(ctx);
+                cam.leaving = true;
             }
         }
     }
@@ -669,9 +683,22 @@ pub fn show(
     preview(state, ctx, data, &dir, doc);
     state.persist(&dir);
     if let Some(cam) = state.live.as_mut() {
-        let last = state.pages.last().and_then(|p| p.image(state.look));
-        match live::show(cam, ctx, area, data, &dir, doc, state.pages.len(), last) {
+        let last = state.pages.last();
+        match live::show(cam, ctx, area, data, &dir, doc, last, state.pages.len(), state.look) {
             live::Out::Stay => {}
+            live::Out::Gallery => {
+                if let Some(id) = cam.retake {
+                    // A retake is one picture: from the gallery, then the review.
+                    cam.close(ctx);
+                    state.live = None;
+                    state.retaking = Some(id);
+                    crate::host::pick_photos(ctx, GALLERY, false);
+                } else {
+                    // Pictures picked join the pages; the camera stays up.
+                    state.retaking = None;
+                    crate::host::pick_photos(ctx, GALLERY, true);
+                }
+            }
             out => {
                 let retake = cam.retake;
                 cam.close(ctx);

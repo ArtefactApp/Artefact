@@ -396,6 +396,24 @@ pub fn camera_torch(ctx: &mut Context, on: bool) {
     }
 }
 
+/// The scan camera's zoom: under 1 is the ultra wide, where the camera has
+/// one ([`take_camera_zooms`]). The page is taken at this zoom too.
+pub fn camera_zoom(ctx: &mut Context, x: f32) {
+    if ANDROID {
+        ask(ctx, "zoom", &[("x", &format!("{:.2}", x.max(0.1)))]);
+    }
+}
+
+/// The zooms the scan camera has, smallest and largest, once each time it
+/// starts. The activity sends them down the files channel as one line
+/// `/scan-zoom<TAB>min max`.
+pub fn take_camera_zooms() -> Option<(f32, f32)> {
+    let line = take("scan-zoom").pop()?.into_iter().next()?;
+    let mut it = line.1.split_whitespace().filter_map(|v| v.parse::<f32>().ok());
+    let (lo, hi) = (it.next()?, it.next()?);
+    (lo.is_finite() && hi.is_finite() && lo > 0.0 && hi >= lo).then_some((lo, hi))
+}
+
 static COLOR_FRAME: Mutex<Option<(usize, usize, Vec<u8>)>> = Mutex::new(None);
 
 /// A colour frame from the camera (called by the activity through JNI).

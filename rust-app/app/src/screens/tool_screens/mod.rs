@@ -168,6 +168,14 @@ fn to_viewer(nav: &mut Nav, id: DocId) {
 #[cfg(test)]
 mod captures;
 
+impl State {
+    /// The scan camera as a phone shows it, with `pages` pages taken: a drawn
+    /// frame of a sheet on a desk (`--scenario scan-camera`).
+    pub(crate) fn scan_camera_demo(&mut self, ctx: &mut Context, pages: usize) {
+        self.scan.camera_demo(ctx, pages);
+    }
+}
+
 #[cfg(test)]
 impl State {
     /// Sets whether the PDF of the Encryption screen is protected.

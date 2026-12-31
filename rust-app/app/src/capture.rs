@@ -1469,6 +1469,62 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             );
             Ok(())
         }
+        // The scan camera in each appearance, light and dark (a desktop has
+        // no camera: the frame is drawn): no page yet, pages taken, the
+        // shutter held, 2× chosen, the ••• menu open and a page's wave.
+        "scan-camera" => {
+            let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            for tag in ["plain", "legacy-surface", "legacy-clear", "experimental", "clean"] {
+                for night in [false, true] {
+                    let open = |pages: usize| -> Result<Rig, String> {
+                        let mut rig = rig_at(Route::ToolScreen(ToolKind::Scan), night, size)?;
+                        rig.host.ctx.set_insets([0.0, 36.0, 0.0, 24.0, 0.0]);
+                        rig.host.ctx.theme.legacy_glass = tag.starts_with("legacy");
+                        rig.host.ctx.theme.legacy_surface = if tag == "legacy-clear" { 0.0 } else { 0.3 };
+                        rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                        rig.app.data.prefs.clean = tag == "clean";
+                        rig.app.screens.tool_screens.scan_camera_demo(&mut rig.host.ctx, pages);
+                        rig.step(&still);
+                        rig.settle(1.5);
+                        Ok(rig)
+                    };
+                    let name = |what: &str| format!("scan-{tag}-{}-{what}", if night { "dark" } else { "light" });
+                    let rig = open(0)?;
+                    save(&rig, &name("empty"))?;
+                    let mut rig = open(3)?;
+                    save(&rig, &name("pages"))?;
+                    // The shutter held, then 2×, then the menu.
+                    let shutter = vec2(206.0, 892.0 - 59.0 - 97.0);
+                    rig.press(shutter);
+                    rig.wait(20);
+                    save(&rig, &name("held"))?;
+                    rig.release();
+                    rig.park_pointer();
+                    rig.settle(1.0);
+                    rig.click(vec2(206.0 + 38.0, shutter.y - 91.0));
+                    rig.park_pointer();
+                    rig.settle(1.0);
+                    save(&rig, &name("zoom2"))?;
+                    rig.click(vec2(412.0 - 46.0, 36.0 + 24.0));
+                    rig.park_pointer();
+                    rig.settle(1.5);
+                    save(&rig, &name("menu"))?;
+                    if tag == "plain" {
+                        // A page taken: the wave leaves the shutter.
+                        let mut rig = open(1)?;
+                        rig.click(shutter);
+                        rig.park_pointer();
+                        let mut frames = Vec::new();
+                        for _ in 0..8 {
+                            rig.wait(6);
+                            frames.push(rig.grab(0.0, 0.4));
+                        }
+                        sheet(&frames, 4, &format!("{dir}/{}.png", name("wave")))?;
+                    }
+                }
+            }
+            Ok(())
+        }
         other => Err(format!("no scenario named {other}")),
     }
 }

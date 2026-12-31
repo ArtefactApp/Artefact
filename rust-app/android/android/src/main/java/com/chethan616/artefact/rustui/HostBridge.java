@@ -124,6 +124,8 @@ final class HostBridge {
         /** The sensor's active area and the largest zoom it allows (for the crop on Android 10). */
         android.graphics.Rect active;
         float maxZoom = 1f;
+        /** The widest zoom: under 1 on a phone whose back camera has an ultra wide (the scan only). */
+        float minZoom = 1f;
         boolean hasFlash;
         /** The scan camera: colour preview frames, and full pictures on the shutter. */
         boolean scan;
@@ -943,6 +945,10 @@ final class HostBridge {
                 android.util.Range<Float> range = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
                 if (range != null) {
                     s.maxZoom = Math.max(1f, range.getUpper());
+                    // The scan offers the ultra wide (.5) too; the QR scanner stays at 1 and up.
+                    if (s.scan) {
+                        s.minZoom = Math.max(0.1f, Math.min(1f, range.getLower()));
+                    }
                 }
             }
             Integer sensor = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
@@ -1038,6 +1044,10 @@ final class HostBridge {
                         try {
                             applyLight(s);
                             capture.setRepeatingRequest(request.build(), null, handler);
+                            if (s.scan) {
+                                // The zooms this camera has, for the scan's zoom buttons.
+                                docs.send("scan-zoom", "/scan-zoom\t" + s.minZoom + " " + s.maxZoom + "\n");
+                            }
                         } catch (CameraAccessException | IllegalStateException e) {
                             Log.w(TAG, "repeating", e);
                             end(s);
@@ -1191,6 +1201,8 @@ final class HostBridge {
             if (s.hasFlash && torch) {
                 still.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH);
             }
+            // The page is taken at the zoom the preview shows.
+            applyZoom(s, still);
             // The turn goes in the picture's EXIF, which the scan applies.
             android.util.Size size = new android.util.Size(s.stills.getWidth(), s.stills.getHeight());
             still.set(CaptureRequest.JPEG_ORIENTATION, uprightTurn(s, size.getWidth(), size.getHeight()));
@@ -1251,15 +1263,21 @@ final class HostBridge {
         if (s.hasFlash) {
             s.request.set(CaptureRequest.FLASH_MODE, torch ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
         }
-        float z = Math.max(1f, Math.min(zoom, s.maxZoom));
+        applyZoom(s, s.request);
+    }
+
+    /** The zoom on a request, within what the camera has. */
+    private void applyZoom(Session s, CaptureRequest.Builder request) {
+        float z = Math.max(s.minZoom, Math.min(zoom, s.maxZoom));
         if (Build.VERSION.SDK_INT >= 30) {
-            s.request.set(CaptureRequest.CONTROL_ZOOM_RATIO, z);
+            request.set(CaptureRequest.CONTROL_ZOOM_RATIO, z);
         } else if (s.active != null) {
+            z = Math.max(1f, z);
             int w = Math.round(s.active.width() / z);
             int h = Math.round(s.active.height() / z);
             int x = s.active.left + (s.active.width() - w) / 2;
             int y = s.active.top + (s.active.height() - h) / 2;
-            s.request.set(CaptureRequest.SCALER_CROP_REGION, new android.graphics.Rect(x, y, x + w, y + h));
+            request.set(CaptureRequest.SCALER_CROP_REGION, new android.graphics.Rect(x, y, x + w, y + h));
         }
     }
 
