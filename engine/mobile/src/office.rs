@@ -84,6 +84,152 @@ const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm", "doc", "dot",
 const SLIDE_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const SHEET_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm", "xlsb", "xls", "xlt", "ods", "csv", "tsv"];
 
+const MAX_ZIP_ENTRIES: usize = 65_536;
+const EOCD_SEARCH_LEN: usize = 65_557;
+const ODF_SHEET_MIME: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet";
+const ODF_TEXT_MIME: &[u8] = b"application/vnd.oasis.opendocument.text";
+
+fn u16_le(bytes: &[u8], at: usize) -> Option<u16> {
+    let s = bytes.get(at..at.checked_add(2)?)?;
+    Some(u16::from_le_bytes([s[0], s[1]]))
+}
+
+fn u32_le(bytes: &[u8], at: usize) -> Option<u32> {
+    let s = bytes.get(at..at.checked_add(4)?)?;
+    Some(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+/// Inspect an uncompressed `mimetype` ZIP entry at local header offset `lh_offset`.
+fn read_stored_mimetype(bytes: &[u8], lh_offset: usize) -> Option<&[u8]> {
+    if bytes.get(lh_offset..lh_offset.checked_add(4)?) != Some(b"PK\x03\x04") {
+        return None;
+    }
+    let method = u16_le(bytes, lh_offset.checked_add(8)?)?;
+    if method != 0 {
+        return None;
+    }
+    let comp_size = usize::try_from(u32_le(bytes, lh_offset.checked_add(18)?)?).ok()?;
+    let name_len = usize::from(u16_le(bytes, lh_offset.checked_add(26)?)?);
+    let extra_len = usize::from(u16_le(bytes, lh_offset.checked_add(28)?)?);
+    let data_start = lh_offset.checked_add(30)?.checked_add(name_len)?.checked_add(extra_len)?;
+    if comp_size > 256 {
+        return None;
+    }
+    bytes.get(data_start..data_start.checked_add(comp_size)?)
+}
+
+fn classify_zip_parts(
+    has_word: bool,
+    has_slides: bool,
+    has_sheets_xml: bool,
+    has_sheets_bin: bool,
+    mime: Option<&[u8]>,
+    word_named: Option<&'static str>,
+    sheets_named: Option<&'static str>,
+) -> Option<OfficeFile> {
+    if has_word {
+        return Some(OfficeFile::Word(match word_named {
+            Some(e @ ("docm" | "dotx" | "dotm")) => e,
+            _ => "docx",
+        }));
+    }
+    if has_slides {
+        return Some(OfficeFile::Slides);
+    }
+    if has_sheets_xml {
+        return Some(OfficeFile::Sheets(match sheets_named {
+            Some(e @ ("xlsm" | "xltx" | "xltm")) => e,
+            _ => "xlsx",
+        }));
+    }
+    if has_sheets_bin {
+        return Some(OfficeFile::Sheets("xlsb"));
+    }
+    if mime == Some(ODF_SHEET_MIME) {
+        return Some(OfficeFile::Sheets("ods"));
+    }
+    if mime == Some(ODF_TEXT_MIME) {
+        return Some(OfficeFile::Word(if word_named == Some("ott") { "ott" } else { "odt" }));
+    }
+    None
+}
+
+/// Inspect exact top-level ZIP entry names rather than scanning raw payload bytes, so embedded
+/// `.docx` parts inside `.pptx`/`.xlsx` or nested archives inside plain `.zip` files do not
+/// masquerade as the outer package. Returns `None` only when `bytes` has no valid ZIP structure.
+fn zip_root_kind(bytes: &[u8], word_named: Option<&'static str>, sheets_named: Option<&'static str>) -> Option<Option<OfficeFile>> {
+    let mut has_word = false;
+    let mut has_slides = false;
+    let mut has_sheets_xml = false;
+    let mut has_sheets_bin = false;
+    let mut mime: Option<&[u8]> = None;
+    let mut record = |name: &[u8], lh_offset: usize| match name {
+        b"word/document.xml" => has_word = true,
+        b"ppt/presentation.xml" => has_slides = true,
+        b"xl/workbook.xml" => has_sheets_xml = true,
+        b"xl/workbook.bin" => has_sheets_bin = true,
+        b"mimetype" if mime.is_none() => {
+            mime = read_stored_mimetype(bytes, lh_offset).map(|m| m.trim_ascii());
+        }
+        _ => {}
+    };
+
+    // Prefer the Central Directory when an End of Central Directory record is present.
+    let search_start = bytes.len().saturating_sub(EOCD_SEARCH_LEN);
+    let tail = bytes.get(search_start..).unwrap_or_default();
+    if let Some(rel) = tail.windows(4).rposition(|w| w == b"PK\x05\x06")
+        && let Some(eocd) = search_start.checked_add(rel)
+        && let (Some(total), Some(cd_offset)) = (u16_le(bytes, eocd.checked_add(10)?), u32_le(bytes, eocd.checked_add(16)?))
+        && let Ok(mut at) = usize::try_from(cd_offset)
+        && total > 0
+        && bytes.get(at..at.checked_add(4)?) == Some(b"PK\x01\x02")
+    {
+        let mut parsed = 0usize;
+        for _ in 0..usize::from(total).min(MAX_ZIP_ENTRIES) {
+            if bytes.get(at..at.checked_add(4)?) != Some(b"PK\x01\x02") {
+                break;
+            }
+            let Some(name_len) = u16_le(bytes, at.checked_add(28)?).map(usize::from) else { break };
+            let Some(extra_len) = u16_le(bytes, at.checked_add(30)?).map(usize::from) else { break };
+            let Some(comment_len) = u16_le(bytes, at.checked_add(32)?).map(usize::from) else { break };
+            let Some(lh_offset) = u32_le(bytes, at.checked_add(42)?).and_then(|v| usize::try_from(v).ok()) else { break };
+            let Some(name_start) = at.checked_add(46) else { break };
+            let Some(name) = bytes.get(name_start..name_start.checked_add(name_len)?) else { break };
+            record(name, lh_offset);
+            parsed += 1;
+            let Some(next) = name_start.checked_add(name_len)?.checked_add(extra_len)?.checked_add(comment_len) else { break };
+            at = next;
+        }
+        if parsed > 0 {
+            return Some(classify_zip_parts(has_word, has_slides, has_sheets_xml, has_sheets_bin, mime, word_named, sheets_named));
+        }
+    }
+
+    // Fallback: walk sequential local file headers (handles archives without a trailing EOCD).
+    let mut at = 0usize;
+    let mut parsed = 0usize;
+    while parsed < MAX_ZIP_ENTRIES && bytes.get(at..at.checked_add(4)?) == Some(b"PK\x03\x04") {
+        let Some(flags) = u16_le(bytes, at.checked_add(6)?) else { break };
+        let Some(comp_size) = u32_le(bytes, at.checked_add(18)?).and_then(|v| usize::try_from(v).ok()) else { break };
+        let Some(name_len) = u16_le(bytes, at.checked_add(26)?).map(usize::from) else { break };
+        let Some(extra_len) = u16_le(bytes, at.checked_add(28)?).map(usize::from) else { break };
+        let Some(name_start) = at.checked_add(30) else { break };
+        let Some(name) = bytes.get(name_start..name_start.checked_add(name_len)?) else { break };
+        record(name, at);
+        parsed += 1;
+        // Data-descriptor entries store size after payload, so stop walking after recording this entry.
+        if flags & 0x0008 != 0 {
+            break;
+        }
+        let Some(next) = name_start.checked_add(name_len)?.checked_add(extra_len)?.checked_add(comp_size) else { break };
+        at = next;
+    }
+    if parsed > 0 {
+        return Some(classify_zip_parts(has_word, has_slides, has_sheets_xml, has_sheets_bin, mime, word_named, sheets_named));
+    }
+    None
+}
+
 /// What the bytes of a file are, as far as office documents go, or `None` when it is not one (a
 /// PDF, or anything else). An encrypted package is a compound file whatever the application: its
 /// name decides.
@@ -98,44 +244,58 @@ pub(crate) fn sniff(bytes: &[u8], path: &str) -> Option<OfficeFile> {
     let sheets_named = ext.as_deref().and_then(|e| SHEET_EXTENSIONS.iter().find(|w| **w == e).copied());
     let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     if bytes.starts_with(b"PK\x03\x04") {
-        // a zip package: its part names are plain text in the local headers and the directory
-        if contains(b"word/document.xml") {
-            return Some(OfficeFile::Word(match word_named {
-                Some(e @ ("docm" | "dotx" | "dotm")) => e,
-                _ => "docx",
-            }));
+        if let Some(kind) = zip_root_kind(bytes, word_named, sheets_named) {
+            return kind;
         }
-        if contains(b"ppt/presentation.xml") {
-            return Some(OfficeFile::Slides);
-        }
-        if contains(b"xl/workbook.xml") {
-            return Some(OfficeFile::Sheets(match sheets_named {
-                Some(e @ ("xlsm" | "xltx" | "xltm")) => e,
-                _ => "xlsx",
-            }));
-        }
-        if contains(b"xl/workbook.bin") {
-            return Some(OfficeFile::Sheets("xlsb"));
-        }
-        if contains(b"application/vnd.oasis.opendocument.spreadsheet") {
-            return Some(OfficeFile::Sheets("ods"));
-        }
-        if contains(b"application/vnd.oasis.opendocument.text") {
-            return Some(OfficeFile::Word(if word_named == Some("ott") { "ott" } else { "odt" }));
-        }
-        return None;
+        // Fallback for truncated synthetic buffers without valid ZIP headers.
+        return classify_zip_parts(
+            contains(b"word/document.xml"),
+            contains(b"ppt/presentation.xml"),
+            contains(b"xl/workbook.xml"),
+            contains(b"xl/workbook.bin"),
+            if contains(ODF_SHEET_MIME) {
+                Some(ODF_SHEET_MIME)
+            } else if contains(ODF_TEXT_MIME) {
+                Some(ODF_TEXT_MIME)
+            } else {
+                None
+            },
+            word_named,
+            sheets_named,
+        );
     }
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
-        // a compound file: a Word 97-2003 document, or a password-protected package
+        // Check root-level streams first so embedded Word objects or UTF-16 cell/slide text
+        // containing "WordDocument" never shadow a workbook or presentation.
+        if let Ok(comp) = cfb::CompoundFile::open(std::io::Cursor::new(bytes)) {
+            if comp.is_stream("/WordDocument") {
+                return Some(OfficeFile::Word(if word_named == Some("dot") { "dot" } else { "doc" }));
+            }
+            if comp.is_stream("/Workbook") || (comp.is_stream("/Book") && sheets_named.is_some()) {
+                return Some(OfficeFile::Sheets(if sheets_named == Some("xlt") { "xlt" } else { "xls" }));
+            }
+            if comp.is_stream("/PowerPoint Document") {
+                return Some(OfficeFile::LegacySlides);
+            }
+            if comp.is_stream("/EncryptedPackage") {
+                if slides_named {
+                    return Some(OfficeFile::Slides);
+                }
+                if let Some(e @ ("xlsx" | "xlsm" | "xltx" | "xltm" | "xlsb")) = sheets_named {
+                    return Some(OfficeFile::Sheets(e));
+                }
+                return word_named.filter(|e| matches!(*e, "docx" | "docm" | "dotx" | "dotm")).map(OfficeFile::Word);
+            }
+            return None;
+        }
+        // Fallback for truncated synthetic headers that do not form a full compound file.
         let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
         if contains(&utf16("WordDocument")) {
             return Some(OfficeFile::Word(if word_named == Some("dot") { "dot" } else { "doc" }));
         }
-        // Excel 97-2003: GridCraft reads its workbook stream
         if contains(&utf16("Workbook")) || (contains(&utf16("Book")) && sheets_named.is_some()) {
             return Some(OfficeFile::Sheets(if sheets_named == Some("xlt") { "xlt" } else { "xls" }));
         }
-        // PowerPoint 97-2003
         if contains(&utf16("PowerPoint Document")) {
             return Some(OfficeFile::LegacySlides);
         }
@@ -295,6 +455,96 @@ mod tests {
         };
         assert_eq!(sniff(&legacy("Workbook"), "/a/Old.xls"), Some(OfficeFile::Sheets("xls")));
         assert_eq!(sniff(&legacy("PowerPoint Document"), "/a/Old.ppt"), Some(OfficeFile::LegacySlides));
+    }
+
+    fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut cd = Vec::new();
+        for (name, data) in entries {
+            let offset = out.len() as u32;
+            let nb = name.as_bytes();
+            let dl = data.len() as u32;
+            out.extend_from_slice(b"PK\x03\x04");
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&dl.to_le_bytes());
+            out.extend_from_slice(&dl.to_le_bytes());
+            out.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(nb);
+            out.extend_from_slice(data);
+
+            cd.extend_from_slice(b"PK\x01\x02");
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&dl.to_le_bytes());
+            cd.extend_from_slice(&dl.to_le_bytes());
+            cd.extend_from_slice(&(nb.len() as u16).to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&offset.to_le_bytes());
+            cd.extend_from_slice(nb);
+        }
+        let cd_offset = out.len() as u32;
+        let cd_size = cd.len() as u32;
+        out.extend_from_slice(&cd);
+        let count = entries.len() as u16;
+        out.extend_from_slice(b"PK\x05\x06");
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[test]
+    fn workbooks_and_decks_with_word_text_or_embedded_word_objects_keep_their_kind() -> Result<(), Box<dyn std::error::Error>> {
+        use std::io::Write;
+
+        let word_utf16: Vec<u8> = "WordDocument".encode_utf16().flat_map(u16::to_le_bytes).collect();
+
+        // Real CFB .xls with "WordDocument" inside cell text and an embedded child object.
+        let mut xls_buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut comp = cfb::CompoundFile::create(&mut xls_buf)?;
+            comp.create_stream("/Workbook")?.write_all(&word_utf16)?;
+            comp.create_storage_all("/ObjectPool/_1")?;
+            comp.create_stream("/ObjectPool/_1/WordDocument")?.write_all(b"embedded")?;
+        }
+        assert_eq!(sniff(&xls_buf.into_inner(), "/a/Sheet.xls"), Some(OfficeFile::Sheets("xls")));
+
+        // Real CFB .ppt with "WordDocument" inside slide text and an embedded child object.
+        let mut ppt_buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut comp = cfb::CompoundFile::create(&mut ppt_buf)?;
+            comp.create_stream("/PowerPoint Document")?.write_all(&word_utf16)?;
+            comp.create_storage_all("/ObjectPool/_1")?;
+            comp.create_stream("/ObjectPool/_1/WordDocument")?.write_all(b"embedded")?;
+        }
+        assert_eq!(sniff(&ppt_buf.into_inner(), "/a/Deck.ppt"), Some(OfficeFile::LegacySlides));
+
+        // Valid .pptx containing an embedded .docx whose stored bytes include "word/document.xml".
+        let embedded = stored_zip(&[("word/document.xml", b"<w:document/>")]);
+        let pptx = stored_zip(&[("ppt/embeddings/doc1.docx", &embedded), ("ppt/presentation.xml", b"<p:presentation/>")]);
+        assert_eq!(sniff(&pptx, "/a/Deck.pptx"), Some(OfficeFile::Slides));
+
+        // Valid plain .zip containing a nested Word path must not open as a Word document.
+        let archive = stored_zip(&[("backup/word/document.xml", b"<w:document/>")]);
+        assert_eq!(sniff(&archive, "/a/Archive.zip"), None);
+        Ok(())
     }
 
     #[test]
