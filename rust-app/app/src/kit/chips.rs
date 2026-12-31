@@ -2,7 +2,7 @@
 //! labels and 22 points at the sides, as in the Kotlin app. They are the
 //! library's large button, at a control height that makes it that tall.
 
-use rust_glass::widgets::popup::{fold_offset, glyph_alpha, hand_over, publish_look};
+use rust_glass::widgets::popup::{fold_offset, glyph_alpha, hand_over, over_morph, publish_look};
 use rust_glass::accessibility::Role;
 use rust_glass::prelude::*;
 use std::rc::Rc;
@@ -95,7 +95,9 @@ fn solo(ui: &mut Ui, it: &Item) {
         let shown = glyph_alpha(ui.ctx, menu, 0.22);
         if shown > 0.01 {
             let ink = if it.selected { CHOSEN_INK } else { a.surface().text_color() };
-            ui.painter().text_centered(gel.rect.translate(off), &it.text, ink.fade(shown), gel.scale);
+            // Above the morph's glass, as the library's buttons draw theirs:
+            // under it the returning label was blurred until the fold ended.
+            over_morph(ui, menu).text_centered(gel.rect.translate(off), &it.text, ink.fade(shown), gel.scale);
         }
         return;
     }

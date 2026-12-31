@@ -400,7 +400,14 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // The pill and the fan's drops are one piece of glass. The split button's
     // pull joins them from the first drop leaving until the last has parted.
     let part = smoothstep(0.55, 0.96, fan.tail);
-    let neck = 22.0 * smoothstep(0.0, 0.25, fan.lead) * (1.0 - part);
+    let mut neck = 22.0 * smoothstep(0.0, 0.25, fan.lead) * (1.0 - part);
+    // Closing, every drop heads into the + at once and they shrink as they
+    // go, so a neck between them melted the whole fan into one column that
+    // the +'s white ran up. They fuse with the + only once the last of them
+    // is nearly home, where it takes them in.
+    if !open {
+        neck *= 1.0 - smoothstep(0.04, 0.18, fan.lead);
+    }
     let glow = fan.drops.iter().filter_map(|d| d.gel.glow).max_by(|a, b| a.1.total_cmp(&b.1));
     let drops = fan.drops.iter().map(|d| GlassShape::new(d.gel.rect, Corner::Capsule));
     let bar = PillBar { seconds: state.elapsed, levels: &state.levels };
