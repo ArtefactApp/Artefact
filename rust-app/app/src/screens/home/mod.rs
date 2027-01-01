@@ -736,7 +736,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ui.opacity = old;
         // Menus on a long press.
         if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent | Card::Folder(_)) {
-            card_menu(ui, &hit, held_long, shown, *card, data, nav);
+            card_menu(ui, &hit, held_long, shown, i, *card, data, nav);
         }
         if let Some(a) = action {
             match a {
@@ -928,8 +928,9 @@ fn close_card_menus(ui: &mut Ui, cards: &[Card]) {
     }
 }
 
-/// The menu of a long press on a card: a plain panel floating beside it.
-fn card_menu(ui: &mut Ui, hit: &Response, held: bool, at: Rect, card: Card, data: &mut Data, nav: &mut Nav) {
+/// The menu of a long press on a card, as iOS shows it.
+#[allow(clippy::too_many_arguments)]
+fn card_menu(ui: &mut Ui, hit: &Response, held: bool, at: Rect, i: usize, card: Card, data: &mut Data, nav: &mut Nav) {
     let menu = hit.id.with("ctx");
     let was: bool = ui.ctx.get(menu.with("held"));
     ui.ctx.set(menu.with("held"), held);
@@ -937,7 +938,10 @@ fn card_menu(ui: &mut Ui, hit: &Response, held: bool, at: Rect, card: Card, data
         ui.ctx.set_popup(menu, true);
         ui.ctx.haptic(Feel::Bloom);
     }
-    crate::kit::float_menu::show(ui.ctx, menu, at, 220.0, |ui| {
+    let lift = |ui: &mut Ui, r: Rect, data: &mut Data| {
+        let _ = cards::draw(ui, data, card, r, i, None, true);
+    };
+    crate::kit::float_menu::show(ui.ctx, menu, at, 262.0, data, lift, |ui, data| {
         let mut close = false;
         match card {
             // A document has the file menu of the Files screen.

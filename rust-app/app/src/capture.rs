@@ -556,6 +556,22 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // Cards of the desk held down: the menu under or over each.
+        "float" => {
+            let away = Event::PointerMoved(vec2(-50.0, -50.0));
+            for (n, at) in [vec2(110.0, 330.0), vec2(300.0, 250.0), vec2(110.0, 640.0), vec2(300.0, 700.0)].into_iter().enumerate() {
+                let mut rig = rig_at(Route::Home, dark, size)?;
+                rig.step(&[Event::PointerUp, away.clone()]);
+                rig.settle(3.0);
+                rig.step(&[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+                rig.wait(70);
+                rig.step(&[Event::PointerUp]);
+                rig.step(&[away.clone()]);
+                rig.settle(2.0);
+                save(&rig, &format!("held-{n}"))?;
+            }
+            Ok(())
+        }
         // The empty Incognito grid and its New Tab sheet.
         "incognito" => {
             let away = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];

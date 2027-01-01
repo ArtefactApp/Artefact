@@ -1153,7 +1153,8 @@ impl Overview {
                     }
                     self.menus.push(cid.with("ctx"));
                     let spec = MenuSpec { pinned: tab.pinned, group };
-                    if let Some(act) = tab_menu(ui.ctx, &target, spec) {
+                    let open = (long && !selecting && !is_carried && res.held) || target.secondary_clicked;
+                    if let Some(act) = tab_menu(ui.ctx, &target, open, r, is_row, radius, tab.target, data, spec) {
                         asks.push(Ask::Act(act, id));
                     }
                     if !is_row && !selecting {
@@ -1572,17 +1573,48 @@ struct MenuSpec {
     group: Group,
 }
 
-/// The menu of a long press on a tab, as Safari's: Pin (or Unpin), Select
-/// Tabs, Move to the other group, and Close last, in red.
-fn tab_menu(ctx: &mut Context, target: &Response, spec: MenuSpec) -> Option<Act> {
+/// The menu of a long press on a tab, as iOS shows it: the card lifts off
+/// the blurred grid over Pin (or Unpin), Select Tabs, Move to the other group,
+/// and Close last, in red.
+#[allow(clippy::too_many_arguments)]
+fn tab_menu(
+    ctx: &mut Context,
+    target: &Response,
+    open: bool,
+    at: Rect,
+    is_row: bool,
+    radius: f32,
+    what: Target,
+    data: &mut Data,
+    spec: MenuSpec,
+) -> Option<Act> {
+    let menu = target.id.with("ctx");
+    let was: bool = ctx.get(menu.with("held"));
+    ctx.set(menu.with("held"), open);
+    if open && !was {
+        ctx.set_popup(menu, true);
+        ctx.haptic(Feel::Bloom);
+    }
     let (pin, pin_art) = if spec.pinned { ("Unpin Tab", Line::Unpin) } else { ("Pin Tab", Line::Pin) };
     let move_label = match spec.group {
         Group::Normal => "Move to Incognito",
         Group::Incognito => "Move to Tabs",
     };
-    let width = width_for(ctx, &[], 250.0);
-    let mut chosen = None;
-    context_menu(ctx, target, width, |ui| {
+    let width = width_for(ctx, &[], 262.0);
+    let mut state = (data, None);
+    let lift = |ui: &mut Ui, r: Rect, state: &mut (&mut Data, Option<Act>)| {
+        if is_row {
+            // A pinned row keeps its shape: its name on a white cell.
+            ui.painter().fill(r, Corner::Apple(r.height() * 0.5), Color::WHITE);
+            let name = crate::tabs::title(state.0, what);
+            let l = ui.layout_text(&name, &TextStyle::new(14.0).weight(Weight::Semibold).truncate(r.width() - 32.0));
+            ui.painter().text(vec2(r.min.x + 16.0, r.center().y - l.size.y * 0.5), &l, Color::gray(0.08));
+        } else {
+            card_face(ui, state.0, what, r, radius, 1.0);
+        }
+    };
+    crate::kit::float_menu::show(ctx, menu, at, width, &mut state, lift, |ui, state| {
+        let mut chosen = None;
         if Row::new(pin, Art::Line(pin_art)).show(ui) {
             chosen = Some(Act::Pin(!spec.pinned));
         }
@@ -1596,9 +1628,13 @@ fn tab_menu(ctx: &mut Context, target: &Response, spec: MenuSpec) -> Option<Act>
         if Row::new("Close Tab", Icon::Close).destructive(true).show(ui) {
             chosen = Some(Act::Close);
         }
+        if chosen.is_some() {
+            state.1 = chosen;
+        }
     });
+    let chosen = state.1;
     if chosen.is_some() {
-        ctx.set_popup(target.id.with("ctx"), false);
+        ctx.set_popup(menu, false);
     }
     chosen
 }
