@@ -496,9 +496,13 @@ impl Shell {
                     Move::Push => {
                         let off = vec2(-0.10 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
-                        ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
-                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
-                        });
+                        // Gone once faded: its glass was drawn and read on
+                        // to the end of the slide all the same.
+                        if alpha > 0.002 {
+                            ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
+                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            });
+                        }
                         let off = vec2(0.24 * width * (1.0 - p), 0.0);
                         let alpha = (p * 1.25).clamp(0.0, 1.0);
                         ctx.cached_layer_over(("page", to), off, alpha, under_to, |ctx| {
@@ -514,9 +518,11 @@ impl Shell {
                         });
                         let off = vec2(0.24 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
-                        ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
-                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
-                        });
+                        if alpha > 0.002 {
+                            ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
+                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            });
+                        }
                     }
                     Move::Replace => {
                         ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0 - p, under_from, |ctx| {
@@ -563,6 +569,11 @@ fn hold_under_menus() -> bool {
 /// opened redrew that page, with every glass of it, on every frame of the
 /// slide.
 fn still<R>(ctx: &mut Context, at: f64, f: impl FnOnce(&mut Context) -> R) -> R {
+    // RUST_GLASS_STILL_FROM=0 draws it live, for comparing.
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("RUST_GLASS_STILL_FROM").is_none_or(|v| v != "0")) {
+        return f(ctx);
+    }
     let (time, dt) = (ctx.time, ctx.dt);
     ctx.time = at.min(time);
     ctx.dt = 0.0;
