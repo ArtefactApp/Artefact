@@ -257,6 +257,12 @@ final class HostBridge {
                     case "print":
                         docs.print(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
                         break;
+                    case "kotlin_import":
+                        docs.kotlinImport(uri.getQueryParameter("pairs"), uri.getQueryParameter("uris"));
+                        break;
+                    case "save_as":
+                        docs.saveAs(uri.getQueryParameter("path"), uri.getQueryParameter("name"), uri.getQueryParameter("mime"));
+                        break;
                     case "immersive": {
                         boolean on = "1".equals(uri.getQueryParameter("on"));
                         android.view.Window window = activity.getWindow();
