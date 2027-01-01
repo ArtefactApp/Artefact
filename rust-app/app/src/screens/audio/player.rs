@@ -190,9 +190,11 @@ impl Bar<'_> {
             publish_fill(ui.ctx, id, fill);
         }
         let (under, shown) = (fill_alpha(ui.ctx, id), glyph_alpha(ui.ctx, id, 0.22));
-        ui.painter().fill(pill.scale_from_center(k, k), Corner::Capsule, ink.fade(0.09 * under));
         let l = ui.layout_text(&label, &TextStyle::new(13.0).weight(Weight::Semibold));
-        ui.painter().text(pill.center() - l.size * 0.5, &l, ink.fade(shown));
+        rust_glass::widgets::popup::above_morph(ui, id, |ui| {
+            ui.painter().fill(pill.scale_from_center(k, k), Corner::Capsule, ink.fade(0.09 * under));
+            ui.painter().text(pill.center() - l.size * 0.5, &l, ink.fade(shown));
+        });
         let more_id = id.with("more");
         let mut more: bool = ui.ctx.get(more_id);
         let mut chosen = None;

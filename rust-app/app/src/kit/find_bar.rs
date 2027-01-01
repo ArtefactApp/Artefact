@@ -125,8 +125,10 @@ fn field_capsule(ui: &mut Ui, id: Id, rect: Rect, find: &mut Find, out: &mut Out
         }
         let glyph = ink.fade(glyph_alpha(ui.ctx, menu, 0.22));
         let c = home.center();
-        ui.painter().icon(c, 22.0 * k, Icon::Search, glyph);
-        ui.painter().icon(c + vec2(13.0, 1.0), 11.0 * k, Icon::ChevronDown, glyph);
+        rust_glass::widgets::popup::above_morph(ui, menu, |ui| {
+            ui.painter().icon(c, 22.0 * k, Icon::Search, glyph);
+            ui.painter().icon(c + vec2(13.0, 1.0), 11.0 * k, Icon::ChevronDown, glyph);
+        });
         popup_from(ui.ctx, menu, home, home, OPTIONS_W, |ui| {
             let mark = |on: bool| if on { Art::from(Icon::Check) } else { Art::None };
             if Row::new("Match Case", mark(**case)).show(ui) {

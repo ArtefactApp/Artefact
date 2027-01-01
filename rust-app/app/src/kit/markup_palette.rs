@@ -275,8 +275,10 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
         let wheel_at = wheel_c + fold_offset(ui.ctx, wheel_id);
         let opacity = ui.opacity;
         ui.opacity = opacity * wheel_shown;
-        let mut pt = ui.painter();
-        tool_art::color_wheel(&mut pt, wheel_at, BUTTON * wg.scale, p.color, dark);
+        rust_glass::widgets::popup::above_morph(&mut ui, wheel_id, |ui| {
+            let mut pt = ui.painter();
+            tool_art::color_wheel(&mut pt, wheel_at, BUTTON * wg.scale, p.color, dark);
+        });
         ui.opacity = opacity;
 
         let pid = id.with("plus");
@@ -297,9 +299,11 @@ pub fn show(ctx: &mut Context, area: Rect, p: &Palette) -> Out {
         let at = plus_c + fold_offset(ui.ctx, add_id);
         let disc = Rect::from_center_size(at, Vec2::splat(d));
         let fill = plus_fill(dark);
-        let mut pt = ui.painter();
-        pt.fill(disc, Corner::Capsule, fill.fade(under));
-        plus(&mut pt, at, 12.0 * pg.scale, ink.fade(shown));
+        rust_glass::widgets::popup::above_morph(&mut ui, add_id, |ui| {
+            let mut pt = ui.painter();
+            pt.fill(disc, Corner::Capsule, fill.fade(under));
+            plus(&mut pt, at, 12.0 * pg.scale, ink.fade(shown));
+        });
         ui.opacity = 1.0;
     }
 

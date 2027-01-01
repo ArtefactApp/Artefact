@@ -310,10 +310,12 @@ fn font_disc(state: &State, ui: &mut Ui, rect: Rect, i: usize) {
         nudge = fold_offset(ui.ctx, menu);
     }
     let shown = rect.scale_from_center(sink, sink).translate(nudge);
-    ui.painter().fill(shown, Corner::Capsule, under.fade(fill_a));
     let font = state.marks.labels[i].font;
     let l = ui.layout_text(crate::i18n::tr("photo_font_sample"), &marks::label_style(font, 17.0));
-    ui.painter().text_centered(shown, &l, ink(dark).fade(glyph_a), 1.0);
+    rust_glass::widgets::popup::above_morph(ui, menu, |ui| {
+        ui.painter().fill(shown, Corner::Capsule, under.fade(fill_a));
+        ui.painter().text_centered(shown, &l, ink(dark).fade(glyph_a), 1.0);
+    });
     ui.ctx.set(id, Some(rect));
 }
 

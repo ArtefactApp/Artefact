@@ -388,7 +388,7 @@ impl Select {
                     publish_fill(mu.ctx, more, mu.surface.fill_color().fade(0.0));
                 }
                 let shown = glyph_alpha(mu.ctx, more, 0.22);
-                mu.painter().icon(cell.center(), 16.0 * k, Icon::ChevronRight, ink.fade(shown));
+                rust_glass::widgets::popup::above_morph(&mut mu, more, |mu| mu.painter().icon(cell.center(), 16.0 * k, Icon::ChevronRight, ink.fade(shown)));
                 if let Some(node) = mu.access(res.id, Role::Button, cell) {
                     node.label("More");
                 }
