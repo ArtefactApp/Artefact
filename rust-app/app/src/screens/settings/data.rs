@@ -86,8 +86,8 @@ pub const GROUPS: [Group; 6] = [
             credit(
                 "rust-glass",
                 "The liquid glass and every control",
-                "MIT OR Apache-2.0 · the rust-glass authors",
-                "https://github.com/ArtefactApp/rust-glass",
+                "MIT · Mohammad Amara (MasterKPG) and contributors",
+                "https://github.com/MasterKPG/rust-glass",
             ),
             credit(
                 "PdfCraft for Android",
