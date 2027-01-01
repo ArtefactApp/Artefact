@@ -9,6 +9,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The release key, in the variables the Kotlin app's release workflow sets. With it the APK is the
+// app people have (same id, same key: an update). Without it, a test app that installs beside it.
+val releaseStore = System.getenv("CLEARPDF_UPLOAD_STORE_FILE")?.takeIf { it.isNotBlank() }?.let(::file)
+// The Kotlin app's version code: above 3.0.0-beta.13's, whichever ABI was installed.
+val appVersion = (findProperty("artefact.version") as String?) ?: "3.0.0-beta.14"
+val appVersionCode = run {
+    val m = requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)(?:-[a-z]+(?:\.(\d+))?)?""").matchEntire(appVersion)) { appVersion }
+    val (major, minor, patch) = (1..3).map { m.groupValues[it].toInt() }
+    val pre = if ('-' in appVersion) m.groupValues[4].toIntOrNull() ?: 1 else 99
+    (((major * 100 + minor) * 100 + patch) * 100 + pre) * 10
+}
+
 android {
     namespace = "com.chethan616.artefact.rustui"
     compileSdk = 37
@@ -16,13 +28,24 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.chethan616.artefact.rustui"
+        applicationId = if (releaseStore != null) "com.chethan616.clearpdf" else "com.chethan616.artefact.rustui"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersion
         // Phones, and the x86_64 emulator when build.sh made a library for it.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    signingConfigs {
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = releaseStore
+                storePassword = System.getenv("CLEARPDF_UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("CLEARPDF_UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("CLEARPDF_UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -31,10 +54,12 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // A test app: signed with the debug key so it installs directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
+
+    // The launcher shortcuts name the package, so the released app has its own copy of them.
+    if (releaseStore != null) sourceSets["release"].res.directories.add("src/store/res")
 
     // GlassActivity ships with the library.
     // build.sh passes the library's Java folder (wherever cargo checked it out).
