@@ -1263,7 +1263,7 @@
     <string name="sheet_open_link">Ouvrir le lien</string>
     <string name="msg_link_not_followed">Ce lien mène à un fichier qu\'Artefact ne peut pas ouvrir d\'ici</string>
     <string name="read_aloud_stop_reading">Arrêter la lecture</string>
-    <string name="read_aloud_system_default">Par défaut du système (%1$s)</string>
+    <string name="read_aloud_system_default">Par défaut du système</string>
     <string name="read_aloud_language_selected">Sélectionnée</string>
     <string name="read_aloud_languages_loading">Chargement des langues disponibles…</string>
     <string name="settings_read_aloud_language">Langue de lecture à voix haute</string>

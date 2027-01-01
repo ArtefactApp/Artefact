@@ -994,7 +994,7 @@
     <string name="sheet_open_link">Открыть ссылку</string>
     <string name="msg_link_not_followed">Эта ссылка ведёт к файлу, который Artefact не может открыть отсюда</string>
     <string name="read_aloud_stop_reading">Остановить чтение</string>
-    <string name="read_aloud_system_default">Как в системе (%1$s)</string>
+    <string name="read_aloud_system_default">Как в системе</string>
     <string name="read_aloud_language_selected">Выбрано</string>
     <string name="read_aloud_languages_loading">Загрузка доступных языков…</string>
     <string name="settings_read_aloud_language">Язык чтения вслух</string>
