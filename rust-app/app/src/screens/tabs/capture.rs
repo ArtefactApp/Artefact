@@ -215,6 +215,12 @@ pub fn run(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Result<(
     let search = rig.app.tabs_ui.spots.search;
     tap(&mut rig, search.center());
     rig.park_pointer();
+    let mut opening = Vec::new();
+    for _ in 0..18 {
+        rig.wait(2);
+        opening.push(rig.grab(0.0, 0.18));
+    }
+    sheet(&opening, 9, &tag("5-search-open"))?;
     rig.settle(1.0);
     let mut frames = Vec::new();
     for ch in "de".chars() {
