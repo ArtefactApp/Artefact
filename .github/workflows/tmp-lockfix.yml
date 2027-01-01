@@ -1,0 +1,49 @@
+# Temporary: regenerate engine/Cargo.lock on rust-ui-filter and commit it back, so the
+# CI's --locked steps can resolve again. Delete this file once the lock is committed.
+#
+# It runs from a push to rust-ui-filter (workflow_dispatch needs the file on the default
+# branch first, so the push trigger is what starts it). A push made with GITHUB_TOKEN does
+# not start another run, so committing the lock here cannot loop.
+name: tmp-lockfix
+
+on:
+  push:
+    branches: [rust-ui-filter]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lockfix:
+    name: Regenerate engine/Cargo.lock
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rust-ui-filter
+          fetch-depth: 0
+
+      - name: Install the Rust the engine names
+        working-directory: engine
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+
+      - name: Resolve the workspace and write the lock
+        working-directory: engine
+        run: |
+          cargo metadata --format-version 1 > /dev/null
+          git diff --stat -- Cargo.lock
+
+      - name: Commit the lock
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add engine/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "the lock already matched the manifests, nothing to commit"
+            exit 0
+          fi
+          git commit -m "build(engine): regenerate Cargo.lock so --locked resolves again"
+          git push origin HEAD:rust-ui-filter
