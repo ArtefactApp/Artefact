@@ -88,9 +88,11 @@ impl Core {
                 None => keep.push((op, pending)),
                 Some(Ok(name)) => match pending {
                     Pending::File => {
-                        ctx.toast(Some(Icon::Check), format!("Saved {name}"));
+                        // A real copy is listed and said where it is with Open (`sheet::show`).
                         if self.real {
                             self.exported = Some(name);
+                        } else {
+                            ctx.toast(Some(Icon::Check), format!("Saved {name}"));
                         }
                     }
                     Pending::Hand(how) => self.hand = Some(how),

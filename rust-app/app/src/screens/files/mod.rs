@@ -34,7 +34,7 @@ use empty::Hero;
 use glyphs::{Glyph, Mark};
 use menu::Pick;
 pub use menu::{doc_menu, file_menu};
-pub use model::{Kind, Tab};
+pub use model::{APP_FOLDER, Kind, Tab};
 
 /// Space at both sides of the page.
 const MARGIN: f32 = 16.0;
@@ -196,8 +196,12 @@ fn header_row(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         Some(Pick::Kind(k)) => state.kind = k,
         Some(Pick::ClearRecent) => actions::with(ui.ctx, |s| s.ask_clear_recent()),
         Some(Pick::Refresh) => {
+            // A real look: the library's folders and the phone's added folders again.
             state.scanning_until = ui.ctx.time + SCAN;
-            ui.ctx.toast(Some(Icon::Search), "Looking for PDFs\u{2026}");
+            data.backend.rescan();
+            data.pull_library = true;
+            crate::host::scan_folders(ui.ctx);
+            ui.ctx.toast(Some(Icon::Search), "Looking for files\u{2026}");
         }
         Some(Pick::AddFolder) => add_folder(state, ui.ctx, data),
         Some(Pick::AddFiles) => crate::host::pick_files(ui.ctx, "add-files", ADD_TYPES, true),
@@ -386,7 +390,7 @@ fn content(
         }
     }
     if state.tab == Tab::Recent && !searching {
-        more_places(state, ui);
+        more_places(state, ui, nav);
     }
 }
 
@@ -483,7 +487,7 @@ fn no_rows(state: &mut State, ui: &mut Ui, data: &Data, searching: bool) {
 }
 
 /// "More places": the phone, the photos, and other folders.
-fn more_places(state: &mut State, ui: &mut Ui) {
+fn more_places(state: &mut State, ui: &mut Ui, nav: &mut Nav) {
     group_title(ui, "More places");
     let places: [(&str, Mark, Color); 3] = [
         ("On this device", Glyph::Smartphone.into(), Color::BLUE),
@@ -498,7 +502,11 @@ fn more_places(state: &mut State, ui: &mut Ui) {
                         state.tab = Tab::Device;
                         state.scanning_until = ui.ctx.time + SCAN * 0.6;
                     }
-                    1 => ui.ctx.toast(Some(Icon::Photo), "The photo picker opens here"),
+                    // Photos become a PDF (Kotlin `pickPhotosToPdf`): Create PDF, picking at once.
+                    1 => {
+                        crate::screens::tool_screens::create_from_photos();
+                        nav.push(Route::ToolScreen(ToolKind::Create));
+                    }
                     _ => crate::host::pick_documents(ui.ctx),
                 }
             }
@@ -549,23 +557,40 @@ fn prune_copies(data: &mut Data) {
     let Some(dir) = data.data_dir.as_ref().map(|d| d.join("picked")) else { return };
     let Ok(entries) = std::fs::read_dir(&dir) else { return };
     let mut kept: Vec<std::path::PathBuf> = Vec::new();
+    // In use now: an open tab, the files Combine is gathering, a tool's file.
+    let tabbed: Vec<DocId> = [crate::tabs::Group::Normal, crate::tabs::Group::Incognito]
+        .iter()
+        .flat_map(|g| data.tabs.tabs(*g).iter().map(|t| t.target))
+        .filter_map(|t| match t {
+            crate::tabs::Target::Doc(id) => Some(id),
+            _ => None,
+        })
+        .collect();
     for d in &data.documents {
-        let wanted = d.starred || data.recents.contains(&d.id) || data.tool_doc == Some(d.id);
+        let wanted = d.starred
+            || data.recents.contains(&d.id)
+            || data.tool_doc == Some(d.id)
+            || data.combine_files.contains(&d.id)
+            || tabbed.contains(&d.id);
         if wanted && let Some(p) = data.backend.path(d.id) {
             kept.push(p);
         }
     }
+    // Never a file picked a moment ago (a screen may be about to use it).
+    let settled = std::time::SystemTime::now() - std::time::Duration::from_secs(24 * 60 * 60);
     for f in data.folders.iter().flat_map(|f| f.files.iter()).filter(|f| !f.path.is_empty()) {
         kept.push(std::path::PathBuf::from(&f.path));
     }
     let mut removed = false;
     for e in entries.flatten() {
         let p = e.path();
-        if p.is_file() && !kept.iter().any(|k| *k == p) {
+        let old = e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < settled);
+        if p.is_file() && old && !kept.iter().any(|k| *k == p) {
             removed |= std::fs::remove_file(&p).is_ok();
         }
     }
     if removed {
         data.backend.rescan();
+        data.pull_library = true;
     }
 }

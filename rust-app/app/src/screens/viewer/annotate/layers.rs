@@ -175,6 +175,13 @@ impl DrawState {
         }
     }
 
+    /// The length in page points of the line being drawn along the ruler.
+    pub fn ruled_length(&self) -> Option<f32> {
+        self.ruled?;
+        let pts = &self.strokes.get(self.current?)?.live.points;
+        Some((*pts.last()? - *pts.first()?).length())
+    }
+
     pub fn clear(&mut self) {
         self.strokes.clear();
         self.done.clear();
@@ -340,8 +347,13 @@ impl Annotator {
         match ev {
             Ev::Down(at) => {
                 let Some(page) = map.page_at(at) else { return };
-                // Started along the ruler, the line keeps to its edge.
-                self.draw.ruled = self.ruler_edge(at);
+                // Started along the ruler, the line keeps to its edge, the ink
+                // laid beside the edge (not under the ruler), with a tick.
+                let half = self.ink_style().width * map.scale(page) * 0.5;
+                self.draw.ruled = self.ruler_edge(at).map(|(a, d, out)| (a + out * half, d));
+                if self.draw.ruled.is_some() {
+                    ui.ctx.haptic(Feel::Tap);
+                }
                 let at = self.draw.ruled.map_or(at, |(a, d)| a + d * (at - a).dot(d));
                 let pt = map.to_page(page, at);
                 self.draw.undone.clear();

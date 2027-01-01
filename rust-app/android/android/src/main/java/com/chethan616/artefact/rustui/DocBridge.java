@@ -86,11 +86,101 @@ final class DocBridge {
     private String picking = "open";
 
     private final ActivityResultLauncher<Uri> treePicker;
+    /** Save as: the system's "create document" screen (any type, so a plain activity result). */
+    private final ActivityResultLauncher<Intent> creator;
+    /** The staged file Save as writes, while its screen is open. */
+    private File saving;
 
     DocBridge(AppCompatActivity activity) {
         this.activity = activity;
         treePicker = activity.registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::treePicked);
         picker = activity.registerForActivityResult(new ActivityResultContracts.OpenMultipleDocuments(), this::picked);
+        creator = activity.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
+            File file = saving;
+            saving = null;
+            Uri target = r.getData() == null ? null : r.getData().getData();
+            if (file == null || target == null || r.getResultCode() != android.app.Activity.RESULT_OK) {
+                return;
+            }
+            writer.execute(() -> {
+                try (InputStream in = new FileInputStream(file);
+                     OutputStream out = activity.getContentResolver().openOutputStream(target, "wt")) {
+                    if (out == null) {
+                        throw new IllegalStateException("no stream");
+                    }
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0; ) {
+                        out.write(buf, 0, n);
+                    }
+                    toast("Saved as " + safe(displayName(target)));
+                } catch (Exception e) {
+                    Log.w(TAG, "save as", e);
+                    toast("Couldn’t save the file there.");
+                }
+            });
+        });
+    }
+
+    /**
+     * The update from the Kotlin app, once: its working copies are tied to the documents they came
+     * from ({@code pairs}: {@code path TAB uri} lines), and the documents of its Recent with no copy
+     * left ({@code uris}, one per line) are copied in again with the access Android kept for the
+     * package. Those go to Rust as {@code kotlin-recent}. Nothing is shown.
+     */
+    void kotlinImport(String pairs, String uris) {
+        new Thread(() -> {
+            if (pairs != null) {
+                for (String line : pairs.split("\n")) {
+                    int tab = line.indexOf('\t');
+                    if (tab > 0) {
+                        try {
+                            remember(new File(line.substring(0, tab)), Uri.parse(line.substring(tab + 1)));
+                        } catch (Exception e) {
+                            Log.w(TAG, "kotlin tie", e);
+                        }
+                    }
+                }
+            }
+            List<Uri> list = new ArrayList<>();
+            if (uris != null) {
+                for (String u : uris.split("\n")) {
+                    if (!u.trim().isEmpty()) {
+                        list.add(Uri.parse(u.trim()));
+                    }
+                }
+            }
+            if (list.isEmpty()) {
+                return;
+            }
+            StringBuilder lines = new StringBuilder();
+            for (String[] g : copyIn(trusted(list), docsDir())) {
+                lines.append(g[0]).append('\t').append(g[1]).append('\n');
+            }
+            send("kotlin-recent", lines.toString());
+        }, "kotlin-import").start();
+    }
+
+    /** Save as: the system lets the person choose where and under what name. */
+    void saveAs(String path, String name, String mime) {
+        File file = shared(path);
+        if (file == null) {
+            Log.w(TAG, "save as: not a shared file: " + path);
+            toast("The file couldn’t be read.");
+            return;
+        }
+        String display = name == null || name.isEmpty() ? file.getName() : safe(name);
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mimeOf(display, mime))
+                .putExtra(Intent.EXTRA_TITLE, display);
+        saving = file;
+        try {
+            creator.launch(intent);
+        } catch (Exception e) {
+            saving = null;
+            Log.w(TAG, "save as", e);
+            toast("No app on this phone can do that.");
+        }
     }
 
     // ----- coming in -----
@@ -543,17 +633,57 @@ final class DocBridge {
         return n.endsWith(".md") || n.endsWith(".markdown");
     }
 
+    /**
+     * Ties the app's copy to the document another app lent it, so saving the copy writes the
+     * document back (as the Kotlin app's {@code writeBack}): Markdown always (its editor saves
+     * back), any other document only when the lender lets the app write to it. A read-only
+     * lender (a chat app, the media picker) keeps its file; the changes stay in Artefact's copy.
+     */
     private void remember(File copy, Uri source) {
-        if (!markdown(copy) || !"content".equals(source.getScheme())) {
+        if (!"content".equals(source.getScheme())) {
             return;
         }
+        boolean md = markdown(copy);
         try {
             activity.getContentResolver().takePersistableUriPermission(source,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (SecurityException notOffered) {
             // The grant lasts as long as the activity; saving back works until then.
         }
-        sources().edit().putString(copy.getAbsolutePath(), source.toString()).apply();
+        if (!md && !canWrite(source)) {
+            sources().edit().remove(copy.getAbsolutePath()).apply();
+            return;
+        }
+        sources().edit().putString(copy.getAbsolutePath(), source.toString())
+                .putLong("written:" + copy.getAbsolutePath(), copy.lastModified()).apply();
+    }
+
+    /** Whether the app may write to {@code uri} (Kotlin {@code DocumentFiles.canWrite}). */
+    private boolean canWrite(Uri uri) {
+        try {
+            if (android.provider.DocumentsContract.isDocumentUri(activity, uri)) {
+                try (Cursor c = activity.getContentResolver().query(uri,
+                        new String[] {android.provider.DocumentsContract.Document.COLUMN_FLAGS}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && !c.isNull(0)
+                            && (c.getInt(0) & android.provider.DocumentsContract.Document.FLAG_SUPPORTS_WRITE) == 0) {
+                        return false;
+                    }
+                }
+            }
+            for (android.content.UriPermission p : activity.getContentResolver().getPersistedUriPermissions()) {
+                if (p.getUri().equals(uri) && p.isWritePermission()) {
+                    return true;
+                }
+            }
+            ParcelFileDescriptor fd = activity.getContentResolver().openFileDescriptor(uri, "wa");
+            if (fd != null) {
+                fd.close();
+                return true;
+            }
+        } catch (Exception ignored) {
+            // Not writable.
+        }
+        return false;
     }
 
     /** Quick Preview hands over its copy and the address it was made from. */
@@ -579,18 +709,61 @@ final class DocBridge {
         if (source == null) {
             return;
         }
+        writer.execute(() -> writeBack(path, source, true));
+    }
+
+    /**
+     * Writes the copy over its lender's document. When that is refused, the copy is no longer tied
+     * to it (so opening the document again never replaces the changes kept in the copy) and the
+     * person is told where the changes are, once.
+     */
+    private void writeBack(String path, String source, boolean say) {
+        File copy = new File(path);
+        if (!copy.isFile()) {
+            sources().edit().remove(path).remove("written:" + path).apply();
+            return;
+        }
+        long stamp = copy.lastModified();
+        try (InputStream in = new FileInputStream(copy);
+             OutputStream out = activity.getContentResolver().openOutputStream(Uri.parse(source), "wt")) {
+            if (out == null) {
+                throw new IllegalStateException("no stream");
+            }
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                out.write(buf, 0, n);
+            }
+            sources().edit().putLong("written:" + path, stamp).apply();
+        } catch (Exception e) {
+            Log.w(TAG, "save back", e);
+            sources().edit().remove(path).remove("written:" + path).apply();
+            if (say) {
+                toast("Saved in Artefact. The original file couldn’t be changed.");
+            }
+        }
+    }
+
+    /**
+     * The app is stopping: every lent document whose copy changed since it was last written back
+     * goes back now (the saves made as the app left may land a moment after this is called).
+     */
+    void sweepBack() {
         writer.execute(() -> {
-            try (InputStream in = new FileInputStream(path);
-                 OutputStream out = activity.getContentResolver().openOutputStream(Uri.parse(source), "wt")) {
-                if (out == null) {
-                    return;
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            for (java.util.Map.Entry<String, ?> e : sources().getAll().entrySet()) {
+                String path = e.getKey();
+                if (path.startsWith("written:") || !(e.getValue() instanceof String)) {
+                    continue;
                 }
-                byte[] buf = new byte[65536];
-                for (int n; (n = in.read(buf)) > 0; ) {
-                    out.write(buf, 0, n);
+                File copy = new File(path);
+                long written = sources().getLong("written:" + path, 0);
+                if (copy.isFile() && copy.lastModified() > written) {
+                    writeBack(path, (String) e.getValue(), false);
                 }
-            } catch (Exception e) {
-                Log.w(TAG, "save back", e);
             }
         });
     }

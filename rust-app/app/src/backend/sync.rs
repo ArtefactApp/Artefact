@@ -40,6 +40,18 @@ impl LibrarySync {
             data.recents.retain(|r| !private.iter().any(|d| d.id == *r));
             data.documents = listed;
             data.private = private;
+            // The app's own files (made by its tools, scans, copies of what other
+            // apps lent, the Kotlin app's working copies) are one group, whatever
+            // folder inside the app they sit in.
+            if let Some(own) = data.data_dir.clone() {
+                let device = own.join("device");
+                let backend = &data.backend;
+                for d in &mut data.documents {
+                    if backend.path(d.id).is_some_and(|p| p.starts_with(&own) && !p.starts_with(&device)) {
+                        d.folder = crate::screens::files::APP_FOLDER.to_string();
+                    }
+                }
+            }
             for (id, folder) in &data.device_files {
                 if let Some(d) = data.documents.iter_mut().find(|d| d.id == *id) {
                     d.folder = folder.clone();

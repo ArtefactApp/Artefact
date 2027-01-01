@@ -22,6 +22,14 @@ pub struct State {
     picking: bool,
 }
 
+/// Files ▸ Photos asked for photos to become a PDF: the picker opens at once.
+static FROM_PHOTOS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Opens the photo picker as soon as Create PDF shows.
+pub fn from_photos() {
+    FROM_PHOTOS.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Most files made into one PDF at once.
 const MOST: usize = 12;
 /// What "Browse files" offers.
@@ -89,6 +97,9 @@ pub fn show(
     );
     if out.back && !busy {
         nav.back();
+    }
+    if !busy && FROM_PHOTOS.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        pick = Some(&["image/*"]);
     }
     if scan {
         nav.replace(Route::ToolScreen(ToolKind::Scan));

@@ -172,7 +172,8 @@ pub fn show(
                 for path in &files {
                     state.add_path(data, path);
                 }
-                data.backend.rescan();
+                // The picked files join the lists too.
+                data.pull_library = true;
             }
             None => ctx.request_repaint(),
         }

@@ -154,12 +154,22 @@ impl Shape {
     }
 }
 
-/// The ruler on the page: where it is on screen and how it is turned.
+/// The ruler on the page, as Apple's Markup has it: one finger moves it, two
+/// turn it (about the fingers), it holds at 0°, 45°, 90° and 135° with a tick,
+/// its angle shows in the middle, marks along its edges are millimetres and
+/// centimetres of the page, a line drawn along an edge keeps to it (and the
+/// middle shows the line's length), and the Ruler tool puts it away.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Ruler {
     pub on: bool,
     pub center: Option<Vec2>,
+    /// The angle it lies at (held at a snap angle when near one).
     pub angle: f32,
+    /// Where the fingers turned it to, before the snap.
+    raw: f32,
+    /// The snap angle it is held at (degrees), to tick once on entering.
+    held: Option<i32>,
+    pinching: bool,
     drag: Option<Vec2>,
 }
 
@@ -167,6 +177,35 @@ pub(super) struct Ruler {
 const RULER_H: f32 = 64.0;
 const RULER_GRIP: f32 = RULER_H * 0.5 - 8.0;
 const RULER_SNAP: f32 = 22.0;
+/// How close (degrees) to a multiple of 45° the ruler is held there.
+const ANGLE_SNAP: f32 = 3.0;
+/// Page points in a millimetre.
+const PT_PER_MM: f32 = 72.0 / 25.4;
+
+/// The ruler's angle after the snap, and the snap angle in degrees (0..360)
+/// when it holds at one.
+pub(super) fn snap_angle(raw: f32) -> (f32, Option<i32>) {
+    let deg = raw.to_degrees();
+    let nearest = (deg / 45.0).round() * 45.0;
+    if (deg - nearest).abs() <= ANGLE_SNAP {
+        (nearest.to_radians(), Some((nearest as i32).rem_euclid(360)))
+    } else {
+        (raw, None)
+    }
+}
+
+/// The angle the readout shows: how far the ruler leans from level, 0° to 90°
+/// either way (a ruler turned half round is the same ruler).
+pub(super) fn shown_degrees(angle: f32) -> i32 {
+    let d = angle.to_degrees().rem_euclid(180.0).round() as i32 % 180;
+    if d > 90 { 180 - d } else { d }
+}
+
+/// A length in page points, as the readout says it: "4.2 cm".
+pub(super) fn length_label(points: f32) -> String {
+    let cm = points / PT_PER_MM / 10.0;
+    if cm < 10.0 { format!("{cm:.1} cm") } else { format!("{cm:.0} cm") }
+}
 /// The popovers' widths.
 const OPTIONS_W: f32 = 270.0;
 const MENU_W: f32 = 250.0;
@@ -384,6 +423,8 @@ impl Annotator {
         if t == PaletteTool::Ruler {
             self.ruler.on = !self.ruler.on;
             if self.ruler.on && self.ruler.center.is_none() {
+                self.ruler.raw = 0.0;
+                self.ruler.held = Some(0);
                 let v = map.view();
                 self.ruler.center = Some(v.center());
                 self.ruler.angle = 0.0;
@@ -749,13 +790,14 @@ impl Annotator {
         }
     }
 
-    /// The ruler's edge a stroke starting at `at` follows: a point on it and
-    /// its direction.
-    pub(super) fn ruler_edge(&self, at: Vec2) -> Option<(Vec2, Vec2)> {
+    /// The ruler's edge a stroke starting at `at` follows: a point on it, its
+    /// direction, and the way out of the ruler across it.
+    pub(super) fn ruler_edge(&self, at: Vec2) -> Option<(Vec2, Vec2, Vec2)> {
         let (c, d, n) = self.ruler_frame()?;
         let off = (at - c).dot(n);
         let from_edge = off.abs() - RULER_H * 0.5;
-        (from_edge > -8.0 && from_edge < RULER_SNAP).then(|| (c + n * (RULER_H * 0.5 * off.signum()), d))
+        let out = n * off.signum();
+        (from_edge > -8.0 && from_edge < RULER_SNAP).then(|| (c + out * (RULER_H * 0.5), d, out))
     }
 
     /// The ruler on the pages: a long band with marks along its edges and its
@@ -767,16 +809,52 @@ impl Annotator {
         }
         let Some(c0) = self.ruler.center else { return };
         let view = map.view();
-        // Two fingers on it turn it and move it.
-        let grip = Rect::from_center_size(c0, vec2(220.0, 180.0));
-        if self.ruler.on
-            && let Some(p) = ui.pinch(Id::new("markup ruler pinch"), grip)
-        {
-            self.ruler.angle += p.rotation_delta;
-            self.ruler.center = Some(c0 + p.pan_delta);
-            ui.ctx.request_repaint();
+        // Two fingers anywhere on it turn it about them and move it: the band is
+        // covered by overlapping pieces, each the box round a stretch of it.
+        let d0 = vec2(self.ruler.angle.cos(), self.ruler.angle.sin());
+        let reach0 = (view.width().powi(2) + view.height().powi(2)).sqrt() * 0.6;
+        let mut pinch = None;
+        if self.ruler.on {
+            let (piece, step) = (RULER_H * 5.0, RULER_H * 2.5);
+            let along = (view.center() - c0).dot(d0);
+            let (from, to) = (((along - reach0) / step).floor() as i32, ((along + reach0) / step).ceil() as i32);
+            for k in from..=to {
+                let mid = c0 + d0 * (k as f32 * step);
+                let half = vec2(d0.x.abs(), d0.y.abs()) * (piece * 0.5) + vec2(d0.y.abs(), d0.x.abs()) * (RULER_H * 0.75);
+                let grip = Rect::from_center_size(mid, half * 2.0);
+                if let Some(p) = ui.pinch(Id::new("markup ruler pinch"), grip) {
+                    pinch = Some(p);
+                }
+            }
         }
+        match pinch {
+            Some(p) => {
+                if !self.ruler.pinching {
+                    self.ruler.pinching = true;
+                    self.ruler.raw = self.ruler.angle;
+                    self.ruler.drag = None;
+                }
+                let before = self.ruler.angle;
+                self.ruler.raw += p.rotation_delta;
+                let (angle, held) = snap_angle(self.ruler.raw);
+                if held.is_some() && held != self.ruler.held {
+                    ui.ctx.haptic(Feel::Tap);
+                }
+                self.ruler.angle = angle;
+                self.ruler.held = held;
+                // Turned about the middle of the fingers, as a ruler under two fingers turns.
+                let turn = angle - before;
+                let (sin, cos) = turn.sin_cos();
+                let r = c0 - p.center;
+                self.ruler.center = Some(p.center + vec2(r.x * cos - r.y * sin, r.x * sin + r.y * cos) + p.pan_delta);
+                ui.ctx.request_repaint();
+            }
+            None => self.ruler.pinching = false,
+        }
+        // Never lost off the screen.
         let c = self.ruler.center.unwrap_or(c0);
+        let c = vec2(c.x.clamp(view.min.x, view.max.x), c.y.clamp(view.min.y, view.max.y));
+        self.ruler.center = Some(c);
         let d = vec2(self.ruler.angle.cos(), self.ruler.angle.sin());
         let n = vec2(-d.y, d.x);
         let len = view.width().max(view.height()) * 2.4;
@@ -798,21 +876,32 @@ impl Annotator {
         band.close();
         p.fill_path(&band, fill);
         p.stroke_path(&band, &Pen::new(0.6).join(LineJoin::Miter), edge);
-        // Marks every 8 points, longer every fifth, on both edges, where the
-        // screen is.
+        // Millimetres and centimetres of the page under it (so a line drawn along
+        // it measures the page), longer every 5 mm and every cm, on both edges,
+        // where the screen is. Zoomed far out, the millimetres give way.
+        let page = map.page_at(c).unwrap_or(map.visible().start);
+        let mm = (map.scale(page) * PT_PER_MM).max(0.5);
+        let unit = if mm >= 3.5 { 1 } else { 5 };
+        let spacing = mm * unit as f32;
         let reach = (view.width().powi(2) + view.height().powi(2)).sqrt() * 0.6;
         let along = (view.center() - c).dot(d);
-        let (from, to) = (((along - reach) / 8.0).floor() as i32, ((along + reach) / 8.0).ceil() as i32);
-        for k in from.max(-((l / 8.0) as i32))..=to.min((l / 8.0) as i32) {
-            let t = k as f32 * 8.0;
-            let size = if k % 5 == 0 { 12.0 } else { 6.0 };
+        let (from, to) = (((along - reach) / spacing).floor() as i32, ((along + reach) / spacing).ceil() as i32);
+        let most = (l / spacing) as i32;
+        for k in from.max(-most)..=to.min(most) {
+            let t = k as f32 * spacing;
+            let at_mm = k * unit;
+            let size = if at_mm % 10 == 0 { 14.0 } else if at_mm % 5 == 0 { 10.0 } else { 6.0 };
             for side in [-1.0f32, 1.0] {
                 let a = c + d * t + n * (h * side);
-                p.line(a, a - n * (size * side), 0.8, tick);
+                p.line(a, a - n * (size * side), if size > 10.0 { 1.0 } else { 0.8 }, tick);
             }
         }
-        let deg = (self.ruler.angle.to_degrees().rem_euclid(180.0)).round() as i32 % 180;
-        let label = ui.layout_text(&format!("{deg}\u{b0}"), &TextStyle::new(15.0).weight(Weight::Semibold));
+        // The length of a line being drawn along it, else its angle.
+        let text = match self.draw.ruled_length() {
+            Some(points) => length_label(points),
+            None => format!("{}\u{b0}", shown_degrees(self.ruler.angle)),
+        };
+        let label = ui.layout_text(&text, &TextStyle::new(15.0).weight(Weight::Semibold));
         let mut p = ui.painter();
         p.opacity = shown;
         p.text(c - label.size * 0.5, &label, if dark { Color::WHITE } else { Color::BLACK });
@@ -1249,5 +1338,40 @@ mod tests {
         assert_eq!(grid_color(0, 11), 0x000000);
         let luma = |rgb: Rgb| color_of(rgb).luma();
         assert!(luma(grid_color(1, 3)) < luma(grid_color(9, 3)));
+    }
+}
+
+#[cfg(test)]
+mod ruler_tests {
+    use super::*;
+
+    #[test]
+    fn holds_at_the_eighths_of_a_turn() {
+        let (a, held) = snap_angle(2.0f32.to_radians());
+        assert_eq!((a, held), (0.0, Some(0)));
+        let (a, held) = snap_angle(46.5f32.to_radians());
+        assert!((a.to_degrees() - 45.0).abs() < 1e-3);
+        assert_eq!(held, Some(45));
+        let (a, held) = snap_angle(30.0f32.to_radians());
+        assert!((a.to_degrees() - 30.0).abs() < 1e-3);
+        assert_eq!(held, None);
+        assert_eq!(snap_angle((-91.0f32).to_radians()).1, Some(270));
+    }
+
+    #[test]
+    fn reads_the_lean_from_level() {
+        assert_eq!(shown_degrees(0.0), 0);
+        assert_eq!(shown_degrees(30f32.to_radians()), 30);
+        assert_eq!(shown_degrees(150f32.to_radians()), 30);
+        assert_eq!(shown_degrees((-30f32).to_radians()), 30);
+        assert_eq!(shown_degrees(90f32.to_radians()), 90);
+        assert_eq!(shown_degrees(180f32.to_radians()), 0);
+    }
+
+    #[test]
+    fn says_lengths_in_centimetres() {
+        // An inch is 72 points, 2.54 cm.
+        assert_eq!(length_label(72.0), "2.5 cm");
+        assert_eq!(length_label(72.0 * 10.0), "25 cm");
     }
 }

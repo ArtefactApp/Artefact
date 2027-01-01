@@ -155,7 +155,38 @@ pub fn open(nav: &mut Nav, data: &mut Data, doc: DocId) {
     }
 }
 
+/// A copy of the file under a free name ("Report copy.pdf"): beside it on a
+/// desktop, with the app's documents on a phone (a folder of the phone is
+/// only read, and its copies follow the folder). Listed at once, with Open.
 fn duplicate(ctx: &mut Context, data: &mut Data, d: &Document) {
+    if let Some(src) = data.backend.path(d.id) {
+        let ext = extension(&d.name).unwrap_or_else(|| d.kind.extension().to_string());
+        let stem = format!("{} copy", stem(&d.name));
+        let beside = src.parent().filter(|p| !crate::host::ANDROID && !p.starts_with(std::env::temp_dir()));
+        let dir = beside.map_or_else(|| crate::screens::tool_screens::output_dir(data), |p| p.to_path_buf());
+        let to = crate::screens::tool_screens::free_path(&dir, &stem, &ext);
+        if data.backend.open_dirty().contains(&d.id) {
+            // Open with changes not saved: the engine writes the copy with them.
+            let t = data.backend.save_as(d.id, &to);
+            DUPES.lock().unwrap_or_else(|e| e.into_inner()).push((t, to));
+            return;
+        }
+        match std::fs::copy(&src, &to) {
+            Ok(_) => match data.adopt_file(&to, true) {
+                Some(id) => {
+                    let name = to.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    crate::screens::tool_screens::offer_open(ctx, id, format!("Duplicated as {name}"));
+                }
+                None => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t duplicate the file."),
+            },
+            Err(e) => {
+                log::warn!("duplicate: {e}");
+                ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t duplicate the file. Is the phone full?");
+            }
+        }
+        return;
+    }
+    // The mock's documents have no file.
     let id = DocId(data.new_id());
     let name = format!("{} copy.{}", d.title(), d.kind.extension());
     data.documents.push(Document {
@@ -169,6 +200,32 @@ fn duplicate(ctx: &mut Context, data: &mut Data, d: &Document) {
     ctx.toast(Some(Icon::Copy), format!("Duplicated as {name} in Downloads"));
 }
 
+/// Duplicates the engine is writing (open documents with changes).
+static DUPES: std::sync::Mutex<Vec<(crate::backend::Ticket, std::path::PathBuf)>> = std::sync::Mutex::new(Vec::new());
+
+/// Duplicates written since the last frame: listed, with Open.
+fn poll_dupes(ctx: &mut Context, data: &mut Data) {
+    let waiting = std::mem::take(&mut *DUPES.lock().unwrap_or_else(|e| e.into_inner()));
+    let mut left = Vec::new();
+    for (t, to) in waiting {
+        match data.backend.take_done(t) {
+            None => left.push((t, to)),
+            Some(Ok(_)) if to.is_file() => match data.adopt_file(&to, true) {
+                Some(id) => {
+                    let name = to.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    crate::screens::tool_screens::offer_open(ctx, id, format!("Duplicated as {name}"));
+                }
+                None => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t duplicate the file."),
+            },
+            Some(_) => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t duplicate the file."),
+        }
+    }
+    if !left.is_empty() {
+        ctx.request_repaint();
+        DUPES.lock().unwrap_or_else(|e| e.into_inner()).extend(left);
+    }
+}
+
 /// Removes files from every list, moving them into Recently Deleted when the
 /// backend supports it.
 fn delete(ctx: &mut Context, data: &mut Data, ids: &[DocId]) {
@@ -180,9 +237,35 @@ fn delete(ctx: &mut Context, data: &mut Data, ids: &[DocId]) {
     with(ctx, |s| s.selection.retain(|d| !ids.contains(d)));
 }
 
-/// The full name a rename gives a file: the new title, the old extension.
+/// The full name a rename gives a file: the new title, the file's own
+/// extension ("data.csv" stays a .csv, never becomes an .xlsx).
 fn renamed(d: &Document, title: &str) -> String {
-    format!("{}.{}", title.trim(), d.kind.extension())
+    let ext = extension(&d.name).unwrap_or_else(|| d.kind.extension().to_string());
+    format!("{}.{ext}", title.trim())
+}
+
+/// The extension of a file name, without the dot.
+fn extension(name: &str) -> Option<String> {
+    name.rsplit_once('.').map(|(_, e)| e.to_string()).filter(|e| !e.is_empty() && !e.contains(' '))
+}
+
+/// A file name without its extension.
+fn stem(name: &str) -> &str {
+    match extension(name) {
+        Some(e) => &name[..name.len() - e.len() - 1],
+        None => name,
+    }
+}
+
+/// The file is the app's own (deleting it moves it to Recently Deleted);
+/// any other file only leaves the lists and stays where it is.
+fn owned(data: &Data, id: DocId) -> bool {
+    match (data.backend.path(id), data.data_dir.as_ref()) {
+        (Some(p), Some(own)) => p.starts_with(own) && !p.starts_with(own.join("device")),
+        // The mock's documents.
+        (None, _) => true,
+        _ => false,
+    }
 }
 
 /// Draws the dialogs of the file actions and runs the actions waiting for
@@ -194,6 +277,7 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
         return;
     }
     s.drawn_in = ctx.frame;
+    poll_dupes(ctx, data);
     // The documents a dialog was about may be gone.
     s.selection.retain(|id| data.doc(*id).is_some());
     ctx.set(key(), s.clone());
@@ -243,7 +327,40 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
         && let Some(d) = doc
     {
         let name = renamed(&d, &text);
-        if data.documents.iter().any(|o| o.id != d.id && o.name.eq_ignore_ascii_case(&name)) {
+        let old_path = data.backend.path(d.id);
+        if name == d.name {
+            // Nothing changed.
+        } else if old_path.is_some() {
+            // The file itself, now, so a refusal is said plainly (a name taken, changes not saved).
+            match data.backend.rename(d.id, &name) {
+                Ok(()) => {
+                    if let Some(m) = data.documents.iter_mut().find(|o| o.id == d.id) {
+                        m.name = name;
+                    }
+                    // What the viewer keeps by the file's path goes with it.
+                    if let (Some(old), Some(new)) = (old_path, data.backend.path(d.id)) {
+                        let (old, new) = (old.to_string_lossy().into_owned(), new.to_string_lossy().into_owned());
+                        for b in &mut data.viewer_prefs.bookmarks {
+                            if b.0 == old {
+                                b.0 = new.clone();
+                            }
+                        }
+                        // And the app folders it was moved into keep it.
+                        let shown = std::path::Path::new(&new)
+                            .file_name()
+                            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                        for f in data.folders.iter_mut().flat_map(|f| f.files.iter_mut()) {
+                            if f.path == old {
+                                f.path = new.clone();
+                                f.name = shown.clone();
+                            }
+                        }
+                    }
+                    ctx.toast(Some(Icon::Check), "Renamed");
+                }
+                Err(e) => ctx.toast(Some(Icon::Warning), e.to_string()),
+            }
+        } else if data.documents.iter().any(|o| o.id != d.id && o.name.eq_ignore_ascii_case(&name)) {
             ctx.toast(Some(Icon::Warning), format!("A file named {name} is already there."));
         } else if let Some(m) = data.documents.iter_mut().find(|o| o.id == d.id) {
             m.name = name;
@@ -254,25 +371,25 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
     // Delete one.
     let mut open = s.delete_open;
     let doc = s.delete_doc.and_then(|id| data.doc(id).cloned());
+    let mine = doc.as_ref().is_none_or(|d| owned(data, d.id));
     let message = match &doc {
+        Some(d) if !mine => format!("'{}' stays where it is, in {}. It only leaves Artefact\u{2019}s lists.", d.name, d.folder),
         Some(d) => format!("'{}' moves to Recently Deleted for 30 days before it is erased.", d.name),
         None => "This file moves to Recently Deleted for 30 days before it is erased.".to_string(),
     };
-    let picked = alert(
-        ctx,
-        Id::new("files delete alert"),
-        &mut open,
-        "Move to Recently Deleted?",
-        &message,
-        &["Cancel", "Delete"],
-    );
+    let (title, button) = if mine { ("Move to Recently Deleted?", "Delete") } else { ("Remove from Artefact?", "Remove") };
+    let picked = alert(ctx, Id::new("files delete alert"), &mut open, title, &message, &["Cancel", button]);
     with(ctx, |s| s.delete_open = open);
     if picked == Some(1)
         && let Some(d) = doc
     {
         delete(ctx, data, &[d.id]);
         ctx.haptic(Feel::Reject);
-        ctx.toast(Some(Icon::Trash), format!("{} moved to Recently Deleted", d.name));
+        if mine {
+            ctx.toast(Some(Icon::Trash), format!("{} moved to Recently Deleted", d.name));
+        } else {
+            ctx.toast(Some(Icon::Minus), format!("{} removed from Artefact. The file is still in {}.", d.name, d.folder));
+        }
     }
 
     // Delete the ticked files.
@@ -293,17 +410,17 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
     );
     with(ctx, |s| s.delete_many_open = open);
     if picked == Some(1) {
+        let trashed = ids.iter().filter(|id| owned(data, **id)).count();
         delete(ctx, data, &ids);
         let n = ids.len();
         ctx.haptic(Feel::Reject);
-        ctx.toast(
-            Some(Icon::Trash),
-            if n == 1 {
-                "1 file moved to Recently Deleted".to_string()
-            } else {
-                format!("{n} files moved to Recently Deleted")
-            },
-        );
+        let line = match (trashed, n - trashed) {
+            (1, 0) => "1 file moved to Recently Deleted".to_string(),
+            (t, 0) => format!("{t} files moved to Recently Deleted"),
+            (0, r) => format!("{r} removed from Artefact. The files stay in their folders."),
+            (t, r) => format!("{t} moved to Recently Deleted, {r} removed from Artefact (still in their folders)"),
+        };
+        ctx.toast(Some(Icon::Trash), line);
     }
 
     // Clear recent.
@@ -407,9 +524,9 @@ pub fn overlays(ctx: &mut Context, data: &mut Data) {
         if let Some(entry) = restore_item {
             match data.backend.restore(&entry.id) {
                 Ok(doc_id) => {
-                    if let Some(docs) = data.backend.library() {
-                        data.documents = docs;
-                        data.recents = data.backend.recents();
+                    if data.backend.name() != "mock" {
+                        // Read again by the library sync, which keeps its own record in step.
+                        data.pull_library = true;
                     } else if data.doc(doc_id).is_none() {
                         let ext = std::path::Path::new(&entry.name)
                             .extension()
