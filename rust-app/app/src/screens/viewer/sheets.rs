@@ -218,12 +218,12 @@ impl Sheets {
             (Job::Open(_), Ok(_)) => {
                 crate::host::hand_file(ctx, data.data_dir.as_deref(), &path, &name, crate::host::Hand::OpenWith)
             }
-            (Job::Save(_), Ok(_)) => crate::screens::tool_screens::deliver_copy_later(path),
+            (Job::Save(_), Ok(_)) => crate::screens::tool_screens::deliver_copy_later_as(path, name),
             (Job::Highlights { .. }, Ok(text)) => {
                 if text.trim().is_empty() {
                     ctx.toast(Some(Icon::Info), "There are no highlights to export.");
                 } else if std::fs::write(&path, text).is_ok() {
-                    crate::screens::tool_screens::deliver_copy_later(path);
+                    crate::screens::tool_screens::deliver_copy_later_as(path, name);
                 } else {
                     ctx.toast(Some(Icon::Warning), "The file couldn\u{2019}t be written.");
                 }

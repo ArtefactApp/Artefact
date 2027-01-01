@@ -31,7 +31,10 @@ use crate::mock::{Data, DocId, DocKind};
 use crate::shell::{Nav, Route, ToolKind};
 
 pub(crate) use deliver::poll as poll_delivered;
-pub(crate) use deliver::{copy_later as deliver_copy_later, file as deliver_file, offer_open, out_dir as output_dir};
+pub(crate) use deliver::{
+    copy_later as deliver_copy_later, copy_later_as as deliver_copy_later_as, file as deliver_file, offer_open,
+    out_dir as output_dir,
+};
 pub(crate) use job::free_path;
 pub(crate) use create::from_photos as create_from_photos;
 

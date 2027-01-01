@@ -32,13 +32,19 @@ static LAST: Mutex<Option<Opens>> = Mutex::new(None);
 
 /// Files written by screens that have no hold of the app's data (Pages'
 /// extract, the viewer's attachments and highlights), delivered next frame.
-static LATER: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static LATER: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
 /// Delivers a copy of `path` (written somewhere passing, such as `share/`)
 /// on the next frame: kept with the app's documents under its own name (a
 /// free one), listed, a copy in Downloads on a phone, and a toast with Open.
 pub fn copy_later(path: PathBuf) {
-    LATER.lock().unwrap_or_else(|e| e.into_inner()).push(path);
+    let name = name_of(&path);
+    copy_later_as(path, name);
+}
+
+/// [`copy_later`] under the name `name` (made free where it lands).
+pub fn copy_later_as(path: PathBuf, name: String) {
+    LATER.lock().unwrap_or_else(|e| e.into_inner()).push((path, name));
 }
 
 /// The folder a tool writes into (see the module docs).
@@ -130,8 +136,7 @@ pub fn file(ctx: &mut Context, data: &mut Data, path: &Path) -> Option<DocId> {
 /// a frame, whichever screen is up.
 pub fn poll(ctx: &mut Context, data: &mut Data) {
     let later = std::mem::take(&mut *LATER.lock().unwrap_or_else(|e| e.into_inner()));
-    for from in later {
-        let name = name_of(&from);
+    for (from, name) in later {
         let (stem, ext) = match name.rsplit_once('.') {
             Some((s, e)) => (s.to_string(), e.to_string()),
             None => (name.clone(), String::new()),
