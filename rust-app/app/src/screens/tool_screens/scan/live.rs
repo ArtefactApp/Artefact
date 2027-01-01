@@ -77,6 +77,8 @@ pub struct Live {
     /// The shutter was pressed and its picture has not arrived.
     pub shooting: bool,
     finding: Option<Ticket>,
+    /// The frame for the next look, being written for the engine on a thread.
+    writing: Option<std::sync::mpsc::Receiver<bool>>,
     looked: f64,
     quad: Option<[Vec2; 4]>,
     /// Looks in a row the sheet held still.
@@ -214,18 +216,28 @@ impl Live {
         }
     }
 
-    /// A frame from the camera.
+    /// A frame from the camera: written over the picture in place. The
+    /// picture has no smaller versions (it is only ever drawn larger), so a
+    /// frame is one upload and no work on the CPU; it is kept for a look for
+    /// the sheet only when one is due.
     pub fn frame(&mut self, ctx: &mut Context, w: usize, h: usize, rgba: Vec<u8>) {
         if w == 0 || h == 0 || rgba.len() != w * h * 4 {
             return;
         }
         self.waited = 0.0;
         self.size = (w, h);
-        self.frame.clone_from(&rgba);
+        if self.look_due(ctx.time) {
+            self.frame.clone_from(&rgba);
+        }
         match self.image {
             Some(id) => ctx.update_image(id, w as u32, h as u32, rgba),
-            None => self.image = Some(ctx.add_image(w as u32, h as u32, rgba)),
+            None => self.image = Some(ctx.add_dynamic_image(w as u32, h as u32, rgba)),
         }
+    }
+
+    /// A look for the sheet is to be taken on the next frame kept.
+    fn look_due(&self, now: f64) -> bool {
+        self.frame.is_empty() && self.finding.is_none() && self.writing.is_none() && now - self.looked >= LOOK
     }
 
     /// Takes in what a look for the sheet found, and says whether Auto should
@@ -259,7 +271,9 @@ impl Live {
         }
     }
 
-    /// One look for the sheet at a time, on a copy of the newest frame.
+    /// One look for the sheet at a time, on a copy of the newest frame. The
+    /// copy is written for the engine on a thread: on the screen's thread it
+    /// held up a frame twice a second.
     fn look(&mut self, ctx: &mut Context, data: &mut Data, dir: &Path, doc: DocId) {
         if let Some(ticket) = self.finding {
             let Some(result) = data.backend.take_done(ticket) else { return };
@@ -278,19 +292,39 @@ impl Live {
                 self.shoot(ctx);
             }
         }
-        if self.frame.is_empty() || ctx.time - self.looked < LOOK {
+        let path = dir.join("live.jpg");
+        if let Some(rx) = &self.writing {
+            match rx.try_recv() {
+                Ok(written) => {
+                    self.writing = None;
+                    if written {
+                        let args = serde_json::json!({ "path": path.to_string_lossy() });
+                        self.finding = Some(data.backend.tool(doc, "photo_find_document", &args.to_string()));
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.writing = None,
+            }
+        }
+        if self.frame.is_empty() || self.finding.is_some() || ctx.time - self.looked < LOOK {
             return;
         }
         self.looked = ctx.time;
         let (w, h) = self.size;
-        let rgb: Vec<u8> = self.frame.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-        self.frame.clear();
-        let path = dir.join("live.jpg");
-        let _ = std::fs::create_dir_all(dir);
-        if image::RgbImage::from_raw(w as u32, h as u32, rgb).is_some_and(|i| i.save(&path).is_ok()) {
-            let args = serde_json::json!({ "path": path.to_string_lossy() });
-            self.finding = Some(data.backend.tool(doc, "photo_find_document", &args.to_string()));
-        }
+        let rgba = std::mem::take(&mut self.frame);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (wake, dir) = (ctx.waker(), dir.to_path_buf());
+        std::thread::spawn(move || {
+            rust_glass::worker_thread();
+            let rgb: Vec<u8> = rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+            let _ = std::fs::create_dir_all(&dir);
+            let ok = image::RgbImage::from_raw(w as u32, h as u32, rgb).is_some_and(|i| i.save(&path).is_ok());
+            let _ = tx.send(ok);
+            if let Some(w) = wake {
+                w.wake();
+            }
+        });
+        self.writing = Some(rx);
     }
 }
 
@@ -341,6 +375,10 @@ pub fn show(
     look: usize,
 ) -> Out {
     crate::host::scan_camera_watch(ctx);
+    // The buffers of frames already on the GPU go back to the camera's thread to be filled again.
+    while let Some(buf) = ctx.take_recycled_image_buffer() {
+        crate::host::recycle_color_frame(buf);
+    }
     if let Some((w, h, rgba)) = crate::host::take_color_frame() {
         live.frame(ctx, w, h, rgba);
     }

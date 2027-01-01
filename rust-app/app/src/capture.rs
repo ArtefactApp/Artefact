@@ -1590,6 +1590,29 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // The scan's review (a desktop begins with two drawn pages), then the
+        // page swiped to the next and back: the strip of pages stays.
+        "scan-review" => {
+            let mut rig = rig_at(Route::ToolScreen(ToolKind::Scan), dark, size)?;
+            rig.host.ctx.set_insets([0.0, 36.0, 0.0, 24.0, 0.0]);
+            rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+            rig.settle(1.0);
+            save(&rig, "scan-review")?;
+            let mid = rig.host.ctx.screen.center() - vec2(0.0, 80.0);
+            rig.press(mid);
+            rig.drag(mid, mid - vec2(160.0, 0.0), 8);
+            rig.release();
+            rig.park_pointer();
+            rig.settle(1.0);
+            save(&rig, "scan-review-swiped")?;
+            rig.press(mid);
+            rig.drag(mid, mid + vec2(160.0, 0.0), 8);
+            rig.release();
+            rig.park_pointer();
+            rig.settle(1.0);
+            save(&rig, "scan-review-swiped-back")?;
+            Ok(())
+        }
         other => Err(format!("no scenario named {other}")),
     }
 }

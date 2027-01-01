@@ -415,15 +415,110 @@ pub fn take_camera_zooms() -> Option<(f32, f32)> {
 }
 
 static COLOR_FRAME: Mutex<Option<(usize, usize, Vec<u8>)>> = Mutex::new(None);
+/// Frame buffers to fill again: a frame the screen skipped, and those the
+/// GPU upload is done with ([`recycle_color_frame`]). With them the camera's
+/// 30 frames a second allocate nothing.
+static SPARE_FRAMES: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 
 /// A colour frame from the camera (called by the activity through JNI).
 pub fn push_color_frame(w: usize, h: usize, rgba: Vec<u8>) -> bool {
     if !camera_wanted() {
+        recycle_color_frame(rgba);
         return false;
     }
-    *COLOR_FRAME.lock().unwrap_or_else(|e| e.into_inner()) = Some((w, h, rgba));
+    let skipped = COLOR_FRAME.lock().unwrap_or_else(|e| e.into_inner()).replace((w, h, rgba));
+    if let Some((_, _, old)) = skipped {
+        recycle_color_frame(old);
+    }
     wake();
     true
+}
+
+/// A buffer of a colour frame the app is done with, to be filled again.
+pub fn recycle_color_frame(buf: Vec<u8>) {
+    if !ANDROID || buf.capacity() == 0 {
+        return;
+    }
+    let mut spare = SPARE_FRAMES.lock().unwrap_or_else(|e| e.into_inner());
+    if spare.len() < 3 {
+        spare.push(buf);
+    }
+}
+
+/// A preview frame as the camera hands it over: the YUV 4:2:0 planes, read in
+/// place (Android's `Image.Plane` buffers). The chroma planes share a row and
+/// a pixel stride (2 where U and V are interleaved).
+pub struct YuvPlanes<'a> {
+    pub y: &'a [u8],
+    pub y_row: usize,
+    pub u: &'a [u8],
+    pub v: &'a [u8],
+    pub c_row: usize,
+    pub c_pixel: usize,
+    pub w: usize,
+    pub h: usize,
+}
+
+/// Turns camera planes into upright RGBA in `out`, in one pass: every pixel,
+/// or every other one of a frame 1200 or more wide (the size the preview
+/// wants is about 640 by 480). `turn` is the quarter turns in degrees the
+/// picture needs to stand up. Returns the frame's width and height, or `None`
+/// when the planes are shorter than their strides say.
+pub fn yuv_to_rgba(p: &YuvPlanes, turn: u32, out: &mut Vec<u8>) -> Option<(usize, usize)> {
+    let step = if p.w >= 1200 { 2 } else { 1 };
+    let (sw, sh) = (p.w / step, p.h / step);
+    if sw == 0 || sh == 0 || p.c_pixel == 0 {
+        return None;
+    }
+    let last_y = (sh - 1) * step * p.y_row + (sw - 1) * step;
+    let last_c = ((sh - 1) * step / 2) * p.c_row + ((sw - 1) * step / 2) * p.c_pixel;
+    if last_y >= p.y.len() || last_c >= p.u.len() || last_c >= p.v.len() {
+        return None;
+    }
+    let turn = turn % 360;
+    let (ow, oh) = if turn % 180 == 0 { (sw, sh) } else { (sh, sw) };
+    out.clear();
+    out.resize(ow * oh * 4, 255);
+    let clamp = |v: i32| v.clamp(0, 255) as u8;
+    for row in 0..sh {
+        let y_at = row * step * p.y_row;
+        let c_at = (row * step / 2) * p.c_row;
+        for col in 0..sw {
+            let luma = p.y[y_at + col * step] as i32;
+            let at = c_at + (col * step / 2) * p.c_pixel;
+            let cb = p.u[at] as i32 - 128;
+            let cr = p.v[at] as i32 - 128;
+            let (x, y) = match turn {
+                90 => (sh - 1 - row, col),
+                180 => (sw - 1 - col, sh - 1 - row),
+                270 => (row, sw - 1 - col),
+                _ => (col, row),
+            };
+            let i = (y * ow + x) * 4;
+            out[i] = clamp(luma + ((359 * cr) >> 8));
+            out[i + 1] = clamp(luma - ((88 * cb + 183 * cr) >> 8));
+            out[i + 2] = clamp(luma + ((454 * cb) >> 8));
+        }
+    }
+    Some((ow, oh))
+}
+
+/// A scan preview frame as camera planes (called by the activity through
+/// JNI, on the camera's thread): converted into a spare buffer and handed to
+/// the screen. `Some(false)`: no longer wanted; `None`: the planes were not
+/// what they said.
+pub fn push_yuv_frame(p: &YuvPlanes, turn: u32) -> Option<bool> {
+    if !camera_wanted() {
+        return Some(false);
+    }
+    let mut buf = SPARE_FRAMES.lock().unwrap_or_else(|e| e.into_inner()).pop().unwrap_or_default();
+    match yuv_to_rgba(p, turn, &mut buf) {
+        Some((w, h)) => Some(push_color_frame(w, h, buf)),
+        None => {
+            recycle_color_frame(buf);
+            None
+        }
+    }
 }
 
 /// The newest colour frame, once: width, height, RGBA.
@@ -441,6 +536,8 @@ pub fn camera_stop(ctx: &mut Context) {
         ask(ctx, "camera_stop", &[]);
     }
     FRAME.lock().unwrap_or_else(|e| e.into_inner()).take();
+    COLOR_FRAME.lock().unwrap_or_else(|e| e.into_inner()).take();
+    SPARE_FRAMES.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
 /// The camera is wanted: the scanner asked for it a moment ago. The activity
@@ -1381,6 +1478,41 @@ pub fn phone_fonts_for(text: &str) -> Vec<(String, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 4 by 2 frame of grey levels 10 * (x + 4y), no colour, the chroma
+    /// interleaved (pixel stride 2) and rows padded, turned each way.
+    #[test]
+    fn camera_planes_become_upright_rgba() {
+        let (w, h, y_row, c_row) = (4usize, 2usize, 6usize, 6usize);
+        let mut y = vec![0u8; y_row * h];
+        for row in 0..h {
+            for col in 0..w {
+                y[row * y_row + col] = (10 * (col + 4 * row)) as u8;
+            }
+        }
+        // U at even bytes, V at odd: a view of the same buffer one byte on, as Android's NV21.
+        let uv = vec![128u8; c_row];
+        let planes = YuvPlanes { y: &y, y_row, u: &uv, v: &uv[1..], c_row, c_pixel: 2, w, h };
+        let grey = |out: &[u8], ow: usize, x: usize, y: usize| {
+            let i = (y * ow + x) * 4;
+            assert_eq!(out[i], out[i + 1]);
+            assert_eq!(out[i + 3], 255);
+            out[i]
+        };
+        let mut out = Vec::new();
+        assert_eq!(yuv_to_rgba(&planes, 0, &mut out), Some((4, 2)));
+        assert_eq!((grey(&out, 4, 0, 0), grey(&out, 4, 3, 0), grey(&out, 4, 0, 1)), (0, 30, 40));
+        // A quarter turn clockwise: the bottom left corner comes to the top left.
+        assert_eq!(yuv_to_rgba(&planes, 90, &mut out), Some((2, 4)));
+        assert_eq!((grey(&out, 2, 0, 0), grey(&out, 2, 1, 0), grey(&out, 2, 0, 3)), (40, 0, 70));
+        assert_eq!(yuv_to_rgba(&planes, 180, &mut out), Some((4, 2)));
+        assert_eq!(grey(&out, 4, 0, 0), 70);
+        assert_eq!(yuv_to_rgba(&planes, 270, &mut out), Some((2, 4)));
+        assert_eq!((grey(&out, 2, 0, 0), grey(&out, 2, 1, 3)), (30, 40));
+        // Planes shorter than their strides say are refused, not read past.
+        let short = YuvPlanes { y: &y[..y.len() - 3], ..planes };
+        assert_eq!(yuv_to_rgba(&short, 0, &mut out), None);
+    }
 
     #[test]
     fn escapes_what_a_query_cannot_hold() {
