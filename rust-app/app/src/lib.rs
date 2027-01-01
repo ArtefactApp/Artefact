@@ -508,7 +508,6 @@ impl App for ArtefactApp {
             let desk = matches!(self.nav.current(), Route::Home | Route::Onboarding);
             if self.store.is_some() && desk && !ctx.theme.reduce_motion {
                 self.splash = Some(ctx.time);
-                ctx.set(kit::splash::holding(), true);
             }
             ctx.request_repaint();
         } else if self.frames == 2 {

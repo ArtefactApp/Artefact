@@ -292,11 +292,7 @@ fn header(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     };
     // The mark, in the ink the wallpaper's text uses.
     let mark = vec2(rect.min.x + 6.0 + 28.0, rect.center().y);
-    ui.ctx.set(crate::kit::splash::mark_at(), Some((mark, ink)));
-    // Not until the launch's A has landed here.
-    if !ui.ctx.get::<bool>(crate::kit::splash::holding()) {
-        glyphs::draw(ui, mark, 44.0, Glyph::Mark, ink);
-    }
+    glyphs::draw(ui, mark, 44.0, Glyph::Mark, ink);
     let button = ui.ctx.theme.control_height;
     let at = Rect::from_min_size(
         vec2(rect.max.x - button - 2.0, rect.center().y - button * 0.5),

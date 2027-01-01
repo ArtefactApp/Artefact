@@ -27,11 +27,6 @@ const SKIP_BAND: f32 = 44.0;
 /// Space at the sides and under the Continue button.
 const MARGIN: f32 = 24.0;
 
-/// The colour Continue takes on each page, from the library's palette.
-fn accents() -> [Color; PAGES] {
-    [Color::INDIGO, Color::PINK, Color::ORANGE, Color::TEAL]
-}
-
 /// The wave of Get started: the library's vertical wave, run quicker so the
 /// desk is not kept waiting.
 pub(crate) fn finishing_wave() -> WaveStyle {
@@ -94,21 +89,21 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     state.seen = ctx.time;
 
     let control = ctx.theme.control_height;
-    // The bottom block: page dots over the Continue button.
-    let button_h = control * 1.36;
-    let button = Rect::from_min_size(
-        vec2(area.min.x + MARGIN, area.max.y - MARGIN - button_h),
-        vec2(area.width() - 2.0 * MARGIN, button_h),
+    // The bottom bar, as a document's: a capsule of glass with the page dots
+    // and a circle of it beside, which moves on.
+    let h = (control * 1.25).max(56.0);
+    let row = Rect::from_min_size(
+        vec2(area.min.x + MARGIN, area.max.y - MARGIN - h),
+        vec2(area.width() - 2.0 * MARGIN, h),
     );
+    let next = Rect::from_min_size(vec2(row.max.x - h, row.min.y), Vec2::splat(h));
+    let capsule = Rect { min: row.min, max: vec2(next.min.x - 16.0, row.max.y) };
     let dot = 7.0;
     let wide = 22.0;
     let gap = 6.0;
-    let pad = vec2(12.0, 9.0);
-    let dots_size = vec2(wide + (dot + gap) * (PAGES as f32 - 1.0) + pad.x * 2.0, dot + pad.y * 2.0);
-    let dots =
-        Rect::from_center_size(vec2(area.center().x, button.min.y - 22.0 - dots_size.y * 0.5), dots_size);
+    let dots_wide = wide + (dot + gap) * (PAGES as f32 - 1.0);
     let stage =
-        Rect { min: vec2(area.min.x, area.min.y + SKIP_BAND), max: vec2(area.max.x, dots.min.y - 8.0) };
+        Rect { min: vec2(area.min.x, area.min.y + SKIP_BAND), max: vec2(area.max.x, row.min.y - 14.0) };
 
     // The pages.
     {
@@ -147,34 +142,41 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             });
         }
 
-        // Dots: the page in front stretches into a pill and slides with the finger.
-        let id = ui.make_id("welcome dots");
+        // The capsule: dots, the page in front stretched into a pill that
+        // slides with the finger; on the last page they give way to the words.
+        let last = page == PAGES - 1;
+        let id = ui.make_id("welcome capsule");
         let material = ui.ctx.theme.regular;
-        let surface = ui.glass(id, dots, Corner::Capsule, material, true);
+        let tap = ui.interact(id.with("tap"), capsule, Sense::Click);
+        let surface = ui.glass(id, capsule, Corner::Capsule, material, true);
         let ink = surface.text_color();
         let at = pos.clamp(0.0, (PAGES - 1) as f32);
-        let mut x = dots.min.x + pad.x;
+        let words = (at - (PAGES as f32 - 2.0)).clamp(0.0, 1.0);
+        let mut x = capsule.center().x - dots_wide * 0.5;
         let mut p = ui.painter();
         for i in 0..PAGES {
             let share = (1.0 - (at - i as f32).abs()).clamp(0.0, 1.0);
             let w = dot + (wide - dot) * share;
-            let r = Rect::from_min_size(vec2(x, dots.center().y - dot * 0.5), vec2(w, dot));
-            p.fill(r, Corner::Capsule, ink.fade(0.45 + 0.55 * share));
+            let r = Rect::from_min_size(vec2(x, capsule.center().y - dot * 0.5), vec2(w, dot));
+            p.fill(r, Corner::Capsule, ink.fade((0.3 + 0.7 * share) * (1.0 - words)));
             x += w + gap;
         }
+        if words > 0.01 {
+            let l = ui.layout_text("Get started", &TextStyle::new(17.0).weight(Weight::Semibold));
+            ui.painter().text(capsule.center() - l.size * 0.5, &l, ink.fade(words));
+        }
+        if tap.clicked {
+            go = Some((last, tap.pointer));
+        }
 
-        // Continue, tinted by where the pages are, and Get started on the last.
-        let last = page == PAGES - 1;
-        let label = if last { "Get started" } else { "Continue" };
-        let a = accents();
-        let i = (pos.floor().max(0.0) as usize).min(PAGES - 1);
-        let tint = a[i].lerp(a[(i + 1).min(PAGES - 1)], (pos - i as f32).clamp(0.0, 1.0));
-        let r = ui.in_rect("welcome continue", button, |ui| {
-            ui.add(Button::new(label).large().tinted(tint).width(button.width()))
-        });
-        let text = ui.ctx.measure(label, 16.0, Weight::Semibold).x;
-        let c = vec2(r.rect.center().x + text * 0.5 + 16.0, r.rect.center().y);
-        ui.painter().icon(c, 19.0, Icon::ChevronRight, Color::WHITE);
+        // The circle: the same glass, the app's own round button.
+        let was = ui.ctx.theme.control_height;
+        ui.ctx.theme.control_height = h;
+        let r = ui.in_rect("welcome next", next, |ui| ui.add(Button::icon_only(Icon::ChevronRight)));
+        ui.ctx.theme.control_height = was;
+        if let Some(n) = ui.access(id.with("tap"), rust_glass::accessibility::Role::Button, capsule) {
+            n.label(if last { "Get started" } else { "Continue" });
+        }
         if r.clicked {
             go = Some((last, r.pointer));
         }
@@ -188,7 +190,7 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
             // The wave leaves the button; the desk opens as it crosses the screen.
             state.leaving = true;
             state.wave.light = !ctx.theme.dark;
-            state.wave.start(button, pointer);
+            state.wave.start(row, pointer);
             ctx.haptic(Feel::Confirm);
         }
     }

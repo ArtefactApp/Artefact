@@ -435,7 +435,7 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         // The welcome: each scene part way through and played out.
         // The welcome: each page while its cards fly in and at rest.
         "story" => {
-            let next = vec2(206.0, 838.0);
+            let next = vec2(360.0, 840.0);
             let mut rig = rig_at(Route::Onboarding, dark, size)?;
             rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
             for page in 1..=4 {
@@ -446,6 +446,45 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                 if page < 4 {
                     rig.click(next);
                     rig.step(&[Event::PointerMoved(vec2(-50.0, -50.0))]);
+                }
+            }
+            Ok(())
+        }
+        // The note's "Aa" opening and closing, the bar under it every frame.
+        "aa" => {
+            let away = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            for tag in ["plain", "legacy", "surface", "experimental"] {
+                let id = crate::ArtefactApp::at(Route::Home).data.notes.first().map(|n| n.id).ok_or("no note")?;
+                let mut rig = rig_at(Route::Note(id), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy" || tag == "surface";
+                if tag == "surface" {
+                    rig.host.ctx.theme.legacy_surface = 0.7;
+                }
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.step(&away);
+                rig.settle(3.0);
+                let shot = |rig: &Rig, n: usize| -> Result<(), String> {
+                    let full = rig.grab(0.0, 1.0);
+                    let (w, h) = (full.width(), full.height());
+                    image::imageops::crop_imm(&full, 0, h * 7 / 8, w, h / 8)
+                        .to_image()
+                        .save(format!("{dir}/{tag}-{n:02}.png"))
+                        .map_err(|e| e.to_string())
+                };
+                shot(&rig, 0)?;
+                let aa = vec2(355.0, 858.0);
+                rig.step(&[Event::PointerMoved(aa), Event::PointerDown]);
+                shot(&rig, 1)?;
+                rig.step(&[Event::PointerUp]);
+                rig.step(&away);
+                for n in 2..30 {
+                    shot(&rig, n)?;
+                    rig.wait(1);
+                }
+                rig.key(Key::Escape);
+                for n in 30..58 {
+                    rig.wait(1);
+                    shot(&rig, n)?;
                 }
             }
             Ok(())
