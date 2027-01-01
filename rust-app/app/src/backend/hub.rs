@@ -148,6 +148,10 @@ pub struct Hub<S: Source> {
     next_ticket: u64,
     searches: HashMap<DocId, SearchSlot>,
     search_serial: Arc<AtomicU64>,
+    /// Saves into a document's own file still running, and the files saved
+    /// since the app last asked ([`Backend::take_saved`]).
+    saves: HashMap<Ticket, DocId>,
+    saved: Vec<PathBuf>,
 }
 
 impl<S: Source> Hub<S> {
@@ -202,6 +206,8 @@ impl<S: Source> Hub<S> {
             next_ticket: 0,
             searches: HashMap::new(),
             search_serial: Arc::new(AtomicU64::new(0)),
+            saves: HashMap::new(),
+            saved: Vec::new(),
         }
     }
 
@@ -313,6 +319,12 @@ impl<S: Source> Hub<S> {
                     if self.docs.contains_key(&doc) {
                         self.set_info(doc, info);
                     }
+                }
+                if let Some(saved) = self.saves.remove(&ticket)
+                    && result.is_ok()
+                    && let Some(path) = self.src.path(saved)
+                {
+                    self.saved.push(path);
                 }
                 self.done.insert(ticket, result);
             }
@@ -544,6 +556,26 @@ impl<S: Source> Backend for Hub<S> {
     }
 
     fn rename(&mut self, doc: DocId, name: &str) -> Result<()> {
+        // An open document is closed first (its file changes name under it) and
+        // opens again at its new name the next time it is asked for; one with
+        // changes not saved is refused, so nothing is lost.
+        if let Some(d) = self.docs.get(&doc) {
+            match &d.info {
+                Slot::Ready(i) if i.dirty => {
+                    return Err(BackendError::Failed("Save the changes before renaming the file.".into()));
+                }
+                Slot::Pending => return Err(BackendError::Failed("The file is opening. Try again in a moment.".into())),
+                Slot::Ready(_) => {
+                    let _ = self.src.close(doc, false);
+                }
+                Slot::Failed(_) => {}
+            }
+            self.cancel_search(doc);
+            self.docs.remove(&doc);
+            if let Ok(mut r) = self.render.state.lock() {
+                r.wanted.remove(&doc);
+            }
+        }
         self.src.rename(doc, name)
     }
 
@@ -776,7 +808,25 @@ impl<S: Source> Backend for Hub<S> {
     }
 
     fn save(&mut self, doc: DocId) -> Ticket {
-        self.edit(doc, |s, d| s.save(d, None))
+        let ticket = self.edit(doc, |s, d| s.save(d, None));
+        self.saves.insert(ticket, doc);
+        ticket
+    }
+
+    fn open_dirty(&self) -> Vec<DocId> {
+        self.docs
+            .iter()
+            .filter(|(_, d)| matches!(&d.info, Slot::Ready(i) if i.dirty))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    fn take_saved(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.saved)
+    }
+
+    fn commands_pending(&self) -> bool {
+        self.pending > 0
     }
 
     fn save_as(&mut self, doc: DocId, path: &Path) -> Ticket {

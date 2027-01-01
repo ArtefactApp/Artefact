@@ -95,6 +95,8 @@ public class ArtefactActivity extends GlassActivity {
     @Override
     protected void onStop() {
         host.settings.onStop();
+        // Documents lent by other apps get the changes saved as the app left.
+        host.docs.sweepBack();
         super.onStop();
         cover();
     }

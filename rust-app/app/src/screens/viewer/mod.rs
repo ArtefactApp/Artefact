@@ -159,6 +159,13 @@ impl State {
         &mut self.thumbnails.bar
     }
 
+    /// The app is going away: what is being drawn goes into the document.
+    pub(crate) fn commit_drawing(&mut self, backend: &mut dyn crate::backend::Backend) {
+        if let Some(a) = &mut self.annot {
+            a.commit_drawing(backend);
+        }
+    }
+
     #[cfg(target_os = "android")]
     pub(crate) fn find_open(&self) -> bool {
         self.find.is_shown()
@@ -1017,7 +1024,7 @@ fn act(
             state.scrubbed_at = ctx.time;
         }
         Action::Tool(QuickTool::Print) => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Print),
-        Action::Tool(QuickTool::SaveAs) => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
+        Action::Tool(QuickTool::SaveAs) => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::SaveAs),
         Action::Tool(t) => tool(state, ctx, nav, doc, t),
         Action::Menu(m) => match m {
             MenuAction::Star => {
@@ -1060,18 +1067,19 @@ fn act(
             MenuAction::Tabs => crate::screens::tabs::request(),
             MenuAction::Comments => match &mut state.annot {
                 Some(a) => a.open_comments(),
-                None => ctx.toast(Some(Icon::Mail), "The comment list opens here"),
+                None => ctx.toast(Some(Icon::Info), "This document has no comments to show."),
             },
             MenuAction::Signatures => match &mut state.annot {
                 Some(a) => a.open_signatures(),
-                None => ctx.toast(Some(Icon::Check), "Signatures open here"),
+                None => ctx.toast(Some(Icon::Info), "This document has no signatures to show."),
             },
             MenuAction::ExportAs => tool_screen(nav, data, doc, ToolKind::Export),
             MenuAction::Compress => tool_screen(nav, data, doc, ToolKind::Compress),
             MenuAction::Combine => tool_screen(nav, data, doc, ToolKind::Merge),
             MenuAction::Split => tool_screen(nav, data, doc, ToolKind::Split),
             MenuAction::SetPassword => tool_screen(nav, data, doc, ToolKind::Protect),
-            MenuAction::SaveCopy => crate::host::hand_doc(ctx, data, doc, crate::host::Hand::Downloads),
+            // "Duplicate": a copy beside it in the library (with the changes), Open offered.
+            MenuAction::SaveCopy => crate::screens::files::perform(ctx, nav, data, doc, Act::Duplicate),
             MenuAction::Undo => {
                 data.backend.undo(doc);
             }
@@ -1133,8 +1141,8 @@ fn tool(state: &mut State, ctx: &mut Context, nav: &mut Nav, doc: DocId, t: Quic
         QuickTool::Ocr => nav.push(Route::ToolScreen(ToolKind::Ocr)),
         QuickTool::Create => nav.push(Route::ToolScreen(ToolKind::Create)),
         QuickTool::Scan => nav.push(Route::ToolScreen(ToolKind::Scan)),
-        QuickTool::SaveAs => ctx.toast(Some(Icon::Folder), "Save as opens here"),
-        QuickTool::Print => ctx.toast(Some(Icon::Download), "The print dialog opens here"),
+        // Both need the document's file: `Action::Tool` hands them on before this.
+        QuickTool::SaveAs | QuickTool::Print => {}
         _ => {}
     }
 }

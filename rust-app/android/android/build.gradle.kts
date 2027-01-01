@@ -18,8 +18,13 @@ val appVersionCode = run {
     val m = requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)(?:-[a-z]+(?:\.(\d+))?)?""").matchEntire(appVersion)) { appVersion }
     val (major, minor, patch) = (1..3).map { m.groupValues[it].toInt() }
     val pre = if ('-' in appVersion) m.groupValues[4].toIntOrNull() ?: 1 else 99
-    (((major * 100 + minor) * 100 + patch) * 100 + pre) * 10
+    // As the Kotlin app: the last digit names the ABI of a one-ABI APK, 0 the universal one.
+    val abi = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)[System.getenv("ABIS")?.trim()] ?: 0
+    (((major * 100 + minor) * 100 + patch) * 100 + pre) * 10 + abi
 }
+// F-Droid's build: the released app's id, left unsigned (it copies the signature from GitHub's APK).
+val unsigned = providers.gradleProperty("artefact.unsigned").orNull == "true"
+val released = releaseStore != null || unsigned
 
 android {
     namespace = "com.chethan616.artefact.rustui"
@@ -28,7 +33,7 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = if (releaseStore != null) "com.chethan616.clearpdf" else "com.chethan616.artefact.rustui"
+        applicationId = if (released) "com.chethan616.clearpdf" else "com.chethan616.artefact.rustui"
         minSdk = 29
         targetSdk = 36
         versionCode = appVersionCode
@@ -54,12 +59,14 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = if (unsigned) null else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // reproducible builds: no record of the checkout in the APK
+            vcsInfo { include = false }
         }
     }
 
     // The launcher shortcuts name the package, so the released app has its own copy of them.
-    if (releaseStore != null) sourceSets["release"].res.directories.add("src/store/res")
+    if (released) sourceSets["release"].res.directories.add("src/store/res")
 
     // GlassActivity ships with the library.
     // build.sh passes the library's Java folder (wherever cargo checked it out).

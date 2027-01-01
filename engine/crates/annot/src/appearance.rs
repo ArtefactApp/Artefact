@@ -40,6 +40,7 @@ pub fn text_faces(d: &Dict) -> Vec<u16> {
 }
 
 /// [`text_measure`] for a text box that may draw characters from `faces` ([`text_faces`]).
+#[allow(clippy::type_complexity)]
 pub fn text_measure_with<'a>(text: &str, faces: &'a [u16]) -> Box<dyn Fn(&str, f64) -> f64 + 'a> {
     if pdfcraft_fonts::runtime::needs_faces(text, faces) {
         Box::new(move |s: &str, size: f64| pdfcraft_fonts::runtime::outline_width(s, size, faces))
@@ -1102,14 +1103,13 @@ pub fn build(d: &Dict) -> Option<Stream> {
     // Text markup whose quads reach past `/Rect` (a viewer that wrote a short one): the box grows
     // to take them in, and `apply_appearance` makes `/Rect` the same, so nothing is clipped.
     let mut bbox = rect;
-    if markup {
-        if let Some(q) = nums(d, b"QuadPoints").filter(|q| !q.is_empty() && q.len() % 8 == 0 && q.iter().all(|v| v.is_finite())) {
+    if markup
+        && let Some(q) = nums(d, b"QuadPoints").filter(|q| !q.is_empty() && q.len() % 8 == 0 && q.iter().all(|v| v.is_finite())) {
             let reach = w.max(2.0);
             for p in q.as_chunks::<2>().0 {
                 bbox = [bbox[0].min(p[0] - reach), bbox[1].min(p[1] - reach), bbox[2].max(p[0] + reach), bbox[3].max(p[1] + reach)];
             }
         }
-    }
     if let Some(value) = d.get(b"PCMeasureValue").and_then(Object::as_string) {
         let value = value.to_text();
         if value.chars().count() <= 256 && matches!(subtype.as_slice(), b"Line" | b"PolyLine" | b"Polygon") {

@@ -300,10 +300,7 @@ impl Thumbnails {
                 let text = if added == 1 { "Page added".to_string() } else { format!("{added} pages added") };
                 undo(ctx, Icon::Check, text);
             }
-            (Ok(_), Job::Extract(out)) => {
-                let name = out.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
-                crate::host::hand_file(ctx, data.data_dir.as_deref(), &out, &name, crate::host::Hand::Downloads);
-            }
+            (Ok(_), Job::Extract(out)) => crate::screens::tool_screens::deliver_copy_later(out),
             (Err(e), _) => {
                 ctx.toast(Some(Icon::Warning), e.to_string());
                 self.pictures.forget_posted();

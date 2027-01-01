@@ -923,6 +923,20 @@ pub trait Backend {
     fn page_op(&mut self, doc: DocId, op: PageOp) -> Ticket;
     /// Saves into the document's own file.
     fn save(&mut self, doc: DocId) -> Ticket;
+    /// The open documents with changes not saved yet (no document is opened to
+    /// find out).
+    fn open_dirty(&self) -> Vec<DocId> {
+        Vec::new()
+    }
+    /// The files a [`Backend::save`] wrote since the last call (to write them
+    /// back to where another app lent them from).
+    fn take_saved(&mut self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+    /// Edits, saves or queries are still waiting for the command thread.
+    fn commands_pending(&self) -> bool {
+        false
+    }
     /// Writes a copy at `path` (same format), the document stays where it is.
     fn save_as(&mut self, doc: DocId, path: &Path) -> Ticket;
     /// Writes the document as `format` (one of `DocInfo::export_formats`,

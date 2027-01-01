@@ -23,6 +23,7 @@ mod desktop_folders;
 pub mod host;
 pub mod i18n;
 pub mod kit;
+mod kotlin_import;
 pub mod launch;
 pub mod mock;
 pub mod mock_office;
@@ -91,6 +92,10 @@ pub struct ArtefactApp {
     /// The recent documents last handed to the launcher icon's menu.
     published: Vec<host::RecentShortcut>,
     host_watching: bool,
+    /// This install had no saved content before this start (the Kotlin
+    /// app's settings may come in), and whether the Kotlin import was looked at.
+    fresh_store: bool,
+    kotlin_checked: bool,
     /// The file another app handed over at the start: taken into the real
     /// library once it is up (until then a stand-in shows).
     pending_open: Option<launch::Handed>,
@@ -136,6 +141,8 @@ impl ArtefactApp {
             pending_go: None,
             published: Vec::new(),
             host_watching: false,
+            fresh_store: false,
+            kotlin_checked: false,
             pending_open: None,
             widgets: widgets::Export::default(),
             tabs_ui: screens::tabs::Overview::default(),
@@ -164,7 +171,12 @@ impl ArtefactApp {
         let mut store = store::Store::new(dir);
         let how = store.load(&mut self.data);
         log::info!("artefact: content {how:?} at {} ms", startup_ms());
-        if how == store::Loaded::Seed {
+        self.fresh_store = how != store::Loaded::Saved;
+        // An update of the Kotlin app whose welcome was done: no welcome again.
+        if how == store::Loaded::Seed && kotlin_import::kotlin_onboarded(dir) {
+            store::start_fresh(&mut self.data);
+            self.data.onboarded = true;
+        } else if how == store::Loaded::Seed {
             // A first start: the welcome first, on an empty desk.
             store::start_fresh(&mut self.data);
             if self.nav.stack().len() == 1 && self.nav.current() == Route::Home {
@@ -384,6 +396,42 @@ impl ArtefactApp {
 }
 
 impl ArtefactApp {
+    /// Saves every open document with changes into its file, waiting (at most
+    /// a few seconds) until the writes are done: the strokes being drawn go in
+    /// first. The saves written back to another app's file follow through
+    /// `take_saved` (and the activity's own sweep when it stops).
+    fn save_open_documents(&mut self) {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        self.screens.viewer.commit_drawing(self.data.backend.as_mut());
+        // Edits still queued land first, so the documents know they changed.
+        while self.data.backend.commands_pending() && start.elapsed() < Duration::from_millis(1200) {
+            self.data.backend.poll();
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        self.data.backend.poll();
+        let dirty = self.data.backend.open_dirty();
+        if dirty.is_empty() {
+            return;
+        }
+        let mut left: Vec<backend::Ticket> = dirty.iter().map(|d| self.data.backend.save(*d)).collect();
+        while !left.is_empty() && start.elapsed() < Duration::from_millis(3500) {
+            self.data.backend.poll();
+            left.retain(|t| match self.data.backend.take_done(*t) {
+                None => true,
+                Some(Err(e)) => {
+                    log::warn!("artefact: saving on the way out failed: {e}");
+                    false
+                }
+                Some(Ok(_)) => false,
+            });
+            if !left.is_empty() {
+                std::thread::sleep(Duration::from_millis(8));
+            }
+        }
+        log::info!("artefact: saved {} open document(s) in {} ms", dirty.len(), start.elapsed().as_millis());
+    }
+
     /// Keeps the launcher icon's menu on the documents last opened.
     fn publish_recents(&mut self, ctx: &mut Context) {
         if !host::ANDROID || !self.library.active() {
@@ -415,6 +463,8 @@ impl ArtefactApp {
 
 impl App for ArtefactApp {
     fn close_requested(&mut self, ctx: &mut Context) -> bool {
+        // Nothing drawn or typed is lost with the window.
+        self.save_open_documents();
         // Incognito tabs leave with the app.
         self.data.tabs.forget_incognito();
         self.drop_private();
@@ -434,6 +484,12 @@ impl App for ArtefactApp {
     }
 
     fn paused(&mut self, _ctx: &mut Context) {
+        // Android may end a backgrounded app without a word: the open documents'
+        // changes are saved now, as the Kotlin app does (`AppViewModel.onPause`).
+        // (A desktop loses focus often; it saves when the window closes.)
+        if host::ANDROID {
+            self.save_open_documents();
+        }
         self.returning = 2;
         if let Some(store) = &mut self.store {
             store.flush(&self.data);
@@ -464,6 +520,20 @@ impl App for ArtefactApp {
             self.use_backend(starting.finish());
             log::info!("artefact: library in at {} ms", startup_ms());
         }
+        // Once, with the library up: what the Kotlin app kept about documents.
+        if !self.kotlin_checked && self.library.active() && self.store.is_some() {
+            self.kotlin_checked = true;
+            if let Some(dir) = self.data.data_dir.clone()
+                && let Some(r) = kotlin_import::run(&mut self.data, &dir, self.fresh_store)
+            {
+                log::info!(
+                    "artefact: Kotlin import: {} recent, {} starred, {} made, {} bookmarks, settings {}",
+                    r.recents, r.starred, r.created, r.bookmarks, r.settings
+                );
+                host::kotlin_import(ctx, &r.ties, &r.fetch);
+            }
+        }
+        kotlin_import::take_fetched(&mut self.data);
         if !self.host_watching {
             host::watch(ctx);
             self.host_watching = true;
@@ -541,6 +611,10 @@ impl App for ArtefactApp {
             self.waking = true;
         }
         self.data.backend.poll();
+        // A document lent by another app goes back to it once saved.
+        for path in self.data.backend.take_saved() {
+            host::save_back(ctx, &path);
+        }
         store::poll_photo(ctx, &mut self.data);
         if let Some(store) = &mut self.store
             && store.tick(&self.data, ctx.time)
