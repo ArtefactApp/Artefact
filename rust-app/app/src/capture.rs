@@ -515,6 +515,47 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // The Markup capsule's ••• opening and folding back, every frame, in each mode.
+        "capsule-menu" => {
+            let away = Event::PointerMoved(vec2(-50.0, -50.0));
+            for tag in ["plain", "legacy", "surface", "experimental", "clean"] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy" || tag == "surface";
+                if tag == "surface" {
+                    rig.host.ctx.theme.legacy_surface = 0.7;
+                }
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.app.data.prefs.clean = tag == "clean";
+                rig.step(&[Event::PointerUp, away.clone()]);
+                rig.settle(2.5);
+                rig.click(vec2(52.0, 837.0));
+                rig.step(&[away.clone()]);
+                rig.settle(3.0);
+                let shot = |rig: &Rig, n: usize| -> Result<(), String> {
+                    let full = rig.grab(0.0, 1.0);
+                    let w = full.width();
+                    image::imageops::crop_imm(&full, w * 55 / 100, 30, w * 45 / 100, 140)
+                        .to_image()
+                        .save(format!("{dir}/{tag}-{n:02}.png"))
+                        .map_err(|e| e.to_string())
+                };
+                shot(&rig, 0)?;
+                rig.step(&[Event::PointerMoved(vec2(374.0, 38.0)), Event::PointerDown]);
+                rig.step(&[Event::PointerUp]);
+                rig.step(&[away.clone()]);
+                for n in 1..31 {
+                    shot(&rig, n)?;
+                    rig.wait(1);
+                }
+                rig.settle(2.0);
+                rig.key(Key::Escape);
+                for n in 31..71 {
+                    shot(&rig, n)?;
+                    rig.wait(1);
+                }
+            }
+            Ok(())
+        }
         // The empty Incognito grid and its New Tab sheet.
         "incognito" => {
             let away = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
