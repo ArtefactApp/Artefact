@@ -2095,7 +2095,7 @@ pub fn set_popup(doc: &mut Document, page: usize, index: usize, rect: Option<[f6
     // A text markup's pop-up is anchored to the text marked: beside its last line.
     let last_line: Option<(f64, f64)> = d.get(b"QuadPoints").map(|q| doc.resolve(q)).and_then(|q| {
         let v: Vec<f64> = q.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();
-        let last = v.chunks_exact(8).last()?;
+        let last = v.as_chunks::<8>().0.iter().last()?;
         Some((last.iter().step_by(2).copied().fold(f64::MIN, f64::max), last.iter().skip(1).step_by(2).copied().fold(f64::MIN, f64::max)))
     });
     let beside = match (last_line, &own[..]) {
