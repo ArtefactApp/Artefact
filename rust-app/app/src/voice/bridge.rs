@@ -169,36 +169,31 @@ struct Play {
     ms: u32,
     playing: bool,
     duration: u32,
-    /// 0 waiting, 1 opened, -1 failed.
-    opened: i32,
 }
 
-static PLAY: Mutex<Play> = Mutex::new(Play { ms: 0, playing: false, duration: 0, opened: 0 });
-static PLAY_OPENED: std::sync::Condvar = std::sync::Condvar::new();
+static PLAY: Mutex<Play> = Mutex::new(Play { ms: 0, playing: false, duration: 0 });
 
-/// Opens `path` in the activity's player and waits a moment for its answer.
-/// The duration in milliseconds, or None.
-pub fn play_open(path: &str) -> Option<u32> {
+/// Asks the activity's player to open `path`, without waiting: the command
+/// leaves with this frame, so waiting here could never be answered.
+pub fn play_open(path: &str) {
     *lock(&PLAY) = Play::default();
     ask("play-open", &[("path", path)]);
-    let mut p = lock(&PLAY);
-    let end = std::time::Instant::now() + std::time::Duration::from_millis(1500);
-    while p.opened == 0 {
-        let left = end.saturating_duration_since(std::time::Instant::now());
-        if left.is_zero() {
-            break;
-        }
-        p = PLAY_OPENED.wait_timeout(p, left).unwrap_or_else(|e| e.into_inner()).0;
-    }
-    (p.opened == 1).then_some(p.duration)
 }
 
 /// From Java: the file opened (`duration` ms) or not (`duration` < 0).
 pub fn on_play_open(duration: i32) {
     let mut p = lock(&PLAY);
-    p.opened = if duration >= 0 { 1 } else { -1 };
     p.duration = duration.max(0) as u32;
-    PLAY_OPENED.notify_all();
+    if duration < 0 {
+        p.playing = false;
+    }
+    drop(p);
+    wake();
+}
+
+/// The open file's length as the player reported it, 0 until it has.
+pub fn play_duration() -> u32 {
+    lock(&PLAY).duration
 }
 
 /// From Java: where the player is.

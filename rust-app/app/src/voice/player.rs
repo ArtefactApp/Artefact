@@ -99,8 +99,12 @@ impl Player {
                 *out = p;
             }
         });
-        let ms = super::bridge::play_open(&path.to_string_lossy()).ok_or("the player could not open it")?;
-        self.duration = ms;
+        if !path.is_file() {
+            return Err("no such file".into());
+        }
+        super::bridge::play_open(&path.to_string_lossy());
+        // Open from now on; a length not in the file's header comes with the player's answer.
+        self.duration = super::wav::duration_ms(path).filter(|&ms| ms > 0).unwrap_or(u32::MAX);
         Ok(())
     }
 
@@ -288,7 +292,14 @@ impl Player {
     }
 
     pub fn duration_ms(&self) -> u32 {
-        self.duration
+        #[cfg(target_os = "android")]
+        if self.duration > 0 {
+            let told = super::bridge::play_duration();
+            if told > 0 {
+                return told;
+            }
+        }
+        if self.duration == u32::MAX { 0 } else { self.duration }
     }
 
     /// The host (Android) reports where its player is.

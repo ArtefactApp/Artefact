@@ -67,20 +67,14 @@ pub fn audio_kind(path: &std::path::Path) -> &'static str {
     }
 }
 
-/// How long the audio at `path` plays, in milliseconds: from a WAV's header,
-/// else (on the phone) from its player. `None` when it can't be played here.
+/// How long the audio at `path` plays, in milliseconds, from a WAV's header.
+/// On the phone other sound gives 0, learnt when it is first played. `None`
+/// when it can't be played here.
 pub fn audio_duration(path: &std::path::Path) -> Option<u32> {
-    if let Ok(w) = crate::voice::wav::read(path) {
-        return Some(w.duration_ms());
+    if let Some(ms) = crate::voice::wav::duration_ms(path) {
+        return Some(ms);
     }
-    if !crate::host::ANDROID {
-        return None;
-    }
-    let mut p = crate::voice::Player::new();
-    p.open(path).ok()?;
-    let ms = p.duration_ms();
-    p.close();
-    Some(ms)
+    (crate::host::ANDROID && path.is_file()).then_some(0)
 }
 
 /// The name a voice note leaves the app with: its title and the extension of
