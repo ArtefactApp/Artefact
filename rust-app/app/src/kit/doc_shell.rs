@@ -149,7 +149,7 @@ impl Symbol {
             },
             Symbol::Icon(_) => (24.0, 1.9, 20.0, 0.0),
             Symbol::More => (0.0, 0.0, 19.6, 0.0),
-            Symbol::Count(_) => (20.0, 1.9, 20.0, 0.0),
+            Symbol::Count(_) => (23.0, 1.8, 23.0, 0.0),
         }
     }
 
@@ -176,16 +176,33 @@ impl Symbol {
                     );
                 }
             }
-            Symbol::Count(n) => {
-                let side = size * scale;
-                let r = Rect::from_center_size(center, Vec2::splat(side));
-                ui.painter().stroke(r, 5.0 * scale, weight * scale, color);
-                let text = if n > 99 { ":)".to_string() } else { n.to_string() };
-                let l = ui.layout_text(&text, &TextStyle::new(11.5 * scale).weight(Weight::Bold));
-                ui.painter().text(center - l.size * 0.5, &l, color);
-            }
+            Symbol::Count(n) => tabs_mark(ui, center, size * scale, weight * scale, n, color),
         }
     }
+}
+
+/// Safari's Tabs symbol, `side` points across: two rounded squares, one
+/// behind and above the other, with the count of open tabs in the front one
+/// (none at 0; a smile past 99, as Safari's). The back square shows only
+/// where the front one does not cover it, with a hair of room between.
+pub fn tabs_mark(ui: &mut Ui, center: Vec2, side: f32, weight: f32, n: u16, color: Color) {
+    let off = side * 0.2;
+    let sq = side - off;
+    let back = Rect::from_min_size(center - Vec2::splat(side * 0.5), Vec2::splat(sq));
+    let front = Rect::from_min_size(back.min + Vec2::splat(off), Vec2::splat(sq));
+    let radius = sq * 0.24;
+    let mut p = ui.painter();
+    let mask = p.add_mask(front.expand(weight * 1.3), radius + weight, true, Feather::default());
+    p.with_mask(mask, |p| p.stroke(back, radius, weight, color));
+    p.stroke(front, radius, weight, color);
+    drop(p);
+    if n == 0 {
+        return;
+    }
+    let text = if n > 99 { ":)".to_string() } else { n.to_string() };
+    let size = if n > 9 { sq * 0.5 } else { sq * 0.56 };
+    let l = ui.layout_text(&text, &TextStyle::new(size).weight(Weight::Bold));
+    ui.painter().text(front.center() - l.size * 0.5, &l, color);
 }
 
 // ------------------------------------------------------------------ items

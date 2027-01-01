@@ -65,6 +65,10 @@ pub enum Line {
     Restart,
     Share,
     FolderOpen,
+    Pin,
+    Unpin,
+    CheckCircle,
+    ArrowRight,
 }
 
 const ALL: &[Line] = &[
@@ -120,6 +124,10 @@ const ALL: &[Line] = &[
     Line::Restart,
     Line::Share,
     Line::FolderOpen,
+    Line::Pin,
+    Line::Unpin,
+    Line::CheckCircle,
+    Line::ArrowRight,
 ];
 
 /// What an icon is made of: stroked outlines and filled shapes, in grid points.
@@ -318,6 +326,13 @@ impl Line {
                 &["M6 14 L7.5 11.1 A2 2 0 0 1 9.24 10 L20 10 A2 2 0 0 1 21.94 12.5 L20.4 18.5 A2 2 0 0 1 18.45 20 L4 20 A2 2 0 0 1 2 18 L2 5 A2 2 0 0 1 4 3 L7.9 3 A2 2 0 0 1 9.59 3.9 L10.4 5.1 A2 2 0 0 0 12.07 6 L18 6 A2 2 0 0 1 20 8 L20 10"],
                 &[],
             ),
+            Line::Pin => (&["M8.5 3.5 L15.5 3.5 M10 3.5 L10 9.2 L7 13.2 L17 13.2 L14 9.2 L14 3.5 M12 13.2 L12 20.5"], &[]),
+            Line::Unpin => (
+                &["M8.5 3.5 L15.5 3.5 M10 3.5 L10 9.2 L7 13.2 L17 13.2 L14 9.2 L14 3.5 M12 13.2 L12 20.5 M4 4 L20 20"],
+                &[],
+            ),
+            Line::CheckCircle => (&["M3 12 A9 9 0 1 0 21 12 A9 9 0 1 0 3 12 Z M8 12.3 L11 15.2 L16.2 9.4"], &[]),
+            Line::ArrowRight => (&["M4 12 L19.5 12 M13.5 6 L19.5 12 L13.5 18"], &[]),
             Line::Share => (
                 &[
                     "M12 15 L12 3.5 M8 7 L12 3 L16 7 M6 11 L5.5 11 C4.7 11 4 11.7 4 12.5 L4 19 C4 19.8 4.7 20.5 5.5 20.5 L18.5 20.5 C19.3 20.5 20 19.8 20 19 L20 12.5 C20 11.7 19.3 11 18.5 11 L18 11",

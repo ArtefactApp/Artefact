@@ -89,7 +89,7 @@ pub(super) fn bottom(ctx: &mut Context, m: &Metrics, shown: f32, c: &Chrome, act
     let trail = Placement::BottomTrailing;
     items.push(Item::new(Act::Info, "Info", Symbol::Glyph(Glyph::InfoMark), trail).priority(60));
     if c.ready {
-        let n = c.tabs.clamp(1, u16::MAX as usize) as u16;
+        let n = c.tabs.min(u16::MAX as usize) as u16;
         items.push(Item::new(Act::Tabs, "Tabs", Symbol::Count(n), trail).priority(70));
     }
     let shown = shown * crate::screens::tabs::chrome();
