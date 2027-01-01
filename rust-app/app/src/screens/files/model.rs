@@ -106,6 +106,17 @@ impl Kind {
 /// The folders of the mock phone, in the order they can be added.
 pub const FOLDERS: [&str; 3] = ["Documents", "Downloads", "Scans"];
 
+/// The group of the documents the app keeps itself (made by its tools,
+/// scanned, opened from other apps), set by the library sync.
+pub const APP_FOLDER: &str = "Artefact";
+
+/// On device lists the folders the person added and, with a real library,
+/// every document the app keeps or lists (the desktop's Documents and
+/// Downloads, the app's own files): a file made by a tool is always there.
+fn listed_on_device(state: &State, data: &Data, d: &Document) -> bool {
+    state.folders.contains(&d.folder) || data.backend.name() != "mock"
+}
+
 /// A group of rows under an optional title.
 pub struct Group {
     pub title: Option<String>,
@@ -117,11 +128,12 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
     let query = state.query.trim().to_lowercase();
     let searching = !query.is_empty();
     let mut docs: Vec<&Document> = if searching {
-        // On device and Recent, once each.
+        // Every document the app knows, once each: on device, in Recent, starred,
+        // made by a tool (a file that left Recent must still be found).
         let mut found: Vec<&Document> = data
             .documents
             .iter()
-            .filter(|d| state.folders.contains(&d.folder) || data.recents.contains(&d.id))
+            .filter(|d| listed_on_device(state, data, d) || data.recents.contains(&d.id) || d.starred)
             .filter(|d| d.name.to_lowercase().contains(&query))
             .collect();
         found.sort_by_key(|d| (!d.name.to_lowercase().starts_with(&query), std::cmp::Reverse(d.modified)));
@@ -135,8 +147,7 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
                 v
             }
             Tab::Device => {
-                let mut v: Vec<&Document> =
-                    data.documents.iter().filter(|d| state.folders.contains(&d.folder)).collect();
+                let mut v: Vec<&Document> = data.documents.iter().filter(|d| listed_on_device(state, data, d)).collect();
                 v.sort_by_key(|d| std::cmp::Reverse(d.modified));
                 v
             }
@@ -179,8 +190,11 @@ pub fn groups(state: &State, data: &Data) -> Vec<Group> {
             out
         }
         Tab::Device => {
-            // By folder, in the order they are first seen.
+            // By folder, the app's own first, then in the order they are first seen.
             let mut out: Vec<(String, Vec<DocId>)> = Vec::new();
+            if docs.iter().any(|d| d.folder == APP_FOLDER) {
+                out.push((APP_FOLDER.to_string(), Vec::new()));
+            }
             for d in &docs {
                 let name =
                     if d.folder.is_empty() { tr("home_internal_storage").to_string() } else { d.folder.clone() };
