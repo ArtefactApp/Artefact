@@ -627,7 +627,8 @@ final class VoiceBridge {
             player = p;
             completed = false;
             nativePlayOpen(p.getDuration());
-            main.post(tick);
+            // Not at once: "play" follows in the same frame, and a report before it says stopped.
+            main.postDelayed(tick, 40);
         } catch (Exception e) {
             Log.w(TAG, "play", e);
             releasePlayer();

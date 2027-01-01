@@ -181,6 +181,13 @@ impl Library {
             return Err(BackendError::Failed(format!("{name} is not a file name")));
         }
         let old = self.path(doc).ok_or(BackendError::NoDocument)?;
+        if old.starts_with(self.dirs.state.join("device")) {
+            // A copy of a phone folder's file: the next look at the folder would
+            // put the original back and drop the renamed copy.
+            return Err(BackendError::Failed(
+                "This file is in a folder of your phone that Artefact only reads. Rename it in the Files app.".into(),
+            ));
+        }
         let new = old.with_file_name(name);
         if new != old {
             if new.exists() {
@@ -209,7 +216,10 @@ impl Library {
             }
             return Ok(());
         }
-        if path.starts_with(&self.dirs.state) && !path.starts_with(self.trash()) {
+        // A copy of a phone folder's file is not the app's to delete: it follows
+        // its folder (the original stays on the phone).
+        let device = self.dirs.state.join("device");
+        if path.starts_with(&self.dirs.state) && !path.starts_with(self.trash()) && !path.starts_with(&device) {
             let starred = self.documents().iter().any(|d| d.id == doc && d.starred);
             let folder = path.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             let stamp =
@@ -228,6 +238,16 @@ impl Library {
             let json = serde_json::to_vec_pretty(&entry).map_err(|e| BackendError::Failed(e.to_string()))?;
             std::fs::write(dir.join("entry.json"), json).map_err(fail)?;
             std::fs::rename(&path, dir.join("payload")).map_err(fail)?;
+            // The file left its place: the library forgets it (a new file there
+            // later is a new document, not one hidden for good; a restore
+            // registers it again with its star).
+            if let Ok(mut inner) = self.inner.lock() {
+                inner.saved.files.retain(|e| e.id != doc.0);
+                inner.saved.recents.retain(|r| *r != doc.0);
+                inner.docs = listing(&inner.saved);
+                self.save(&inner.saved);
+            }
+            return Ok(());
         }
         self.update(doc, |e| e.hidden = true);
         if let Ok(mut inner) = self.inner.lock() {
@@ -434,6 +454,58 @@ mod tests {
         lib.remove(a).unwrap();
         assert!(docs.join("renamed.pdf").exists());
         assert!(lib.documents().iter().all(|d| d.id != a));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn app_files_go_to_recently_deleted_and_come_back_phone_copies_never() {
+        let root = std::env::temp_dir().join(format!("artefact-lib-trash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let state = root.join("files");
+        let docs = state.join("Documents");
+        let device = state.join("device").join("Work");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::create_dir_all(&device).unwrap();
+        std::fs::write(docs.join("a.pdf"), b"%PDF-1.4").unwrap();
+        std::fs::write(device.join("b.pdf"), b"%PDF-1.4").unwrap();
+        let lib = Library::open(&AppDirs { state: state.clone(), documents: vec![docs.clone()] });
+        let a = lib.documents().iter().find(|d| d.name == "a.pdf").unwrap().id;
+        let b = lib.add_path(&device.join("b.pdf")).unwrap();
+        lib.set_starred(a, true);
+        lib.touch_recent(a);
+        // The app's own file moves to Recently Deleted, star remembered.
+        lib.remove(a).unwrap();
+        assert!(!docs.join("a.pdf").exists());
+        assert!(lib.recents().is_empty());
+        let gone = lib.deleted();
+        assert_eq!(gone.len(), 1);
+        assert!(gone[0].starred);
+        // Restored where it was, with its star.
+        let a = lib.restore(&gone[0].id).unwrap();
+        assert!(docs.join("a.pdf").exists());
+        assert!(lib.documents().iter().any(|d| d.id == a && d.starred));
+        assert!(lib.deleted().is_empty());
+        // A restore never writes over a file that took the name meanwhile.
+        lib.remove(a).unwrap();
+        std::fs::write(docs.join("a.pdf"), b"new").unwrap();
+        let id = lib.deleted()[0].id.clone();
+        lib.restore(&id).unwrap();
+        assert_eq!(std::fs::read(docs.join("a.pdf")).unwrap(), b"new");
+        assert!(docs.join("a (2).pdf").exists());
+        // The new file at the old place is listed (not hidden with the deleted one).
+        lib.rescan();
+        assert!(lib.documents().iter().any(|d| d.name == "a.pdf"));
+        // Purged for good.
+        let a2 = lib.add_path(&docs.join("a (2).pdf")).unwrap();
+        lib.remove(a2).unwrap();
+        let id = lib.deleted()[0].id.clone();
+        lib.purge(&id).unwrap();
+        assert!(lib.deleted().is_empty());
+        // A phone folder's copy is only taken off the lists, and never renamed.
+        assert!(lib.rename(b, "c.pdf").is_err());
+        lib.remove(b).unwrap();
+        assert!(device.join("b.pdf").exists());
+        assert!(lib.documents().iter().all(|d| d.id != b));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

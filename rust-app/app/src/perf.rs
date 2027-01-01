@@ -204,6 +204,19 @@ pub fn run(rounds: usize, full_gpu: bool, only: Option<&str>) -> Result<(), Stri
     let glass = std::env::var("PERF_GLASS").unwrap_or_default();
     host.ctx.theme.legacy_glass = glass == "legacy";
     host.ctx.theme.experimental_glass = glass == "experimental";
+    // PERF_SHADOWS=0 turns the Legacy and Experimental shadows off, PERF_CLEAN=1
+    // paints every glass as solid paper, PERF_SURFACE=0 picks Legacy's
+    // transparent look.
+    if std::env::var("PERF_SHADOWS").is_ok_and(|v| v == "0") {
+        host.ctx.theme.legacy_shadows = false;
+        host.ctx.theme.experimental_shadows = false;
+    }
+    if std::env::var("PERF_SURFACE").is_ok_and(|v| v == "0") {
+        host.ctx.theme.legacy_surface = 0.0;
+    }
+    if std::env::var_os("PERF_CLEAN").is_some() {
+        app.data.prefs.clean = true;
+    }
     let mut rig = Rig { host, app, full_gpu };
     rig.host.step(&mut rig.app, DT, &[Event::Touch(true), Event::PointerMoved(vec2(-50.0, -50.0))]);
     rig.rest();
@@ -259,6 +272,41 @@ pub fn run(rounds: usize, full_gpu: bool, only: Option<&str>) -> Result<(), Stri
             rig.settle(&mut f, 240);
         }
         report("menu", &f);
+    }
+    if want("fan") {
+        // The + lets its create items out and takes them back.
+        let mut f = Frames::default();
+        let at = vec2(size.x * 0.5 - 30.0, size.y - 42.0);
+        let mut opened = 0;
+        for _ in 0..rounds {
+            for _ in 0..2 {
+                rig.step(&mut f, &[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+                rig.step(&mut f, &[Event::PointerUp]);
+                rig.settle(&mut f, 240);
+                opened += rig.app.screens.home.dock_open() as u32;
+            }
+        }
+        eprintln!("fan opened {opened} of {rounds}");
+        report("fan", &f);
+    }
+    if want("float") {
+        // A long press on a desk card lifts it with its menu over the blur;
+        // a tap elsewhere puts it away.
+        let mut f = Frames::default();
+        let at = vec2(size.x * 0.27, 139.0 / ppp + 8.0 + 50.0 + 14.0 + 60.0 + 36.0 + 120.0);
+        let away = vec2(size.x * 0.5, size.y - 160.0);
+        for _ in 0..rounds {
+            rig.step(&mut f, &[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+            for _ in 0..80 {
+                rig.step(&mut f, &[]);
+            }
+            rig.step(&mut f, &[Event::PointerUp]);
+            rig.settle(&mut f, 240);
+            rig.step(&mut f, &[Event::PointerMoved(away), Event::PointerDown]);
+            rig.step(&mut f, &[Event::PointerUp]);
+            rig.settle(&mut f, 240);
+        }
+        report("float", &f);
     }
     flings(&mut rig, "fling desk", None);
     if want("chips") {

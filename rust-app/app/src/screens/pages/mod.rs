@@ -500,14 +500,10 @@ impl State {
                     if self.out_dir.is_some() {
                         ctx.toast(Some(Icon::Check), format!("Saved {name} to the output folder"));
                     } else {
-                        // Into Downloads, which says so itself.
-                        crate::host::hand_file(
-                            ctx,
-                            self.data_dir.as_deref(),
-                            &out,
-                            &name,
-                            crate::host::Hand::Downloads,
-                        );
+                        // Kept with the app's documents and listed, a copy in Downloads
+                        // on a phone, said with Open.
+                        let _ = name;
+                        crate::screens::tool_screens::deliver_copy_later(out);
                     }
                 }
                 What::Edit(PageOp::InsertBlank { .. } | PageOp::InsertFile { .. }) => {

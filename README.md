@@ -216,6 +216,7 @@ Yes, its next version. The old code is on the [`clearPDF`](https://github.com/Ar
 
 Artefact is built on [PdfCraft for Android](https://github.com/artcraft-android/pdfcraft-android) by the ArtCraft Team and storytold's PdfCraft, WordCraft, DeckCraft, GridCraft and LightCraft engines.
 
+- [rust-glass](https://github.com/MasterKPG/rust-glass) by Mohammad Amara (MIT), the library the Rust interface is built on. Artefact uses [its own fork](https://github.com/ArtefactApp/rust-glass).
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant0 for liquid-glass backdrop effects (Apache-2.0).
 - [AndroidLiquidGlassView](https://github.com/QmDeve/AndroidLiquidGlassView) by QmDeve for motion techniques (MIT).
 - [UniFFI](https://github.com/mozilla/uniffi-rs) by Mozilla for Rust–Kotlin bindings (MPL-2.0).

@@ -316,13 +316,20 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     if let Some(how) = core.hand.take() {
         crate::host::hand_doc(ctx, data, id, how);
     }
-    // Beside the workbook is out of reach on a phone: the copy goes to Downloads.
-    if let Some(name) = core.exported.take()
-        && crate::host::ANDROID
-    {
-        let dir = data.backend.path(id).and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-        let src = dir.unwrap_or_else(std::env::temp_dir).join(&name);
-        crate::host::hand_file(ctx, data.data_dir.as_deref(), &src, &name, Hand::Downloads);
+    // The copy is listed at once; beside the workbook is out of reach on a
+    // phone, so a copy goes to Downloads there; the toast says where, with Open.
+    if let Some(name) = core.exported.take() {
+        let parent = data.backend.path(id).and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        let parent = parent.unwrap_or_else(std::env::temp_dir);
+        let folder = parent
+            .ancestors()
+            .find(|a| a.file_name().is_some_and(|n| n == "device"))
+            .and_then(|d| d.parent())
+            .map_or(parent.clone(), |files| files.join("Documents"));
+        let src = folder.join(&name);
+        if src.is_file() {
+            crate::screens::tool_screens::deliver_file(ctx, data, &src);
+        }
     }
 }
 

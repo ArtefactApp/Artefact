@@ -260,6 +260,11 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         let ms = data.voice(id).map_or(0, |v| v.duration_ms) as f32;
         if st.real_play {
             st.position = st.player.position_ms() as f32;
+            // Sound without a WAV header: its length is the player's to tell.
+            let told = st.player.duration_ms();
+            if ms <= 0.0 && told > 0 && let Some(v) = data.voices.iter_mut().find(|v| v.id == id) {
+                v.duration_ms = told;
+            }
             if !st.player.is_playing() {
                 if st.looping {
                     st.position = 0.0;

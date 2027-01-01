@@ -75,8 +75,8 @@ pub struct State {
 enum Task {
     /// The edits of Word, written to the file.
     Saved,
-    /// A copy written next to the file: its name.
-    Wrote(String),
+    /// A copy written next to the file.
+    Wrote(std::path::PathBuf),
 }
 
 /// What a tap of the screen asked for, done once the frame is drawn.
@@ -187,30 +187,37 @@ fn notes_ready(be: &mut dyn Backend, id: DocId, page: usize) -> Option<String> {
     }
 }
 
-/// Where a copy of the file goes: next to it, under `title` and `ext`.
+/// Where a copy of the file goes: next to it under `title` and `ext`, at a
+/// free name (never over a file that is there, the original included). A copy
+/// of a phone folder's file goes with the app's documents: those copies
+/// follow their folder and would take it away.
 fn out_path(info: &DocInfo, title: &str, ext: &str) -> std::path::PathBuf {
-    let dir =
+    let parent =
         info.path.as_deref().and_then(|p| p.parent()).map_or_else(std::env::temp_dir, |p| p.to_path_buf());
-    let name: String = title.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect();
-    let path = dir.join(format!("{name}.{ext}"));
-    if info.path.as_deref() == Some(path.as_path()) { dir.join(format!("{name} copy.{ext}")) } else { path }
+    let dir = parent
+        .ancestors()
+        .find(|a| a.file_name().is_some_and(|n| n == "device"))
+        .and_then(|d| d.parent())
+        .map_or(parent.clone(), |files| files.join("Documents"));
+    let _ = std::fs::create_dir_all(&dir);
+    crate::screens::tool_screens::free_path(&dir, title, ext)
 }
 
 /// Writes the document as `ext` next to the file; the toast comes when it is written.
 fn write_copy(state: &mut State, be: &mut dyn Backend, info: &DocInfo, id: DocId, title: &str, ext: &str) {
     let path = out_path(info, title, ext);
     let native = info.path.as_deref().and_then(|p| p.extension()).and_then(|e| e.to_str());
-    let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let ticket = if native.is_some_and(|n| n.eq_ignore_ascii_case(ext)) {
         be.save_as(id, &path)
     } else {
         be.export(id, ext, &path)
     };
-    state.tickets.push((ticket, Task::Wrote(name)));
+    state.tickets.push((ticket, Task::Wrote(path)));
 }
 
-/// Says how the saves and exports ended.
-fn settle(state: &mut State, ctx: &mut Context, be: &mut dyn Backend) {
+/// Says how the saves ended; the copies written, to be listed and delivered.
+fn settle(state: &mut State, ctx: &mut Context, be: &mut dyn Backend) -> Vec<std::path::PathBuf> {
+    let mut wrote = Vec::new();
     state.tickets.retain(|(t, task)| {
         let Some(done) = be.take_done(*t) else {
             ctx.request_repaint();
@@ -221,14 +228,15 @@ fn settle(state: &mut State, ctx: &mut Context, be: &mut dyn Backend) {
                 ctx.toast(Some(Icon::Check), "Changes saved");
                 ctx.haptic(Feel::Confirm);
             }
-            (Ok(_), Task::Wrote(name)) => {
-                ctx.toast(Some(Icon::Download), format!("Saved as {name}"));
+            (Ok(_), Task::Wrote(path)) => {
+                wrote.push(path.clone());
                 ctx.haptic(Feel::Confirm);
             }
             (Err(e), _) => ctx.toast(Some(Icon::Close), format!("Could not save: {e}")),
         }
         false
     });
+    wrote
 }
 
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
@@ -314,7 +322,10 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     {
         state.slides.pager.go_to(ctx, (p.page as usize).min(count - 1));
     }
-    settle(state, ctx, data.backend.as_mut());
+    for path in settle(state, ctx, data.backend.as_mut()) {
+        // Listed at once, a copy in Downloads on a phone, and a toast with Open.
+        crate::screens::tool_screens::deliver_file(ctx, data, &path);
+    }
     let mut cx = Cx { be: data.backend.as_mut(), id, info: &info };
 
     // Present takes the whole screen.

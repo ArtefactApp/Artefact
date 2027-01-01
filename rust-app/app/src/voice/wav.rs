@@ -48,6 +48,34 @@ pub fn write(path: &Path, samples: &[i16]) -> std::io::Result<()> {
     out.flush()
 }
 
+/// How long a PCM WAV plays, from its chunk headers alone (no samples read).
+pub fn duration_ms(path: &Path) -> Option<u32> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let size = f.metadata().ok()?.len();
+    let mut head = [0u8; 12];
+    f.read_exact(&mut head).ok()?;
+    if &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut per_second = 0u64;
+    loop {
+        let mut chunk = [0u8; 8];
+        f.read_exact(&mut chunk).ok()?;
+        let len = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
+        let at = f.stream_position().ok()?;
+        if &chunk[0..4] == b"fmt " && len >= 16 {
+            let mut fmt = [0u8; 16];
+            f.read_exact(&mut fmt).ok()?;
+            per_second = u64::from(u32::from_le_bytes([fmt[8], fmt[9], fmt[10], fmt[11]]));
+        } else if &chunk[0..4] == b"data" {
+            let bytes = len.min(size.saturating_sub(at));
+            return (per_second > 0).then(|| (bytes * 1000 / per_second) as u32);
+        }
+        f.seek(SeekFrom::Start(at + len + (len & 1))).ok()?;
+    }
+}
+
 /// Reads a 16-bit PCM WAV.
 pub fn read(path: &Path) -> Result<Wav, String> {
     let b = std::fs::read(path).map_err(|e| e.to_string())?;

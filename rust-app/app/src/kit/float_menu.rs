@@ -4,6 +4,7 @@
 
 use rust_glass::input::Key;
 use rust_glass::prelude::*;
+use rust_glass::material::Material;
 
 const ROUND: f32 = 34.0;
 const GAP: f32 = 10.0;
@@ -29,6 +30,8 @@ pub fn show<T>(
     if !open && t < 0.01 {
         return;
     }
+    // The page under it holds still as one picture while it is up.
+    ctx.hold_under();
     let screen = ctx.screen;
     let area = ctx.usable_area();
     let tall: f32 = ctx.get(id.with("tall"));
@@ -59,7 +62,9 @@ pub fn show<T>(
     let dark = ctx.theme.dark;
     let material = ctx.theme.menu;
     let mut ui = Ui::new(ctx, layer, id.with("float"), screen);
-    ui.painter().blur(screen, 0.0, 16.0 * t);
+    // The blur comes in whole and fades, not growing: a radius growing on
+    // every frame read the page again into deeper levels on every frame.
+    ui.painter().glass(&Glass::new(screen, 0.0, Material::blur(16.0)).presence(t));
     ui.painter().fill(screen, 0.0, Color::black(if dark { 0.34 } else { 0.18 } * t));
     // A tap anywhere else, or Back, puts it away.
     let away = ui.interact(id.with("away"), if open { screen } else { Rect::NOTHING }, Sense::Click);

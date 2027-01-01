@@ -107,6 +107,24 @@ impl Look {
         theme.legacy_surface = self.legacy_surface;
         theme.legacy_shadows = self.legacy_shadows;
         theme.experimental_shadows = self.experimental_shadows;
+        // RUST_GLASS_LOOK=legacy or experimental shows that look for this
+        // run only, for measuring; the settings stay as they are.
+        static LOOK: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        match LOOK.get_or_init(|| std::env::var("RUST_GLASS_LOOK").ok()).as_deref() {
+            Some("legacy") => {
+                theme.legacy_glass = true;
+                theme.experimental_glass = false;
+                if theme.legacy_surface <= 0.0 {
+                    theme.legacy_surface = 0.3;
+                }
+                theme.legacy_shadows = true;
+            }
+            Some("experimental") => {
+                theme.legacy_glass = false;
+                theme.experimental_glass = true;
+            }
+            _ => {}
+        }
     }
 
     fn line(&self) -> String {

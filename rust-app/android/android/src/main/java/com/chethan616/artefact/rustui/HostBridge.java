@@ -257,6 +257,12 @@ final class HostBridge {
                     case "print":
                         docs.print(uri.getQueryParameter("path"), uri.getQueryParameter("name"));
                         break;
+                    case "kotlin_import":
+                        docs.kotlinImport(uri.getQueryParameter("pairs"), uri.getQueryParameter("uris"));
+                        break;
+                    case "save_as":
+                        docs.saveAs(uri.getQueryParameter("path"), uri.getQueryParameter("name"), uri.getQueryParameter("mime"));
+                        break;
                     case "immersive": {
                         boolean on = "1".equals(uri.getQueryParameter("on"));
                         android.view.Window window = activity.getWindow();
@@ -1331,12 +1337,24 @@ final class HostBridge {
         }
     }
 
-    /** Closes one run of the camera, on the main thread. */
+    /**
+     * Closes one run of the camera. Called on the main thread, it closes on the camera's own
+     * thread: closing the device blocks for about a tenth of a second, and on the main thread
+     * that held back the frames of the page sliding away from the scanner.
+     */
     private void end(Session s) {
         s.dead = true;
         if (session == s) {
             session = null;
         }
+        if (s.handler != null && s.thread != null && s.thread.isAlive()) {
+            s.handler.post(() -> close(s));
+        } else {
+            close(s);
+        }
+    }
+
+    private static void close(Session s) {
         try {
             if (s.capture != null) {
                 s.capture.close();
