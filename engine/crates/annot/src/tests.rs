@@ -2613,7 +2613,7 @@ fn shape_dict(sub: &str, rect: [f64; 4], width: f64, extra: &[(&str, Vec<f64>)],
 fn path_extent(content: &str) -> [f64; 4] {
     let mut e = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     let mut at = [0.0, 0.0];
-    let mut add = |p: [f64; 2], e: &mut [f64; 4]| *e = [e[0].min(p[0]), e[1].min(p[1]), e[2].max(p[0]), e[3].max(p[1])];
+    let add = |p: [f64; 2], e: &mut [f64; 4]| *e = [e[0].min(p[0]), e[1].min(p[1]), e[2].max(p[0]), e[3].max(p[1])];
     for line in content.lines() {
         let t: Vec<f64> = line.split_whitespace().filter_map(|x| x.parse().ok()).collect();
         if (line.ends_with(" m") || line.ends_with(" l")) && t.len() == 2 {

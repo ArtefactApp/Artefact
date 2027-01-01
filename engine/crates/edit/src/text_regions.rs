@@ -761,6 +761,7 @@ fn draft_sources(block: &TextBlock, draft: &str, style: &BlockStyle) -> Result<V
     Ok(style.sources.clone())
 }
 
+#[allow(clippy::mem_replace_with_default)]
 pub(super) fn rewrite_styled_block(
     doc: &mut Document,
     page: usize,
