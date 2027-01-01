@@ -325,6 +325,13 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
         data.qr_history.truncate(100);
         st.recorded = Some(text);
     }
+    // The sweep starts once the page is at rest: moving with the page, it
+    // drew the page's cached layer, and every glass on it, again on every
+    // frame of the slide.
+    // (A page leaving is drawn with its time stopped: dt is 0 then.)
+    if crate::shell::page_moving() && ctx.dt > 0.0 {
+        st.since = Some(ctx.time);
+    }
     let since = *st.since.get_or_insert(ctx.time);
     let mut back = false;
     let mut make = false;
