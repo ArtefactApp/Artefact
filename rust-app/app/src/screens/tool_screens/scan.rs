@@ -812,7 +812,10 @@ pub fn show(
         let out_path = if into.is_some() {
             dir.join(format!("artefact-scan-insert-{stamp}.pdf"))
         } else {
-            job::free_path(&job::out_dir(data.backend.as_ref(), doc), &state.name, "pdf")
+            // With the app's other documents (and Downloads), never beside whichever
+            // file happened to be picked last: that may be a folder copy the next
+            // look through the phone's folders deletes.
+            super::deliver::out_path(data, &state.name, "pdf")
         };
         let (mode, level) = LOOK_MODES[state.look.min(4)];
         let args = serde_json::json!({
@@ -824,8 +827,8 @@ pub fn show(
             "path": out_path.to_string_lossy(),
         });
         let ticket = data.backend.tool(doc, "artefact_scan_save", &args.to_string());
-        let done = crate::i18n::trf("msg_saved_downloads_size", &[&format!("{}.pdf", state.name), &format!("{} KB", 140 * state.pages.len())]);
-        *job = Some(Job::ticket(ctx, "Saving scan\u{2026}", ticket, Icon::Check, done).with_output(out_path));
+        // What it says when done comes from `deliver::file`, with the real name and size.
+        *job = Some(Job::ticket(ctx, "Saving scan\u{2026}", ticket, Icon::Check, String::new()).with_output(out_path));
     }
     name_panel(ctx, &mut state.naming, &mut state.name_edit, &mut state.name);
     if let Some(done) = job::show(ctx, job, data.backend.as_mut()) {
@@ -842,21 +845,23 @@ pub fn show(
             return;
         }
         if let Some(path) = made
-            && let Ok(id) = data.backend.add_path(&path)
+            && let Some(id) = super::deliver::file(ctx, data, &path)
         {
             state.finish(ctx, &dir);
-            data.backend.rescan();
-            data.touch_recent(id);
             *state = State::default();
             nav.replace(Route::Viewer(id));
-            ctx.toast(Some(done.icon), done.message);
             return;
         }
-        if done.ok {
+        if done.ok && data.backend.name() == "mock" {
+            // The mock writes no file.
             state.finish(ctx, &dir);
             nav.back();
+        } else if done.ok {
+            // The engine answered but no file is there: the pages stay, to try again.
+            ctx.toast(Some(Icon::Warning), "The scan couldn\u{2019}t be saved. Try again.");
+        } else {
+            ctx.toast(Some(done.icon), done.message);
         }
-        ctx.toast(Some(done.icon), done.message);
     }
 }
 

@@ -72,18 +72,16 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
                 }
             }
         } else if key == "combine" {
-            let ids: Vec<DocId> = files.iter().filter_map(|p| data.backend.add_path(p).ok()).collect();
+            let ids: Vec<DocId> = files.iter().filter_map(|p| data.adopt_file(p, true)).collect();
             if !ids.is_empty() {
-                data.backend.rescan();
                 data.combine_files = ids;
                 if let Some(tool) = catalog::TOOLS.iter().find(|t| t.key == key) {
                     open(tool, nav, data);
                 }
             }
         } else if let Some(path) = files.first()
-            && let Ok(id) = data.backend.add_path(path)
+            && let Some(id) = data.adopt_file(path, true)
         {
-            data.backend.rescan();
             data.tool_doc = Some(id);
             if let Some(tool) = catalog::TOOLS.iter().find(|t| t.key == key) {
                 open(tool, nav, data);

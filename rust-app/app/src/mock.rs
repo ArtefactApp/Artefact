@@ -983,6 +983,41 @@ impl Data {
         id
     }
 
+    /// A file the app just wrote (a tool's output, a scan, a copy): registered
+    /// with the library, listed at once and, when `recent`, put at the top of
+    /// Recent. The whole list is read again from the library next frame
+    /// (`pull_library`), so Files, Home and Recent all show it. `None` when
+    /// the library can't take it (not a kind the app opens).
+    pub fn adopt_file(&mut self, path: &std::path::Path, recent: bool) -> Option<DocId> {
+        let id = self.backend.add_path(path).ok()?;
+        self.pull_library = true;
+        if self.doc(id).is_none() {
+            // Shown this frame already; the library's own entry replaces it next frame.
+            let listed = self.backend.library().and_then(|l| l.into_iter().find(|d| d.id == id));
+            let doc = listed.unwrap_or_else(|| {
+                let name = path.file_name().map_or_else(|| "Document".into(), |n| n.to_string_lossy().into_owned());
+                let kind = crate::backend::library::kind_of(path).unwrap_or(DocKind::Pdf);
+                let kb = std::fs::metadata(path).map_or(1, |m| m.len().div_ceil(1024).min(u32::MAX as u64) as u32);
+                let folder = path
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Document { id, name, kind, pages: 1, size_kb: kb.max(1), modified: Stamp::now(), starred: false, folder }
+            });
+            let mut doc = doc;
+            if self.data_dir.as_ref().is_some_and(|own| path.starts_with(own) && !path.starts_with(own.join("device"))) {
+                doc.folder = crate::screens::files::APP_FOLDER.to_string();
+            }
+            self.documents.insert(0, doc);
+        }
+        if recent {
+            self.touch_recent(id);
+            self.backend.touch_recent(id);
+        }
+        Some(id)
+    }
+
     /// The office content of `id`, made on first use.
     pub fn office(&mut self, id: DocId) -> Option<&mut crate::mock_office::OfficeDoc> {
         if !self.office.contains_key(&id) {

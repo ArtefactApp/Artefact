@@ -196,8 +196,7 @@ pub fn show(
                     continue;
                 }
                 deliver::keep(data, &to);
-                let dir = data.data_dir.clone();
-                if crate::host::save_download(ctx, dir.as_deref(), &to, &deliver::name_of(&to)).is_some() {
+                if deliver::downloads_copy(ctx, data, &to).is_some() {
                     count += 1;
                 }
             }
