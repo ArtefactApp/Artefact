@@ -736,7 +736,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         ui.opacity = old;
         // Menus on a long press.
         if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent | Card::Folder(_)) {
-            card_menu(ui, &hit, *card, data, nav);
+            card_menu(ui, &hit, held_long, shown, *card, data, nav);
         }
         if let Some(a) = action {
             match a {
@@ -928,17 +928,20 @@ fn close_card_menus(ui: &mut Ui, cards: &[Card]) {
     }
 }
 
-/// The menu of a long press on a card.
-fn card_menu(ui: &mut Ui, hit: &Response, card: Card, data: &mut Data, nav: &mut Nav) {
-    // A document has the file menu of the Files screen.
-    if let Card::Doc(id) = card {
-        crate::screens::files::doc_menu(ui.ctx, hit, id, true, data, nav);
-        return;
+/// The menu of a long press on a card: a plain panel floating beside it.
+fn card_menu(ui: &mut Ui, hit: &Response, held: bool, at: Rect, card: Card, data: &mut Data, nav: &mut Nav) {
+    let menu = hit.id.with("ctx");
+    let was: bool = ui.ctx.get(menu.with("held"));
+    ui.ctx.set(menu.with("held"), held);
+    if (held && !was) || hit.secondary_clicked {
+        ui.ctx.set_popup(menu, true);
+        ui.ctx.haptic(Feel::Bloom);
     }
-    context_menu(ui.ctx, hit, 220.0, |ui| {
-        let menu = hit.id.with("ctx");
+    crate::kit::float_menu::show(ui.ctx, menu, at, 220.0, |ui| {
         let mut close = false;
         match card {
+            // A document has the file menu of the Files screen.
+            Card::Doc(id) => crate::screens::files::file_menu(ui, menu, id, true, data, nav),
             Card::Recent => {
                 if ui.add(MenuItem::new(tr("rs_open_recent")).icon(Icon::Folder).chevron()).clicked() {
                     nav.push(Route::Files);
