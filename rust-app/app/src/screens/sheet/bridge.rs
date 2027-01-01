@@ -186,10 +186,18 @@ fn fail<T>(e: backend::BackendError) -> Fetch<T> {
 impl BackendBook<'_> {
     /// Where exports go: next to the file, else the temporary folder.
     fn folder(&mut self) -> PathBuf {
-        self.backend
+        let parent = self
+            .backend
             .path(self.doc)
             .and_then(|p| p.parent().map(PathBuf::from))
-            .unwrap_or_else(std::env::temp_dir)
+            .unwrap_or_else(std::env::temp_dir);
+        // A phone folder's copy follows its folder: a copy made from it goes
+        // with the app's documents instead.
+        parent
+            .ancestors()
+            .find(|a| a.file_name().is_some_and(|n| n == "device"))
+            .and_then(|d| d.parent())
+            .map_or(parent.clone(), |files| files.join("Documents"))
     }
 
     fn stem(&mut self) -> (String, String) {
@@ -359,9 +367,13 @@ impl Book for BackendBook<'_> {
 
     fn export(&mut self, format: &str) -> Op {
         let (stem, ext) = self.stem();
-        // A copy in the file's own format must not write over the file.
-        let name = if ext == format { format!("{stem} copy.{format}") } else { format!("{stem}.{format}") };
-        let path = self.folder().join(&name);
+        // A copy in the file's own format must not write over the file, nor any
+        // copy over a file already there ("Budget.csv" beside "Budget.xlsx").
+        let stem = if ext == format { format!("{stem} copy") } else { stem };
+        let folder = self.folder();
+        let _ = std::fs::create_dir_all(&folder);
+        let path = crate::screens::tool_screens::free_path(&folder, &stem, format);
+        let name = path.file_name().map_or_else(|| format!("{stem}.{format}"), |n| n.to_string_lossy().into_owned());
         let t = self.backend.export(self.doc, format, &path);
         self.ticket(t, Some(name))
     }

@@ -485,6 +485,16 @@ impl State {
         self.tools.queued_add = Some(add);
     }
 
+    /// The app is going away (background, closed): strokes still being drawn
+    /// go into the document now, so none are lost if Android ends the app.
+    pub fn commit_drawing(&mut self, backend: &mut dyn Backend) {
+        if self.tools.tool == Some(Tool::Draw) && !self.tools.draw.strokes.is_empty() {
+            let clock = self.tools.clock;
+            self.tools.commit_ink(self.host.as_mut(), clock);
+            self.host.flush(backend);
+        }
+    }
+
     /// Whether Markup's Undo and Redo would do anything.
     pub fn can_undo(&self) -> bool {
         (self.tools.tool == Some(Tool::Draw) && self.tools.draw.can_undo()) || self.host.undo_label().is_some()

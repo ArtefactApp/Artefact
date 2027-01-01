@@ -194,6 +194,17 @@ pub fn show(ctx: &mut Context, job: &mut Option<Job>, backend: &mut dyn Backend)
                             output: None,
                             raw,
                         }
+                    } else if backend.name() != "mock" && j.output.as_deref().is_some_and(|p| !p.is_file()) {
+                        // The engine said yes but wrote nothing: never claim a save.
+                        log::warn!("tool job: no file at {:?}", j.output);
+                        ctx.haptic(Feel::Reject);
+                        Finished {
+                            ok: false,
+                            icon: Icon::Warning,
+                            message: crate::i18n::tr("rs_err_try_again").into(),
+                            output: None,
+                            raw,
+                        }
                     } else {
                         Finished {
                             ok: true,

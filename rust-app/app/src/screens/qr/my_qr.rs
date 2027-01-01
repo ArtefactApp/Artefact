@@ -11,12 +11,13 @@
 use rust_glass::geometry::smoothstep;
 use rust_glass::prelude::*;
 use rust_glass::wave::{DistortionWave, WavePalette, WaveStyle, WaveType};
-use rust_glass::widgets::dialog;
+use rust_glass::widgets::dialog::sheet_detents;
 
 use super::payload;
 use crate::host;
 use crate::kit::qr::Matrix;
 use crate::mock::{Contact, Data};
+use crate::screens::viewer::sheets::header;
 
 /// The sheet's width.
 const WIDTH: f32 = 380.0;
@@ -28,7 +29,7 @@ const RISEN: f64 = 0.42;
 /// How long a line takes to come in once the front has passed it.
 const COME_IN: f64 = 0.6;
 /// Heights of the pieces of the sheet, for its own height.
-const TITLE: f32 = 24.0;
+const TITLE: f32 = 44.0;
 const BUTTON: f32 = 48.0;
 const FRAME: f32 = 34.0 + 20.0;
 
@@ -207,13 +208,17 @@ pub fn show(st: &mut MyQr, ctx: &mut Context, data: &mut Data) {
     let mut act = Act::None;
     let height = st.height.value;
     let width = WIDTH.min(ctx.screen.width() - 28.0);
-    dialog::sheet(ctx, Id::new("my qr sheet"), &mut open, width, height, |ui| {
+    // The viewers' Info sheet: dragged between its heights or flicked away.
+    let mut close = false;
+    sheet_detents(ctx, Id::new("my qr sheet"), &mut open, width, height, |ui, _| {
+        close = header(ui, crate::i18n::tr("my_qr"), None).close;
         act = body(st, ui, ppp);
     });
-    st.open = open;
-    if was_open && !open {
+    st.open = open && !close;
+    if was_open && !st.open {
         st.wave.reset();
-        st.phase = Phase::Idle;
+        // The code stays on the sheet as it leaves.
+        st.phase = if st.code.is_some() { Phase::Settled } else { Phase::Idle };
     }
 
     match act {
@@ -329,15 +334,6 @@ fn body(st: &mut MyQr, ui: &mut Ui, ppp: f32) -> Act {
     let soft = ui.surface.secondary_color();
     let now = ui.ctx.time;
     let mut act = Act::None;
-    let title = ui.layout_text(crate::i18n::tr("my_qr"), &TextStyle::new(17.0).weight(Weight::Semibold));
-    let t = ui.allocate(vec2(w, TITLE));
-    ui.painter().text(
-        vec2(t.center().x - title.size.x * 0.5, t.center().y - title.size.y * 0.5),
-        &title,
-        ink,
-    );
-    ui.space(10.0);
-
     if st.editing || st.code.is_none() {
         // With the keyboard up the sheet is shorter than the form: the form
         // scrolls inside it, so the button is never cut off.

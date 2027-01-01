@@ -186,4 +186,10 @@ Imported-language OCR on Android uses Tesseract4Android 4.9.0 with Tesseract, Le
 libpng and libjpeg. This software is based in part on the work of the Independent JPEG Group.
 The corresponding notices are in android/app/src/main/assets/licences/Tesseract4Android.txt.
 
+rust-glass, the interface library of the Rust app (rust-app/), is by Mohammad Amara
+(https://github.com/MasterKPG/rust-glass) and contributors. Artefact builds on its own fork
+(https://github.com/ArtefactApp/rust-glass) under the MIT License:
+Copyright (c) 2026 Mohammad Amara
+Copyright (c) 2026 Chethan616 and the ArtefactApp contributors
+
 - Legacy liquid glass (rust-glass): the transparent and surface buttons follow Kyant0/AndroidLiquidGlass (Apache-2.0, Copyright 2025 Kyant).

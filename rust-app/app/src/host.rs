@@ -632,6 +632,9 @@ pub enum Hand {
     Downloads,
     /// The system's print dialog (PDF; anything else is made a PDF first).
     Print,
+    /// A copy where the person chooses: the system's "save to" screen on
+    /// Android, a save dialog on a desktop.
+    SaveAs,
 }
 
 /// The type of a file, by its name's extension.
@@ -672,13 +675,19 @@ fn stage(data_dir: &Path, src: &Path, name: &str) -> Option<PathBuf> {
     let clean = clean.trim().trim_start_matches('.');
     let to = dir.join(if clean.is_empty() { "Document" } else { clean });
     if to != src {
-        std::fs::copy(src, &to).ok()?;
+        // A link is instant (the app's files are on one file system), so a large
+        // document never holds the frame while it is copied; a copy where a link
+        // can't be made.
+        let _ = std::fs::remove_file(&to);
+        if std::fs::hard_link(src, &to).is_err() {
+            std::fs::copy(src, &to).ok()?;
+        }
     }
     Some(to)
 }
 
 /// The user's Downloads folder on a desktop.
-fn downloads_dir() -> Option<PathBuf> {
+pub(crate) fn downloads_dir() -> Option<PathBuf> {
     let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
     Some(PathBuf::from(home).join("Downloads"))
 }
@@ -736,6 +745,7 @@ pub fn hand_file(ctx: &mut Context, data_dir: Option<&Path>, src: &Path, name: &
                 ctx.toast(Some(Icon::Download), &format!("Saved {name} to Downloads"));
             }
             Hand::Print => ask(ctx, "print", &[("path", &path), ("name", name)]),
+            Hand::SaveAs => ask(ctx, "save_as", &[("path", &path), ("name", name), ("mime", mime)]),
         }
         return;
     }
@@ -756,36 +766,96 @@ pub fn hand_file(ctx: &mut Context, data_dir: Option<&Path>, src: &Path, name: &
             ctx.copy_text(src.to_string_lossy().into_owned());
             ctx.toast(Some(Icon::Share), "The share sheet opens on a phone. The file\u{2019}s path is copied.");
         }
+        Hand::SaveAs => desktop_save_as(ctx, src, name),
     }
 }
 
-/// A print that waits for its PDF to be made: (ticket, the PDF, its name).
-static PRINTS: Mutex<Vec<(u64, PathBuf, String)>> = Mutex::new(Vec::new());
+/// A desktop's Save as: the system's save dialog, then the copy, off the
+/// drawing thread. The new file comes back through `take_files("saved-as")`
+/// (see [`poll_docs`]), to be listed and offered with "Open".
+#[cfg(not(target_os = "android"))]
+fn desktop_save_as(ctx: &mut Context, src: &Path, name: &str) {
+    let waker = ctx.waker();
+    let (src, name) = (src.to_path_buf(), name.to_string());
+    std::thread::spawn(move || {
+        rust_glass::worker_thread();
+        let mut dialog = rfd::FileDialog::new().set_file_name(&name);
+        if let Some(ext) = Path::new(&name).extension().and_then(|e| e.to_str()) {
+            dialog = dialog.add_filter(ext.to_ascii_uppercase(), &[ext]);
+        }
+        if let Some(home) = downloads_dir().and_then(|d| d.parent().map(Path::to_path_buf)) {
+            dialog = dialog.set_directory(home.join("Documents"));
+        }
+        let line = match dialog.save_file() {
+            // The same file chosen again: nothing to copy.
+            Some(to) if to == src => format!("{}\n", to.display()),
+            Some(to) => match std::fs::copy(&src, &to) {
+                Ok(_) => format!("{}\n", to.display()),
+                Err(e) => {
+                    log::warn!("save as: {e}");
+                    "!\n".to_string()
+                }
+            },
+            None => String::new(),
+        };
+        // `!` (not a path) stands for a copy that failed.
+        SAVED_AS_FAILED.store(line == "!\n", Ordering::Relaxed);
+        push_files("saved-as", if line == "!\n" { "" } else { &line });
+        if let Some(w) = waker {
+            w.wake();
+        }
+    });
+}
 
-/// Hands document `id` on: its file, or for Print of a document that is not a
-/// PDF, a PDF made from it first (it prints when it is written, see [`poll_docs`]).
+#[cfg(target_os = "android")]
+fn desktop_save_as(_ctx: &mut Context, _src: &Path, _name: &str) {}
+
+/// The last desktop Save as could not write its copy.
+static SAVED_AS_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A hand-off that waits for its file to be written: (ticket, the file, the
+/// name it goes out under, how).
+static WAITING: Mutex<Vec<(u64, PathBuf, String, Hand)>> = Mutex::new(Vec::new());
+
+/// Where copies made to go out are written: `share/` of the app's files.
+fn share_dir(data: &crate::mock::Data) -> PathBuf {
+    let dir = data.data_dir.clone().unwrap_or_else(std::env::temp_dir).join("share");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Hands document `id` on. What goes out is what the person sees: an open
+/// document with changes not yet saved is written to a copy first (its own
+/// file stays as it is), and for Print a document that is not a PDF is made
+/// a PDF first. Those go out when written, see [`poll_docs`].
 pub fn hand_doc(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::mock::DocId, how: Hand) {
     let Some(d) = data.doc(id).cloned() else { return };
     let Some(src) = data.backend.path(id) else {
         // The mock's documents have no file.
         let what = match how {
-            Hand::Share => "The share sheet opens here",
-            Hand::OpenWith => "The app chooser opens here",
+            Hand::Share => "The share sheet opens on a phone",
+            Hand::OpenWith => "Other apps open it on a phone",
             Hand::Downloads => "Saved a copy to Downloads",
-            Hand::Print => "The print dialog opens here",
+            Hand::Print => "The print dialog opens on a phone",
+            Hand::SaveAs => "Save as opens on a phone",
         };
         ctx.toast(Some(Icon::Info), what);
         return;
     };
+    let dirty = data.backend.open_dirty().contains(&id);
     if how == Hand::Print && d.kind != crate::mock::DocKind::Pdf {
-        let Some(dir) = data.data_dir.clone().or_else(|| Some(std::env::temp_dir())) else { return };
-        let dir = dir.join("share");
-        let _ = std::fs::create_dir_all(&dir);
         let name = format!("{}.pdf", d.title());
-        let out = dir.join(format!("print-{}.pdf", id.0));
+        let out = share_dir(data).join(format!("print-{}.pdf", id.0));
         let ticket = data.backend.export(id, "pdf", &out);
-        PRINTS.lock().unwrap_or_else(|e| e.into_inner()).push((ticket.0, out, name));
+        WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((ticket.0, out, name, how));
         ctx.toast(Some(Icon::Info), "Getting it ready to print\u{2026}");
+        return;
+    }
+    if dirty {
+        let out = share_dir(data).join(format!("edited-{}-{}", id.0, d.name));
+        let ticket = data.backend.save_as(id, &out);
+        WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((ticket.0, out, d.name.clone(), how));
+        ctx.request_repaint();
         return;
     }
     hand_file(ctx, data.data_dir.as_deref(), &src, &d.name, how);
@@ -841,6 +911,19 @@ pub fn open_window(ctx: &mut Context, data: &mut crate::mock::Data, id: crate::m
     } else {
         ctx.toast(Some(Icon::Window), "Opens in a new window on a phone or tablet");
     }
+}
+
+/// The Kotlin app's documents, once at the first start of the update: ties
+/// its working copies to the documents they were lent from (so saves go back),
+/// and copies in again those lent with no copy left. Those come back through
+/// `take_files("kotlin-recent")`. Nothing to do on a desktop.
+pub fn kotlin_import(ctx: &mut Context, ties: &[(PathBuf, String)], fetch: &[String]) {
+    if !ANDROID || (ties.is_empty() && fetch.is_empty()) {
+        return;
+    }
+    remember_waker(ctx);
+    let pairs: Vec<String> = ties.iter().map(|(p, u)| format!("{}\t{u}", p.display())).collect();
+    ask(ctx, "kotlin_import", &[("pairs", &pairs.join("\n")), ("uris", &fetch.join("\n"))]);
 }
 
 // ----- documents coming in: open with, shared to the app, the file picker -----
@@ -1082,22 +1165,54 @@ pub fn zoom(ctx: &mut Context, x: f32) {
     }
 }
 
-/// Every frame: prints whose PDF is written. (Documents that came in are
-/// opened by the app, which keeps the library: `ArtefactApp::take_in`.)
+/// Every frame: hand-offs whose file is written, and a desktop's Save as
+/// that finished. (Documents that came in are opened by the app, which keeps
+/// the library: `ArtefactApp::take_in`.)
 pub fn poll_docs(ctx: &mut Context, data: &mut crate::mock::Data) {
     crate::screens::tool_screens::poll_delivered(ctx, data);
-    let waiting: Vec<(u64, PathBuf, String)> = std::mem::take(&mut *PRINTS.lock().unwrap_or_else(|e| e.into_inner()));
+    let waiting: Vec<(u64, PathBuf, String, Hand)> =
+        std::mem::take(&mut *WAITING.lock().unwrap_or_else(|e| e.into_inner()));
     let mut left = Vec::new();
-    for (ticket, out, name) in waiting {
+    for (ticket, out, name, how) in waiting {
         match data.backend.take_done(crate::backend::Ticket(ticket)) {
-            None => left.push((ticket, out, name)),
-            Some(Ok(_)) if out.is_file() => hand_file(ctx, data.data_dir.as_deref(), &out, &name, Hand::Print),
-            Some(_) => ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t make a PDF to print."),
+            None => left.push((ticket, out, name, how)),
+            Some(Ok(_)) if out.is_file() => hand_file(ctx, data.data_dir.as_deref(), &out, &name, how),
+            Some(r) => {
+                if let Err(e) = r {
+                    log::warn!("hand off: {e}");
+                }
+                let what = if how == Hand::Print {
+                    "Couldn\u{2019}t make a PDF to print."
+                } else {
+                    "Couldn\u{2019}t write a copy with the changes."
+                };
+                ctx.toast(Some(Icon::Warning), what);
+            }
         }
     }
     if !left.is_empty() {
-        PRINTS.lock().unwrap_or_else(|e| e.into_inner()).extend(left);
+        WAITING.lock().unwrap_or_else(|e| e.into_inner()).extend(left);
         ctx.request_repaint();
+    }
+    if let Some(files) = take_files("saved-as") {
+        match files.first() {
+            Some(path) => {
+                let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                let folder = path
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                let line = if folder.is_empty() { format!("Saved as {name}") } else { format!("Saved as {name} in {folder}") };
+                match data.adopt_file(path, true) {
+                    Some(id) => crate::screens::tool_screens::offer_open(ctx, id, line),
+                    None => ctx.toast(Some(Icon::Check), line),
+                }
+            }
+            None if SAVED_AS_FAILED.swap(false, Ordering::Relaxed) => {
+                ctx.toast(Some(Icon::Warning), "Couldn\u{2019}t save the file there.")
+            }
+            None => {}
+        }
     }
 }
 

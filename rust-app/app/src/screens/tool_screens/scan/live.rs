@@ -29,6 +29,10 @@ use crate::mock::{Data, DocId};
 pub const SHOT: &str = "scan-shot";
 /// Seconds without a frame before the camera app is used instead.
 const NO_CAMERA: f32 = 6.0;
+/// Seconds the camera's first picture takes to fade in.
+const FADE_IN: f32 = 0.25;
+/// Seconds the page rests before the camera is asked for.
+const CAMERA_AFTER: f64 = 0.1;
 /// Seconds between two looks for the sheet.
 const LOOK: f64 = 0.5;
 /// How far a corner may move between two looks, as a fraction of the picture,
@@ -72,6 +76,13 @@ pub struct Live {
     size: (usize, usize),
     pub(super) frame: Vec<u8>,
     waited: f32,
+    /// The camera is asked for: not while the page slides in or out.
+    watching: bool,
+    /// When the page last came to rest, for starting the camera a moment
+    /// after it has.
+    still_since: Option<f64>,
+    /// When the first picture came, for fading it in.
+    first_at: Option<f64>,
     manual: bool,
     torch: bool,
     /// The shutter was pressed and its picture has not arrived.
@@ -231,7 +242,10 @@ impl Live {
         }
         match self.image {
             Some(id) => ctx.update_image(id, w as u32, h as u32, rgba),
-            None => self.image = Some(ctx.add_dynamic_image(w as u32, h as u32, rgba)),
+            None => {
+                self.image = Some(ctx.add_dynamic_image(w as u32, h as u32, rgba));
+                self.first_at = Some(ctx.time);
+            }
         }
     }
 
@@ -374,12 +388,32 @@ pub fn show(
     pages: usize,
     look: usize,
 ) -> Out {
-    crate::host::scan_camera_watch(ctx);
+    // While the page slides in or out the camera is off and its picture
+    // holds still, so the slide's cached layer stays valid: starting the
+    // camera, and a new picture in every frame, stalled the slide. It starts
+    // a moment after the page has come to rest, as the QR scanner's does.
+    let rest = if crate::shell::page_moving() {
+        live.still_since = None;
+        if std::mem::take(&mut live.watching) {
+            crate::host::camera_stop(ctx);
+        }
+        false
+    } else {
+        let since = *live.still_since.get_or_insert(ctx.time);
+        if ctx.time - since < CAMERA_AFTER {
+            ctx.request_repaint();
+        }
+        ctx.time - since >= CAMERA_AFTER
+    };
+    if rest {
+        crate::host::scan_camera_watch(ctx);
+        live.watching = true;
+    }
     // The buffers of frames already on the GPU go back to the camera's thread to be filled again.
     while let Some(buf) = ctx.take_recycled_image_buffer() {
         crate::host::recycle_color_frame(buf);
     }
-    if let Some((w, h, rgba)) = crate::host::take_color_frame() {
+    if rest && let Some((w, h, rgba)) = crate::host::take_color_frame() {
         live.frame(ctx, w, h, rgba);
     }
     if let Some((lo, hi)) = crate::host::take_camera_zooms() {
@@ -389,7 +423,7 @@ pub fn show(
         crate::host::camera_zoom(ctx, live.zoom);
         crate::host::camera_torch(ctx, live.torch);
     }
-    if live.image.is_none() {
+    if live.image.is_none() && rest {
         live.waited += ctx.dt.min(0.1);
         ctx.request_repaint();
         if live.waited > NO_CAMERA {
@@ -417,7 +451,12 @@ pub fn show(
             let k = (screen.width() / w).max(screen.height() / h);
             let pic = Rect::from_center_size(screen.center(), vec2(w * k, h * k));
             let whole = rust_glass::rect(0.0, 0.0, 1.0, 1.0);
-            ui.painter().image(pic, 0.0, id, whole, Color::WHITE);
+            // The first picture fades in out of the dark.
+            let fade = live.first_at.map_or(1.0, |t| rust_glass::geometry::smoothstep(0.0, FADE_IN, (ui.ctx.time - t) as f32));
+            if fade < 1.0 {
+                ui.ctx.request_repaint();
+            }
+            ui.painter().image(pic, 0.0, id, whole, Color::WHITE.alpha(fade));
             if let Some(q) = live.quad {
                 let tint = ui.ctx.theme.accent;
                 let mut shape = Shape::new();

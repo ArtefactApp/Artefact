@@ -63,6 +63,9 @@ pub struct State {
     search: bool,
     /// A finger is down on the + or the microphone's drop.
     pressing: bool,
+    /// An item opened a page while the fan was out: shut it when the desk is
+    /// back.
+    shut_on_return: bool,
 }
 
 impl Default for State {
@@ -74,6 +77,7 @@ impl Default for State {
             elapsed: 0.0,
             levels: Vec::new(),
             moving: false,
+            shut_on_return: false,
             open: false,
             alive: false,
             search: false,
@@ -224,6 +228,23 @@ pub(super) const ITEMS: [Item; 10] = [
 
 /// Draws the dock at the bottom of `area`.
 pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
+    // An item opened a page: the desk left with the fan as it was. When the
+    // desk is live again (coming back), the fan is shut at once instead of
+    // closing over the page as it slides back in.
+    if state.shut_on_return && ctx.dt > 0.0 && !nav.changed() {
+        state.shut_on_return = false;
+        let dt = std::mem::replace(&mut ctx.dt, 30.0);
+        show_dock(state, ctx, area, nav, data);
+        ctx.dt = dt;
+        return;
+    }
+    show_dock(state, ctx, area, nav, data);
+    if nav.changed() && (state.open || state.alive) {
+        state.shut_on_return = true;
+    }
+}
+
+fn show_dock(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: &mut Data) {
     // Back or Escape puts the items away before it leaves the screen.
     if state.open && ctx.input.take_key(Key::Escape) {
         state.open = false;

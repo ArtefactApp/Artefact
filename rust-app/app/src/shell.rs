@@ -268,7 +268,7 @@ impl Nav {
         self.pending.take()
     }
 
-    fn changed(&self) -> bool {
+    pub fn changed(&self) -> bool {
         self.pending.is_some()
     }
 }
@@ -279,6 +279,8 @@ struct Transition {
     /// The page that was on top before the change.
     from: Route,
     started: f64,
+    /// The page coming back has not been drawn yet in this move.
+    settle: std::cell::Cell<bool>,
 }
 
 /// A document screen (the page that rises over the desk).
@@ -350,12 +352,15 @@ pub fn page_moving() -> bool {
 /// Draws the current route and animates the changes of the stack.
 pub struct Shell {
     transition: Option<Transition>,
+    /// A page that was pushed under another, and since when the one on top
+    /// has rested: it is settled once, out of sight (see `ready_under`).
+    under: Option<(Route, f64)>,
 }
 
 impl Shell {
     pub fn new(first: Route) -> Self {
         let _ = first;
-        Self { transition: None }
+        Self { transition: None, under: None }
     }
 
     /// The area screens are laid out in: the safe area, above the soft keyboard.
@@ -399,7 +404,7 @@ impl Shell {
         let _ = last_touch(ctx);
         if let Some((mv, from)) = nav.take_change() {
             // A change while another page still moves: the old move is dropped.
-            self.transition = Some(Transition { mv, from, started: ctx.time });
+            self.transition = Some(Transition { mv, from, started: ctx.time, settle: std::cell::Cell::new(true) });
             // A document opening notes its thumbnail, once, and keeps it until
             // the next one opens: the close flies the whole way to one place.
             if matches!(mv, Move::Push) && is_document(nav.current()) && !is_document(from) {
@@ -433,6 +438,9 @@ impl Shell {
                 Self::eased(ctx, t)
             };
             if p >= 0.999 {
+                if matches!(t.mv, Move::Push) {
+                    self.under = Some((t.from, ctx.time));
+                }
                 self.transition = None;
                 p = 1.0;
                 if let Ok(mut a) = CLOSING_AGE.lock() {
@@ -447,12 +455,44 @@ impl Shell {
         match &self.transition {
             None => {
                 let route = nav.current();
-                draw(ctx, route, area, nav);
+                // While a menu morphs, the page under it is drawn once and
+                // held as a picture, as the
+                // Kotlin app does: each frame only the menu is drawn again
+                // and the page is composited, instead of all of it under
+                // the menu's travel with every glass of it.
+                if ctx.morph_near() && hold_under_menus() {
+                    ctx.still_layer(("page", route), |ctx| draw(ctx, route, area, nav));
+                } else {
+                    draw(ctx, route, area, nav);
+                }
+                // The page left under it finishes its stopped motions now,
+                // out of sight, into its picture: coming back, it was drawn
+                // again in the first frame of the slide (the + fan shutting,
+                // some 60 ms of GPU on the phone).
+                if let Some((under, since)) = self.under
+                    && nav.current() != under
+                {
+                    if ctx.time - since >= READY_UNDER {
+                        self.under = None;
+                        let under_sky = backdrop(ctx, under);
+                        ready_under(ctx, under, area, under_sky, &mut draw);
+                    } else {
+                        ctx.request_repaint();
+                    }
+                } else {
+                    self.under = None;
+                }
             }
             Some(t) => {
                 let to = nav.current();
                 let from = t.from;
                 let mv = t.mv;
+                let started = t.started;
+                // The page coming back left with its motions stopped where
+                // they were (see `still`): they finish at once, in the first
+                // frame, instead of playing over the slide and drawing its
+                // glass again on every frame of it.
+                let settle = t.settle.replace(false) && matches!(mv, Move::Back);
                 let mut scratch = Nav::new(from);
                 let (under_from, under_to) = (backdrop(ctx, from), backdrop(ctx, to));
                 let from_doc = is_document(from);
@@ -468,27 +508,45 @@ impl Shell {
                     // made every glass of the desk and the document read again
                     // on every frame of the move.
                     Move::Push if to_doc && !from_doc => {
-                        ctx.held_layer_over(("page", from), under_from, |ctx| draw(ctx, from, area, &mut scratch));
+                        ctx.held_layer_over(("page", from), under_from, |ctx| still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch)));
                         // Outside the held page, so the page is not drawn again for it.
                         shade(ctx, p);
                         let at = OPENED_AT.lock().ok().and_then(|o| *o).unwrap_or_else(|| small(spot));
-                        ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav));
+                        if genie() {
+                            ctx.grounded(|ctx| {
+                                ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav))
+                            });
+                        } else {
+                            card_page(ctx, ("page", to), at, p, under_to, |ctx| draw(ctx, to, area, nav));
+                        }
                     }
                     // and falls back into the same spot.
                     Move::Back if from_doc && !to_doc => {
-                        ctx.held_layer_over(("page", to), under_to, |ctx| draw(ctx, to, area, nav));
+                        ctx.held_layer_over(("page", to), under_to, |ctx| settled(ctx, settle, |ctx| draw(ctx, to, area, nav)));
                         shade(ctx, 1.0 - p);
-                        ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
-                        });
+                        if genie() {
+                            ctx.grounded(|ctx| {
+                                ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
+                                    still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                                })
+                            });
+                        } else {
+                            card_page(ctx, ("page", from), home, 1.0 - p, under_from, |ctx| {
+                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            });
+                        }
                     }
                     // The new page comes in from the right over the old one.
                     Move::Push => {
                         let off = vec2(-0.10 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
-                        ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
-                        });
+                        // Gone once faded: its glass was drawn and read on
+                        // to the end of the slide all the same.
+                        if alpha > 0.002 {
+                            ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
+                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            });
+                        }
                         let off = vec2(0.24 * width * (1.0 - p), 0.0);
                         let alpha = (p * 1.25).clamp(0.0, 1.0);
                         ctx.cached_layer_over(("page", to), off, alpha, under_to, |ctx| {
@@ -500,17 +558,19 @@ impl Shell {
                         let off = vec2(-0.10 * width * (1.0 - p), 0.0);
                         let alpha = (p * 1.25).clamp(0.0, 1.0);
                         ctx.cached_layer_over(("page", to), off, alpha, under_to, |ctx| {
-                            draw(ctx, to, area, nav)
+                            settled(ctx, settle, |ctx| draw(ctx, to, area, nav))
                         });
                         let off = vec2(0.24 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
-                        ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
-                        });
+                        if alpha > 0.002 {
+                            ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
+                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            });
+                        }
                     }
                     Move::Replace => {
                         ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0 - p, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
+                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
                         });
                         ctx.cached_layer_over(("page", to), Vec2::ZERO, p, under_to, |ctx| {
                             draw(ctx, to, area, nav)
@@ -538,4 +598,109 @@ impl Shell {
             }
         }
     }
+}
+
+/// `RUST_GLASS_HOLD_MENUS=0` draws the page under a moving menu live, as
+/// before, for comparing.
+fn hold_under_menus() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RUST_GLASS_HOLD_MENUS").is_none_or(|v| v != "0"))
+}
+
+/// Draws the page that is leaving as it was when it began to: its time
+/// stands at `at` and nothing in it moves, so its cached layer is drawn once
+/// and only composited as it slides away. A + fan closing on the page it
+/// opened redrew that page, with every glass of it, on every frame of the
+/// slide.
+fn still<R>(ctx: &mut Context, at: f64, f: impl FnOnce(&mut Context) -> R) -> R {
+    // RUST_GLASS_STILL_FROM=0 draws it live, for comparing.
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("RUST_GLASS_STILL_FROM").is_none_or(|v| v != "0")) {
+        return f(ctx);
+    }
+    let (time, dt) = (ctx.time, ctx.dt);
+    ctx.time = at.min(time);
+    ctx.dt = 0.0;
+    let out = f(ctx);
+    ctx.time = time;
+    ctx.dt = dt;
+    out
+}
+
+/// Draws `f` with its springs run to their ends when `on`: a page that left
+/// with its motions stopped, coming back.
+fn settled<R>(ctx: &mut Context, on: bool, f: impl FnOnce(&mut Context) -> R) -> R {
+    if !on {
+        return f(ctx);
+    }
+    let dt = std::mem::replace(&mut ctx.dt, 30.0);
+    let out = f(ctx);
+    ctx.dt = dt;
+    out
+}
+
+/// A document pours out of its card and back into it (the genie);
+/// `RUST_GLASS_GENIE=0` scales it straight between the card and the screen
+/// instead, as the tab overview does.
+fn genie() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RUST_GLASS_GENIE").is_none_or(|v| v != "0"))
+}
+
+/// A document page `k` of the way from its card `card` (0) to the whole
+/// screen (1), as a browser's tab grows out of its tab overview: the page
+/// only scaled and moved, its top cropped to the card's shape, its corners
+/// rounded as the card's, no warping. A cached texture, composited.
+fn card_page<R>(
+    ctx: &mut Context,
+    id: impl std::hash::Hash,
+    card: Rect,
+    k: f32,
+    under: (rust_glass::ImageId, Rect),
+    f: impl FnOnce(&mut Context) -> R,
+) -> R {
+    let screen = ctx.screen;
+    let k = k.clamp(0.0, 1.0);
+    let lerp_r = |a: Rect, b: Rect| Rect { min: a.min + (b.min - a.min) * k, max: a.max + (b.max - a.max) * k };
+    let to = lerp_r(card, screen);
+    let part_h = (to.height() * screen.width() / to.width().max(1.0)).min(screen.height());
+    let part = Rect::from_min_size(screen.min, vec2(screen.width(), part_h));
+    const CARD_RADIUS: f32 = 22.0;
+    let radius = CARD_RADIUS * (1.0 - k);
+    ctx.cached_layer_framed_on(id, part, to, radius, 1.0, under, f)
+}
+
+/// Seconds the page on top rests before the one under it is settled.
+const READY_UNDER: f64 = 0.2;
+
+/// Draws `route` once into its cached picture, out of sight (a hair over
+/// transparent, under everything), with its springs run to their ends and no
+/// input, so it comes back from there as it will be shown.
+fn ready_under(
+    ctx: &mut Context,
+    route: Route,
+    area: Rect,
+    under: (ImageId, Rect),
+    draw: &mut impl FnMut(&mut Context, Route, Rect, &mut Nav),
+) {
+    let saved = ctx.input.clone();
+    {
+        let i = &mut ctx.input;
+        i.pointer = None;
+        i.delta = Vec2::ZERO;
+        i.down = false;
+        i.pressed = false;
+        i.released = false;
+        i.secondary_clicked = false;
+        i.double_clicked = false;
+        i.scroll = Vec2::ZERO;
+        i.keys.clear();
+        i.text.clear();
+        i.fingers.clear();
+    }
+    let mut scratch = Nav::new(route);
+    ctx.cached_layer_over(("page", route), Vec2::ZERO, 0.001, under, |ctx| {
+        settled(ctx, true, |ctx| draw(ctx, route, area, &mut scratch))
+    });
+    ctx.input = saved;
 }
