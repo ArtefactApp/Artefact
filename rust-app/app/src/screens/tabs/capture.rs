@@ -1,8 +1,11 @@
-//! `--scenario tabs` (and `tabs-legacy`, `tabs-experimental`): the tab
-//! overview's motions frame by frame, from a PDF open over the desk with tabs
-//! of every kind: opening, choosing a card, ✕, a swipe, search, Incognito and
-//! Done. Each motion is a contact sheet (`tabs-<motion>.png`, every second
-//! frame at 60 Hz, left to right) and its end a still.
+//! `--scenario tabs` (and `tabs-legacy`, `tabs-legacy-clear`,
+//! `tabs-experimental`, `tabs-clean`): the tab overview's motions frame by
+//! frame, from a PDF open over the desk with tabs of every kind: opening,
+//! choosing a card, ✕, a swipe, a long press and its menu, a card carried to
+//! a new place, pinned rows, Select Tabs, the ••• menu, search, the New Tab
+//! sheet rising (twice: it must rise again), pulled to full height,
+//! Incognito and Done. Each motion is a contact sheet (`tabs-<motion>.png`,
+//! every second frame at 60 Hz, left to right) and its end a still.
 
 use rust_glass::input::TouchPhase::{Ended, Moved, Started};
 use rust_glass::input::{Event, Key};
@@ -27,9 +30,12 @@ pub fn run(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Result<(
     // Its tab was left on page 4: it comes back there, with its bars.
     app.data.tabs.open_new(Target::Doc(DocId(1)), Group::Normal, Place::page(3));
     let mut rig = Rig::new(app, size)?;
-    rig.host.ctx.theme.legacy_glass = mode == "legacy";
+    let legacy = mode.starts_with("legacy");
+    rig.host.ctx.theme.legacy_glass = legacy;
+    rig.host.ctx.theme.legacy_surface = if mode == "legacy-clear" { 0.0 } else { 0.3 };
     rig.host.ctx.theme.experimental_glass = mode == "experimental";
-    rig.app.data.glass_legacy = mode == "legacy";
+    rig.app.data.glass_legacy = legacy;
+    rig.app.data.prefs.clean = mode == "clean";
     // A phone: the status bar and the gesture bar, and a finger.
     rig.host.ctx.set_insets([0.0, 47.0, 0.0, 20.0, 0.0]);
     rig.step(&[Event::Touch(true), Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
@@ -118,9 +124,98 @@ pub fn run(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Result<(
         return Err(format!("two closed of seven, {normal} left"));
     }
 
-    // Search: the cards that do not match leave, the rest slide together.
+    // A long press on a card: its menu, out of a drop at the finger.
+    let sheet_card = card(&mut rig, Target::Doc(DocId(5))).ok_or("no sheet card")?;
+    rig.press(sheet_card.1.center());
+    rig.wait(34);
+    save(&rig, &tag("9-menu"))?;
+    rig.release();
+    rig.settle(0.6);
+    rig.key(Key::Escape);
+    rig.park_pointer();
+    rig.settle(1.0);
+    if !rig.app.tabs_ui.active() {
+        return Err("Escape on the menu left the overview".into());
+    }
+
+    // Held and moved on: the card lifts and is carried over the next one,
+    // which makes room; let go, the order is kept.
+    let before: Vec<u32> = rig.app.data.tabs.tabs(Group::Normal).iter().map(|t| t.id).collect();
+    let a = card(&mut rig, Target::Doc(DocId(3))).ok_or("no Word card")?;
+    let b = rig.app.tabs_ui.spots.cards.iter().find(|c| c.0 != a.0 && (c.1.center().y - a.1.center().y).abs() < 4.0).copied();
+    let b = b.ok_or("no card beside the Word card")?;
+    rig.press(a.1.center());
+    rig.wait(34);
+    let mut frames = Vec::new();
+    for i in 1..=12 {
+        let k = i as f32 / 12.0;
+        rig.move_to(a.1.center().lerp(b.1.center(), k));
+        rig.wait(1);
+        frames.push(rig.grab(0.0, 0.5));
+    }
+    save(&rig, &tag("10-carried"))?;
+    rig.release();
+    for _ in 0..6 {
+        rig.wait(2);
+        frames.push(rig.grab(0.0, 0.5));
+    }
+    sheet(&frames, 9, &tag("10-carry"))?;
+    rig.park_pointer();
+    rig.settle(1.5);
+    let after: Vec<u32> = rig.app.data.tabs.tabs(Group::Normal).iter().map(|t| t.id).collect();
+    if after == before {
+        return Err(format!("carrying a card changed nothing: {before:?}"));
+    }
+    save(&rig, &tag("10-reordered"))?;
+
+    // Two pinned: they fold into rows over the grid.
+    let ids: Vec<u32> = after.iter().copied().take(2).collect();
+    for id in &ids {
+        rig.app.data.tabs.set_pinned(*id, true);
+    }
+    motion(&mut rig, &tag("11-pin"), |_| {})?;
+    save(&rig, &tag("11-pinned"))?;
+    if rig.app.tabs_ui.spots.pins.len() != 2 {
+        return Err(format!("{} pinned rows", rig.app.tabs_ui.spots.pins.len()));
+    }
+    // A long press on a row: the menu grows out of the row.
+    let pin = rig.app.tabs_ui.spots.pins[0].1;
+    rig.press(pin.center());
+    rig.wait(34);
+    save(&rig, &tag("11-pin-menu"))?;
+    rig.release();
+    rig.settle(0.6);
+    rig.key(Key::Escape);
+    rig.park_pointer();
+    rig.settle(1.0);
+
+    // Select Tabs: ticks on the cards, and the tab bar turns to them.
+    let first = rig.app.tabs_ui.spots.cards.first().map(|c| c.0).ok_or("no cards")?;
+    rig.app.tabs_ui.start_selecting(&[first]);
+    motion(&mut rig, &tag("12-select"), |_| {})?;
+    save(&rig, &tag("12-selecting"))?;
+    rig.key(Key::Escape);
+    rig.settle(1.0);
+
+    // •••: Select Tabs and Close All.
+    let more = rig.app.tabs_ui.spots.more;
+    tap(&mut rig, more.center());
+    rig.park_pointer();
+    rig.settle(1.0);
+    save(&rig, &tag("13-more"))?;
+    rig.key(Key::Escape);
+    rig.settle(1.0);
+    for id in &ids {
+        rig.app.data.tabs.set_pinned(*id, false);
+    }
+    rig.settle(1.0);
+
+    // Search: the circle opens into a field; the cards that do not match
+    // leave, the rest slide together.
     let search = rig.app.tabs_ui.spots.search;
     tap(&mut rig, search.center());
+    rig.park_pointer();
+    rig.settle(1.0);
     let mut frames = Vec::new();
     for ch in "de".chars() {
         rig.step(&[Event::Text(ch.to_string())]);
@@ -132,19 +227,37 @@ pub fn run(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Result<(
     sheet(&frames, 9, &tag("5-search"))?;
     rig.settle(1.5);
     save(&rig, &tag("5-search-end"))?;
-    for _ in 0..2 {
-        rig.key(Key::Backspace);
-    }
     rig.host.ctx.set_focus(None);
+    rig.key(Key::Escape);
     rig.park_pointer();
     rig.settle(1.5);
 
-    // "+": the picker, and a file growing out of its picture into a new tab.
+    // "+": the New Tab sheet rises at half height, every time it opens.
     let plus = rig.app.tabs_ui.spots.plus;
+    for round in ["a", "b"] {
+        tap(&mut rig, plus.center());
+        rig.park_pointer();
+        motion(&mut rig, &tag(&format!("8-picker-rise-{round}")), |_| {})?;
+        save(&rig, &tag("8-picker"))?;
+        if round == "a" {
+            rig.key(Key::Escape);
+            rig.settle(1.5);
+        }
+    }
+    // Pulled up, it grows to full height.
+    let screen = rig.host.ctx.screen;
+    let from = vec2(screen.center().x, screen.max.y * 0.62);
+    rig.press(from);
+    rig.drag(from, vec2(from.x, screen.max.y * 0.2), 10);
+    rig.release();
+    rig.park_pointer();
+    rig.settle(1.5);
+    save(&rig, &tag("8-picker-full"))?;
+    rig.key(Key::Escape);
+    rig.settle(1.5);
     tap(&mut rig, plus.center());
     rig.park_pointer();
     rig.settle(1.5);
-    save(&rig, &tag("8-picker"))?;
     let row = rig.app.tabs_ui.picker_row(Target::Doc(DocId(2))).ok_or("no scan row")?;
     tap(&mut rig, row.center());
     rig.park_pointer();
@@ -162,7 +275,7 @@ pub fn run(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Result<(
 
     // Incognito: the grid slides across to the dark one.
     let sw = rig.app.tabs_ui.spots.switch;
-    tap(&mut rig, vec2(sw.max.x - sw.width() * 0.25, sw.center().y));
+    tap(&mut rig, vec2(sw.min.x + sw.width() * 0.25, sw.center().y));
     rig.park_pointer();
     motion(&mut rig, &tag("6-incognito"), |_| {})?;
     save(&rig, &tag("6-incognito-grid"))?;

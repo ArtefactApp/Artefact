@@ -65,6 +65,9 @@ pub struct Tab {
     pub target: Target,
     #[serde(default)]
     pub place: Place,
+    /// Pinned: a compact row above the grid, before every unpinned tab.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 /// The two groups.
@@ -182,7 +185,7 @@ impl TabSet {
     pub fn open_new(&mut self, target: Target, group: Group, place: Place) -> u32 {
         self.next = self.next.max(self.max_id()) + 1;
         let id = self.next;
-        self.list(group).push(Tab { id, target, place });
+        self.list(group).push(Tab { id, target, place, pinned: false });
         self.select(id);
         id
     }
@@ -214,6 +217,67 @@ impl TabSet {
         }
         if self.last[slot(g)] == Some(id) {
             self.last[slot(g)] = next;
+        }
+    }
+
+    /// How many tabs of `group` are pinned (they come first).
+    pub fn pinned_len(&self, group: Group) -> usize {
+        self.tabs(group).iter().take_while(|t| t.pinned).count()
+    }
+
+    /// Moves `id` to `index` of its own part of its group (the pinned tabs,
+    /// or the others), keeping the pinned ones first.
+    pub fn move_to(&mut self, id: u32, index: usize) {
+        let Some((tab, g)) = self.get(id) else { return };
+        let pinned = self.pinned_len(g);
+        let list = self.list(g);
+        let Some(from) = list.iter().position(|t| t.id == id) else { return };
+        let (lo, hi) = if tab.pinned { (0, pinned - 1) } else { (pinned, list.len() - 1) };
+        let to = (lo + index).min(hi);
+        let t = list.remove(from);
+        list.insert(to, t);
+    }
+
+    /// Pins or unpins `id`: a pinned tab goes to the end of the pinned ones,
+    /// an unpinned one to the start of the others.
+    pub fn set_pinned(&mut self, id: u32, pinned: bool) {
+        let Some((tab, g)) = self.get(id) else { return };
+        if tab.pinned == pinned {
+            return;
+        }
+        let count = self.pinned_len(g);
+        let list = self.list(g);
+        let Some(from) = list.iter().position(|t| t.id == id) else { return };
+        let mut t = list.remove(from);
+        t.pinned = pinned;
+        let to = if pinned { count } else { count - 1 };
+        list.insert(to.min(list.len()), t);
+    }
+
+    /// Moves `id` to the other group, at its end, unpinned. The tab in front
+    /// stays the tab in front.
+    pub fn move_to_group(&mut self, id: u32, to: Group) {
+        let Some((mut tab, g)) = self.get(id) else { return };
+        if g == to {
+            return;
+        }
+        let was_current = self.current == Some(id);
+        let was_last = self.last[slot(g)] == Some(id);
+        let list = self.list(g);
+        let Some(i) = list.iter().position(|t| t.id == id) else { return };
+        list.remove(i);
+        let next = list.get(i).or_else(|| i.checked_sub(1).and_then(|j| list.get(j))).map(|t| t.id);
+        if was_last {
+            self.last[slot(g)] = next;
+        }
+        tab.pinned = false;
+        // Incognito keeps no place.
+        if to == Group::Incognito {
+            tab.place = Place::default();
+        }
+        self.list(to).push(tab);
+        if was_current {
+            self.select(id);
         }
     }
 
@@ -427,6 +491,63 @@ mod tests {
         t.prune(|x| x != doc(2));
         assert_eq!(t.len(Group::Normal), 1);
         assert_eq!(t.current_id(), t.tabs(Group::Normal).first().map(|t| t.id));
+    }
+
+    #[test]
+    fn pinned_tabs_stay_first_and_keep_their_pin_between_starts() {
+        let mut t = TabSet::default();
+        let a = t.open(doc(1), Group::Normal);
+        let b = t.open(doc(2), Group::Normal);
+        let c = t.open(doc(3), Group::Normal);
+        t.set_pinned(c, true);
+        t.set_pinned(b, true);
+        assert_eq!(tabs_ids(&t), vec![c, b, a]);
+        assert_eq!(t.pinned_len(Group::Normal), 2);
+        // Moves stay inside their own part.
+        t.move_to(a, 0);
+        assert_eq!(tabs_ids(&t), vec![c, b, a]);
+        t.move_to(b, 0);
+        assert_eq!(tabs_ids(&t), vec![b, c, a]);
+        t.set_pinned(b, false);
+        assert_eq!(tabs_ids(&t), vec![c, b, a]);
+        assert_eq!(t.pinned_len(Group::Normal), 1);
+        let json = serde_json::to_string(&t.saved()).unwrap();
+        let mut u = TabSet::default();
+        u.restore(serde_json::from_str(&json).unwrap());
+        assert!(u.tabs(Group::Normal)[0].pinned && !u.tabs(Group::Normal)[1].pinned);
+        // Older files, without the flag, read as unpinned.
+        let old: Tab = serde_json::from_str(r#"{"id":4,"target":{"Doc":9}}"#).unwrap();
+        assert!(!old.pinned);
+    }
+
+    #[test]
+    fn reordering_moves_a_tab_among_the_others() {
+        let mut t = TabSet::default();
+        let a = t.open(doc(1), Group::Normal);
+        let b = t.open(doc(2), Group::Normal);
+        let c = t.open(doc(3), Group::Normal);
+        t.move_to(a, 2);
+        assert_eq!(tabs_ids(&t), vec![b, c, a]);
+        t.move_to(c, 0);
+        assert_eq!(tabs_ids(&t), vec![c, b, a]);
+    }
+
+    #[test]
+    fn a_tab_moved_to_incognito_leaves_the_saved_tabs() {
+        let mut t = TabSet::default();
+        let a = t.open(doc(1), Group::Normal);
+        let b = t.open(doc(2), Group::Normal);
+        t.set_place(doc(2), Place::page(6));
+        t.set_pinned(b, true);
+        t.move_to_group(b, Group::Incognito);
+        assert_eq!(t.len(Group::Normal), 1);
+        let moved = t.tabs(Group::Incognito)[0];
+        assert!(!moved.pinned && moved.place == Place::default());
+        assert!(t.incognito_now());
+        assert_eq!(t.saved().tabs.len(), 1);
+        assert_eq!(t.saved().current, Some(a));
+        t.move_to_group(b, Group::Normal);
+        assert_eq!(tabs_ids(&t), vec![a, b]);
     }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {

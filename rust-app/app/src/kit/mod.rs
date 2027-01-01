@@ -9,6 +9,7 @@ pub mod doc_shell;
 pub mod editor;
 pub mod field;
 pub mod find_bar;
+pub mod float_menu;
 pub mod flourish;
 pub mod splash;
 pub mod tick;

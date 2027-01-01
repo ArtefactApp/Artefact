@@ -416,7 +416,7 @@ pub fn bottom(
     }
     let trail = Placement::BottomTrailing;
     items.push(Item::new(Action::Info, "Info", Symbol::Glyph(Glyph::InfoMark), trail).priority(60));
-    let count = bars.tabs.clamp(1, u16::MAX as usize) as u16;
+    let count = bars.tabs.min(u16::MAX as usize) as u16;
     items.push(Item::new(Action::Tabs, "Tabs", Symbol::Count(count), trail).priority(70));
     let b = shell::bottom_bar(ctx, m, shown, &items, bars.cover, bars.markup, &mut |_, _| false);
     if let Some(a) = b.hit {

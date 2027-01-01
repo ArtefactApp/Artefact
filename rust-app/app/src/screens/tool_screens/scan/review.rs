@@ -61,6 +61,9 @@ pub(super) fn show(
         min: vec2(screen.min.x + 20.0, screen.min.y + top_pad + 4.0),
         max: vec2(screen.max.x - 20.0, strip.min.y - 40.0),
     };
+    // The strip is drawn in the ground's own layer. In a layer of its own it
+    // vanished: a touch on the page (a swipe) raises the layer touched to the
+    // top of its order, and the ground's fill then covered the strip.
     region(ctx, "scan ground", screen, |ui| {
         ui.painter().fill(screen, 0.0, ground(dark));
         page_view(state, ui, page);
@@ -71,8 +74,8 @@ pub(super) fn show(
             let c = controls::ink(dark).fade(0.55);
             ui.painter().text(at - l.size * 0.5, &l, c);
         }
+        pages_strip(state, ui, strip, ask);
     });
-    region(ctx, "scan strip", strip, |ui| pages_strip(state, ui, strip, ask));
 
     // The bars.
     let title = if named && has {

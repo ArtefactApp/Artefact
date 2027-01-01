@@ -13,6 +13,13 @@ pub const LABEL: f32 = 30.0;
 pub const ROW_GAP: f32 = 12.0;
 /// The heading over the cards found by their text.
 pub const HEADING: f32 = 40.0;
+/// The large title over everything.
+pub const TITLE: f32 = 56.0;
+/// A pinned tab's row, and the room between rows.
+pub const PIN_H: f32 = 44.0;
+pub const PIN_GAP: f32 = 10.0;
+/// Room under the pinned rows, before the cards.
+pub const PIN_FOOT: f32 = 8.0;
 
 /// The grid for a screen this wide.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,6 +68,17 @@ impl Grid {
         )
     }
 
+    /// The row of pinned tab `index`, in a section that starts at `top`: the
+    /// width of a card, in the cards' columns.
+    pub fn pin_slot(&self, index: usize, top: f32) -> Rect {
+        let col = index % self.cols;
+        let row = index / self.cols;
+        Rect::from_min_size(
+            vec2(self.left + col as f32 * (self.card.x + self.gap), top + row as f32 * (PIN_H + PIN_GAP)),
+            vec2(self.card.x, PIN_H),
+        )
+    }
+
     /// The height of a section of `n` cards.
     pub fn height(&self, n: usize) -> f32 {
         n.div_ceil(self.cols) as f32 * self.pitch()
@@ -86,6 +104,35 @@ pub fn layout(grid: &Grid, by_name: usize, by_text: usize) -> (Vec<Rect>, Option
         h += grid.height(by_text);
     }
     (out, heading, h)
+}
+
+/// Where everything goes: the title, the pinned rows, then the cards (by
+/// name, then under a heading by text).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub pins: Vec<Rect>,
+    pub cards: Vec<Rect>,
+    pub heading: Option<f32>,
+    pub height: f32,
+}
+
+pub fn sections(grid: &Grid, pinned: usize, by_name: usize, by_text: usize) -> Layout {
+    let mut top = TITLE;
+    let pins = (0..pinned).map(|i| grid.pin_slot(i, top)).collect();
+    if pinned > 0 {
+        top += pinned.div_ceil(grid.cols) as f32 * (PIN_H + PIN_GAP) - PIN_GAP + PIN_FOOT + ROW_GAP;
+    }
+    let (mut cards, heading, h) = layout(grid, by_name, by_text);
+    for c in &mut cards {
+        *c = c.translate(vec2(0.0, top));
+    }
+    Layout { pins, cards, heading: heading.map(|y| y + top), height: top + h }
+}
+
+/// The one of `rects` whose middle `at` is in: the middle only, so a card
+/// the finger grazes does not take the place.
+pub fn under(rects: &[Rect], at: Vec2) -> Option<usize> {
+    rects.iter().position(|r| r.shrink2(vec2(r.width() * 0.16, r.height() * 0.16)).contains(at))
 }
 
 #[cfg(test)]
@@ -118,5 +165,23 @@ mod tests {
         let head = heading.unwrap();
         assert!(slots[3].min.y > head && slots[2].max.y <= head);
         assert!(h >= slots[4].max.y);
+    }
+
+    #[test]
+    fn pinned_rows_sit_between_the_title_and_the_cards() {
+        let g = Grid::new(390.0);
+        let l = sections(&g, 3, 4, 0);
+        assert_eq!(l.pins.len(), 3);
+        assert!(l.pins[0].min.y >= TITLE);
+        // Two to a line, in the cards' columns.
+        assert_eq!(l.pins[0].min.y, l.pins[1].min.y);
+        assert_eq!(l.pins[0].min.x, l.cards[0].min.x);
+        let last = l.pins[2].max.y;
+        assert!(l.cards.iter().all(|c| c.min.y > last));
+        assert!(l.height >= l.cards[3].max.y);
+        let none = sections(&g, 0, 4, 0);
+        assert_eq!(none.cards[0].min.y, TITLE);
+        assert_eq!(under(&l.cards, l.cards[2].center()), Some(2));
+        assert_eq!(under(&l.cards, l.cards[2].min + vec2(1.0, 1.0)), None);
     }
 }

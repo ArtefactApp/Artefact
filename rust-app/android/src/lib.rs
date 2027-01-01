@@ -76,7 +76,7 @@ mod bridge {
     use artefact_app::host;
     use jni::EnvUnowned;
     use jni::errors::ThrowRuntimeExAndDefault;
-    use jni::objects::{Global, JByteArray, JClass, JObjectArray};
+    use jni::objects::{Global, JByteArray, JByteBuffer, JClass, JObjectArray};
     use jni::sys::{jboolean, jint};
     use std::sync::OnceLock;
 
@@ -196,6 +196,68 @@ mod bridge {
             Ok(ok && host::push_color_frame(w as usize, h as usize, rgba))
         })
         .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// A scan preview frame as the camera's YUV planes (direct buffers, read
+    /// in place while Java holds the image open): converted to upright RGBA
+    /// here in one pass, with no copy in Java or through JNI. 1 taken, 0 no
+    /// longer wanted, -1 the planes could not be read (Java converts it).
+    #[unsafe(no_mangle)]
+    #[allow(clippy::too_many_arguments)]
+    pub extern "system" fn Java_com_chethan616_artefact_rustui_HostBridge_nativeColorPlanes<'l>(
+        mut env: EnvUnowned<'l>,
+        _class: JClass<'l>,
+        y: JByteBuffer<'l>,
+        y_row: jint,
+        u: JByteBuffer<'l>,
+        v: JByteBuffer<'l>,
+        c_row: jint,
+        c_pixel: jint,
+        w: jint,
+        h: jint,
+        turn: jint,
+    ) -> jint {
+        env.with_env(|env| -> jni::errors::Result<jint> {
+            if !host::camera_wanted() {
+                return Ok(0);
+            }
+            if [y_row, c_row, c_pixel, w, h, turn].iter().any(|v| *v < 0) {
+                return Ok(-1);
+            }
+            // Safe: the buffers are the image's planes, which Java keeps open until this call returns.
+            let (Some(y), Some(u), Some(v)) = (unsafe { plane(env, &y) }, unsafe { plane(env, &u) }, unsafe { plane(env, &v) })
+            else {
+                return Ok(-1);
+            };
+            let planes = host::YuvPlanes {
+                y,
+                y_row: y_row as usize,
+                u,
+                v,
+                c_row: c_row as usize,
+                c_pixel: c_pixel as usize,
+                w: w as usize,
+                h: h as usize,
+            };
+            Ok(match host::push_yuv_frame(&planes, turn as u32) {
+                Some(true) => 1,
+                Some(false) => 0,
+                None => -1,
+            })
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+    }
+
+    /// The memory of a direct byte buffer, read in place.
+    ///
+    /// # Safety
+    /// The slice must not be used after the buffer's memory is let go (for a
+    /// camera plane: after the JNI call it came with returns).
+    unsafe fn plane<'a>(env: &jni::Env<'_>, b: &JByteBuffer<'_>) -> Option<&'a [u8]> {
+        let at = env.get_direct_buffer_address(b).ok()?;
+        let len = env.get_direct_buffer_capacity(b).ok()?;
+        // Safe: the caller keeps the buffer's memory alive while the slice is used.
+        (!at.is_null() && len > 0).then(|| unsafe { std::slice::from_raw_parts(at as *const u8, len) })
     }
 
     /// The photo picker's answer: 1 an image, 0 cancelled, -1 failed.

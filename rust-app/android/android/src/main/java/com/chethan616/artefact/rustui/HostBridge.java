@@ -65,8 +65,13 @@ final class HostBridge {
     private static final int CAMERA_REQUEST = 4711;
     /** The camera permission asked for before a still photo (Scan, Add image). */
     private static final int PHOTO_REQUEST = 4712;
-    /** A frame about every 100 ms: ten a second. */
+    /** A frame about every 100 ms: ten a second (the QR reader). */
     private static final long FRAME_GAP_MS = 100;
+    /**
+     * The scan's picture fills the screen, so it moves at the camera's own 30 a second; ten a
+     * second showed as a picture that jerked along behind the phone.
+     */
+    private static final long SCAN_FRAME_GAP_MS = 30;
     private static final int PICK_MAX = 2048;
 
     /** A greyscale camera frame (upright) for the scanner. False: no longer wanted, stop. */
@@ -74,6 +79,14 @@ final class HostBridge {
 
     /** A colour preview frame for the scan camera (upright RGBA). */
     private static native boolean nativeColorFrame(byte[] rgba, int w, int h);
+
+    /**
+     * A scan preview frame as the camera's own planes (direct buffers, read in place): Rust turns
+     * it into upright RGBA in one pass with no copies in Java. 1 taken, 0 no longer wanted (stop),
+     * -1 the planes could not be read (Java makes the frame itself).
+     */
+    private static native int nativeColorPlanes(ByteBuffer y, int yRow, ByteBuffer u, ByteBuffer v, int cRow,
+            int cPixel, int w, int h, int turn);
 
     /** The picker's answer: 1 an image (RGBA pixels), 0 cancelled, -1 failed. */
     private static native void nativePicked(int status, byte[] rgba, int w, int h);
@@ -954,8 +967,11 @@ final class HostBridge {
             Integer sensor = c.get(CameraCharacteristics.SENSOR_ORIENTATION);
             s.sensor = sensor == null ? 90 : sensor;
             StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            // The scan shows its preview in colour, so it asks for a finer one.
-            long want = s.scan ? 1280L * 960L : 640L * 480L;
+            // About 640 by 480 for both: the camera scales it down itself, which costs nothing and
+            // is smoother than taking every other pixel of a larger one. The scan's page is taken
+            // by the stills reader at full size, so the preview's size is only what is shown
+            // (and where the sheet is looked for).
+            long want = 640L * 480L;
             Size size = new Size(640, 480);
             long best = Long.MAX_VALUE;
             if (map != null && map.getOutputSizes(ImageFormat.YUV_420_888) != null) {
@@ -1074,7 +1090,7 @@ final class HostBridge {
         }
         try {
             long now = SystemClock.uptimeMillis();
-            if (s.dead || now - s.last < FRAME_GAP_MS) {
+            if (s.dead || now - s.last < (s.scan ? SCAN_FRAME_GAP_MS : FRAME_GAP_MS)) {
                 return;
             }
             s.last = now;
@@ -1147,7 +1163,7 @@ final class HostBridge {
         return screenPortrait != picturePortrait ? (turn + 90) % 360 : turn;
     }
 
-    /** A colour preview frame at half size, upright, to Rust. */
+    /** A colour preview frame, upright, to Rust: converted there, from the planes in place. */
     private void colorFrame(Session s, Image image) {
         int w = image.getWidth();
         int h = image.getHeight();
@@ -1158,16 +1174,32 @@ final class HostBridge {
         int yRow = planes[0].getRowStride();
         int cRow = planes[1].getRowStride();
         int cPixel = planes[1].getPixelStride();
-        int hw = w / 2;
-        int hh = h / 2;
         int turn = uprightTurn(s, w, h);
+        int took = nativeColorPlanes(y, yRow, u, v, cRow, cPixel, w, h, turn);
+        if (took < 0) {
+            took = javaColorFrame(y, u, v, yRow, cRow, cPixel, w, h, turn) ? 1 : 0;
+        }
+        if (took == 0) {
+            main.post(() -> end(s));
+        }
+    }
+
+    /**
+     * The frame made here, when Rust could not read the planes: every pixel (every other one of a
+     * frame 1200 or more wide, as Rust does), upright. False: no longer wanted.
+     */
+    private boolean javaColorFrame(ByteBuffer y, ByteBuffer u, ByteBuffer v, int yRow, int cRow, int cPixel,
+            int w, int h, int turn) {
+        int step = w >= 1200 ? 2 : 1;
+        int hw = w / step;
+        int hh = h / step;
         int ow = turn % 180 == 0 ? hw : hh;
         int oh = turn % 180 == 0 ? hh : hw;
         byte[] out = new byte[ow * oh * 4];
         for (int row = 0; row < hh; row++) {
             for (int col = 0; col < hw; col++) {
-                int luma = y.get(row * 2 * yRow + col * 2) & 0xff;
-                int at = row * cRow + col * cPixel;
+                int luma = y.get(row * step * yRow + col * step) & 0xff;
+                int at = (row * step / 2) * cRow + (col * step / 2) * cPixel;
                 int cb = (u.get(at) & 0xff) - 128;
                 int cr = (v.get(at) & 0xff) - 128;
                 int r = luma + ((359 * cr) >> 8);
@@ -1182,9 +1214,7 @@ final class HostBridge {
                 out[i + 3] = (byte) 255;
             }
         }
-        if (!nativeColorFrame(out, ow, oh)) {
-            main.post(() -> end(s));
-        }
+        return nativeColorFrame(out, ow, oh);
     }
 
     /** The scan's shutter: one full picture, with the torch as it is. */

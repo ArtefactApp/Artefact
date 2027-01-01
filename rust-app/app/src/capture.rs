@@ -515,6 +515,63 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // The Markup capsule's ••• opening and folding back, every frame, in each mode.
+        "capsule-menu" => {
+            let away = Event::PointerMoved(vec2(-50.0, -50.0));
+            for tag in ["plain", "legacy", "surface", "experimental", "clean"] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy" || tag == "surface";
+                if tag == "surface" {
+                    rig.host.ctx.theme.legacy_surface = 0.7;
+                }
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.app.data.prefs.clean = tag == "clean";
+                rig.step(&[Event::PointerUp, away.clone()]);
+                rig.settle(2.5);
+                rig.click(vec2(52.0, 837.0));
+                rig.step(&[away.clone()]);
+                rig.settle(3.0);
+                let shot = |rig: &Rig, n: usize| -> Result<(), String> {
+                    let full = rig.grab(0.0, 1.0);
+                    let w = full.width();
+                    image::imageops::crop_imm(&full, w * 55 / 100, 30, w * 45 / 100, 140)
+                        .to_image()
+                        .save(format!("{dir}/{tag}-{n:02}.png"))
+                        .map_err(|e| e.to_string())
+                };
+                shot(&rig, 0)?;
+                rig.step(&[Event::PointerMoved(vec2(374.0, 38.0)), Event::PointerDown]);
+                rig.step(&[Event::PointerUp]);
+                rig.step(&[away.clone()]);
+                for n in 1..31 {
+                    shot(&rig, n)?;
+                    rig.wait(1);
+                }
+                rig.settle(2.0);
+                rig.key(Key::Escape);
+                for n in 31..71 {
+                    shot(&rig, n)?;
+                    rig.wait(1);
+                }
+            }
+            Ok(())
+        }
+        // Cards of the desk held down: the menu under or over each.
+        "float" => {
+            let away = Event::PointerMoved(vec2(-50.0, -50.0));
+            for (n, at) in [vec2(110.0, 330.0), vec2(300.0, 250.0), vec2(110.0, 640.0), vec2(300.0, 700.0)].into_iter().enumerate() {
+                let mut rig = rig_at(Route::Home, dark, size)?;
+                rig.step(&[Event::PointerUp, away.clone()]);
+                rig.settle(3.0);
+                rig.step(&[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+                rig.wait(70);
+                rig.step(&[Event::PointerUp]);
+                rig.step(&[away.clone()]);
+                rig.settle(2.0);
+                save(&rig, &format!("held-{n}"))?;
+            }
+            Ok(())
+        }
         // The empty Incognito grid and its New Tab sheet.
         "incognito" => {
             let away = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
@@ -1702,6 +1759,29 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
                     }
                 }
             }
+            Ok(())
+        }
+        // The scan's review (a desktop begins with two drawn pages), then the
+        // page swiped to the next and back: the strip of pages stays.
+        "scan-review" => {
+            let mut rig = rig_at(Route::ToolScreen(ToolKind::Scan), dark, size)?;
+            rig.host.ctx.set_insets([0.0, 36.0, 0.0, 24.0, 0.0]);
+            rig.step(&[Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))]);
+            rig.settle(1.0);
+            save(&rig, "scan-review")?;
+            let mid = rig.host.ctx.screen.center() - vec2(0.0, 80.0);
+            rig.press(mid);
+            rig.drag(mid, mid - vec2(160.0, 0.0), 8);
+            rig.release();
+            rig.park_pointer();
+            rig.settle(1.0);
+            save(&rig, "scan-review-swiped")?;
+            rig.press(mid);
+            rig.drag(mid, mid + vec2(160.0, 0.0), 8);
+            rig.release();
+            rig.park_pointer();
+            rig.settle(1.0);
+            save(&rig, "scan-review-swiped-back")?;
             Ok(())
         }
         other => Err(format!("no scenario named {other}")),
