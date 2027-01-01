@@ -489,15 +489,25 @@ impl Shell {
                         // Outside the held page, so the page is not drawn again for it.
                         shade(ctx, p);
                         let at = OPENED_AT.lock().ok().and_then(|o| *o).unwrap_or_else(|| small(spot));
-                        ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav));
+                        if genie() {
+                            ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav));
+                        } else {
+                            card_page(ctx, ("page", to), at, p, under_to, |ctx| draw(ctx, to, area, nav));
+                        }
                     }
                     // and falls back into the same spot.
                     Move::Back if from_doc && !to_doc => {
                         ctx.held_layer_over(("page", to), under_to, |ctx| settled(ctx, settle, |ctx| draw(ctx, to, area, nav)));
                         shade(ctx, 1.0 - p);
-                        ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
-                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
-                        });
+                        if genie() {
+                            ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
+                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            });
+                        } else {
+                            card_page(ctx, ("page", from), home, 1.0 - p, under_from, |ctx| {
+                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            });
+                        }
                     }
                     // The new page comes in from the right over the old one.
                     Move::Push => {
@@ -600,4 +610,34 @@ fn settled<R>(ctx: &mut Context, on: bool, f: impl FnOnce(&mut Context) -> R) ->
     let out = f(ctx);
     ctx.dt = dt;
     out
+}
+
+/// `RUST_GLASS_GENIE=1` pours a document into its card and out of it, as
+/// before; otherwise it scales straight between the card and the screen.
+fn genie() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RUST_GLASS_GENIE").is_some_and(|v| v != "0"))
+}
+
+/// A document page `k` of the way from its card `card` (0) to the whole
+/// screen (1), as a browser's tab grows out of its tab overview: the page
+/// only scaled and moved, its top cropped to the card's shape, its corners
+/// rounded as the card's, no warping. A cached texture, composited.
+fn card_page<R>(
+    ctx: &mut Context,
+    id: impl std::hash::Hash,
+    card: Rect,
+    k: f32,
+    under: (rust_glass::ImageId, Rect),
+    f: impl FnOnce(&mut Context) -> R,
+) -> R {
+    let screen = ctx.screen;
+    let k = k.clamp(0.0, 1.0);
+    let lerp_r = |a: Rect, b: Rect| Rect { min: a.min + (b.min - a.min) * k, max: a.max + (b.max - a.max) * k };
+    let to = lerp_r(card, screen);
+    let part_h = (to.height() * screen.width() / to.width().max(1.0)).min(screen.height());
+    let part = Rect::from_min_size(screen.min, vec2(screen.width(), part_h));
+    const CARD_RADIUS: f32 = 22.0;
+    let radius = CARD_RADIUS * (1.0 - k);
+    ctx.cached_layer_framed(id, part, to, radius, 1.0, Some(under), f)
 }
