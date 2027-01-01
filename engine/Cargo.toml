@@ -74,9 +74,9 @@ deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "fc219
 deckcraft-pdf = { git = "https://github.com/storytold/deckcraft", rev = "fc21937dcc043c6bff4f3e393521539db1ef3edc", version = "0.21.0" }
 
 # Excel (.xlsx, .xlsb, .ods, .csv): storytold/gridcraft's engine (formulas, number formats), pinned.
-gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
-gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
-gridcraft-chart = { git = "https://github.com/storytold/gridcraft", rev = "fc9fd456b70041e7beced6d295085b83349c3ea3", version = "0.20.0" }
+gridcraft-engine = { git = "https://github.com/storytold/gridcraft", tag = "v0.20.0", version = "0.20.0" }
+gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", tag = "v0.20.0", version = "0.20.0" }
+gridcraft-chart = { git = "https://github.com/storytold/gridcraft", tag = "v0.20.0", version = "0.20.0" }
 
 # Pictures (notes' photos): storytold/lightcraft's codecs, develop settings and CPU pipeline, pinned.
 # Not its engine (GPU, faces, catalog); no AVIF or JPEG XL encoders.
