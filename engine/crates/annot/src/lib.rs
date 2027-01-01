@@ -48,6 +48,65 @@ pub enum AnnotError {
 
 pub type Rgb = [f64; 3];
 
+/// The shape of a text box's or typewriter text's border (Artefact's `/PCBorderShape`, absent for
+/// a rectangle). An oval or a circle goes around the text box, which keeps its place: `/Rect`
+/// grows to hold it, centred on the text box, and `/RD` says where the text box is inside
+/// (§12.5.6.6), as for a callout. Other apps that redraw the comment draw a rectangle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BorderShape {
+    #[default]
+    Rectangle,
+    Oval,
+    Circle,
+}
+
+impl BorderShape {
+    pub const ALL: [BorderShape; 3] = [BorderShape::Rectangle, BorderShape::Oval, BorderShape::Circle];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BorderShape::Rectangle => "Rectangle",
+            BorderShape::Oval => "Oval",
+            BorderShape::Circle => "Circle",
+        }
+    }
+
+    /// `rectangle`, `oval` or `circle`, in any case.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.name().eq_ignore_ascii_case(s))
+    }
+
+    /// The border shape of FreeText `d`: always a rectangle for a callout.
+    pub fn of(d: &Dict) -> Self {
+        if d.contains(b"CL") {
+            return BorderShape::Rectangle;
+        }
+        match d.name(b"PCBorderShape") {
+            Some(b"Oval") => BorderShape::Oval,
+            Some(b"Circle") => BorderShape::Circle,
+            _ => BorderShape::Rectangle,
+        }
+    }
+
+    /// The rectangle this shape, with a border `width` wide, takes around text box `tb`, centred
+    /// on it: an ellipse through the text box's corners (`√2` its size) and a point clear of the
+    /// border; for a circle, the circle through them; the text box itself for a rectangle.
+    pub fn around(self, tb: [f64; 4], width: f64) -> [f64; 4] {
+        let tb = normalize(tb);
+        let (cx, cy, hx, hy) = ((tb[0] + tb[2]) / 2.0, (tb[1] + tb[3]) / 2.0, (tb[2] - tb[0]) / 2.0, (tb[3] - tb[1]) / 2.0);
+        let gap = width.max(0.0) + 1.0;
+        let (ax, ay) = match self {
+            BorderShape::Rectangle => return tb,
+            BorderShape::Oval => (hx * std::f64::consts::SQRT_2 + gap, hy * std::f64::consts::SQRT_2 + gap),
+            BorderShape::Circle => {
+                let r = hx.hypot(hy) + gap;
+                (r, r)
+            }
+        };
+        [cx - ax, cy - ay, cx + ax, cy + ay]
+    }
+}
+
 /// Text markup kinds (§12.5.6.10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Markup {
@@ -408,6 +467,9 @@ pub enum Shape {
     TextBox {
         rect: [f64; 4],
         font_size: f64,
+        /// Font files for characters neither the standard fonts nor Inter have (a phone's own
+        /// fonts for other scripts: GitHub issue 142), kept in `/PCFonts` and tried in order.
+        fonts: Vec<pdfcraft_fonts::FontFile>,
     },
     /// Fill & Sign text typed onto the page (FreeText, typewriter intent, no border).
     Typewriter {
@@ -784,6 +846,55 @@ fn annots(doc: &Document, page: ObjRef) -> Vec<Object> {
 thread_local! {
     /// Entries copied out of pages' `/Annots` arrays.
     static ANNOTS_ENTRIES_COPIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Apple Markup's private copy of a page's markup: on the page and on each of its annotations.
+const APPLE_PAGE_MARKUP: [&[u8]; 2] = [b"AAPL:PPK", b"AAPL:PPKHash"];
+const APPLE_ANNOT_MARKUP: &[u8] = b"AAPL:AKExtras";
+
+/// Drop Apple Markup's private copy of the page's markup once the annotation list changes. iOS
+/// draws Markup annotations from that copy, which no longer matches `/Annots` (iOS 26 drew a Markup
+/// signature twice). Without it Apple draws every annotation from its appearance. The drop is
+/// recorded in the repair log. (PdfCraft 4a83ec87f.)
+fn drop_apple_markup(doc: &mut Document, page: ObjRef, list: &mut [Object]) -> Result<(), AnnotError> {
+    let mut dropped = false;
+    if doc.get(page).as_dict().is_some_and(|d| APPLE_PAGE_MARKUP.iter().any(|k| d.contains(k))) {
+        doc.update_dict(page, |d| {
+            for k in APPLE_PAGE_MARKUP {
+                d.remove(k);
+            }
+        })?;
+        dropped = true;
+    }
+    for entry in list {
+        match entry {
+            Object::Dict(d) if d.contains(APPLE_ANNOT_MARKUP) => {
+                d.remove(APPLE_ANNOT_MARKUP);
+                dropped = true;
+            }
+            Object::Ref(r) if doc.get(*r).as_dict().is_some_and(|d| d.contains(APPLE_ANNOT_MARKUP)) => {
+                doc.update_dict(*r, |d| {
+                    d.remove(APPLE_ANNOT_MARKUP);
+                })?;
+                dropped = true;
+            }
+            _ => {}
+        }
+    }
+    if dropped {
+        doc.note_repair(
+            "dropped Apple Markup's private copy of a page's annotations after the page changed; iOS draws them from their appearance instead of as editable ink"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Replace a page's `/Annots` after an annotation was added, removed or answered: the point at
+/// which Apple Markup's private copy of the page goes stale.
+pub(crate) fn change_annots(doc: &mut Document, page: ObjRef, mut list: Vec<Object>) -> Result<(), AnnotError> {
+    drop_apple_markup(doc, page, &mut list)?;
+    Ok(set_annots(doc, page, list)?)
 }
 
 /// Replace a page's `/Annots`, writing into the shared array object when it is indirect. An empty
@@ -1358,6 +1469,13 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
             if matches!(new.shape, Shape::Typewriter { .. }) {
                 d.set(b"IT".to_vec(), Object::name("FreeTextTypeWriter"));
             }
+            if let Shape::TextBox { fonts, .. } = &new.shape
+                && !fonts.is_empty()
+            {
+                let files =
+                    fonts.iter().map(|f| Object::Array(vec![Object::String(PdfString::text(&f.path)), Object::Int(i64::from(f.index))])).collect();
+                d.set(b"PCFonts".to_vec(), Object::Array(files));
+            }
             let size = if font_size.is_finite() && *font_size > 0.0 { font_size.clamp(1.0, 400.0) } else { 12.0 };
             let [r, g, b] = style.color.map(|x| x.clamp(0.0, 1.0));
             d.set(b"DA".to_vec(), PdfString::literal(format!("{} {} {} rg /Helv {} Tf", n(r), n(g), n(b), n(size)).into_bytes()));
@@ -1406,7 +1524,7 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
         doc.update_dict(r, |d| d.set(b"Popup".to_vec(), Object::Ref(pref)))?;
         list.push(Object::Ref(pref));
     }
-    set_annots(doc, page, list)?;
+    change_annots(doc, page, list)?;
     Ok(index)
 }
 
@@ -1509,6 +1627,7 @@ fn build_appearance(doc: &Document, d: &Dict) -> Option<Stream> {
 fn apply_appearance(doc: &mut Document, r: ObjRef, d: &Dict, stream: Stream) -> Result<(), AnnotError> {
     // Characters the standard fonts can't draw came out as `?`: mark the annotation with the first.
     let missing = appearance::undrawable_text(d).map(|(_, c)| c);
+    let bbox = stream.dict.get(b"BBox").cloned();
     let ap = doc.add(Object::Stream(stream));
     // A copy (a shared /AP is left alone) that keeps unknown entries; the old down and rollover
     // appearances would show the previous look on press or hover, so they go with the old /N.
@@ -1527,9 +1646,14 @@ fn apply_appearance(doc: &mut Document, r: ObjRef, d: &Dict, stream: Stream) -> 
             let (x, top) = (q[0].min(q[2]), q[1].max(q[3]));
             [x, top - NOTE_SIZE, x + NOTE_SIZE, top]
         });
+    // A text markup's box may have grown to take in quads past `/Rect`: `/Rect` follows it.
+    let widened = matches!(d.name(b"Subtype"), Some(b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly"))
+        .then(|| bbox.as_ref()?.as_array()?.iter().map(|o| o.as_f64()).collect::<Option<Vec<f64>>>())
+        .flatten()
+        .filter(|b| b.len() == 4 && finite(b));
     doc.update_dict(r, |d| {
         d.set(b"AP".to_vec(), Object::Dict(apd));
-        if let Some(rect) = icon_rect {
+        if let Some(rect) = icon_rect.or_else(|| widened.map(|b| [b[0], b[1], b[2], b[3]])) {
             d.set(b"Rect".to_vec(), num_array(&rect));
         }
         d.remove(b"AS");
@@ -1690,8 +1814,41 @@ fn touch(d: &mut Dict, meta: &Meta) {
     }
 }
 
-/// Delete a comment together with its pop-up and its replies (and theirs), as Acrobat does.
+/// Delete a comment together with its pop-up and its replies (and theirs), as Acrobat does. The
+/// members of a group it is primary of (`/RT /Group`) stay, each a comment of its own (§12.5.6.2
+/// lists deletion among the operations on the entire group, but Acrobat deletes by member).
+/// A locked comment, or a locked reply that would go with it, is refused.
 pub fn delete_annotation(doc: &mut Document, page: usize, index: usize) -> Result<(), AnnotError> {
+    let (p, list, doomed, released) = deletion(doc, page, index)?;
+    let kept: Vec<Object> = list.into_iter().enumerate().filter(|(i, e)| *i != index && !goes_with(e, &doomed)).map(|(_, e)| e).collect();
+    for r in released {
+        // Left without its primary the member reads as a comment of its own: `/RT /Group` stays.
+        doc.update_dict(r, |d| {
+            d.remove(b"IRT");
+        })?;
+    }
+    change_annots(doc, p, kept)
+}
+
+/// Whether [`delete_annotation`] would delete the comment at `page` and `index`, without doing it.
+pub fn deletable(doc: &Document, page: usize, index: usize) -> Result<(), AnnotError> {
+    deletion(doc, page, index).map(|_| ())
+}
+
+/// A Replace Text caret: `/IT /Replace`, grouped under its strikeout.
+fn is_replace_caret(d: &Dict) -> bool {
+    d.name(b"Subtype") == Some(b"Caret") && d.name(b"RT") == Some(b"Group")
+}
+
+/// A Replace Text strikeout (`/IT /StrikeOutTextEdit`).
+fn is_text_edit_strikeout(d: &Dict) -> bool {
+    d.name(b"Subtype") == Some(b"StrikeOut") && d.name(b"IT") == Some(b"StrikeOutTextEdit")
+}
+
+type Deletion = (ObjRef, Vec<Object>, HashSet<ObjRef>, Vec<ObjRef>);
+
+/// What deleting a comment takes with it, and the group members it leaves.
+fn deletion(doc: &Document, page: usize, index: usize) -> Result<Deletion, AnnotError> {
     let p = page_ref(doc, page)?;
     let list = annots(doc, p);
     let target = list.get(index).cloned().ok_or(AnnotError::NoSuchAnnotation { page, index })?;
@@ -1700,9 +1857,20 @@ pub fn delete_annotation(doc: &mut Document, page: usize, index: usize) -> Resul
     }
     // An inline comment has no reference to collect; the pop-up it names still goes.
     let seed = target.as_ref().or_else(|| target.as_dict().and_then(|d| d.reference(b"Popup")));
-    let doomed = with_replies_and_popups(doc, &list, seed);
-    let kept: Vec<Object> = list.into_iter().enumerate().filter(|(i, e)| *i != index && !goes_with(e, &doomed)).map(|(_, e)| e).collect();
-    Ok(set_annots(doc, p, kept)?)
+    // Replace Text is one comment: its caret and its strikeout go together, whichever is deleted.
+    let mut seeds: Vec<ObjRef> = seed.into_iter().collect();
+    if let Some(d) = target.as_ref().map(|r| annot_dict(doc, r)).filter(is_replace_caret)
+        && let Some(strike) = d.reference(b"IRT")
+        && is_text_edit_strikeout(&annot_dict(doc, strike))
+    {
+        seeds.push(strike);
+    }
+    let (doomed, released) = replies_popups_and_released(doc, &list, seeds);
+    // A locked reply can't be deleted, so it doesn't go with what it answers either.
+    if doomed.iter().any(|r| Some(*r) != target.as_ref() && flags(doc, *r) & FLAG_LOCKED != 0) {
+        return Err(AnnotError::Invalid("a reply to it is locked".into()));
+    }
+    Ok((p, list, doomed, released))
 }
 
 /// Whether the `/Annots` entry `entry` goes with `going` (from [`with_replies_and_popups`]): it is
@@ -1744,6 +1912,41 @@ pub fn with_replies_and_popups(doc: &Document, list: &[Object], doomed: impl Int
         todo.extend(doc.get(r).as_dict().and_then(|d| d.reference(b"Popup")));
     }
     going
+}
+
+/// [`with_replies_and_popups`] for a deletion: a member of a group (`/RT /Group`) whose primary
+/// goes is not among them but released: it is returned apart, to lose its `/IRT`.
+fn replies_popups_and_released(doc: &Document, list: &[Object], doomed: impl IntoIterator<Item = ObjRef>) -> (HashSet<ObjRef>, Vec<ObjRef>) {
+    let mut hanging: HashMap<ObjRef, Vec<(ObjRef, bool)>> = HashMap::new();
+    for e in list {
+        let obj = doc.resolve(e);
+        let Some(d) = obj.as_dict() else { continue };
+        let Some(goes) = e.as_ref().or_else(|| d.reference(b"Popup")) else { continue };
+        if let Some(on) = d.reference(b"IRT") {
+            hanging.entry(on).or_default().push((goes, d.name(b"RT") == Some(b"Group") && e.as_ref().is_some() && !is_replace_caret(d)));
+        }
+        if let Some(on) = d.reference(b"Parent") {
+            hanging.entry(on).or_default().push((goes, false));
+        }
+    }
+    let mut going = HashSet::new();
+    let mut released = Vec::new();
+    let mut todo: Vec<ObjRef> = doomed.into_iter().collect();
+    while let Some(r) = todo.pop() {
+        if !going.insert(r) {
+            continue;
+        }
+        for (child, member) in hanging.get(&r).into_iter().flatten() {
+            if *member {
+                released.push(*child);
+            } else {
+                todo.push(*child);
+            }
+        }
+        todo.extend(doc.get(r).as_dict().and_then(|d| d.reference(b"Popup")));
+    }
+    released.retain(|r| !going.contains(r));
+    (going, released)
 }
 
 /// Change a comment's text. Text boxes are redrawn to show it, and their rectangle follows the
@@ -1793,8 +1996,10 @@ fn fitted_box(doc: &Document, r: ObjRef, text: &str) -> Option<[f64; 4]> {
     };
     let (x0, top) = (tb[0].min(tb[2]), tb[1].max(tb[3]));
     let w = tb[2] - tb[0];
-    // Measured the way the appearance lays it out (in Inter for text the standard fonts can't hold).
-    let measure = appearance::text_measure(text);
+    // Measured the way the appearance lays it out (in Inter for text the standard fonts can't hold,
+    // with the box's font files for what Inter lacks).
+    let faces = appearance::text_faces(&d);
+    let measure = appearance::text_measure_with(text, &faces);
     let w = if w.is_finite() && w >= 1.0 {
         w
     } else {
@@ -1802,8 +2007,305 @@ fn fitted_box(doc: &Document, r: ObjRef, text: &str) -> Option<[f64; 4]> {
         let longest = text.lines().map(|l| measure(l, size)).fold(0.0, f64::max);
         (longest + 2.0 * pad + 4.0).clamp(40.0, 300.0)
     };
-    let lines = pdfcraft_fonts::wrap_with(text, size, (w - 2.0 * pad).max(1.0), measure).len().max(1) as f64;
+    let lines = pdfcraft_fonts::wrap_with(text, size, (w - 2.0 * pad).max(1.0), |s: &str, z: f64| measure(s, z)).len().max(1) as f64;
     Some([x0, top - lines * size * 1.2 - 2.0 * pad - 2.0, x0 + w, top])
+}
+
+/// Draw a rectangle's, oval's, polygon's or text box's fill, or a text box's text, at an opacity
+/// of its own (0–1), its line or border keeping the comment's (`/CA`), and redraw it. `None`
+/// leaves that part as it is drawn now. The fill goes in `/ca`, the text in `/PCTextOpacity`,
+/// each only where it differs from the one it would otherwise follow.
+pub fn set_part_opacity(doc: &mut Document, page: usize, index: usize, fill: Option<f64>, text: Option<f64>, meta: &Meta) -> Result<(), AnnotError> {
+    let (_, r) = annot_ref(doc, page, index)?;
+    unlocked(doc, r)?;
+    let d = annot_dict(doc, r);
+    let subtype = String::from_utf8_lossy(d.name(b"Subtype").unwrap_or_default()).into_owned();
+    if fill.is_some() && !fillable(&subtype) {
+        return Err(AnnotError::Invalid("only rectangles, ovals, polygons and text boxes have a fill of their own".into()));
+    }
+    if text.is_some() && subtype != "FreeText" {
+        return Err(AnnotError::Invalid("only text boxes, typewriter text and callouts have text of their own".into()));
+    }
+    if fill.into_iter().chain(text).any(|o| !o.is_finite()) {
+        return Err(AnnotError::Invalid("invalid opacity".into()));
+    }
+    // Check before changing anything: a stale appearance would contradict the new opacity.
+    if appearance::build(&d).is_none() {
+        return Err(AnnotError::Unsupported(subtype));
+    }
+    refuse_foreign_text(doc, &d)?;
+    let before = d;
+    doc.update_dict(r, |d| {
+        let mut parts = appearance::part_opacity(d);
+        if let Some(f) = fill {
+            parts.fill = f.clamp(0.0, 1.0);
+        }
+        if let Some(t) = text {
+            parts.text = t.clamp(0.0, 1.0);
+        }
+        set_part_keys(d, parts);
+        touch(d, meta);
+    })?;
+    redraw_or_restore(doc, r, before)
+}
+
+/// Write a comment's parts' opacities (see [`appearance::PartOpacity`]): the line's as `/CA`, the
+/// fill's as `/ca` and the text's as `/PCTextOpacity`, each only where it differs from the one it
+/// would otherwise follow, so a comment drawn at one opacity keeps just `/CA`.
+pub(crate) fn set_part_keys(d: &mut Dict, parts: appearance::PartOpacity) {
+    let appearance::PartOpacity { line, fill, text } = parts;
+    let mut put = |key: &[u8], value: f64, unless: f64| {
+        if value == unless {
+            d.remove(key);
+        } else {
+            d.set(key.to_vec(), Object::Real(value));
+        }
+    };
+    put(b"CA", line, 1.0);
+    put(b"ca", fill, line);
+    put(b"PCTextOpacity", text, fill);
+}
+
+/// Open, close or move a comment's pop-up window (Acrobat: double-click a comment to open it,
+/// drag its title bar to move it). `rect` is the pop-up's new `/Rect` in user space; `open` its
+/// `/Open`. A comment without a `/Popup` gets one, placed to the right of the comment. A text box,
+/// a Fill & Sign mark or a reply has no pop-up of its own. The lock does not apply: the window's
+/// place and state are not the comment, and the modification date is left alone.
+pub fn set_popup(doc: &mut Document, page: usize, index: usize, rect: Option<[f64; 4]>, open: Option<bool>) -> Result<(), AnnotError> {
+    let (p, r) = annot_ref(doc, page, index)?;
+    let d = annot_dict(doc, r);
+    let subtype = String::from_utf8_lossy(d.name(b"Subtype").unwrap_or_default()).into_owned();
+    if !is_comment_subtype(&subtype) || subtype == "FreeText" || is_fill_sign(doc, &d) || d.contains(b"IRT") {
+        return Err(AnnotError::Invalid(format!("{subtype} comments have no pop-up of their own")));
+    }
+    let rect = match rect.map(normalize) {
+        Some(rect) if !finite(&rect) || rect[2] - rect[0] < 1.0 || rect[3] - rect[1] < 1.0 => {
+            return Err(AnnotError::Invalid("invalid pop-up rectangle".into()));
+        }
+        other => other,
+    };
+    let own: Vec<f64> = d
+        .get(b"Rect")
+        .map(|o| doc.resolve(o))
+        .and_then(|o| o.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| doc.resolve(v).as_f64())
+        .collect();
+    // A text markup's pop-up is anchored to the text marked: beside its last line.
+    let last_line: Option<(f64, f64)> = d.get(b"QuadPoints").map(|q| doc.resolve(q)).and_then(|q| {
+        let v: Vec<f64> = q.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();
+        let last = v.as_chunks::<8>().0.iter().last()?;
+        Some((last.iter().step_by(2).copied().fold(f64::MIN, f64::max), last.iter().skip(1).step_by(2).copied().fold(f64::MIN, f64::max)))
+    });
+    let beside = match (last_line, &own[..]) {
+        (Some((x, y)), _) if x.is_finite() && y.is_finite() => [x + 10.0, y - 120.0, x + 210.0, y],
+        (_, &[_, _, x1, y1]) if finite(&own) => [x1 + 10.0, y1 - 120.0, x1 + 210.0, y1],
+        _ => [0.0, 0.0, 200.0, 120.0],
+    };
+    // Only a pop-up that is this comment's: one whose `/Parent` is another annotation would move
+    // or open that one's, so the comment gets its own.
+    let existing = d.reference(b"Popup").filter(|pr| {
+        let pd = annot_dict(doc, *pr);
+        pd.name(b"Subtype") == Some(b"Popup") && pd.reference(b"Parent").is_none_or(|parent| final_ref(doc, parent) == r)
+    });
+    match existing {
+        Some(pr) => {
+            doc.update_dict(pr, |pd| {
+                if let Some(rect) = rect {
+                    pd.set(b"Rect".to_vec(), num_array(&rect));
+                }
+                if let Some(open) = open {
+                    pd.set(b"Open".to_vec(), Object::Bool(open));
+                }
+            })?;
+        }
+        None => {
+            let mut pd = Dict::new();
+            pd.set(b"Type".to_vec(), Object::name("Annot"));
+            pd.set(b"Subtype".to_vec(), Object::name("Popup"));
+            pd.set(b"Rect".to_vec(), num_array(&rect.unwrap_or(beside)));
+            pd.set(b"Parent".to_vec(), Object::Ref(r));
+            pd.set(b"Open".to_vec(), Object::Bool(open.unwrap_or(false)));
+            pd.set(b"F".to_vec(), Object::Int(FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
+            let pref = doc.add(Object::Dict(pd));
+            doc.update_dict(r, |d| d.set(b"Popup".to_vec(), Object::Ref(pref)))?;
+            let mut list = annots(doc, p);
+            list.push(Object::Ref(pref));
+            change_annots(doc, p, list)?;
+        }
+    }
+    Ok(())
+}
+
+/// Most text areas a markup may be given by [`set_quads`].
+const MAX_QUADS: usize = 50_000;
+
+/// `quad` with its corners in the order the appearance draws them (top left, top right, bottom
+/// left, bottom right): kept when already so, reordered from a perimeter order (see
+/// [`set_quads`]), `None` when its first two corners are opposite each other.
+fn z_order(quad: [f64; 8]) -> Option<[f64; 8]> {
+    let [x1, y1, x2, y2, x3, y3, x4, y4] = quad;
+    let (p1, p2, p3, p4) = ([x1, y1], [x2, y2], [x3, y3], [x4, y4]);
+    let side = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    // Compare signs, not a product, which underflows to zero for a tiny quad.
+    let opposite = |s: f64, t: f64| (s < 0.0 && t > 0.0) || (s > 0.0 && t < 0.0);
+    // Whether segments ab and cd cross at a point inside both.
+    let crosses = |a, b, c, d| opposite(side(a, b, c), side(a, b, d)) && opposite(side(c, d, a), side(c, d, b));
+    // The outline drawn from Z-order corners: 1, 2, 4, 3.
+    if !crosses(p1, p2, p4, p3) && !crosses(p2, p4, p3, p1) {
+        return Some(quad);
+    }
+    if crosses(p1, p2, p3, p4) || crosses(p2, p3, p4, p1) {
+        return None;
+    }
+    // Around the area: the text runs from corner 1 to corner 2 with the area on its left
+    // (counterclockwise, 1-2 the bottom edge) or on its right (clockwise, 1-2 the top edge).
+    let counterclockwise = side(p1, p2, p3) > 0.0;
+    let [tl, tr, bl, br] = if counterclockwise { [p4, p3, p1, p2] } else { [p1, p2, p4, p3] };
+    Some([tl[0], tl[1], tr[0], tr[1], bl[0], bl[1], br[0], br[1]])
+}
+
+/// Change the text a highlight, underline, strikeout or squiggly marks (Acrobat: drag its ends):
+/// the new text areas replace its quadrilaterals and the appearance is redrawn; the colour,
+/// opacity, contents, replies and every other entry are kept. A locked markup, another kind of
+/// comment, a redaction or an empty or non-finite area is refused, and nothing changes. Each
+/// quad's corners may come in the order Acrobat writes (top left, top right, bottom left, bottom
+/// right) or around the area as §12.5.6.10 describes it; the latter are stored in the former.
+pub fn set_quads(doc: &mut Document, page: usize, index: usize, quads: &[[f64; 8]], meta: &Meta) -> Result<(), AnnotError> {
+    if quads.len() > MAX_QUADS {
+        return Err(AnnotError::Invalid(format!("at most {MAX_QUADS} text areas")));
+    }
+    let bad_area = || AnnotError::Invalid("text areas need quadrilaterals with nonzero finite area".into());
+    if quads.is_empty() {
+        return Err(bad_area());
+    }
+    let mut stored = Vec::with_capacity(quads.len());
+    for quad in quads {
+        let [x0, y0, x1, y1, x2, y2, x3, y3] = *quad;
+        let (a, b, c) = ([x1 - x0, y1 - y0], [x2 - x0, y2 - y0], [x3 - x0, y3 - y0]);
+        let cross = |[ax, ay]: [f64; 2], [bx, by]: [f64; 2]| ax * by - ay * bx;
+        let areas = [cross(a, b), cross(a, c), cross(b, c)];
+        if !areas.iter().all(|area| area.is_finite()) || areas.iter().all(|area| *area == 0.0) {
+            return Err(bad_area());
+        }
+        stored.push(z_order(*quad).ok_or_else(|| AnnotError::Invalid("a text area's first two corners must be adjacent".into()))?);
+    }
+    // Read without promotion: an inline entry stays untouched when its lock or subtype refuses.
+    let mut d = annots(doc, page_ref(doc, page)?)
+        .get(index)
+        .and_then(|entry| doc.resolve(entry).as_dict().cloned())
+        .ok_or(AnnotError::NoSuchAnnotation { page, index })?;
+    if annotation_flags(doc, &d) & FLAG_LOCKED != 0 {
+        return Err(AnnotError::Invalid("the comment is locked".into()));
+    }
+    let subtype = String::from_utf8_lossy(d.name(b"Subtype").unwrap_or_default()).into_owned();
+    let kind = match subtype.as_str() {
+        "Highlight" => Markup::Highlight,
+        "Underline" => Markup::Underline,
+        "StrikeOut" => Markup::StrikeOut,
+        "Squiggly" => Markup::Squiggly,
+        other => return Err(AnnotError::Invalid(format!("{other} comments have no text range to change"))),
+    };
+    let rect = rect_for(&Shape::TextMarkup { kind, quads: stored.clone() }, &Style::default())?;
+    d.set(b"QuadPoints".to_vec(), num_array(&stored.concat()));
+    d.set(b"Rect".to_vec(), num_array(&rect));
+    touch(&mut d, meta);
+    // Build before promotion: a redraw refusal must not add an object or rewrite /Annots.
+    refuse_foreign_text(doc, &d)?;
+    let stream = build_appearance(doc, &d).ok_or(AnnotError::Unsupported(subtype))?;
+    let (_, r) = annot_ref(doc, page, index)?;
+    doc.set(r, Object::Dict(d.clone()));
+    apply_appearance(doc, r, &d, stream)
+}
+
+/// The text box of FreeText `d`: `/Rect` inset by `/RD` (a callout's, or an oval's or circle's).
+fn text_box_of(d: &Dict) -> Option<[f64; 4]> {
+    let nums = |key: &[u8]| -> Option<Vec<f64>> { d.get(key)?.as_array()?.iter().map(|o| o.as_f64()).collect() };
+    let rect = nums(b"Rect").filter(|v| v.len() == 4 && finite(v))?;
+    let rect = normalize([rect[0], rect[1], rect[2], rect[3]]);
+    match nums(b"RD").filter(|v| v.len() == 4 && v.iter().all(|x| *x >= 0.0)) {
+        Some(rd) => Some([rect[0] + rd[0], rect[1] + rd[1], rect[2] - rd[2], rect[3] - rd[3]]),
+        None => Some(rect),
+    }
+}
+
+/// Give a text box or typewriter text an oval, a circle or a rectangle for its border, and redraw
+/// it. Its text box keeps its place; the oval or circle goes around it.
+pub fn set_border_shape(doc: &mut Document, page: usize, index: usize, shape: BorderShape, meta: &Meta) -> Result<(), AnnotError> {
+    let (_, r) = annot_ref(doc, page, index)?;
+    unlocked(doc, r)?;
+    let d = annot_dict(doc, r);
+    if d.name(b"Subtype") != Some(b"FreeText") || d.contains(b"CL") {
+        return Err(AnnotError::Invalid("only text boxes and typewriter text have a border shape".into()));
+    }
+    let tb = text_box_of(&d).ok_or_else(|| AnnotError::Invalid("the text box can't be read".into()))?;
+    refuse_foreign_text(doc, &d)?;
+    let before = d;
+    let width = border_width_of(&before);
+    let outer = shape.around(tb, width);
+    doc.update_dict(r, |d| {
+        d.set(b"Rect".to_vec(), num_array(&outer));
+        if shape == BorderShape::Rectangle {
+            d.remove(b"RD");
+            d.remove(b"PCBorderShape");
+        } else {
+            d.set(b"RD".to_vec(), num_array(&[tb[0] - outer[0], tb[1] - outer[1], outer[2] - tb[2], outer[3] - tb[3]]));
+            d.set(b"PCBorderShape".to_vec(), Object::name(shape.name()));
+        }
+        touch(d, meta);
+    })?;
+    redraw_or_restore(doc, r, before)
+}
+
+/// Give a text box, typewriter text or callout a border colour of its own (`None`: the text's
+/// again), and redraw it. The colour is kept in `/DA` as `r g b RG`.
+pub fn set_border_color(doc: &mut Document, page: usize, index: usize, color: Option<Rgb>, meta: &Meta) -> Result<(), AnnotError> {
+    let (_, r) = annot_ref(doc, page, index)?;
+    unlocked(doc, r)?;
+    let d = annot_dict(doc, r);
+    if d.name(b"Subtype") != Some(b"FreeText") {
+        return Err(AnnotError::Invalid("only text boxes, typewriter text and callouts have a border colour".into()));
+    }
+    if color.is_some_and(|c| !finite(&c)) {
+        return Err(AnnotError::Invalid("invalid colour".into()));
+    }
+    refuse_foreign_text(doc, &d)?;
+    let da = d.get(b"DA").and_then(|o| o.as_string()).map(|s| String::from_utf8_lossy(&s.bytes).into_owned()).unwrap_or_default();
+    let toks: Vec<&str> = da.split_whitespace().collect();
+    // Without the old stroke colour (`r g b RG`, `g G`), with the new one before the font.
+    let mut kept: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if toks[i] == "RG" || toks[i] == "G" {
+            let operands = if toks[i] == "RG" { 3 } else { 1 };
+            let drop = operands.min(kept.len());
+            kept.truncate(kept.len() - drop);
+        } else {
+            kept.push(toks[i].to_string());
+        }
+        i += 1;
+    }
+    if let Some(c) = color {
+        let at = kept.iter().position(|t| t.starts_with('/')).unwrap_or(kept.len());
+        let c = c.map(|x| x.clamp(0.0, 1.0));
+        let stroke = [n_str(c[0]), n_str(c[1]), n_str(c[2]), "RG".to_string()];
+        for (k, t) in stroke.into_iter().enumerate() {
+            kept.insert(at + k, t);
+        }
+    }
+    let da = PdfString::literal(kept.join(" ").into_bytes());
+    let before = d;
+    doc.update_dict(r, |d| {
+        d.set(b"DA".to_vec(), Object::String(da));
+        touch(d, meta);
+    })?;
+    redraw_or_restore(doc, r, before)
+}
+
+fn n_str(v: f64) -> String {
+    let s = format!("{v:.4}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// Reply to a comment; returns the reply's index in the page's `/Annots`.
@@ -1813,6 +2315,34 @@ fn fitted_box(doc: &Document, r: ObjRef, text: &str) -> Option<[f64; 4]> {
 /// second icon on the page.
 pub fn add_reply(doc: &mut Document, page: usize, index: usize, text: &str, author: &str, meta: &Meta) -> Result<usize, AnnotError> {
     reply(doc, page, index, text, author, meta, None)
+}
+
+/// Where a state reply by `author` in `model` (`Review`, `Marked`) goes: it replies to that
+/// reviewer's latest state reply of the model on `parent` (ISO 32000-2 §12.5.6.3: "additional
+/// state changes shall be made by adding text annotations in reply to the previous reply for a
+/// given user"), else to `parent` itself. The chain is followed to its end whatever the order the
+/// replies are listed in; a loop or a very long chain ends where it was cut.
+fn state_chain_parent(doc: &Document, p: ObjRef, parent: ObjRef, author: &str, model: &str) -> ObjRef {
+    let author = author.trim();
+    let mine: Vec<(ObjRef, Dict)> = annots(doc, p)
+        .iter()
+        .filter_map(|o| o.as_ref())
+        .map(|r| (final_ref(doc, r), doc.get(final_ref(doc, r))))
+        .filter_map(|(r, o)| o.as_dict().cloned().map(|d| (r, d)))
+        .filter(|(_, d)| {
+            text_value(doc, d, b"StateModel").as_deref() == Some(model) && text_value(doc, d, b"T").as_deref().unwrap_or("") == author
+        })
+        .collect();
+    let replying_to = |target: ObjRef| mine.iter().find(|(r, d)| *r != target && d.reference(b"IRT").map(|t| final_ref(doc, t)) == Some(target));
+    let mut at = parent;
+    let mut seen = std::collections::HashSet::from([parent]);
+    while let Some((next, _)) = replying_to(at) {
+        if !seen.insert(*next) {
+            break;
+        }
+        at = *next;
+    }
+    at
 }
 
 /// Set a comment's review status (Acrobat: "Set status ▸ Accepted"…). Like Acrobat this adds a
@@ -1839,8 +2369,11 @@ fn reply(
     let rect = pd.get(b"Rect").cloned().unwrap_or_else(|| num_array(&[0.0, 0.0, 0.0, 0.0]));
     let mut d = base_dict("Text", [0.0; 4], p, text, author, meta);
     d.set(b"Rect".to_vec(), rect);
-    d.set(b"IRT".to_vec(), Object::Ref(parent));
-    d.set(b"F".to_vec(), Object::Int(FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
+    // A state reply records a state, not a note: hidden, and chained to the reviewer's last one.
+    let irt = if state.is_some() { state_chain_parent(doc, p, parent, author, "Review") } else { parent };
+    d.set(b"IRT".to_vec(), Object::Ref(irt));
+    let hidden = if state.is_some() { FLAG_HIDDEN } else { 0 };
+    d.set(b"F".to_vec(), Object::Int(hidden | FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
     d.set(b"Name".to_vec(), Object::name("Comment"));
     if let Some(c) = pd.get(b"C") {
         d.set(b"C".to_vec(), c.clone());
@@ -1863,7 +2396,7 @@ fn reply(
     let mut list = annots(doc, p);
     list.push(Object::Ref(r));
     let i = list.len() - 1;
-    set_annots(doc, p, list)?;
+    change_annots(doc, p, list)?;
     Ok(i)
 }
 
@@ -1897,7 +2430,7 @@ pub fn set_marked(doc: &mut Document, page: usize, index: usize, marked: bool, a
     let text = format!("{state} set by {}", if author.is_empty() { "unknown" } else { author });
     let mut d = base_dict("Text", [0.0; 4], p, &text, author, meta);
     d.set(b"Rect".to_vec(), pd.get(b"Rect").cloned().unwrap_or_else(|| num_array(&[0.0; 4])));
-    d.set(b"IRT".to_vec(), Object::Ref(parent));
+    d.set(b"IRT".to_vec(), Object::Ref(state_chain_parent(doc, p, parent, author, "Marked")));
     d.set(b"F".to_vec(), Object::Int(FLAG_HIDDEN | FLAG_PRINT | FLAG_NO_ZOOM | FLAG_NO_ROTATE));
     d.set(b"State".to_vec(), PdfString::text(state));
     d.set(b"StateModel".to_vec(), PdfString::text("Marked"));
@@ -1905,7 +2438,7 @@ pub fn set_marked(doc: &mut Document, page: usize, index: usize, marked: bool, a
     let mut list = annots(doc, p);
     list.push(Object::Ref(r));
     let i = list.len() - 1;
-    set_annots(doc, p, list)?;
+    change_annots(doc, p, list)?;
     Ok(i)
 }
 
@@ -2093,11 +2626,17 @@ fn apply_text_box(doc: &mut Document, r: ObjRef, rect: [f64; 4], meta: &Meta, ne
         }
         None => (rect, None),
     };
+    // An oval or a circle goes around the text box: `/Rect` is the shape's, `/RD` the box inside.
+    let shape = BorderShape::of(&d);
+    let outer = if cl.is_none() && shape != BorderShape::Rectangle { shape.around(rect, border_width_of(&d)) } else { outer };
     doc.update_dict(r, |d| {
         d.set(b"Rect".to_vec(), num_array(&outer));
         match &cl {
             Some(l) => {
                 d.set(b"CL".to_vec(), num_array(l));
+                d.set(b"RD".to_vec(), num_array(&[rect[0] - outer[0], rect[1] - outer[1], outer[2] - rect[2], outer[3] - rect[3]]));
+            }
+            None if shape != BorderShape::Rectangle => {
                 d.set(b"RD".to_vec(), num_array(&[rect[0] - outer[0], rect[1] - outer[1], outer[2] - rect[2], outer[3] - rect[3]]));
             }
             None => {
@@ -2168,6 +2707,9 @@ pub fn set_style(
         }
         if let Some(o) = opacity {
             let o = o.clamp(0.0, 1.0);
+            // One opacity for the whole comment: a separate fill or text opacity goes.
+            d.remove(b"ca");
+            d.remove(b"PCTextOpacity");
             if o < 1.0 {
                 d.set(b"CA".to_vec(), Object::Real(o));
             } else {
@@ -2376,6 +2918,13 @@ fn final_ref(doc: &Document, mut r: ObjRef) -> ObjRef {
     r
 }
 
+impl Summary {
+    /// Whether this comment is a member of a group: `/RT /Group` with a primary that is there.
+    pub fn is_group_member(&self) -> bool {
+        self.grouped && self.parent.is_some()
+    }
+}
+
 /// Every comment (see [`is_comment_subtype`]), ordered by page and then top edge.
 pub fn summaries(doc: &Document) -> Vec<Summary> {
     let mut out = Vec::new();
@@ -2453,7 +3002,12 @@ pub fn summaries(doc: &Document) -> Vec<Summary> {
                 grouped: d.name(b"RT") == Some(b"Group"),
                 rect,
                 color,
-                state: text_value(doc, d, b"State"),
+                state: text_value(doc, d, b"State").or_else(|| match text_value(doc, d, b"StateModel").as_deref() {
+                    // A state model without a state has the model's default (Table 175).
+                    Some("Review") => Some("None".to_string()),
+                    Some("Marked") => Some("Unmarked".to_string()),
+                    _ => None,
+                }),
                 quads,
                 locked: annotation_flags(doc, d) & FLAG_LOCKED != 0,
                 intent: d.get(b"IT").and_then(|o| doc.resolve(o).as_name().map(|n| String::from_utf8_lossy(n).into_owned())),

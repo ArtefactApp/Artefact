@@ -105,7 +105,10 @@ impl Automation {
                 (None, None) => Vec::new(),
             };
             matched_words = needles.iter().map(|w| (w.clone(), 0)).collect();
-            let texts = self.page_texts(id, &pages)?;
+            // Text outside a page's CropBox is not shown, so search and copy leave it out, but it is
+            // still in the file: a redaction search must find it, or the words stay where nobody sees
+            // them and anyone can extract them.
+            let texts = self.redaction_texts(id, &pages)?;
             let info = self.doc(a)?.info.clone();
             for (&p, text) in pages.iter().zip(&texts) {
                 let hits: Vec<(Option<usize>, _)> = match pattern {

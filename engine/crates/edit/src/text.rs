@@ -31,7 +31,7 @@ mod regions;
 #[path = "text_session.rs"]
 mod session;
 pub use reading::remove_all_text;
-use regions::{group_blocks, is_centred, leave_clip, rewrite_styled_block};
+use regions::{alignment_frame, group_blocks, is_centred, leave_clip, rewrite_styled_block};
 pub use session::TextSession;
 
 /// One line of existing text.
@@ -70,6 +70,17 @@ pub struct TextLine {
     ops: Vec<usize>,
     /// Where the line starts: text matrix (text space), the state there, and its `BT`.
     origin: Origin,
+    /// The `/PCEdLine` marked-content sequence a replacement mixing fonts wrote the line in
+    /// (the operator index of its `BMC`): the substitute run and the source runs inside it read
+    /// back as the one line they replaced, so the next edit replaces all of it.
+    pub(crate) edited: Option<usize>,
+    /// This line continues the previous one because a rewrite wrapped it (`/PCSoft`).
+    pub(crate) soft_break: bool,
+    /// This line starts after a break a rewrite kept on purpose (`/PCHard`).
+    pub(crate) hard_break: bool,
+    /// When `soft_break`: the exact number of separator characters the wrap consumed (0 for a
+    /// Chinese/Japanese word split), from `/PCSoft`'s `/N`; 1 when the marker carried none.
+    pub(crate) soft_gap: usize,
     /// Explicit marked-content scope (when present); distinct scopes must not be guessed into one paragraph.
     scope: Option<usize>,
     /// The layers and graphics state parameters it is drawn in; see [`Paint`].
@@ -332,6 +343,185 @@ impl TextState {
     }
 }
 
+/// One point of a clipping path: the byte of the operator that added it (`m`, `l`, `c`, `v`, `y`, `re`
+/// as `r`), so a curve never equals line segments through the same points, and its page-space position.
+type Pt = (u8, f64, f64);
+
+/// The most points one clip shape keeps. Past this a path is left out and only the bounds keep
+/// telling clips apart, so a stream that builds huge paths cannot grow every run it shows.
+const MAX_SHAPE_POINTS: usize = 1024;
+
+/// The clipping paths (`W`/`W*`) in force: their intersected page-space bounding box, and each path's
+/// fill rule and points. Two shapes are the same cell only when every path agrees, since equal bounds
+/// can still show different parts of a cell. Beside [`Clip`], which only decides what is visible.
+#[derive(Clone, Debug, Default)]
+struct Shape {
+    bounds: Option<[f64; 4]>,
+    paths: Vec<(bool, Vec<Pt>)>,
+}
+
+/// Whether two numbers are the same clip coordinate. The same clip computes the same numbers, so
+/// only rounding noise is tolerated: a wider tolerance would join clips that are slivers apart.
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+/// Whether two clipping paths have the same fill rule and the same points.
+fn same_path(a: &(bool, Vec<Pt>), b: &(bool, Vec<Pt>)) -> bool {
+    a.0 == b.0 && a.1.len() == b.1.len() && a.1.iter().zip(&b.1).all(|(p, q)| p.0 == q.0 && near(p.1, q.1) && near(p.2, q.2))
+}
+
+impl PartialEq for Shape {
+    fn eq(&self, other: &Shape) -> bool {
+        let same_bounds = match (self.bounds, other.bounds) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.iter().zip(&b).all(|(x, y)| near(*x, *y)),
+            _ => false,
+        };
+        same_bounds && self.paths.len() == other.paths.len() && self.paths.iter().zip(&other.paths).all(|(a, b)| same_path(a, b))
+    }
+}
+
+/// The points a path-construction operator adds, in page space.
+fn path_points(op: &Op, ctm: &Matrix) -> Vec<Pt> {
+    let tag = if op.op.as_slice() == b"re" { b'r' } else { op.op.first().copied().unwrap_or(0) };
+    let pts: Vec<(f64, f64)> = match op.op.as_slice() {
+        b"re" => match op.nums::<4>() {
+            Some([x, y, w, h]) => vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)],
+            None => Vec::new(),
+        },
+        b"c" => op.nums::<6>().map_or_else(Vec::new, |[a, b, c, d, e, f]| vec![(a, b), (c, d), (e, f)]),
+        b"v" | b"y" => op.nums::<4>().map_or_else(Vec::new, |[a, b, c, d]| vec![(a, b), (c, d)]),
+        _ => op.nums::<2>().map_or_else(Vec::new, |[x, y]| vec![(x, y)]),
+    };
+    pts.into_iter().map(|(x, y)| ctm.apply(x, y)).map(|(x, y)| (tag, x, y)).collect()
+}
+
+/// A convex part of the page, in page space: the corners of a convex polygon, in order. With fewer
+/// than three corners it covers nothing.
+type Region = Vec<[f64; 2]>;
+
+/// A clip, as the union of the convex regions it leaves visible: one for each rectangle of its
+/// path. With no parts it leaves nothing visible.
+type Clip = Vec<Region>;
+
+/// The most corners a clip region keeps. Each intersection with a four-cornered clip can add
+/// corners, so past this a region becomes its bounding box: still all it held, and a stream that
+/// sets clip after clip stays bounded.
+const MAX_REGION_CORNERS: usize = 32;
+
+/// The most parts a clip keeps. Clips intersect part by part, so past this its parts become one,
+/// the box around them: still all they held, and the work stays bounded.
+const MAX_CLIP_PARTS: usize = 16;
+
+/// `r` (`[x0, y0, x1, y1]`, either way round) under `m`, keeping its shape when `m` turns or
+/// skews it. A rectangle of no area is a region that covers nothing, however thin a rectangle
+/// with area is; `None` when a corner, or its measure, is not finite.
+fn region(m: &Matrix, r: [f64; 4]) -> Option<Region> {
+    let corners: Region = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])]
+        .into_iter()
+        .map(|(x, y)| {
+            let (x, y) = m.apply(x, y);
+            [x, y]
+        })
+        .collect();
+    let finite = corners.iter().flatten().all(|v| v.is_finite()) && twice_area(&corners).is_finite() && perimeter(&corners).is_finite();
+    finite.then(|| if encloses_area(&corners) { corners } else { Vec::new() })
+}
+
+/// The polygon's signed area, doubled: positive when its corners run anticlockwise (y up).
+/// Measured from its first corner, so that far from the origin it keeps its precision.
+fn twice_area(p: &[[f64; 2]]) -> f64 {
+    let Some(o) = p.first() else { return 0.0 };
+    p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| (a[0] - o[0]) * (b[1] - o[1]) - (b[0] - o[0]) * (a[1] - o[1])).sum()
+}
+
+fn perimeter(p: &[[f64; 2]]) -> f64 {
+    p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1])).sum()
+}
+
+/// Whether the polygon encloses any area: its area against the square of its perimeter, so the
+/// answer is the same at any scale and a thin box still has one.
+fn encloses_area(p: &[[f64; 2]]) -> bool {
+    let around = perimeter(p);
+    p.len() >= 3 && twice_area(p).abs() > 1e-12 * around * around
+}
+
+/// The four corners of the box around `points`.
+fn bounding<'a>(points: impl Iterator<Item = &'a [f64; 2]>) -> Region {
+    let b = points.fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]);
+    vec![[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]]
+}
+
+/// The part of `a` inside `b`, both convex (Sutherland-Hodgman: `a` cut by each edge of `b`). Clips
+/// in force intersect, so text shows only where all of them let it through. Regions that share no
+/// area (apart, or meeting only along an edge) leave an empty one, as does an empty `a` or `b`.
+fn intersect(a: &Region, b: &Region) -> Region {
+    if a.len() < 3 || b.len() < 3 {
+        return Vec::new();
+    }
+    let turn = twice_area(b).signum();
+    let mut out = a.clone();
+    for (p, q) in b.iter().zip(b.iter().cycle().skip(1)) {
+        // Positive on the side of the edge `p` → `q` that `b` lies on.
+        let inside = |v: &[f64; 2]| turn * ((q[0] - p[0]) * (v[1] - p[1]) - (q[1] - p[1]) * (v[0] - p[0]));
+        let cut = std::mem::take(&mut out);
+        for (s, e) in cut.iter().zip(cut.iter().cycle().skip(1)) {
+            let (ds, de) = (inside(s), inside(e));
+            if ds >= 0.0 {
+                out.push(*s);
+            }
+            // The edge crosses the line: `ds - de` is not zero, as one is negative and one is not.
+            if (ds >= 0.0) != (de >= 0.0) {
+                let t = ds / (ds - de);
+                out.push([s[0] + t * (e[0] - s[0]), s[1] + t * (e[1] - s[1])]);
+            }
+        }
+    }
+    if !encloses_area(&out) {
+        return Vec::new();
+    }
+    if out.len() > MAX_REGION_CORNERS {
+        out = bounding(out.iter());
+    }
+    out
+}
+
+/// The clip that leaves visible only what both `a` and `b` do: each part of one intersected with
+/// each part of the other.
+fn clip_within(a: &Clip, b: &Clip) -> Clip {
+    let mut out: Clip = a.iter().flat_map(|p| b.iter().map(move |q| intersect(p, q))).filter(|r| !r.is_empty()).collect();
+    if out.len() > MAX_CLIP_PARTS {
+        out = vec![bounding(out.iter().flatten())];
+    }
+    out
+}
+
+/// Whether the box `r` shows through `clip`: through any of its parts.
+fn clip_shows(r: [f64; 4], clip: &Clip) -> bool {
+    clip.iter().any(|part| shows(r, part))
+}
+
+/// Whether the box `r` (`[x0, y0, x1, y1]`) and `region` share some area, by the separating axis
+/// test: two convex shapes are apart exactly when their shadows on some axis, one of the box's or
+/// a normal of one of the region's edges, do not overlap. Touching is not sharing.
+fn shows(r: [f64; 4], region: &Region) -> bool {
+    if region.len() < 3 {
+        return false;
+    }
+    let corners = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+    let apart = |axis: [f64; 2]| {
+        let shadow = |points: &[[f64; 2]]| {
+            points.iter().map(|p| p[0] * axis[0] + p[1] * axis[1]).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+        };
+        let ((a0, a1), (b0, b1)) = (shadow(&corners), shadow(region));
+        a1 <= b0 || b1 <= a0
+    };
+    // An edge of no length (two corners in one place) has no normal to test.
+    let normals = region.iter().zip(region.iter().cycle().skip(1)).map(|(p, q)| [p[1] - q[1], q[0] - p[0]]).filter(|n| n[0] != 0.0 || n[1] != 0.0);
+    !([[1.0, 0.0], [0.0, 1.0]].into_iter().chain(normals).any(apart))
+}
+
 /// What a run is drawn in beyond its text state: the optional content groups of the `/OC`
 /// marked-content sequences around it, and the effective graphics state parameters (`gs`) in
 /// force. A rewrite writes a paragraph in its first run's place, so runs that differ here are
@@ -340,6 +530,8 @@ impl TextState {
 struct Paint {
     layers: Vec<Vec<u8>>,
     gs: Gs,
+    /// The clipping paths in force; text in different clips (table cells) is never one paragraph.
+    shape: Rc<Shape>,
 }
 
 /// The transparency parameters of the graphics state: what the `gs` operators have set, resolved,
@@ -430,6 +622,11 @@ pub struct TextBlock {
     pub rows: Vec<Vec<usize>>,
     /// Text for the inline editor, with a newline only between visual rows.
     pub editor_text: String,
+    /// The text a width change should reflow: `editor_text` with the rows a rewrite wrapped
+    /// (`/PCSoft`) rejoined, each by the separators the wrap consumed, and the breaks it kept
+    /// (`/PCHard`) as newlines. A row not marked rejoins only where it reaches the paragraph's
+    /// right edge like a wrapped body line.
+    pub reflow_text: String,
     /// Byte ranges in `editor_text` and their source line indexes.
     pub spans: Vec<(std::ops::Range<usize>, usize)>,
     /// Each visual row's baseline height in user space, top row first.
@@ -439,7 +636,78 @@ pub struct TextBlock {
     pub invisible: bool,
 }
 
+/// Byte ranges of a paragraph's text and the source run (an index into [`text_lines`]) each one
+/// keeps the style of, in order ([`TextBlock::spans`], [`BlockStyle::sources`]).
+pub type RunSources = Vec<(std::ops::Range<usize>, usize)>;
+
 impl TextBlock {
+    /// The source run (an index into [`text_lines`]) of each character of `editor_text`. A
+    /// character no span covers (the line break between two rows, a space put between two runs)
+    /// belongs to the run that follows it.
+    fn char_sources(&self) -> Vec<usize> {
+        let mut original = Vec::with_capacity(self.editor_text.len());
+        let mut span = 0;
+        for (byte, _) in self.editor_text.char_indices() {
+            while self.spans.get(span).is_some_and(|(r, _)| byte >= r.end) {
+                span += 1;
+            }
+            original.push(self.spans.get(span).or_else(|| self.spans.last()).map_or(0, |(_, i)| *i));
+        }
+        original
+    }
+
+    /// `editor_text` with each of `ranges` (byte ranges in it, in order and not overlapping) put
+    /// in `with`, and the source run each byte range of the result keeps the style of
+    /// ([`BlockStyle::sources`]): every character outside the ranges its own, a replacement the
+    /// run of the first character it replaces. Spaces a replacement puts side by side become
+    /// one (deleting a word leaves one space between its neighbours), while a run of spaces the
+    /// paragraph already had stays, since the rewrite keeps every space typed. `None` when a
+    /// range is out of order, overlaps another or does not fall on character boundaries.
+    pub fn replaced(&self, ranges: &[std::ops::Range<usize>], with: &str) -> Option<(String, RunSources)> {
+        let mut end = 0;
+        for r in ranges {
+            if r.start < end || r.start >= r.end || self.editor_text.get(r.clone()).is_none() {
+                return None;
+            }
+            end = r.end;
+        }
+        // One run per stretch of the result: a piece from the same run right after it joins it.
+        fn extend(spans: &mut Vec<(std::ops::Range<usize>, usize)>, start: usize, len: usize, source: usize) {
+            match spans.last_mut() {
+                _ if len == 0 => {}
+                Some((range, last)) if *last == source && range.end == start => range.end = start.saturating_add(len),
+                _ => spans.push((start..start.saturating_add(len), source)),
+            }
+        }
+        let mut draft = String::with_capacity(self.editor_text.len());
+        let mut spans = Vec::new();
+        let mut next = ranges.iter().peekable();
+        // Right after a replacement: a space here would join one the draft ends with.
+        let mut joined = false;
+        let spacing = |c: char| c != '\n' && c != '\r' && paragraph_separator(c);
+        for ((byte, ch), source) in self.editor_text.char_indices().zip(self.char_sources()) {
+            if let Some(r) = next.peek()
+                && byte >= r.start
+            {
+                if byte == r.start {
+                    extend(&mut spans, draft.len(), with.len(), source);
+                    draft.push_str(with);
+                }
+                if byte.saturating_add(ch.len_utf8()) >= r.end {
+                    next.next();
+                    joined = true;
+                }
+                continue;
+            }
+            if std::mem::take(&mut joined) && spacing(ch) && draft.chars().next_back().is_some_and(spacing) {
+                continue;
+            }
+            extend(&mut spans, draft.len(), ch.len_utf8(), source);
+            draft.push(ch);
+        }
+        Some((draft, spans))
+    }
+
     /// Preserve styles outside the changed ranges; inserted characters inherit the surrounding
     /// source run. The texts are aligned word by word, so words left untouched between two edits
     /// keep their own runs (#2198); past [`MAX_CHANGED_WORDS`] the draft counts as one change.
@@ -694,6 +962,13 @@ pub struct LineEdit {
 #[derive(Clone)]
 struct Ts {
     ctm: Matrix,
+    /// The shapes of the clipping paths in force, which keep text of different table cells apart.
+    shape: Rc<Shape>,
+    /// The clip in force, if any, as what it leaves visible: the intersection of every
+    /// rectangular content-stream clip (`re` `W`/`W*` `n`, ISO 32000-2 §8.5.4) and every enclosing
+    /// form's `/BBox`, each in the shape its matrix gives it. `q`/`Q` save and restore it along
+    /// with the rest of `Ts`.
+    clip: Option<Clip>,
     /// The operators that set the current fill colour (`g`, `rg`, `k`, or `cs` + `sc`/`scn`).
     fill: Vec<Op>,
     font: Option<(Vec<u8>, Rc<Metrics>)>,
@@ -780,7 +1055,7 @@ pub(crate) fn content_streams_within(doc: &Document, page: &Dict, budget: &mut D
     let mut out = Vec::with_capacity(list.len());
     for o in list {
         let data = match &*doc.resolve(&o) {
-            Object::Stream(s) => match budget.decode(s) {
+            Object::Stream(s) => match budget.decode(&doc.with_resolved_decode_parms(s)) {
                 Ok(data) => data,
                 Err(e) if budget.remaining() == 0 => return Err(EditError::Invalid(format!("the page content is too large to read: {e}"))),
                 Err(_) => Vec::new(),
@@ -821,7 +1096,19 @@ pub(crate) fn splice(pieces: &Pieces, ops: &[Op], mut edit: impl FnMut(usize) ->
 
 /// The page's `/Contents` after a [`splice`]: pieces whose bytes changed become new streams
 /// (keeping their dictionaries), the others stay as they were.
-pub(crate) fn rewritten_contents(doc: &mut Document, streams: &[(Object, Vec<u8>)], new: Vec<Vec<u8>>) -> Object {
+#[allow(clippy::collapsible_if)]
+pub(crate) fn rewritten_contents(doc: &mut Document, streams: &[(Object, Vec<u8>)], new: Vec<Vec<u8>>) -> Result<Object, EditError> {
+    // A stream that doesn't decode reads as empty: writing it over would lose it.
+    for ((obj, old), data) in streams.iter().zip(&new) {
+        if old == data {
+            continue;
+        }
+        if let Object::Stream(s) = &*doc.resolve(obj) {
+            if doc.with_resolved_decode_parms(s).decoded().is_err() {
+                return Err(EditError::Invalid("this change is in a content stream that can't be decoded, and rewriting it would lose it".into()));
+            }
+        }
+    }
     let mut contents: Vec<Object> = Vec::with_capacity(streams.len());
     for ((obj, old), data) in streams.iter().zip(new) {
         if *old == data {
@@ -835,10 +1122,122 @@ pub(crate) fn rewritten_contents(doc: &mut Document, streams: &[(Object, Vec<u8>
         dict.remove(b"Length");
         contents.push(Object::Ref(doc.add(Object::Stream(Stream::flate(dict, &data)))));
     }
-    match <[Object; 1]>::try_from(contents) {
+    Ok(match <[Object; 1]>::try_from(contents) {
         Ok([one]) => one,
         Err(many) => Object::Array(many),
+    })
+}
+
+/// What a text-showing operator does besides showing text (ISO 32000-2 §9.4.3, Table 107): `'`
+/// moves to the next line (`T*`), and `"` first sets the word and character spacing (`aw Tw`,
+/// `ac Tc`). Text after it relies on both, so a dropped `'` or `"` leaves these in its place.
+pub(crate) fn show_side_effects(op: &Op) -> Vec<Op> {
+    let mut out = Vec::new();
+    if op.is("\"") {
+        out.extend(op.num(0).map(|aw| Op::new("Tw", vec![pdfcraft_content::num(aw)])));
+        out.extend(op.num(1).map(|ac| Op::new("Tc", vec![pdfcraft_content::num(ac)])));
     }
+    if op.is("'") || op.is("\"") {
+        out.push(Op::new("T*", vec![]));
+    }
+    out
+}
+
+/// For a rewrite: what dropped operator `i` must leave behind ([`show_side_effects`]), so the text
+/// after it keeps its line and spacing. `split_at` is the operator the text object was split at:
+/// the rewrite's `Tm` and state there already include that operator's effects.
+pub(crate) fn dropped_side_effects(ops: &[Op], i: usize, keep: bool, split_at: Option<usize>) -> Vec<Op> {
+    if keep || split_at == Some(i) {
+        return Vec::new();
+    }
+    ops.get(i).map(show_side_effects).unwrap_or_default()
+}
+
+/// For a rewrite: a numeric `TJ` per dropped show operator in `drop`, moving the text matrix as far
+/// as that operator's text did without drawing anything. Text shown later in the same text object
+/// without its own `Td` or `Tm` then stays where it was. Only an advance such a run relies on is
+/// kept. `resources` is the page's resource dictionary.
+pub(crate) fn dropped_advances(doc: &Document, ops: &[Op], resources: &Dict, drop: &std::collections::HashSet<usize>) -> HashMap<usize, Op> {
+    let mut out = HashMap::new();
+    let follows = kept_run_follows(ops, drop);
+    let Ok(shown) = interpret(doc, ops, resources, &mut HashMap::new(), &mut Carry::new(), None, None) else {
+        return out;
+    };
+    for s in shown {
+        if !drop.contains(&s.op) || s.advance == 0.0 || !follows.get(s.op).copied().unwrap_or(false) {
+            continue;
+        }
+        let denominator = s.state.size * s.state.scale;
+        let adjustment = -1000.0 * s.advance / denominator;
+        if denominator != 0.0 && adjustment.is_finite() {
+            out.entry(s.op).or_insert_with(|| Op::new("TJ", vec![Object::Array(vec![pdfcraft_content::num(adjustment)])]));
+        }
+    }
+    out
+}
+
+/// For each operator: whether a run shown after it in its text object, and not in `drop`, is
+/// placed by the pen it left rather than by a line move of its own. A `Q` puts back the text
+/// matrices its `q` saved, so a line move between them doesn't count for the text after the `Q`.
+fn kept_run_follows(ops: &[Op], drop: &std::collections::HashSet<usize>) -> Vec<bool> {
+    let mut paired = vec![false; ops.len()];
+    let mut open: Vec<usize> = Vec::new();
+    for (i, op) in ops.iter().enumerate() {
+        if op.is("q") {
+            open.push(i);
+        } else if op.is("Q")
+            && let Some(q) = open.pop()
+        {
+            for at in [q, i] {
+                if let Some(slot) = paired.get_mut(at) {
+                    *slot = true;
+                }
+            }
+        }
+    }
+    let mut out = vec![false; ops.len()];
+    let mut follows = false;
+    let mut after_restore: Vec<bool> = Vec::new();
+    for (i, op) in ops.iter().enumerate().rev() {
+        if let Some(slot) = out.get_mut(i) {
+            *slot = follows;
+        }
+        let pairs = paired.get(i).copied().unwrap_or(false);
+        match op.op.as_slice() {
+            b"Q" if pairs => {
+                after_restore.push(follows);
+                follows = false;
+            }
+            b"q" if pairs => follows = follows || after_restore.pop().unwrap_or(false),
+            b"ET" | b"BT" | b"Td" | b"TD" | b"Tm" | b"T*" | b"'" | b"\"" => follows = false,
+            b"Tj" | b"TJ" if !drop.contains(&i) => follows = true,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// For a paragraph or region rewrite that splits a text object: what reopens it after the
+/// rewritten paragraph, so the text after it starts where it did. `tlm` and `tm` are the line and
+/// text matrices where the paragraph began, and `size` and `scale` the font size (`Tf`) and
+/// horizontal scaling (`Tz` / 100) in force there. A `Tm` restores the line matrix, which a later
+/// `Td` or `T*` moves from; a kept run before the paragraph on the same baseline had already
+/// advanced the pen beyond it (ISO 32000-2 §9.4.4), so a numeric `TJ` then moves the text matrix
+/// alone by that advance. Only an advance along a horizontal baseline is expressible that way.
+pub(crate) fn reopen_text_object(tlm: [f64; 6], tm: [f64; 6], size: Option<f64>, scale: f64) -> Vec<Op> {
+    let n = pdfcraft_content::num;
+    let mut out = vec![Op::new("BT", vec![]), Op::new("Tm", tlm.iter().map(|v| n(*v)).collect())];
+    // tm = [1 0 0 1 tx ty] x tlm: solve for the advance (tx, ty) in text space.
+    let (dx, dy) = (tm[4] - tlm[4], tm[5] - tlm[5]);
+    let det = tlm[0] * tlm[3] - tlm[1] * tlm[2];
+    let tx = (dx * tlm[3] - dy * tlm[2]) / det;
+    let ty = (dy * tlm[0] - dx * tlm[1]) / det;
+    let denominator = size.unwrap_or(0.0) * scale;
+    let adjustment = -1000.0 * tx / denominator;
+    if tx.is_finite() && ty.is_finite() && tx.abs() > 1e-9 && ty.abs() <= 1e-9 && denominator != 0.0 && adjustment.is_finite() {
+        out.push(Op::new("TJ", vec![Object::Array(vec![n(adjustment)])]));
+    }
+    out
 }
 
 fn page_dict(doc: &Document, page: usize) -> Result<pdfcraft_model::Page, EditError> {
@@ -986,6 +1385,12 @@ fn space_rgb(doc: &Document, space: &Object, comps: &[f64], depth: usize) -> Opt
 #[derive(Clone)]
 struct Shown {
     op: usize,
+    /// The `/PCEdLine` sequence it is shown inside, if any ([`TextLine::edited`]).
+    edited: Option<usize>,
+    /// A `/PCSoft` or `/PCHard` marker was seen since the previous text line.
+    soft_break: bool,
+    hard_break: bool,
+    soft_gap: usize,
     extra_ops: Vec<usize>,
     /// Encoded glyphs, not bytes or Unicode characters (a ligature can represent several).
     glyph_count: usize,
@@ -1087,25 +1492,54 @@ fn typical_tracking(gaps: &mut [f64], limit: f64) -> f64 {
     gaps.get(at).copied().filter(|n| n.is_finite() && *n <= limit).unwrap_or(0.0).max(0.0)
 }
 
-fn tj_tracking(pieces: &[Object], metrics: &Metrics, size: f64, scale: f64) -> f64 {
+/// The forward gap `Tc` opens between two glyphs, in text space.
+fn tc_gap(ts: &Ts) -> f64 {
+    ts.char_spacing * ts.scale.abs()
+}
+
+/// The forward distance a `TJ` adjustment moves the pen.
+fn adjustment_gap(n: f64, ts: &Ts) -> f64 {
+    -n / 1000.0 * ts.size * ts.scale * if ts.scale < 0.0 { -1.0 } else { 1.0 }
+}
+
+/// The tracking of a `TJ` array: the lower third of the gaps between its adjacent letters (`Tc`
+/// and the adjustments between them), when at most half an em. None when it has no adjustment:
+/// then `Tc` alone is the letter spacing and opens no word gap.
+fn tj_tracking(pieces: &[Object], metrics: &Metrics, ts: &Ts) -> Option<f64> {
     let mut gaps = Vec::new();
     let mut previous = false;
     let mut gap = 0.0;
+    let mut adjusted = false;
     for piece in pieces {
         if let Object::String(s) = piece {
             for (code, len) in metrics.codes(&s.bytes) {
                 let blank = metrics.is_space(code, len) || metrics.text_of(code).is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace));
                 if previous && !blank {
-                    gaps.push(gap);
+                    gaps.push(gap + tc_gap(ts));
                 }
                 previous = !blank;
                 gap = 0.0;
             }
         } else if let Some(n) = piece.as_f64() {
-            gap += -n / 1000.0 * size * scale;
+            adjusted = true;
+            gap += adjustment_gap(n, ts);
         }
     }
-    typical_tracking(&mut gaps, size * scale.abs() * 0.5)
+    if !adjusted {
+        return None;
+    }
+    let floor = tc_gap(ts).min(0.0);
+    let found = typical_tracking_signed(&mut gaps, ts.size * ts.scale.abs() * 0.5);
+    Some(found.max(floor))
+}
+
+fn typical_tracking_signed(gaps: &mut [f64], limit: f64) -> f64 {
+    if gaps.len() < 3 {
+        return 0.0;
+    }
+    let at = gaps.len() / 3;
+    gaps.select_nth_unstable_by(at, f64::total_cmp);
+    gaps.get(at).copied().filter(|n| n.is_finite() && *n <= limit).unwrap_or(0.0)
 }
 
 fn positioned_tracking(shown: &mut [Shown]) {
@@ -1149,12 +1583,17 @@ fn positioned_tracking(shown: &mut [Shown]) {
 /// stream), an unbalanced `q`, the font and the colour still apply in the streams after it.
 struct Carry {
     ts: Ts,
-    stack: Vec<Ts>,
+    stack: Vec<(Ts, Matrix, Matrix)>,
     marked: Vec<Option<usize>>,
+    /// For each open marked-content sequence, the enclosing `/PCEdLine` one, if any.
+    edited: Vec<Option<usize>>,
     /// For each open marked-content sequence, its optional content group when it is `/OC`.
     layers: Vec<Option<Vec<u8>>>,
     /// Bytes of glyph text the rest of the page may still produce (see [`MAX_PAGE_TEXT`]).
     text_left: usize,
+    /// Whether the last run ended in a gap read as a space, which a space glyph that starts the
+    /// next run is part of.
+    gap_space: bool,
 }
 
 /// The most glyph text one page's extraction produces, in bytes. A ToUnicode destination is
@@ -1166,6 +1605,8 @@ impl Carry {
     fn new() -> Self {
         let ts = Ts {
             ctm: Matrix::IDENTITY,
+            shape: Rc::default(),
+            clip: None,
             fill: Vec::new(),
             font: None,
             face: None,
@@ -1185,7 +1626,7 @@ impl Carry {
             dash: (Vec::new(), 0.0),
             line_cap: 0,
         };
-        Carry { ts, stack: Vec::new(), marked: Vec::new(), layers: Vec::new(), text_left: MAX_PAGE_TEXT }
+        Carry { ts, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), text_left: MAX_PAGE_TEXT, gap_space: false }
     }
 }
 
@@ -1211,21 +1652,97 @@ fn interpret(
     let mut out: Vec<Shown> = Vec::new();
     let mut ts = carry.ts.clone();
     let mut at_bt = (0usize, ts.clone());
-    let mut stack: Vec<Ts> = std::mem::take(&mut carry.stack);
+    let mut stack: Vec<(Ts, Matrix, Matrix)> = std::mem::take(&mut carry.stack);
     let (mut tm, mut tlm) = (Matrix::IDENTITY, Matrix::IDENTITY);
     let mut bt = 0usize;
     let mut marked = std::mem::take(&mut carry.marked);
+    let mut edited = std::mem::take(&mut carry.edited);
+    let (mut soft_break, mut hard_break, mut soft_gap) = (false, false, 1usize);
     let mut layers = std::mem::take(&mut carry.layers);
     let mut actual: Vec<Option<(usize, usize, String)>> = Vec::new();
+    // The path under construction (bounding box and points), and the fill rule when `W`/`W*` made it the next clip.
+    let mut path_box: Option<[f64; 4]> = None;
+    let mut path_pts: Vec<Pt> = Vec::new();
+    let mut shape_pending: Option<bool> = None;
+    // A pending path of `x y w h re`s, and whether a `W`/`W*` has marked it as the path that `n`
+    // turns into the new clip (ISO 32000-2 §8.5.4) -- the common "set a rectangular clip" idiom.
+    // The path is `Some(None)` once one of its rectangles can't be read, and then clips nothing.
+    // Each rectangle is a part of the clip; a path of more than `MAX_CLIP_PARTS` keeps the box
+    // around them, which still holds them all. Any other operator between `re` and `n` ends the
+    // idiom: the clip is not read then.
+    let mut pending_clip: Option<Option<Vec<[f64; 4]>>> = None;
+    let mut clip_pending = false;
     for (i, op) in ops.iter().enumerate() {
+        match op.op.as_slice() {
+            b"re" => {
+                let rect = op.nums::<4>().map(|[x, y, w, h]| [x.min(x + w), y.min(y + h), x.max(x + w), y.max(y + h)]);
+                pending_clip = Some(match (pending_clip.take(), rect) {
+                    (None, Some(rect)) => Some(vec![rect]),
+                    (Some(Some(mut path)), Some(rect)) => {
+                        if path.len() >= MAX_CLIP_PARTS {
+                            path = vec![path.iter().fold(rect, |all, r| union(all, *r))];
+                        } else {
+                            path.push(rect);
+                        }
+                        Some(path)
+                    }
+                    _ => None,
+                });
+            }
+            b"W" | b"W*" => clip_pending = pending_clip.is_some(),
+            b"n" => {
+                if clip_pending && let Some(Some(path)) = pending_clip.take() {
+                    // A rectangle past what a matrix can hold leaves the clip unread. One of no
+                    // area is a part that shows nothing, so a clip of no area hides everything.
+                    let parts: Option<Clip> = path.iter().map(|r| region(&ts.ctm, *r)).collect();
+                    if let Some(parts) = parts {
+                        let new: Clip = parts.into_iter().filter(|part| !part.is_empty()).collect();
+                        ts.clip = Some(match &ts.clip {
+                            Some(old) => clip_within(old, &new),
+                            None => new,
+                        });
+                    }
+                }
+                pending_clip = None;
+                clip_pending = false;
+            }
+            _ => {
+                pending_clip = None;
+                clip_pending = false;
+            }
+        }
         match op.op.as_slice() {
             // No depth cap: every `EMC` pops, so a capped push would pair it with the enclosing
             // sequence (#3573). Both stacks stay bounded by the number of operators.
             b"BMC" | b"BDC" => {
+                // A rewrite names a wrap (`/PCSoft`) or a break it kept (`/PCHard`) in an empty marker
+                // before the next line. Neither name is a paragraph region, so it does not change scope.
+                if op.name(0) == Some(b"PCSoft") {
+                    soft_break = true;
+                    hard_break = false;
+                    // `/N`: how many separator characters the wrap consumed; 1 when there is none.
+                    soft_gap = op
+                        .operands
+                        .get(1)
+                        .and_then(Object::as_dict)
+                        .and_then(|d| d.get(b"N"))
+                        .and_then(Object::as_int)
+                        .and_then(|n| usize::try_from(n).ok())
+                        .unwrap_or(1);
+                    // The marker is untrusted and later expands into spaces during reflow: it is
+                    // charged to the same page-wide budget as glyph text.
+                    carry.text_left =
+                        carry.text_left.checked_sub(soft_gap).ok_or_else(|| EditError::Invalid("the page's text is too large to read".into()))?;
+                } else if op.name(0) == Some(b"PCHard") {
+                    hard_break = true;
+                    soft_break = false;
+                }
                 // Marked text paragraphs/headings are authoritative boundaries. Ignore
                 // artifacts and inner spans, which inherit their enclosing region.
                 let region = matches!(op.name(0), Some(b"P" | b"H" | b"H1" | b"H2" | b"H3" | b"H4" | b"H5" | b"H6" | b"LI" | b"TD" | b"TH"));
                 marked.push(if region { Some(i) } else { marked.last().copied().flatten() });
+                // The `/PCEdLine` sequences around the text (a replacement mixing fonts), innermost last.
+                edited.push(if op.name(0) == Some(b"PCEdLine") { Some(i) } else { edited.last().copied().flatten() });
                 // A layer named in the resources is told apart by its name, an inline one by where it opens.
                 let layer = op.is("BDC") && op.name(0) == Some(b"OC".as_slice());
                 layers.push(layer.then(|| op.operands.get(1).and_then(Object::as_name).map_or_else(|| format!("@{i}").into_bytes(), <[u8]>::to_vec)));
@@ -1242,6 +1759,7 @@ fn interpret(
             }
             b"EMC" => {
                 marked.pop();
+                edited.pop();
                 layers.pop();
                 if let Some(Some((start, open, logical))) = actual.pop() {
                     let tail = out.split_off(start.min(out.len()));
@@ -1276,16 +1794,41 @@ fn interpret(
                     }
                 }
             }
-            b"q" => stack.push(ts.clone()),
+            b"q" => stack.push((ts.clone(), tm, tlm)),
             b"Q" => {
-                if let Some(s) = stack.pop() {
-                    ts = s;
+                if let Some(saved) = stack.pop() {
+                    (ts, tm, tlm) = saved;
                 }
             }
             b"cm" => {
                 if let Some(m) = op.nums::<6>() {
                     ts.ctm = Matrix(m).then(&ts.ctm);
                 }
+            }
+            b"m" | b"l" | b"re" | b"c" | b"v" | b"y" => {
+                for (tag, x, y) in path_points(op, &ts.ctm) {
+                    path_box = Some(path_box.map_or([x, y, x, y], |b| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)]));
+                    if path_pts.len() < MAX_SHAPE_POINTS {
+                        path_pts.push((tag, x, y));
+                    }
+                }
+            }
+            b"W" => shape_pending = Some(false),
+            b"W*" => shape_pending = Some(true),
+            b"n" | b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" => {
+                if let (Some(even_odd), Some(b)) = (shape_pending, path_box) {
+                    let shape = Rc::make_mut(&mut ts.shape);
+                    shape.bounds = Some(shape.bounds.map_or(b, |c| [c[0].max(b[0]), c[1].max(b[1]), c[2].min(b[2]), c[3].min(b[3])]));
+                    // A path already in force cannot change the clip, so setting it again keeps the shape.
+                    let new_path = (even_odd, std::mem::take(&mut path_pts));
+                    let known = shape.paths.iter().any(|p| same_path(p, &new_path));
+                    if !known && shape.paths.iter().map(|(_, pts)| pts.len()).sum::<usize>() + new_path.1.len() <= MAX_SHAPE_POINTS {
+                        shape.paths.push(new_path);
+                    }
+                }
+                path_box = None;
+                path_pts.clear();
+                shape_pending = None;
             }
             b"BT" => {
                 tm = Matrix::IDENTITY;
@@ -1394,7 +1937,7 @@ fn interpret(
                     _ => op.operands.last().cloned().into_iter().collect(),
                 };
                 // Tc is already included in the pen advance; TJ may encode tracking instead.
-                let tracking = if op.is("TJ") { tj_tracking(&pieces, &m, ts.size, ts.scale) } else { 0.0 };
+                let tracking = if op.is("TJ") { tj_tracking(&pieces, &m, &ts) } else { None };
                 let trm0 = tm.then(&ts.ctm);
                 let start = trm0.apply(0.0, ts.rise);
                 let mut text = String::new();
@@ -1410,6 +1953,13 @@ fn interpret(
                 let mut in_word = false;
                 let mut glyph_count = 0_usize;
                 let mut glyphs: Vec<(String, f64, f64)> = Vec::new();
+                let thr = (ts.size * ts.scale).abs() * 0.2;
+                // The forward distance the adjustments since the last glyph moved the pen, whether
+                // there were any, whether the last glyph drew ink, and whether a gap read as a
+                // space that the next space glyph is part of (LibreOffice stretches a justified
+                // line on both sides of a space glyph).
+                let (mut pending, mut adjusted_since, mut prev_ink) = (0.0_f64, false, false);
+                let mut gap_space = std::mem::take(&mut carry.gap_space);
                 for p in &pieces {
                     match p {
                         Object::String(s) => {
@@ -1418,7 +1968,32 @@ fn interpret(
                                 let shown = m.text_of(code);
                                 let blank =
                                     m.is_space(code, len) || shown.as_deref().is_some_and(|t| !t.is_empty() && t.chars().all(char::is_whitespace));
+                                if vertical.is_none() {
+                                    // The gap before this glyph: what the adjustments moved, and
+                                    // the `Tc` of the letter before it, which letter spacing
+                                    // alone (no adjustment in the array) doesn't make a word gap.
+                                    let letters = prev_ink && !blank;
+                                    let total = pending + if letters { tc_gap(&ts) } else { 0.0 };
+                                    let counts = adjusted_since || (letters && tracking.is_some());
+                                    if counts && total - if letters { tracking.unwrap_or(0.0) } else { 0.0 } > thr {
+                                        if !text.ends_with(' ') {
+                                            text.push(' ');
+                                            gap_space = true;
+                                        }
+                                        in_word = false;
+                                    } else if total < -thr {
+                                        in_word = false;
+                                    }
+                                }
+                                pending = 0.0;
+                                adjusted_since = false;
+                                let skip_text = gap_space && blank && vertical.is_none();
+                                gap_space = false;
+                                prev_ink = !blank;
                                 match shown {
+                                    Some(t) if skip_text => {
+                                        carry.text_left = carry.text_left.saturating_sub(t.len());
+                                    }
                                     Some(t) => {
                                         carry.text_left = carry
                                             .text_left
@@ -1477,20 +2052,24 @@ fn interpret(
                                     continue;
                                 }
                                 let dx = -n / 1000.0 * ts.size * ts.scale;
-                                // A large gap inside TJ reads as a space.
-                                if dx - tracking > (ts.size * ts.scale).abs() * 0.2 && !text.ends_with(' ') {
-                                    text.push(' ');
-                                }
-                                // Tracking and kerning keep a word together; a larger jump
-                                // ends it (whatever the sign of the size or `Tz`).
-                                if dx - tracking > (ts.size * ts.scale).abs() * 0.2 || dx < -(ts.size * ts.scale).abs() * 0.2 {
-                                    in_word = false;
-                                }
+                                pending += adjustment_gap(n, &ts);
+                                adjusted_since = true;
                                 x_text += dx;
                             }
                         }
                     }
                 }
+                // Adjustments after the last glyph: a word space with no `Tc` in it.
+                if vertical.is_none() && adjusted_since && pending > thr && !text.ends_with(' ') {
+                    text.push(' ');
+                    gap_space = true;
+                    in_word = false;
+                }
+                if pending < -thr {
+                    in_word = false;
+                }
+                carry.gap_space = gap_space && glyph_count > 0;
+                let _ = in_word;
                 tm = Matrix([1.0, 0.0, 0.0, 1.0, x_text, y_text]).then(&tm);
                 let end = tm.then(&ts.ctm).apply(0.0, ts.rise);
                 // The box from `a` to `b` along the run: from descent to ascent across it, or for
@@ -1567,15 +2146,22 @@ fn interpret(
                     // Drawn filled and stroked (synthetic bold), or slanted by its matrix (synthetic
                     // italic): what a weight or slant applied in the run's own face writes.
                     bold: m.bold || (ts.render_mode == 2 && ts.line_width.unwrap_or(1.0) > 0.0),
-                    italic: m.italic || slanted(&tm.0),
+                    italic: m.italic || slanted(&trm0.0),
                     visual_order: m.visual_order,
                     decodable,
+                    edited: edited.last().copied().flatten(),
+                    soft_break,
+                    hard_break,
+                    soft_gap,
                     scope: marked.last().copied().flatten(),
-                    paint: Paint { layers: layers.iter().flatten().cloned().collect(), gs: ts.gs.clone() },
+                    paint: Paint { layers: layers.iter().flatten().cloned().collect(), gs: ts.gs.clone(), shape: ts.shape.clone() },
                     logical_order: false,
                     actual_text: false,
                     glyphs,
                 });
+                soft_break = false;
+                hard_break = false;
+                soft_gap = 1;
             }
             _ => {}
         }
@@ -1583,6 +2169,7 @@ fn interpret(
     carry.ts = ts;
     carry.stack = stack;
     carry.marked = marked;
+    carry.edited = edited;
     carry.layers = layers;
     positioned_tracking(&mut out);
     Ok(out)
@@ -1636,7 +2223,7 @@ fn text_lines_in(doc: &Document, p: &pdfcraft_model::Page, actual_text: bool) ->
             piece == si
                 && lines.last().is_some_and(|l| l.scope == s.scope && l.paint == s.paint && l.logical_order == s.logical_order)
                 && (bt == s.bt || lines.last().is_some_and(|l| compatible_word(l, &s)))
-                && (s.text.trim().is_empty() || lines.last().is_some_and(|l| same_font(l, &s.font, &s.base_font, s.face.as_deref())))
+                && (s.text.trim().is_empty() || lines.last().is_some_and(|l| continues_font(l, &s)))
                 && (s.text.trim().is_empty()
                     || lines.last().is_some_and(|l| {
                         (s.size - l.size).abs() < 0.01
@@ -1663,6 +2250,7 @@ fn text_lines_in(doc: &Document, p: &pdfcraft_model::Page, actual_text: bool) ->
             l.runs.push((s.text.clone(), l.ink.len(), spaced));
             l.ops.push(s.op);
             l.ops.extend(s.extra_ops.iter().copied());
+            adopt_source_font(l, &s);
             l.decodable &= s.decodable;
             l.visual_order |= s.visual_order;
             l.actual_text |= s.actual_text;
@@ -1687,6 +2275,10 @@ fn text_lines_in(doc: &Document, p: &pdfcraft_model::Page, actual_text: bool) ->
                 visual_order: s.visual_order,
                 face: s.face.clone(),
                 stream: si,
+                edited: s.edited,
+                soft_break: s.soft_break,
+                hard_break: s.hard_break,
+                soft_gap: s.soft_gap,
                 scope: s.scope,
                 paint: s.paint.clone(),
                 logical_order: s.logical_order,
@@ -1761,7 +2353,7 @@ fn add_shown(lines: &mut Vec<TextLine>, last: &mut Option<Pen>, s: Shown, stream
         let bt = pen.bt;
         lines.last().is_some_and(|l| l.scope == s.scope && l.paint == s.paint && l.logical_order == s.logical_order)
             && (bt == s.bt || lines.last().is_some_and(|l| compatible_word(l, &s)))
-            && (s.text.trim().is_empty() || lines.last().is_some_and(|l| same_font(l, &s.font, &s.base_font, s.face.as_deref())))
+            && (s.text.trim().is_empty() || lines.last().is_some_and(|l| continues_font(l, &s)))
             && (s.text.trim().is_empty()
                 || lines.last().is_some_and(|l| {
                     (s.size - l.size).abs() < 0.01
@@ -1785,6 +2377,7 @@ fn add_shown(lines: &mut Vec<TextLine>, last: &mut Option<Pen>, s: Shown, stream
         l.runs.push((s.text.clone(), l.ink.len(), spaced));
         l.ops.push(s.op);
         l.ops.extend(s.extra_ops.iter().copied());
+        adopt_source_font(l, &s);
         l.decodable &= s.decodable;
         l.visual_order |= s.visual_order;
         l.actual_text |= s.actual_text;
@@ -1808,6 +2401,10 @@ fn add_shown(lines: &mut Vec<TextLine>, last: &mut Option<Pen>, s: Shown, stream
             visual_order: s.visual_order,
             face: s.face.clone(),
             stream,
+            edited: s.edited,
+            soft_break: s.soft_break,
+            hard_break: s.hard_break,
+            soft_gap: s.soft_gap,
             scope: s.scope,
             paint: s.paint.clone(),
             logical_order: s.logical_order,
@@ -1872,6 +2469,18 @@ pub(crate) struct FormCall {
     pub(crate) data: Vec<u8>,
     pub(crate) resources: Dict,
     pub(crate) ctm: Matrix,
+    /// What the form's `/BBox` leaves visible, in page space (the form's own matrix applied); `None`
+    /// when it has none a reader can use.
+    pub(crate) bbox: Option<Clip>,
+}
+
+/// The clip a form's content is read in: its own `/BBox` within whatever clips the page had in
+/// force at the `Do`. The form starts with a stack of its own, so no `Q` of its own can lift it.
+fn form_clip(outer: &Option<Clip>, own: &Option<Clip>) -> Option<Clip> {
+    match (outer, own) {
+        (Some(outer), Some(own)) => Some(clip_within(outer, own)),
+        (outer, own) => outer.clone().or_else(|| own.clone()),
+    }
 }
 
 /// The form XObject `name` in `resources`, drawn with `ctm`. `None` for images, missing names
@@ -1921,7 +2530,19 @@ pub(crate) fn form_call(
         Err(_) => Vec::new(),
     };
     budget.visits = budget.visits.saturating_add(1);
-    Some(FormCall { obj, data, resources: own.unwrap_or_else(|| resources.clone()), ctm: m.map_or(ctm, |m| Matrix(m).then(&ctm)) })
+    let ctm = m.map_or(ctm, |m| Matrix(m).then(&ctm));
+    // The corners in either order: a `/BBox` of four finite numbers clips the form's content.
+    let bbox = s
+        .dict
+        .get(b"BBox")
+        .map(|b| doc.resolve(b))
+        .and_then(|b| {
+            let v: Vec<f64> = b.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();
+            <[f64; 4]>::try_from(v).ok()
+        })
+        .and_then(|[x0, y0, x1, y1]| region(&ctm, [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]))
+        .map(|part| if part.is_empty() { Vec::new() } else { vec![part] });
+    Some(FormCall { obj, data, resources: own.unwrap_or_else(|| resources.clone()), ctm, bbox })
 }
 
 /// The lines a page shows as it reads, including text drawn by form XObjects (which
@@ -1948,6 +2569,11 @@ fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine>, bool), E
             while let Some((_, name, ts)) = forms.next_if(|f| f.0 < s.op) {
                 enter(w, resources, &name, ts, &mut carry.text_left)?;
             }
+            // A run that the clips in force (forms' `/BBox`es and content-stream `re`/`W`/`n`
+            // clips, intersected) hide is not drawn, so it is not read either.
+            if s.state.clip.as_ref().is_some_and(|clip| !clip_shows(s.rect, clip)) {
+                continue;
+            }
             // Lines are made from the runs in `reading::lines_of`; text after a form, or from
             // another stream, starts a new one there.
             let color = reading::run_colour(w.doc, resources, &s.state.fill);
@@ -1968,7 +2594,8 @@ fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine>, bool), E
             w.gradients.push(gradient);
         }
         // The form starts with the graphics state at its `Do`, its own matrix applied.
-        let mut carry = Carry { ts: Ts { ctm: form.ctm, ..ts }, stack: Vec::new(), marked: Vec::new(), layers: Vec::new(), text_left: *text_left };
+        let clip = form_clip(&ts.clip, &form.bbox);
+        let mut carry = Carry { ts: Ts { ctm: form.ctm, clip, ..ts }, stack: Vec::new(), marked: Vec::new(), edited: Vec::new(), layers: Vec::new(), gap_space: false, text_left: *text_left };
         let stream = w.next_stream;
         w.next_stream = w.next_stream.saturating_add(1);
         if let Some(r) = form.obj {
@@ -2011,7 +2638,17 @@ fn reading_lines(doc: &Document, page: usize) -> Result<(Vec<TextLine>, bool), E
 }
 
 /// Text → the runs that show it: each run's font resource name and the bytes shown in that font.
-type Encoder = Box<dyn Fn(&str) -> Option<Vec<(String, Vec<u8>)>>>;
+type Encoder = Box<dyn Fn(&str) -> Option<Vec<(String, Vec<u8>, Option<f64>)>>>;
+
+/// A Unicode variation selector (U+FE00..U+FE0F): it picks a variant of the character before it
+/// and has no glyph of its own. The Type 3 fallback gives it an empty zero-width glyph instead of
+/// failing the edit on it.
+fn is_variation_selector(ch: char) -> bool {
+    matches!(u32::from(ch), 0xFE00..=0xFE0F)
+}
+
+/// A variation selector's glyph procedure: nothing painted, zero advance.
+const SELECTOR_GLYPH_PROC: &[u8] = b"0 0 0 0 0 0 d1\n";
 
 fn is_win_ansi_char(c: char) -> bool {
     c == '\t' || pdfcraft_fonts::win_ansi_byte(c).is_some()
@@ -2136,6 +2773,23 @@ fn fonts_shown(doc: &Document, page: &Dict, resources: &Dict) -> Option<std::col
 /// or Hebrew fallback face it subsets, if any, continues `line`: the same font resource, another
 /// resource for the same font (a writer may split one font into several subsets, #3661), or
 /// another subset of the same face.
+/// Whether run `s` may continue `line` font-wise: the same font, or both inside the `/PCEdLine`
+/// sequence of a replacement that set the words its font can't show in a substitute, which reads
+/// back as the one line it replaced, so the next edit replaces all of it.
+fn continues_font(line: &TextLine, s: &Shown) -> bool {
+    same_font(line, &s.font, &s.base_font, s.face.as_deref()) || (s.edited.is_some() && line.edited == s.edited)
+}
+
+/// A line that began with a substitute run takes the source font of a later run, so the next
+/// replacement starts from the line's own font again.
+fn adopt_source_font(line: &mut TextLine, s: &Shown) {
+    if line.edited.is_some() && line.font.starts_with("PCEd") && !s.font.starts_with(b"PCEd") {
+        line.font = String::from_utf8_lossy(&s.font).into_owned();
+        line.base_font = s.base_font.clone();
+        line.face = s.face.clone();
+    }
+}
+
 fn same_font(line: &TextLine, font: &[u8], base_font: &str, face: Option<&str>) -> bool {
     line.font.as_bytes() == font || same_base_font(&line.base_font, base_font) || (line.face.is_some() && line.face.as_deref() == face)
 }
@@ -2381,7 +3035,13 @@ fn type3_font(
     // The faces differ in coverage (e.g. of Cyrillic), so use the best face that has every
     // character. When none has them all, the best face reports the character it lacks. Hebrew
     // text keeps the Hebrew face and takes each character it lacks from the next face that has it.
-    let face = if hebrew { faces.first().copied() } else { fallback_face(&faces, &chars, |face, ch| japanese_glyph_from(face, ch).is_ok()) }
+    // A variation selector has no outline anywhere: it takes a glyph slot of its own below, so the
+    // face is chosen by the characters that have outlines.
+    let named: Vec<char> = chars.iter().copied().filter(|ch| !is_variation_selector(*ch)).collect();
+    if named.is_empty() {
+        return Err(EditError::Invalid("replacement text is empty".into()));
+    }
+    let face = if hebrew { faces.first().copied() } else { fallback_face(&faces, &named, |face, ch| japanese_glyph_from(face, ch).is_ok()) }
         .ok_or_else(|| no_fallback_font(text))?;
     let others: &[&CraftFont] = if hebrew { faces.get(1..).unwrap_or_default() } else { &[] };
     // Every outline is read before the document is touched, so a character that fails leaves it
@@ -2391,7 +3051,7 @@ fn type3_font(
     for (i, ch) in chars.into_iter().enumerate() {
         // The chosen face first, then the faces after it (Hebrew text takes a character the Hebrew
         // face lacks from the next face that has it); a character no face draws is reported once.
-        let mut drawn = type3_glyph(face, ch)?;
+        let mut drawn = if is_variation_selector(ch) { Some((SELECTOR_GLYPH_PROC.to_vec(), 0.0)) } else { type3_glyph(face, ch)? };
         for f in others.iter().copied() {
             if drawn.is_some() {
                 break;
@@ -2499,16 +3159,22 @@ fn add_type3_font(doc: &mut Document, fonts_res: &mut Dict, face: &CraftFont, he
 
 /// The runs that show `text` in the fallback: consecutive characters in one font form one run, so
 /// a font is switched only where the text moves to another font. `None` if a character has no code.
-fn type3_encode(fallback: &Type3Fallback, text: &str) -> Option<Vec<(String, Vec<u8>)>> {
-    let mut runs: Vec<(usize, Vec<u8>)> = Vec::new();
+#[allow(clippy::type_complexity)]
+fn type3_encode(fallback: &Type3Fallback, text: &str) -> Option<Vec<(String, Vec<u8>, Option<f64>)>> {
+    let mut runs: Vec<(usize, Vec<u8>, Option<f64>)> = Vec::new();
     for ch in text.chars() {
         let (font, code) = *fallback.codes.get(&ch)?;
+        // A variation selector forms a run of its own, shown at character spacing zero.
+        if is_variation_selector(ch) {
+            runs.push((font, vec![code], Some(0.0)));
+            continue;
+        }
         match runs.last_mut() {
-            Some((last, bytes)) if *last == font => bytes.push(code),
-            _ => runs.push((font, vec![code])),
+            Some((last, bytes, None)) if *last == font => bytes.push(code),
+            _ => runs.push((font, vec![code], None)),
         }
     }
-    runs.into_iter().map(|(font, bytes)| Some((fallback.names.get(font)?.clone(), bytes))).collect()
+    runs.into_iter().map(|(font, bytes, spacing)| Some((fallback.names.get(font)?.clone(), bytes, spacing))).collect()
 }
 
 /// The source font's own TrueType/OpenType program, when the document embeds a complete one whose
@@ -2533,12 +3199,39 @@ fn source_program_completes(doc: &Document, fonts: &Dict, line: &TextLine, text:
     !missing.is_empty() && source_program(doc, fonts, &line.font).is_some_and(|bytes| pdfcraft_fonts::embedding::covers(&bytes, &missing))
 }
 
+/// Whether the source font shows some of `text`'s letters and not all: the ones it has keep it,
+/// and only the others are drawn in a fallback (see [`rewrite_styled_block`]).
+fn partly_in_source(doc: &Document, fonts: &Dict, line: &TextLine, text: &str) -> bool {
+    let Some(metrics) = fonts.get(line.font.as_bytes()).and_then(|f| doc.resolve(f).as_dict().cloned()).map(|f| Metrics::from_dict(doc, &f)) else {
+        return false;
+    };
+    // Some word the source font shows whole, and some word that needs the Type 3 fallback: the
+    // first keeps the source font, only the second is drawn in the fallback.
+    let mut shown = false;
+    let mut fallback = false;
+    for word in text.split_whitespace() {
+        if metrics.encode(word).is_some() {
+            shown = true;
+        } else if word.chars().any(|c| needs_type3(&c.to_string()) && metrics.encode(&c.to_string()).is_none()) {
+            fallback = true;
+        }
+    }
+    shown && fallback
+}
+
 /// A subset may contain all the letters but no space glyph: producers use another subset
 /// or a positioning operator for spaces. Do the same instead of substituting the whole font.
 /// Whether a text matrix leans its glyphs (a shear along the baseline, as a synthetic italic is).
 fn slanted(tm: &[f64; 6]) -> bool {
+    // The shear of the letters' upward edge against the baseline, for a matrix that isn't
+    // mirrored: leaning right by more than a few degrees and no more than 45.
+    let cross = tm[0] * tm[3] - tm[1] * tm[2];
     let along = tm[0] * tm[0] + tm[1] * tm[1];
-    along > 1e-12 && ((tm[0] * tm[2] + tm[1] * tm[3]) / along) > 0.12
+    if along <= 1e-12 || cross <= 1e-12 {
+        return false;
+    }
+    let lean = (tm[0] * tm[2] + tm[1] * tm[3]) / cross;
+    lean > 0.12 && lean <= 1.0
 }
 
 /// A face's family without its subset tag, weight and slant words: "ABCDEF+Calibri-BoldItalic"
@@ -2570,7 +3263,7 @@ thread_local! {
 fn source_space(doc: &Document, fonts: &Dict, metrics: &Metrics) -> f64 {
     #[cfg(test)]
     SOURCE_SPACE_CALLS.with(|c| c.set(c.get().saturating_add(1)));
-    let width = |m: &Metrics| m.encode(" ").map(|b| m.codes(&b).iter().map(|(c, _)| m.width(*c)).sum::<f64>());
+    let width = |m: &Metrics| m.encode(" ").map(|b| m.codes(&b).iter().map(|(c, _)| m.width(*c)).sum::<f64>()).filter(|w| *w > 0.0);
     if let Some(w) = width(metrics) {
         return w;
     }
@@ -2588,8 +3281,22 @@ fn source_space(doc: &Document, fonts: &Dict, metrics: &Metrics) -> f64 {
     0.33
 }
 
+/// Whether the font's space is no space: a subset that writes width 0 for its unused code 32
+/// (pdfTeX does, #6131). Spaces are then drawn as moves, as for a font with no space at all.
+fn space_is_gap(metrics: &Metrics) -> bool {
+    metrics.encode(" ").is_some_and(|b| metrics.codes(&b).iter().map(|(c, _)| metrics.width(*c)).sum::<f64>() <= 0.0)
+}
+
+/// `text` in the source font, with its spaces as the font's own glyph unless that has no width.
+fn encode_with_spaces(metrics: &Metrics, text: &str) -> Option<Vec<u8>> {
+    if text.contains(' ') && space_is_gap(metrics) {
+        return None;
+    }
+    metrics.encode(text)
+}
+
 fn source_width(metrics: &Metrics, text: &str, size: f64, space: f64, char_spacing: f64, word_spacing: f64) -> f64 {
-    if let Some(bytes) = metrics.encode(text) {
+    if let Some(bytes) = encode_with_spaces(metrics, text) {
         // PDF word spacing applies only to single-byte code 32, even for a Unicode space.
         return metrics
             .codes(&bytes)
@@ -2606,7 +3313,7 @@ fn source_width(metrics: &Metrics, text: &str, size: f64, space: f64, char_spaci
 }
 
 fn source_show(metrics: &Metrics, text: &str, size: f64, space: f64, char_spacing: f64, word_spacing: f64) -> Result<Vec<Op>, EditError> {
-    if let Some(bytes) = metrics.encode(text) {
+    if let Some(bytes) = encode_with_spaces(metrics, text) {
         return Ok(vec![Op::new("Tj", vec![Object::String(PdfString::literal(bytes))])]);
     }
     let adjustment = -1000.0 * (space + (char_spacing + word_spacing) / size);
@@ -2623,7 +3330,58 @@ fn source_show(metrics: &Metrics, text: &str, size: f64, space: f64, char_spacin
             out.push(Op::new("Tj", vec![Object::String(PdfString::literal(bytes))]));
         }
     }
+    // Spaces drawn as moves leave the words with no space between them in the glyphs: the
+    // marked-content span says what the run reads as (copy and search see the spaces).
+    if out.iter().any(|op| op.is("Tj")) {
+        let logical = crate::bidi::to_logical(&if metrics.visual_order { crate::indic::to_logical(text) } else { text.to_owned() });
+        let mut properties = Dict::new();
+        properties.set(b"ActualText".to_vec(), Object::String(PdfString::text(&logical)));
+        out.insert(0, Op::new("BDC", vec![Object::name("Span"), Object::Dict(properties)]));
+        out.push(Op::new("EMC", Vec::new()));
+    }
     Ok(out)
+}
+
+/// `text` split into runs of words `metrics` can show (`true`) and words it can't (`false`), in
+/// order. A word is shown in one font, so a word with any character the font lacks goes to the
+/// substitute whole rather than switching fonts letter by letter. Spaces join the run they are
+/// in, since [`source_show`] draws spaces the font lacks with a displacement.
+fn source_runs(metrics: &Metrics, text: &str) -> Vec<(bool, String)> {
+    let mut runs: Vec<(bool, String)> = Vec::new();
+    // Spaces before the first word go with it: on their own they would make a run of the line's
+    // font with nothing to show.
+    let mut lead = String::new();
+    for (i, word) in text.split(' ').enumerate() {
+        let piece = if i == 0 { word.to_string() } else { format!(" {word}") };
+        if runs.is_empty() && word.is_empty() {
+            lead.push_str(&piece);
+            continue;
+        }
+        let own = word.is_empty() || metrics.encode(word).is_some();
+        match runs.last_mut() {
+            Some((last, run)) if *last == own || word.is_empty() => run.push_str(&piece),
+            _ => runs.push((own, std::mem::take(&mut lead) + &piece)),
+        }
+    }
+    runs
+}
+
+/// The `EMC` that closes the marked-content sequence `BMC`/`BDC` operator `open` begins.
+fn matching_emc(ops: &[Op], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, op) in ops.iter().enumerate().skip(open) {
+        match op.op.as_slice() {
+            b"BMC" | b"BDC" => depth = depth.saturating_add(1),
+            b"EMC" => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Replace the text of line `line` (an index into [`text_lines`]) on `page` with `text`.
@@ -2708,17 +3466,37 @@ fn replace_line_inlined(doc: &mut Document, page: usize, line: usize, text: &str
                 let runs = type3_encode(&fallback, &fallback_shown)
                     .ok_or_else(|| EditError::Invalid(format!("\"{text}\" can't be shown by the {} fallback", fallback.family)))?;
                 let size = font_size_before(&ops, first).unwrap_or(target.size);
-                for (name, bytes) in runs {
+                for (name, bytes, spacing) in runs {
                     replacement.push(Op::new("Tf", vec![Object::name(&name), pdfcraft_content::num(size)]));
+                    if let Some(tc) = spacing {
+                        replacement.push(Op::new("Tc", vec![pdfcraft_content::num(tc)]));
+                    }
                     replacement.push(Op::new("Tj", vec![Object::String(PdfString::literal(bytes))]));
+                    if spacing.is_some() {
+                        replacement.push(Op::new("Tc", vec![pdfcraft_content::num(target.origin.state.char_spacing)]));
+                    }
                 }
                 replacement.push(Op::new("Tf", vec![Object::name(&target.font), pdfcraft_content::num(size)]));
                 substituted = Some(format!("{} Type3", fallback.family));
             } else {
+                // The words the line's font can show keep it; only the others are set in the
+                // substitute: a subset without `V` or `ü` no longer turns the whole line into
+                // Helvetica. Reordered text (right to left, Indic) keeps one run.
+                let mixed = font
+                    .as_ref()
+                    .filter(|_| !visual_indic && fallback_shown == text)
+                    .map(|m| source_runs(m, &text))
+                    .filter(|runs| runs.iter().any(|(own, _)| *own));
+                // What the substitute has to show: only the runs the line's font can't.
+                let for_substitute: String = match &mixed {
+                    Some(runs) => runs.iter().filter(|(own, _)| !*own).map(|(_, run)| run.as_str()).collect(),
+                    None => fallback_shown.clone(),
+                };
                 let win = pdfcraft_fonts::win_ansi(&fallback_shown);
                 // WinAnsi turns what it can't show into '?'; refuse rather than print the wrong thing.
-                let back: String = win.iter().map(|b| char::from_u32(u32::from(*b)).unwrap_or('?')).collect();
-                if fallback_shown.chars().zip(back.chars()).any(|(a, b)| b == '?' && a != '?') {
+                let checked = pdfcraft_fonts::win_ansi(&for_substitute);
+                let back: String = checked.iter().map(|b| char::from_u32(u32::from(*b)).unwrap_or('?')).collect();
+                if for_substitute.chars().zip(back.chars()).any(|(a, b)| b == '?' && a != '?') {
                     return Err(EditError::Invalid(format!("\"{text}\" has characters neither {} nor Helvetica can show", target.base_font)));
                 }
                 // The size in text space: the current Tf's size.
@@ -2726,8 +3504,36 @@ fn replace_line_inlined(doc: &mut Document, page: usize, line: usize, text: &str
                 let family = source_family(&target.base_font);
                 let base = family.base_font(target.bold, target.italic);
                 let substitute_name = format!("PCEd{}", base.replace('-', ""));
-                replacement.push(Op::new("Tf", vec![Object::name(&substitute_name), pdfcraft_content::num(size)]));
-                replacement.push(Op::new("Tj", vec![Object::String(PdfString::literal(win))]));
+                match mixed {
+                    Some(runs) => {
+                        let space = font.as_ref().map_or(0.33, |m| source_space(doc, &fonts_res, m));
+                        // Marked as one line, so it reads back as one (see `continues_font`).
+                        replacement.push(Op::new("BMC", vec![Object::name("PCEdLine")]));
+                        for (own, run) in runs {
+                            if own {
+                                replacement.push(Op::new("Tf", vec![Object::name(&target.font), pdfcraft_content::num(size)]));
+                                if let Some(m) = font.as_ref() {
+                                    replacement.extend(source_show(
+                                        m,
+                                        &run,
+                                        target.origin.state.font.as_ref().map_or(target.size, |(_, size)| *size),
+                                        space,
+                                        target.origin.state.char_spacing,
+                                        target.origin.state.word_spacing,
+                                    )?);
+                                }
+                            } else {
+                                replacement.push(Op::new("Tf", vec![Object::name(&substitute_name), pdfcraft_content::num(size)]));
+                                replacement.push(Op::new("Tj", vec![Object::String(PdfString::literal(pdfcraft_fonts::win_ansi(&run)))]));
+                            }
+                        }
+                        replacement.push(Op::new("EMC", Vec::new()));
+                    }
+                    None => {
+                        replacement.push(Op::new("Tf", vec![Object::name(&substitute_name), pdfcraft_content::num(size)]));
+                        replacement.push(Op::new("Tj", vec![Object::String(PdfString::literal(win))]));
+                    }
+                }
                 replacement.push(Op::new("Tf", vec![Object::name(&target.font), pdfcraft_content::num(size)]));
                 substituted = Some(base.to_string());
                 let mut f = Dict::new();
@@ -2739,9 +3545,56 @@ fn replace_line_inlined(doc: &mut Document, page: usize, line: usize, text: &str
             }
         }
     }
+    // A line an earlier replacement wrote in two fonts is in a `/PCEdLine` sequence of its own,
+    // with its fonts and the moves standing in for spaces the source font lacks: those go with
+    // the line, or each edit would nest one more. The line then starts in its own font, set again
+    // where the sequence was.
+    if let Some((open, close)) = target.edited.and_then(|open| Some((open, matching_emc(&ops, open)?))) {
+        // Only when the sequence holds nothing but this line: a paragraph rewrite keeps the
+        // delimiters, so other rows can be inside it. Then the sequence stays as it is, since it is
+        // also what reads its own two-font line back as one, and only this line's operators go.
+        let others_inside = lines.iter().any(|l| l.ops.iter().any(|o| (open..=close).contains(o) && !drops.contains(o)));
+        // Either way the replacement starts in the line's own font: inside the sequence the font
+        // in effect at the line's first operator can be the substitute's.
+        let size = font_size_before(&ops, first).unwrap_or(target.size);
+        replacement.insert(0, Op::new("Tf", vec![Object::name(&target.font), pdfcraft_content::num(size)]));
+        if !others_inside {
+            // What goes is what the replacement stands in for: the marked-content delimiters
+            // (nested ones too, which come in pairs), the fonts and the text-showing operators.
+            // Positioning and text state (`Tm`, `Td`, `Tw`, ...), a `q`/`Q` or a `BT`/`ET` stay,
+            // or the replacement loses its place and the content its balance.
+            drops.extend(
+                (open..=close)
+                    .filter(|&i| ops.get(i).is_some_and(|o| [b"BMC".as_slice(), b"BDC", b"EMC", b"Tf", b"Tj", b"TJ"].contains(&o.op.as_slice()))),
+            );
+            let own_font = |i: usize| ops.get(i).is_some_and(|o| o.is("Tf") && o.name(0) == Some(target.font.as_bytes()) && o.num(1) == Some(size));
+            // The same font set just before the sequence (by the last edit) is set again here.
+            if let Some(i) = open.checked_sub(1).filter(|&i| own_font(i)) {
+                drops.insert(i);
+            }
+            // And set back after it: the replacement ends in that font too.
+            if let Some(i) = close.checked_add(1).filter(|&i| own_font(i)) {
+                drops.insert(i);
+            }
+        }
+    }
     // Rebuild: the line's first operator becomes the replacement, its others go.
-    let new_data = splice(&pieces, &ops, |i| if i == first { (std::mem::take(&mut replacement), false) } else { (Vec::new(), !drops.contains(&i)) });
-    let contents = rewritten_contents(doc, &streams, new_data);
+    // Each other dropped `'` or `"` (a later run, or a copy on the same baseline) leaves its line
+    // move and spacing behind, and a dropped copy its advance where text after it is placed by it.
+    let mut advances = dropped_advances(doc, &ops, &res, &drops);
+    for i in &target.ops {
+        advances.remove(i);
+    }
+    let new_data = splice(&pieces, &ops, |i| {
+        if i == first {
+            return (std::mem::take(&mut replacement), false);
+        }
+        let keep = !drops.contains(&i);
+        let mut insert = dropped_side_effects(&ops, i, keep, None);
+        insert.extend(advances.remove(&i));
+        (insert, keep)
+    });
+    let contents = rewritten_contents(doc, &streams, new_data)?;
     let page_ref = p.obj;
     if substituted.is_some() {
         res.set(b"Font".to_vec(), Object::Dict(fonts_res));
@@ -2906,7 +3759,7 @@ fn clear_block_inlined(doc: &mut Document, page: usize, block: usize) -> Result<
         patches.insert(s.op, replacement);
     }
     let data = splice(&pieces, &ops, |i| patches.remove(&i).map_or((Vec::new(), true), |v| (v, false)));
-    let contents = rewritten_contents(doc, &streams, data);
+    let contents = rewritten_contents(doc, &streams, data)?;
     doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
 }
@@ -2951,10 +3804,19 @@ fn paragraph_separator(c: char) -> bool {
 /// those pieces join without a space. Every white-space character is written as one space, so
 /// a run of spaces typed between, before or after words stays (#4199); only the spaces where a
 /// row wraps are dropped.
+#[cfg(test)]
 fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<String> {
-    let mut out = Vec::new();
+    wrap_rows(text, width, advance).into_iter().map(|(line, _, _)| line).collect()
+}
+
+/// [`wrap`], each line with whether it continues the one before because a word did not fit (a
+/// soft wrap, not a `\n` typed), and how many separator characters that wrap consumed.
+fn wrap_rows(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<(String, bool, usize)> {
+    let mut out: Vec<(String, bool, usize)> = Vec::new();
     for row in text.split('\n') {
         let mut line = String::new();
+        // How the line being built began: wrapped from the one before, and the spaces that cost.
+        let mut opened = (false, 0usize);
         let start = out.len();
         // The separators read since the last word: each one boundary between `split` pieces.
         let mut gap = 0usize;
@@ -2970,7 +3832,8 @@ fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<String> {
                 let candidate = if i == 0 { format!("{line}{spaces}{piece}") } else { format!("{line}{piece}") };
                 // A row holding only the spaces that indent it doesn't wrap before its first word.
                 if line.chars().any(|c| c != ' ') && advance(&candidate) > width {
-                    out.push(std::mem::take(&mut line));
+                    out.push((std::mem::take(&mut line), opened.0, opened.1));
+                    opened = (true, if i == 0 { spaces.len() } else { 0 });
                     line = piece.to_string();
                 } else {
                     line = candidate;
@@ -2979,7 +3842,7 @@ fn wrap(text: &str, width: f64, advance: impl Fn(&str) -> f64) -> Vec<String> {
         }
         line.push_str(&" ".repeat(gap));
         if !line.is_empty() || out.len() == start {
-            out.push(line);
+            out.push((line, opened.0, opened.1));
         }
     }
     out
@@ -2995,6 +3858,9 @@ pub fn replace_block(doc: &mut Document, page: usize, block: usize, text: &str) 
 /// Formatting for a rewritten paragraph (`None` keeps the paragraph's own).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BlockStyle {
+    /// The source run each byte range of the replacement keeps the style of, covering it in order
+    /// (from [`TextBlock::replaced`]). Empty: the runs are worked out from how the text changed.
+    pub sources: RunSources,
     /// Disjoint UTF-8 ranges in the replacement, each preserving unspecified source style.
     pub ranges: Vec<RangeStyle>,
     /// Explicit page font resource (from register_text_font or the page font inventory).
@@ -3042,6 +3908,57 @@ pub struct RangeStyle {
     pub italic: Option<bool>,
 }
 
+/// Whether a one-row left-to-right paragraph is right-aligned, and so should keep its right edge
+/// as text is added to it (#2582). Two pieces of evidence, both read off the page:
+///
+/// - its right edge sits on the right margin, and its left edge is not also on the left margin
+///   (a row filling the measure says nothing about which edge it is anchored on, #10020);
+/// - or its right edge lines up with the right edge of other text on the page, while its own left
+///   edge lines up with nothing.
+///
+/// A row that fits neither keeps growing to the right from its left edge, as before. That is the
+/// safe answer: anchoring a left-aligned row on the wrong edge would move text in documents that
+/// were fine. So a row aligned to an arbitrary right edge with nothing on the page to line up with
+/// is not recognised — the paragraph box carries no alignment of its own, and guessing one would
+/// move text that is currently left where the author put it.
+///
+/// The tolerance is a few points — enough for two edges that were meant to match to differ by
+/// rounding, and no more. It is deliberately not the text size, which the document chooses: a
+/// font stated at a hundred points would swallow every row on the page.
+fn right_anchored_row(b: &TextBlock, lines: &[TextLine], right_margin: f64, left_margin: f64) -> bool {
+    // A turned row's edges are not horizontal, so its right edge is not where it was put. The
+    // angle comes out of `atan2`, so an upright row carries a residue rather than a plain zero.
+    if b.lines.len() != 1 || b.rotation.abs() > 0.01 {
+        return false;
+    }
+    let Some(row) = b.lines.first().and_then(|i| lines.get(*i)) else { return false };
+    let tol = row.size.abs().clamp(0.5, 4.0);
+    let (left, right) = (b.rect[0], b.rect[2]);
+    if !left.is_finite() || !right.is_finite() || !right_margin.is_finite() || !left_margin.is_finite() {
+        return false;
+    }
+    // A row that fills the measure is no evidence of right alignment by its margins alone: it
+    // ends on the right margin only because it starts on the left one (#10020). It still goes on
+    // to the check against other rows below.
+    if (right - right_margin).abs() <= tol && (left - left_margin).abs() > tol {
+        return true;
+    }
+    let mut right_aligned = false;
+    let mut left_aligned = false;
+    for (i, other) in lines.iter().enumerate() {
+        if b.lines.contains(&i) {
+            continue;
+        }
+        if (other.rect[2] - right).abs() <= tol {
+            right_aligned = true;
+        }
+        if (other.rect[0] - left).abs() <= tol {
+            left_aligned = true;
+        }
+    }
+    right_aligned && !left_aligned
+}
+
 /// Rewrite paragraph `block` with new text (or its own) and formatting, rewrapped to its width.
 pub fn rewrite_block(doc: &mut Document, page: usize, block: usize, text: Option<&str>, style: &BlockStyle) -> Result<LineEdit, EditError> {
     let edit = rewrite_block_with_limit(doc, page, block, text, style, MAX_TYPE3_GLYPHS)?;
@@ -3073,6 +3990,16 @@ fn rewrite_block_from(
 ) -> Result<LineEdit, EditError> {
     let blocks = group_blocks(&lines);
     let b = blocks.get(block).cloned().ok_or_else(|| EditError::Invalid(format!("page {} has no paragraph {}", page + 1, block + 1)))?;
+    // An alignment for a one-row paragraph is laid out across the column it sits in, as a
+    // paragraph of that width moved to its left edge.
+    let framed;
+    let style = match alignment_frame(&lines, &blocks, &b, style, text.unwrap_or(&b.editor_text)) {
+        Some([left, right]) => {
+            framed = BlockStyle { width: Some(right - left), offset: Some([left - b.rect[0], 0.0]), ..style.clone() };
+            &framed
+        }
+        None => style,
+    };
     let members: Vec<&TextLine> = b.lines.iter().map(|i| &lines[*i]).collect();
     // One clipping run is enough: rewriting the paragraph would drop its mask with the rest.
     let mut dropped = coincident_ops(&lines, &members);
@@ -3081,6 +4008,11 @@ fn rewrite_block_from(
     let first = members.first().copied().ok_or_else(|| EditError::Invalid("the paragraph has no source runs".into()))?;
     members.iter().try_for_each(|line| line.ensure_editable())?;
     let p = page_dict(doc, page)?;
+    // Revealed OCR text may go on top of the page (see `revealed_under_paint`): a page that can't
+    // take that is refused here, before either rewrite path changes anything.
+    if b.invisible {
+        crate::check_on_top(doc, &p.clone())?;
+    }
     let mut res = p.dict.get(b"Resources").map(|r| doc.resolve(r)).and_then(|r| r.as_dict().cloned()).unwrap_or_default();
     let mut fonts_res = res.get(b"Font").map(|f| doc.resolve(f)).and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let registered_face = fonts_res.iter().any(|(name, _)| name.starts_with(b"PCFull"));
@@ -3096,13 +4028,14 @@ fn rewrite_block_from(
     // own text space below; the styled region path lays rows out along the page's x axis.
     let upright = members.iter().all(|line| line.upright());
     if !upright && (!style.ranges.is_empty() || style.resource.is_some()) {
-        return Err(EditError::Invalid("formatting part of turned text, or choosing a document font for it, isn't supported yet".into()));
+        return Err(EditError::Invalid("formatting part of turned text, or choosing a document font for it, needs text that is upright on the displayed page".into()));
     }
     let visual_indic = members.iter().any(|line| line.visual_order);
     if upright
         && !hebrew
         && !visual_indic
         && (!style.ranges.is_empty()
+            || !style.sources.is_empty()
             || style.resource.is_some()
             || (text.is_some_and(|draft| {
                 // A row break, `\n` or a carriage return, takes the path that keeps untouched rows.
@@ -3111,11 +4044,17 @@ fn rewrite_block_from(
                     || !pdfcraft_fonts::embedding::matching_faces(&b.base_font).is_empty()
             }) || registered_face
                 || text.is_some_and(|draft| source_program_completes(doc, &fonts_res, first, draft))
+                || text.is_some_and(|draft| partly_in_source(doc, &fonts_res, first, draft))
                 || b.rows.iter().any(|row| row.len() > 1)
                 || members.iter().any(|line| line.font != first.font || line.size != first.size || line.color != first.color))
                 && style.family.is_none()
                 && style.bold.is_none())
     {
+        if style.align == Some(crate::added::Align::Justify)
+            && (b.rows.iter().any(|row| row.len() > 1) || members.iter().any(|line| line.font != first.font || line.size != first.size || line.color != first.color))
+        {
+            return Err(EditError::Invalid("justification of mixed-style existing paragraphs is not supported".into()));
+        }
         return rewrite_styled_block(doc, page, &b, &lines, text, style, max_glyphs);
     }
     let streams = content_streams(doc, &p.dict)?;
@@ -3172,7 +4111,7 @@ fn rewrite_block_from(
     let rtl = crate::bidi::rtl_base(&flat);
     // One visual row, however many runs draw it (Chrome positions every word, even every glyph).
     let single_row = b.rows.len() <= 1;
-    let anchored_right = rtl && upright && style.width.is_none() && single_row;
+
     // The paragraph's width along its lines: in user space unless it is turned.
     let frame = if upright {
         b.rect
@@ -3184,6 +4123,16 @@ fn rewrite_block_from(
     // Turned text is left alone: its centre lives along its own baseline, not in page space.
     let crop = p.crop(doc);
     let centred = upright && !rtl && style.width.is_none() && style.align.is_none() && is_centred(&b, &lines, (crop[0] + crop[2]) / 2.0, first.size);
+    // A detected left-to-right right-aligned row keeps its right edge only when no other alignment
+    // is asked for: centre, left and justify measure from the left edge, so they would run off
+    // the page from a box that reaches back to the left margin.
+    let anchored_right = (rtl
+        || (!centred
+            && matches!(style.align, None | Some(crate::added::Align::Right))
+            && right_anchored_row(&b, &lines, crop[2] - 36.0, crop[0] + 36.0)))
+        && upright
+        && style.width.is_none()
+        && single_row;
     // A paragraph keeps its width (or takes the one asked for); a single line grows to the right
     // (to the left when right-to-left), up to the page's margin.
     let width = match style.width {
@@ -3201,7 +4150,8 @@ fn rewrite_block_from(
     if !width.is_finite() {
         return Err(EditError::Invalid("the paragraph's width must be a number".into()));
     }
-    let align = if centred { Some(crate::added::Align::Center) } else { style.align.or(rtl.then_some(crate::added::Align::Right)) };
+    let align =
+        if centred { Some(crate::added::Align::Center) } else { style.align.or((rtl || anchored_right).then_some(crate::added::Align::Right)) };
     // Where a right-aligned line ends, from the paragraph's left edge (user space).
     let right_edge = if anchored_right { (b.rect[2] - b.rect[0]).max(0.0) } else { width };
     // The move and the width are checked here, before the fallback fonts are written: a refused
@@ -3237,9 +4187,9 @@ fn rewrite_block_from(
                     *count = count.saturating_add(1);
                 }
                 fallback.widths.iter().map(|(ch, width)| counts.get(ch).copied().unwrap_or(0) as f64 * width * size).sum::<f64>()
-                    + s.chars().count() as f64 * o_state.char_spacing
+                    + s.chars().filter(|c| !is_variation_selector(*c)).count() as f64 * o_state.char_spacing
             }
-            _ => std_width(s, size) + s.chars().count() as f64 * o_state.char_spacing,
+            _ => std_width(s, size) + s.chars().filter(|c| !is_variation_selector(*c)).count() as f64 * o_state.char_spacing,
         };
         t * o_state.scale * k
     };
@@ -3268,12 +4218,13 @@ fn rewrite_block_from(
         width
     };
     let right_edge = if anchored_right { right_edge } else { width };
-    let wrapped = wrap(&text, width + 0.5, advance);
+    let wrapped_rows = wrap_rows(&text, width + 0.5, advance);
+    let wrapped: Vec<String> = wrapped_rows.iter().map(|(line, _, _)| line.clone()).collect();
     let mut substituted = None;
     let new_font = !reuse;
     let (show_font, encode): (String, Encoder) = if let Some(m) = metrics.clone().filter(|_| reuse) {
         let name = font_name.clone();
-        (font_name.clone(), Box::new(move |s: &str| m.encode(s).map(|bytes| vec![(name.clone(), bytes)])))
+        (font_name.clone(), Box::new(move |s: &str| m.encode(s).map(|bytes| vec![(name.clone(), bytes, None)])))
     } else if let Some(fallback) = type3.clone() {
         substituted = Some(format!("{} Type3", fallback.family));
         let first = fallback.names.first().cloned().ok_or_else(no_japanese_font)?;
@@ -3298,7 +4249,7 @@ fn rewrite_block_from(
             substituted = Some(base.to_string());
         }
         let shown = name.clone();
-        (name, Box::new(move |s: &str| Some(vec![(shown.clone(), pdfcraft_fonts::win_ansi(s))])))
+        (name, Box::new(move |s: &str| Some(vec![(shown.clone(), pdfcraft_fonts::win_ansi(s), None)])))
     };
     // Line spacing in text space: the paragraph's own (scaled with the size), or 1.2 × the size.
     let lead = match style.line_spacing {
@@ -3332,6 +4283,14 @@ fn rewrite_block_from(
     // What the text after the paragraph expects, and what is in force where the paragraph is
     // drawn: the state at its BT (or where it was split).
     let after = if split { &emit.state } else { &emit.bt_state };
+    // Revealed OCR text that something is painted over goes on top of the page, where it starts
+    // from the initial state.
+    let at = if split { start } else { emit.bt_op };
+    let widest = wrapped.iter().map(|l| advance(l)).fold(width, f64::max);
+    let reach = crate::Reach { rect: b.rect, offset: [dx, dy], width: widest, rows: wrapped.len(), pitch: lead * k, upright };
+    let over = crate::revealed_under_paint(doc, page, b.invisible, reach.bounds(), &ops, at);
+    let initial = TextState::of(&Carry::new().ts);
+    let drawn_from = if over { &initial } else { after };
     // In its own graphics state, so a new colour (or anything else) stops at the paragraph.
     let mut block_ops = vec![Op::new("q", vec![])];
     block_ops.extend(reveal_ops(&b, &lines, style, emit.ctm)?);
@@ -3340,7 +4299,7 @@ fn rewrite_block_from(
         block_ops.push(Op::new("cm", vec![n(1.0), n(0.0), n(0.0), n(1.0), n(ax), n(ay)]));
     }
     // Painted as the paragraph was, including what its text object set before the first show.
-    block_ops.extend(o_state.paint_ops(after));
+    block_ops.extend(o_state.paint_ops(drawn_from));
     block_ops.push(Op::new("BT", vec![]));
     let mut state = o_state.clone();
     state.word_spacing = 0.0;
@@ -3402,6 +4361,21 @@ fn rewrite_block_from(
             (line.as_str(), advance(line.trim_end_matches(' ')))
         };
         let dx = if tw > 0.0 { 0.0 } else { offset(visible) };
+        if i > 0 {
+            // Inside this text object, so the marker starts and ends here. `/PCHard` is a newline
+            // that was already in the text. `/PCSoft` rejoins when the box widens, with `/N` the
+            // exact number of separator characters the wrap consumed (0 for a Chinese/Japanese
+            // word split), so a rejoin restores what was actually there.
+            let (_, soft, consumed) = wrapped_rows.get(i).cloned().unwrap_or((String::new(), false, 0));
+            if soft {
+                let mut properties = Dict::new();
+                properties.set(b"N".to_vec(), Object::Int(i64::try_from(consumed).unwrap_or(i64::MAX)));
+                block_ops.push(Op::new("BDC", vec![Object::name("PCSoft"), Object::Dict(properties)]));
+            } else {
+                block_ops.push(Op::new("BMC", vec![Object::name("PCHard")]));
+            }
+            block_ops.push(Op::new("EMC", vec![]));
+        }
         if i > 0 || dx != 0.0 {
             block_ops.push(Op::new("Td", vec![n(dx - x), n(if i > 0 { -lead } else { 0.0 })]));
         }
@@ -3421,12 +4395,18 @@ fn rewrite_block_from(
                 let indic_piece = if metrics.visual_order { crate::indic::to_visual(piece) } else { piece.to_owned() };
                 block_ops.extend(source_show(metrics, &indic_piece, size, space, o_state.char_spacing, tw)?);
             } else {
-                for (font, bytes) in encode(piece).ok_or_else(|| EditError::Invalid(format!("\"{line}\" can't be shown")))? {
+                for (font, bytes, spacing) in encode(piece).ok_or_else(|| EditError::Invalid(format!("\"{line}\" can't be shown")))? {
                     if font != shown_font {
                         block_ops.push(Op::new("Tf", vec![Object::name(&font), n(size)]));
                         shown_font = font;
                     }
+                    if let Some(tc) = spacing {
+                        block_ops.push(Op::new("Tc", vec![n(tc)]));
+                    }
                     block_ops.push(Op::new("Tj", vec![Object::String(PdfString::literal(bytes))]));
+                    if spacing.is_some() {
+                        block_ops.push(Op::new("Tc", vec![n(o_state.char_spacing)]));
+                    }
                 }
             }
             if stretch > 0.0 && piece.ends_with(' ') {
@@ -3465,27 +4445,30 @@ fn rewrite_block_from(
         block_ops.push(Op::new("Q", vec![]));
     }
     block_ops.push(Op::new("Q", vec![]));
+    let on_top = crate::lift_on_top(over, &mut block_ops);
     // the rewrite itself; then the state the rows left in force, which what follows them expects
     let drawn = block_ops.len();
     block_ops.extend(after.ops().into_iter().filter(|op| !op.is("Tf") || after.font.is_some()));
     if split {
         block_ops.insert(0, Op::new("ET", vec![]));
-        block_ops.push(Op::new("BT", vec![]));
-        block_ops.push(Op::new("Tm", emit.tlm.iter().map(|v| n(*v)).collect()));
+        block_ops.extend(reopen_text_object(emit.tlm, emit.tm, after.font.as_ref().map(|(_, size)| *size), after.scale));
     }
-    let at = if split { start } else { emit.bt_op };
     // Rows each drawn inside their own clip would cut the rewrite away (see [`leave_clip`]).
     let (clip_out, clip_back) = if split { None } else { leave_clip(&ops, at, first.ops.first().copied()) }.unwrap_or_default();
+    let mut advances = dropped_advances(doc, &ops, &res, &drop);
     let new_data = splice(&pieces, &ops, |i| {
         // what the rows left in force goes back inside the clip, so the group's own `Q` still ends it
-        let insert = if i == at {
+        let mut insert = if i == at {
             [clip_out.clone(), block_ops[..drawn].to_vec(), clip_back.clone(), block_ops[drawn..].to_vec()].concat()
         } else {
             Vec::new()
         };
-        (insert, !drop.contains(&i))
+        let keep = !drop.contains(&i);
+        insert.extend(dropped_side_effects(&ops, i, keep, split.then_some(start)));
+        insert.extend(advances.remove(&i));
+        (insert, keep)
     });
-    let contents = rewritten_contents(doc, &streams, new_data);
+    let contents = rewritten_contents(doc, &streams, new_data)?;
     if new_font {
         res.set(b"Font".to_vec(), Object::Dict(fonts_res));
     }
@@ -3496,6 +4479,7 @@ fn rewrite_block_from(
             d.set(b"Resources".to_vec(), Object::Dict(res));
         }
     })?;
+    crate::draw_on_top(doc, &p, emit.ctm, &on_top)?;
     Ok(LineEdit { substituted })
 }
 
@@ -3721,7 +4705,7 @@ fn translate_blocks_inlined(doc: &mut Document, page: usize, indexes: &[usize], 
         return Err(EditError::Invalid("a selected text operation cannot be moved".into()));
     }
     let data = splice(&pieces, &ops, |i| patches.remove(&i).map_or((Vec::new(), true), |v| (v, false)));
-    let contents = rewritten_contents(doc, &streams, data);
+    let contents = rewritten_contents(doc, &streams, data)?;
     doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
 }
@@ -3743,6 +4727,7 @@ mod tests {
             lines: Vec::new(),
             rows: Vec::new(),
             editor_text: text.into(),
+            reflow_text: text.into(),
             spans: Vec::new(),
             baselines: Vec::new(),
             invisible: false,

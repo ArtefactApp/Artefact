@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Haptic feedback through the vibrator. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- The QR scanner's camera (asked for when the scanner opens). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- Voice notes (asked for when the first one is recorded). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- App lock and locked notes: Android's fingerprint / face / PIN prompt (HostBridge auth). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- Read aloud and voice notes go on with Artefact in the background (a media notification). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!-- The apps that act on selected text (Translate...), listed in the text
+         toolbar as in any text field. -->
+    <queries>
+        <!-- The speech engine that TextToSpeech binds to. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <!-- The viewers Settings ▸ Preferred apps lists for Quick Preview. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="*/*" />
+        </intent>
+    </queries>
+
+    <application
+        android:name="com.chethan616.clearpdf.ArtefactApplication"
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="Artefact (Rust UI)"
+        android:theme="@style/Theme.Artefact">
+
+        <!-- The share sheet reads what the app puts in files/share/ through this. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
+        <activity
+            android:name=".ArtefactActivity"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Artefact.Starting"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="artefact_android" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Documents shared to Artefact open in the full app (files other apps open with
+                 Artefact go to Quick Preview, whose Open comes here with an explicit intent). -->
+            <intent-filter android:label="Open with Artefact">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="text/x-opml" />
+                <data android:mimeType="application/x-opml" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.template" />
+                <data android:mimeType="application/vnd.ms-word.document.macroEnabled.12" />
+                <data android:mimeType="application/msword" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/rtf" />
+                <data android:mimeType="text/rtf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.slideshow" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.template" />
+                <data android:mimeType="application/vnd.ms-powerpoint.presentation.macroEnabled.12" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.ms-excel.sheet.macroEnabled.12" />
+                <data android:mimeType="application/vnd.ms-excel.sheet.binary.macroEnabled.12" />
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/vnd.ms-powerpoint" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="text/markdown" />
+            </intent-filter>
+            <!-- long-press the app icon: Quick to-do, Files, and the documents last opened -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Open in new window: a document in a task of its own beside the main one (split screen,
+             Recents), the app in a process of its own (the library has one window per process).
+             Not exported: only the app opens it. Gone from Recents once its file is closed. -->
+        <activity
+            android:name=".WindowActivity"
+            android:process=":window"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:launchMode="standard"
+            android:resizeableActivity="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Artefact.Starting"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="artefact_android" />
+        </activity>
+
+        <!-- The app's own way in: Quick Preview's Open (a file and where it came from) and Quick to-do's
+             Open in Artefact come here. Not exported, so only the app reaches it; ArtefactActivity
+             drops the file, trace and engine extras from every intent that didn't (see scrub). -->
+        <activity-alias
+            android:name=".ArtefactInternal"
+            android:exported="false"
+            android:targetActivity=".ArtefactActivity" />
+
+        <!-- Quick to-do (the Kotlin app's): the tile's and the shortcut's floating panel, translucent over
+             the app in front, in a task of its own and not in Recents. Compose, in the app's process.
+             Not exported: the tile, the relay below and the app open it. -->
+        <activity
+            android:name="com.chethan616.clearpdf.todo.QuickTodoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/quick_todo_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.chethan616.clearpdf.quicktodo"
+            android:theme="@style/Theme.Artefact.Preview"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The launcher shortcut's way to the panel (see QuickTodoRelay): nothing to see, and it reads
+             nothing from the intent, so it is safe to leave exported for launchers. -->
+        <activity
+            android:name="com.chethan616.clearpdf.todo.QuickTodoRelay"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity="com.chethan616.clearpdf.quickrelay"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Quick Preview (the Kotlin app's, ported): files other apps open with Artefact show first in
+             a floating card, translucent over the app that opened them. Its own task and process, not
+             in Recents; Open hands the file to ArtefactActivity. -->
+        <activity
+            android:name="com.chethan616.clearpdf.preview.QuickPreviewActivity"
+            android:process=":preview"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
+            android:documentLaunchMode="never"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Artefact"
+            android:launchMode="standard"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Artefact.Preview"
+            android:windowSoftInputMode="adjustResize">
+            <!-- An .opml or .excalidraw that a file manager hands over as a generic file (Android doesn't
+                 know the type): matched by its name, opened as a mind map. Only content:// addresses:
+                 with no storage permission a file:// one could only point into the app's own files. -->
+            <intent-filter android:label="Artefact">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/json" />
+                <data android:pathPattern=".*\.opml" />
+                <data android:pathPattern=".*\..*\.opml" />
+                <data android:pathPattern=".*\..*\..*\.opml" />
+                <data android:pathPattern=".*\.excalidraw" />
+                <data android:pathPattern=".*\..*\.excalidraw" />
+                <data android:pathPattern=".*\..*\..*\.excalidraw" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/x-opml" />
+                <data android:mimeType="application/x-opml" />
+                <data android:mimeType="application/vnd.excalidraw+json" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/msword" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.ms-powerpoint" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="application/rtf" />
+            </intent-filter>
+        </activity>
+        <!-- Home-screen widgets: To-Do, Notes, Recent, Starred (ArtefactWidgets.kt), and which list or
+             note one shows. -->
+        <activity
+            android:name=".WidgetPickActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".TodoWidget"
+            android:exported="false"
+            android:label="To-Do list">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_todo_info" />
+        </receiver>
+        <receiver
+            android:name=".NoteWidget"
+            android:exported="false"
+            android:label="Thought of the day / Notes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_note_info" />
+        </receiver>
+        <receiver
+            android:name=".RecentWidget"
+            android:exported="false"
+            android:label="Recent">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recent_info" />
+        </receiver>
+        <receiver
+            android:name=".StarredWidget"
+            android:exported="false"
+            android:label="Starred">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_starred_info" />
+        </receiver>
+        <!-- Quick Settings ▸ Quick to-do. -->
+        <service
+            android:name=".QuickTodoTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_todo"
+            android:label="To-do"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <!-- Read aloud's media notification. -->
+        <service
+            android:name=".ReadAloudService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- A voice note playing on in the background, with its media notification. -->
+        <service
+            android:name=".LocalAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <!-- Recently Deleted emptied of what is past its 30 days, once a day. -->
+        <service
+            android:name=".TrashCleanup"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>

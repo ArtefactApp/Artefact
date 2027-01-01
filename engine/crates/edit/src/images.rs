@@ -98,6 +98,12 @@ fn xobjects(doc: &Document, page: &Dict) -> Dict {
         .unwrap_or_default()
 }
 
+/// Whether an XObject drawn at or after operator `from` of the page's joined operators shows
+/// inside `rect` (user space).
+pub(crate) fn painted_over(doc: &Document, page: usize, rect: [f64; 4], from: usize) -> Result<bool, EditError> {
+    Ok(page_images(doc, page)?.iter().any(|i| i.op >= from && i.visible_rect.and_then(|v| intersection(v, rect)).is_some()))
+}
+
 fn intersection(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
     let r = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
     (r.iter().all(|v| v.is_finite()) && r[2] > r[0] && r[3] > r[1]).then_some(r)
@@ -253,7 +259,8 @@ fn page_images_in(doc: &Document, page: usize) -> Result<Vec<PageImage>, EditErr
                         for (n, v) in b.iter_mut().zip(a) {
                             *n = v.as_f64()?;
                         }
-                        Some(b)
+                        // Corners in either order are the one rectangle (ISO 32000-2 §7.9.5).
+                        Some([b[0].min(b[2]), b[1].min(b[3]), b[0].max(b[2]), b[1].max(b[3])])
                     })
                 }) else {
                     continue;
@@ -292,8 +299,8 @@ fn page_images_in(doc: &Document, page: usize) -> Result<Vec<PageImage>, EditErr
                 name: String::from_utf8_lossy(name).into_owned(),
                 object: resource.as_ref(),
                 is_form,
-                width: if is_form { 0 } else { s.dict.int(b"Width").unwrap_or(0).clamp(0, u32::MAX as i64) as u32 },
-                height: if is_form { 0 } else { s.dict.int(b"Height").unwrap_or(0).clamp(0, u32::MAX as i64) as u32 },
+                width: if is_form { 0 } else { size_of(doc, &s.dict, b"Width").clamp(0, u32::MAX as i64) as u32 },
+                height: if is_form { 0 } else { size_of(doc, &s.dict, b"Height").clamp(0, u32::MAX as i64) as u32 },
                 stream: pieces.piece_of(op.span.start),
                 op: i,
                 draw_matrix: ctm.0,
@@ -339,7 +346,8 @@ pub fn reading_images(doc: &Document, page: usize) -> Result<Vec<PageImage>, Edi
                             |b| {
                                 let a = b.as_array()?;
                                 let [x0, y0, x1, y1] = a.as_slice() else { return None };
-                                Some(form.ctm.bbox([x0.as_f64()?, y0.as_f64()?, x1.as_f64()?, y1.as_f64()?]))
+                                let (x0, y0, x1, y1) = (x0.as_f64()?, y0.as_f64()?, x1.as_f64()?, y1.as_f64()?);
+                                Some(form.ctm.bbox([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]))
                             },
                         );
                     let clip = bounds.map_or(st.placement.clip, |b| intersection(st.placement.clip, b).unwrap_or([0.0; 4]));
@@ -368,8 +376,8 @@ pub fn reading_images(doc: &Document, page: usize) -> Result<Vec<PageImage>, Edi
                     name: String::from_utf8_lossy(name).into_owned(),
                     object: Some(r),
                     is_form: false,
-                    width: s.dict.int(b"Width").unwrap_or(0).max(0) as u32,
-                    height: s.dict.int(b"Height").unwrap_or(0).max(0) as u32,
+                    width: size_of(doc, &s.dict, b"Width").max(0) as u32,
+                    height: size_of(doc, &s.dict, b"Height").max(0) as u32,
                     stream: stream(op),
                     op: i,
                     draw_matrix: ctm.0,
@@ -521,7 +529,7 @@ fn change_image_inlined(doc: &mut Document, page: usize, index: usize, change: &
         }
     };
     let changed = crate::text::splice(&pieces, &ops, |index| if index == img.op { (replacement.clone(), false) } else { (Vec::new(), true) });
-    let contents = crate::text::rewritten_contents(doc, &all, changed);
+    let contents = crate::text::rewritten_contents(doc, &all, changed)?;
     doc.update_dict(p.obj, |d| {
         d.set(b"Contents".to_vec(), contents);
         if let Some(res) = resources {
@@ -557,6 +565,8 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
         inherited_path: bool,
         selected: bool,
         other_paint: bool,
+        /// The scope (by its `q`) in which the clip in force at this scope's `q` was set.
+        owner: Option<usize>,
     }
     let mut stack: Vec<Scope> = Vec::new();
     let mut matrix = Matrix::IDENTITY;
@@ -565,23 +575,29 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
     let mut pending_clip = false;
     let mut text = false;
     let mut at_image = None;
-    let mut isolated = None;
+    let mut isolated: Option<(usize, usize, Matrix)> = None;
+    // The scopes that could move with the image (with the scope their inherited clip belongs to),
+    // and whether each scope turned out to draw anything besides the image.
+    let mut candidates: Vec<(usize, usize, Matrix, bool, Option<usize>)> = Vec::new();
+    let mut shared_by: std::collections::HashMap<usize, bool> = std::collections::HashMap::new();
+    let mut clip_owner: Option<usize> = None;
     for (index, op) in ops.iter().enumerate() {
         match op.op.as_slice() {
             b"q" => {
                 if stack.len() >= 256 {
                     return Err(EditError::Invalid("the image graphics state is too deeply nested to transform".into()));
                 }
-                stack.push(Scope { start: index, matrix, inherited_clip: clipped, inherited_path: path, selected: false, other_paint: false });
+                stack.push(Scope { start: index, matrix, inherited_clip: clipped, inherited_path: path, selected: false, other_paint: false, owner: clip_owner });
             }
             b"Q" => {
                 if let Some(scope) = stack.pop() {
-                    if scope.selected && !scope.other_paint && !scope.inherited_clip && !scope.inherited_path {
-                        // Prefer the innermost scope that contains every active clipping path.
-                        isolated.get_or_insert((scope.start, index, scope.matrix));
+                    shared_by.insert(scope.start, scope.other_paint);
+                    if scope.selected && !scope.other_paint && !scope.inherited_path {
+                        candidates.push((scope.start, index, scope.matrix, scope.inherited_clip, scope.owner));
                     }
                     matrix = scope.matrix;
                     clipped = scope.inherited_clip;
+                    clip_owner = scope.owner;
                 }
             }
             b"cm" => {
@@ -612,6 +628,9 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
             }
         }
         if matches!(op.op.as_slice(), b"n" | b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*") {
+            if pending_clip {
+                clip_owner = stack.last().map(|s| s.start);
+            }
             clipped |= pending_clip;
             pending_clip = false;
             path = false;
@@ -620,6 +639,17 @@ fn image_transform_scope(ops: &[Op], target: usize) -> Result<Option<(usize, usi
     let (placement, clipped) = at_image.ok_or_else(|| EditError::Invalid("the image operation is missing".into()))?;
     if !clipped {
         return Ok(Some((target, target, placement)));
+    }
+    // Prefer the innermost scope that contains every active clipping path of the image's own: a
+    // clip inherited from a scope that draws other things too is shared and stays where it is
+    // (it is outside the new placement either way); one set in a scope that draws nothing else
+    // is the image's own, and moves with it.
+    for (start, end, scope_matrix, inherited, owner) in candidates {
+        let shared = owner.is_some_and(|o| shared_by.get(&o).copied().unwrap_or(true));
+        if !inherited || shared {
+            isolated.get_or_insert((start, end, scope_matrix));
+            break;
+        }
     }
     Ok(isolated)
 }
@@ -658,7 +688,7 @@ fn transform_image(
         let changed = crate::text::splice(&pieces, &ops, |index| {
             if index == at { (vec![Op::new("cm", folded.0.map(Object::Real).to_vec())], false) } else { (Vec::new(), true) }
         });
-        let contents = crate::text::rewritten_contents(doc, streams, changed);
+        let contents = crate::text::rewritten_contents(doc, streams, changed)?;
         doc.update_dict(page.obj, |d| d.set(b"Contents".to_vec(), contents))?;
         return Ok(());
     }
@@ -679,7 +709,7 @@ fn transform_image(
             (Vec::new(), true)
         }
     });
-    let contents = crate::text::rewritten_contents(doc, streams, changed);
+    let contents = crate::text::rewritten_contents(doc, streams, changed)?;
     doc.update_dict(page.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
 }
@@ -749,7 +779,7 @@ fn crop_image(
             (Vec::new(), true)
         }
     });
-    let contents = crate::text::rewritten_contents(doc, streams, changed);
+    let contents = crate::text::rewritten_contents(doc, streams, changed)?;
     doc.update_dict(page.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
 }
@@ -843,7 +873,12 @@ fn translate_images_inlined(doc: &mut Document, page: usize, indexes: &[usize], 
         out.push(Op::new("Q", vec![]));
         (out, false)
     });
-    let contents = crate::text::rewritten_contents(doc, &all, data);
+    let contents = crate::text::rewritten_contents(doc, &all, data)?;
     doc.update_dict(p.obj, |d| d.set(b"Contents".to_vec(), contents))?;
     Ok(())
+}
+
+/// An image's `/Width` or `/Height`, written directly or by reference (ISO 32000-2 §7.3.10).
+fn size_of(doc: &Document, d: &Dict, key: &[u8]) -> i64 {
+    d.get(key).and_then(|o| doc.resolve(o).as_int()).unwrap_or(0)
 }

@@ -1320,3 +1320,94 @@ fn a_tiny_gif_on_a_huge_screen_is_refused() {
     let doc = reopen(&from_images(&[("small.gif".into(), gif_on_screen(40, 30))]).unwrap());
     assert_eq!(media(&pages(&doc)[0]), [0.0, 0.0, 40.0, 30.0]);
 }
+
+/// A black-and-white picture is stored at one bit per pixel, as CCITT Group 4 when that is smaller
+/// than Flate (and as Flate when it is not, as for a tiny one); any other shade stays eight-bit.
+#[test]
+fn black_and_white_images_are_stored_at_one_bit() {
+    let png = |w: u32, h: u32, grey: &[u8]| {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(grey).unwrap();
+        out
+    };
+    let (w, h) = (1200u32, 240u32);
+    let bits = strokes(w, h);
+    let stride = (w as usize).div_ceil(8);
+    let stripes: Vec<u8> = (0..(w * h) as usize)
+        .map(|i| if bits[i / w as usize * stride + i % w as usize / 8] & (0x80 >> (i % w as usize % 8)) != 0 { 255u8 } else { 0 })
+        .collect();
+    let mut shaded = stripes.clone();
+    shaded[5] = 128;
+    let files = vec![
+        ("bw.png".to_string(), png(w, h, &stripes)),
+        ("shaded.png".to_string(), png(w, h, &shaded)),
+        ("tiny.png".to_string(), png(2, 2, &[0, 255, 255, 0])),
+    ];
+    let doc = reopen(&from_images(&files).unwrap());
+    let kept = |page: usize| (image_of(&doc, page).int(b"BitsPerComponent"), image_of(&doc, page).name(b"Filter").map(<[u8]>::to_vec));
+    assert_eq!(kept(0), (Some(1), Some(b"CCITTFaxDecode".to_vec())), "Group 4, one bit");
+    assert_eq!(kept(1), (Some(8), Some(b"FlateDecode".to_vec())), "another shade stays eight-bit");
+    assert_eq!(kept(2), (Some(1), Some(b"FlateDecode".to_vec())), "Group 4 isn't smaller for 2 × 2");
+    let parms = image_of(&doc, 0).get(b"DecodeParms").and_then(|d| doc.resolve(d).as_dict().cloned()).unwrap();
+    assert_eq!((parms.int(b"K"), parms.int(b"Columns"), parms.int(b"Rows")), (Some(-1), Some(1200), Some(240)));
+}
+
+
+/// Rows of `w` one-bit samples (1 white), each on a new byte: lines of glyphs drawn from a few
+/// shapes at uneven spacing, whose edges move a pixel now and then, as a scan of text has them.
+/// (Clean, evenly spaced strokes favour Flate over Group 4.)
+fn strokes(w: u32, h: u32) -> Vec<u8> {
+    let stride = (w as usize).div_ceil(8);
+    let mut data = vec![0xFF; stride * h as usize];
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let (w, h) = (w as usize, h as usize);
+    for line in (4..h.saturating_sub(18)).step_by(24) {
+        let mut x = 8;
+        while x + 16 < w {
+            let wide = 5 + (next() % 4) as usize;
+            let shape = next() % 4;
+            let mut fill = |x0: usize, x1: usize, y0: usize, y1: usize| {
+                for y in line + y0..line + y1 {
+                    let ragged = |r: u64| match r % 8 {
+                        0 => 0,
+                        1 => 2,
+                        _ => 1,
+                    };
+                    let (left, right) = ((x + x0 + 1).saturating_sub(ragged(next())), x + x1 + ragged(next()));
+                    for xx in left..right.saturating_sub(1).min(w) {
+                        data[y * stride + xx / 8] &= !(0x80 >> (xx % 8));
+                    }
+                }
+            };
+            match shape {
+                0 => fill(0, 2, 0, 14),
+                1 => {
+                    fill(0, wide, 4, 6);
+                    fill(0, wide, 12, 14);
+                    fill(0, 2, 4, 14);
+                    fill(wide - 2, wide, 4, 14);
+                }
+                2 => {
+                    fill(0, 2, 4, 14);
+                    fill(wide - 2, wide, 6, 14);
+                    fill(0, wide - 1, 4, 6);
+                }
+                _ => {
+                    fill(0, 2, 7, 14);
+                    fill(0, 2, 2, 4);
+                }
+            }
+            x += wide + 2 + (next() % 2) as usize + if next() % 6 == 0 { 7 } else { 0 };
+        }
+    }
+    data
+}

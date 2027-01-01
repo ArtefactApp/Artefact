@@ -2,7 +2,7 @@
 //! move/resize/retype/restyle it, delete it. Geometry is in points from the top-left of the
 //! displayed page (y down), like every other tool.
 
-use pdfcraft_engine::{ADDED_CHAR_SPACING_LIMIT, AddedContent, AddedText, Edit, FontFamily, TextAlign};
+use pdfcraft_engine::{ADDED_CHAR_SPACING_LIMIT, AddedContent, AddedText, Edit, FontFamily, FontFile, TextAlign};
 use serde_json::{Value, json};
 
 use crate::comments::parse_color;
@@ -71,6 +71,44 @@ fn style(a: &Args, t: &mut AddedText) -> Result<()> {
 }
 
 impl Automation {
+    /// A text tool's fonts: `font_file`, the item's own font (null: none, the standard `font`), and
+    /// `fonts`, fallbacks for characters the standard fonts can't draw (a phone's fonts for other
+    /// scripts), added to the item's. Each is `{ "path": …, "index": … }` (index: a collection's
+    /// face, default 0). The engine reads only font files in the folders allowed for it.
+    fn text_fonts(&self, a: &Args, t: &mut AddedText) -> Result<()> {
+        if let Some(v) = a.get("font_file") {
+            t.font = if v.is_null() { None } else { Some(self.font_file(v)?) };
+        }
+        for f in self.font_files(a)? {
+            if !t.fonts.contains(&f) {
+                t.fonts.push(f);
+            }
+        }
+        Ok(())
+    }
+
+    /// A font file argument: `{ "path": …, "index": … }` (or just the path).
+    fn font_file(&self, v: &Value) -> Result<FontFile> {
+        let path = v.get("path").and_then(Value::as_str).or_else(|| v.as_str()).ok_or_else(|| bad("a font file is { \"path\": …, \"index\": … }"))?;
+        let index = u32::try_from(v.get("index").and_then(Value::as_u64).unwrap_or(0)).map_err(|_| bad("a font index is a small number"))?;
+        let real = self.resolve(path, false)?;
+        Ok(FontFile::new(real.to_string_lossy(), index))
+    }
+
+    /// The `fonts` argument of a tool that writes text: font files for characters the standard
+    /// fonts can't draw (a phone's fonts for other scripts), in order. Empty when not given.
+    pub(crate) fn font_files(&self, a: &Args) -> Result<Vec<FontFile>> {
+        let Some(v) = a.get("fonts") else { return Ok(Vec::new()) };
+        let mut out: Vec<FontFile> = Vec::new();
+        for f in v.as_array().ok_or_else(|| bad("fonts must be a list of font files"))? {
+            let f = self.font_file(f)?;
+            if !out.contains(&f) {
+                out.push(f);
+            }
+        }
+        Ok(out)
+    }
+
     pub(crate) fn content_list(&self, a: &Args) -> Result<Value> {
         let doc = self.doc(a)?;
         let mut per_page: std::collections::HashMap<usize, usize> = Default::default();
@@ -116,6 +154,7 @@ impl Automation {
         };
         let mut t = AddedText { rect, text: a.str("text")?.to_string(), ..AddedText::default() };
         style(a, &mut t)?;
+        self.text_fonts(a, &mut t)?;
         let mut out = self.apply(a, Edit::AddText { page, text: t })?;
         out["index"] = json!(self.doc(a)?.added().iter().filter(|x| x.page == page).count());
         Ok(out)
@@ -163,6 +202,7 @@ impl Automation {
                     t.text = s.to_string();
                 }
                 style(a, t)?;
+                self.text_fonts(a, t)?;
                 if ["rotate", "flip_h", "flip_v", "crop", "image"].iter().any(|k| a.get(k).is_some()) {
                     return Err(bad("rotate, flip, crop and image apply to images"));
                 }
@@ -171,7 +211,7 @@ impl Automation {
                 if a.get("text").is_some() {
                     return Err(bad("images have no text"));
                 }
-                if ["font", "size", "bold", "italic", "color", "align", "char_spacing"].iter().any(|k| a.get(k).is_some()) {
+                if ["font", "font_file", "fonts", "size", "bold", "italic", "color", "align", "char_spacing"].iter().any(|k| a.get(k).is_some()) {
                     return Err(bad("font, size, bold, italic, color, align and char_spacing apply to text"));
                 }
                 if let Some(deg) = a.opt_int("rotate")? {

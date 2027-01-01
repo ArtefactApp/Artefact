@@ -729,6 +729,9 @@ pub fn inspect(bytes: Arc<Vec<u8>>, password: Option<&str>) -> Result<DocInfo, O
         Ok(p) => info.pages = p,
         Err(p) => return Err(OpenError::Invalid(format!("the page tree could not be read: {}", crate::raster::panic_message(&p)))),
     }
+    // Never silent: the pages of a file whose last update has no `/Prev` were found by rebuilding
+    // its cross-reference data (`pdfcraft-cos` rebuilds it under the same conditions and logs it).
+    let unlinked = pdf.rebuilt_unlinked_update();
     let options = load_options(password);
     // Geometry no longer needs the renderer parser. Do not overlap its allocations with
     // structural inspection, including the compatibility fallback for damaged files.
@@ -771,6 +774,9 @@ pub fn inspect(bytes: Arc<Vec<u8>>, password: Option<&str>) -> Result<DocInfo, O
     if info.pages.is_empty() {
         return Err(OpenError::Invalid("the document has no pages".into()));
     }
+    if unlinked {
+        info.warnings.push(UNLINKED_UPDATE.into());
+    }
     Ok(info)
 }
 
@@ -798,6 +804,11 @@ fn inspect_structure(info: &mut DocInfo, fill: impl FnOnce(&mut DocInfo) -> Resu
         }
     }
 }
+
+/// The warning for a file whose pages were found by rebuilding its cross-reference data because its
+/// last update has no `/Prev` (ISO 32000-2 §7.5.6, §7.5.8.2).
+const UNLINKED_UPDATE: &str =
+    "This file's last update has no link (/Prev) to its earlier revisions; its pages were found by rebuilding the cross-reference data.";
 
 struct Inspector<'a> {
     doc: &'a dyn Structure,
@@ -1571,7 +1582,12 @@ impl<'a> Inspector<'a> {
             }
             info.annotations.push(annotation);
         }
-        info.annotations.sort_by(|a, b| a.page.cmp(&b.page).then(b.rect[3].total_cmp(&a.rect[3])));
+        // Reading order: by the top of what a markup marks (its quads), not of its /Rect, which a
+        // line's underline or squiggle makes taller than the text it sits under.
+        let top = |a: &Annotation| {
+            a.quads.iter().flat_map(|q| [q[1], q[3], q[5], q[7]]).fold(None, |t: Option<f32>, y| Some(t.map_or(y, |t| t.max(y)))).unwrap_or(a.rect[3])
+        };
+        info.annotations.sort_by(|a, b| a.page.cmp(&b.page).then(top(b).total_cmp(&top(a))));
         link_replies(&mut info.annotations);
     }
 

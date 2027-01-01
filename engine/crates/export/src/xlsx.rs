@@ -410,11 +410,14 @@ pub fn xlsx(pages: &[Page], title: &str) -> Vec<u8> {
                 break;
             }
             match it {
-                Item::Para(b, _) => {
+                Item::Para(runs, _) => {
                     if last == Some(true) {
                         sheet.skip_row();
                     }
-                    sheet.put_row(&[(0, &b.text, Font::new(b.size, b.bold, b.italic, b.color), 1)], &mut styles, &mut strings);
+                    // A cell has one style: that of the run with the most text.
+                    let Some(b) = runs.iter().rev().max_by_key(|r| r.text.len()).map(|r| r.block) else { continue };
+                    let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+                    sheet.put_row(&[(0, &text, Font::new(b.size, b.bold, b.italic, b.color), 1)], &mut styles, &mut strings);
                     last = Some(false);
                 }
                 Item::Table(t) => {

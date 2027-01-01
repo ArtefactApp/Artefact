@@ -15,10 +15,16 @@
 
 mod ascii85;
 mod asciihex;
+mod ccitt;
 mod flate;
+mod jbig2;
 mod lzw;
+mod mq;
 mod predictor;
 mod runlength;
+
+pub use ccitt::{MAX_G4_COLUMNS, encode_g4};
+pub use jbig2::{MAX_JBIG2_COLUMNS, MAX_JBIG2_PIXELS, SharedJbig2, encode_jbig2, encode_jbig2_generic, encode_jbig2_shared};
 
 use std::borrow::Cow;
 

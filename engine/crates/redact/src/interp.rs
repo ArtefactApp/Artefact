@@ -61,6 +61,13 @@ struct Gs {
     scale: f64,
     leading: f64,
     rise: f64,
+    /// The stroke parameters that widen a painted path beyond its construction points (`w`, `M`,
+    /// `j`, and `/LW`, `/ML`, `/LJ` through `gs`).
+    line_width: f64,
+    miter_limit: f64,
+    line_join: i64,
+    /// `J` / ExtGState `/LC`: a projecting square cap (2) reaches past the endpoint's corner.
+    line_cap: i64,
 }
 
 /// What processing a scope produced.
@@ -80,7 +87,7 @@ pub(crate) struct Output {
     pub doomed: Vec<ObjRef>,
     /// Original property values retired by this scope or a nested form. Other resource holders
     /// may still name them; unlink only entries no surviving content uses.
-    pub retired_properties: Vec<Object>,
+    pub retired_resources: Vec<Object>,
     /// Glyphs / inline images still overlapping a region (verify mode).
     pub residue: usize,
     /// Apply mode met vertical-writing text (which it cannot remove) while a redaction region was
@@ -90,6 +97,14 @@ pub(crate) struct Output {
     /// ([`pdfcraft_content::Parsed::ambiguous_images`]): what this scope placed after it may not
     /// be what the page shows, so a redaction must not trust it.
     pub ambiguous: bool,
+    /// The content holds bytes the parser can't read ([`pdfcraft_content::Parsed::skipped`]), in
+    /// this scope or a nested form: the walk reads past them, so text they hide (a stray `)` in a
+    /// `TJ` array, say), which other readers may still draw, is neither found nor removed, and a
+    /// rewrite would drop the bytes but keep the strings. A redaction must not trust it.
+    pub unparsed: bool,
+    /// A path under a mark was left open by an operator that is neither path construction nor
+    /// painting: where its paint is, and so whether it goes, can't be followed. Apply refuses it.
+    pub open_path: bool,
     pub tag_changes: Vec<(ObjRef, ObjRef, HashSet<i64>, HashSet<i64>)>,
     pub error: Option<CosError>,
 }
@@ -474,10 +489,11 @@ fn content_draws(doc: &Document, content: &[Vec<u8>], xo: &Dict, name: &[u8], de
 /// An entry goes unless a page that draws through that dictionary still draws the name (the same
 /// image shown on another page, or again outside a mark). A dictionary that loses an entry is
 /// replaced by a private copy on its node, so a dictionary object shared with other nodes is
-/// left as it is for them. Retired properties are likewise unlinked only when none of the
-/// holder's pages or inheriting forms names them. Fails closed when use cannot be determined.
-pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_properties: &[Object]) -> Result<(), RedactError> {
-    if doomed.is_empty() && retired_properties.is_empty() {
+/// left as it is for them. `retired` resources (see [`RETIRABLE`]) are likewise unlinked only
+/// when none of the holder's pages or inheriting forms names them. Fails closed when use cannot be determined.
+pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired: &[Object]) -> Result<(), RedactError> {
+    crate::type3::unlink_type3(doc)?;
+    if doomed.is_empty() && retired.is_empty() {
         return Ok(());
     }
     let doomed: HashSet<ObjRef> = doomed.iter().copied().collect();
@@ -514,9 +530,7 @@ pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_prope
         };
         let mut xo = res_dict(doc, &res, b"XObject");
         let names: Vec<Vec<u8>> = xo.iter().filter(|(_, v)| v.as_ref().is_some_and(|r| doomed.contains(&r))).map(|(n, _)| n.to_vec()).collect();
-        let properties = res_dict(doc, &res, b"Properties");
-        let property_names: Vec<Vec<u8>> = properties.iter().filter(|(_, v)| retired_properties.contains(v)).map(|(n, _)| n.to_vec()).collect();
-        if names.is_empty() && property_names.is_empty() {
+        if names.is_empty() && !names_any(doc, &res, retired) {
             continue;
         }
         let mut contents = Vec::with_capacity(users.len());
@@ -546,7 +560,7 @@ pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_prope
         if pruned {
             res.set(b"XObject".to_vec(), Object::Dict(xo));
         }
-        pruned |= prune_retired_properties(doc, &mut res, &property_names, &contents)?;
+        pruned |= prune_retired(doc, &mut res, retired, &contents)?;
         if pruned {
             doc.update_dict(node, |d| d.set(b"Resources".to_vec(), Object::Dict(res)))?;
         }
@@ -554,44 +568,78 @@ pub(crate) fn unlink_doomed(doc: &mut Document, doomed: &[ObjRef], retired_prope
     // A surviving form can own the same old resource dictionary as a rewritten page. Its
     // unused descriptions and doomed XObjects remain reachable too, even after every page
     // holder is cleaned.
-    unlink_from_forms(doc, &holder_nodes, &doomed, retired_properties)?;
+    unlink_from_forms(doc, &holder_nodes, &doomed, retired)?;
     Ok(())
 }
 
-/// Retire only properties removed from a rewritten scope, preserving names still used by any
+/// The resource categories, besides XObjects, whose entries can hold text of their own: property
+/// lists, tiling patterns, and graphics states with a soft mask (drawn by a form).
+const RETIRABLE: [&[u8]; 3] = [b"Properties", b"Pattern", b"ExtGState"];
+
+/// The entry of `category` that `op` uses.
+fn used_name<'a>(op: &'a Op, category: &[u8]) -> Option<&'a [u8]> {
+    match (category, op.op.as_slice()) {
+        (b"Properties", b"BDC" | b"DP") => op.name(1),
+        (b"Pattern", b"scn" | b"SCN") | (b"ExtGState", b"gs") => op.last_name(),
+        _ => None,
+    }
+}
+
+/// Whether the entry `value` of `category` can hold text.
+fn holds_content(doc: &Document, category: &[u8], value: &Object) -> bool {
+    match category {
+        b"Pattern" => matches!(&*doc.resolve(value), Object::Stream(_)),
+        b"ExtGState" => doc.resolve(value).as_dict().and_then(|d| d.get(b"SMask")).is_some_and(|m| doc.resolve(m).as_dict().is_some()),
+        _ => true,
+    }
+}
+
+/// Whether `res` names any of the `retired` resources.
+fn names_any(doc: &Document, res: &Dict, retired: &[Object]) -> bool {
+    RETIRABLE.iter().any(|c| res_dict(doc, res, c).iter().any(|(_, v)| retired.contains(v)))
+}
+
+/// Remove from `res` the entries of `category` that `gone` picks and `ops` never use; returns
+/// their values.
+fn remove_unused(doc: &Document, res: &mut Dict, category: &[u8], ops: &[Op], gone: impl Fn(&Object) -> bool) -> Vec<Object> {
+    let mut entries = res_dict(doc, res, category);
+    let names: Vec<Vec<u8>> = entries.iter().filter(|(_, v)| gone(v)).map(|(n, _)| n.to_vec()).collect();
+    let mut removed = Vec::new();
+    for name in names {
+        if !ops.iter().any(|op| used_name(op, category) == Some(name.as_slice()))
+            && let Some(value) = entries.remove(&name)
+        {
+            removed.push(value);
+        }
+    }
+    if !removed.is_empty() {
+        if entries.is_empty() {
+            res.remove(category);
+        } else {
+            res.set(category.to_vec(), Object::Dict(entries));
+        }
+    }
+    removed
+}
+
+/// Retire only resources removed from a rewritten scope, preserving names still used by any
 /// content sharing this holder. Different pages' streams must never be concatenated together.
-fn prune_retired_properties(doc: &Document, res: &mut Dict, names: &[Vec<u8>], contents: &[Vec<Vec<u8>>]) -> Result<bool, CosError> {
-    if names.is_empty() {
+fn prune_retired(doc: &Document, res: &mut Dict, retired: &[Object], contents: &[Vec<Vec<u8>>]) -> Result<bool, CosError> {
+    if !names_any(doc, res, retired) {
         return Ok(false);
     }
-    let mut used = HashSet::new();
+    let mut ops = Vec::new();
     for content in contents {
-        for op in resource_ops(doc, res, content)? {
-            if matches!(op.op.as_slice(), b"BDC" | b"DP")
-                && let Some(name) = op.name(1)
-            {
-                used.insert(name.to_vec());
-            }
-        }
+        ops.extend(resource_ops(doc, res, content)?);
     }
-    let mut properties = res_dict(doc, res, b"Properties");
     let mut pruned = false;
-    for name in names {
-        if !used.contains(name) {
-            pruned |= properties.remove(name).is_some();
-        }
-    }
-    if pruned {
-        if properties.is_empty() {
-            res.remove(b"Properties");
-        } else {
-            res.set(b"Properties".to_vec(), Object::Dict(properties));
-        }
+    for category in RETIRABLE {
+        pruned |= !remove_unused(doc, res, category, &ops, |v| retired.contains(v)).is_empty();
     }
     Ok(pruned)
 }
 
-/// Unlink retired properties and `doomed` XObjects from the resources of the forms reachable from
+/// Unlink `retired` resources and `doomed` XObjects from the resources of the forms reachable from
 /// the page-tree `holders`, each unless the form's own content (or a form inheriting its
 /// resources) still uses the name. Fails closed when that cannot be determined.
 fn unlink_from_forms(doc: &mut Document, holders: &[ObjRef], doomed: &HashSet<ObjRef>, retired: &[Object]) -> Result<(), CosError> {
@@ -618,12 +666,10 @@ fn unlink_from_forms(doc: &mut Document, holders: &[ObjRef], doomed: &HashSet<Ob
                 continue;
             }
             let Some(mut res) = form.dict.get(b"Resources").and_then(|r| doc.resolve(r).as_dict().cloned()) else { continue };
-            let names: Vec<Vec<u8>> =
-                res_dict(doc, &res, b"Properties").iter().filter(|(_, value)| retired.contains(value)).map(|(name, _)| name.to_vec()).collect();
             let mut xo = res_dict(doc, &res, b"XObject");
             let doomed_names: Vec<Vec<u8>> =
                 xo.iter().filter(|(_, v)| v.as_ref().is_some_and(|r| doomed.contains(&r))).map(|(n, _)| n.to_vec()).collect();
-            if names.is_empty() && doomed_names.is_empty() {
+            if doomed_names.is_empty() && !names_any(doc, &res, retired) {
                 pending.push(res);
                 continue;
             }
@@ -632,7 +678,7 @@ fn unlink_from_forms(doc: &mut Document, holders: &[ObjRef], doomed: &HashSet<Ob
             if pruned {
                 res.set(b"XObject".to_vec(), Object::Dict(xo));
             }
-            pruned |= prune_retired_properties(doc, &mut res, &names, &[vec![data]])?;
+            pruned |= prune_retired(doc, &mut res, retired, &[vec![data]])?;
             if pruned {
                 doc.update_dict(reference, |d| d.set(b"Resources".to_vec(), Object::Dict(res.clone())))?;
             }
@@ -677,7 +723,7 @@ fn clip_out(rects: &[[f64; 4]], ctm: &Matrix, around: [f64; 4]) -> Option<Vec<Op
     Some(ops)
 }
 
-fn resource_ops(doc: &Document, res: &Dict, content: &[Vec<u8>]) -> Result<Vec<Op>, CosError> {
+pub(crate) fn resource_ops(doc: &Document, res: &Dict, content: &[Vec<u8>]) -> Result<Vec<Op>, CosError> {
     let parsed = Pieces::join(content).parse();
     if parsed.skipped > 0 || parsed.ops.len() > 2_000_000 {
         return Err(CosError::Syntax { offset: 0, detail: "redaction could not fully inspect property resources".into() });
@@ -706,25 +752,107 @@ fn resource_ops(doc: &Document, res: &Dict, content: &[Vec<u8>]) -> Result<Vec<O
     Ok(ops)
 }
 
-pub(crate) fn prune_properties(doc: &Document, res: &mut Dict, content: &[Vec<u8>]) -> Result<Vec<Object>, CosError> {
-    let mut properties = res_dict(doc, res, b"Properties");
-    if properties.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut retired = Vec::new();
-    let ops = resource_ops(doc, res, content)?;
-    let names: Vec<Vec<u8>> = properties.iter().map(|(n, _)| n.to_vec()).collect();
-    for name in names {
-        if !ops.iter().any(|op| matches!(op.op.as_slice(), b"BDC" | b"DP") && op.name(1) == Some(&name))
-            && let Some(value) = properties.remove(&name)
-        {
-            retired.push(value);
+/// The patterns and soft-masked states `ops` paint with. Naming one is not enough: a path removed
+/// under a mark leaves the operator that chose its colour behind.
+fn painted(doc: &Document, res: &Dict, ops: &[Op]) -> HashSet<(&'static [u8], Vec<u8>)> {
+    let states = res_dict(doc, res, b"ExtGState");
+    // Fill pattern, stroke pattern, soft-masked state.
+    let mut now: [Option<Vec<u8>>; 3] = Default::default();
+    let mut saved = Vec::new();
+    let mut found = HashSet::new();
+    for op in ops {
+        let paints: &[usize] = match op.op.as_slice() {
+            b"q" => {
+                saved.push(now.clone());
+                continue;
+            }
+            b"Q" => {
+                now = saved.pop().unwrap_or_default();
+                continue;
+            }
+            b"cs" | b"g" | b"rg" | b"k" | b"sc" | b"scn" => {
+                now[0] = op.last_name().map(<[u8]>::to_vec);
+                continue;
+            }
+            b"CS" | b"G" | b"RG" | b"K" | b"SC" | b"SCN" => {
+                now[1] = op.last_name().map(<[u8]>::to_vec);
+                continue;
+            }
+            b"gs" => {
+                if let Some(name) = op.last_name()
+                    && let Some(mask) = states.get(name).and_then(|s| doc.resolve(s).as_dict().and_then(|d| d.get(b"SMask").cloned()))
+                {
+                    now[2] = doc.resolve(&mask).as_dict().is_some().then(|| name.to_vec());
+                }
+                continue;
+            }
+            b"f" | b"F" | b"f*" => &[0, 2],
+            b"S" | b"s" => &[1, 2],
+            b"sh" => &[2],
+            b"B" | b"B*" | b"b" | b"b*" | b"Tj" | b"TJ" | b"'" | b"\"" | b"Do" | b"BI" | b"ID" | b"EI" => &[0, 1, 2],
+            _ => continue,
+        };
+        for &slot in paints {
+            if let Some(name) = now.get(slot).and_then(Option::as_ref) {
+                let category: &[u8] = if slot == 2 { b"ExtGState" } else { b"Pattern" };
+                found.insert((category, name.clone()));
+            }
         }
     }
-    if properties.is_empty() {
-        res.remove(b"Properties");
-    } else {
-        res.set(b"Properties".to_vec(), Object::Dict(properties));
+    found
+}
+
+/// What a name points at once nothing is painted with it: `value` without what it drew.
+fn stand_in(doc: &mut Document, category: &[u8], value: &Object) -> Object {
+    if category == b"ExtGState" {
+        let mut state = doc.resolve(value).as_dict().cloned().unwrap_or_default();
+        state.set(b"SMask".to_vec(), Object::name("None"));
+        return Object::Dict(state);
+    }
+    let mut blank = Dict::new();
+    if let Object::Stream(pattern) = &*doc.resolve(value) {
+        for key in [&b"Type"[..], b"PatternType", b"PaintType", b"TilingType", b"BBox", b"XStep", b"YStep", b"Matrix"] {
+            if let Some(v) = pattern.dict.get(key) {
+                blank.set(key.to_vec(), v.clone());
+            }
+        }
+    }
+    blank.set(b"Resources".to_vec(), Object::Dict(Dict::new()));
+    Object::Ref(doc.add(Object::Stream(Stream::flate(blank, b""))))
+}
+
+/// Drop the [`RETIRABLE`] entries of `res` that the rewritten `content` no longer uses, and return
+/// their values so [`unlink_doomed`] takes them out of shared dictionaries too. A pattern or state
+/// still named but no longer painted with gets an empty [`stand_in`].
+pub(crate) fn prune_unused(doc: &mut Document, res: &mut Dict, content: &[Vec<u8>]) -> Result<Vec<Object>, CosError> {
+    if RETIRABLE.iter().all(|c| res_dict(doc, res, c).is_empty()) {
+        return Ok(Vec::new());
+    }
+    let ops = resource_ops(doc, res, content)?;
+    let painted = painted(doc, res, &ops);
+    let mut retired = Vec::new();
+    for category in RETIRABLE {
+        let candidates: Vec<Object> =
+            res_dict(doc, res, category).iter().map(|(_, v)| v.clone()).filter(|v| holds_content(doc, category, v)).collect();
+        retired.extend(remove_unused(doc, res, category, &ops, |v| candidates.contains(v)));
+        if category == b"Properties" {
+            continue;
+        }
+        let mut entries = res_dict(doc, res, category);
+        let unpainted: Vec<(Vec<u8>, Object)> = entries
+            .iter()
+            .filter(|(name, v)| candidates.contains(v) && !painted.contains(&(category, name.to_vec())))
+            .map(|(name, v)| (name.to_vec(), v.clone()))
+            .collect();
+        if unpainted.is_empty() {
+            continue;
+        }
+        for (name, value) in unpainted {
+            let blank = stand_in(doc, category, &value);
+            entries.set(name, blank);
+            retired.push(value);
+        }
+        res.set(category.to_vec(), Object::Dict(entries));
     }
     Ok(retired)
 }
@@ -770,6 +898,50 @@ fn extgstate_font(
     Some((metrics, vertical, size))
 }
 
+/// Follow a line-state operator (`w`, `M`, `j`, `J`), or the `/LW`, `/ML`, `/LJ` and `/LC` of the
+/// ExtGState a `gs` selects. The operand is read from the end, as the renderer reads it: `1 12 w`
+/// is a width of 12.
+fn line_state(doc: &Document, ext_gstates: &Dict, gs: &mut Gs, op: &Op) {
+    let last = op.nums::<1>().map(|[v]| v).filter(|v| v.is_finite());
+    match op.op.as_slice() {
+        b"w" => gs.line_width = last.unwrap_or(gs.line_width),
+        b"M" => gs.miter_limit = last.unwrap_or(gs.miter_limit),
+        b"j" => gs.line_join = last.map_or(gs.line_join, |j| j as i64),
+        b"J" => gs.line_cap = last.map_or(gs.line_cap, |j| j as i64),
+        b"gs" => {
+            let Some(state) = op.last_name().and_then(|n| ext_gstates.get(n)).and_then(|s| doc.resolve(s).as_dict().cloned()) else { return };
+            let num = |key: &[u8]| state.get(key).and_then(|v| doc.resolve(v).as_f64()).filter(|v| v.is_finite());
+            gs.line_width = num(b"LW").unwrap_or(gs.line_width);
+            gs.miter_limit = num(b"ML").unwrap_or(gs.miter_limit);
+            gs.line_join = num(b"LJ").map_or(gs.line_join, |j| j as i64);
+            gs.line_cap = num(b"LC").map_or(gs.line_cap, |j| j as i64);
+        }
+        _ => {}
+    }
+}
+
+/// The box a stroke of `path` can paint, grown from its construction box `b` (in user space) by
+/// what the pen adds (PdfCraft #5876): half the line width (a width of 0 is one device pixel, taken
+/// as one unit) scaled by the CTM's largest stretch, and never less than half a unit (a renderer
+/// paints a hairline, or a line a CTM shrinks, about a device pixel wide); times the miter limit
+/// when the path has joins and they are mitred (a rectangle has four), or √2 for a projecting
+/// square cap. Caps and joins never reach further, so a hit test on it is conservative, and a
+/// horizontal or vertical line no longer has a box of no area that overlaps nothing.
+fn stroke_box(gs: &Gs, path: &[Op], b: [f64; 4]) -> [f64; 4] {
+    let m = gs.ctm.0;
+    let scale = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2] + m[3] * m[3]).sqrt();
+    let joins = path.iter().filter(|op| matches!(op.op.as_slice(), b"l" | b"c" | b"v" | b"y" | b"h" | b"re")).count() >= 2
+        || path.iter().any(|op| op.is("re"));
+    let miter = if joins && gs.line_join == 0 { gs.miter_limit.max(1.0) } else { 1.0 };
+    let reach = if gs.line_cap == 2 { miter.max(std::f64::consts::SQRT_2) } else { miter };
+    let pad = (gs.line_width.max(1.0) / 2.0 * scale).max(0.5) * reach;
+    if pad.is_finite() {
+        [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad]
+    } else {
+        [f64::NEG_INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY]
+    }
+}
+
 /// One glyph of a shown string.
 struct Glyph {
     bytes: std::ops::Range<usize>,
@@ -791,6 +963,10 @@ pub(crate) fn process(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<
         scale: 1.0,
         leading: 0.0,
         rise: 0.0,
+        line_width: 1.0,
+        miter_limit: 10.0,
+        line_join: 0,
+        line_cap: 0,
     };
     process_from(doc, scope, streams, resources, gs)
 }
@@ -801,7 +977,11 @@ pub(crate) fn process(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<
 fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], resources: &Dict, mut gs: Gs) -> Output {
     let mut out = Output::default();
     let fallback = Rc::new(Metrics::fallback());
-    let mut stack: Vec<Gs> = Vec::new();
+    // With each saved state, the text and text line matrices: inside a text object `q`/`Q` save
+    // and restore them too (ISO 32000-2 §9.4.1 as corrected by the PDF Association's errata, issue
+    // 368), as the renderer does. Carried across `Q`, the text after it was measured where it is not
+    // drawn, and stayed in the file while a mark covered it on screen.
+    let mut stack: Vec<(Gs, Matrix, Matrix)> = Vec::new();
     let (mut tm, mut tlm) = (Matrix::IDENTITY, Matrix::IDENTITY);
     let fonts_res = res_dict(doc, resources, b"Font");
     let ext_gstates = res_dict(doc, resources, b"ExtGState");
@@ -810,6 +990,10 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
     let mut path: Vec<Op> = Vec::new();
     let mut path_box: Option<[f64; 4]> = None;
     let mut clip = false;
+    // Line-state and colour operators met while a path is open: they apply to the paint that ends
+    // it (renderers read them so), so the path stays whole for the hit test. They are written
+    // after it, and kept even when the path goes.
+    let mut pending: Vec<Op> = Vec::new();
     let mut forced_change = false;
 
     // The streams are one content stream in pieces, which may be split between any two tokens
@@ -818,6 +1002,7 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
     let joined = Pieces::join(streams);
     let mut parsed = joined.parse();
     out.ambiguous = parsed.ambiguous_images > 0;
+    out.unparsed = parsed.skipped > 0;
     // A rewritten piece loses its comments, so keep where they began and ended: a comment that
     // ran on into the next piece still hides that piece's first line.
     let comment_edges = joined.comment_edges(&parsed);
@@ -873,61 +1058,74 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
                 continue;
             }
             if matches!(o, b"S" | b"s" | b"f" | b"F" | b"f*" | b"B" | b"B*" | b"b" | b"b*" | b"n") {
+                let strokes = matches!(o, b"S" | b"s" | b"B" | b"B*" | b"b" | b"b*");
+                // A `W`/`W*` makes the path as constructed the clip; the stroke's width only widens
+                // what the painting itself covers.
+                let constructed = path_box.take();
+                let bbox = constructed.map(|b| if strokes { stroke_box(&gs, &path, b) } else { b });
                 let body = std::mem::take(&mut path);
-                let bbox = path_box.take();
                 let clips = std::mem::replace(&mut clip, false);
+                let after = std::mem::take(&mut pending);
                 let hit = scope.mode == Mode::Apply && o != b"n" && bbox.is_some_and(|b| scope.hits(b));
                 if !hit {
                     ops.extend(body);
+                    ops.extend(after);
                     ops.push(op);
                     continue;
                 }
-                let b = bbox.unwrap_or_default();
                 changed = true;
-                if scope.covered(b) {
-                    scope.report.paths_removed += 1;
-                    if clips {
-                        // Keep the clipping, drop the painting.
-                        ops.extend(body);
-                        ops.push(Op::new("n", vec![]));
-                    }
-                } else if clips {
-                    // A clip-and-paint path can't be wrapped in q/Q without losing its clip:
-                    // paint it clipped, then set its clip with a no-op path.
-                    scope.report.paths_clipped += 1;
-                    if let Some(c) = clip_out(scope.rects, &gs.ctm, b) {
-                        let plain: Vec<Op> = body.iter().filter(|p| !p.is("W") && !p.is("W*")).cloned().collect();
-                        ops.push(Op::new("q", vec![]));
-                        ops.extend(c);
-                        ops.extend(plain);
-                        ops.push(op);
-                        ops.push(Op::new("Q", vec![]));
-                    }
-                    ops.extend(body);
+                // A hit path goes whole (PdfCraft F-008, #4577): clipping the regions out would keep
+                // its drawing commands, outlined text or any other confidential shape, in the file.
+                scope.report.paths_removed += 1;
+                ops.extend(after);
+                if clips && constructed.is_some_and(|b| scope.covered(b)) {
+                    // Everything this clip lets through is under a mark, so an empty clip hides the
+                    // same content; the original outline must not stay in the stream (#6996).
+                    ops.push(Op::new("re", vec![num(0.0); 4]));
+                    ops.push(Op::new("W", vec![]));
                     ops.push(Op::new("n", vec![]));
-                } else {
-                    scope.report.paths_clipped += 1;
-                    if let Some(c) = clip_out(scope.rects, &gs.ctm, b) {
-                        ops.push(Op::new("q", vec![]));
-                        ops.extend(c);
-                        ops.extend(body);
-                        ops.push(op);
-                        ops.push(Op::new("Q", vec![]));
-                    }
                 }
                 continue;
             }
+            if !path.is_empty() && matches!(o, b"w" | b"M" | b"j" | b"J" | b"d" | b"gs") {
+                line_state(doc, &ext_gstates, &mut gs, &op);
+                if o == b"gs"
+                    && let Some((font, vertical, size)) = op.name(0).and_then(|n| extgstate_font(doc, scope, &ext_gstates, n, &fallback))
+                {
+                    (gs.font, gs.vertical, gs.size) = (font, vertical, size);
+                }
+                pending.push(op);
+                continue;
+            }
+            if !path.is_empty() && matches!(o, b"g" | b"rg" | b"k" | b"G" | b"RG" | b"K" | b"cs" | b"CS" | b"sc" | b"SC" | b"scn" | b"SCN") {
+                // Renderers read a colour operator inside a path as the colour of the paint that
+                // ends it; ending the path here would write it out and leave that paint with
+                // nothing to remove.
+                pending.push(op);
+                continue;
+            }
             if !path.is_empty() {
-                // A path not ended by a painting operator: pass it through.
+                // A path not ended by a painting operator: pass it through, unless it lies under a
+                // mark, whose paint after it could then draw what the mark covers.
+                if let Some(b) = path_box
+                    && scope.hits(stroke_box(&gs, &path, b))
+                {
+                    if scope.mode == Mode::Apply {
+                        out.open_path = true;
+                    } else {
+                        out.residue += 1;
+                    }
+                }
                 ops.append(&mut path);
+                ops.append(&mut pending);
                 path_box = None;
                 clip = false;
             }
             match o {
-                b"q" => stack.push(gs.clone()),
+                b"q" => stack.push((gs.clone(), tm, tlm)),
                 b"Q" => {
-                    if let Some(g) = stack.pop() {
-                        gs = g;
+                    if let Some((g, m, lm)) = stack.pop() {
+                        (gs, tm, tlm) = (g, m, lm);
                     }
                 }
                 b"cm" => {
@@ -958,7 +1156,9 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
                     if let Some((font, vertical, size)) = op.name(0).and_then(|n| extgstate_font(doc, scope, &ext_gstates, n, &fallback)) {
                         (gs.font, gs.vertical, gs.size) = (font, vertical, size);
                     }
+                    line_state(doc, &ext_gstates, &mut gs, &op);
                 }
+                b"w" | b"M" | b"j" | b"J" => line_state(doc, &ext_gstates, &mut gs, &op),
                 b"Tc" => gs.char_spacing = op.num(0).unwrap_or(0.0),
                 b"Tw" => gs.word_spacing = op.num(0).unwrap_or(0.0),
                 b"Tz" => gs.scale = op.num(0).unwrap_or(100.0) / 100.0,
@@ -1074,6 +1274,7 @@ fn process_from(doc: &mut Document, scope: &mut Scope<'_>, streams: &[Vec<u8>], 
         }
         if !path.is_empty() {
             ops.append(&mut path);
+            ops.append(&mut pending);
         }
         processed.push((ops, changed));
     }
@@ -1343,8 +1544,10 @@ fn xobject(
             out.residue += inner.residue;
             out.vertical |= inner.vertical;
             out.ambiguous |= inner.ambiguous;
+            out.unparsed |= inner.unparsed;
+            out.open_path |= inner.open_path;
             out.doomed.extend_from_slice(&inner.doomed);
-            out.retired_properties.extend(inner.retired_properties);
+            out.retired_resources.extend(inner.retired_resources);
             out.tag_changes.extend(inner.tag_changes);
             out.error = inner.error.or(out.error.take());
             if scope.mode == Mode::Verify {
@@ -1371,14 +1574,18 @@ fn xobject(
             }
             if let Some(data) = &new_data {
                 let content = std::slice::from_ref(data);
-                match prune_properties(doc, &mut cleaned_res, content) {
-                    Ok(retired) => out.retired_properties.extend(retired),
+                match prune_unused(doc, &mut cleaned_res, content) {
+                    Ok(retired) => out.retired_resources.extend(retired),
                     Err(error) => {
                         out.error = Some(error);
                         return None;
                     }
                 }
                 if let Err(error) = prune_form_resources(doc, &mut cleaned_res, content) {
+                    out.error = Some(error);
+                    return None;
+                }
+                if let Err(error) = crate::type3::prune_type3_from_resources(doc, &mut cleaned_res, content) {
                     out.error = Some(error);
                     return None;
                 }

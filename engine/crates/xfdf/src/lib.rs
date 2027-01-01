@@ -402,7 +402,7 @@ fn xfdf_annots(doc: &Document, out: &mut String) {
             if let Some(pd) = d.get(b"Popup").map(|p| doc.resolve(p)).and_then(|p| p.as_dict().cloned()) {
                 let r = nums_of(doc, pd.get(b"Rect"));
                 if r.len() == 4 {
-                    let open = matches!(pd.get(b"Open"), Some(Object::Bool(true)));
+                    let open = matches!(pd.get(b"Open").map(|o| doc.resolve(o)).as_deref(), Some(Object::Bool(true)));
                     let _ = write!(
                         out,
                         "<popup page=\"{pi}\" rect=\"{},{},{},{}\" open=\"{}\"/>",
@@ -960,10 +960,10 @@ fn annot_from_xml(node: roxmltree::Node, subtype: &str, page_ref: ObjRef) -> Opt
     if let Some(c) = node.attribute("interior-color").and_then(parse_hex) {
         d.set(b"IC".to_vec(), arr(&c));
     }
-    if let Some(o) = node.attribute("opacity").and_then(|o| o.parse::<f64>().ok()) {
+    if let Some(o) = node.attribute("opacity").and_then(|o| o.parse::<f64>().ok()).filter(|o| o.is_finite()) {
         d.set(b"CA".to_vec(), Object::Real(o.clamp(0.0, 1.0)));
     }
-    if let Some(w) = node.attribute("width").and_then(|w| w.parse::<f64>().ok()) {
+    if let Some(w) = node.attribute("width").and_then(|w| w.parse::<f64>().ok()).filter(|w| w.is_finite()) {
         let mut bs = Dict::new();
         bs.set(b"W".to_vec(), Object::Real(w.max(0.0)));
         bs.set(b"S".to_vec(), Object::name("S"));
@@ -1182,7 +1182,7 @@ fn import_xfdf(doc: &mut Document, text: &str) -> Result<Report, DataError> {
     // Fields.
     if let Some(fields) = root.children().find(|c| c.has_tag_name("fields")) {
         let mut values = Vec::new();
-        walk_xfdf(fields, "", &mut values, 0)?;
+        walk_xfdf(fields, "", &mut values, 0, &mut 0)?;
         apply_values(doc, &values, &mut report);
     }
     Ok(report)
@@ -1263,12 +1263,20 @@ fn deep(src: &Document, o: &Object, depth: usize, path: &mut Vec<ObjRef>, budget
     })
 }
 
-fn walk_xfdf(node: roxmltree::Node, prefix: &str, out: &mut Vec<(String, Vec<String>)>, depth: usize) -> Result<(), DataError> {
+/// The most text, in bytes, the full names and values of an XFDF's fields may add up to: a long
+/// parent name is written into every descendant's name, so it counts for each.
+const MAX_XFDF_TEXT: usize = 64 * 1024 * 1024;
+
+fn walk_xfdf(node: roxmltree::Node, prefix: &str, out: &mut Vec<(String, Vec<String>)>, depth: usize, spent: &mut usize) -> Result<(), DataError> {
     if depth > MAX_DEPTH {
         return Err(DataError::Malformed(format!("XFDF fields nest more than {MAX_DEPTH} deep")));
     }
     for f in node.children().filter(|c| c.has_tag_name("field")) {
         let Some(name) = f.attribute("name") else { continue };
+        *spent = spent.saturating_add(prefix.len()).saturating_add(name.len());
+        if *spent > MAX_XFDF_TEXT {
+            return Err(DataError::Malformed("XFDF field names and values add up to more than 64 MiB".into()));
+        }
         let full = if prefix.is_empty() { name.to_string() } else { format!("{prefix}.{name}") };
         let vals: Vec<String> = f
             .children()
@@ -1279,7 +1287,7 @@ fn walk_xfdf(node: roxmltree::Node, prefix: &str, out: &mut Vec<(String, Vec<Str
         if !vals.is_empty() {
             out.push((full.clone(), vals));
         }
-        walk_xfdf(f, &full, out, depth + 1)?;
+        walk_xfdf(f, &full, out, depth + 1, spent)?;
     }
     Ok(())
 }
@@ -1383,7 +1391,7 @@ pub fn data_values(bytes: &[u8]) -> Result<Vec<(String, Vec<String>)>, DataError
     }
     let mut values = Vec::new();
     if let Some(fields) = root.children().find(|c| c.has_tag_name("fields")) {
-        walk_xfdf(fields, "", &mut values, 0)?;
+        walk_xfdf(fields, "", &mut values, 0, &mut 0)?;
     }
     Ok(values)
 }
@@ -1445,6 +1453,10 @@ fn import_fdf(doc: &mut Document, bytes: &[u8]) -> Result<Report, DataError> {
         // The parent is another comment: link it below rather than copying it in.
         let irt = src.get(b"IRT").cloned();
         src.remove(b"IRT");
+        // The pop-up is an annotation of its own: placed below, not copied in as a direct value
+        // (Table 172: `/Popup` is an indirect reference to an annotation on the page).
+        let popup = src.get(b"Popup").map(|p| fdf.resolve(p)).and_then(|p| p.as_dict().cloned());
+        src.remove(b"Popup");
         let mut path: Vec<ObjRef> = a.as_ref().into_iter().collect();
         let Object::Dict(mut d) = deep(&fdf, &Object::Dict(src), 0, &mut path, &mut budget)? else { continue };
         let Some(page) = d.get(b"Page").and_then(Object::as_int).and_then(|p| usize::try_from(p).ok()).and_then(|p| pages.get(p).copied()) else {
@@ -1457,6 +1469,27 @@ fn import_fdf(doc: &mut Document, bytes: &[u8]) -> Result<Report, DataError> {
         d.set(b"P".to_vec(), Object::Ref(page));
         let r = place(doc, page, d)?;
         later.remove(&r);
+        // A pop-up without a usable `/Rect` cannot be placed: the comment imports without one.
+        if let Some(pd) = popup
+            && let Some(rect) = pd.get(b"Rect").and_then(|o| fdf.resolve(o).as_array().cloned()).map(|a| a.iter().filter_map(|x| fdf.resolve(x).as_f64()).collect::<Vec<f64>>())
+            && rect.len() == 4
+            && rect.iter().all(|v| v.is_finite())
+        {
+            let mut p = Dict::new();
+            p.set(b"Type".to_vec(), Object::name("Annot"));
+            p.set(b"Subtype".to_vec(), Object::name("Popup"));
+            p.set(b"Rect".to_vec(), arr(&rect));
+            p.set(b"Parent".to_vec(), Object::Ref(r));
+            let open = matches!(pd.get(b"Open").map(|o| fdf.resolve(o)).as_deref(), Some(Object::Bool(true)));
+            p.set(b"Open".to_vec(), Object::Bool(open));
+            let pr = doc.add(Object::Dict(p));
+            doc.update_dict(r, |d| d.set(b"Popup".to_vec(), Object::Ref(pr)))?;
+            doc.update_dict(page, |pd| {
+                if let Some(Object::Array(a)) = pd.get_mut(b"Annots") {
+                    a.push(Object::Ref(pr));
+                }
+            })?;
+        }
         if let Some(fr) = a.as_ref() {
             placed.insert(fr, r);
         }

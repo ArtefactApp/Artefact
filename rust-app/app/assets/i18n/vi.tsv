@@ -1,0 +1,661 @@
+app_style_clean_detail	Bề mặt đặc
+app_style_glass	Kính lỏng
+app_style_glass_detail	Mặc định · Bề mặt trong suốt
+comments_add	Thêm nhận xét
+comments_copy_text	Sao chép văn bản
+comments_edit	Sửa nhận xét
+common_back	Quay lại
+common_cancel	Hủy
+common_clear	Xóa nội dung
+common_create	Tạo
+common_delete	Xóa
+common_done	Xong
+common_file_unreadable	Không thể đọc tệp.
+common_ok	OK
+common_open	Mở
+common_password	Mật khẩu
+common_pause	Tạm dừng
+common_play	Phát
+common_post	Đăng
+common_redo	Làm lại
+common_rename	Đổi tên
+common_save	Lưu
+common_save_copy	Lưu bản sao
+common_share	Chia sẻ
+common_sign	Ký
+common_today	Hôm nay
+common_tool_combine	Gộp tệp
+common_tool_comment	Nhận xét
+common_tool_compress	Nén PDF
+common_tool_create_pdf	Tạo PDF
+common_tool_crop	Cắt trang
+common_tool_draw	Vẽ
+common_tool_edit_pdf	Chỉnh sửa PDF
+common_tool_export	Xuất PDF
+common_tool_fill_sign	Điền và ký
+common_tool_highlight	Tô sáng
+common_tool_organize	Sắp xếp trang
+common_tool_read_aloud	Đọc thành tiếng
+common_tool_recognize_text	Nhận dạng văn bản
+common_tool_scan	Quét
+common_tool_set_password	Đặt mật khẩu
+common_undo	Hoàn tác
+common_wrong_password	Mật khẩu không chính xác.
+common_yesterday	Hôm qua
+common_your_name	Tên của bạn
+confirm_crop_all	Cắt mọi trang?
+confirm_crop_page	Cắt trang này?
+create_list	Danh sách việc cần làm
+create_note	Ghi chú mới
+create_photo_note	Ghi chú ảnh
+create_voice	Ghi âm ghi chú giọng nói
+desk_filter_images	Hình ảnh
+desk_filter_todo	Việc cần làm
+desk_highlights	Đoạn tô sáng
+desk_photos_to_pdf	Ảnh sang PDF
+desk_snapshots	Ảnh chụp
+desk_text	Văn bản
+desk_word_pdf	Pdf
+edit_colour	Màu
+edit_font	Phông chữ
+edit_underline	Gạch chân
+empty_audio_body	Chạm vào micrô và nói. Ghi chú giọng nói của bạn chỉ nằm trên điện thoại này.
+empty_audio_title	Nói gì đó đi
+empty_folders_title	Chưa có thư mục nào
+empty_images_body	Thêm ảnh vào ghi chú và chúng sẽ tập hợp ở đây.
+empty_images_title	Chưa có ảnh nào
+empty_lists_body	Đi chợ, xếp đồ, việc hôm nay: đánh dấu xong ngay trên thẻ.
+empty_lists_title	Chưa có danh sách nào
+empty_notes_body	Ghi lại một suy nghĩ, một kế hoạch, bất cứ điều gì.
+empty_notes_title	Bàn làm việc gọn gàng
+empty_pdfs_body	Mở một tệp, quét trang bằng máy ảnh, hoặc biến ảnh thành PDF.
+empty_pdfs_title	Chưa có PDF nào
+files_count#one	%1$d tệp
+files_count#other	%1$d tệp
+files_earlier	Trước đó
+files_error_save_downloads	Không lưu được tệp vào Downloads.
+files_kind_all	Tất cả tệp
+files_kind_images	Hình ảnh
+files_kind_mindmaps	Sơ đồ tư duy
+files_kind_pdf	PDF
+files_kind_sheets	Bảng tính
+files_kind_slides	Bài trình chiếu
+files_kind_text	Tệp văn bản
+files_kind_word	Tài liệu Word
+files_location_downloads	Downloads
+files_menu_reverse	Đảo thứ tự
+files_this_week	Tuần này
+fill_tab_image	Hình ảnh
+folder_add	Thêm vào thư mục
+folder_change_icon	Đổi biểu tượng
+folder_delete	Xóa thư mục
+folder_delete_title	Xóa thư mục này?
+folder_move	Chuyển vào thư mục
+folder_name_hint	Tên thư mục
+folder_new	Thư mục mới
+folder_take_out	Lấy ra khỏi thư mục
+format_pdf	PDF
+gm_bloom	Lan tỏa
+gm_bounce	Độ nảy
+gm_brightness	Độ sáng
+gm_chromatic	Viền lăng kính
+gm_duration	Thời lượng
+gm_fine_tune	Tinh chỉnh
+gm_press	Nhấn
+gm_speed	Tốc độ
+gm_spring	Độ đàn hồi của kính
+gm_spring_body	Cách kính phồng lên, bật quá đà rồi lắng lại. Chạm vào biểu đồ để tạm dừng.
+gm_stretch	Co giãn
+gm_transitions	Chuyển cảnh màn hình
+gm_wobble	Rung lắc
+home_about_combine	Gộp nhiều tệp thành một PDF
+home_about_comment	Nhận xét, tô sáng và vẽ
+home_about_compress	Giảm dung lượng PDF
+home_about_create	Chuyển hình ảnh và văn bản thành PDF
+home_about_crop	Cắt lề hoặc thay đổi kích thước trang
+home_about_edit	Thay đổi văn bản và hình ảnh
+home_about_edit_photo	Cắt, căn thẳng và điều chỉnh ảnh
+home_about_encryption	Đặt mật khẩu cho PDF hoặc gỡ mật khẩu vĩnh viễn
+home_about_export	Lưu PDF thành tài liệu, bảng tính, trang chiếu hoặc hình ảnh
+home_about_fill_sign	Điền biểu mẫu và ký
+home_about_organize	Sắp xếp lại, xoay, xóa và chèn trang
+home_about_read_aloud	Nghe nội dung PDF
+home_about_scan	Dùng máy ảnh quét tài liệu giấy
+home_about_split	Một PDF thành nhiều tệp
+home_add_folder	Thêm thư mục
+home_author_hint	Chạm để nhập tên hiển thị trong nhận xét
+home_author_title	Tên của bạn trong nhận xét
+home_category_all	Tất cả
+home_category_convert	Chuyển đổi
+home_category_edit	Chỉnh sửa
+home_category_move_down	Di chuyển xuống
+home_category_move_up	Di chuyển lên
+home_category_read	Đọc
+home_clear_recent	Xóa danh sách gần đây
+home_clear_suggestions	Xóa đề xuất
+home_continue	Tiếp tục
+home_copy_filename	Sao chép tên tệp
+home_duplicate	Nhân bản
+home_enter_name	Nhập tên
+home_export_as	Xuất thành…
+home_internal_storage	BỘ NHỚ TRONG
+home_just_now	Vừa xong
+home_keep_screen_on	Giữ màn hình luôn bật
+home_keep_screen_on_body	Giữ màn hình bật khi bạn đọc, tối đa 30 phút nếu không chạm.
+home_keyboard_shortcuts	Phím tắt
+home_keyboard_shortcuts_body	Khi có bàn phím: N hoặc Page Down để sang trang sau, P hoặc Page Up để về trang trước, phím mũi tên để cuộn, Ctrl+P để in, Ctrl và + hoặc − để thu phóng.
+home_leaving_body	Trang web sẽ mở trong trình duyệt của bạn.
+home_leaving_title	Rời Artefact
+home_legal_notice	Artefact được xây dựng trên engine Rust của PdfCraft do storytold làm, và trên PdfCraft cho Android do ArtCraft Team làm. MIT OR Apache-2.0. Artefact không liên kết với Adobe; Acrobat là nhãn hiệu của Adobe Inc.
+home_licences	Giấy phép mã nguồn mở
+home_list_on_device	Trên thiết bị
+home_list_recent	Gần đây
+home_list_starred	Đã đánh dấu
+home_new_scan	Quét mới
+home_offer_suggestions	Đề xuất các từ đã dùng khi điền biểu mẫu
+home_open_file	Mở tệp
+home_open_in_new_window	Mở trong cửa sổ mới
+home_open_with	Mở bằng
+home_photos	Ảnh
+home_print	In
+home_refresh	Làm mới
+home_remove_from_recent	Xóa khỏi danh sách gần đây
+home_report_problem	Báo cáo sự cố hoặc đề xuất tính năng
+home_scan_qr	Quét mã QR
+home_search_count	Hiển thị số lượng kết quả tìm kiếm
+home_search_count_body	Tìm trong tài liệu cho biết bạn đang ở kết quả nào và có bao nhiêu kết quả, như 3 trên 12.
+home_search_your_files	Tìm kiếm tệp
+home_settings	Cài đặt
+home_sort_by_date	Sắp xếp theo ngày
+home_sort_by_name	Sắp xếp theo tên
+home_source_code	Mã nguồn
+home_star	Đánh dấu
+home_status_bar_in_documents	Hiển thị thanh trạng thái trong tài liệu
+home_status_bar_in_documents_body	Thanh trạng thái hiện cùng thanh công cụ. Khi bạn chạm để ẩn chúng, trang dùng toàn bộ màn hình, kể cả quanh máy ảnh.
+home_tab_files	Tệp
+home_tab_tools	Công cụ
+home_tool_add_comment	Thêm nhận xét
+home_unstar	Bỏ đánh dấu
+home_version	Phiên bản %1$s (bộ máy %2$s)
+home_version_copied	Đã sao chép phiên bản
+info_author	Tác giả
+info_page_size	Khổ trang
+info_size	Kích thước
+info_slides	Số trang chiếu
+info_title	Tiêu đề
+info_where	Vị trí
+licences_art	Biểu tượng và hình minh họa
+licences_data	Dữ liệu
+licences_engines	Engine tài liệu
+licences_interface	Giao diện
+licences_intro	Artefact dựa trên các dự án mã nguồn mở này. Chạm vào một dự án để xem giấy phép; mũi tên sẽ mở mã nguồn.
+licences_platform	Nền tảng
+licences_role_app	Ứng dụng Android mà Artefact phát triển từ đó
+licences_role_bridge	Kết nối ứng dụng với các engine
+licences_role_cmaps	Văn bản tiếng Trung, Nhật và Hàn trong PDF
+licences_role_doc_fonts	Tài liệu dùng phông chữ điện thoại không có
+licences_role_icons	Biểu tượng
+licences_role_mascots	Các linh vật
+licences_role_ocr	Nhận dạng văn bản trong bản quét
+licences_role_pdf	Đọc, vẽ, sửa, ký và lưu PDF
+licences_role_pdf_fonts	Phông chữ cho PDF không nhúng phông
+licences_role_photos	Xử lý và chỉnh sửa ảnh của bạn
+licences_role_rust	Ngôn ngữ và thư viện của các engine
+licences_role_sheets	Bảng tính và công thức
+licences_role_signatures	Chữ ký đánh máy
+licences_role_slides	Bài trình chiếu và chế độ trình chiếu
+licences_role_titles	Tiêu đề trên bàn làm việc
+licences_role_tracker	Hiệu ứng co giãn của nút kéo bằng kính
+licences_role_ui_font	Phông chữ giao diện
+licences_role_word	Tài liệu Word, Markdown và văn bản
+licences_row	Xây dựng bằng mã nguồn mở
+licences_text_at_source	Toàn văn giấy phép nằm cùng mã nguồn.
+licences_type	Phông chữ
+lock_app	Khóa ứng dụng
+lock_app_body	Yêu cầu vân tay, khuôn mặt hoặc mã PIN điện thoại khi mở Artefact
+lock_locked	Artefact đã bị khóa
+lock_note_lock	Khóa ghi chú
+lock_note_locked	Đã khóa
+lock_note_unlock	Mở khóa ghi chú
+lock_unlock	Mở khóa
+lock_unlock_title	Mở khóa Artefact
+md_code	Mã
+md_open_as_pages	Mở dưới dạng trang
+mindmap_add_idea	Thêm ý tưởng
+mindmap_branch_colour	Màu nhánh
+mindmap_child	Ý con
+mindmap_dir_auto	Tự động
+mindmap_dir_ltr	Trái sang phải
+mindmap_dir_rtl	Phải sang trái
+mindmap_direction	Hướng
+mindmap_edit	Sửa
+mindmap_fit	Vừa màn hình
+mindmap_fold	Thu gọn
+mindmap_hint	Chạm vào một ý để chọn, chạm lần nữa để nhập. Kéo để di chuyển, hoặc thả lên ý khác.
+mindmap_indent	Thụt lề
+mindmap_layout	Bố cục
+mindmap_layout_balanced	Sơ đồ cân đối
+mindmap_layout_logic	Sơ đồ logic
+mindmap_layout_org	Sơ đồ tổ chức
+mindmap_layout_radial	Sơ đồ tỏa tròn
+mindmap_layout_timeline	Dòng thời gian
+mindmap_layout_tree	Sơ đồ cây
+mindmap_make	Biến thành sơ đồ tư duy
+mindmap_map_view	Dạng sơ đồ
+mindmap_no_matches	Không có kết quả
+mindmap_node_hint	Ý tưởng mới
+mindmap_outdent	Giảm thụt lề
+mindmap_outline	Dạng dàn ý
+mindmap_root_hint	Ý tưởng trung tâm
+mindmap_save_image	Lưu thành ảnh
+mindmap_save_opml	Xuất dưới dạng OPML
+mindmap_save_pdf	Lưu thành PDF
+mindmap_search	Tìm trong sơ đồ
+mindmap_sibling	Ý ngang hàng
+mindmap_style	Kiểu
+mindmap_title	Sơ đồ tư duy
+mindmap_unfold	Mở rộng
+msg_compress_no_gain	Tệp này đã nhỏ hết mức có thể.
+msg_copied	Đã sao chép
+msg_crop_all	Đã cắt mọi trang.
+msg_crop_page	Đã cắt trang.
+msg_no_password	PDF này không có mật khẩu để gỡ
+msg_no_password_yet	PDF này chưa có mật khẩu
+msg_no_text_to_export	PDF này không có văn bản để xuất. Hãy nhận dạng văn bản trước.
+msg_not_map	Tệp này không phải sơ đồ tư duy (OPML hoặc Excalidraw).
+msg_not_opml	Tệp này không phải dàn ý sơ đồ tư duy (OPML).
+msg_ocr_not_installed	Bản dựng này chưa cài nhận dạng văn bản.
+msg_ocr_nothing	Không có trang nào cần nhận dạng
+msg_read_aloud_encrypted	Không dùng được Đọc thành tiếng cho tài liệu có mật khẩu.
+msg_read_aloud_resumed	Đọc tiếp từ chỗ bạn dừng
+msg_read_aloud_start_over	Đọc lại từ đầu
+msg_saved_downloads	Đã lưu thành %1$s trong Downloads
+msg_saved_downloads_size	Đã lưu thành %1$s trong Downloads (%2$s)
+msg_split_pdf_only	Tách chỉ dùng được với PDF
+msg_split_saved#one	Đã lưu %d tệp vào Downloads
+msg_split_saved#other	Đã lưu %d tệp vào Downloads
+msg_suggestions_cleared	Đã xóa các gợi ý
+msg_voice_no_mic	Nhận xét giọng nói cần quyền truy cập micrô.
+msg_voice_no_storage	Không đủ bộ nhớ trống để ghi âm. Hãy giải phóng bớt dung lượng rồi thử lại.
+notes_add_item	Thêm mục
+notes_body_hint	Chạm vào đây để tiếp tục…
+notes_list_empty	Chưa có gì
+notes_list_title_hint	Tên danh sách
+notes_unpin	Bỏ ghim
+ocr_import_hint	Chọn srp.traineddata hoặc srp_latn.traineddata từ bộ tessdata_fast chính thức của Tesseract.
+ocr_import_model	Nhập tệp ngôn ngữ
+ocr_language	Ngôn ngữ nhận dạng văn bản
+ocr_remove_model	Xóa %1$s
+office_export_pdf	Xuất dưới dạng PDF
+office_save_as	Lưu dưới dạng
+pages_at_end	Ở cuối
+pages_at_start	Ở đầu
+pages_blank_page	Trang trống
+pages_extract	Trích xuất
+pages_from_file	Từ tệp khác
+pages_from_scan	Từ bản quét
+pages_insert	Chèn
+pages_rotate_left	Trái
+pages_rotate_right	Phải
+pages_title	Trang
+photo_adjust	Điều chỉnh
+photo_blacks	Màu đen
+photo_blur	Làm mờ
+photo_clarity	Độ rõ
+photo_contrast	Tương phản
+photo_crop	Cắt
+photo_draw	Vẽ
+photo_edit	Sửa ảnh
+photo_exposure	Phơi sáng
+photo_font_add	Thêm phông chữ…
+photo_font_choose	Phông chữ
+photo_font_sample	Aa
+photo_font_unusable	Tệp đó không phải phông chữ Artefact dùng được
+photo_free	Tự do
+photo_highlights	Vùng sáng
+photo_original	Gốc
+photo_preview	Xem trước
+photo_rotate	Xoay
+photo_saturation	Độ bão hòa
+photo_shadows	Vùng tối
+photo_sharpen	Làm nét
+photo_straighten	Làm thẳng
+photo_text	Chữ
+photo_texture	Làm mềm / Tạo vân
+photo_vibrance	Độ rực màu
+photo_vignette	Làm tối viền
+photo_whites	Màu trắng
+prefs_color_blue	Xanh dương
+prefs_color_green	Xanh lá
+prefs_color_pink	Hồng
+prefs_color_yellow	Vàng
+preview_edit	Sửa
+preview_unlock	Mở khóa
+qr_scan_prompt	Hướng máy ảnh vào mã QR
+qr_scanner	Quét mã QR
+quick_todo_add_tile	Ô Việc cần làm trong Cài đặt nhanh
+quick_todo_new_list	Danh sách mới
+read_aloud_back_15	Lùi 15 giây
+read_aloud_forward_15	Tiến 15 giây
+read_aloud_language_selected	Đã chọn
+read_aloud_no_voice	Cần có giọng đọc chuyển văn bản thành giọng nói trên điện thoại này.
+read_aloud_read_again	Đọc lại
+read_aloud_stop_reading	Dừng đọc
+read_aloud_system_default	Mặc định hệ thống (%1$s)
+read_aloud_voice_settings	Cài đặt giọng đọc
+root_licence_rust_terms	MIT, Apache-2.0 và các giấy phép tương thích; xem NOTICE trong mã nguồn
+root_open_link_title	Mở trang web
+root_skip	Bỏ qua
+rs_archive_n	Lưu trữ (%d)
+rs_arrange_categories	Sắp xếp danh mục
+rs_category_hidden	Danh mục của mục này đang ẩn
+rs_choose_pages_export	Chọn trang để xuất thành %s
+rs_completed_at	Hoàn thành %s
+rs_completion_unknown	Không rõ thời điểm hoàn thành
+rs_copy	Sao chép
+rs_deselect	Bỏ chọn
+rs_err_cant_read	Không thể đọc tệp này.
+rs_err_no_space	Không đủ dung lượng để lưu tệp này.
+rs_err_permission	Bị từ chối quyền. Không thể truy cập tệp này.
+rs_err_signed	Không thể thay đổi PDF đã ký theo cách này.
+rs_err_try_again	Đã xảy ra lỗi. Vui lòng thử lại.
+rs_experimental_glass	Kính lỏng thử nghiệm
+rs_experimental_glass_note	Giống Liquid Glass của Apple. Tắt phòng thí nghiệm vật liệu, tinh chỉnh và các hồ sơ kính.
+rs_experimental_glass_on	Tắt khi kính lỏng thử nghiệm đang bật.
+rs_export_voice_note	Xuất ghi chú thoại
+rs_exporting_as	Đang xuất sang %s…
+rs_file_name_change	Tên tệp: %s. Đổi
+rs_first_12_used	Chỉ 12 tệp đầu tiên được sử dụng.
+rs_glass_clear	Trong
+rs_glass_refraction	Khúc xạ
+rs_glass_thickness	Độ dày
+rs_glass_tinted	Phủ màu
+rs_hide_category	Ẩn danh mục này
+rs_insert_page_after	Chèn trang phía sau
+rs_level_high	Cao
+rs_level_low	Thấp
+rs_level_medium	Trung bình
+rs_my_qr	QR của tôi
+rs_new_password	Mật khẩu mới
+rs_ocr_about	Đọc chữ trên các trang đã quét và thêm lớp văn bản vô hình để bạn tìm kiếm, sao chép và đánh dấu.
+rs_ocr_done	Đã nhận dạng văn bản. Giờ bạn có thể chọn, sao chép và tìm kiếm.
+rs_ocr_skip	Bỏ qua trang đã có văn bản
+rs_ocr_title	PDF có thể tìm kiếm
+rs_open_recent	Mở mục gần đây
+rs_pin	Ghim
+rs_plus_menu	Menu +
+rs_plus_menu_empty	Menu đang trống nên nút + mở danh sách này. Hãy bật một mục.
+rs_plus_menu_hint	Bật hoặc tắt các mục. Kéo các chấm để sắp xếp lại.
+rs_plus_menu_note	Các mục hiển thị và thứ tự của chúng
+rs_qr_scanner	Trình quét QR
+rs_reorder	Sắp xếp lại %s
+rs_repeat_password	Nhập lại mật khẩu
+rs_rotate_left	Xoay trái
+rs_rotate_right	Xoay phải
+rs_saved_n_downloads	Đã lưu %s vào Tải xuống
+rs_select	Chọn
+rs_select_pages	Chọn trang
+rs_split_pdf	Tách PDF
+rs_split_saved	Đã lưu các phần vào Tải xuống
+rs_texture	Kết cấu
+rs_tool_pdf_only	Công cụ này dùng cho PDF
+rs_unlock_hint	PDF này được bảo vệ bằng mật khẩu. Nhập mật khẩu để làm việc với nó.
+rs_untitled_list	Danh sách chưa đặt tên
+saved_links	Liên kết đã lưu
+saved_links_delete	Xóa liên kết này?
+saved_links_delete_folder_body	Các liên kết trong thư mục này sẽ trở về mục Liên kết đã lưu.
+saved_links_empty	Chưa có liên kết nào ở đây. Nhấn «Thêm liên kết» để lưu một liên kết.
+saved_links_invalid	Nhập địa chỉ web hợp lệ bắt đầu bằng http:// hoặc https://.
+saved_links_no_folder	Không có thư mục
+saved_links_title_hint	Tiêu đề (không bắt buộc)
+seed_list_1	Chọn chủ đề
+seed_list_2	Tùy chỉnh thanh công cụ
+seed_list_3	Thử Xem nhanh
+seed_list_title	Làm quen
+seed_note_body	Mỗi ngày là một khởi đầu mới. Hãy đón nhận nó bằng **hy vọng và can đảm**, và để mỗi khoảnh khắc truyền cảm hứng cho bạn lớn lên và tỏa sáng **rực rỡ hơn** trước.
+seed_note_title	Suy nghĩ trong ngày
+service_notification_paused	Đã tạm dừng
+settings_about	Giới thiệu
+settings_app_appearance	Giao diện ứng dụng
+settings_credits_body	Artefact được xây dựng trên mã nguồn mở: các engine PdfCraft, WordCraft, DeckCraft, GridCraft và LightCraft của storytold, PdfCraft cho Android của ArtCraft Team, và kính lỏng của Kyant0.
+settings_custom	Tùy chỉnh
+settings_customize_dock	Tùy chỉnh thanh dock
+settings_export_library	Xuất thư viện
+settings_export_library_failed	Không thể xuất thư viện.
+settings_export_library_scope	Lưu ghi chú, thư mục và tệp đa phương tiện vào tệp ZIP. Ghi chú đã khóa, tài liệu được liên kết và cài đặt sẽ được loại trừ.
+settings_forms	Biểu mẫu
+settings_glass	Kính
+settings_glass_crystal	Pha lê
+settings_glass_frosted	Mờ
+settings_glass_lite	Nhẹ
+settings_glass_motion	Kính lỏng & chuyển động
+settings_haptics	Phản hồi rung
+settings_home_categories	Danh mục trang chủ
+settings_home_categories_body	Chọn các thẻ hiện trên màn hình chính và thứ tự của chúng. Tắt hết để có màn hình chính đơn giản hơn, không có thẻ.
+settings_home_shortcut	Lối tắt trên màn hình chính
+settings_keep_copies	Giữ bản sao của tệp đã mở
+settings_keep_copies_body	Gần đây mở lại mọi tệp ứng dụng khác đã chia sẻ. Khi tắt, chỉ giữ các tệp mới nhất, tối đa 200 MB
+settings_language	Ngôn ngữ ứng dụng
+settings_language_body	Chọn ngôn ngữ hiển thị trong Artefact.
+settings_language_system	Mặc định hệ thống (%1$s)
+settings_look	Giao diện & cảm nhận
+settings_motion	Chuyển động nút
+settings_open_button	Nút Mở trong tài liệu
+settings_open_button_body	Trong tài liệu, nút Chia sẻ trở thành nút Mở, để mở tệp khác. Nhấn giữ để chia sẻ.
+settings_open_in_night_mode	Luôn mở PDF và tài liệu ở chế độ ban đêm
+settings_open_in_night_mode_body	Mở mỗi PDF và tài liệu với chế độ ban đêm đã bật.
+settings_pdf_recents_cards	Thẻ PDF riêng trong ứng dụng gần đây
+settings_pdf_recents_cards_body	Mở mỗi tệp PDF trong một thẻ riêng trên màn hình ứng dụng gần đây của Android.
+settings_personalization	Cá nhân hóa
+settings_quick_preview	Xem trước nhanh
+settings_quick_preview_body	Tệp do ứng dụng khác mở sẽ hiện trước trong một thẻ nổi phía trên chúng
+settings_read_aloud_language	Ngôn ngữ đọc thành tiếng
+settings_read_aloud_language_body	Chọn ngôn ngữ dùng để đọc tài liệu thành tiếng.
+settings_reading	Đọc
+settings_show_welcome	Xem lại màn hình chào mừng
+settings_theme_dark	Tối
+settings_theme_light	Sáng
+settings_theme_system	Tự động
+settings_toolbar_labels	Nhãn thanh công cụ
+settings_toolbar_labels_body	Hiển thị tên từng công cụ bên dưới biểu tượng.
+settings_wallpaper	Hình nền
+settings_wallpaper_aurora	Cực quang
+settings_wallpaper_custom	Thư viện ảnh
+settings_wallpaper_failed	Không dùng được ảnh đó
+settings_wallpaper_liquid	Chất lỏng
+settings_your_name	Tên của bạn
+settings_your_name_hint	Hiện phía trên lời chào ở Hôm nay
+sheet_clear	Xóa nội dung
+sheet_comma	Dấu phân cách hàng nghìn
+sheet_fill	Màu nền
+sheet_fill_none	Không tô nền
+sheet_insert_column	Chèn cột
+sheet_insert_row	Chèn hàng
+sheet_not_found	Không tìm thấy
+sheet_open_link	Mở liên kết
+sheet_percent	Phần trăm
+sheet_tap_to_type	Chạm để nhập giá trị hoặc =công thức
+sheet_wrap	Xuống dòng tự động
+sign_password_mismatch	Mật khẩu không khớp.
+sign_section_email	Email (không bắt buộc)
+thought_title	Suy nghĩ trong ngày
+thoughts_audios	Âm thanh
+thoughts_create_new	Tạo mới
+thoughts_empty	Chưa có gì ở đây. Tạo một cái bên dưới.
+today_afternoon	Chào buổi chiều
+today_all_done	Không còn việc gì
+today_evening	Chào buổi tối
+today_morning	Chào buổi sáng
+today_night	Chúc ngủ ngon
+today_overview	Tổng quan hôm nay
+tool_edit_photo	Chỉnh sửa ảnh
+tool_encryption	Mã hóa
+tool_split	Tách
+tool_text_to_pdf	Văn bản sang PDF
+toolbar_tool_text	Văn bản
+tools_about_passwords	Thông tin về mật khẩu
+tools_about_passwords_body	Bản sao được mã hóa bằng AES-256. Hãy giữ mật khẩu cẩn thận: không thể khôi phục nó. Để gỡ mật khẩu sau này, mở bản sao bằng mật khẩu đó rồi chọn Gỡ mật khẩu.
+tools_add_files	Thêm tệp
+tools_all_pages	Tất cả trang
+tools_browse_files	Duyệt tệp
+tools_compress_action	Nén
+tools_compress_high	Nén cao
+tools_compress_high_desc	Tệp nhỏ nhất, hình ảnh kém sắc nét hơn
+tools_compress_low	Nén thấp
+tools_compress_low_desc	Tệp lớn hơn, hình ảnh sắc nét nhất
+tools_compress_medium	Nén vừa
+tools_compress_medium_desc	Cân bằng dung lượng và chất lượng
+tools_compression_level	Mức nén:
+tools_create_from_text	Nhập hoặc dán văn bản
+tools_create_title	Chọn tệp để tạo PDF
+tools_current_page	Trang hiện tại
+tools_export_action	Xuất
+tools_export_document	Tài liệu
+tools_filter_auto_colour	Màu tự động
+tools_filter_grayscale	Thang độ xám
+tools_filter_light_text	Văn bản sáng
+tools_filter_original	Gốc
+tools_filter_whiteboard	Bảng trắng
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	Định dạng văn bản có định dạng (rtf)
+tools_format_text	Văn bản thuần (txt)
+tools_format_word	Word (docx)
+tools_or_make_new	Hoặc tạo mới
+tools_page_number	Trang %1$d
+tools_page_of	Trang %1$d / %2$d
+tools_password_rule	Dùng 6 đến 128 ký tự: chữ cái, chữ số và ký hiệu, không có dấu cách.
+tools_reset	Đặt lại
+tools_scan_document	Quét tài liệu
+tools_set_password_body	Lưu bản sao cần mật khẩu để mở
+tools_split_bookmarks	Tại mỗi dấu trang
+tools_split_bookmarks_desc	Mỗi dấu trang cấp cao nhất một tệp, đặt theo tên dấu trang
+tools_split_every	Cứ mỗi %1$d trang
+tools_split_how	Cách tách
+tools_split_one_page	PDF này chỉ có một trang.
+tools_split_pages	Mỗi trang một tệp
+tools_split_then	Sau đó
+tools_text_hint	Nhập hoặc dán văn bản tại đây
+tools_text_name	Tên (không bắt buộc)
+tools_unlock_action	Gỡ mật khẩu
+tools_unlock_body	Lưu bản sao có thể mở mà không cần mật khẩu. Các hạn chế in, sao chép và chỉnh sửa cũng được gỡ bỏ.
+tools_unlock_title	PDF này được bảo vệ bằng mật khẩu
+trash_erase	Xóa vĩnh viễn
+trash_restore	Khôi phục
+ui_hide_password	Ẩn mật khẩu
+ui_show_password	Hiện mật khẩu
+viewer_add_comment	Thêm nhận xét
+viewer_add_image	Thêm hình ảnh
+viewer_add_text	Thêm văn bản
+viewer_copy_text	Sao chép văn bản
+viewer_find_in_document	Tìm trong tài liệu
+viewer_find_next	Tiếp theo
+viewer_find_previous	Trước
+voice_export	Lưu vào Downloads
+voice_export_name	Ghi chú giọng nói
+voice_import	Nhập âm thanh
+voice_imported	Đã thêm âm thanh vào bàn làm việc
+voice_limit_warning	Bản ghi sẽ dừng sau 30 phút.
+voice_mic_failed	Không thể khởi động micrô. Có thể ứng dụng khác đang sử dụng micrô.
+voice_mic_rationale	Artefact cần micrô để ghi nhận xét bằng giọng nói. Bạn có thể cho phép trong cài đặt của ứng dụng.
+voice_mic_title	Dùng micrô?
+voice_name_hint	Tên
+voice_name_it	Đặt tên
+voice_name_title	Đặt tên ghi chú giọng nói này
+voice_not_now	Để sau
+voice_note	Ghi chú giọng nói
+voice_nothing_recorded	Không có gì được ghi âm.
+voice_open_settings	Mở cài đặt
+voice_record_again	Ghi âm lại
+voice_record_comment	Ghi âm nhận xét
+voice_saved	Đã lưu ghi chú giọng nói
+voice_stop_recording	Dừng ghi âm
+voice_too_short	Quá ngắn để giữ lại. Giữ lâu hơn một chút nhé.
+welcome_card_overview	Tổng quan hôm nay
+welcome_desk_accent	ở cùng một chỗ.
+welcome_desk_body	PDF, ghi chú, danh sách việc cần làm, ảnh và ghi chú giọng nói nằm cạnh nhau, mỗi thứ trên một thẻ riêng.
+welcome_desk_eyebrow	Một bàn làm việc
+welcome_desk_title	Mọi thứ bạn tạo,
+welcome_hello_title	Xin chào,
+welcome_promise_1	Không bao giờ có quảng cáo
+welcome_promise_2	Không cần tạo tài khoản
+welcome_promise_3	Tệp của bạn không bao giờ rời khỏi điện thoại
+welcome_promise_accent	chỉ của bạn.
+welcome_promise_body	Artefact miễn phí và mã nguồn mở, cho tất cả mọi người.
+welcome_promise_eyebrow	Lời hứa của chúng tôi
+welcome_promise_title	Của bạn, và
+welcome_tools_accent	điền biểu mẫu.
+welcome_tools_body	Tô sáng, nhận xét, ký, sửa văn bản, điền biểu mẫu, quét giấy và nhận dạng chữ, tất cả trên điện thoại của bạn.
+welcome_tools_eyebrow	Công cụ PDF thực thụ
+welcome_tools_title	Đọc, ký và
+whatsnew_better_eyebrow	Cải tiến
+whatsnew_done_accent	Artefact
+whatsnew_done_body	Cảm ơn Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 và FeiLiuEM vì các pull request, và mọi người đã báo lỗi và thử nghiệm.
+whatsnew_e_files	Tệp nhanh hơn
+whatsnew_e_files_body	Nhãn loại tệp dưới ô tìm kiếm, Sao chép tên tệp và Gần đây từ biểu tượng ứng dụng.
+whatsnew_e_home	Trang chủ theo cách của bạn
+whatsnew_e_home_body	Bộ lọc Thư mục, vuốt giữa các danh mục và chọn lối tắt cạnh nút +.
+whatsnew_e_languages	Tiếng Thổ Nhĩ Kỳ
+whatsnew_e_languages_body	Artefact giờ có tiếng Thổ Nhĩ Kỳ, và mọi ngôn ngữ đều đầy đủ.
+whatsnew_e_notes	Ghi chú sinh động hơn
+whatsnew_e_notes_body	Markdown hiện khi bạn gõ, danh sách tự tiếp tục, liên kết có thể chạm và văn bản sao chép chỉ một chạm.
+whatsnew_e_ocr	Nhận dạng tiếng Serbia
+whatsnew_e_ocr_body	Bản quét chữ Kirin và Latinh, ngoại tuyến.
+whatsnew_e_photo	Thu phóng trong trình sửa ảnh
+whatsnew_e_photo_body	Chụm để xem chi tiết khi chỉnh sửa.
+whatsnew_e_preview	Ứng dụng trong Xem nhanh
+whatsnew_e_preview_body	Chọn những ứng dụng mà Mở hiển thị trong Xem nhanh.
+whatsnew_e_reader	Đọc thư thái hơn
+whatsnew_e_reader_body	Khóa độ sáng, ẩn thanh công cụ và sao chép dưới dạng ảnh.
+whatsnew_e_sheets	Đổi cỡ cột bảng tính
+whatsnew_e_sheets_body	Kéo tiêu đề hàng hoặc cột để đổi kích thước.
+whatsnew_e_smooth	Trang chủ mượt hơn
+whatsnew_e_smooth_body	Menu thẻ không còn giật khi cuộn.
+whatsnew_f_archive	Lưu trữ việc cần làm
+whatsnew_f_archive_body	Việc đã xóa được giữ trong kho lưu trữ của mỗi danh sách.
+whatsnew_f_audio	Nhạc vẫn phát
+whatsnew_f_audio_body	Âm thanh tiếp tục khi bạn đọc và khi Artefact chạy nền.
+whatsnew_f_deleted	Đã xóa gần đây
+whatsnew_f_deleted_body	Tệp đã xóa được giữ ở đó một thời gian, và lưu bản sao vẫn giữ bản gốc.
+whatsnew_f_eraser	Tẩy khi vẽ
+whatsnew_f_eraser_body	Xóa cả nét hoặc chỉ một phần, với một lần Hoàn tác cho tất cả.
+whatsnew_f_highlights	Xuất phần đánh dấu
+whatsnew_f_highlights_body	Lưu phần tô sáng và gạch chân của PDF dưới dạng văn bản hoặc Markdown.
+whatsnew_f_library	Xuất thư viện
+whatsnew_f_library_body	Lưu ghi chú, thư mục và nội dung của chúng thành tệp ZIP từ Cài đặt.
+whatsnew_f_links	Liên kết trong PDF
+whatsnew_f_links_body	Thêm liên kết web và liên kết đến trang khác trong trình sửa PDF.
+whatsnew_f_qr	Mã QR
+whatsnew_f_qr_body	Tạo và tùy chỉnh mã QR trong Công cụ, lưu mục yêu thích, xuất PNG hoặc PDF, tạo hàng loạt từ CSV và quét từ ảnh.
+whatsnew_f_saved_links	Xem trước liên kết
+whatsnew_f_saved_links_body	Xem trước liên kết trong ghi chú và PDF, rồi lưu chúng vào Liên kết đã lưu.
+whatsnew_f_tabs	Thẻ PDF
+whatsnew_f_tabs_body	Chuyển giữa các PDF đang mở, mỗi tệp giữ nguyên chỗ bạn đang đọc.
+whatsnew_f_typed_sign	Chữ ký gõ
+whatsnew_f_typed_sign_body	Gõ tên bạn trong Điền và ký thay vì vẽ.
+whatsnew_fixed_eyebrow	Lỗi đã sửa
+whatsnew_hello_body	Mã QR theo ý bạn, thẻ PDF, chữ ký gõ, Đã xóa gần đây và nhiều hơn nữa. Đây là những thay đổi trong %1$s.
+whatsnew_new_eyebrow	Tính năng mới
+whatsnew_row	Có gì mới
+whatsnew_x_chinese	Chữ Trung trong hộp văn bản hiện đúng như đã viết, không còn dấu hỏi.
+whatsnew_x_crop	Cắt tất cả trang của PDF hoạt động trở lại.
+whatsnew_x_hidden	Các nút ẩn của trình đọc không còn phản hồi khi chạm.
+whatsnew_x_photo_save	Chỉnh sửa ảnh được giữ lại nếu lưu thất bại.
+whatsnew_x_quick_todo	Việc cần làm nhanh mở trên màn hình chính mà không lóe đen.
+whatsnew_x_recent	Tệp chia sẻ từ ứng dụng khác lại mở được từ Gần đây.
+whatsnew_x_retyped	Chữ PDF được gõ lại không còn bị ẩn.
+whatsnew_x_rotate	Chữ trong PDF vẫn sắc nét khi xoay ngang.
+whatsnew_x_tabs	Tên trang tính dài nằm gọn trong thẻ.
+whatsnew_x_wallpaper	Chữ dễ đọc trên hình nền tùy chỉnh.
+word_align_center	Căn giữa
+word_align_left	Căn trái
+word_align_right	Căn phải
+word_body_text	Văn bản thường
+word_bold	Đậm
+word_bullets	Dấu đầu dòng
+word_edit	Sửa tài liệu
+word_heading	Tiêu đề
+word_italic	Nghiêng
+word_numbering	Đánh số

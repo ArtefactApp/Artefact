@@ -29,6 +29,8 @@ mod highlights;
 mod markdown;
 mod office;
 mod photo;
+mod scan;
+pub use scan::scan_look;
 mod ppt;
 mod sheets;
 mod slides;
@@ -248,6 +250,15 @@ pub fn digital_id_info(path: String, password: String) -> Result<DigitalIdInfo, 
     })
 }
 
+/// The folders whose font files added text may be drawn from: the phone's own font folders and the
+/// app's folder of fonts the user added (GitHub issue 142: other scripts came out as `?`). A font
+/// anywhere else is never read, even when a document's text names it. Call at start-up.
+#[uniffi::export]
+pub fn allow_font_dirs(dirs: Vec<String>) {
+    let dirs: Vec<std::path::PathBuf> = dirs.into_iter().map(std::path::PathBuf::from).collect();
+    pdfcraft_fonts::runtime::allow_font_dirs(&dirs);
+}
+
 /// The engine version (`0.6.0`).
 #[uniffi::export]
 pub fn engine_version() -> String {
@@ -276,6 +287,19 @@ pub struct ReadingBlock {
     pub text: String,
     pub range: TextRange,
     pub glyph_of_char: Vec<u32>,
+}
+
+/// A mark of a Word page: a cell fill (`kind` 0), a table line (1) or a picture (2), in page points
+/// (top-left origin); `color` is 0xRRGGBB.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WordMark {
+    pub kind: u8,
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub width: f32,
+    pub color: u32,
 }
 
 /// A search hit: where it is, and the rectangles that cover it (points, top-left origin, flattened
@@ -606,6 +630,11 @@ impl MobileSession {
     /// The reader's language as a BCP 47 tag (`en-US`): documents that give no paper size (plain
     /// text, Markdown, HTML) open on that region's paper.
     pub fn set_locale(&self, tag: String) {
+        // Form date fields write month and weekday names in the reader's language too.
+        let tag_lc = tag.replace('_', "-").to_ascii_lowercase();
+        let base = tag_lc.split('-').next().unwrap_or("").to_string();
+        let code = if pdfcraft_engine::dates::date_language(&tag_lc).is_some() { tag_lc.clone() } else { base };
+        pdfcraft_engine::dates::use_form_date_language(&code);
         *self.locale.lock().unwrap_or_else(PoisonError::into_inner) = Some(tag);
     }
 
@@ -986,6 +1015,12 @@ impl MobileSession {
     pub fn word_paragraph_at(&self, doc: u64, page: u32, x: f32, y: f32) -> Result<Option<WordParagraph>, MobileError> {
         let d = self.office(doc).ok_or(MobileError::NoDocument(doc))?;
         d.as_word().ok_or(MobileError::NoDocument(doc))?.paragraph_at(page, x, y)
+    }
+
+    /// The table lines, cell fills and pictures of page `page` of Word document `doc`.
+    pub fn word_marks(&self, doc: u64, page: u32) -> Result<Vec<WordMark>, MobileError> {
+        let d = self.office(doc).ok_or(MobileError::NoDocument(doc))?;
+        d.as_word().ok_or(MobileError::NoDocument(doc))?.marks(page)
     }
 
     /// Where Word document `doc`'s caret is, and its selection.

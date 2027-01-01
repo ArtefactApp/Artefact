@@ -14,6 +14,7 @@ pub mod embedding;
 mod encodings;
 pub mod fallback;
 pub mod pdf;
+pub mod runtime;
 mod script;
 mod shaping;
 pub mod source_shaping;
@@ -29,8 +30,10 @@ pub use script::{
     open_cjk_face, outline_has, script_missing, script_outline,
 };
 pub use shaping::{
-    ShapedCluster, ShapedScript, arabic_glyph, arabic_has, hebrew_has, shape_arabic, shape_hebrew, shape_inter, shape_thai, shaped_glyph, thai_has,
+    ShapedCluster, ShapedScript, arabic_glyph, arabic_has, hebrew_has, shape_arabic, shape_face, shape_hebrew, shape_inter, shape_thai, shaped_glyph,
+    thai_has,
 };
+pub use runtime::FontFile;
 pub use std14::Std14;
 
 /// Advance of `s` in Helvetica at `size` points, using the exact standard-14 metrics.
