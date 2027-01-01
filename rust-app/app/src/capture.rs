@@ -655,6 +655,68 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
         // each glass mode: the bar around it, and the mean brightness of the
         // leading capsule per frame (a dark flash shows as a dip). The Aa
         // button's place comes from `AA_X` and `AA_Y` (points) if set.
+        // Menus folding back into their buttons, every frame at 120 Hz, in
+        // each appearance, light and dark: the viewer's More, the note's Aa and
+        // the desk's chip menu, cropped round the button. A button must come
+        // back whole, never seen through the fold's glass.
+        "folds" => {
+            let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            for tag in ["plain", "legacy-surface", "legacy-clear", "experimental", "clean"] {
+                for night in [false, true] {
+                    for what in ["more", "aa", "chip"] {
+                        // FOLDS_ONLY=what:tag:light|dark records one of them.
+                        let me = format!("{what}:{tag}:{}", if night { "dark" } else { "light" });
+                        if std::env::var("FOLDS_ONLY").is_ok_and(|o| o != me) {
+                            continue;
+                        }
+                        let route = match what {
+                            "more" => Route::Viewer(DocId(1)),
+                            "aa" => Route::Note(NoteId(1)),
+                            _ => Route::Home,
+                        };
+                        let mut app = crate::ArtefactApp::at(route);
+                        app.data.onboarded = true;
+                        app.data.home_shortcut = 0;
+                        if night {
+                            app.data.theme = crate::mock::ThemeChoice::Dark;
+                        }
+                        let mut rig = Rig::new(app, size)?;
+                        rig.host.ctx.theme.legacy_glass = tag.starts_with("legacy");
+                        rig.host.ctx.theme.legacy_surface = if tag == "legacy-clear" { 0.0 } else { 0.3 };
+                        rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                        rig.app.data.prefs.clean = tag == "clean";
+                        rig.step(&still);
+                        rig.settle(2.5);
+                        let (at, shut, top) = match what {
+                            "more" => (vec2(412.0 - 38.0, 38.0), vec2(60.0, 700.0), 0.0),
+                            "aa" => (vec2(356.0, 842.0), vec2(60.0, 420.0), 780.0),
+                            _ => (vec2(135.0, 180.0), vec2(380.0, 860.0), 130.0),
+                        };
+                        if what == "chip" {
+                            rig.step(&[Event::PointerMoved(at), Event::PointerDown]);
+                            rig.wait(50);
+                            rig.step(&[Event::PointerUp]);
+                        } else {
+                            rig.click(at);
+                        }
+                        rig.step(&still);
+                        rig.settle(1.5);
+                        rig.click(shut);
+                        let mut frames = Vec::new();
+                        for _ in 0..40 {
+                            rig.wait(1);
+                            let f = rig.grab(top, 1.0);
+                            let x0 = ((at.x - 70.0).max(0.0) * 2.0) as u32;
+                            let w = (140.0 * 2.0) as u32;
+                            let h = (110.0 * 2.0f32).min(f.height() as f32) as u32;
+                            frames.push(image::imageops::crop_imm(&f, x0.min(f.width() - w), 0, w, h).to_image());
+                        }
+                        sheet(&frames, 10, &format!("{dir}/fold-{what}-{tag}-{}.png", if night { "dark" } else { "light" }))?;
+                    }
+                }
+            }
+            Ok(())
+        }
         "note-aa" => {
             let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
             let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
