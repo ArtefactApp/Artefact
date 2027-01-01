@@ -447,7 +447,16 @@ impl Shell {
         match &self.transition {
             None => {
                 let route = nav.current();
-                draw(ctx, route, area, nav);
+                // While a menu morphs, the page under it is drawn once and
+                // held as a picture, as the
+                // Kotlin app does: each frame only the menu is drawn again
+                // and the page is composited, instead of all of it under
+                // the menu's travel with every glass of it.
+                if ctx.morph_near() && hold_under_menus() {
+                    ctx.still_layer(("page", route), |ctx| draw(ctx, route, area, nav));
+                } else {
+                    draw(ctx, route, area, nav);
+                }
             }
             Some(t) => {
                 let to = nav.current();
@@ -538,4 +547,11 @@ impl Shell {
             }
         }
     }
+}
+
+/// `RUST_GLASS_HOLD_MENUS=0` draws the page under a moving menu live, as
+/// before, for comparing.
+fn hold_under_menus() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RUST_GLASS_HOLD_MENUS").is_none_or(|v| v != "0"))
 }
