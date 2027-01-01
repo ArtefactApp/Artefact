@@ -13,7 +13,7 @@ plugins {
 // app people have (same id, same key: an update). Without it, a test app that installs beside it.
 val releaseStore = System.getenv("CLEARPDF_UPLOAD_STORE_FILE")?.takeIf { it.isNotBlank() }?.let(::file)
 // The Kotlin app's version code: above 3.0.0-beta.13's, whichever ABI was installed.
-val appVersion = (findProperty("artefact.version") as String?) ?: "3.0.0-beta.14"
+val appVersion = providers.gradleProperty("artefact.version").get()
 val appVersionCode = run {
     val m = requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)(?:-[a-z]+(?:\.(\d+))?)?""").matchEntire(appVersion)) { appVersion }
     val (major, minor, patch) = (1..3).map { m.groupValues[it].toInt() }

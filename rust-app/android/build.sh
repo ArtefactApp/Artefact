@@ -57,7 +57,7 @@ fi
 glass_dir="$(cargo metadata --format-version 1 --manifest-path "$root/Cargo.toml" | python -c "import json,sys,os; d=json.load(sys.stdin); print(os.path.dirname(next(p['manifest_path'] for p in d['packages'] if p['name']=='rust-glass')))")"
 
 cd "$here/android"
-./gradlew --no-daemon -q assembleRelease -PrustGlassJava="$glass_dir/android/java"
+./gradlew --no-daemon -q assembleRelease -PrustGlassJava="$glass_dir/android/java" \n    ${ARTEFACT_VERSION:+"-Partefact.version=$ARTEFACT_VERSION"}
 apk="$here/android/build/outputs/apk/release/artefact-rustui-release.apk"
 echo "$apk"
 
