@@ -20,7 +20,7 @@ use rust_glass::material::GlassShape;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::{BEAT, tinted};
-use rust_glass::widgets::popup::{fold_offset, fill_alpha, glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_fill, publish_look};
+use rust_glass::widgets::popup::{above_morph, fold_offset, fill_alpha, glyph_alpha, hand_over, popup, popup_from, popup_progress, publish_fill, publish_look};
 use rust_glass::widgets::press::PressEffect;
 
 use crate::screens::viewer::icons::{self, Glyph};
@@ -609,18 +609,22 @@ fn mode_items<A: Copy>(
     let pill_in = if leaving { smoothstep(0.45, 1.0, mt) } else { smoothstep(0.3, 0.9, mt) };
     let pc = vec2(pair.min.x + PAIR_END + (gels[2].rect.center().x - cells[2].center().x), cy);
     // Never a speck of blue at the very end of leaving.
-    if pill_in > if leaving { 0.16 } else { 0.001 } {
-        let k = if leaving { pill_in } else { 0.7 + 0.3 * pill_in } * gels[2].scale;
-        let pill = Rect::from_center_size(pc, PILL * k);
-        ui.opacity = base * if leaving { 1.0 } else { pill_in } * fold;
-        ui.painter().fill(pill, Corner::Capsule, Color::BLUE);
-        md.button.symbol.draw(ui, pc, k, Color::WHITE);
-    }
-    // More's dots, from the circle's middle to the capsule's end.
-    ui.opacity = base * fold;
-    let dots = vec2(circle0.center().x + (end - PAIR_END - circle0.center().x) * mt, cy);
-    let dots = dots + vec2(gels[3].rect.center().x - cells[3].center().x, 0.0);
-    more.symbol.draw(ui, dots, gels[3].scale, ink);
+    // Above the fold of More's menu, which the capsule is: under it they were
+    // seen through its glass as they came back.
+    above_morph(ui, mid, |ui| {
+        if pill_in > if leaving { 0.16 } else { 0.001 } {
+            let k = if leaving { pill_in } else { 0.7 + 0.3 * pill_in } * gels[2].scale;
+            let pill = Rect::from_center_size(pc, PILL * k);
+            ui.opacity = base * if leaving { 1.0 } else { pill_in } * fold;
+            ui.painter().fill(pill, Corner::Capsule, Color::BLUE);
+            md.button.symbol.draw(ui, pc, k, Color::WHITE);
+        }
+        // More's dots, from the circle's middle to the capsule's end.
+        ui.opacity = base * fold;
+        let dots = vec2(circle0.center().x + (end - PAIR_END - circle0.center().x) * mt, cy);
+        let dots = dots + vec2(gels[3].rect.center().x - cells[3].center().x, 0.0);
+        more.symbol.draw(ui, dots, gels[3].scale, ink);
+    });
     // Undo and Redo, as their drop parts from it.
     let glyphs_in = if leaving { smoothstep(0.65, 1.0, mt) } else { smoothstep(0.45, 1.0, mt) };
     for (i, x) in [(0, undo.min.x + PAIR_END), (1, undo.max.x - PAIR_END)] {
@@ -775,7 +779,7 @@ pub fn menu_circle(
     let fade = glyph_alpha(ui.ctx, r.id, 0.22);
     if fade > 0.001 {
         let ink = adaptive_ink(ui, r.rect);
-        symbol.draw(ui, r.rect.center(), 1.0, ink.fade(fade));
+        above_morph(ui, r.id, |ui| symbol.draw(ui, r.rect.center(), 1.0, ink.fade(fade)));
     }
     if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
         n.label(label);
@@ -827,7 +831,11 @@ fn title<A: Copy>(
         let shown = glyph_alpha(ui.ctx, id, 0.22);
         let under = fill_alpha(ui.ctx, id);
         let nudge = fold_offset(ui.ctx, id);
-        let mut p = ui.painter();
+        let mut layer = ui.layer;
+        above_morph(ui, id, |ui| layer = ui.layer);
+        let mut p = ui.ctx.painter(layer, ui.clip);
+        p.mask = ui.mask;
+        p.opacity = ui.opacity;
         p.fill(disc.translate(nudge), Corner::Capsule, shade.fade((1.0 - 0.45 * held) * under));
         let grey = if dark { Color::white(0.6) } else { Color::black(0.46) };
         let a = c + vec2(-3.9, -1.0);
@@ -1186,11 +1194,16 @@ fn group<A: Copy>(
         let c = vec2(centres[i] + (gels[i].rect.center().x - cells[i].1.center().x), rect.center().y);
         let on = ui.ctx.animate_bool(id.with(("on", i)), item.active, Tuning::new(0.2, 1.0)) * shown[i];
         let on = on * gone;
+        // Above the menu's fold while the capsule is its button.
+        let over = |ui: &mut Ui, f: &mut dyn FnMut(&mut Ui)| match out_mid {
+            Some(mid) => above_morph(ui, mid, |ui| f(ui)),
+            None => f(ui),
+        };
         if on > 0.001 {
             let w = (item.symbol.ink() + 20.0).max(BUTTON) * gels[i].scale;
             let w = w.min(2.0 * (c.x - rect.min.x).min(rect.max.x - c.x) - 10.0);
             let pill = Rect::from_center_size(c, vec2(w, (GROUP_H - 10.0) * gels[i].scale));
-            ui.painter().fill(pill, Corner::Capsule, Color::BLUE.fade(on));
+            over(ui, &mut |ui| ui.painter().fill(pill, Corner::Capsule, Color::BLUE.fade(on)));
         }
         if let Kind::Menu(width) = item.kind {
             let mid = cells[i].0.with("menu");
@@ -1204,7 +1217,7 @@ fn group<A: Copy>(
         // A held item's symbol sinks a little, back to full when let go.
         let held = ui.ctx.animate_bool(id.with(("held", i)), gels[i].amount > 0.001, Tuning::new(0.18, 1.0));
         let color = ink.lerp(Color::WHITE, on).fade(shown[i] * gone * if item.enabled { 1.0 } else { 0.35 });
-        item.symbol.draw(ui, c, gels[i].scale * (1.0 - 0.1 * held), color);
+        over(ui, &mut |ui| item.symbol.draw(ui, c, gels[i].scale * (1.0 - 0.1 * held), color));
     }
     clicked
 }

@@ -720,11 +720,13 @@ fn dots(ui: &mut Ui, id: Id, center: Vec2, alpha: f32, page: usize, live: bool, 
     ui.painter().glass(&g);
     let fade = glyph_alpha(ui.ctx, id, 0.22);
     let ink = look.surface().text_color().fade(alpha * fade);
-    let mut p = ui.painter();
-    for k in [-1.0, 0.0, 1.0] {
-        let c = center + vec2(DOT_STEP * k * gel.scale, 0.0);
-        p.fill(Rect::from_center_size(c, Vec2::splat(DOT * gel.scale)), Corner::Capsule, ink);
-    }
+    rust_glass::widgets::popup::above_morph(ui, id, |ui| {
+        let mut p = ui.painter();
+        for k in [-1.0, 0.0, 1.0] {
+            let c = center + vec2(DOT_STEP * k * gel.scale, 0.0);
+            p.fill(Rect::from_center_size(c, Vec2::splat(DOT * gel.scale)), Corner::Capsule, ink);
+        }
+    });
     if r.hovered {
         ui.ctx.cursor = Cursor::Pointer;
     }

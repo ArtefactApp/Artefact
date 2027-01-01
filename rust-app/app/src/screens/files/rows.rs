@@ -279,12 +279,12 @@ pub fn file_tile(
             ui.ctx.set_popup(menu_id, true);
         }
         let shown = rust_glass::widgets::popup::glyph_alpha(ui.ctx, menu_id, 0.22);
-        {
+        rust_glass::widgets::popup::above_morph(ui, menu_id, |ui| {
             let mut p = ui.painter();
             for dx in [-4.5f32, 0.0, 4.5] {
                 p.fill(Rect::from_center_size(c + vec2(dx, 0.0), Vec2::splat(3.0)), Corner::Capsule, ink.fade(0.6 * shown));
             }
-        }
+        });
         let doc_id = doc.id;
         let width = menu::width(ui.ctx);
         popup(ui.ctx, menu_id, more, width, |ui| menu::file_menu(ui, menu_id, doc_id, recent, data, nav));

@@ -90,7 +90,10 @@ pub(crate) fn word(ui: &mut Ui, rect: Rect, text: &str, tint: Option<Color>, men
     }
     let color = if tint.is_some() { Color::WHITE } else { a.surface().text_color() };
     let l = ui.layout_text(text, &TextStyle::new(17.0).weight(Weight::Semibold));
-    ui.painter().text(shape.center() - l.size * 0.5, &l, color.fade(fade));
+    match menu {
+        Some(mid) => rust_glass::widgets::popup::above_morph(ui, mid, |ui| ui.painter().text(shape.center() - l.size * 0.5, &l, color.fade(fade))),
+        None => ui.painter().text(shape.center() - l.size * 0.5, &l, color.fade(fade)),
+    }
     if let Some(mid) = menu {
         ui.ctx.set(mid.with("shape"), Some((ui.ctx.frame, shape)));
     }

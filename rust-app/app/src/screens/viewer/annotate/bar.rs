@@ -197,8 +197,14 @@ pub fn sub_bar_sized(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appe
                         nudge = fold_offset(ui.ctx, p);
                     }
                 }
-                ui.painter().fill(d.translate(nudge), Corner::Capsule, fill.fade(under));
-                face_draw(&mut ui, c + nudge, 22.0 * g.scale, face, ink.fade(glyph));
+                let draw = |ui: &mut Ui| {
+                    ui.painter().fill(d.translate(nudge), Corner::Capsule, fill.fade(under));
+                    face_draw(ui, c + nudge, 22.0 * g.scale, face, ink.fade(glyph));
+                };
+                match popup {
+                    Some(p) => rust_glass::widgets::popup::above_morph(&mut ui, p, draw),
+                    None => draw(&mut ui),
+                }
                 tip(&mut ui, res, label);
             }
             Item::Dot { rgb, label, popup } => {
@@ -219,13 +225,19 @@ pub fn sub_bar_sized(ctx: &mut Context, area: Rect, id: Id, items: &[Item], appe
                     }
                 }
                 let d = 26.0 * g.scale;
-                let mut p = ui.painter();
-                let dot = Rect::from_center_size(c + nudge, Vec2::splat(d));
-                p.fill(dot, Corner::Capsule, col.fade(under));
-                p.stroke(dot, Corner::Capsule, 2.0, Color::white(0.85 * under));
-                if ring > 0.002 {
-                    let big = Rect::from_center_size(c, Vec2::splat(34.0 + 4.0 * ring) * g.scale);
-                    p.stroke(big, Corner::Capsule, 2.0, ink.fade(0.5 * ring * under));
+                let draw = |ui: &mut Ui| {
+                    let mut p = ui.painter();
+                    let dot = Rect::from_center_size(c + nudge, Vec2::splat(d));
+                    p.fill(dot, Corner::Capsule, col.fade(under));
+                    p.stroke(dot, Corner::Capsule, 2.0, Color::white(0.85 * under));
+                    if ring > 0.002 {
+                        let big = Rect::from_center_size(c, Vec2::splat(34.0 + 4.0 * ring) * g.scale);
+                        p.stroke(big, Corner::Capsule, 2.0, ink.fade(0.5 * ring * under));
+                    }
+                };
+                match popup {
+                    Some(pid) => rust_glass::widgets::popup::above_morph(&mut ui, pid, draw),
+                    None => draw(&mut ui),
                 }
                 tip(&mut ui, res, label);
             }

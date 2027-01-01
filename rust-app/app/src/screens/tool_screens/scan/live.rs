@@ -437,7 +437,7 @@ pub fn show(
             let shown = glyph_alpha(ui.ctx, r.id, 0.22);
             if shown > 0.001 {
                 let ink = ui.ctx.backdrop(r.id, true).surface().text_color();
-                dots(ui, r.rect.center(), ink.fade(shown));
+                rust_glass::widgets::popup::above_morph(ui, r.id, |ui| dots(ui, r.rect.center(), ink.fade(shown)));
             }
             if let Some(n) = ui.access(r.id, Role::Button, r.rect) {
                 n.label("Camera options");

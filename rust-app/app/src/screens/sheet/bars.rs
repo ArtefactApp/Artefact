@@ -471,15 +471,17 @@ impl Core {
             }
             let fade = glyph_alpha(ui.ctx, id, 0.22);
             let ink = a.surface().text_color().fade(fade);
-            let mut at = home.min.x + 18.0;
-            if let Some(c) = now.2 {
-                let d = Rect::from_center_size(vec2(at + 4.0, home.center().y), Vec2::splat(9.0));
-                ui.painter().fill(d, Corner::Capsule, Color::hex(c & 0xFF_FFFF).fade(fade));
-                at += dot;
-            }
-            ui.painter().text(vec2(at, home.center().y - name.size.y * 0.5), &name, ink);
-            let chevron = vec2(home.max.x - 18.0, home.center().y + 1.0);
-            ui.painter().icon(chevron, 12.0, Icon::ChevronDown, ink);
+            rust_glass::widgets::popup::above_morph(ui, id, |ui| {
+                let mut at = home.min.x + 18.0;
+                if let Some(c) = now.2 {
+                    let d = Rect::from_center_size(vec2(at + 4.0, home.center().y), Vec2::splat(9.0));
+                    ui.painter().fill(d, Corner::Capsule, Color::hex(c & 0xFF_FFFF).fade(fade));
+                    at += dot;
+                }
+                ui.painter().text(vec2(at, home.center().y - name.size.y * 0.5), &name, ink);
+                let chevron = vec2(home.max.x - 18.0, home.center().y + 1.0);
+                ui.painter().icon(chevron, 12.0, Icon::ChevronDown, ink);
+            });
             popup_from(ui.ctx, id, rect, rect, menu_w, |ui| {
                 let row = |ui: &mut Ui, v: &(usize, String, Option<u32>), picked: &mut Option<usize>| {
                     let res = ui.add(MenuItem::new(&v.1).checked(v.0 == current));
