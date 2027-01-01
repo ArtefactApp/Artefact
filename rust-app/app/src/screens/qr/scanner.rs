@@ -89,6 +89,8 @@ pub struct State {
     picking: bool,
     /// The last camera frame, as the viewfinder's picture, and when it came.
     preview: Option<Preview>,
+    /// When the camera's pictures began to come, for fading them in.
+    lit_at: f64,
     frame_at: f64,
     /// The camera was asked for and not stopped.
     asked: bool,
@@ -124,6 +126,7 @@ impl Default for State {
             since: None,
             picking: false,
             preview: None,
+            lit_at: 0.0,
             frame_at: 0.0,
             asked: false,
             frozen: false,
@@ -218,6 +221,9 @@ impl State {
         self.asked = true;
         self.frozen = false;
         if let Some(f) = host::take_frame() {
+            if !self.camera {
+                self.lit_at = ctx.time;
+            }
             self.camera = true;
             self.frame_at = ctx.time;
             // The RGBA buffer comes back from the last upload: no allocation per frame.
@@ -385,7 +391,12 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             Vec2::splat(side),
         );
         let t = ui.ctx.time - since;
-        viewfinder(ui, view, st.camera, st.frozen, st.preview.as_ref(), t);
+        // The camera's pictures fade in as they begin; a frozen one stays.
+        let lit = if st.frozen { 1.0 } else { smoothstep(0.0, 0.25, (ui.ctx.time - st.lit_at) as f32) };
+        if st.camera && lit < 1.0 {
+            ui.ctx.request_repaint();
+        }
+        viewfinder(ui, view, st.camera, st.frozen, st.preview.as_ref(), t, lit);
 
         // The prompt and the status.
         let prompt = ui.layout_text(
@@ -469,7 +480,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
 }
 
 /// The corner brackets, the placeholder or the live look, and the sweep.
-fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, frozen: bool, preview: Option<&Preview>, t: f64) {
+fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, frozen: bool, preview: Option<&Preview>, t: f64, lit: f32) {
     // Where the preview would be.
     ui.painter().fill(view, 30.0, Color::white(0.05));
     if let (true, Some(p)) = (camera || frozen, preview) {
@@ -482,7 +493,7 @@ fn viewfinder(ui: &mut Ui, view: Rect, camera: bool, frozen: bool, preview: Opti
             let m = (1.0 - h / w) * 0.5;
             Rect { min: vec2(m, 0.0), max: vec2(1.0 - m, 1.0) }
         };
-        ui.painter().image(view, 30.0, p.id, uv, Color::white(0.9));
+        ui.painter().image(view, 30.0, p.id, uv, Color::white(0.9).alpha(0.9 * lit));
     }
     if camera {
         // One calm sweep, down and back, easing at both ends.

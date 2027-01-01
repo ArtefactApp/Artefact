@@ -279,6 +279,8 @@ struct Transition {
     /// The page that was on top before the change.
     from: Route,
     started: f64,
+    /// The page coming back has not been drawn yet in this move.
+    settle: std::cell::Cell<bool>,
 }
 
 /// A document screen (the page that rises over the desk).
@@ -399,7 +401,7 @@ impl Shell {
         let _ = last_touch(ctx);
         if let Some((mv, from)) = nav.take_change() {
             // A change while another page still moves: the old move is dropped.
-            self.transition = Some(Transition { mv, from, started: ctx.time });
+            self.transition = Some(Transition { mv, from, started: ctx.time, settle: std::cell::Cell::new(true) });
             // A document opening notes its thumbnail, once, and keeps it until
             // the next one opens: the close flies the whole way to one place.
             if matches!(mv, Move::Push) && is_document(nav.current()) && !is_document(from) {
@@ -463,6 +465,11 @@ impl Shell {
                 let from = t.from;
                 let mv = t.mv;
                 let started = t.started;
+                // The page coming back left with its motions stopped where
+                // they were (see `still`): they finish at once, in the first
+                // frame, instead of playing over the slide and drawing its
+                // glass again on every frame of it.
+                let settle = t.settle.replace(false) && matches!(mv, Move::Back);
                 let mut scratch = Nav::new(from);
                 let (under_from, under_to) = (backdrop(ctx, from), backdrop(ctx, to));
                 let from_doc = is_document(from);
@@ -486,7 +493,7 @@ impl Shell {
                     }
                     // and falls back into the same spot.
                     Move::Back if from_doc && !to_doc => {
-                        ctx.held_layer_over(("page", to), under_to, |ctx| draw(ctx, to, area, nav));
+                        ctx.held_layer_over(("page", to), under_to, |ctx| settled(ctx, settle, |ctx| draw(ctx, to, area, nav)));
                         shade(ctx, 1.0 - p);
                         ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
                             still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
@@ -514,7 +521,7 @@ impl Shell {
                         let off = vec2(-0.10 * width * (1.0 - p), 0.0);
                         let alpha = (p * 1.25).clamp(0.0, 1.0);
                         ctx.cached_layer_over(("page", to), off, alpha, under_to, |ctx| {
-                            draw(ctx, to, area, nav)
+                            settled(ctx, settle, |ctx| draw(ctx, to, area, nav))
                         });
                         let off = vec2(0.24 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
@@ -579,6 +586,18 @@ fn still<R>(ctx: &mut Context, at: f64, f: impl FnOnce(&mut Context) -> R) -> R 
     ctx.dt = 0.0;
     let out = f(ctx);
     ctx.time = time;
+    ctx.dt = dt;
+    out
+}
+
+/// Draws `f` with its springs run to their ends when `on`: a page that left
+/// with its motions stopped, coming back.
+fn settled<R>(ctx: &mut Context, on: bool, f: impl FnOnce(&mut Context) -> R) -> R {
+    if !on {
+        return f(ctx);
+    }
+    let dt = std::mem::replace(&mut ctx.dt, 30.0);
+    let out = f(ctx);
     ctx.dt = dt;
     out
 }
