@@ -352,12 +352,15 @@ pub fn page_moving() -> bool {
 /// Draws the current route and animates the changes of the stack.
 pub struct Shell {
     transition: Option<Transition>,
+    /// A page that was pushed under another, and since when the one on top
+    /// has rested: it is settled once, out of sight (see `ready_under`).
+    under: Option<(Route, f64)>,
 }
 
 impl Shell {
     pub fn new(first: Route) -> Self {
         let _ = first;
-        Self { transition: None }
+        Self { transition: None, under: None }
     }
 
     /// The area screens are laid out in: the safe area, above the soft keyboard.
@@ -435,6 +438,9 @@ impl Shell {
                 Self::eased(ctx, t)
             };
             if p >= 0.999 {
+                if matches!(t.mv, Move::Push) {
+                    self.under = Some((t.from, ctx.time));
+                }
                 self.transition = None;
                 p = 1.0;
                 if let Ok(mut a) = CLOSING_AGE.lock() {
@@ -458,6 +464,23 @@ impl Shell {
                     ctx.still_layer(("page", route), |ctx| draw(ctx, route, area, nav));
                 } else {
                     draw(ctx, route, area, nav);
+                }
+                // The page left under it finishes its stopped motions now,
+                // out of sight, into its picture: coming back, it was drawn
+                // again in the first frame of the slide (the + fan shutting,
+                // some 60 ms of GPU on the phone).
+                if let Some((under, since)) = self.under
+                    && nav.current() != under
+                {
+                    if ctx.time - since >= READY_UNDER {
+                        self.under = None;
+                        let under_sky = backdrop(ctx, under);
+                        ready_under(ctx, under, area, under_sky, &mut draw);
+                    } else {
+                        ctx.request_repaint();
+                    }
+                } else {
+                    self.under = None;
                 }
             }
             Some(t) => {
@@ -490,7 +513,9 @@ impl Shell {
                         shade(ctx, p);
                         let at = OPENED_AT.lock().ok().and_then(|o| *o).unwrap_or_else(|| small(spot));
                         if genie() {
-                            ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav));
+                            ctx.grounded(|ctx| {
+                                ctx.cached_layer_genie_over(("page", to), at, 1.0 - p, under_to, |ctx| draw(ctx, to, area, nav))
+                            });
                         } else {
                             card_page(ctx, ("page", to), at, p, under_to, |ctx| draw(ctx, to, area, nav));
                         }
@@ -500,8 +525,10 @@ impl Shell {
                         ctx.held_layer_over(("page", to), under_to, |ctx| settled(ctx, settle, |ctx| draw(ctx, to, area, nav)));
                         shade(ctx, 1.0 - p);
                         if genie() {
-                            ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
-                                still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                            ctx.grounded(|ctx| {
+                                ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
+                                    still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
+                                })
                             });
                         } else {
                             card_page(ctx, ("page", from), home, 1.0 - p, under_from, |ctx| {
@@ -612,11 +639,12 @@ fn settled<R>(ctx: &mut Context, on: bool, f: impl FnOnce(&mut Context) -> R) ->
     out
 }
 
-/// `RUST_GLASS_GENIE=1` pours a document into its card and out of it, as
-/// before; otherwise it scales straight between the card and the screen.
+/// A document pours out of its card and back into it (the genie);
+/// `RUST_GLASS_GENIE=0` scales it straight between the card and the screen
+/// instead, as the tab overview does.
 fn genie() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("RUST_GLASS_GENIE").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| std::env::var_os("RUST_GLASS_GENIE").is_none_or(|v| v != "0"))
 }
 
 /// A document page `k` of the way from its card `card` (0) to the whole
@@ -640,4 +668,39 @@ fn card_page<R>(
     const CARD_RADIUS: f32 = 22.0;
     let radius = CARD_RADIUS * (1.0 - k);
     ctx.cached_layer_framed_on(id, part, to, radius, 1.0, under, f)
+}
+
+/// Seconds the page on top rests before the one under it is settled.
+const READY_UNDER: f64 = 0.2;
+
+/// Draws `route` once into its cached picture, out of sight (a hair over
+/// transparent, under everything), with its springs run to their ends and no
+/// input, so it comes back from there as it will be shown.
+fn ready_under(
+    ctx: &mut Context,
+    route: Route,
+    area: Rect,
+    under: (ImageId, Rect),
+    draw: &mut impl FnMut(&mut Context, Route, Rect, &mut Nav),
+) {
+    let saved = ctx.input.clone();
+    {
+        let i = &mut ctx.input;
+        i.pointer = None;
+        i.delta = Vec2::ZERO;
+        i.down = false;
+        i.pressed = false;
+        i.released = false;
+        i.secondary_clicked = false;
+        i.double_clicked = false;
+        i.scroll = Vec2::ZERO;
+        i.keys.clear();
+        i.text.clear();
+        i.fingers.clear();
+    }
+    let mut scratch = Nav::new(route);
+    ctx.cached_layer_over(("page", route), Vec2::ZERO, 0.001, under, |ctx| {
+        settled(ctx, true, |ctx| draw(ctx, route, area, &mut scratch))
+    });
+    ctx.input = saved;
 }

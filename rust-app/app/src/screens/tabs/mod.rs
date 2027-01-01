@@ -43,6 +43,7 @@ use rust_glass::input::Key;
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 use rust_glass::widgets::button::ButtonKind;
+use rust_glass::widgets::search::SearchButton;
 use rust_glass::widgets::press::TOUCH_SLOP;
 
 use crate::kit::doc_shell::{BUTTON, GAP, GROUP_H, Metrics};
@@ -127,8 +128,11 @@ pub fn framed(ctx: &mut Context, f: PageFrame, draw: impl FnOnce(&mut Context)) 
 
 // ------------------------------------------------------------------ motion
 
-/// The page's spring: critically damped, about as long as Safari's zoom.
-const ZOOM: Tuning = Tuning::new(0.44, 1.0);
+/// The page's spring: critically damped, as quick as Chrome's tab overview
+/// on Android, measured frame by frame: nine tenths of the way in about
+/// 120 ms, at rest by 300 ms, leaving slowly and landing softly. It was
+/// 0.44 (Safari's length), which read as slow.
+const ZOOM: Tuning = Tuning::new(0.2, 1.0);
 /// The grid sliding to the other group.
 const SLIDE: Tuning = Tuning::new(0.42, 1.0);
 /// Cards moving to new places (a gap closing, search results, making room).
@@ -1372,61 +1376,29 @@ impl Overview {
             self.act(ctx, data, act, &[]);
         }
 
-        // ----- search: a circle that opens into a field
+        // ----- search: the app's search button, a circle that stretches
+        // into a field with its close button dripping off the end (as in
+        // Files), not one of its own
         let circle = m.leading(0);
         let wide = Rect { min: circle.min, max: vec2(more.min.x - GAP, circle.max.y) };
         let k = self.search_k.value.clamp(0.0, 1.0);
         let field = lerp_rect(circle, wide, k);
         let id = Id::new("tabs search");
-        let mut glass = Glass::new(field, Corner::Capsule, ctx.theme.regular).presence(a);
-        let look = ctx.prepare_glass(id, &mut glass, true);
-        let ink = look.surface().text_color();
-        ctx.painter(layer, screen).glass(&glass);
         {
-            let mut ui = Ui::new(ctx, layer, id, field);
+            let mut ui = Ui::new(ctx, layer, id, wide);
             ui.opacity = a;
-            let glass_at = vec2(circle.center().x + (field.min.x + 22.0 - circle.center().x) * k, field.center().y);
-            ui.painter().icon(glass_at, 19.0 - 2.0 * k, Icon::Search, ink.fade((1.0 - 0.28 * k) * a));
-            if !self.searching {
-                let hit = ui.interact(id.with("open"), field, Sense::Click);
-                if let Some(n) = ui.access(hit.id, AccessRole::Button, field) {
-                    n.label("Search Tabs");
-                }
-                if hit.clicked && self.shown {
-                    self.searching = true;
-                    self.search_focus = true;
-                    self.select = None;
-                    kick(&mut self.search_k, 1.0, ui.ctx.tuning(SOFT));
-                    ui.ctx.haptic(Feel::Tap);
-                }
-            } else if k > 0.35 {
-                let fa = smoothstep(0.35, 1.0, k) * a;
-                let clear = Rect::from_center_size(vec2(field.max.x - BUTTON * 0.5, field.center().y), Vec2::splat(BUTTON));
-                let inner = Rect { min: vec2(field.min.x + 34.0, field.min.y), max: vec2(clear.min.x, field.max.y) };
-                let mut ui = Ui::new(&mut *ui.ctx, layer, id.with("field"), inner);
-                ui.opacity = fa;
-                ui.ctx.theme.control_height = BUTTON;
-                let before = self.query.clone();
-                let r = ui.add(TextEdit::new(&mut self.query).frameless().hint("Search Tabs").width(inner.width()));
-                if self.search_focus {
-                    ui.ctx.set_focus(Some(r.id));
-                    self.search_focus = false;
-                }
-                if self.query != before {
-                    ui.ctx.request_repaint();
-                }
-                // ✕ closes the search.
-                let x = ui.interact(id.with("close"), clear, Sense::Click);
-                let disc = Rect::from_center_size(clear.center(), Vec2::splat(22.0));
-                ui.painter().fill(disc, Corner::Capsule, ink.fade(0.16 * fa));
-                ui.painter().icon(disc.center(), 11.0, Icon::Close, ink.fade(0.8 * fa));
-                if let Some(n) = ui.access(x.id, AccessRole::Button, clear) {
-                    n.label("Close Search");
-                }
-                if x.clicked {
-                    self.close_search(ui.ctx);
-                    ui.ctx.set_focus(None);
-                }
+            ui.enabled = self.shown;
+            ui.ctx.theme.control_height = circle.height();
+            let mut open = self.searching;
+            ui.row_in_rect("tabs search row", wide, |ui| {
+                SearchButton::new(&mut self.query).hint("Search Tabs").width(wide.width()).open(&mut open).show(ui);
+            });
+            if open && !self.searching {
+                self.searching = true;
+                self.select = None;
+                kick(&mut self.search_k, 1.0, ui.ctx.tuning(SOFT));
+            } else if !open && self.searching {
+                self.close_search(ui.ctx);
             }
         }
         ctx.theme.control_height = saved;
