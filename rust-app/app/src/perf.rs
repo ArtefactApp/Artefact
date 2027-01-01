@@ -289,6 +289,25 @@ pub fn run(rounds: usize, full_gpu: bool, only: Option<&str>) -> Result<(), Stri
         eprintln!("fan opened {opened} of {rounds}");
         report("fan", &f);
     }
+    if want("float") {
+        // A long press on a desk card lifts it with its menu over the blur;
+        // a tap elsewhere puts it away.
+        let mut f = Frames::default();
+        let at = vec2(size.x * 0.27, 139.0 / ppp + 8.0 + 50.0 + 14.0 + 60.0 + 36.0 + 120.0);
+        let away = vec2(size.x * 0.5, size.y - 160.0);
+        for _ in 0..rounds {
+            rig.step(&mut f, &[Event::Touch(true), Event::PointerMoved(at), Event::PointerDown]);
+            for _ in 0..80 {
+                rig.step(&mut f, &[]);
+            }
+            rig.step(&mut f, &[Event::PointerUp]);
+            rig.settle(&mut f, 240);
+            rig.step(&mut f, &[Event::PointerMoved(away), Event::PointerDown]);
+            rig.step(&mut f, &[Event::PointerUp]);
+            rig.settle(&mut f, 240);
+        }
+        report("float", &f);
+    }
     flings(&mut rig, "fling desk", None);
     if want("chips") {
         // The filter chips scroll sideways.
