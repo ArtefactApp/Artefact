@@ -489,6 +489,32 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             }
             Ok(())
         }
+        // Each of the viewer's three modes: into it, and out by the blue button.
+        "edit" => {
+            let away = Event::PointerMoved(vec2(-50.0, -50.0));
+            for (mode, x) in [("markup", 52.0), ("form", 108.0), ("text", 164.0)] {
+                let mut rig = rig_at(Route::Viewer(DocId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = true;
+                rig.host.ctx.theme.legacy_surface = 0.7;
+                rig.step(&[Event::PointerUp, away.clone()]);
+                rig.settle(2.5);
+                let shot = |rig: &Rig, tag: &str, n: usize| -> Result<(), String> {
+                    rig.grab(0.0, 0.5).save(format!("{dir}/{mode}-{tag}-{n:02}.png")).map_err(|e| e.to_string())
+                };
+                rig.click(vec2(x, 837.0));
+                rig.step(&[away.clone()]);
+                rig.settle(2.5);
+                shot(&rig, "in", 0)?;
+                rig.step(&[Event::PointerMoved(vec2(330.0, 38.0)), Event::PointerDown]);
+                rig.step(&[Event::PointerUp]);
+                rig.step(&[away.clone()]);
+                for n in 0..36 {
+                    shot(&rig, "out", n)?;
+                    rig.wait(1);
+                }
+            }
+            Ok(())
+        }
         // The empty Incognito grid and its New Tab sheet.
         "incognito" => {
             let away = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];

@@ -494,9 +494,8 @@ fn mode_items<A: Copy>(
     let mt = t.min(1.0);
     // At rest it is More's circle and nothing else.
     let rest = mt <= 0.002;
-    // Leaving is its own, plainer motion: nothing merges and nothing washes
-    // out. Undo and Redo fade where they are, the blue pill stays solid and
-    // shrinks away, and the capsule draws in to the circle.
+    // Leaving folds back the way it came, one glass flowing into one. Its
+    // glyphs and the blue pill go early, so neither is left washed out.
     let was_key = Id::new("doc shell mode was");
     let (was, leaving): (f32, bool) = ui.ctx.get(was_key);
     let leaving = if (t - was).abs() < 1e-4 { leaving && !rest } else { t < was };
@@ -505,11 +504,7 @@ fn mode_items<A: Copy>(
     let end = circle0.max.x;
     let pair = lerp_rect(circle0, Rect { min: vec2(end - PAIR, circle0.min.y), max: circle0.max }, t);
     let undo_home = Rect { min: vec2(end - PAIR - GAP - PAIR, circle0.min.y), max: vec2(end - PAIR - GAP, circle0.max.y) };
-    let undo = if leaving {
-        undo_home.scale_from_center(0.86 + 0.14 * mt, 0.86 + 0.14 * mt)
-    } else {
-        lerp_rect(circle0, undo_home, t)
-    };
+    let undo = lerp_rect(circle0, undo_home, t);
     let mid = Id::new("doc shell mode more");
     let cy = pair.center().y;
 
@@ -576,18 +571,9 @@ fn mode_items<A: Copy>(
             GlassShape::new(a_shape, Corner::Capsule),
             GlassShape::new(b_shape, Corner::Capsule),
         ];
-        // Its own glass while leaving, gone before the capsule is small.
-        if leaving && !handed && !rest {
-            let mut u = Glass::new(b_shape, Corner::Capsule, material);
-            ui.ctx.prepare_glass(gid.with("undo"), &mut u, true);
-            u.presence *= smoothstep(0.55, 0.95, mt);
-            if u.presence > 0.01 {
-                ui.painter().glass(&u);
-            }
-        }
         let mut g = if handed {
             Glass::new(b_shape, Corner::Capsule, material)
-        } else if rest || leaving {
+        } else if rest {
             Glass::new(a_shape, Corner::Capsule, material)
         } else {
             Glass::group(shapes, material).fuse(PAIR_FUSE * smoothstep(0.0, 0.25, mt))

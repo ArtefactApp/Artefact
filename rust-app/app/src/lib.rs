@@ -449,6 +449,8 @@ impl App for ArtefactApp {
         // shadows off menus a few frames into a slow opening and drew the whole
         // window again at each step, down and back up.
         ctx.quality = rust_glass::Quality::Full;
+        // A gentler swing than the library's own default; Settings has the others.
+        ctx.theme.motion.get_or_insert(rust_glass::motion::MotionStyle::NORMAL);
     }
 
     fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
