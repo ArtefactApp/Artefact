@@ -733,6 +733,35 @@ fn inherited(doc: &Document, field: ObjRef) -> Dict {
     add
 }
 
+/// Whether the form's `/Fields` lists `field`: the reader's roots.
+fn fields_root_listed(doc: &Document, field: ObjRef) -> bool {
+    let Some(af) = doc.root().and_then(|root| doc.get(root).as_dict().and_then(|d| d.get(b"AcroForm").cloned())) else { return false };
+    let Some(fields) = doc.resolve(&af).as_dict().and_then(|d| d.get(b"Fields").cloned()) else { return false };
+    doc.resolve(&fields).as_array().is_some_and(|a| a.iter().any(|o| o.as_ref() == Some(field)))
+}
+
+/// What a parentless `field` takes from the owner whose `/Kids` lists it, which its own `/Parent`
+/// chain can't supply: the owner's inheritable entries and those above it, resolved from the owner
+/// the way the reader gives them to a kid it lists. Keys `field` already holds are left to it.
+fn listed_inherited(doc: &Document, field: ObjRef) -> Dict {
+    let own = doc.get(field).as_dict().cloned().unwrap_or_default();
+    let mut add = Dict::new();
+    // A parentless field listed in `/Fields` can only be a root; otherwise take the actual path
+    // down `/Kids`: the owner can lack a `/Parent` too.
+    if !fields_root_listed(doc, field) {
+        for r in crate::listing_path(doc, field).into_iter().rev() {
+            let obj = doc.get(r);
+            let Some(d) = obj.as_dict() else { break };
+            for k in INHERITED_KEYS {
+                if let Some(v) = d.get(k).filter(|_| !own.contains(k) && !add.contains(k)) {
+                    add.set(k.to_vec(), v.clone());
+                }
+            }
+        }
+    }
+    add
+}
+
 /// Copy onto `field` what it inherits (`add`, from [`inherited`]), so it keeps it when it moves.
 fn own_inherited(doc: &mut Document, field: ObjRef, add: &Dict) -> Result<(), FormError> {
     if add.iter().next().is_some() {
@@ -757,7 +786,12 @@ fn detach(doc: &mut Document, field: ObjRef) -> Result<(), FormError> {
         Ok(())
     };
     match parent {
-        Some(p) => remove_from(doc, p, b"Kids")?,
+        Some(p) => {
+            remove_from(doc, p, b"Kids")?;
+            // The `/Parent` can be stale: the `/Kids` the reader reads the field through may be
+            // another node's, which names no such parent.
+            remove_stray_kids(doc, field)?;
+        }
         None => {
             let root = doc.root().ok_or(FormError::NoForm)?;
             match doc.get(root).as_dict().and_then(|d| d.get(b"AcroForm").cloned()) {
@@ -771,9 +805,74 @@ fn detach(doc: &mut Document, field: ObjRef) -> Result<(), FormError> {
                 }
                 _ => {}
             }
+            remove_stray_kids(doc, field)?;
         }
     }
     Ok(())
+}
+
+/// Take `field` out of every `/Kids` that still lists it. A damaged file can name a kid without
+/// giving it the matching `/Parent` back-pointer (ISO 32000-2 §12.7.4), so the owner never came
+/// up as the parent above: without this the reader would keep listing the kid and Delete Field
+/// would report success while the field stayed in the form. The walk covers what the reader
+/// reads: it starts from the `/Fields` entries and the page widgets it adopts when `/Fields`
+/// leaves them out, and from each node it also follows the `/Parent` up. Loops end at the seen
+/// set.
+fn remove_stray_kids(doc: &mut Document, field: ObjRef) -> Result<(), FormError> {
+    let mut stack = reader_roots(doc);
+    let mut seen = std::collections::HashSet::new();
+    while let Some(o) = stack.pop() {
+        let Some(r) = o.as_ref() else { continue };
+        if !seen.insert(r) {
+            continue;
+        }
+        let Some(mut d) = doc.get(r).as_dict().cloned() else { continue };
+        let mut up = d.reference(b"Parent");
+        let mut chain = std::collections::HashSet::new();
+        while let Some(p) = up.filter(|p| chain.insert(*p) && chain.len() <= 64) {
+            stack.push(Object::Ref(p));
+            up = doc.get(p).as_dict().and_then(|pd| pd.reference(b"Parent"));
+        }
+        if let Some(kids_obj) = d.get(b"Kids").cloned() {
+            let kids = doc.resolve(&kids_obj).as_array().cloned().unwrap_or_default();
+            if kids.iter().any(|k| k.as_ref() == Some(field)) {
+                let kept: Vec<Object> = kids.iter().filter(|k| k.as_ref() != Some(field)).cloned().collect();
+                d.set(b"Kids".to_vec(), Object::Array(kept));
+                doc.set(r, Object::Dict(d));
+            }
+            stack.extend(kids);
+        }
+    }
+    Ok(())
+}
+
+/// The nodes a form walk starts from: the `/Fields` entries, and the page widgets the reader
+/// adopts when `/Fields` leaves them out. A catalog without `/AcroForm` still has the page
+/// widgets, and the reader adopts them without a form dictionary.
+fn reader_roots(doc: &Document) -> Vec<Object> {
+    let mut roots: Vec<Object> = Vec::new();
+    if let Some(af) = doc.root().and_then(|root| doc.get(root).as_dict().and_then(|d| d.get(b"AcroForm").cloned())) {
+        roots = doc
+            .resolve(&af)
+            .as_dict()
+            .and_then(|d| d.get(b"Fields").cloned())
+            .map(|f| doc.resolve(&f).as_array().cloned().unwrap_or_default())
+            .unwrap_or_default();
+    }
+    for p in page_refs(doc) {
+        let Some(a) = doc.get(p).as_dict().and_then(|d| d.get(b"Annots").cloned()) else { continue };
+        for e in doc.resolve(&a).as_array().cloned().unwrap_or_default() {
+            let adopted = e.as_ref().is_some_and(|w| {
+                let obj = doc.get(w);
+                obj.as_dict()
+                    .is_some_and(|d| d.name(b"Subtype") == Some(b"Widget") && (d.contains(b"FT") || d.contains(b"T") || d.contains(b"Parent")))
+            });
+            if adopted {
+                roots.push(e);
+            }
+        }
+    }
+    roots
 }
 
 /// The first free "<base>N" name: not a field's, and not held by a node at the top of the field
@@ -1101,7 +1200,7 @@ pub(crate) fn button_appearance(doc: &Document, w: &Widget, field_da: &str) -> (
         let auto = ((height - 4.0) * 0.6).clamp(4.0, 14.0);
         let (ops, name, font, m) = appearance::button_caption(doc, da.as_deref().unwrap_or(field_da), &caption, width, height, auto);
         content.extend(ops);
-        fonts.set(name.into_bytes(), font);
+        fonts.set(name, font);
         missing = m;
     }
     let mut res = Dict::new();
@@ -1144,20 +1243,14 @@ fn empty_box(doc: &Document, w: &Widget) -> Stream {
     form_stream(place, c.into_bytes(), Dict::new())
 }
 
-/// Swap width and height, keeping the center. `None` when that is not a usable widget.
-fn swapped_around_center(r: [f64; 4]) -> Option<[f64; 4]> {
-    if !r.iter().all(|v| v.is_finite()) {
-        return None;
-    }
-    let (x0, y0, x1, y1) = (r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3]));
-    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
-    let (nw, nh) = (y1 - y0, x1 - x0);
-    let out = [cx - nw / 2.0, cy - nh / 2.0, cx + nw / 2.0, cy + nh / 2.0];
-    (out.iter().all(|v| v.is_finite()) && out[2] - out[0] >= MIN_FIELD_SIDE && out[3] - out[1] >= MIN_FIELD_SIDE).then_some(out)
-}
-
 /// Change a field's properties (General and Options tabs) and redraw it.
 pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<String, FormError> {
+    // Refused here, before anything is written, rather than stored as a different formula.
+    if let Some(crate::af::Calculate::Notation(n)) = &props.calculate
+        && !crate::af::notation_storable(n)
+    {
+        return invalid(crate::af::NOTATION_NOT_STORABLE);
+    }
     if props.font_size.is_some_and(|size| !size.is_finite() || size < 0.0) {
         return invalid("font size must be a finite, non-negative number");
     }
@@ -1188,12 +1281,11 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
         let Some(w) = f.widgets.get(wi) else {
             return invalid(format!("{name} has no widget {}", wi.saturating_add(1)));
         };
-        let axis_change = (w.rotation % 180 == 0) != (rot % 180 == 0);
+        let _ = w;
+        // The field keeps its place (#4296): turned a quarter, its text is laid out along the long
+        // side of its box and turned onto the field (the appearance box is as wide as the field is
+        // tall), where the box used to swap its sides.
         rotated_rect = Some(None);
-        if axis_change && props.rect.is_none() {
-            let Some(rect) = swapped_around_center(w.rect) else { return invalid("the field is too small") };
-            rotated_rect = Some(Some(rect));
-        }
     }
     // A locked field only takes unlocking (Acrobat greys its properties out).
     if f.locked() && props.locked != Some(false) && *props != (FieldProps { locked: props.locked, ..FieldProps::default() }) {
@@ -1229,7 +1321,10 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
             }
             let af = ensure_form(doc)?;
             // Checked before anything changes, so a refused move leaves the field as it was.
-            let add = inherited(doc, f.obj);
+            let mut add = inherited(doc, f.obj);
+            if doc.get(f.obj).as_dict().is_some_and(|d| d.reference(b"Parent").is_none()) {
+                add = listed_inherited(doc, f.obj);
+            }
             check_place(doc, af, f.obj, &parts, &add)?;
             // From here a failure (a write that `check_place` couldn't foresee) would leave the
             // field half moved in `doc`. The engine runs every edit on a copy of the document and
@@ -1315,6 +1410,8 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
     if props.check_style.is_some() && !matches!(f.kind, FieldKind::CheckBox | FieldKind::Radio) {
         return invalid("only check boxes and radio buttons have a check style");
     }
+    let inherits_max_len = crate::inherits(doc, f.obj, b"MaxLen");
+    let inherits_dv = crate::inherits(doc, f.obj, b"DV");
     doc.update_dict(f.obj, |d| {
         d.set(b"Ff".to_vec(), Object::Int(ff as i64));
         if let Some(t) = &props.tooltip {
@@ -1327,6 +1424,9 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
         if let Some(m) = props.max_len {
             match m {
                 Some(m) => d.set(b"MaxLen".to_vec(), Object::Int(m as i64)),
+                // A kid that clears its limit holds a zero of its own: removing it would bring
+                // back the limit of a field above.
+                None if inherits_max_len => d.set(b"MaxLen".to_vec(), Object::Int(0)),
                 None => {
                     d.remove(b"MaxLen");
                 }
@@ -1361,6 +1461,8 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
             // Buttons name their default state; text and choices hold a string.
             Some(Some(v)) if matches!(f.kind, FieldKind::CheckBox | FieldKind::Radio) => d.set(b"DV".to_vec(), Object::Name(crate::name_bytes(v))),
             Some(Some(v)) => d.set(b"DV".to_vec(), PdfString::text(v)),
+            Some(None) if inherits_dv && matches!(f.kind, FieldKind::CheckBox | FieldKind::Radio) => d.set(b"DV".to_vec(), Object::name("Off")),
+            Some(None) if inherits_dv => d.set(b"DV".to_vec(), PdfString::text("")),
             Some(None) => {
                 d.remove(b"DV");
             }
@@ -1525,6 +1627,35 @@ pub fn set_props(doc: &mut Document, name: &str, props: &FieldProps) -> Result<S
         mk.set(b"CA".to_vec(), PdfString::text(caption));
         doc.update_dict(w.obj, |d| d.set(b"MK".to_vec(), Object::Dict(mk)))?;
     }
+    // A kid widget's own `/Q`, which the drawing reads first, takes the new alignment too.
+    if let Some(q) = props.quadding {
+        for w in f.widgets.iter().filter(|w| w.obj != f.obj) {
+            if doc.get(w.obj).as_dict().is_some_and(|d| d.contains(b"Q")) {
+                doc.update_dict(w.obj, |d| d.set(b"Q".to_vec(), Object::Int(q)))?;
+            }
+        }
+    }
+    // A list box's top row follows the size and the items set in this same edit: at a larger
+    // size fewer rows fit, so it scrolls further to keep the selection in view.
+    if f.kind == FieldKind::List && (props.options.is_some() || props.font_size.is_some() || props.look.is_some() || props.rect.is_some()) {
+        let now = fields(doc).into_iter().find(|g| g.obj == f.obj);
+        if let Some(g) = now
+            && let Some(w) = g.widgets.first()
+            && let Some(rows) = w.list
+        {
+            let height = if matches!(w.rotation, 90 | 270) { w.rect[2] - w.rect[0] } else { w.rect[3] - w.rect[1] };
+            let picked: Vec<usize> = g.value.iter().filter_map(|v| g.options.iter().position(|(e, _)| e == v)).collect();
+            let top = crate::appearance::ListRows::top_showing(rows.top, &picked, rows.visible(height), g.options.len());
+            if top != rows.top {
+                doc.update_dict(g.obj, |d| d.set(b"TI".to_vec(), Object::Int(i64::try_from(top).unwrap_or(0))))?;
+                for w in g.widgets.iter().filter(|w| w.obj != g.obj) {
+                    if doc.get(w.obj).as_dict().is_some_and(|d| d.contains(b"TI")) {
+                        doc.update_dict(w.obj, |d| d.set(b"TI".to_vec(), Object::Int(i64::try_from(top).unwrap_or(0))))?;
+                    }
+                }
+            }
+        }
+    }
     // A label-only edit must not replace another widget's custom appearances.
     let only = props.caption.as_ref().filter(|_| *props == (FieldProps { caption: props.caption.clone(), ..Default::default() })).map(|(wi, _)| *wi);
     redraw_widgets(doc, &new_name, only)?;
@@ -1580,6 +1711,31 @@ pub fn delete_field_object(doc: &mut Document, obj: ObjRef) -> Result<(), FormEr
 
 fn delete_found_field(doc: &mut Document, f: Field) -> Result<(), FormError> {
     let widgets: std::collections::HashSet<ObjRef> = f.widgets.iter().map(|w| w.obj).collect();
+    drop_from_pages(doc, &widgets)?;
+    let mut parent = doc.get(f.obj).as_dict().and_then(|d| d.reference(b"Parent"));
+    detach(doc, f.obj)?;
+    // Out of the calculation order too: a `/CO` entry would keep the field, its value and its
+    // widgets reachable for a full save.
+    drop_from_calculation_order(doc, |r| r == f.obj || widgets.contains(&r))?;
+    // An ancestor left with no kids would become a field of its own, and keep the `/V` and `/DV`
+    // the deleted field inherited from it: it goes too, up the chain.
+    let mut gone = std::collections::HashSet::new();
+    while let Some(p) = parent.filter(|p| gone.len() < 64 && !gone.contains(p)) {
+        let Some(d) = doc.get(p).as_dict().cloned() else { break };
+        let empty = d.get(b"Kids").map(|o| doc.resolve(o)).and_then(|o| o.as_array().map(Vec::is_empty)) == Some(true);
+        if !empty {
+            break;
+        }
+        parent = d.reference(b"Parent");
+        gone.insert(p);
+        drop_from_pages(doc, &std::iter::once(p).collect())?;
+        detach(doc, p)?;
+    }
+    drop_from_calculation_order(doc, |r| gone.contains(&r))
+}
+
+/// Take the annotations `widgets` off every page's `/Annots`, held directly or by reference.
+fn drop_from_pages(doc: &mut Document, widgets: &std::collections::HashSet<ObjRef>) -> Result<(), FormError> {
     for p in page_refs(doc) {
         let Some(a) = doc.get(p).as_dict().and_then(|d| d.get(b"Annots").cloned()) else { continue };
         let list = doc.resolve(&a).as_array().cloned().unwrap_or_default();
@@ -1591,10 +1747,7 @@ fn delete_found_field(doc: &mut Document, f: Field) -> Result<(), FormError> {
             }
         }
     }
-    detach(doc, f.obj)?;
-    // Out of the calculation order too: a `/CO` entry would keep the field, its value and its
-    // widgets reachable for a full save.
-    drop_from_calculation_order(doc, |r| r == f.obj || widgets.contains(&r))
+    Ok(())
 }
 
 /// Remove the `/CO` entries `gone` matches, whether the form and the array are held directly or

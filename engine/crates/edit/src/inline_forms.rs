@@ -890,7 +890,7 @@ fn apply(doc: &mut Document, plan: Plan, compress: bool) -> Result<(), EditError
         resources.set(b"Pattern".to_vec(), Object::Dict(patterns));
     }
     let contents = if compress {
-        crate::text::rewritten_contents(doc, &plan.streams, plan.contents)
+        crate::text::rewritten_contents(doc, &plan.streams, plan.contents)?
     } else {
         let mut list = Vec::with_capacity(plan.streams.len());
         for ((obj, old), data) in plan.streams.iter().zip(plan.contents) {

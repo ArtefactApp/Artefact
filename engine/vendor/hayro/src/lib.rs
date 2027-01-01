@@ -65,6 +65,12 @@ pub use renderer::{image_resampling_size, tiling_cell_pixels, tiling_cell_scale,
 /// PdfCraft patch: exported for its regression test.
 #[doc(hidden)]
 pub use renderer::set_skip_offscreen_paths;
+/// PdfCraft patch (27): exported for its regression test.
+#[doc(hidden)]
+pub use renderer::set_cmyk_band_pixels;
+/// PdfCraft patch (30): exported for its regression tests.
+#[doc(hidden)]
+pub use renderer::{OffscreenDraws, offscreen_draws};
 
 /// A cache used by the renderer.
 ///
@@ -157,6 +163,10 @@ pub struct RenderSettings {
     /// PdfCraft patch: when set, solid text and line-art paint colours are remapped while
     /// rendering; `None` renders exactly as without the patch.
     pub color_replacement: Option<ColorReplacement>,
+    /// PdfCraft patch (31): the most coverage values the rasterizer keeps for the page; paths
+    /// past it are left out, with `InterpreterWarning::ContentTruncated`. `None` keeps as many
+    /// as a strip's index reaches (2^31).
+    pub max_coverage: Option<usize>,
 }
 
 impl Default for RenderSettings {
@@ -170,6 +180,7 @@ impl Default for RenderSettings {
             x_offset: 0.0,
             y_offset: 0.0,
             color_replacement: None,
+            max_coverage: None,
         }
     }
 }
@@ -254,17 +265,23 @@ pub fn render_into<'a>(
         interpreter_settings.preview,
     );
 
+    if let Some(max) = render_settings.max_coverage {
+        device.ctx.set_max_coverage(max);
+    }
+
     // PdfCraft patch (18): the page renders as one transparency group (the page group). Its
     // objects composite with an initially transparent backdrop, and the group is then put on
     // the paper (ISO 32000-2, page group), so a blend mode only blends where something was
-    // drawn: a /BM /Screen fill over an empty part of the page keeps its colour (#2970).
-    // Under reading colours the background is painted *inside* the group instead, as its
+    // drawn: a /BM /Screen fill over an empty part of the page keeps its color (#2970).
+    // Under reading colors the background is painted *inside* the group instead, as its
     // initial backdrop, so a Multiply highlight blends with the dark background: outside it,
-    // the highlight kept its own flat colour and the words under it vanished into the band
-    // (#1548). Reading colours replace the page's colours anyway; for document colours the
+    // the highlight kept its own flat color and the words under it vanished into the band
+    // (#1548). Reading colors replace the page's colors anyway; for document colors the
     // background stays outside, or every separable mode but Normal, Multiply, Darken and
-    // HardLight would blend with the white paper.
-    let backdrop_inside = render_settings.color_replacement.is_some();
+    // HardLight would blend with the white paper. Craft patch: a plate render keeps the
+    // background inside as well, so blend modes on a separation's film blend with the paper.
+    let backdrop_inside =
+        render_settings.color_replacement.is_some() || interpreter_settings.plate.is_some();
     if backdrop_inside {
         device.push_transparency_group(1.0, None, BlendMode::Normal);
     }
@@ -284,6 +301,11 @@ pub fn render_into<'a>(
     }
 
     interpret_page(page, &mut state, &mut device);
+    // PdfCraft patch (31): what the rasterizer left out once its coverage was full (a page that
+    // paints the same content millions of times over) is content left out, said as such.
+    if device.ctx.coverage_full() {
+        (interpreter_settings.warning_sink)(hayro_interpret::InterpreterWarning::ContentTruncated);
+    }
 
     if !backdrop_inside {
         device.pop_transparency_group();
@@ -689,7 +711,7 @@ mod color_replacement_render_tests {
     }
 }
 
-/// PdfCraft patch (19): a mesh shading paints its triangles alone (`EncodedShadingPattern::extent`),
+/// PdfCraft patch (#3296): a mesh shading paints its triangles alone (`EncodedShadingPattern::extent`),
 /// and one with no triangle on the canvas paints nothing.
 #[cfg(test)]
 mod mesh_extent_tests {
@@ -788,18 +810,29 @@ mod mesh_extent_tests {
             let p = render_at(fixture("/Sh0 sh", (100, 100, 110, 110)), scale);
             let at = |x: f32, y: f32| ((x * scale) as u16, (y * scale) as u16);
             let (x, y) = at(102.5, 97.5);
-            assert_eq!(px(&p, x, y), [255, 0, 0, 255], "scale {scale}: inside the triangle");
+            assert_eq!(
+                px(&p, x, y),
+                [255, 0, 0, 255],
+                "scale {scale}: inside the triangle"
+            );
             let (x, y) = at(108.5, 91.5);
             assert_eq!(px(&p, x, y), white, "scale {scale}: past the hypotenuse");
             let (x, y) = at(150.0, 50.0);
             assert_eq!(px(&p, x, y), white, "scale {scale}: far from it");
             let (x, y) = at(10.0, 190.0);
-            assert_eq!(px(&p, x, y), white, "scale {scale}: the texture is not repeated");
+            assert_eq!(
+                px(&p, x, y),
+                white,
+                "scale {scale}: the texture is not repeated"
+            );
             // A 10 × 10 pt right triangle covers 50 pt²; the sampler counts the pixels whose
             // corner lies inside it (36 at scale 1, nearer 50 as the scale grows), and nothing
             // beyond its own bounding box is touched.
             let area = inked(&p) as f32 / (scale * scale);
-            assert!((30.0..=60.0).contains(&area), "scale {scale}: {area} pt² inked");
+            assert!(
+                (30.0..=60.0).contains(&area),
+                "scale {scale}: {area} pt² inked"
+            );
         }
     }
 
@@ -808,7 +841,11 @@ mod mesh_extent_tests {
     fn a_mesh_keeps_the_graphics_state_alpha() {
         let p = render_at(fixture("/Half gs /Sh0 sh", (100, 100, 110, 110)), 1.0);
         let [r, g, b, a] = px(&p, 102, 97);
-        assert!(r == 255 && (120..=136).contains(&g) && g == b && a == 255, "{:?}", [r, g, b, a]);
+        assert!(
+            r == 255 && (120..=136).contains(&g) && g == b && a == 255,
+            "{:?}",
+            [r, g, b, a]
+        );
     }
 
     /// A mesh whose triangle lies off the canvas paints nothing, and costs no texture.
@@ -820,5 +857,111 @@ mod mesh_extent_tests {
         let p = render_at(fixture("/Sh0 sh", (195, 100, 205, 110)), 1.0);
         assert_eq!(px(&p, 196, 98), [255, 0, 0, 255]);
         assert_eq!(px(&p, 150, 50), [255, 255, 255, 255]);
+    }
+}
+
+
+/// PdfCraft patch (#7936): a minified 1-bit Type 3 glyph uses bilinear (`Medium`) sampling for its
+/// final draw so thin-stroke coverage survives fractional placement, while non-1-bit Type 3
+/// glyphs keep nearest-neighbour (`Low`) sampling.
+#[cfg(test)]
+mod type3_one_bit_minification_tests {
+    use super::{InterpreterSettings, Pdf, Pixmap, RenderCache, RenderSettings, render};
+    use vello_cpu::color::palette::css::WHITE;
+
+    fn render_type3_glyph(image_obj: &str) -> Pixmap {
+        let content = "BT /F1 1 Tf 1 0 0 1 10.6 4 Tm (A) Tj ET";
+        let glyph = "10 0 d0 q 5.1 0 0 2 0 0 cm /Im0 Do Q";
+        let objs: Vec<Vec<u8>> = vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 30 10] >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()).into_bytes(),
+            b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 6 2] /FontMatrix [1 0 0 1 0 0] \
+              /FirstChar 65 /LastChar 65 /Widths [6] /Encoding << /Differences [65 /a] >> \
+              /CharProcs << /a 6 0 R >> /Resources << /XObject << /Im0 7 0 R >> >> >>"
+                .to_vec(),
+            format!("<< /Length {} >>\nstream\n{glyph}\nendstream", glyph.len()).into_bytes(),
+            image_obj.as_bytes().to_vec(),
+        ];
+
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+            out.extend_from_slice(o);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = out.len();
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes(),
+        );
+        for o in offsets {
+            out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
+
+        let pdf = Pdf::new(out).unwrap();
+        let cache = RenderCache::new();
+        let settings = RenderSettings {
+            x_scale: 1.0,
+            y_scale: 1.0,
+            bg_color: WHITE,
+            ..RenderSettings::default()
+        };
+        render(
+            pdf.pages().get(0).expect("fixture has one page"),
+            &cache,
+            &InterpreterSettings::default(),
+            &settings,
+        )
+    }
+
+    fn px(pixmap: &Pixmap, x: u16, y: u16) -> [u8; 4] {
+        let p = pixmap.sample(x, y);
+        [p.r, p.g, p.b, p.a]
+    }
+
+    fn has_ink_in_glyph_box(pixmap: &Pixmap) -> bool {
+        (3..8).any(|y| (9..18).any(|x| px(pixmap, x, y) != [255, 255, 255, 255]))
+    }
+
+    /// A 10x1 1-bit `/ImageMask` glyph shrunk to 5.1 px (`new_width = 6`) and placed at x = 10.6
+    /// puts the area-averaged stroke pixel in `[10.6, 11.45]`, between pixel centres 10.5 and
+    /// 11.5. Nearest-neighbour sampling drops it completely; bilinear (`Medium`) sampling preserves
+    /// its coverage.
+    #[test]
+    fn one_bit_type3_glyph_keeps_thin_stroke_at_fractional_placement() {
+        let data = "7FFF>";
+        let img = format!(
+            "<< /Type /XObject /Subtype /Image /Width 10 /Height 1 /ImageMask true \
+             /BitsPerComponent 1 /Filter /ASCIIHexDecode /Length {} >>\nstream\n{data}\nendstream",
+            data.len()
+        );
+        let p = render_type3_glyph(&img);
+        assert!(has_ink_in_glyph_box(&p), "1-bit Type 3 stroke vanished at fractional placement");
+        assert_eq!(px(&p, 2, 2), [255, 255, 255, 255], "far pixel stays white");
+        assert_eq!(px(&p, 25, 5), [255, 255, 255, 255], "far pixel stays white");
+    }
+
+    /// An 8-bit `/DeviceGray` Type 3 glyph (`one_bit == false`) at the same fractional placement
+    /// keeps nearest-neighbour (`Low`) sampling rather than being promoted to `Medium`.
+    #[test]
+    fn non_one_bit_type3_glyph_keeps_nearest_sampling_at_fractional_placement() {
+        let data = "00FFFFFFFFFFFFFFFFFF>";
+        let img = format!(
+            "<< /Type /XObject /Subtype /Image /Width 10 /Height 1 /ColorSpace /DeviceGray \
+             /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length {} >>\nstream\n{data}\nendstream",
+            data.len()
+        );
+        let p = render_type3_glyph(&img);
+        assert!(!has_ink_in_glyph_box(&p), "non-1-bit Type 3 glyph should keep Low sampling");
     }
 }

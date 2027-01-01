@@ -122,14 +122,14 @@ pub fn inter_path(s: &str, size: f64, x: f64, y: f64) -> String {
 }
 
 /// Writes outlines as PDF path operators, quadratic curves as their exact cubic equivalents.
-struct PathPen {
-    out: String,
-    scale: f64,
+pub(crate) struct PathPen {
+    pub(crate) out: String,
+    pub(crate) scale: f64,
     /// Where the current glyph's origin is, in the output's space.
-    x: f64,
-    y: f64,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
     /// The current point in font units, for converting quadratic curves.
-    last: (f32, f32),
+    pub(crate) last: (f32, f32),
 }
 
 impl PathPen {

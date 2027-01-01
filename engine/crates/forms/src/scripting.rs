@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use pdfcraft_cos::{Document, ObjRef, Object, PdfString};
+use pdfcraft_cos::{Document, Object, PdfString};
 
 use crate::{Field, FieldKind, FieldValue, FormError, fields, flags};
 
@@ -180,11 +180,15 @@ pub fn document_scripts_named(doc: &Document) -> Vec<(String, String)> {
     // Kids stay unresolved on the stack, and each node is read once: a node listed many times,
     // or among its own kids, must not multiply the work.
     let mut stack = vec![tree];
-    let mut seen: HashSet<ObjRef> = HashSet::new();
+    // By object number alone: `Document::get` finds a node by it, so `4 0 R` and `4 1 R` are one
+    // node, and a `/Names` array shared by many nodes lists its scripts once.
+    let mut seen: HashSet<u32> = HashSet::new();
+    let mut seen_names: HashSet<u32> = HashSet::new();
+    let mut seen_kids: HashSet<u32> = HashSet::new();
     let mut visited = 0;
     while let Some(raw) = stack.pop() {
         if let Object::Ref(r) = raw
-            && !seen.insert(r)
+            && !seen.insert(r.num)
         {
             continue;
         }
@@ -194,8 +198,14 @@ pub fn document_scripts_named(doc: &Document) -> Vec<(String, String)> {
         }
         let node = doc.resolve(&raw);
         let Some(d) = node.as_dict() else { continue };
-        if let Some(kids) = d.get(b"Kids").map(|k| doc.resolve(k)).and_then(|k| k.as_array().cloned()) {
+        // A `/Kids` array shared by many nodes is queued once, not for each of them.
+        let shared_kids = matches!(d.get(b"Kids"), Some(Object::Ref(r)) if !seen_kids.insert(r.num));
+        if !shared_kids && let Some(kids) = d.get(b"Kids").map(|k| doc.resolve(k)).and_then(|k| k.as_array().cloned()) {
             stack.extend(kids);
+        }
+        let shared_names = matches!(d.get(b"Names"), Some(Object::Ref(r)) if !seen_names.insert(r.num));
+        if shared_names {
+            continue;
         }
         if let Some(pairs) = d.get(b"Names").map(|n| doc.resolve(n)).and_then(|n| n.as_array().cloned()) {
             for pair in pairs.chunks(2) {

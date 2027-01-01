@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The wallpaper's sky, so nothing flashes before the first frame. -->
+    <color name="window_background">#FFA9BFE2</color>
+    <!-- The adaptive icon's field: the logo is drawn on white. -->
+    <color name="ic_launcher_background">#FFFFFFFF</color>
+
+    <!-- Launcher shortcuts' icon fields. -->
+    <color name="shortcut_todo_background">#FF1B6E60</color>
+    <color name="shortcut_doc_pdf">#FFE5484D</color>
+    <color name="shortcut_doc_word">#FF2B6CB0</color>
+    <color name="shortcut_doc_sheets">#FF2F9E6B</color>
+    <color name="shortcut_doc_slides">#FFE58A2B</color>
+    <color name="shortcut_doc_text">#FF6B7280</color>
+
+    <style name="Theme.Artefact" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+
+    <!-- The activity's first theme: the system's splash (androidx core-splashscreen: the platform's
+         on Android 12 and later, its own before) on the wallpaper's sky, then Theme.Artefact. -->
+    <style name="Theme.Artefact.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_none</item>
+        <item name="postSplashScreenTheme">@style/Theme.Artefact</item>
+    </style>
+
+    <!-- Quick to-do: the app's own window, translucent over the app in front (the panel draws its scrim). -->
+    <style name="Theme.Artefact.Floating" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+
+    <!-- Quick Preview: a floating window over the app that opened the file. Translucent, so that app
+         stays drawn behind it; no dim of the system's (the card draws its own scrim and animates it). -->
+    <style name="Theme.Artefact.Preview" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

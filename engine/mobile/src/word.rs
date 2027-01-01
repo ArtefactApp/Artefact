@@ -151,6 +151,31 @@ impl WordDocument {
         Ok(Some(WordParagraph { text, page: page_of, x0: b[0], y0: b[1], x1: b[2], y1: b[3] }))
     }
 
+    /// The table lines, cell fills and pictures of page `page` (what the app draws as a grid and
+    /// as images; text comes from the reading blocks).
+    pub(crate) fn marks(&self, page: u32) -> Result<Vec<crate::WordMark>, MobileError> {
+        let (doc, layout, _) = self.snapshot();
+        let p = page_of(&layout, page)?;
+        let hex = |c: wordcraft_engine::doc::Rgb| (u32::from(c.0) << 16) | (u32::from(c.1) << 8) | u32::from(c.2);
+        let mut out = Vec::new();
+        for d in page_display(&doc, p, &display_options()) {
+            match d {
+                Draw::Fill { rect, color, alpha, text_bg: false } if alpha > 0.0 && (rect.w < p.w * 0.95 || rect.h < p.h * 0.95) => {
+                    out.push(crate::WordMark { kind: 0, x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h, width: 0.0, color: hex(color) });
+                }
+                Draw::Line { x0, y0, x1, y1, width, color, alpha, text_bg: None, .. } if alpha > 0.0 => {
+                    out.push(crate::WordMark { kind: 1, x0, y0, x1, y1, width, color: hex(color) });
+                }
+                Draw::Image { rect, alpha, .. } if alpha > 0.0 => {
+                    out.push(crate::WordMark { kind: 2, x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h, width: 0.0, color: 0 });
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
+
     /// The caret (or the selection) as it is drawn.
     pub(crate) fn caret(&self) -> Option<WordCaret> {
         let mut s = self.lock();

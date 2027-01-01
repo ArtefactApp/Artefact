@@ -86,7 +86,7 @@ fn every_tool_creates_a_drawable_comment() {
         Shape::Oval { rect: [300.0, 300.0, 400.0, 350.0] },
         Shape::Line { from: [50.0, 50.0], to: [150.0, 100.0], start: LineEnding::None, end: LineEnding::OpenArrow },
         Shape::Ink { strokes: vec![vec![[10.0, 10.0], [20.0, 30.0], [30.0, 10.0]], vec![[40.0, 40.0]]] },
-        Shape::TextBox { rect: [300.0, 600.0, 500.0, 650.0], font_size: 14.0 },
+        Shape::TextBox { rect: [300.0, 600.0, 500.0, 650.0], font_size: 14.0, fonts: Vec::new() },
     ];
     let mut doc = fixture();
     for (i, s) in shapes.iter().enumerate() {
@@ -372,7 +372,8 @@ fn shapes_can_be_filled_and_unfilled() {
 #[test]
 fn text_box_text_and_colour_changes_are_drawn() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [0.0, 0.0, 300.0, 100.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t =
+        add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [0.0, 0.0, 300.0, 100.0], font_size: 12.0, fonts: Vec::new() }), &meta("t")).unwrap();
     set_contents(&mut doc, 0, t, "Caf\u{e9} (draft) \u{2014} 100%", &meta("")).unwrap();
     set_style(&mut doc, 0, t, Some([1.0, 0.0, 0.0]), None, None, None, &meta("")).unwrap();
     let doc = reopen(&doc);
@@ -403,7 +404,8 @@ fn expected_box(top: f64, w: f64, text: &str, size: f64, border: f64) -> [f64; 4
 #[test]
 fn editing_a_text_box_refits_its_rectangle() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0, fonts: Vec::new() }), &meta("t"))
+        .unwrap();
     // The style's border is 2 pt wide, so the text is padded by 2 + 2.
     let long = "the quick brown fox jumps over the lazy dog and keeps going";
     set_contents(&mut doc, 0, t, long, &meta("")).unwrap();
@@ -490,7 +492,8 @@ fn carriage_returns_in_comment_text_become_line_breaks() {
 #[test]
 fn a_locked_text_box_still_refits_its_text() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 304.0, 692.0], font_size: 12.0, fonts: Vec::new() }), &meta("t"))
+        .unwrap();
     set_locked(&mut doc, 0, t, true).unwrap();
     // Resizing is refused, but the text (and its re-fit) stays editable, as in Acrobat.
     assert!(matches!(set_rect(&mut doc, 0, t, [0.0, 0.0, 50.0, 50.0], &meta("")), Err(AnnotError::Invalid(_))));
@@ -1343,7 +1346,7 @@ fn drawings_resize_by_scaling_their_strokes() {
 fn comment_text_the_standard_fonts_cannot_draw_is_kept_and_marked() {
     let mut doc = fixture();
     let mark = |doc: &Document, i: usize| pdfcraft_fonts::undrawn_mark(&list(doc, 0)[i]);
-    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0 });
+    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0, fonts: Vec::new() });
     boxed.contents = "签名 Ada".into();
     let t = add_annotation(&mut doc, &boxed, &meta("t")).unwrap();
     assert_eq!(text(&list(&doc, 0)[t], b"Contents"), "签名 Ada");
@@ -1444,7 +1447,7 @@ fn comment_text_beyond_western_european_is_drawn_in_inter() {
     assert!(ap.contains(" c\n") && ap.contains("f\n"), "drawn as filled outlines: {ap}");
     assert_eq!((text(&list(&doc, 0)[f], b"Contents").as_str(), mark(&doc, f)), ("Mustafa çokyaşar", None));
     // A text box with Greek and Cyrillic, the same way; Western European text goes back to Helvetica.
-    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0 });
+    let mut boxed = new(0, Shape::TextBox { rect: [100.0, 600.0, 300.0, 650.0], font_size: 12.0, fonts: Vec::new() });
     boxed.contents = "Ελληνικά\nПривет".into();
     let t = add_annotation(&mut doc, &boxed, &meta("t")).unwrap();
     assert_eq!(mark(&doc, t), None);
@@ -1526,7 +1529,8 @@ fn a_comment_listed_many_times_is_drawn_once_for_display() {
 #[test]
 fn text_box_font_size_changes_the_da_and_grows_the_box() {
     let mut doc = fixture();
-    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 220.0, 692.0], font_size: 12.0 }), &meta("t")).unwrap();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 680.0, 220.0, 692.0], font_size: 12.0, fonts: Vec::new() }), &meta("t"))
+        .unwrap();
     set_style(&mut doc, 0, t, Some([1.0, 0.0, 0.0]), None, None, None, &meta("")).unwrap();
     set_contents(&mut doc, 0, t, "one two three four five six seven eight nine ten eleven twelve", &meta("")).unwrap();
     let height = |doc: &Document| {
@@ -1560,7 +1564,7 @@ fn text_box_font_size_changes_the_da_and_grows_the_box() {
 fn text_boxes_and_callouts_can_change_fill_and_border() {
     let mut doc = fixture();
     let shapes = [
-        Shape::TextBox { rect: [300.0, 600.0, 500.0, 660.0], font_size: 12.0 },
+        Shape::TextBox { rect: [300.0, 600.0, 500.0, 660.0], font_size: 12.0, fonts: Vec::new() },
         Shape::Callout {
             rect: [300.0, 600.0, 500.0, 660.0],
             knee: [260.0, 560.0],
@@ -1588,7 +1592,9 @@ fn text_boxes_and_callouts_can_change_fill_and_border() {
 #[test]
 fn free_text_properties_show_legacy_or_absent_border_width() {
     let mut doc = fixture();
-    let index = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 100.0, 200.0, 140.0], font_size: 12.0 }), &meta("test")).unwrap();
+    let index =
+        add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 100.0, 200.0, 140.0], font_size: 12.0, fonts: Vec::new() }), &meta("test"))
+            .unwrap();
     let (_, reference) = annot_ref(&mut doc, 0, index).unwrap();
     doc.update_dict(reference, |d| {
         d.remove(b"BS");
@@ -2185,4 +2191,493 @@ fn degenerate_and_absurd_leader_and_caption_values_do_not_panic() {
     ));
     assert!(long.contains(&format!("({}) Tj", "w".repeat(256))), "cut to 256");
     assert!(!long.contains(&"w".repeat(257)));
+}
+
+/// A page as iOS Markup saves a signature: its private copy on the page and on the stamp, which
+/// also carries a normal appearance. A plain note follows the stamp, at index 1.
+fn apple_markup_page() -> Document {
+    document_of(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+        b"<< /Type /Page /Parent 2 0 R /Annots [4 0 R 7 0 R] /AAPL:PPK 5 0 R /AAPL:PPKHash 5 0 R >>",
+        b"<< /Type /Annot /Subtype /Stamp /Rect [100 100 200 150] /F 644 /AP << /N 6 0 R >> /AAPL:AKExtras << /PPKType (draw) >> >>",
+        b"<< /Length 0 >>
+stream
+
+endstream",
+        b"<< /Type /XObject /Subtype /Form /BBox [0 0 100 50] /Length 22 >>
+stream
+0 0 1 RG 1 1 m 9 9 l S
+endstream",
+        b"<< /Type /Annot /Subtype /Text /Rect [400 400 420 420] /Contents (note) >>",
+    ])
+}
+
+fn assert_apple_copy_dropped(doc: &Document) {
+    assert!(doc.repair_log().iter().any(|l| l.contains("Apple Markup")), "{:?}", doc.repair_log());
+    let doc = reopen(doc);
+    let page = doc.get(page_refs(&doc).unwrap()[0]);
+    let page = page.as_dict().unwrap();
+    assert!(!page.contains(b"AAPL:PPK") && !page.contains(b"AAPL:PPKHash"));
+    let all = list(&doc, 0);
+    assert_eq!(all[0].name(b"Subtype"), Some(&b"Stamp"[..]));
+    assert!(all.iter().all(|d| !d.contains(b"AAPL:AKExtras")));
+}
+
+#[test]
+fn deleting_from_an_apple_markup_page_drops_apples_stale_copy() {
+    let mut doc = apple_markup_page();
+    delete_annotation(&mut doc, 0, 1).unwrap();
+    assert_apple_copy_dropped(&doc);
+}
+
+#[test]
+fn replying_on_an_apple_markup_page_drops_apples_stale_copy() {
+    let mut doc = apple_markup_page();
+    add_reply(&mut doc, 0, 1, "Agreed", "Bob", &meta("r")).unwrap();
+    assert_apple_copy_dropped(&doc);
+}
+
+#[test]
+fn marking_on_an_apple_markup_page_drops_apples_stale_copy() {
+    let mut doc = apple_markup_page();
+    set_marked(&mut doc, 0, 1, true, "Bob", &meta("m")).unwrap();
+    assert_apple_copy_dropped(&doc);
+}
+
+#[test]
+fn adding_to_an_apple_markup_page_drops_apples_stale_copy() {
+    let mut doc = apple_markup_page();
+    add_annotation(&mut doc, &new(0, Shape::Note { at: [300.0, 300.0], icon: NoteIcon::Comment }), &meta("n")).unwrap();
+    assert_apple_copy_dropped(&doc);
+    let doc = reopen(&doc);
+    let all = list(&doc, 0);
+    assert_eq!(all[0].get(b"F").and_then(Object::as_int), Some(644));
+}
+
+/// A colour written `[r g b null]` is read as CMYK with the null as 0 (PdfCraft b07a84f00, #6503),
+/// so a Square without an appearance is drawn; a reference among four entries is not read as 0.
+#[test]
+fn a_four_entry_colour_with_a_null_is_drawn_as_cmyk() {
+    let page = |colour: &[u8]| {
+        let annot = [&b"<< /Type /Annot /Subtype /Square /Rect [5 5 45 35] /C "[..], colour, b" >>"].concat();
+        document_of(&[
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 50 40] >>",
+            b"<< /Type /Page /Parent 2 0 R /Annots [4 0 R] >>",
+            &annot,
+            b"6",
+        ])
+    };
+    let doc = page(b"[1 0 0 null]");
+    let display = with_missing_appearances(&doc).expect("the square gets a fallback appearance");
+    let content = ap_content(&display, &list(&display, 0).remove(0));
+    // CMYK (1 0 0 0) is cyan.
+    assert!(content.contains("0 1 1 RG"), "{content}");
+    let doc = page(b"[1 0 0 5 0 R]");
+    let display = with_missing_appearances(&doc);
+    let content = display.map(|d| ap_content(&d, &list(&d, 0).remove(0))).unwrap_or_default();
+    assert!(!content.contains("0 1 1 RG"), "a reference is not read as 0: {content}");
+}
+
+#[test]
+fn square_and_circle_with_a_cloudy_border_are_drawn_as_clouds() {
+    for sub in ["Square", "Circle"] {
+        let mut d = pdfcraft_cos::Dict::new();
+        d.set(b"Subtype".to_vec(), Object::name(sub));
+        d.set(b"Rect".to_vec(), Object::Array([10.0, 10.0, 110.0, 70.0].into_iter().map(Object::Real).collect()));
+        d.set(b"C".to_vec(), Object::Array([1.0, 0.0, 0.0].into_iter().map(Object::Real).collect()));
+        let plain = appearance::build(&d).expect("plain shape").decoded().unwrap();
+        let mut be = pdfcraft_cos::Dict::new();
+        be.set(b"S".to_vec(), Object::name("C"));
+        d.set(b"BE".to_vec(), Object::Dict(be));
+        let cloud = appearance::build(&d).expect("a cloudy border is drawn").decoded().unwrap();
+        let count = |b: &[u8]| b.windows(3).filter(|w| w == b" c\n").count();
+        assert!(count(&cloud) > count(&plain) + 4, "{sub} should have scalloped edges");
+    }
+}
+
+#[test]
+fn a_comments_line_fill_and_text_have_their_own_opacity() {
+    let mut d = pdfcraft_cos::Dict::new();
+    d.set(b"Subtype".to_vec(), Object::name("Square"));
+    d.set(b"Rect".to_vec(), Object::Array([10.0, 10.0, 110.0, 70.0].into_iter().map(Object::Real).collect()));
+    d.set(b"C".to_vec(), Object::Array([1.0, 0.0, 0.0].into_iter().map(Object::Real).collect()));
+    d.set(b"CA".to_vec(), Object::Real(0.8));
+    assert_eq!(appearance::part_opacity(&d), appearance::PartOpacity { line: 0.8, fill: 0.8, text: 0.8 });
+    d.set(b"ca".to_vec(), Object::Real(0.3));
+    d.set(b"PCTextOpacity".to_vec(), Object::Real(0.6));
+    assert_eq!(appearance::part_opacity(&d), appearance::PartOpacity { line: 0.8, fill: 0.3, text: 0.6 });
+    let ap = appearance::build(&d).expect("drawn");
+    let gs0 = ap.dict.get(b"Resources").and_then(|r| r.as_dict()).and_then(|r| r.get(b"ExtGState")).and_then(|g| g.as_dict()).and_then(|g| g.get(b"GS0")).and_then(|g| g.as_dict()).cloned().unwrap();
+    assert_eq!(gs0.get(b"CA").and_then(|o| o.as_f64()), Some(0.8));
+    assert_eq!(gs0.get(b"ca").and_then(|o| o.as_f64()), Some(0.3));
+}
+
+#[test]
+fn a_text_markup_past_its_rect_is_drawn_whole() {
+    let mut d = pdfcraft_cos::Dict::new();
+    d.set(b"Subtype".to_vec(), Object::name("Highlight"));
+    d.set(b"Rect".to_vec(), Object::Array([10.0, 10.0, 20.0, 20.0].into_iter().map(Object::Real).collect()));
+    d.set(b"C".to_vec(), Object::Array([1.0, 1.0, 0.0].into_iter().map(Object::Real).collect()));
+    d.set(b"QuadPoints".to_vec(), Object::Array([10.0, 20.0, 80.0, 20.0, 10.0, 10.0, 80.0, 10.0].into_iter().map(Object::Real).collect()));
+    let ap = appearance::build(&d).expect("drawn");
+    let bbox: Vec<f64> = ap.dict.get(b"BBox").and_then(|b| b.as_array()).unwrap().iter().filter_map(|o| o.as_f64()).collect();
+    assert!(bbox[2] >= 80.0, "the box takes in the quad: {bbox:?}");
+}
+
+/// A state reply records a state, not a note: it is written Hidden, and a reviewer's next change
+/// replies to their previous state reply (ISO 32000-2 §12.5.6.3). Another reviewer's state, and
+/// another state model, start their own chain on the comment.
+#[test]
+fn status_and_checkmark_replies_are_hidden_and_chain_per_reviewer() {
+    let mut doc = fixture();
+    let first = set_review_state(&mut doc, 0, 0, ReviewState::Accepted, "Bob", &meta("s1")).unwrap();
+    let carol = set_review_state(&mut doc, 0, 0, ReviewState::Completed, "Carol", &meta("s2")).unwrap();
+    let second = set_review_state(&mut doc, 0, 0, ReviewState::Rejected, "Bob", &meta("s3")).unwrap();
+    let mark = set_marked(&mut doc, 0, 0, true, "Bob", &meta("m1")).unwrap();
+    let unmark = set_marked(&mut doc, 0, 0, false, "Bob", &meta("m2")).unwrap();
+    let doc = reopen(&doc);
+    let p = page_refs(&doc).unwrap()[0];
+    let entries = annots(&doc, p);
+    let at = |i: usize| entries[i].as_ref().unwrap();
+    let all = list(&doc, 0);
+    for i in [first, carol, second, mark, unmark] {
+        assert_eq!(all[i].int(b"F"), Some(30), "hidden, printable, no zoom, no rotate: {i}");
+    }
+    assert_eq!(all[first].reference(b"IRT"), Some(at(0)));
+    assert_eq!(all[carol].reference(b"IRT"), Some(at(0)), "another reviewer starts on the comment");
+    assert_eq!(all[second].reference(b"IRT"), Some(at(first)), "Bob's change replies to Bob's last status");
+    assert_eq!(all[mark].reference(b"IRT"), Some(at(0)), "a checkmark is its own chain");
+    assert_eq!(all[unmark].reference(b"IRT"), Some(at(mark)));
+    let mut doc = doc;
+    let r = add_reply(&mut doc, 0, 0, "Agreed", "Bob", &meta("r")).unwrap();
+    assert_eq!(list(&doc, 0)[r].int(b"F"), Some(28), "a reply that isn't a state stays visible");
+}
+
+/// A history has no length limit, and a reviewer whose name was typed with spaces continues
+/// their own chain.
+#[test]
+fn a_long_status_history_keeps_chaining_to_the_latest() {
+    let mut doc = fixture();
+    let mut prev: Option<usize> = None;
+    for i in 0..70 {
+        let state = if i % 2 == 0 { ReviewState::Accepted } else { ReviewState::Rejected };
+        let at = set_review_state(&mut doc, 0, 0, state, "Bob", &meta(&format!("s{i}"))).unwrap();
+        if let Some(p) = prev {
+            let entries = annots(&doc, page_refs(&doc).unwrap()[0]);
+            assert_eq!(list(&doc, 0)[at].reference(b"IRT"), entries[p].as_ref(), "change {i}");
+        }
+        prev = Some(at);
+    }
+    let padded = set_review_state(&mut doc, 0, 0, ReviewState::Completed, " Bob ", &meta("pad")).unwrap();
+    let entries = annots(&doc, page_refs(&doc).unwrap()[0]);
+    assert_eq!(list(&doc, 0)[padded].reference(b"IRT"), prev.and_then(|p| entries[p].as_ref()));
+}
+
+/// A third change replies to the second, and Bob's status on another comment is never the one
+/// his next change on this comment replies to.
+#[test]
+fn a_reviewers_chain_continues_from_their_latest_status_on_that_comment() {
+    let mut doc = fixture();
+    let note = add_annotation(&mut doc, &new(0, Shape::Note { at: [100.0, 100.0], icon: NoteIcon::Comment }), &meta("n")).unwrap();
+    let first = set_review_state(&mut doc, 0, 0, ReviewState::Accepted, "Bob", &meta("s1")).unwrap();
+    let elsewhere = set_review_state(&mut doc, 0, note, ReviewState::Cancelled, "Bob", &meta("s2")).unwrap();
+    let second = set_review_state(&mut doc, 0, 0, ReviewState::Rejected, "Bob", &meta("s3")).unwrap();
+    let third = set_review_state(&mut doc, 0, 0, ReviewState::Completed, "Bob", &meta("s4")).unwrap();
+    let doc = reopen(&doc);
+    let entries = annots(&doc, page_refs(&doc).unwrap()[0]);
+    let at = |i: usize| entries[i].as_ref().unwrap();
+    let all = list(&doc, 0);
+    assert_eq!(all[elsewhere].reference(b"IRT"), Some(at(note)));
+    assert_eq!(all[second].reference(b"IRT"), Some(at(first)), "not Bob's status on the note");
+    assert_eq!(all[third].reference(b"IRT"), Some(at(second)), "the latest, not the first");
+}
+
+/// A reply with `/StateModel` but no `/State` has the model's default state (Table 175).
+#[test]
+fn a_state_model_without_a_state_is_the_default_state() {
+    let mut doc = fixture();
+    let bare = add_reply(&mut doc, 0, 0, "", "Bob", &meta("bare")).unwrap();
+    let p = page_refs(&doc).unwrap()[0];
+    let r = annots(&doc, p)[bare].as_ref().unwrap();
+    doc.update_dict(r, |d| {
+        d.set(b"StateModel".to_vec(), PdfString::text("Review"));
+        d.set(b"F".to_vec(), Object::Int(30));
+    })
+    .unwrap();
+    let summary = summaries(&doc).into_iter().find(|s| s.index == bare).unwrap();
+    assert_eq!(summary.state.as_deref(), Some("None"));
+    let next = set_review_state(&mut doc, 0, 0, ReviewState::Accepted, "Bob", &meta("next")).unwrap();
+    assert_eq!(list(&doc, 0)[next].reference(b"IRT"), Some(r));
+}
+
+/// A group: `/RT /Group` makes an annotation a member of its `/IRT` primary's group. Deleting a
+/// member deletes just it; deleting the primary takes its replies and leaves the members, each a
+/// comment of its own with `/RT` kept and no `/IRT`.
+#[test]
+fn a_group_reads_as_one_and_deletes_by_member() {
+    let mut doc = fixture();
+    let square = add_annotation(&mut doc, &new(0, Shape::Rectangle { rect: [100.0, 100.0, 200.0, 200.0] }), &meta("sq")).unwrap();
+    let (_, sr) = annot_ref(&mut doc, 0, square).unwrap();
+    let irt = |doc: &mut Document, id: &str, rt: Option<&str>| {
+        let i = add_annotation(doc, &new(0, Shape::Oval { rect: [300.0, 300.0, 350.0, 350.0] }), &meta(id)).unwrap();
+        let (_, r) = annot_ref(doc, 0, i).unwrap();
+        doc.update_dict(r, |d| {
+            d.set(b"IRT".to_vec(), Object::Ref(sr));
+            if let Some(rt) = rt {
+                d.set(b"RT".to_vec(), Object::name(rt));
+            }
+        })
+        .unwrap();
+        i
+    };
+    let member = irt(&mut doc, "member", Some("Group"));
+    irt(&mut doc, "reply", None);
+    irt(&mut doc, "explicit", Some("R"));
+    irt(&mut doc, "odd", Some("Bogus"));
+    let doc = reopen(&doc);
+    let grouped: Vec<(String, bool)> =
+        summaries(&doc).into_iter().filter(|s| s.in_reply_to.is_some()).map(|s| (s.name.clone().unwrap_or_default(), s.is_group_member())).collect();
+    assert_eq!(
+        grouped,
+        [("member".into(), true), ("reply".into(), false), ("explicit".into(), false), ("odd".into(), false)],
+        "only /RT /Group groups"
+    );
+    let mut alone = doc.clone();
+    delete_annotation(&mut alone, 0, member).unwrap();
+    assert_eq!(list(&alone, 0).len(), list(&doc, 0).len() - 1, "the subordinate goes alone");
+    let mut doc = doc;
+    delete_annotation(&mut doc, 0, square).unwrap();
+    let left: Vec<Option<String>> = list(&doc, 0).iter().map(|d| d.get(b"NM").map(|_| text(d, b"NM"))).collect();
+    assert_eq!(left, [None, Some("member".into())], "the primary and its replies are gone; the fixture's Square and the subordinate stay");
+    let summary = summaries(&doc);
+    let member = summary.iter().find(|s| s.name.as_deref() == Some("member")).unwrap();
+    assert!(member.parent.is_none() && !member.is_group_member(), "left without its primary, it is a comment of its own: {member:?}");
+}
+
+/// A locked reply can't be deleted, so it doesn't go with what it answers either.
+#[test]
+fn a_locked_reply_keeps_what_it_answers() {
+    let mut doc = fixture();
+    let note = add_annotation(&mut doc, &new(0, Shape::Note { at: [100.0, 100.0], icon: NoteIcon::Comment }), &meta("n")).unwrap();
+    let reply = add_reply(&mut doc, 0, note, "first", "Bob", &meta("r1")).unwrap();
+    let answer = add_reply(&mut doc, 0, reply, "locked answer", "Ada", &meta("r2")).unwrap();
+    set_locked(&mut doc, 0, answer, true).unwrap();
+    let before = list(&doc, 0).len();
+    assert_eq!(delete_annotation(&mut doc, 0, reply), Err(AnnotError::Invalid("a reply to it is locked".into())));
+    assert_eq!(delete_annotation(&mut doc, 0, note), Err(AnnotError::Invalid("a reply to it is locked".into())));
+    assert_eq!(list(&doc, 0).len(), before, "nothing went");
+    assert_eq!(deletable(&doc, 0, note), Err(AnnotError::Invalid("a reply to it is locked".into())));
+    assert_eq!(deletable(&doc, 0, answer), Err(AnnotError::Invalid("the comment is locked".into())));
+    set_locked(&mut doc, 0, answer, false).unwrap();
+    delete_annotation(&mut doc, 0, note).unwrap();
+}
+
+/// Deleting a group's primary leaves its subordinate a comment of its own, as Acrobat does: the
+/// subordinate loses its `/IRT` and keeps `/RT /Group`, so nothing refers to the deleted primary
+/// and a full save leaves its text out.
+#[test]
+fn deleting_a_primary_releases_its_subordinate() {
+    let mut doc = fixture();
+    let primary = add_annotation(&mut doc, &new(0, Shape::Rectangle { rect: [100.0, 100.0, 200.0, 200.0] }), &meta("primary")).unwrap();
+    let (_, pr) = annot_ref(&mut doc, 0, primary).unwrap();
+    doc.update_dict(pr, |d| d.set(b"Contents".to_vec(), PdfString::text("primary secret text"))).unwrap();
+    let member = add_annotation(&mut doc, &new(0, Shape::Oval { rect: [300.0, 300.0, 350.0, 350.0] }), &meta("member")).unwrap();
+    let (_, mr) = annot_ref(&mut doc, 0, member).unwrap();
+    doc.update_dict(mr, |d| {
+        d.set(b"IRT".to_vec(), Object::Ref(pr));
+        d.set(b"RT".to_vec(), Object::name("Group"));
+    })
+    .unwrap();
+    add_reply(&mut doc, 0, primary, "a reply", "Ada", &meta("reply")).unwrap();
+    let mut doc = reopen(&doc);
+    delete_annotation(&mut doc, 0, primary).unwrap();
+    let member = doc.get(mr).as_dict().cloned().unwrap();
+    assert!(member.get(b"IRT").is_none(), "the subordinate no longer names the deleted primary: {member:?}");
+    assert_eq!(member.name(b"RT"), Some(&b"Group"[..]), "its /RT stays, as Acrobat leaves it");
+    let s = summaries(&doc);
+    assert!(!s.iter().any(|s| s.name.as_deref() == Some("reply")), "the primary's reply went with it");
+    let full = pdfcraft_cos::write_full(&doc, &SaveOptions { object_streams: false, ..SaveOptions::default() }).unwrap();
+    assert!(!full.windows(19).any(|w| w == b"primary secret text"), "the deleted primary's text is not in a full save");
+}
+
+#[test]
+fn parts_of_a_comment_take_opacities_of_their_own() {
+    let mut doc = fixture();
+    let sq = add_annotation(&mut doc, &new(0, Shape::Rectangle { rect: [100.0, 100.0, 200.0, 200.0] }), &meta("sq")).unwrap();
+    set_fill(&mut doc, 0, sq, Some([1.0, 1.0, 0.0]), &meta("f")).unwrap();
+    set_part_opacity(&mut doc, 0, sq, Some(0.25), None, &meta("o")).unwrap();
+    let d = list(&doc, 0)[sq].clone();
+    assert_eq!(d.get(b"ca").and_then(|o| o.as_f64()), Some(0.25));
+    assert!(d.get(b"CA").is_none(), "the line stays opaque");
+    assert!(ap_content(&doc, &d).contains("/GS0 gs"));
+    assert!(set_part_opacity(&mut doc, 0, sq, None, Some(0.5), &meta("t")).is_err(), "a rectangle has no text of its own");
+    // Back to the fill following the line.
+    set_part_opacity(&mut doc, 0, sq, Some(1.0), None, &meta("o2")).unwrap();
+    assert!(list(&doc, 0)[sq].get(b"ca").is_none());
+}
+
+#[test]
+fn a_popup_is_opened_moved_and_made_for_a_comment_without_one() {
+    let mut doc = fixture();
+    let note = add_annotation(&mut doc, &new(0, Shape::Note { at: [100.0, 100.0], icon: NoteIcon::Comment }), &meta("n")).unwrap();
+    set_popup(&mut doc, 0, note, Some([300.0, 300.0, 400.0, 380.0]), Some(true)).unwrap();
+    let doc2 = reopen(&doc);
+    let all = list(&doc2, 0);
+    let pop = all.iter().find(|d| d.name(b"Subtype") == Some(b"Popup")).unwrap();
+    assert!(matches!(pop.get(b"Open"), Some(Object::Bool(true))));
+    // A square has none yet: it gets one beside it.
+    let mut doc = doc2;
+    let before = list(&doc, 0).len();
+    set_popup(&mut doc, 0, 0, None, Some(true)).unwrap();
+    assert_eq!(list(&doc, 0).len(), before + 1);
+    // A reply has no pop-up of its own.
+    let reply = add_reply(&mut doc, 0, 0, "x", "Bob", &meta("r")).unwrap();
+    assert!(set_popup(&mut doc, 0, reply, None, Some(true)).is_err());
+}
+
+#[test]
+fn set_quads_changes_the_marked_range_and_keeps_the_rest() {
+    let mut doc = fixture();
+    let quads = [[100.0, 720.0, 200.0, 720.0, 100.0, 706.0, 200.0, 706.0]];
+    let hl = add_annotation(&mut doc, &new(0, Shape::TextMarkup { kind: Markup::Highlight, quads: quads.to_vec() }), &meta("h")).unwrap();
+    // Perimeter order (counterclockwise from the bottom left) is stored in the drawn order.
+    let wider = [[100.0, 706.0, 300.0, 706.0, 300.0, 720.0, 100.0, 720.0]];
+    set_quads(&mut doc, 0, hl, &wider, &meta("m")).unwrap();
+    let d = reopen(&doc);
+    let h = list(&d, 0)[hl].clone();
+    let q: Vec<f64> = h.get(b"QuadPoints").and_then(|a| a.as_array()).unwrap().iter().filter_map(|o| o.as_f64()).collect();
+    assert_eq!(q, [100.0, 720.0, 300.0, 720.0, 100.0, 706.0, 300.0, 706.0]);
+    assert_eq!(text(&h, b"Contents"), "hello", "the rest is kept");
+    assert!(rect(&h)[2] >= 300.0);
+    // Refusals change nothing.
+    assert!(set_quads(&mut doc, 0, hl, &[], &meta("m")).is_err());
+    assert!(set_quads(&mut doc, 0, hl, &[[0.0; 8]], &meta("m")).is_err());
+    assert!(set_quads(&mut doc, 0, 0, &wider, &meta("m")).is_err(), "a square has no text range");
+    set_locked(&mut doc, 0, hl, true).unwrap();
+    assert!(set_quads(&mut doc, 0, hl, &quads, &meta("m")).is_err(), "locked");
+}
+
+#[test]
+fn text_boxes_take_an_oval_or_a_circle_around_their_text() {
+    let mut doc = fixture();
+    let t = add_annotation(&mut doc, &new(0, Shape::TextBox { rect: [100.0, 100.0, 300.0, 160.0], font_size: 12.0, fonts: Vec::new() }), &meta("t")).unwrap();
+    let before = rect(&list(&doc, 0)[t]);
+    set_border_shape(&mut doc, 0, t, BorderShape::Oval, &meta("o")).unwrap();
+    let d = list(&doc, 0)[t].clone();
+    let r = rect(&d);
+    assert!(r[0] < before[0] && r[2] > before[2] && r[1] < before[1] && r[3] > before[3], "the oval grows around the box: {r:?}");
+    assert_eq!(d.name(b"PCBorderShape"), Some(&b"Oval"[..]));
+    let rd: Vec<f64> = d.get(b"RD").and_then(|a| a.as_array()).unwrap().iter().filter_map(|o| o.as_f64()).collect();
+    let rounded = |v: &[f64]| v.iter().map(|x| x.round()).collect::<Vec<_>>();
+    assert_eq!(rounded(&[r[0] + rd[0], r[1] + rd[1], r[2] - rd[2], r[3] - rd[3]]), rounded(&before), "the text box keeps its place");
+    assert!(ap_content(&doc, &d).contains(" c\n"), "an ellipse is drawn");
+    // Back to a rectangle: the box as it was.
+    set_border_shape(&mut doc, 0, t, BorderShape::Rectangle, &meta("r")).unwrap();
+    let d = list(&doc, 0)[t].clone();
+    assert!(d.get(b"RD").is_none() && d.get(b"PCBorderShape").is_none());
+    assert_eq!(rounded(&rect(&d)), rounded(&before));
+    assert!(set_border_shape(&mut doc, 0, 0, BorderShape::Oval, &meta("x")).is_err(), "a square has no text box");
+    // A border colour of its own, kept in /DA.
+    set_border_color(&mut doc, 0, t, Some([0.0, 0.0, 1.0]), &meta("c")).unwrap();
+    let d = list(&doc, 0)[t].clone();
+    assert!(text(&d, b"DA").contains("0 0 1 RG"), "{}", text(&d, b"DA"));
+    assert!(ap_content(&doc, &d).contains("0 0 1 RG"));
+    set_border_color(&mut doc, 0, t, None, &meta("c2")).unwrap();
+    assert!(!text(&list(&doc, 0)[t], b"DA").contains("RG"));
+}
+
+fn shape_dict(sub: &str, rect: [f64; 4], width: f64, extra: &[(&str, Vec<f64>)], cloud: bool) -> Dict {
+    let nums = |v: &[f64]| Object::Array(v.iter().map(|x| Object::Real(*x)).collect());
+    let mut d = Dict::new();
+    d.set(b"Subtype".to_vec(), Object::name(sub));
+    d.set(b"Rect".to_vec(), nums(&rect));
+    d.set(b"C".to_vec(), nums(&[1.0, 0.0, 0.0]));
+    let mut bs = Dict::new();
+    bs.set(b"W".to_vec(), Object::Real(width));
+    d.set(b"BS".to_vec(), Object::Dict(bs));
+    if cloud {
+        let mut be = Dict::new();
+        be.set(b"S".to_vec(), Object::name("C"));
+        be.set(b"I".to_vec(), Object::Real(1.0));
+        d.set(b"BE".to_vec(), Object::Dict(be));
+    }
+    for (k, v) in extra {
+        d.set(k.as_bytes().to_vec(), nums(v));
+    }
+    d
+}
+
+/// The extent of a path's points and its curves' midpoints (a bump's peak), not control points.
+fn path_extent(content: &str) -> [f64; 4] {
+    let mut e = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    let mut at = [0.0, 0.0];
+    let mut add = |p: [f64; 2], e: &mut [f64; 4]| *e = [e[0].min(p[0]), e[1].min(p[1]), e[2].max(p[0]), e[3].max(p[1])];
+    for line in content.lines() {
+        let t: Vec<f64> = line.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if (line.ends_with(" m") || line.ends_with(" l")) && t.len() == 2 {
+            at = [t[0], t[1]];
+            add(at, &mut e);
+        } else if line.ends_with(" c") && t.len() == 6 {
+            let mid = [(at[0] + 3.0 * t[0] + 3.0 * t[2] + t[4]) / 8.0, (at[1] + 3.0 * t[1] + 3.0 * t[3] + t[5]) / 8.0];
+            add(mid, &mut e);
+            at = [t[4], t[5]];
+            add(at, &mut e);
+        }
+    }
+    e
+}
+
+/// ISO 32000-2 Table 180: `/RD` (left, top, right, bottom) gives the differences between `/Rect`
+/// and the shape's own boundaries, so a plain square is drawn inside `/Rect` less `/RD`; a cloud
+/// stays inside `/Rect` too, its bumps on the inner box, which an `/RD` leaving too little room is
+/// widened to.
+#[test]
+fn squares_and_circles_follow_rd_and_clouds_stay_inside_rect() {
+    let stream = |d: &Dict| String::from_utf8_lossy(&appearance::build(d).expect("drawn").decoded().unwrap()).into_owned();
+    let plain = stream(&shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 3.0, &[("RD", vec![15.0, 15.0, 15.0, 15.0])], false));
+    assert!(plain.contains("116.5 116.5 67 67 re"), "{plain}");
+    let uneven = stream(&shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 2.0, &[("RD", vec![10.0, 40.0, 20.0, 30.0])], false));
+    assert!(uneven.contains("111 131 68 28 re"), "left 10, top 40, right 20, bottom 30: {uneven}");
+    let ignored = stream(&shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 2.0, &[("RD", vec![60.0, 0.0, 60.0, 0.0])], false));
+    assert!(ignored.contains("101 101 98 98 re"), "an /RD that leaves no box is ignored: {ignored}");
+    for side in [40.0, 48.8, 60.0, 82.0] {
+        for sub in ["Square", "Circle"] {
+            let d = shape_dict(sub, [100.0, 100.0, 100.0 + side, 100.0 + side], 2.0, &[], true);
+            let e = path_extent(&stream(&d));
+            assert!(e[0] >= 99.0 && e[1] >= 99.0 && e[2] <= 101.0 + side && e[3] <= 101.0 + side, "{sub} side {side}: {e:?}");
+        }
+    }
+    let small = shape_dict("Square", [100.0, 100.0, 200.0, 200.0], 2.0, &[("RD", vec![1.0, 1.0, 1.0, 1.0])], true);
+    let e = path_extent(&stream(&small));
+    assert!(e[0] >= 99.0 && e[1] >= 99.0 && e[2] <= 201.0 && e[3] <= 201.0, "/RD [1 1 1 1] keeps the cloud inside /Rect: {e:?}");
+    let inner = shape_dict("Square", [100.0, 100.0, 300.0, 300.0], 1.0, &[("RD", vec![20.0, 40.0, 30.0, 25.0])], true);
+    let ops = stream(&inner);
+    for corner in ["120 125", "270 125", "270 260", "120 260"] {
+        assert!(ops.contains(corner), "corner {corner} in {ops}");
+    }
+}
+
+#[test]
+fn a_text_box_with_a_cloudy_border_is_drawn_as_a_cloud() {
+    let mut d = shape_dict("FreeText", [100.0, 100.0, 300.0, 160.0], 2.0, &[], true);
+    d.set(b"DA".to_vec(), PdfString::literal(b"0 g /Helv 12 Tf".to_vec()));
+    d.set(b"Contents".to_vec(), PdfString::text("cloud"));
+    let content = String::from_utf8_lossy(&appearance::build(&d).expect("drawn").decoded().unwrap()).into_owned();
+    assert!(content.matches(" c\n").count() > 8, "{content}");
+    let e = path_extent(&content);
+    assert!(e[0] >= 99.0 && e[2] <= 301.0 && e[1] >= 99.0 && e[3] <= 161.0, "{e:?}");
+}
+
+#[test]
+fn a_highlights_popup_is_anchored_beside_the_text_it_marks() {
+    let mut doc = fixture();
+    let quads = [[100.0, 720.0, 200.0, 720.0, 100.0, 706.0, 200.0, 706.0], [100.0, 700.0, 160.0, 700.0, 100.0, 686.0, 160.0, 686.0]];
+    let hl = add_annotation(&mut doc, &new(0, Shape::TextMarkup { kind: Markup::Highlight, quads: quads.to_vec() }), &meta("h")).unwrap();
+    set_popup(&mut doc, 0, hl, None, Some(true)).unwrap();
+    let all = list(&reopen(&doc), 0);
+    let pop = all.iter().find(|d| d.name(b"Subtype") == Some(b"Popup")).expect("a pop-up");
+    let r = rect(pop);
+    assert_eq!((r[0], r[3]), (170.0, 700.0), "beside the last marked line: {r:?}");
 }

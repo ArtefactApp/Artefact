@@ -1,0 +1,39 @@
+[package]
+name = "artefact-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+default-run = "artefact-app"
+
+[dependencies]
+rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
+log = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+zeno = "0.3.3"
+# QR codes: the encoder draws My QR, the reader decodes a scanned image (no camera on a desktop).
+qrcode = { version = "0.15", default-features = false }
+rqrr = { version = "0.11", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The caption under a code is drawn into its picture (the interface face, no system fonts).
+cosmic-text = "0.19"
+unicode-bidi = "0.3"
+# The local time zone, for dates and times.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# The engine, called directly (crate `artefact`; no UniFFI on this path).
+artefact-mobile = { path = "../../engine/mobile", optional = true }
+
+[features]
+default = ["engine"]
+# The real engine (engine/mobile) behind `backend::EngineBackend`.
+engine = ["dep:artefact-mobile"]
+
+# Voice (src/voice): speech, the microphone and playback. Android has its own
+# hooks through the Java bridge instead.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tts = "0.26"
+# The native file dialog (Android has the system picker through the host bridge).
+rfd = "0.15"
+cpal = "0.18"

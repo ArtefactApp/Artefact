@@ -206,11 +206,25 @@ impl Automation {
         // checkmark belongs to the annotation its `/IRT` names (ISO 32000-2 §12.5.6.2), as in the
         // Comments panel: one set on a reply is not the comment's.
         let tops = pdfcraft_render::thread_tops(&all);
+        let by_position: HashMap<(usize, usize), &Annotation> = all.iter().map(|r| ((r.page, r.index), r)).collect();
         let mut threads: HashMap<(usize, usize), Vec<&Annotation>> = HashMap::new();
         for r in &all {
             let Some(&top) = tops.get(&(r.page, r.index)) else { continue };
             let key = match r.parent {
-                Some(parent) if r.state.is_some() => parent,
+                // A state reply chained to the reviewer's previous one belongs to the annotation
+                // that chain starts from.
+                Some(mut parent) if r.state.is_some() => {
+                    for _ in 0..64 {
+                        match by_position.get(&parent) {
+                            Some(p) if p.state.is_some() => match p.parent {
+                                Some(up) => parent = up,
+                                None => break,
+                            },
+                            _ => break,
+                        }
+                    }
+                    parent
+                }
                 _ => top,
             };
             threads.entry(key).or_default().push(r);
@@ -321,7 +335,8 @@ impl Automation {
                 "oval" => Shape::Oval { rect: rect_to_user(&info, a.need::<4>("rect", "an oval")?) },
                 "textbox" => {
                     let font_size = a.opt_num("font_size")?.unwrap_or(12.0);
-                    Shape::TextBox { rect: rect_to_user(&info, a.need::<4>("rect", "a text box")?), font_size }
+                    let fonts = self.font_files(a)?;
+                    Shape::TextBox { rect: rect_to_user(&info, a.need::<4>("rect", "a text box")?), font_size, fonts }
                 }
                 "line" | "arrow" => {
                     let (f, t) = (a.need::<2>("from", "a line")?, a.need::<2>("to", "a line")?);

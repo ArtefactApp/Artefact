@@ -1,0 +1,661 @@
+app_style_clean_detail	Superfícies opacas
+app_style_glass	Vidro líquido
+app_style_glass_detail	Predefinido · Superfícies translúcidas
+comments_add	Adicionar comentário
+comments_copy_text	Copiar texto
+comments_edit	Editar comentário
+common_back	Voltar
+common_cancel	Cancelar
+common_clear	Limpar
+common_create	Criar
+common_delete	Eliminar
+common_done	Concluído
+common_file_unreadable	Não foi possível ler o ficheiro.
+common_ok	OK
+common_open	Abrir
+common_password	Palavra-passe
+common_pause	Pausa
+common_play	Reproduzir
+common_post	Publicar
+common_redo	Refazer
+common_rename	Mudar o nome
+common_save	Guardar
+common_save_copy	Guardar uma cópia
+common_share	Partilhar
+common_sign	Assinar
+common_today	Hoje
+common_tool_combine	Combinar ficheiros
+common_tool_comment	Comentar
+common_tool_compress	Comprimir PDF
+common_tool_create_pdf	Criar PDF
+common_tool_crop	Recortar páginas
+common_tool_draw	Desenhar
+common_tool_edit_pdf	Editar PDF
+common_tool_export	Exportar PDF
+common_tool_fill_sign	Preencher e assinar
+common_tool_highlight	Realçar
+common_tool_organize	Organizar páginas
+common_tool_read_aloud	Ler em voz alta
+common_tool_recognize_text	Reconhecer texto
+common_tool_scan	Digitalizar
+common_tool_set_password	Definir palavra-passe
+common_undo	Anular
+common_wrong_password	A palavra-passe está incorreta.
+common_yesterday	Ontem
+common_your_name	O seu nome
+confirm_crop_all	Recortar todas as páginas?
+confirm_crop_page	Recortar esta página?
+create_list	Lista de tarefas
+create_note	Nova nota
+create_photo_note	Nota com foto
+create_voice	Gravar uma nota de voz
+desk_filter_images	Imagens
+desk_filter_todo	Tarefas
+desk_highlights	Destaques
+desk_photos_to_pdf	Fotos para PDF
+desk_snapshots	Instantâneos
+desk_text	Texto
+desk_word_pdf	Pdf
+edit_colour	Cor
+edit_font	Tipo de letra
+edit_underline	Sublinhado
+empty_audio_body	Toque no microfone e fale. As suas notas de voz ficam neste telemóvel.
+empty_audio_title	Diga alguma coisa
+empty_folders_title	Ainda não há pastas
+empty_images_body	Adicione fotos a uma nota e elas juntam-se aqui.
+empty_images_title	Ainda sem imagens
+empty_lists_body	Compras, mala, as tarefas de hoje: marque-as diretamente no cartão.
+empty_lists_title	Ainda sem listas
+empty_notes_body	Aponte uma ideia, um plano, o que quiser.
+empty_notes_title	Uma secretária arrumada
+empty_pdfs_body	Abra um, digitalize uma página com a câmara ou transforme fotos num PDF.
+empty_pdfs_title	Ainda sem PDF
+files_count#one	%1$d ficheiro
+files_count#other	%1$d ficheiros
+files_earlier	Antes
+files_error_save_downloads	Não foi possível guardar o ficheiro em Transferências.
+files_kind_all	Todos os ficheiros
+files_kind_images	Imagens
+files_kind_mindmaps	Mapas mentais
+files_kind_pdf	PDF
+files_kind_sheets	Folhas de cálculo
+files_kind_slides	Apresentações
+files_kind_text	Ficheiros de texto
+files_kind_word	Documentos do Word
+files_location_downloads	Transferências
+files_menu_reverse	Ordem inversa
+files_this_week	Esta semana
+fill_tab_image	Imagem
+folder_add	Adicionar a uma pasta
+folder_change_icon	Mudar ícone
+folder_delete	Eliminar pasta
+folder_delete_title	Eliminar esta pasta?
+folder_move	Mover para uma pasta
+folder_name_hint	Nome da pasta
+folder_new	Nova pasta
+folder_take_out	Tirar da pasta
+format_pdf	PDF
+gm_bloom	Florescer
+gm_bounce	Ressalto
+gm_brightness	Brilho
+gm_chromatic	Aresta prismática
+gm_duration	Duração
+gm_fine_tune	Ajuste fino
+gm_press	Pressão
+gm_speed	Velocidade
+gm_spring	Mola do vidro
+gm_spring_body	Como o vidro incha, ultrapassa e assenta. Toque no gráfico para o pausar.
+gm_stretch	Esticar
+gm_transitions	Transições de ecrã
+gm_wobble	Oscilação
+home_about_combine	Junte vários ficheiros num só PDF
+home_about_comment	Comente, realce e desenhe
+home_about_compress	Torne um PDF mais pequeno
+home_about_create	Transforme imagens e texto em PDF
+home_about_crop	Corte margens ou mude o tamanho da página
+home_about_edit	Altere o texto e as imagens
+home_about_edit_photo	Recortar, endireitar e ajustar uma imagem
+home_about_encryption	Definir a palavra-passe de um PDF ou removê-la de vez
+home_about_export	Guarde um PDF como documento, folha de cálculo, diapositivos ou imagens
+home_about_fill_sign	Preencha formulários e assine-os
+home_about_organize	Reordene, rode, elimine e insira páginas
+home_about_read_aloud	Ouça um PDF
+home_about_scan	Digitalize papel com a câmara
+home_about_split	Um PDF em vários ficheiros
+home_add_folder	Adicionar uma pasta
+home_author_hint	Toque para introduzir o seu nome, que aparece nos seus comentários
+home_author_title	O seu nome nos comentários
+home_category_all	Tudo
+home_category_convert	Converter
+home_category_edit	Editar
+home_category_move_down	Mover para baixo
+home_category_move_up	Mover para cima
+home_category_read	Ler
+home_clear_recent	Limpar recentes
+home_clear_suggestions	Limpar sugestões
+home_continue	Continuar
+home_copy_filename	Copiar nome do ficheiro
+home_duplicate	Duplicar
+home_enter_name	Introduza o nome
+home_export_as	Exportar como...
+home_internal_storage	ARMAZENAMENTO INTERNO
+home_just_now	Agora mesmo
+home_keep_screen_on	Manter o ecrã ligado
+home_keep_screen_on_body	Mantém o ecrã ligado enquanto lê, até 30 minutos sem tocar.
+home_keyboard_shortcuts	Atalhos de teclado
+home_keyboard_shortcuts_body	Com um teclado ligado: N ou Page Down para a página seguinte, P ou Page Up para a anterior, as setas para deslocar, Ctrl+P para imprimir, Ctrl e + ou − para fazer zoom.
+home_leaving_body	Isto abre uma página web no seu navegador.
+home_leaving_title	Sair do Artefact
+home_legal_notice	O Artefact é construído sobre o motor Rust do PdfCraft, da storytold, e sobre o PdfCraft para Android, da equipa ArtCraft. MIT OR Apache-2.0. O Artefact não está associado à Adobe; Acrobat é uma marca da Adobe Inc.
+home_licences	Licenças de código aberto
+home_list_on_device	No dispositivo
+home_list_recent	Recentes
+home_list_starred	Com estrela
+home_new_scan	Nova digitalização
+home_offer_suggestions	Sugerir palavras já usadas ao preencher formulários
+home_open_file	Abrir ficheiro
+home_open_in_new_window	Abrir numa nova janela
+home_open_with	Abrir com
+home_photos	Fotos
+home_print	Imprimir
+home_refresh	Atualizar
+home_remove_from_recent	Remover dos recentes
+home_report_problem	Comunicar um problema ou pedir uma funcionalidade
+home_scan_qr	Ler código QR
+home_search_count	Mostrar o número de resultados da pesquisa
+home_search_count_body	Procurar no documento mostra em que resultado está e quantos há, por exemplo 3 de 12.
+home_search_your_files	Pesquisar nos seus ficheiros
+home_settings	Definições
+home_sort_by_date	Ordenar por data
+home_sort_by_name	Ordenar por nome
+home_source_code	Código-fonte
+home_star	Adicionar estrela
+home_status_bar_in_documents	Mostrar a barra de estado nos documentos
+home_status_bar_in_documents_body	A barra de estado aparece com as barras de ferramentas. Quando toca para as esconder, a página ocupa o ecrã todo, também à volta da câmara.
+home_tab_files	Ficheiros
+home_tab_tools	Ferramentas
+home_tool_add_comment	Adicionar comentário
+home_unstar	Remover estrela
+home_version	Versão %1$s (motor %2$s)
+home_version_copied	Versão copiada
+info_author	Autor
+info_page_size	Tamanho da página
+info_size	Tamanho
+info_slides	Diapositivos
+info_title	Título
+info_where	Localização
+licences_art	Ícones e ilustrações
+licences_data	Dados
+licences_engines	Motores de documentos
+licences_interface	Interface
+licences_intro	O Artefact assenta nestas obras de código aberto. Toque numa para ver a licença; a seta abre o código-fonte.
+licences_platform	Plataforma
+licences_role_app	A app Android de onde o Artefact nasceu
+licences_role_bridge	Liga a app aos seus motores
+licences_role_cmaps	Texto chinês, japonês e coreano em PDFs
+licences_role_doc_fonts	Documentos em tipos de letra que o telefone não tem
+licences_role_icons	Ícones
+licences_role_mascots	As mascotes
+licences_role_ocr	Reconhece texto em digitalizações
+licences_role_pdf	Lê, desenha, edita, assina e guarda PDFs
+licences_role_pdf_fonts	Tipos de letra para PDFs que não incorporam os seus
+licences_role_photos	Revela e edita as suas imagens
+licences_role_rust	A linguagem e as bibliotecas dos motores
+licences_role_sheets	As folhas de cálculo e as suas fórmulas
+licences_role_signatures	As assinaturas escritas
+licences_role_slides	As apresentações e a projeção
+licences_role_titles	Os títulos da secretária
+licences_role_tracker	O esmagar e esticar dos controlos de vidro
+licences_role_ui_font	O tipo de letra da interface
+licences_role_word	Documentos do Word, Markdown e texto
+licences_row	Feito com código aberto
+licences_text_at_source	O texto completo da licença está junto do código-fonte.
+licences_type	Tipos de letra
+lock_app	Bloqueio da app
+lock_app_body	Pedir a impressão digital, o rosto ou o PIN do telemóvel ao abrir o Artefact
+lock_locked	O Artefact está bloqueado
+lock_note_lock	Bloquear nota
+lock_note_locked	Bloqueada
+lock_note_unlock	Desbloquear nota
+lock_unlock	Desbloquear
+lock_unlock_title	Desbloquear o Artefact
+md_code	Código
+md_open_as_pages	Abrir como páginas
+mindmap_add_idea	Adicionar ideia
+mindmap_branch_colour	Cor do ramo
+mindmap_child	Filha
+mindmap_dir_auto	Automática
+mindmap_dir_ltr	Da esquerda para a direita
+mindmap_dir_rtl	Da direita para a esquerda
+mindmap_direction	Direção
+mindmap_edit	Editar
+mindmap_fit	Ajustar ao ecrã
+mindmap_fold	Recolher
+mindmap_hint	Toque numa ideia para a escolher e outra vez para escrever. Arraste-a para a mover ou largue-a sobre outra ideia.
+mindmap_indent	Aumentar avanço
+mindmap_layout	Esquema
+mindmap_layout_balanced	Mapa equilibrado
+mindmap_layout_logic	Diagrama lógico
+mindmap_layout_org	Organograma
+mindmap_layout_radial	Mapa radial
+mindmap_layout_timeline	Cronologia
+mindmap_layout_tree	Diagrama em árvore
+mindmap_make	Transformar em mapa mental
+mindmap_map_view	Vista de mapa
+mindmap_no_matches	Sem resultados
+mindmap_node_hint	Nova ideia
+mindmap_outdent	Diminuir avanço
+mindmap_outline	Vista de estrutura
+mindmap_root_hint	Ideia central
+mindmap_save_image	Guardar como imagem
+mindmap_save_opml	Exportar como OPML
+mindmap_save_pdf	Guardar como PDF
+mindmap_search	Procurar no mapa
+mindmap_sibling	Irmã
+mindmap_style	Estilo
+mindmap_title	Mapa mental
+mindmap_unfold	Expandir
+msg_compress_no_gain	Este ficheiro já é tão pequeno quanto possível.
+msg_copied	Copiado
+msg_crop_all	Todas as páginas foram recortadas.
+msg_crop_page	A página foi recortada.
+msg_no_password	Este PDF não tem palavra-passe para remover
+msg_no_password_yet	Este PDF não tem palavra-passe
+msg_no_text_to_export	Este PDF não tem texto para exportar. Reconheça primeiro o seu texto.
+msg_not_map	Este ficheiro não é um mapa mental (OPML ou Excalidraw).
+msg_not_opml	Este ficheiro não é um esquema de mapa mental (OPML).
+msg_ocr_not_installed	O reconhecimento de texto não está instalado nesta versão.
+msg_ocr_nothing	Nenhuma página precisava de reconhecimento
+msg_read_aloud_encrypted	Ler em voz alta não está disponível para documentos protegidos por palavra-passe.
+msg_read_aloud_resumed	A continuar de onde parou
+msg_read_aloud_start_over	Recomeçar
+msg_saved_downloads	Guardado como %1$s em Transferências
+msg_saved_downloads_size	Guardado como %1$s em Transferências (%2$s)
+msg_split_pdf_only	Dividir funciona com PDFs
+msg_split_saved#one	%d ficheiro guardado em Transferências
+msg_split_saved#other	%d ficheiros guardados em Transferências
+msg_suggestions_cleared	Sugestões limpas
+msg_voice_no_mic	Os comentários de voz precisam de acesso ao microfone.
+msg_voice_no_storage	Não há espaço livre suficiente para gravar. Liberte algum espaço e tente de novo.
+notes_add_item	Adicionar um item
+notes_body_hint	Toque aqui para continuar…
+notes_list_empty	Ainda vazia
+notes_list_title_hint	Nome da lista
+notes_unpin	Desafixar
+ocr_import_hint	Selecione srp.traineddata ou srp_latn.traineddata na coleção oficial tessdata_fast do Tesseract.
+ocr_import_model	Importar ficheiro de idioma
+ocr_language	Idioma do reconhecimento de texto
+ocr_remove_model	Remover %1$s
+office_export_pdf	Exportar como PDF
+office_save_as	Guardar como
+pages_at_end	No fim
+pages_at_start	No início
+pages_blank_page	Página em branco
+pages_extract	Extrair
+pages_from_file	De outro ficheiro
+pages_from_scan	De uma digitalização
+pages_insert	Inserir
+pages_rotate_left	Esquerda
+pages_rotate_right	Direita
+pages_title	Páginas
+photo_adjust	Ajustar
+photo_blacks	Pretos
+photo_blur	Desfocar
+photo_clarity	Claridade
+photo_contrast	Contraste
+photo_crop	Recortar
+photo_draw	Desenhar
+photo_edit	Editar imagem
+photo_exposure	Exposição
+photo_font_add	Adicionar um tipo de letra…
+photo_font_choose	Tipo de letra
+photo_font_sample	Aa
+photo_font_unusable	Esse ficheiro não é um tipo de letra que o Artefact possa usar
+photo_free	Livre
+photo_highlights	Realces
+photo_original	Original
+photo_preview	Pré-visualizar
+photo_rotate	Rodar
+photo_saturation	Saturação
+photo_shadows	Sombras
+photo_sharpen	Nitidez
+photo_straighten	Endireitar
+photo_text	Texto
+photo_texture	Suavizar / Textura
+photo_vibrance	Vivacidade
+photo_vignette	Vinheta
+photo_whites	Brancos
+prefs_color_blue	Azul
+prefs_color_green	Verde
+prefs_color_pink	Cor-de-rosa
+prefs_color_yellow	Amarelo
+preview_edit	Editar
+preview_unlock	Desbloquear
+qr_scan_prompt	Aponte a câmara para um código QR
+qr_scanner	Leitor de QR
+quick_todo_add_tile	Mosaico Tarefas nas Definições rápidas
+quick_todo_new_list	Nova lista
+read_aloud_back_15	Recuar 15 segundos
+read_aloud_forward_15	Avançar 15 segundos
+read_aloud_language_selected	Selecionado
+read_aloud_no_voice	Ler em voz alta precisa de uma voz de síntese de fala neste telemóvel.
+read_aloud_read_again	Ler de novo
+read_aloud_stop_reading	Parar a leitura
+read_aloud_system_default	Predefinição do sistema (%1$s)
+read_aloud_voice_settings	Definições de voz
+root_licence_rust_terms	MIT, Apache-2.0 e licenças compatíveis; ver NOTICE no código-fonte
+root_open_link_title	Abrir página web
+root_skip	Ignorar
+rs_archive_n	Arquivo (%d)
+rs_arrange_categories	Organizar categorias
+rs_category_hidden	A sua categoria está oculta
+rs_choose_pages_export	Escolha as páginas a exportar como %s
+rs_completed_at	Concluída em %s
+rs_completion_unknown	Hora de conclusão desconhecida
+rs_copy	Copiar
+rs_deselect	Desselecionar
+rs_err_cant_read	Não foi possível ler este ficheiro.
+rs_err_no_space	Não há espaço suficiente para guardar este ficheiro.
+rs_err_permission	Permissão negada. Não foi possível aceder a este ficheiro.
+rs_err_signed	Os PDF assinados não podem ser alterados assim.
+rs_err_try_again	Algo correu mal. Tente novamente.
+rs_experimental_glass	Vidro líquido experimental
+rs_experimental_glass_note	Reproduz o Liquid Glass da Apple. Desativa o laboratório de materiais, o ajuste fino e os perfis de vidro.
+rs_experimental_glass_on	Desativado enquanto o vidro líquido experimental estiver ativado.
+rs_export_voice_note	Exportar nota de voz
+rs_exporting_as	A exportar para %s…
+rs_file_name_change	Nome do ficheiro: %s. Alterar
+rs_first_12_used	Apenas os primeiros 12 ficheiros foram usados.
+rs_glass_clear	Transparente
+rs_glass_refraction	Refração
+rs_glass_thickness	Espessura
+rs_glass_tinted	Colorido
+rs_hide_category	Ocultar esta categoria
+rs_insert_page_after	Inserir página a seguir
+rs_level_high	Alta
+rs_level_low	Baixa
+rs_level_medium	Média
+rs_my_qr	O meu QR
+rs_new_password	Nova palavra-passe
+rs_ocr_about	Lê as palavras das páginas digitalizadas e acrescenta uma camada de texto invisível para pesquisar, copiar e marcar.
+rs_ocr_done	Texto reconhecido. Já pode ser selecionado, copiado e pesquisado.
+rs_ocr_skip	Ignorar páginas que já têm texto
+rs_ocr_title	PDF pesquisável
+rs_open_recent	Abrir recentes
+rs_pin	Fixar
+rs_plus_menu	Menu +
+rs_plus_menu_empty	O menu está vazio, por isso + abre esta lista. Ative um item.
+rs_plus_menu_hint	Ative ou desative itens. Arraste os pontos para reordenar.
+rs_plus_menu_note	Os itens que mostra e a sua ordem
+rs_qr_scanner	Leitor de QR
+rs_reorder	Reordenar %s
+rs_repeat_password	Repita a palavra-passe
+rs_rotate_left	Rodar para a esquerda
+rs_rotate_right	Rodar para a direita
+rs_saved_n_downloads	%s guardado em Transferências
+rs_select	Selecionar
+rs_select_pages	Selecionar páginas
+rs_split_pdf	Dividir PDF
+rs_split_saved	Partes guardadas em Transferências
+rs_texture	Textura
+rs_tool_pdf_only	Esta ferramenta funciona com PDF
+rs_unlock_hint	Este PDF está protegido por palavra-passe. Escreva-a para trabalhar nele.
+rs_untitled_list	Lista sem título
+saved_links	Ligações guardadas
+saved_links_delete	Eliminar esta ligação?
+saved_links_delete_folder_body	As ligações desta pasta voltam para Ligações guardadas.
+saved_links_empty	Ainda não há ligações aqui. Toque em «Adicionar ligação» para guardar uma.
+saved_links_invalid	Introduza um endereço Web válido que comece por http:// ou https://.
+saved_links_no_folder	Sem pasta
+saved_links_title_hint	Título (opcional)
+seed_list_1	Escolher um tema
+seed_list_2	Personalizar a barra de ferramentas
+seed_list_3	Experimentar a Pré-visualização rápida
+seed_list_title	Primeiros passos
+seed_note_body	Cada dia é um novo começo. Receba-o com **esperança e coragem**, e deixe que cada momento o inspire a crescer e a brilhar **mais** do que antes.
+seed_note_title	Pensamento do dia
+service_notification_paused	Em pausa
+settings_about	Acerca de
+settings_app_appearance	Aspeto da aplicação
+settings_credits_body	O Artefact funciona com o motor Rust do PdfCraft, da storytold, e com o PdfCraft para Android, da equipa ArtCraft. O vidro vem da biblioteca backdrop do Kyant0.
+settings_custom	Personalizado
+settings_customize_dock	Personalizar dock
+settings_export_library	Exportar biblioteca
+settings_export_library_failed	Não foi possível exportar a biblioteca.
+settings_export_library_scope	Guarde as notas, as pastas e os respetivos ficheiros multimédia num ZIP. As notas bloqueadas, os documentos associados e as definições são excluídos.
+settings_forms	Formulários
+settings_glass	Vidro
+settings_glass_crystal	Cristal
+settings_glass_frosted	Fosco
+settings_glass_lite	Leve
+settings_glass_motion	Vidro líquido & movimento
+settings_haptics	Resposta tátil
+settings_home_categories	Categorias do início
+settings_home_categories_body	Escolha que chips o ecrã inicial mostra e a sua ordem. Desative-os todos para um início mais simples, sem chips.
+settings_home_shortcut	Atalho do ecrã inicial
+settings_keep_copies	Guardar cópias dos ficheiros abertos
+settings_keep_copies_body	Os Recentes reabrem qualquer ficheiro partilhado por outras apps. Desligado: só os mais recentes, até 200 MB
+settings_language	Idioma da aplicação
+settings_language_body	Escolha o idioma do Artefact.
+settings_language_system	Idioma do sistema (%1$s)
+settings_look	Aspeto
+settings_motion	Movimento dos botões
+settings_open_button	Botão Abrir nos documentos
+settings_open_button_body	Num documento, o botão Partilhar passa a Abrir, para outro ficheiro. Mantenha premido para partilhar.
+settings_open_in_night_mode	Abrir sempre PDFs e documentos no modo noturno
+settings_open_in_night_mode_body	Abrir cada PDF e documento com o modo noturno ativado.
+settings_pdf_recents_cards	Cartões separados para PDFs nas aplicações recentes
+settings_pdf_recents_cards_body	Abra cada PDF num cartão próprio no ecrã de aplicações recentes do Android.
+settings_personalization	Personalização
+settings_quick_preview	Pré-visualização rápida
+settings_quick_preview_body	Os ficheiros que outras apps abrem aparecem primeiro num cartão flutuante por cima delas
+settings_read_aloud_language	Idioma da leitura em voz alta
+settings_read_aloud_language_body	Escolha o idioma usado para ler documentos em voz alta.
+settings_reading	Leitura
+settings_show_welcome	Mostrar de novo as boas-vindas
+settings_theme_dark	Escuro
+settings_theme_light	Claro
+settings_theme_system	Auto
+settings_toolbar_labels	Rótulos da barra
+settings_toolbar_labels_body	Mostrar o nome de cada ferramenta sob o seu ícone.
+settings_wallpaper	Imagem de fundo
+settings_wallpaper_aurora	Aurora
+settings_wallpaper_custom	Galeria
+settings_wallpaper_failed	Não foi possível usar essa imagem
+settings_wallpaper_liquid	Líquido
+settings_your_name	O seu nome
+settings_your_name_hint	Mostrado acima da saudação de Hoje
+sheet_clear	Limpar conteúdo
+sheet_comma	Separador de milhares
+sheet_fill	Cor de preenchimento
+sheet_fill_none	Sem preenchimento
+sheet_insert_column	Inserir coluna
+sheet_insert_row	Inserir linha
+sheet_not_found	Não encontrado
+sheet_open_link	Abrir ligação
+sheet_percent	Percentagem
+sheet_tap_to_type	Toque para escrever um valor ou uma =fórmula
+sheet_wrap	Moldar texto
+sign_password_mismatch	As palavras-passe não coincidem.
+sign_section_email	Email (opcional)
+thought_title	Pensamento do dia
+thoughts_audios	Áudios
+thoughts_create_new	Criar novo
+thoughts_empty	Ainda nada aqui. Crie um abaixo.
+today_afternoon	Boa tarde
+today_all_done	Nada por fazer
+today_evening	Boa noite
+today_morning	Bom dia
+today_night	Boa noite
+today_overview	Resumo do dia
+tool_edit_photo	Editar fotografia
+tool_encryption	Encriptação
+tool_split	Dividir
+tool_text_to_pdf	Texto para PDF
+toolbar_tool_text	Texto
+tools_about_passwords	Sobre palavras-passe
+tools_about_passwords_body	A cópia é cifrada com AES-256. Guarde bem a palavra-passe: não pode ser recuperada. Para a remover mais tarde, abra a cópia com ela e escolha Remover palavra-passe.
+tools_add_files	Adicionar ficheiros
+tools_all_pages	Todas as páginas
+tools_browse_files	Procurar ficheiros
+tools_compress_action	Comprimir
+tools_compress_high	Compressão alta
+tools_compress_high_desc	Ficheiro mais pequeno, imagens mais suaves
+tools_compress_low	Compressão baixa
+tools_compress_low_desc	Ficheiro maior, imagens mais nítidas
+tools_compress_medium	Compressão média
+tools_compress_medium_desc	Equilíbrio entre tamanho e qualidade
+tools_compression_level	Nível de compressão:
+tools_create_from_text	Escrever ou colar texto
+tools_create_title	Escolha ficheiros para criar um PDF
+tools_current_page	Página atual
+tools_export_action	Exportar
+tools_export_document	Documento
+tools_filter_auto_colour	Cor automática
+tools_filter_grayscale	Tons de cinzento
+tools_filter_light_text	Texto claro
+tools_filter_original	Original
+tools_filter_whiteboard	Quadro branco
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	Rich Text Format (rtf)
+tools_format_text	Texto simples (txt)
+tools_format_word	Word (docx)
+tools_or_make_new	Ou crie um novo
+tools_page_number	Página %1$d
+tools_page_of	Página %1$d de %2$d
+tools_password_rule	Use de 6 a 128 caracteres: letras, números e símbolos, sem espaços.
+tools_reset	Repor
+tools_scan_document	Digitalizar um documento
+tools_set_password_body	Guardar uma cópia que pede uma palavra-passe antes de abrir
+tools_split_bookmarks	Em cada marcador
+tools_split_bookmarks_desc	Um ficheiro por marcador principal, com o nome dele
+tools_split_every	A cada %1$d páginas
+tools_split_how	Como dividir
+tools_split_one_page	Este PDF só tem uma página.
+tools_split_pages	Cada página num ficheiro
+tools_split_then	Depois
+tools_text_hint	Escreva ou cole o texto aqui
+tools_text_name	Nome (opcional)
+tools_unlock_action	Remover palavra-passe
+tools_unlock_body	Guardar uma cópia que abre sem palavra-passe, de vez. As restrições de impressão, cópia e edição também são levantadas.
+tools_unlock_title	Este PDF está protegido por palavra-passe
+trash_erase	Apagar definitivamente
+trash_restore	Restaurar
+ui_hide_password	Esconder palavra-passe
+ui_show_password	Mostrar palavra-passe
+viewer_add_comment	Adicionar comentário
+viewer_add_image	Adicionar imagem
+viewer_add_text	Adicionar texto
+viewer_copy_text	Copiar texto
+viewer_find_in_document	Procurar no documento
+viewer_find_next	Seguinte
+viewer_find_previous	Anterior
+voice_export	Guardar em Transferências
+voice_export_name	Nota de voz
+voice_import	Importar áudio
+voice_imported	Áudio adicionado à sua secretária
+voice_limit_warning	A gravação para aos 30 minutos.
+voice_mic_failed	Não foi possível ligar o microfone. Outra app pode estar a usá-lo.
+voice_mic_rationale	O Artefact precisa do microfone para gravar comentários de voz. Pode permitir isso nas definições da app.
+voice_mic_title	Usar o microfone?
+voice_name_hint	Nome
+voice_name_it	Dar nome
+voice_name_title	Dar um nome à nota de voz
+voice_not_now	Agora não
+voice_note	Nota de voz
+voice_nothing_recorded	Nada foi gravado.
+voice_open_settings	Abrir definições
+voice_record_again	Gravar de novo
+voice_record_comment	Gravar comentário de voz
+voice_saved	Nota de voz guardada
+voice_stop_recording	Parar a gravação
+voice_too_short	Demasiado curta para guardar. Aguente um pouco mais.
+welcome_card_overview	Resumo do dia
+welcome_desk_accent	junto.
+welcome_desk_body	PDF, notas, listas de tarefas, fotos e notas de voz vivem lado a lado, cada um no seu cartão.
+welcome_desk_eyebrow	Uma só secretária
+welcome_desk_title	Tudo o que cria,
+welcome_hello_title	Olá,
+welcome_promise_1	Sem anúncios, nunca
+welcome_promise_2	Sem conta para criar
+welcome_promise_3	Os seus ficheiros nunca saem do telemóvel
+welcome_promise_accent	só seu.
+welcome_promise_body	O Artefact é gratuito e de código aberto, para toda a gente.
+welcome_promise_eyebrow	A nossa promessa
+welcome_promise_title	Seu, e
+welcome_tools_accent	preencha.
+welcome_tools_body	Realce, comente, assine, edite texto, preencha formulários, digitalize papel e reconheça as palavras, tudo no seu telemóvel.
+welcome_tools_eyebrow	Ferramentas de PDF a sério
+welcome_tools_title	Leia, assine e
+whatsnew_better_eyebrow	Melhorias
+whatsnew_done_accent	o Artefact
+whatsnew_done_body	Obrigado a Kzyube, Suryakarthik-1, the-abhishekroy, Behdad-kanaani, HiccupHaddock30 e FeiLiuEM pelas contribuições, e a todos os que reportaram problemas e testaram.
+whatsnew_e_files	Ficheiros mais rápidos
+whatsnew_e_files_body	Etiquetas de tipo de ficheiro sob a pesquisa, Copiar nome e Recentes a partir do ícone da app.
+whatsnew_e_home	Início à sua maneira
+whatsnew_e_home_body	Um filtro de Pastas, deslizar entre categorias e escolher o atalho junto ao +.
+whatsnew_e_languages	Turco
+whatsnew_e_languages_body	O Artefact já fala turco, e todos os idiomas estão completos.
+whatsnew_e_notes	Notas mais vivas
+whatsnew_e_notes_body	O Markdown aparece enquanto escreve, as listas continuam, as ligações tocam-se e o texto copia-se com um toque.
+whatsnew_e_ocr	Reconhecimento de sérvio
+whatsnew_e_ocr_body	Digitalizações em cirílico e latino, sem ligação à internet.
+whatsnew_e_photo	Zoom no editor de fotos
+whatsnew_e_photo_body	Aproxime a pré-visualização para ver detalhes enquanto edita.
+whatsnew_e_preview	Apps da Pré-visualização rápida
+whatsnew_e_preview_body	Escolha que apps o Abrir oferece na Pré-visualização rápida.
+whatsnew_e_reader	Leitura mais calma
+whatsnew_e_reader_body	Bloqueie o brilho, oculte a barra de ferramentas e copie como imagem.
+whatsnew_e_sheets	Redimensionar colunas
+whatsnew_e_sheets_body	Arraste o cabeçalho de uma linha ou coluna para a redimensionar.
+whatsnew_e_smooth	Início mais fluido
+whatsnew_e_smooth_body	Os menus dos cartões já não engasgam ao deslizar.
+whatsnew_f_archive	Arquivo de tarefas
+whatsnew_f_archive_body	As tarefas concluídas ficam no arquivo de cada lista.
+whatsnew_f_audio	A música continua
+whatsnew_f_audio_body	O áudio continua enquanto lê e quando o Artefact está em segundo plano.
+whatsnew_f_deleted	Eliminados recentemente
+whatsnew_f_deleted_body	Os ficheiros eliminados ficam lá algum tempo, e guardar uma cópia mantém o original.
+whatsnew_f_eraser	Borracha no desenho
+whatsnew_f_eraser_body	Apague traços inteiros ou só partes, com um único Anular para tudo.
+whatsnew_f_highlights	Exportar destaques
+whatsnew_f_highlights_body	Guarde os destaques e sublinhados de um PDF como texto ou Markdown.
+whatsnew_f_library	Exportar a biblioteca
+whatsnew_f_library_body	Guarde notas, pastas e os seus ficheiros num ZIP nas Definições.
+whatsnew_f_links	Ligações em PDF
+whatsnew_f_links_body	Adicione ligações web e ligações para outras páginas no editor de PDF.
+whatsnew_f_qr	Códigos QR
+whatsnew_f_qr_body	Crie e personalize códigos QR nas Ferramentas, guarde favoritos, exporte em PNG ou PDF, crie lotes a partir de um CSV e leia um a partir de uma imagem.
+whatsnew_f_saved_links	Pré-visualização de ligações
+whatsnew_f_saved_links_body	Pré-visualize ligações em notas e PDF e guarde-as em Ligações guardadas.
+whatsnew_f_tabs	Separadores de PDF
+whatsnew_f_tabs_body	Alterne entre PDF abertos; cada um fica onde o deixou.
+whatsnew_f_typed_sign	Assinaturas escritas
+whatsnew_f_typed_sign_body	Escreva o seu nome em Preencher e assinar em vez de o desenhar.
+whatsnew_fixed_eyebrow	Erros corrigidos
+whatsnew_hello_body	Códigos QR à sua medida, separadores de PDF, assinaturas escritas, Eliminados recentemente e muito mais. Eis o que mudou na %1$s.
+whatsnew_new_eyebrow	Novas funções
+whatsnew_row	Novidades
+whatsnew_x_chinese	O chinês numa caixa de texto aparece como foi escrito, não como pontos de interrogação.
+whatsnew_x_crop	Recortar todas as páginas de um PDF volta a funcionar.
+whatsnew_x_hidden	Os botões ocultos do leitor já não reagem a toques.
+whatsnew_x_photo_save	As edições de fotos são mantidas se a gravação falhar.
+whatsnew_x_quick_todo	A lista rápida abre sobre o ecrã inicial sem clarão preto.
+whatsnew_x_recent	Ficheiros partilhados por outras apps voltam a abrir a partir de Recentes.
+whatsnew_x_retyped	O texto reescrito num PDF já não fica invisível.
+whatsnew_x_rotate	O texto do PDF fica nítido ao rodar para horizontal.
+whatsnew_x_tabs	Nomes longos de folhas ficam dentro dos seus separadores.
+whatsnew_x_wallpaper	O texto lê-se bem sobre fundos personalizados.
+word_align_center	Centrar
+word_align_left	Alinhar à esquerda
+word_align_right	Alinhar à direita
+word_body_text	Texto normal
+word_bold	Negrito
+word_bullets	Marcas
+word_edit	Editar documento
+word_heading	Título
+word_italic	Itálico
+word_numbering	Numeração

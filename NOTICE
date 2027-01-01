@@ -10,6 +10,75 @@ desk, notes, voice notes and Quick Preview. The engine crates (engine/crates, en
 engine/mobile) come from PdfCraft, laid out under engine/. Artefact's changes are under the same
 terms: MIT OR Apache-2.0, at your option.
 
+Fixes ported into engine/crates from later releases of PdfCraft (storytold, MIT OR Apache-2.0):
+- Text extraction and search: CropBox clipping (PdfCraft commits 644f7ab68, c6bf3d0db and
+  d76516219, in v0.16.1); lines with footnote references kept in reading order (22ec11cd2,
+  341e006b9, 22064736c and 2512b49f8, in v0.16.1); small stamps over words (f4010e379).
+- Copying and cropping pages: form fields of pages left behind are not carried (d76bbd28f);
+  bookmarks and attachments when only some pages are combined or inserted (18a4cd117); page labels
+  kept when extracting, splitting and combining (938f56989); crop box removal and boxes outside
+  the page (cf07ece17). All in v0.20.0.
+- Compressing: downsampling never enlarges an image, whatever target resolution is asked for
+  (9c9b65437, in v0.20.0, with its tests).
+- Redaction: a path a mark reaches is removed whole, its outline included (833cd63c8, F-008, and
+  f44ea8380); a stroke is tested by the ink it paints (80e26e674); a colour operator inside a
+  path no longer lets the path escape (d25b3b284).
+  Text after a Q inside a text object is placed where it is drawn (0457aa88f, #4831).
+  A page whose content can't be fully parsed is refused (#6882: f2d64ca13).
+  A redacted or sanitized copy gets a new file identifier (60f60fc0a, #3734).
+- Damaged files: a last update without /Prev is rebuilt with all its pages (#6561: 6847b1ea7,
+  7de85d520); a negative trailer /Size is ignored when saving (2289b5755, #5566).
+- Signature parsing: a signer identifier of the wrong shape is refused and a timestamp joins the
+  one unsigned-attribute set (5ee4a8587); OCSP responseStatus read as ENUMERATED, a nine-byte
+  INTEGER past 64 bits refused, redundant RSA key zeros dropped (1e2526033); signed and empty OID
+  arcs refused (fdaa502f2). In v0.21.1, with their tests.
+- Changes after signing: the classifier of PdfCraft v0.21.1 (crates/sign/src/pdf/changes.rs), with
+  its tests: changes judged by the role each object had when signed, and by generation (ce3857c2e,
+  de344a4bb, ddeca878d, 560c68db8); only invisible document timestamps after a no-changes
+  certification, whose /Perms is compared by content (e1a3c033a, fbe079c95); key order, hex
+  strings and whole reals are no change (eb3cfd4ff, 715c310f5, 44428b36d); a widget taken off a
+  page is never a comment change (583ae2959). Adapted to Artefact's cos, which reads any
+  generation: Document::accepted_generations names the generations a slot holds.
+- Certification: only the signature the catalog's /Perms /DocMDP names certifies, and changes
+  after a signed revision that holds no matching signature are not permitted (72311bc10, in
+  v0.21.1, with its tests).
+- Changes after signing: a body appended without a cross-reference entry for it, or an entry that
+  leads to no object, is no permitted change (febd6dc2b, in v0.22.0, with its tests).
+- Form actions: Reset and Hide read the fields they name by reference, a widget or a child field
+  included, by their full names (a22bede98, in v0.21.1, with its test).
+- OCR: the first and last letters of a line are no longer clipped from the image
+  that is read (886490379, in v0.21.0).
+- OCR: small print on a large page is found by detecting the page in tiles
+  (bff4be14c, in v0.22).
+- OCR: a word found twice, in two overlapping lines, is kept once (c7e8cf86a).
+- Export: the export crate's Word, HTML, RTF and layout code is that of v0.21.1, with its table and
+  wrapped-line code taken past it; the Excel and PowerPoint writers stay Artefact's.
+- Export: an italic or bold word stays inside its sentence's paragraph (58d368f1f, in v0.15.0).
+- Export: a wrapped paragraph stays one paragraph and a bulleted list is not read as a table
+  (ce12a1278, b98b20633, 79e260f94, in v0.20.0); Chinese and Japanese lines join without a space
+  (78b8dfbae, in v0.20.0); split list markers and sentence ends are seen across runs (282559c5e).
+- Export: multi-column and turned pages come out in reading order (27f5537ae, in v0.20.0), slides
+  included.
+- Export: ruled tables are told from lined-up text and keep their borders (f75058981, edc5c757d).
+- Export: paragraphs far from a table stay out of it, and a table's bands join only once
+  (f3e60d725, ecc8bfd65, c544cbd00, 90ef341b0, 892b0ff77, f654aa7da).
+- Export: Word and HTML name the document's language (a699e1330, a427cd2de, 561cc0d70, 0cae1c518).
+- Export: a PDF can be exported as Markdown (bcaead540, 20d396d18).
+- Export: no empty Markdown or HTML runs, and HTML headings stop at h6 (5d3f3a2e4, ccda1b0a1).
+- Annotations: adding, deleting or answering a comment drops Apple Markup's stale private copy of the page, so iOS stops drawing a Markup signature twice (4a83ec87f, #2829).
+- Annotations: a colour written [r g b null] is drawn as CMYK with the null read as 0 (b07a84f00, #6503).
+- Signatures: a change to a field the signature locks (/Lock, FieldMDP) makes it invalid (d5bcb4109, #6757; engine/crates/sign/src/pdf/locks.rs).
+- Redaction: a JBIG2 scan has the pixels under a mark cleared instead of the whole image removed (idea of #5461; decoded with the vendored hayro-jbig2, written as Flate).
+- Redaction: unused Type 3 glyph programs and fonts are unlinked from the saved file (32a9af4d0, F-011; engine/crates/redact/src/type3.rs, type3_tables.rs).
+- Forms: a read-only radio button is not picked or left, and radio buttons sharing an on state turn on one at a time (1e91e8a93, #6038).
+- Signing: the first signature drops /NeedAppearances so Acrobat recognises it, after the engine has drawn the fields (a62633e90, d4b8c94a0, 82c2009d0, #5939).
+- Annotations: separate line, fill and text opacity (/CA, /ca, /PCTextOpacity) after pdfcraft at d79145e (annot/src/appearance.rs part_opacity); cloudy squares and circles; a text markup past /Rect widens its box (pdfcraft point_reach idea, own code).
+- Forms: with /NeedAppearances a check box or radio button with an /MK is drawn from its caption, and a list box with duplicate export values highlights the option /I names (pdfcraft at d79145e, own code).
+- Annotations (pdfcraft at d79145e, own code): review state replies are hidden and chain per reviewer; groups are read as one and deleted by member; a locked reply keeps what it answers; a markup's pop-up is anchored beside its text; oval and circle borders, a border colour and /RD for text boxes, squares and circles; set_quads, set_popup and set_part_opacity; flattening draws no reply and takes the thread with its comment; FDF pop-ups are placed as annotations of their own.
+- Forms (pdfcraft at d79145e, own code): the field tree is read through /Parent (loops, roots, widgets a parent leaves out, named kids), radio choices by name across fields, a kid that clears a value, limit or default holds an empty one, Delete Field and Move Field with broken /Kids, the password flag found in any branch, /MK colours with a null, /DA font names with escapes, a single-line auto size that fills the height, month and weekday names in the app's date language, right-to-left tab order, appearances that give no stream drawn from the value, a single-select list shows its first value, name tree scripts read once.
+- Edit text (pdfcraft at d79145e, own code): word gaps read from `Tc` and TJ adjustments, with a gap before a space glyph one space; letters a matrix leans read as italic; dropped copies keep their `'` and `"` line moves, spacing and advances; a zero-width subset space drawn as a move; variation selectors as empty zero-width glyphs; paragraph leading, heading and `/P` marker grouping so a rewritten paragraph stays apart from its neighbour; `/PCSoft` and `/PCHard` wrap markers with `reflow_text`; revealed OCR text drawn on top of the scan over it; words only a Type 3 fallback draws set in it while the rest keeps the source font, marked as one line; Type 3 glyph boxes from `d1`; `TextBlock::replaced` and `BlockStyle::sources`; undecodable content streams never written over; a background drawn inside earlier content refuses a new one behind.
+- Scans (engine/crates/filters): CCITT Group 4 encoding (the `fax` crate, MIT), the MQ coder and lossless JBIG2 encoding with shared symbol dictionaries, from craft-libs `crates/stream-codecs` (https://github.com/storytold/craft-libs, MIT OR Apache-2.0, at its HEAD of 2026-12-29); used for black-and-white pictures made into pages and for cleared one-bit images after redaction (pdfcraft at d79145e create and redact).
+
 Word documents: the engine of WordCraft (https://github.com/storytold/wordcraft) by storytold and
 the WordCraft contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml). Two of its
 crates are vendored with Artefact's patches (engine/vendor/wordcraft-engine: no font store and so no
@@ -30,6 +99,8 @@ Ubuntu Light (Canonical Ltd. / Dalton Maag, Ubuntu Font Licence 1.0), from epain
 Workbooks: the engine of GridCraft (https://github.com/storytold/gridcraft) and pictures: the
 codecs, develop settings and CPU pipeline of LightCraft (https://github.com/storytold/lightcraft),
 both by storytold and their contributors, MIT OR Apache-2.0, pinned by commit (engine/Cargo.toml).
+GridCraft's PDF and chart crates are vendored with Artefact's patches (engine/vendor/gridcraft-pdf,
+engine/vendor/gridcraft-chart), keeping their licence files.
 
 Liquid glass: the backdrop library from AndroidLiquidGlass by Kyant0
 (https://github.com/Kyant0/AndroidLiquidGlass), Apache-2.0, adapted. The velocity squash-and-stretch
@@ -114,3 +185,5 @@ Vendored (vendor/, patched; see vendor/README.md):
 Imported-language OCR on Android uses Tesseract4Android 4.9.0 with Tesseract, Leptonica,
 libpng and libjpeg. This software is based in part on the work of the Independent JPEG Group.
 The corresponding notices are in android/app/src/main/assets/licences/Tesseract4Android.txt.
+
+- Legacy liquid glass (rust-glass): the transparent and surface buttons follow Kyant0/AndroidLiquidGlass (Apache-2.0, Copyright 2025 Kyant).

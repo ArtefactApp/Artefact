@@ -189,14 +189,22 @@ fn page_tree_properties_inherit_only_until_an_own_resources_dictionary() {
     for (node, page, expected) in [
         ("".to_string(), "".to_string(), "ROOT"),
         (format!("/Resources {near}"), "".to_string(), "NEAR"),
-        ("/Resources << >>".to_string(), "".to_string(), "glyphs"),
-        ("".to_string(), "/Resources << >>".to_string(), "glyphs"),
+        // Since the hayro refresh (craft-libs `from_scope`), an own `/Resources` dictionary
+        // replaces the inherited one whole (ISO 32000-2 §7.7.3.4; pdf.js reads it the same way):
+        // an empty one holds no font either, so nothing is drawn or extracted.
+        ("/Resources << >>".to_string(), "".to_string(), ""),
+        ("".to_string(), "/Resources << >>".to_string(), ""),
     ] {
         let mut fixture = objects(&page, "", GLYPHS);
         fixture[1] = format!("<< /Type /Pages /Resources {root} /Kids [10 0 R] /Count 1 >>");
         fixture[3] = fixture[3].replace("/Parent 2 0 R", "/Parent 10 0 R");
         fixture.push(format!("<< /Type /Pages /Parent 2 0 R /Kids [4 0 R] /Count 1 {node} >>"));
-        assert_text(pdf(&fixture), 0, expected);
+        if expected.is_empty() {
+            let mut renderer = PageRenderer::new(Arc::new(pdf(&fixture)), RenderConfig::default());
+            assert_eq!(text(&mut renderer, 0).plain_text(), "", "{node} {page}");
+        } else {
+            assert_text(pdf(&fixture), 0, expected);
+        }
     }
 }
 

@@ -352,7 +352,7 @@ fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Re
     let mut retained_off_layers = std::collections::HashSet::new();
     // The original image and form XObjects the rewrite drops or replaces, on any page.
     let mut doomed = Vec::new();
-    let mut retired_properties = Vec::new();
+    let mut retired_resources = Vec::new();
     let n = pdfcraft_model::pages(doc).len();
     for pi in 0..n {
         let page = pdfcraft_model::pages(doc).swap_remove(pi);
@@ -380,6 +380,17 @@ fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Re
         if let Some(error) = out.error {
             return Err(error.into());
         }
+        // Bytes the parser can't read, or an inline image whose end is a guess: the walk reads past
+        // them, so what it reads around them may not be what other readers draw (hidden text in a
+        // broken `TJ` is neither found nor removed). As for content that doesn't decode, count the
+        // page so the removal runs and refuses it.
+        if out.unparsed || out.ambiguous {
+            if write {
+                return Err(RedactError::Unreadable(pi + 1));
+            }
+            total += 1;
+            continue;
+        }
         let blocks = scope.layer_blocks;
         let glyphs = scope.report.glyphs;
         let retained_for_page = std::mem::take(&mut scope.retained_off_layers);
@@ -390,7 +401,7 @@ fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Re
             continue;
         }
         doomed.extend_from_slice(&out.doomed);
-        retired_properties.extend(out.retired_properties);
+        retired_resources.extend(out.retired_resources);
         let mut new_list = list.clone();
         let mut changed = false;
         for (i, new) in out.streams.into_iter().enumerate() {
@@ -423,7 +434,8 @@ fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Re
                 }
                 res.set(b"XObject".to_vec(), Object::Dict(xo));
             }
-            retired_properties.extend(crate::interp::prune_properties(doc, &mut res, &page_content)?);
+            retired_resources.extend(crate::interp::prune_unused(doc, &mut res, &page_content)?);
+            crate::type3::prune_type3_from_resources(doc, &mut res, &page_content)?;
             doc.update_dict(page.obj, |d| {
                 d.set(b"Contents".to_vec(), Object::Array(new_list));
                 d.set(b"Resources".to_vec(), Object::Dict(res));
@@ -443,7 +455,11 @@ fn content_pass(doc: &mut Document, text: bool, layers: bool, write: bool) -> Re
     }
     // What a page no longer draws must not stay reachable through an inherited or shared
     // /Resources either.
-    crate::interp::unlink_doomed(doc, &doomed, &retired_properties)?;
+    // Only a removal rewrites the document; a count on a clone has nothing to unlink, and a
+    // cleanup error there would be mistaken for "nothing to remove".
+    if write {
+        crate::interp::unlink_doomed(doc, &doomed, &retired_resources)?;
+    }
     Ok((total, retained_off_layers))
 }
 
@@ -668,16 +684,20 @@ pub fn remove_hidden(doc: &mut Document, which: &[Hidden]) -> Result<Vec<(Hidden
     if done.is_empty() {
         return Err(RedactError::NothingToApply);
     }
-    doc.require_full_save();
+    // The rewrite drops the revisions that held the removed content, so it is a different file from
+    // its source: it gets a new identifier, whoever asked for the removal (the remove-hidden edit
+    // and the optimizer's discard option call this function directly, not through [`sanitize`]).
+    doc.require_full_save_with_new_id();
     Ok(done)
 }
 
 /// Sanitize Document: remove every category of hidden information.
 pub fn sanitize(doc: &mut Document) -> Result<Vec<(Hidden, usize)>, RedactError> {
     match remove_hidden(doc, &HIDDEN) {
-        // Nothing hidden is fine for Sanitize: the full rewrite still drops old revisions.
+        // Nothing hidden is fine for Sanitize: the full rewrite still drops old revisions, and is a
+        // new file either way, so it asks for a new identifier itself.
         Err(RedactError::NothingToApply) => {
-            doc.require_full_save();
+            doc.require_full_save_with_new_id();
             Ok(Vec::new())
         }
         r => r,

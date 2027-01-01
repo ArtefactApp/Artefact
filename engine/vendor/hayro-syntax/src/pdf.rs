@@ -6,10 +6,94 @@ use crate::page::Pages;
 use crate::page::cached::CachedPages;
 use crate::reader::Reader;
 use crate::sync::Arc;
-use crate::xref::{XRef, XRefError, fallback, root_xref};
+use crate::xref::{XRef, XRefError, cut_off_update_follows, fallback_controlled, root_xref_controlled};
 
 pub use crate::crypto::DecryptionError;
 use crate::metadata::Metadata;
+
+/// Immutable limits for decoding one PDF's streams.
+///
+/// These limits apply to ordinary stream expansion (Flate, LZW and RunLength), including
+/// object and xref streams. Known-size image pixels and incremental page content keep their
+/// separate budgets. In particular, a bare Flate page read through `Page::content_reader`
+/// (also used by interpretation and rasterization) is decoded incrementally under its content
+/// budget, not this ordinary materialization limit. `Page::page_stream` materializes that
+/// same stream and does use this limit, so the two paths can produce different lengths.
+/// These limits do not impose a total document memory or execution-time limit.
+///
+/// The image limits bound one image `XObject` or mask of known size: the bytes its last Flate,
+/// LZW or RunLength filter may produce, and the pixels the interpreter decodes, whatever its
+/// filters. Their defaults are 1 GiB and 2^28 pixels. A caller that can hold larger images
+/// raises them; where pointers are narrower than 64 bits, a raise is clamped to the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecodeLimits {
+    max_decoded_stream: usize,
+    max_decoded_image: u64,
+    max_image_pixels: u64,
+}
+
+impl DecodeLimits {
+    /// The existing limits: 256 MiB for an ordinary stream, 1 GiB and 2^28 pixels for an image.
+    pub const DEFAULT: Self = Self {
+        max_decoded_stream: crate::filter::MAX_DECODED_STREAM,
+        max_decoded_image: crate::filter::MAX_DECODED_IMAGE,
+        max_image_pixels: crate::filter::MAX_IMAGE_PIXELS,
+    };
+
+    /// Lower the maximum expanded bytes per ordinary stream. Requests above the existing
+    /// 256 MiB ceiling are clamped; zero permits no ordinary materialized expansion.
+    /// This does not lower the separate incremental page-content budget.
+    pub const fn with_max_decoded_stream(self, max: usize) -> Self {
+        Self { max_decoded_stream: if max < self.max_decoded_stream { max } else { self.max_decoded_stream }, ..self }
+    }
+
+    /// The maximum expanded bytes per ordinary stream.
+    pub const fn max_decoded_stream(self) -> usize {
+        self.max_decoded_stream
+    }
+
+    /// Set the most bytes the last Flate, LZW or RunLength filter of an image of known size may
+    /// produce, lower or (with 64-bit pointers) higher than the 1 GiB default. The filter also
+    /// stops at twice the image's own pixel bytes.
+    pub const fn with_max_decoded_image(self, max: u64) -> Self {
+        Self { max_decoded_image: narrow_clamp(max, crate::filter::MAX_DECODED_IMAGE), ..self }
+    }
+
+    /// The most bytes the last Flate, LZW or RunLength filter of an image of known size may
+    /// produce.
+    pub const fn max_decoded_image(self) -> u64 {
+        self.max_decoded_image
+    }
+
+    /// Set the most pixels an image or mask may have for the interpreter to decode it, lower or
+    /// (with 64-bit pointers) higher than the 2^28 default, up to 2^32. A larger image is
+    /// skipped with an image decode warning.
+    pub const fn with_max_image_pixels(self, max: u64) -> Self {
+        let max = if max > MAX_RAISED_IMAGE_PIXELS { MAX_RAISED_IMAGE_PIXELS } else { max };
+        Self { max_image_pixels: narrow_clamp(max, crate::filter::MAX_IMAGE_PIXELS), ..self }
+    }
+
+    /// The most pixels an image or mask may have for the interpreter to decode it.
+    pub const fn max_image_pixels(self) -> u64 {
+        self.max_image_pixels
+    }
+}
+
+impl Default for DecodeLimits {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The most pixels [`DecodeLimits::with_max_image_pixels`] sets: the sample and byte counts of
+/// such an image (up to 32 components of 4 bytes) fit a 64-bit `usize`.
+const MAX_RAISED_IMAGE_PIXELS: u64 = 1 << 32;
+
+/// `max`, or `default` when `max` is higher and pointers are narrower than 64 bits: the sizes
+/// derived from a larger image overflow `usize` there.
+const fn narrow_clamp(max: u64, default: u64) -> u64 {
+    if usize::BITS < 64 && max > default { default } else { max }
+}
 
 /// A PDF file.
 pub struct Pdf {
@@ -17,6 +101,8 @@ pub struct Pdf {
     header_version: PdfVersion,
     pages: CachedPages,
     data: PdfData,
+    /// PdfCraft patch: (hayro-syntax (45)) see [`Pdf::rebuilt_unlinked_update`].
+    rebuilt_unlinked_update: bool,
 }
 
 /// An error that occurred while loading a PDF file.
@@ -26,6 +112,15 @@ pub enum LoadPdfError {
     Decryption(DecryptionError),
     /// The PDF was invalid or could not be parsed due to some other unknown reason.
     Invalid,
+}
+
+/// Failure of a cancellable open. Existing loading errors retain their original type.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum CancellableLoadError {
+    /// The caller requested cancellation while opening the document.
+    Cancelled,
+    /// The document could not be loaded.
+    Load(LoadPdfError),
 }
 
 #[allow(clippy::len_without_is_empty)]
@@ -40,32 +135,108 @@ impl Pdf {
     /// Try to read the given PDF file with a password.
     ///
     /// Returns `Err` if it was unable to read it or if the password is incorrect.
-    pub fn new_with_password(
+    pub fn new_with_password(data: impl Into<PdfData>, password: &str) -> Result<Self, LoadPdfError> {
+        Self::new_with_password_and_limits(data, password, DecodeLimits::default())
+    }
+
+    /// Try to read a PDF using document-local stream expansion limits.
+    pub fn new_with_limits(data: impl Into<PdfData>, limits: DecodeLimits) -> Result<Self, LoadPdfError> {
+        Self::new_with_password_and_limits(data, "", limits)
+    }
+
+    /// Try to read a PDF with a password and document-local stream expansion limits.
+    /// The same immutable limits apply during initial xref parsing, repair and later reads.
+    pub fn new_with_password_and_limits(data: impl Into<PdfData>, password: &str, limits: DecodeLimits) -> Result<Self, LoadPdfError> {
+        Self::load(data.into(), password, limits, None)
+    }
+
+    /// Open with cooperative cancellation, retaining the existing password and decode policies.
+    /// The callback is owned by `cancel`, runs on this thread, and is not retained by a loaded
+    /// PDF. A true result stays latched for this open and never starts a repair pass.
+    pub fn new_with_password_limits_and_cancel(
         data: impl Into<PdfData>,
         password: &str,
-    ) -> Result<Self, LoadPdfError> {
-        let data = data.into();
+        limits: DecodeLimits,
+        cancel: &crate::Cancellation,
+    ) -> Result<Self, CancellableLoadError> {
+        let control = crate::cancel::Control::new(cancel);
+        let _scope = crate::cancel::Scope(control.clone());
+        if control.check().is_none() {
+            return Err(CancellableLoadError::Cancelled);
+        }
+        let result = Self::load(data.into(), password, limits, Some(control.clone()));
+        if control.check().is_none() {
+            Err(CancellableLoadError::Cancelled)
+        } else {
+            result.map_err(CancellableLoadError::Load)
+        }
+    }
+
+    fn load(data: PdfData, password: &str, limits: DecodeLimits, control: Option<crate::cancel::Control>) -> Result<Self, LoadPdfError> {
         let password = password.as_bytes();
         let version = find_version(data.as_ref()).unwrap_or(PdfVersion::Pdf10);
-        let xref = match root_xref(data.clone(), password) {
-            Ok(x) => x,
+        // PdfCraft patch: (hayro-syntax (43)) a last update cut off before its trailer is read by
+        // rebuilding the table from object headers, the latest definition of each object
+        // winning, as the document model reads such a file. Only when that finds no page is the
+        // older table the last `startxref` names read instead (a file cut short in the middle of
+        // the update, whose new page tree names pages that are not there).
+        // The table the last `startxref` names is read first either way: a wrong password is
+        // refused through it, and the rebuilt table must be encrypted exactly when it is, so a
+        // rebuild that missed the encryption dictionary is not taken.
+        let root = root_xref_controlled(data.clone(), password, limits, control.clone());
+        if let Err(XRefError::Encryption(e)) = root {
+            return Err(LoadPdfError::Decryption(e));
+        }
+        let root_encrypted = root.as_ref().ok().map(|(x, _)| x.has_decryptor());
+        // PdfCraft patch: (hayro-syntax (45)) said of the file whichever table is kept, as
+        // `pdfcraft-cos` says it under the same conditions.
+        let rebuilt_unlinked_update = root.as_ref().is_ok_and(|(_, rebuilt)| *rebuilt);
+        if cut_off_update_follows(data.as_ref())
+            && let Some(xref) = fallback_controlled(data.clone(), password, limits, control.clone())
+                .filter(|x| root_encrypted.is_none_or(|e| e == x.has_decryptor()))
+        {
+            let xref = Arc::new(xref);
+            crate::cancel::check(control.as_ref()).ok_or(LoadPdfError::Invalid)?;
+            if let Some(pages) = CachedPages::new(xref.clone())
+                && !pages.get().is_empty()
+            {
+                return Ok(Self {
+                    xref,
+                    header_version: version,
+                    pages,
+                    data,
+                    rebuilt_unlinked_update,
+                });
+            }
+        }
+        let xref = match root {
+            Ok((x, _)) => x,
             Err(e) => match e {
                 XRefError::Unknown => {
-                    fallback(data.clone(), password).ok_or(LoadPdfError::Invalid)?
+                    crate::cancel::check(control.as_ref()).ok_or(LoadPdfError::Invalid)?;
+                    fallback_controlled(data.clone(), password, limits, control.clone()).ok_or(LoadPdfError::Invalid)?
                 }
                 XRefError::Encryption(e) => return Err(LoadPdfError::Decryption(e)),
             },
         };
         let xref = Arc::new(xref);
 
+        crate::cancel::check(control.as_ref()).ok_or(LoadPdfError::Invalid)?;
         let pages = CachedPages::new(xref.clone()).ok_or(LoadPdfError::Invalid)?;
 
-        Ok(Self {
-            xref,
-            header_version: version,
-            pages,
-            data,
-        })
+        Ok(Self { xref, header_version: version, pages, data, rebuilt_unlinked_update })
+    }
+
+    /// Return this document's immutable stream expansion limits.
+    pub fn decode_limits(&self) -> DecodeLimits {
+        self.xref.decode_limits()
+    }
+
+    /// PdfCraft patch: (hayro-syntax (45)) whether the newest cross-reference section has no
+    /// `/Prev`, so the page tree in the revisions before it could only be found by rebuilding the
+    /// table from the file's objects.
+    pub fn rebuilt_unlinked_update(&self) -> bool {
+        self.rebuilt_unlinked_update
     }
 
     /// Return the number of objects present in the PDF file.
@@ -104,6 +275,16 @@ impl Pdf {
     /// Return the metadata in the document information dictionary of the document.
     pub fn metadata(&self) -> &Metadata {
         self.xref.metadata()
+    }
+
+    /// Return the document information dictionary resolved through the final trailer and xref.
+    pub fn info(&self) -> Option<crate::object::Dict<'_>> {
+        self.xref.info_id().and_then(|id| self.xref.get(id))
+    }
+
+    /// Whether the resolved trailer declares the document encrypted.
+    pub fn is_encrypted(&self) -> bool {
+        self.xref.is_encrypted()
     }
 }
 
@@ -161,25 +342,32 @@ impl PdfVersion {
 #[cfg(test)]
 mod tests {
     use crate::pdf::{Pdf, PdfVersion};
+    use alloc::vec::Vec;
 
     #[test]
     fn issue_49() {
         let _ = Pdf::new(Vec::new());
     }
 
+    fn version_pdf(header: &str, catalog_version: &str) -> Vec<u8> {
+        alloc::format!(
+            "%PDF-{header}\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R {catalog_version} >>\nendobj\n\
+             2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n\
+             3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n\
+             trailer\n<< /Root 1 0 R >>\n%%EOF\n"
+        )
+        .into_bytes()
+    }
+
     #[test]
     fn pdf_version_header() {
-        let data = std::fs::read("../hayro-tests/downloads/pdfjs/alphatrans.pdf").unwrap();
-        let pdf = Pdf::new(data).unwrap();
-
+        let pdf = Pdf::new(version_pdf("1.7", "")).unwrap();
         assert_eq!(pdf.version(), PdfVersion::Pdf17);
     }
 
     #[test]
     fn pdf_version_catalog() {
-        let data = std::fs::read("../hayro-tests/downloads/pdfbox/2163.pdf").unwrap();
-        let pdf = Pdf::new(data).unwrap();
-
+        let pdf = Pdf::new(version_pdf("1.3", "/Version /1.4")).unwrap();
         assert_eq!(pdf.version(), PdfVersion::Pdf14);
     }
 }

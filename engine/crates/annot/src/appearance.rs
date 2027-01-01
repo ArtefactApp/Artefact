@@ -22,6 +22,32 @@ pub fn text_measure(text: &str) -> fn(&str, f64) -> f64 {
     if needs_inter(text) { inter_width } else { helvetica_width }
 }
 
+/// The faces a text box's text may also be drawn from: the font files in its `/PCFonts`
+/// (`[[(path) index] …]`), for characters neither the standard fonts nor Inter have (other
+/// scripts: GitHub issue 142), loaded. Empty without them.
+pub fn text_faces(d: &Dict) -> Vec<u16> {
+    let Some(Object::Array(files)) = d.get(b"PCFonts") else { return Vec::new() };
+    let files: Vec<pdfcraft_fonts::FontFile> = files
+        .iter()
+        .filter_map(|f| {
+            let f = f.as_array()?;
+            let path = f.first()?.as_string()?.to_text();
+            let index = f.get(1).and_then(Object::as_int).and_then(|i| u32::try_from(i).ok()).unwrap_or(0);
+            Some(pdfcraft_fonts::FontFile::new(path, index))
+        })
+        .collect();
+    pdfcraft_fonts::runtime::load_faces(&files)
+}
+
+/// [`text_measure`] for a text box that may draw characters from `faces` ([`text_faces`]).
+pub fn text_measure_with<'a>(text: &str, faces: &'a [u16]) -> Box<dyn Fn(&str, f64) -> f64 + 'a> {
+    if pdfcraft_fonts::runtime::needs_faces(text, faces) {
+        Box::new(move |s: &str, size: f64| pdfcraft_fonts::runtime::outline_width(s, size, faces))
+    } else {
+        Box::new(text_measure(text))
+    }
+}
+
 use crate::{NOTE_SIZE, Rgb, n};
 
 /// Length of an arrowhead for a line of width `w`.
@@ -165,15 +191,32 @@ pub fn cloud_path(pts: &[(f64, f64)], r: f64) -> String {
     c
 }
 
+/// `/RD`: four finite non-negative numbers (left, top, right, bottom), else none.
+fn rd_of(d: &Dict) -> Option<Vec<f64>> {
+    nums(d, b"RD").filter(|r| r.len() == 4 && r.iter().all(|x| x.is_finite() && *x >= 0.0))
+}
+
 fn nums(d: &Dict, key: &[u8]) -> Option<Vec<f64>> {
     d.get(key)?.as_array()?.iter().map(|o| o.as_f64()).collect()
 }
 
-/// `/C`-style colour arrays: none (transparent), gray, RGB or CMYK.
+/// `/C`-style colour arrays (ISO 32000-2 Table 166): none (transparent), gray, RGB or CMYK.
+/// A four-entry array with a non-number in it, such as `[1 0 0 null]`, is still read as CMYK with
+/// that entry 0, as PDFium, MuPDF and Poppler read it (PdfCraft b07a84f00, #6503). A reference is
+/// not such an entry: it stands for a value this builder can't see, so the colour is unreadable.
 fn color(d: &Dict, key: &[u8]) -> Option<Option<Rgb>> {
     let c = match d.get(key) {
         None => return Some(None),
-        Some(o) => o.as_array()?.iter().map(|o| o.as_f64()).collect::<Option<Vec<f64>>>()?,
+        Some(o) => match o.as_array()? {
+            a if a.len() == 4 => a
+                .iter()
+                .map(|o| match o {
+                    Object::Ref(_) => None,
+                    o => Some(o.as_f64().unwrap_or(0.0)),
+                })
+                .collect::<Option<Vec<f64>>>()?,
+            a => a.iter().map(|o| o.as_f64()).collect::<Option<Vec<f64>>>()?,
+        },
     };
     Some(match c.as_slice() {
         [] => None,
@@ -235,6 +278,30 @@ fn rg_stroke(c: Rgb) -> String {
     format!("{} {} {} RG\n", n(c[0]), n(c[1]), n(c[2]))
 }
 
+/// The border colour a text box's `/DA` gives (`r g b RG`, or `g G`), if it has one.
+pub fn da_border(d: &Dict) -> Option<Rgb> {
+    let da = d.get(b"DA").and_then(|o| o.as_string()).map(|s| String::from_utf8_lossy(&s.bytes).into_owned()).unwrap_or_default();
+    let toks: Vec<&str> = da.split_whitespace().collect();
+    let num = |i: usize| toks.get(i).and_then(|t| t.parse::<f64>().ok());
+    let mut col = None;
+    for (i, t) in toks.iter().enumerate() {
+        match *t {
+            "RG" if i >= 3 => {
+                if let (Some(r), Some(g), Some(b)) = (num(i - 3), num(i - 2), num(i - 1)) {
+                    col = Some([r, g, b]);
+                }
+            }
+            "G" if i >= 1 => {
+                if let Some(g) = num(i - 1) {
+                    col = Some([g; 3]);
+                }
+            }
+            _ => {}
+        }
+    }
+    col.map(|c| c.map(|x| x.clamp(0.0, 1.0)))
+}
+
 /// `/DA` of a text box: (text colour, font size). Defaults to black 12 pt.
 pub fn parse_da(d: &Dict) -> (Rgb, f64) {
     let da = d.get(b"DA").and_then(|o| o.as_string()).map(|s| String::from_utf8_lossy(&s.bytes).into_owned()).unwrap_or_default();
@@ -265,19 +332,46 @@ pub fn parse_da(d: &Dict) -> (Rgb, f64) {
     (col.map(|x| x.clamp(0.0, 1.0)), size.min(400.0))
 }
 
-fn ext_gstate(opacity: f64, multiply: bool) -> Option<Dict> {
-    if opacity >= 1.0 && !multiply {
+/// How opaque a comment's parts are drawn, 0–1: its line or border (`/CA`); its fill or
+/// background (`/ca`; without it, as the line); and a text box's text (`/PCTextOpacity`; without
+/// it, as the fill). A comment with only `/CA` is drawn at that opacity throughout.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartOpacity {
+    pub line: f64,
+    pub fill: f64,
+    pub text: f64,
+}
+
+/// The parts' opacities of the comment `d` (see [`PartOpacity`]).
+pub fn part_opacity(d: &Dict) -> PartOpacity {
+    let get = |key: &[u8]| d.get(key).and_then(|o| o.as_f64()).filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0));
+    let line = get(b"CA").unwrap_or(1.0);
+    let fill = get(b"ca").unwrap_or(line);
+    let text = get(b"PCTextOpacity").unwrap_or(fill);
+    PartOpacity { line, fill, text }
+}
+
+/// `/GS0`: the line's opacity for strokes and the fill's for what is filled; `/GS1`, where the
+/// text's differs from the fill's: the text's for its glyphs.
+fn ext_gstate(parts: PartOpacity, multiply: bool) -> Option<Dict> {
+    if parts.line >= 1.0 && parts.fill >= 1.0 && parts.text >= 1.0 && !multiply {
         return None;
     }
-    let mut gs = Dict::new();
-    gs.set(b"Type".to_vec(), Object::name("ExtGState"));
-    if multiply {
-        gs.set(b"BM".to_vec(), Object::name("Multiply"));
-    }
-    gs.set(b"CA".to_vec(), Object::Real(opacity));
-    gs.set(b"ca".to_vec(), Object::Real(opacity));
+    let gs = |stroke: f64, fill: f64| {
+        let mut gs = Dict::new();
+        gs.set(b"Type".to_vec(), Object::name("ExtGState"));
+        if multiply {
+            gs.set(b"BM".to_vec(), Object::name("Multiply"));
+        }
+        gs.set(b"CA".to_vec(), Object::Real(stroke));
+        gs.set(b"ca".to_vec(), Object::Real(fill));
+        Object::Dict(gs)
+    };
     let mut res = Dict::new();
-    res.set(b"GS0".to_vec(), Object::Dict(gs));
+    res.set(b"GS0".to_vec(), gs(parts.line, parts.fill));
+    if parts.text != parts.fill {
+        res.set(b"GS1".to_vec(), gs(parts.line, parts.text));
+    }
     Some(res)
 }
 
@@ -316,7 +410,12 @@ fn text_turn(d: &Dict) -> i64 {
 pub fn undrawable_text(d: &Dict) -> Option<(&'static str, char)> {
     let text = |key: &[u8]| d.get(key).and_then(Object::as_string).map(PdfString::to_text);
     let (what, text) = match d.name(b"Subtype")? {
-        b"FreeText" => return text(b"Contents").and_then(|t| first_undrawable_inter(&t)).map(|c| ("the comment's text", c)),
+        b"FreeText" => {
+            let faces = text_faces(d);
+            return text(b"Contents")
+                .and_then(|t| if faces.is_empty() { first_undrawable_inter(&t) } else { pdfcraft_fonts::runtime::first_undrawable_with(&t, &faces) })
+                .map(|c| ("the comment's text", c));
+        }
         b"Line" if !d.contains(b"PCMeasureValue") => ("the line's caption", line_caption(d)?),
         b"Line" | b"PolyLine" | b"Polygon" => ("the measurement label", text(b"PCMeasureValue")?),
         b"Stamp" if matches!(d.get(b"PCStamp"), Some(Object::Bool(true))) => ("the stamp's \"By\" line", text(b"PCByLine")?),
@@ -390,10 +489,11 @@ pub fn build(d: &Dict) -> Option<Stream> {
     let rect = [rect[0].min(rect[2]), rect[1].min(rect[3]), rect[0].max(rect[2]), rect[1].max(rect[3])];
     // Cloudy borders (§12.5.4) are drawn for polygons only.
     let cloudy = d.get(b"BE").and_then(|b| b.as_dict()).is_some_and(|b| b.name(b"S") == Some(b"C"));
-    if cloudy && subtype != b"Polygon" {
+    if cloudy && !matches!(subtype.as_slice(), b"Polygon" | b"Square" | b"Circle" | b"FreeText") {
         return None;
     }
-    let opacity = d.get(b"CA").and_then(|o| o.as_f64()).unwrap_or(1.0).clamp(0.0, 1.0);
+    let parts = part_opacity(d);
+    let opacity = parts.line;
     let stroke = color(d, b"C")?;
     let w = border_width(d);
     let mut res = Dict::new();
@@ -401,7 +501,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
     // Content after `c` that isn't UTF-8 (WinAnsi text).
     let mut tail: Vec<u8> = Vec::new();
     let markup = matches!(subtype.as_slice(), b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly");
-    if let Some(gs) = ext_gstate(opacity, subtype == b"Highlight") {
+    if let Some(gs) = ext_gstate(parts, subtype == b"Highlight") {
         res.set(b"ExtGState".to_vec(), Object::Dict(gs));
         c.push_str("/GS0 gs\n");
     }
@@ -498,15 +598,59 @@ pub fn build(d: &Dict) -> Option<Stream> {
             if stroke.is_none() && fill.is_none() {
                 return Some(form(rect, c.as_bytes(), res));
             }
-            let inset = w / 2.0;
-            let [x0, y0, x1, y1] = [rect[0] + inset, rect[1] + inset, rect[2] - inset, rect[3] - inset];
+            // `/RD` (left, top, right, bottom) gives the differences between `/Rect` and the
+            // shape's own boundaries (Table 180); one that isn't four finite non-negative numbers,
+            // or leaves no box, is ignored.
+            let given = rd_of(d);
+            let fits = |r: &Vec<f64>| rect[2] - rect[0] - r[0] - r[2] >= 1.0 && rect[3] - rect[1] - r[1] - r[3] >= 1.0;
+            // A cloud whose `/RD` leaves no square inside `/Rect` can't be drawn (Table 180).
+            if cloudy && given.as_ref().is_some_and(|r| !fits(r)) {
+                return None;
+            }
+            let rd = given.filter(|r| fits(r)).unwrap_or_else(|| vec![0.0; 4]);
+            // A cloud's bumps reach past its outline by half their step; the outline keeps that
+            // much inside `/Rect`, so an `/RD` leaving less is widened to it.
+            let margin = if cloudy {
+                let intensity = d.get(b"BE").and_then(|b| b.as_dict()).and_then(|b| b.get(b"I")).and_then(|i| i.as_f64()).unwrap_or(1.0);
+                let r = cloud_radius(w) * intensity.clamp(0.5, 2.0);
+                let mut bulge = r;
+                for _ in 0..4 {
+                    let m = w / 2.0 + bulge;
+                    let step = |len: f64| len / (len / (2.0 * r)).round().max(1.0);
+                    let widest = step((rect[2] - rect[0] - 2.0 * m).max(1.0)).max(step((rect[3] - rect[1] - 2.0 * m).max(1.0)));
+                    bulge = widest / 2.0;
+                }
+                w / 2.0 + bulge
+            } else {
+                w / 2.0
+            };
+            let side = |rd: f64| if cloudy { rd.max(margin) } else { rd + margin };
+            let mut shape = [rect[0] + side(rd[0]), rect[1] + side(rd[3]), rect[2] - side(rd[2]), rect[3] - side(rd[1])];
+            if shape[2] - shape[0] < 1.0 || shape[3] - shape[1] < 1.0 {
+                shape = [rect[0] + w / 2.0, rect[1] + w / 2.0, rect[2] - w / 2.0, rect[3] - w / 2.0];
+            }
+            let [x0, y0, x1, y1] = shape;
             if let Some(f) = fill {
                 c.push_str(&rg(f));
             }
             if let Some(s) = stroke {
                 c.push_str(&format!("{}{} w\n{}", rg_stroke(s), n(w), dash(d)));
             }
-            if subtype == b"Square" {
+            if cloudy {
+                // A cloudy border (§12.5.4) follows the outline: the rectangle's corners, or a
+                // polygon through the oval.
+                let pts: Vec<(f64, f64)> = if subtype == b"Square" {
+                    vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                } else {
+                    let (cx, cy, rx, ry) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) / 2.0, (y1 - y0) / 2.0);
+                    (0..48).map(|i| {
+                        let t = std::f64::consts::TAU * f64::from(i) / 48.0;
+                        (cx + rx * t.cos(), cy + ry * t.sin())
+                    }).collect()
+                };
+                let intensity = d.get(b"BE").and_then(|b| b.as_dict()).and_then(|b| b.get(b"I")).and_then(|i| i.as_f64()).unwrap_or(1.0);
+                c.push_str(&cloud_path(&pts, cloud_radius(w) * intensity.clamp(0.5, 2.0)));
+            } else if subtype == b"Square" {
                 c.push_str(&format!("{} {} {} {} re\n", n(x0), n(y0), n(x1 - x0), n(y1 - y0)));
             } else {
                 c.push_str(&ellipse(x0, y0, x1, y1));
@@ -839,14 +983,49 @@ pub fn build(d: &Dict) -> Option<Stream> {
                     return None;
                 }
             }
-            if let Some(bg) = bg {
-                c.push_str(&format!("{}{} {} {} {} re f\n", rg(bg), n(rect[0]), n(rect[1]), n(rect[2] - rect[0]), n(rect[3] - rect[1])));
+            let border_col = da_border(d).unwrap_or(text_color);
+            // An oval or a circle (`/PCBorderShape`) goes around the text box, which is `/Rect`
+            // inset by `/RD`; the fill and border follow the ellipse and the text stays in the box.
+            let round = crate::BorderShape::of(d) != crate::BorderShape::Rectangle;
+            if round {
+                let rd = nums(d, b"RD").filter(|r| r.len() == 4 && r.iter().all(|x| *x >= 0.0)).unwrap_or_else(|| vec![0.0; 4]);
+                let inner = [full[0] + rd[0], full[1] + rd[1], full[2] - rd[2], full[3] - rd[3]];
+                if inner[2] - inner[0] < 1.0 || inner[3] - inner[1] < 1.0 {
+                    return None;
+                }
+                let h = bw / 2.0;
+                let ell = ellipse(full[0] + h, full[1] + h, full[2] - h, full[3] - h);
+                if let Some(bg) = bg {
+                    c.push_str(&format!("{}{}f\n", rg(bg), ell));
+                }
+                if bw > 0.0 {
+                    c.push_str(&format!("{}{} w\n{}{}S\n[] 0 d\n", rg_stroke(border_col), n(bw), dash(d), ell));
+                }
+                rect = inner;
+            } else if cloudy && !d.contains(b"CL") {
+                // A cloudy border (Table 169) on a text box: bumps around the box, kept inside it.
+                let intensity = d.get(b"BE").and_then(|b| b.as_dict()).and_then(|b| b.get(b"I")).and_then(|i| i.as_f64()).unwrap_or(1.0);
+                let r = cloud_radius(bw) * intensity.clamp(0.5, 2.0);
+                let m = (bw / 2.0 + r * 1.5).min((rect[2] - rect[0]).min(rect[3] - rect[1]) / 4.0);
+                let pts = [(rect[0] + m, rect[1] + m), (rect[2] - m, rect[1] + m), (rect[2] - m, rect[3] - m), (rect[0] + m, rect[3] - m)];
+                let path = cloud_path(&pts, r);
+                let stroke = bw > 0.0;
+                if let Some(bg) = bg {
+                    c.push_str(&format!("{}{}f\n", rg(bg), path));
+                }
+                if stroke {
+                    c.push_str(&format!("{}{} w\n{}{}S\n[] 0 d\n", rg_stroke(border_col), n(bw), dash(d), path));
+                }
+            } else {
+                if let Some(bg) = bg {
+                    c.push_str(&format!("{}{} {} {} {} re f\n", rg(bg), n(rect[0]), n(rect[1]), n(rect[2] - rect[0]), n(rect[3] - rect[1])));
+                }
             }
-            if bw > 0.0 {
+            if bw > 0.0 && !round && !(cloudy && !d.contains(b"CL")) {
                 let h = bw / 2.0;
                 c.push_str(&format!(
                     "{}{} w\n{}{} {} {} {} re S\n[] 0 d\n",
-                    rg_stroke(text_color),
+                    rg_stroke(border_col),
                     n(bw),
                     dash(d),
                     n(rect[0] + h),
@@ -859,10 +1038,17 @@ pub fn build(d: &Dict) -> Option<Stream> {
             let pad = 2.0 + bw;
             let width = (rect[2] - rect[0] - 2.0 * pad).max(1.0);
             let q = d.int(b"Q").unwrap_or(0);
-            // Text the standard fonts can't hold is drawn as Inter's outlines, in the text colour.
-            let inter = needs_inter(&text);
-            let measure = text_measure(&text);
+            // Text the standard fonts can't hold is drawn as Inter's outlines, in the text colour; and
+            // with the box's font files (`/PCFonts`) for what Inter lacks too.
+            let faces = text_faces(d);
+            let with_faces = pdfcraft_fonts::runtime::needs_faces(&text, &faces);
+            let inter = with_faces || needs_inter(&text);
+            let measure = text_measure_with(&text, &faces);
             c.push_str(&format!("{} {} {} {} re W n\n", n(rect[0]), n(rect[1]), n(rect[2] - rect[0]), n(rect[3] - rect[1])));
+            // The text at its own opacity, where it has one.
+            if parts.text != parts.fill {
+                c.push_str("/GS1 gs\n");
+            }
             if inter {
                 c.push_str(&rg(text_color));
             } else {
@@ -870,7 +1056,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
             }
             let mut out = c.into_bytes();
             let mut y = rect[3] - pad - size * 0.9;
-            for line in wrap_with(&text, size, width, measure) {
+            for line in wrap_with(&text, size, width, |s: &str, z: f64| measure(s, z)) {
                 if y < rect[1] - size {
                     break;
                 }
@@ -882,7 +1068,8 @@ pub fn build(d: &Dict) -> Option<Stream> {
                 };
                 if inter {
                     // A line of spaces has no outline, and `f` needs a path.
-                    let path = inter_path(&line, size, x, y);
+                    let path =
+                        if with_faces { pdfcraft_fonts::runtime::outline_path(&line, size, x, y, &faces) } else { inter_path(&line, size, x, y) };
                     if !path.is_empty() {
                         out.extend(path.bytes());
                         out.extend_from_slice(b"f\n");
@@ -912,6 +1099,17 @@ pub fn build(d: &Dict) -> Option<Stream> {
     // A restyle regenerates the path and its value together.
     let mut out = c.into_bytes();
     out.extend(tail);
+    // Text markup whose quads reach past `/Rect` (a viewer that wrote a short one): the box grows
+    // to take them in, and `apply_appearance` makes `/Rect` the same, so nothing is clipped.
+    let mut bbox = rect;
+    if markup {
+        if let Some(q) = nums(d, b"QuadPoints").filter(|q| !q.is_empty() && q.len() % 8 == 0 && q.iter().all(|v| v.is_finite())) {
+            let reach = w.max(2.0);
+            for p in q.as_chunks::<2>().0 {
+                bbox = [bbox[0].min(p[0] - reach), bbox[1].min(p[1] - reach), bbox[2].max(p[0] + reach), bbox[3].max(p[1] + reach)];
+            }
+        }
+    }
     if let Some(value) = d.get(b"PCMeasureValue").and_then(Object::as_string) {
         let value = value.to_text();
         if value.chars().count() <= 256 && matches!(subtype.as_slice(), b"Line" | b"PolyLine" | b"Polygon") {
@@ -926,7 +1124,7 @@ pub fn build(d: &Dict) -> Option<Stream> {
             res.set(b"Font".to_vec(), helvetica_resource());
         }
     }
-    Some(form(rect, &out, res))
+    Some(form(bbox, &out, res))
 }
 
 /// The label and colour of a standard rubber stamp name (ISO 32000-2 Table 184), for a stamp
@@ -976,11 +1174,12 @@ pub(crate) fn display_stamp(d: &Dict) -> Option<Stream> {
     if !rect.iter().all(|v| v.is_finite()) || rect[2] - rect[0] < 1.0 || rect[3] - rect[1] < 1.0 {
         return None;
     }
-    let opacity = d.get(b"CA").and_then(|o| o.as_f64()).unwrap_or(1.0).clamp(0.0, 1.0);
+    let parts = part_opacity(d);
+    let opacity = parts.line;
     // A malformed `/C` falls back to the stamp's own colour rather than hiding the stamp.
     let stroke = color(d, b"C").flatten();
     let mut res = Dict::new();
-    if let Some(gs) = ext_gstate(opacity, false) {
+    if let Some(gs) = ext_gstate(parts, false) {
         res.set(b"ExtGState".to_vec(), Object::Dict(gs));
     }
     // A stamp whose intent (`/IT`, PDF 2.0) is an image or a snapshot has no `/Name` to default.

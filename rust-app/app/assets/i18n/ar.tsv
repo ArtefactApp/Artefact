@@ -1,0 +1,669 @@
+app_style_clean_detail	أسطح معتمة
+app_style_glass	الزجاج السائل
+app_style_glass_detail	الافتراضي · أسطح شبه شفافة
+comments_add	إضافة تعليق
+comments_copy_text	نسخ النص
+comments_edit	تحرير التعليق
+common_back	رجوع
+common_cancel	إلغاء
+common_clear	مسح
+common_create	إنشاء
+common_delete	حذف
+common_done	تم
+common_file_unreadable	تعذّرت قراءة الملف.
+common_ok	موافق
+common_open	فتح
+common_password	كلمة المرور
+common_pause	إيقاف مؤقت
+common_play	تشغيل
+common_post	نشر
+common_redo	إعادة
+common_rename	إعادة تسمية
+common_save	حفظ
+common_save_copy	حفظ نسخة
+common_share	مشاركة
+common_sign	توقيع
+common_today	اليوم
+common_tool_combine	دمج الملفات
+common_tool_comment	تعليق
+common_tool_compress	ضغط PDF
+common_tool_create_pdf	إنشاء PDF
+common_tool_crop	اقتصاص الصفحات
+common_tool_draw	رسم
+common_tool_edit_pdf	تحرير PDF
+common_tool_export	تصدير PDF
+common_tool_fill_sign	تعبئة وتوقيع
+common_tool_highlight	تمييز
+common_tool_organize	تنظيم الصفحات
+common_tool_read_aloud	القراءة بصوت عالٍ
+common_tool_recognize_text	التعرّف على النص
+common_tool_scan	مسح ضوئي
+common_tool_set_password	تعيين كلمة مرور
+common_undo	تراجع
+common_wrong_password	كلمة المرور غير صحيحة.
+common_yesterday	أمس
+common_your_name	اسمك
+confirm_crop_all	قصّ كل الصفحات؟
+confirm_crop_page	قصّ هذه الصفحة؟
+create_list	قائمة مهام
+create_note	ملاحظة جديدة
+create_photo_note	ملاحظة بصورة
+create_voice	سجّل ملاحظة صوتية
+desk_filter_images	الصور
+desk_filter_todo	المهام
+desk_highlights	أبرز اللحظات
+desk_photos_to_pdf	صور إلى PDF
+desk_snapshots	لقطات
+desk_text	نص
+desk_word_pdf	Pdf
+edit_colour	اللون
+edit_font	الخط
+edit_underline	تسطير
+empty_audio_body	انقر على الميكروفون وتحدث. تبقى ملاحظاتك الصوتية على هذا الهاتف.
+empty_audio_title	قل شيئًا
+empty_folders_title	لا توجد مجلدات بعد
+empty_images_body	أضف صورًا إلى ملاحظة وستتجمع هنا.
+empty_images_title	لا صور بعد
+empty_lists_body	التسوق، وحزم الحقائب، ومهام اليوم: ضع علامة عليها مباشرة على البطاقة.
+empty_lists_title	لا قوائم بعد
+empty_notes_body	دوّن فكرة، أو خطة، أو أي شيء.
+empty_notes_title	مكتب مرتّب
+empty_pdfs_body	افتح ملفًا، أو امسح صفحة بالكاميرا، أو حوّل الصور إلى PDF.
+empty_pdfs_title	لا ملفات PDF بعد
+files_count#few	%1$d ملفات
+files_count#many	%1$d ملفًا
+files_count#one	ملف واحد
+files_count#other	%1$d ملف
+files_count#two	ملفان
+files_count#zero	لا ملفات
+files_earlier	سابقًا
+files_error_save_downloads	تعذّر حفظ الملف في التنزيلات.
+files_kind_all	كل الملفات
+files_kind_images	الصور
+files_kind_mindmaps	الخرائط الذهنية
+files_kind_pdf	ملفات PDF
+files_kind_sheets	جداول البيانات
+files_kind_slides	العروض التقديمية
+files_kind_text	الملفات النصية
+files_kind_word	مستندات Word
+files_location_downloads	التنزيلات
+files_menu_reverse	عكس الترتيب
+files_this_week	هذا الأسبوع
+fill_tab_image	صورة
+folder_add	إضافة إلى مجلد
+folder_change_icon	تغيير الأيقونة
+folder_delete	حذف المجلد
+folder_delete_title	حذف هذا المجلد؟
+folder_move	نقل إلى مجلد
+folder_name_hint	اسم المجلد
+folder_new	مجلد جديد
+folder_take_out	إخراج من المجلد
+format_pdf	PDF
+gm_bloom	التفتّح
+gm_bounce	الارتداد
+gm_brightness	السطوع
+gm_chromatic	حافة المنشور
+gm_duration	المدة
+gm_fine_tune	ضبط دقيق
+gm_press	الضغط
+gm_speed	السرعة
+gm_spring	نابض الزجاج
+gm_spring_body	كيف ينتفخ الزجاج ويتجاوز ثم يستقر. انقر على الرسم لإيقافه مؤقتًا.
+gm_stretch	التمدد
+gm_transitions	انتقالات الشاشة
+gm_wobble	التمايل
+home_about_combine	دمج عدة ملفات في ملف PDF واحد
+home_about_comment	التعليق والتمييز والرسم
+home_about_compress	تقليل حجم ملف PDF
+home_about_create	تحويل الصور والنصوص إلى ملفات PDF
+home_about_crop	قص الهوامش أو تغيير حجم الصفحة
+home_about_edit	تعديل النصوص والصور
+home_about_edit_photo	اقتصاص صورة وتقويمها وضبطها
+home_about_encryption	عيّن كلمة مرور لملف PDF أو أزلها نهائيًا
+home_about_export	حفظ PDF كمستند أو جدول بيانات أو شرائح أو صور
+home_about_fill_sign	تعبئة النماذج وتوقيعها
+home_about_organize	إعادة ترتيب الصفحات وتدويرها وحذفها وإدراجها
+home_about_read_aloud	الاستماع إلى ملف PDF
+home_about_scan	مسح الأوراق بالكاميرا
+home_about_split	ملف PDF واحد إلى عدة ملفات
+home_add_folder	إضافة مجلد
+home_author_hint	اضغط لإدخال اسمك ليظهر في تعليقاتك
+home_author_title	اسمك في التعليقات
+home_category_all	الكل
+home_category_convert	تحويل
+home_category_edit	تحرير
+home_category_move_down	نقل لأسفل
+home_category_move_up	نقل لأعلى
+home_category_read	قراءة
+home_clear_recent	مسح الأخيرة
+home_clear_suggestions	مسح الاقتراحات
+home_continue	متابعة
+home_copy_filename	نسخ اسم الملف
+home_duplicate	إنشاء نسخة
+home_enter_name	أدخل الاسم
+home_export_as	تصدير بصيغة…
+home_internal_storage	وحدة التخزين الداخلية
+home_just_now	الآن
+home_keep_screen_on	إبقاء الشاشة مضاءة
+home_keep_screen_on_body	تبقى الشاشة مضاءة أثناء القراءة لمدة تصل إلى ٣٠ دقيقة دون لمسها.
+home_keyboard_shortcuts	اختصارات لوحة المفاتيح
+home_keyboard_shortcuts_body	عند توصيل لوحة مفاتيح: N أو Page Down للصفحة التالية، وP أو Page Up للسابقة، والأسهم للتمرير، وCtrl+P للطباعة، وCtrl مع + أو − للتكبير والتصغير.
+home_leaving_body	سيُفتح موقع في متصفحك.
+home_leaving_title	مغادرة Artefact
+home_legal_notice	بُني Artefact على محرك Rust الخاص بـ PdfCraft من storytold، وعلى PdfCraft لأندرويد من فريق ArtCraft. MIT OR Apache-2.0. لا يرتبط Artefact بشركة Adobe؛ وAcrobat علامة تجارية لشركة Adobe Inc.
+home_licences	تراخيص المصادر المفتوحة
+home_list_on_device	على الجهاز
+home_list_recent	الأخيرة
+home_list_starred	المميزة
+home_new_scan	مسح ضوئي جديد
+home_offer_suggestions	اقتراح كلمات استخدمتها سابقًا عند تعبئة النماذج
+home_open_file	فتح ملف
+home_open_in_new_window	فتح في نافذة جديدة
+home_open_with	فتح باستخدام
+home_photos	الصور
+home_print	طباعة
+home_refresh	تحديث
+home_remove_from_recent	إزالة من الأخيرة
+home_report_problem	الإبلاغ عن مشكلة أو طلب ميزة
+home_scan_qr	مسح رمز QR
+home_search_count	إظهار عدد نتائج البحث
+home_search_count_body	يعرض البحث في المستند رقم النتيجة الحالية وعدد النتائج كلها، مثل 3 من 12.
+home_search_your_files	ابحث في ملفاتك
+home_settings	الإعدادات
+home_sort_by_date	ترتيب حسب التاريخ
+home_sort_by_name	ترتيب حسب الاسم
+home_source_code	الشيفرة المصدرية
+home_star	تمييز
+home_status_bar_in_documents	إظهار شريط الحالة داخل المستندات
+home_status_bar_in_documents_body	يظهر شريط الحالة مع أشرطة الأدوات. عند الضغط لإخفائها، يستخدم المستند الشاشة كاملة، بما فيها المساحة حول الكاميرا.
+home_tab_files	الملفات
+home_tab_tools	الأدوات
+home_tool_add_comment	إضافة تعليق
+home_unstar	إلغاء التمييز
+home_version	الإصدار %1$s (المحرك %2$s)
+home_version_copied	تم نسخ الإصدار
+info_author	المؤلف
+info_page_size	حجم الصفحة
+info_size	الحجم
+info_slides	الشرائح
+info_title	العنوان
+info_where	المكان
+licences_art	الأيقونات والرسوم
+licences_data	البيانات
+licences_engines	محركات المستندات
+licences_interface	الواجهة
+licences_intro	يقوم Artefact على هذه الأعمال مفتوحة المصدر. انقر على أحدها لترى ترخيصه؛ يفتح السهم شيفرته المصدرية.
+licences_platform	المنصة
+licences_role_app	تطبيق Android الذي نشأ منه Artefact
+licences_role_bridge	يربط التطبيق بمحركاته
+licences_role_cmaps	النص الصيني والياباني والكوري في ملفات PDF
+licences_role_doc_fonts	المستندات بخطوط غير موجودة في الهاتف
+licences_role_icons	الأيقونات
+licences_role_mascots	التمائم
+licences_role_ocr	يتعرّف على النص في المستندات الممسوحة
+licences_role_pdf	يقرأ ملفات PDF ويرسمها ويعدّلها ويوقّعها ويحفظها
+licences_role_pdf_fonts	خطوط لملفات PDF التي لا تضمّن خطوطها
+licences_role_photos	يعالج صورك ويعدّلها
+licences_role_rust	لغة المحركات ومكتباتها
+licences_role_sheets	جداول البيانات وصيغها
+licences_role_signatures	التوقيعات المكتوبة
+licences_role_slides	العروض التقديمية وعرض الشرائح
+licences_role_titles	العناوين على المكتب
+licences_role_tracker	انضغاط وتمدد مقابض الزجاج
+licences_role_ui_font	خط الواجهة
+licences_role_word	مستندات Word وMarkdown والنصوص
+licences_row	مبني بالمصادر المفتوحة
+licences_text_at_source	النص الكامل للترخيص موجود مع شيفرته المصدرية.
+licences_type	الخطوط
+lock_app	قفل التطبيق
+lock_app_body	اطلب بصمتك أو وجهك أو رمز PIN للهاتف عند فتح Artefact
+lock_locked	Artefact مقفل
+lock_note_lock	قفل الملاحظة
+lock_note_locked	مقفلة
+lock_note_unlock	إلغاء قفل الملاحظة
+lock_unlock	فتح القفل
+lock_unlock_title	فتح قفل Artefact
+md_code	رمز
+md_open_as_pages	فتح كصفحات
+mindmap_add_idea	إضافة فكرة
+mindmap_branch_colour	لون الفرع
+mindmap_child	فرعية
+mindmap_dir_auto	تلقائي
+mindmap_dir_ltr	من اليسار إلى اليمين
+mindmap_dir_rtl	من اليمين إلى اليسار
+mindmap_direction	الاتجاه
+mindmap_edit	تعديل
+mindmap_fit	ملاءمة الشاشة
+mindmap_fold	طي
+mindmap_hint	انقر على فكرة لاختيارها ثم مرة أخرى للكتابة. اسحبها لتحريكها أو أفلتها على فكرة أخرى.
+mindmap_indent	إزاحة للداخل
+mindmap_layout	التخطيط
+mindmap_layout_balanced	خريطة متوازنة
+mindmap_layout_logic	مخطط منطقي
+mindmap_layout_org	هيكل تنظيمي
+mindmap_layout_radial	خريطة دائرية
+mindmap_layout_timeline	خط زمني
+mindmap_layout_tree	مخطط شجري
+mindmap_make	تحويلها إلى خريطة ذهنية
+mindmap_map_view	عرض الخريطة
+mindmap_no_matches	لا نتائج
+mindmap_node_hint	فكرة جديدة
+mindmap_outdent	إزاحة للخارج
+mindmap_outline	عرض المخطط
+mindmap_root_hint	الفكرة المركزية
+mindmap_save_image	حفظ كصورة
+mindmap_save_opml	تصدير بصيغة OPML
+mindmap_save_pdf	حفظ بصيغة PDF
+mindmap_search	البحث في الخريطة
+mindmap_sibling	مجاورة
+mindmap_style	النمط
+mindmap_title	خريطة ذهنية
+mindmap_unfold	توسيع
+msg_compress_no_gain	هذا الملف بأصغر حجم ممكن بالفعل.
+msg_copied	تم النسخ
+msg_crop_all	تم اقتصاص جميع الصفحات.
+msg_crop_page	تم اقتصاص الصفحة.
+msg_no_password	لا توجد كلمة مرور لإزالتها من ملف PDF هذا
+msg_no_password_yet	لا توجد كلمة مرور لملف PDF هذا
+msg_no_text_to_export	لا يحتوي ملف PDF هذا على نص للتصدير. تعرّف على نصه أولًا.
+msg_not_map	هذا الملف ليس خريطة ذهنية (OPML أو Excalidraw).
+msg_not_opml	هذا الملف ليس مخطط خريطة ذهنية (OPML).
+msg_ocr_not_installed	التعرّف على النص غير مثبّت في هذه النسخة.
+msg_ocr_nothing	لا توجد صفحات تحتاج إلى التعرّف على النص
+msg_read_aloud_encrypted	القراءة بصوت عالٍ غير متاحة للمستندات المحمية بكلمة مرور.
+msg_read_aloud_resumed	متابعة القراءة من حيث توقفت
+msg_read_aloud_start_over	البدء من جديد
+msg_saved_downloads	تم الحفظ باسم %1$s في التنزيلات
+msg_saved_downloads_size	حُفظ باسم %1$s في التنزيلات (%2$s)
+msg_split_pdf_only	التقسيم يعمل على ملفات PDF
+msg_split_saved#few	حُفظت %d ملفات في التنزيلات
+msg_split_saved#many	حُفظت %d ملفات في التنزيلات
+msg_split_saved#one	حُفظ ملف واحد في التنزيلات
+msg_split_saved#other	حُفظت %d ملفات في التنزيلات
+msg_split_saved#two	حُفظت %d ملفات في التنزيلات
+msg_split_saved#zero	حُفظت %d ملفات في التنزيلات
+msg_suggestions_cleared	تم مسح الاقتراحات
+msg_voice_no_mic	تتطلب التعليقات الصوتية الوصول إلى الميكروفون.
+msg_voice_no_storage	لا توجد مساحة كافية للتسجيل. أفرغ بعض المساحة وحاول مجددًا.
+notes_add_item	إضافة عنصر
+notes_body_hint	انقر هنا للمتابعة…
+notes_list_empty	لا شيء فيها بعد
+notes_list_title_hint	اسم القائمة
+notes_unpin	إلغاء التثبيت
+ocr_import_hint	اختر srp.traineddata أو srp_latn.traineddata من مجموعة tessdata_fast الرسمية لمشروع Tesseract.
+ocr_import_model	استيراد ملف لغة
+ocr_language	لغة التعرّف على النص
+ocr_remove_model	إزالة %1$s
+office_export_pdf	تصدير بصيغة PDF
+office_save_as	حفظ باسم
+pages_at_end	في النهاية
+pages_at_start	في البداية
+pages_blank_page	صفحة فارغة
+pages_extract	استخراج
+pages_from_file	من ملف آخر
+pages_from_scan	من مسح ضوئي
+pages_insert	إدراج
+pages_rotate_left	يسار
+pages_rotate_right	يمين
+pages_title	الصفحات
+photo_adjust	ضبط
+photo_blacks	الأسود
+photo_blur	تمويه
+photo_clarity	الوضوح
+photo_contrast	التباين
+photo_crop	اقتصاص
+photo_draw	رسم
+photo_edit	تعديل الصورة
+photo_exposure	التعريض
+photo_font_add	إضافة خط…
+photo_font_choose	الخط
+photo_font_sample	Aa
+photo_font_unusable	هذا الملف ليس خطًا يمكن لـ Artefact استخدامه
+photo_free	حر
+photo_highlights	الإضاءات
+photo_original	الأصل
+photo_preview	معاينة
+photo_rotate	تدوير
+photo_saturation	التشبع
+photo_shadows	الظلال
+photo_sharpen	الحدّة
+photo_straighten	تقويم
+photo_text	نص
+photo_texture	تنعيم / ملمس
+photo_vibrance	الحيوية
+photo_vignette	تظليل الحواف
+photo_whites	الأبيض
+prefs_color_blue	أزرق
+prefs_color_green	أخضر
+prefs_color_pink	وردي
+prefs_color_yellow	أصفر
+preview_edit	تعديل
+preview_unlock	فتح القفل
+qr_scan_prompt	وجّه الكاميرا نحو رمز QR
+qr_scanner	ماسح رموز QR
+quick_todo_add_tile	مربع المهام في الإعدادات السريعة
+quick_todo_new_list	قائمة جديدة
+read_aloud_back_15	رجوع ١٥ ثانية
+read_aloud_forward_15	تقديم ١٥ ثانية
+read_aloud_language_selected	محددة
+read_aloud_no_voice	تتطلب القراءة بصوت عالٍ تثبيت صوت لتحويل النص إلى كلام على هذا الهاتف.
+read_aloud_read_again	قراءة مجددًا
+read_aloud_stop_reading	إيقاف القراءة
+read_aloud_system_default	الافتراضي في النظام (%1$s)
+read_aloud_voice_settings	إعدادات الصوت
+root_licence_rust_terms	MIT وApache-2.0 وتراخيص متوافقة؛ راجع ملف NOTICE في المصدر
+root_open_link_title	فتح صفحة ويب
+root_skip	تخطي
+rs_archive_n	الأرشيف (%d)
+rs_arrange_categories	ترتيب الفئات
+rs_category_hidden	فئته مخفية
+rs_choose_pages_export	اختر الصفحات لتصديرها بصيغة %s
+rs_completed_at	اكتملت في %s
+rs_completion_unknown	وقت الإكمال غير معروف
+rs_copy	نسخ
+rs_deselect	إلغاء التحديد
+rs_err_cant_read	تعذرت قراءة هذا الملف.
+rs_err_no_space	لا توجد مساحة تخزين كافية لحفظ هذا الملف.
+rs_err_permission	تم رفض الإذن. تعذر الوصول إلى هذا الملف.
+rs_err_signed	لا يمكن تغيير ملفات PDF الموقّعة بهذه الطريقة.
+rs_err_try_again	حدث خطأ ما. حاول مرة أخرى.
+rs_experimental_glass	زجاج سائل تجريبي
+rs_experimental_glass_note	يطابق الزجاج السائل من Apple. يوقف مختبر المواد والضبط الدقيق وملفات الزجاج.
+rs_experimental_glass_on	متوقف أثناء تشغيل الزجاج السائل التجريبي.
+rs_export_voice_note	تصدير الملاحظة الصوتية
+rs_exporting_as	جارٍ التصدير إلى %s…
+rs_file_name_change	اسم الملف: %s. تغيير
+rs_first_12_used	تم استخدام أول 12 ملفًا فقط.
+rs_glass_clear	شفاف
+rs_glass_refraction	الانكسار
+rs_glass_thickness	السماكة
+rs_glass_tinted	ملوّن
+rs_hide_category	إخفاء هذه الفئة
+rs_insert_page_after	إدراج صفحة بعدها
+rs_level_high	مرتفع
+rs_level_low	منخفض
+rs_level_medium	متوسط
+rs_my_qr	رمز QR الخاص بي
+rs_new_password	كلمة مرور جديدة
+rs_ocr_about	يقرأ الكلمات في الصفحات الممسوحة ويضيف طبقة نص غير مرئية لتتمكن من البحث فيها ونسخها ووضع علامات عليها.
+rs_ocr_done	تم التعرف على النص. يمكنك الآن تحديده ونسخه والبحث فيه.
+rs_ocr_skip	تخطَّ الصفحات التي تحتوي نصًا بالفعل
+rs_ocr_title	PDF قابل للبحث
+rs_open_recent	فتح الأخيرة
+rs_pin	تثبيت
+rs_plus_menu	قائمة +
+rs_plus_menu_empty	القائمة فارغة، لذا يفتح الزر + هذه اللائحة. شغّل أحد العناصر.
+rs_plus_menu_hint	شغّل العناصر أو أوقفها. اسحب النقاط لإعادة الترتيب.
+rs_plus_menu_note	العناصر التي تظهر فيها وترتيبها
+rs_qr_scanner	ماسح QR
+rs_reorder	إعادة ترتيب %s
+rs_repeat_password	أعد كتابة كلمة المرور
+rs_rotate_left	تدوير لليسار
+rs_rotate_right	تدوير لليمين
+rs_saved_n_downloads	تم حفظ %s في التنزيلات
+rs_select	تحديد
+rs_select_pages	تحديد الصفحات
+rs_split_pdf	تقسيم PDF
+rs_split_saved	تم حفظ الأجزاء في التنزيلات
+rs_texture	الملمس
+rs_tool_pdf_only	تعمل هذه الأداة مع ملفات PDF
+rs_unlock_hint	ملف PDF هذا محمي بكلمة مرور. اكتبها للعمل عليه.
+rs_untitled_list	قائمة بلا عنوان
+saved_links	الروابط المحفوظة
+saved_links_delete	هل تريد حذف هذا الرابط؟
+saved_links_delete_folder_body	ستعود روابط هذا المجلد إلى الروابط المحفوظة.
+saved_links_empty	لا توجد روابط هنا بعد. اضغط على «إضافة رابط» لحفظ رابط.
+saved_links_invalid	أدخل عنوان ويب صالحًا يبدأ بـ http:// أو https://.
+saved_links_no_folder	بلا مجلد
+saved_links_title_hint	العنوان (اختياري)
+seed_list_1	اختر سمة
+seed_list_2	خصص شريط الأدوات
+seed_list_3	جرّب النظرة السريعة
+seed_list_title	البدء
+seed_note_body	كل يوم بداية جديدة. استقبله **بالأمل والشجاعة**، ودع كل لحظة تلهمك لتنمو وتتألق **أكثر** من قبل.
+seed_note_title	فكرة اليوم
+service_notification_paused	متوقف مؤقتًا
+settings_about	حول
+settings_app_appearance	مظهر التطبيق
+settings_credits_body	يعمل Artefact على محرك Rust الخاص بـ PdfCraft من storytold وعلى PdfCraft لأندرويد من فريق ArtCraft. زجاجه من مكتبة backdrop لـ Kyant0.
+settings_custom	مخصص
+settings_customize_dock	تخصيص الشريط
+settings_export_library	تصدير المكتبة
+settings_export_library_failed	تعذر تصدير المكتبة.
+settings_export_library_scope	احفظ الملاحظات والمجلدات ووسائطها في ملف ZIP. لا يشمل التصدير الملاحظات المقفلة والمستندات المرتبطة والإعدادات.
+settings_forms	النماذج
+settings_glass	الزجاج
+settings_glass_crystal	كريستال
+settings_glass_frosted	مُصنفَر
+settings_glass_lite	خفيف
+settings_glass_motion	الزجاج السائل & الحركة
+settings_haptics	الاستجابة اللمسية
+settings_home_categories	فئات الشاشة الرئيسية
+settings_home_categories_body	اختر الفئات التي تظهر في الشاشة الرئيسية وترتيبها. أوقفها كلها لشاشة رئيسية أبسط بدون فئات.
+settings_home_shortcut	اختصار الشاشة الرئيسية
+settings_keep_copies	الاحتفاظ بنسخ من الملفات المفتوحة
+settings_keep_copies_body	تعيد قائمة الأخيرة فتح كل ملف شاركته تطبيقات أخرى. عند الإيقاف تحتفظ بأحدثها فقط، حتى 200 ميغابايت
+settings_language	لغة التطبيق
+settings_language_body	اختر اللغة المستخدمة في Artefact.
+settings_language_system	لغة النظام (%1$s)
+settings_look	المظهر والإحساس
+settings_motion	حركة الأزرار
+settings_open_button	زر الفتح في المستندات
+settings_open_button_body	في المستند يصبح زر المشاركة زر فتح لملف آخر. اضغط عليه مطولًا للمشاركة.
+settings_open_in_night_mode	افتح ملفات PDF والمستندات دائمًا بالوضع الليلي
+settings_open_in_night_mode_body	افتح كل ملف PDF ومستند مع تفعيل الوضع الليلي.
+settings_pdf_recents_cards	بطاقة منفصلة لكل ملف PDF في تطبيقات Android الأخيرة
+settings_pdf_recents_cards_body	افتح كل ملف PDF في بطاقة خاصة به على شاشة التطبيقات الأخيرة في Android.
+settings_personalization	التخصيص
+settings_quick_preview	معاينة سريعة
+settings_quick_preview_body	تظهر الملفات التي تفتحها تطبيقات أخرى أولًا في بطاقة عائمة فوقها
+settings_read_aloud_language	لغة القراءة بصوت عالٍ
+settings_read_aloud_language_body	اختر اللغة المستخدمة لقراءة المستندات بصوت عالٍ.
+settings_reading	القراءة
+settings_show_welcome	عرض الترحيب مرة أخرى
+settings_theme_dark	داكن
+settings_theme_light	فاتح
+settings_theme_system	تلقائي
+settings_toolbar_labels	تسميات شريط الأدوات
+settings_toolbar_labels_body	ضع اسم كل أداة أسفل رمزها في الأشرطة.
+settings_wallpaper	الخلفية
+settings_wallpaper_aurora	شفق
+settings_wallpaper_custom	المعرض
+settings_wallpaper_failed	تعذّر استخدام تلك الصورة
+settings_wallpaper_liquid	سائل
+settings_your_name	اسمك
+settings_your_name_hint	يظهر فوق تحية اليوم
+sheet_clear	مسح المحتوى
+sheet_comma	فاصل الآلاف
+sheet_fill	لون التعبئة
+sheet_fill_none	بلا تعبئة
+sheet_insert_column	إدراج عمود
+sheet_insert_row	إدراج صف
+sheet_not_found	غير موجود
+sheet_open_link	فتح الرابط
+sheet_percent	نسبة مئوية
+sheet_tap_to_type	انقر لكتابة قيمة أو =صيغة
+sheet_wrap	التفاف النص
+sign_password_mismatch	كلمتا المرور غير متطابقتين.
+sign_section_email	البريد الإلكتروني (اختياري)
+thought_title	فكرة اليوم
+thoughts_audios	صوتيات
+thoughts_create_new	إنشاء جديد
+thoughts_empty	لا شيء هنا بعد. أنشئ واحدًا بالأسفل.
+today_afternoon	مساء الخير
+today_all_done	لا شيء متبقٍ للقيام به
+today_evening	مساء الخير
+today_morning	صباح الخير
+today_night	تصبح على خير
+today_overview	نظرة على اليوم
+tool_edit_photo	تعديل الصورة
+tool_encryption	التشفير
+tool_split	تقسيم
+tool_text_to_pdf	نص إلى PDF
+toolbar_tool_text	نص
+tools_about_passwords	حول كلمات المرور
+tools_about_passwords_body	تُشفّر النسخة باستخدام AES-256. احتفظ بكلمة المرور بأمان؛ لا يمكن استعادتها. لإزالة كلمة المرور لاحقًا، افتح النسخة بها واختر إزالة كلمة المرور.
+tools_add_files	إضافة ملفات
+tools_all_pages	كل الصفحات
+tools_browse_files	استعراض الملفات
+tools_compress_action	ضغط
+tools_compress_high	ضغط عالٍ
+tools_compress_high_desc	أصغر حجم، وصور أقل وضوحًا
+tools_compress_low	ضغط منخفض
+tools_compress_low_desc	حجم أكبر، وصور بأعلى وضوح
+tools_compress_medium	ضغط متوسط
+tools_compress_medium_desc	توازن بين الحجم والجودة
+tools_compression_level	مستوى الضغط:
+tools_create_from_text	اكتب نصًا أو الصقه
+tools_create_title	اختر ملفات لإنشاء PDF
+tools_current_page	الصفحة الحالية
+tools_export_action	تصدير
+tools_export_document	مستند
+tools_filter_auto_colour	ألوان تلقائية
+tools_filter_grayscale	تدرّج رمادي
+tools_filter_light_text	نص فاتح
+tools_filter_original	الأصل
+tools_filter_whiteboard	سبورة بيضاء
+tools_format_excel	Excel (xlsx)
+tools_format_jpeg	JPEG (jpeg)
+tools_format_png	PNG (png)
+tools_format_powerpoint	PowerPoint (pptx)
+tools_format_rtf	نص منسق (rtf)
+tools_format_text	نص عادي (txt)
+tools_format_word	Word (docx)
+tools_or_make_new	أو أنشئ ملفًا جديدًا
+tools_page_number	الصفحة %1$d
+tools_page_of	الصفحة %1$d من %2$d
+tools_password_rule	استخدم من ٦ إلى ١٢٨ حرفًا ورقمًا ورمزًا، دون مسافات.
+tools_reset	إعادة ضبط
+tools_scan_document	مسح مستند
+tools_set_password_body	حفظ نسخة تطلب كلمة مرور قبل فتحها
+tools_split_bookmarks	عند كل إشارة مرجعية
+tools_split_bookmarks_desc	ملف لكل إشارة مرجعية رئيسية، باسمها
+tools_split_every	كل %1$d صفحات
+tools_split_how	طريقة التقسيم
+tools_split_one_page	هذا الملف صفحة واحدة فقط.
+tools_split_pages	كل صفحة في ملف
+tools_split_then	ثم
+tools_text_hint	اكتب النص هنا أو الصقه
+tools_text_name	الاسم (اختياري)
+tools_unlock_action	إزالة كلمة المرور
+tools_unlock_body	حفظ نسخة تُفتح دون كلمة مرور، نهائيًا. وتُرفع أيضًا قيود الطباعة والنسخ والتعديل.
+tools_unlock_title	ملف PDF هذا محمي بكلمة مرور
+trash_erase	حذف نهائي
+trash_restore	استعادة
+ui_hide_password	إخفاء كلمة المرور
+ui_show_password	إظهار كلمة المرور
+viewer_add_comment	إضافة تعليق
+viewer_add_image	إضافة صورة
+viewer_add_text	إضافة نص
+viewer_copy_text	نسخ النص
+viewer_find_in_document	بحث في المستند
+viewer_find_next	التالي
+viewer_find_previous	السابق
+voice_export	حفظ في التنزيلات
+voice_export_name	ملاحظة صوتية
+voice_import	استيراد صوت
+voice_imported	أُضيف الصوت إلى مكتبك
+voice_limit_warning	يتوقف التسجيل بعد ٣٠ دقيقة.
+voice_mic_failed	تعذّر تشغيل الميكروفون. قد يستخدمه تطبيق آخر.
+voice_mic_rationale	يحتاج Artefact إلى الميكروفون لتسجيل التعليقات الصوتية. يمكنك السماح بذلك من إعدادات التطبيق.
+voice_mic_title	السماح باستخدام الميكروفون؟
+voice_name_hint	الاسم
+voice_name_it	تسميتها
+voice_name_title	سمِّ هذه الملاحظة الصوتية
+voice_not_now	ليس الآن
+voice_note	ملاحظة صوتية
+voice_nothing_recorded	لم يُسجّل شيء.
+voice_open_settings	فتح الإعدادات
+voice_record_again	تسجيل مجددًا
+voice_record_comment	تسجيل تعليق صوتي
+voice_saved	حُفظت الملاحظة الصوتية
+voice_stop_recording	إيقاف التسجيل
+voice_too_short	قصيرة جدًا للاحتفاظ بها. استمر لفترة أطول قليلًا.
+welcome_card_overview	نظرة على اليوم
+welcome_desk_accent	معًا.
+welcome_desk_body	ملفات PDF والملاحظات وقوائم المهام والصور والملاحظات الصوتية جنبًا إلى جنب، كلٌّ على بطاقته.
+welcome_desk_eyebrow	مكتب واحد
+welcome_desk_title	كل ما تصنعه،
+welcome_hello_title	أهلًا،
+welcome_promise_1	بلا إعلانات أبدًا
+welcome_promise_2	بلا حساب
+welcome_promise_3	ملفاتك لا تغادر هاتفك أبدًا
+welcome_promise_accent	ولك وحدك.
+welcome_promise_body	Artefact مجاني ومفتوح المصدر، للجميع.
+welcome_promise_eyebrow	وعدنا
+welcome_promise_title	لك،
+welcome_tools_accent	واملأ.
+welcome_tools_body	ظلّل، وعلّق، ووقّع، وعدّل النص، واملأ النماذج، وامسح الورق وتعرّف على كلماته، كل ذلك على هاتفك.
+welcome_tools_eyebrow	أدوات PDF حقيقية
+welcome_tools_title	اقرأ ووقّع
+whatsnew_better_eyebrow	تحسينات
+whatsnew_done_accent	Artefact
+whatsnew_done_body	شكرًا لـ Kzyube وSuryakarthik-1 وthe-abhishekroy وBehdad-kanaani وHiccupHaddock30 وFeiLiuEM على مساهماتهم، ولكل من أبلغ عن مشكلات واختبر التطبيق.
+whatsnew_e_files	ملفات أسرع
+whatsnew_e_files_body	شارات نوع الملف أسفل البحث، ونسخ اسم الملف، والأخيرة من أيقونة التطبيق.
+whatsnew_e_home	الرئيسية كما تحب
+whatsnew_e_home_body	مرشّح للمجلدات، والتمرير بين الفئات، واختيار الاختصار بجانب +.
+whatsnew_e_languages	التركية
+whatsnew_e_languages_body	يتحدث Artefact التركية الآن، وكل اللغات مكتملة.
+whatsnew_e_notes	ملاحظات أكثر حيوية
+whatsnew_e_notes_body	يظهر Markdown أثناء الكتابة، وتستمر القوائم، ويمكن لمس الروابط، ويُنسخ النص بلمسة.
+whatsnew_e_ocr	التعرف على النص الصربي
+whatsnew_e_ocr_body	مسح بالأبجدية السيريلية واللاتينية دون اتصال.
+whatsnew_e_photo	تكبير في محرر الصور
+whatsnew_e_photo_body	قرّب المعاينة بإصبعين لرؤية التفاصيل أثناء التعديل.
+whatsnew_e_preview	تطبيقات المعاينة السريعة
+whatsnew_e_preview_body	اختر التطبيقات التي يعرضها فتح في المعاينة السريعة.
+whatsnew_e_reader	قراءة أهدأ
+whatsnew_e_reader_body	اقفل السطوع، وأخفِ شريط الأدوات، وانسخ كصورة.
+whatsnew_e_sheets	تغيير حجم الأعمدة
+whatsnew_e_sheets_body	اسحب ترويسة صف أو عمود لتغيير حجمه.
+whatsnew_e_smooth	رئيسية أكثر سلاسة
+whatsnew_e_smooth_body	لم تعد قوائم البطاقات تتقطع أثناء التمرير.
+whatsnew_f_archive	أرشيف المهام
+whatsnew_f_archive_body	تُحفظ المهام المنجزة في أرشيف كل قائمة.
+whatsnew_f_audio	موسيقاك لا تتوقف
+whatsnew_f_audio_body	يستمر الصوت أثناء القراءة وعندما يعمل Artefact في الخلفية.
+whatsnew_f_deleted	المحذوفة مؤخرًا
+whatsnew_f_deleted_body	تبقى الملفات المحذوفة هناك لفترة، وحفظ نسخة يحافظ على الأصل.
+whatsnew_f_eraser	ممحاة الرسم
+whatsnew_f_eraser_body	امحُ خطوطًا كاملة أو أجزاء منها، مع تراجع واحد للكل.
+whatsnew_f_highlights	تصدير التظليل
+whatsnew_f_highlights_body	احفظ التظليل والتسطير في ملف PDF كنص أو Markdown.
+whatsnew_f_library	تصدير مكتبتك
+whatsnew_f_library_body	احفظ الملاحظات والمجلدات ووسائطها كملف ZIP من الإعدادات.
+whatsnew_f_links	روابط في PDF
+whatsnew_f_links_body	أضف روابط ويب وروابط إلى صفحات أخرى في محرر PDF.
+whatsnew_f_qr	رموز QR
+whatsnew_f_qr_body	أنشئ رموز QR ونسّقها من الأدوات، واحفظ المفضلة، وصدّرها PNG أو PDF، وأنشئ دفعات من ملف CSV، وامسح رمزًا من صورة.
+whatsnew_f_saved_links	معاينة الروابط
+whatsnew_f_saved_links_body	عاين الروابط في الملاحظات وملفات PDF واحتفظ بها في الروابط المحفوظة.
+whatsnew_f_tabs	علامات تبويب PDF
+whatsnew_f_tabs_body	تنقّل بين ملفات PDF المفتوحة، ويبقى كل منها حيث تركته.
+whatsnew_f_typed_sign	تواقيع مكتوبة
+whatsnew_f_typed_sign_body	اكتب اسمك في التعبئة والتوقيع بدل رسمه.
+whatsnew_fixed_eyebrow	أخطاء مصلحة
+whatsnew_hello_body	رموز QR بتصميمك، وعلامات تبويب PDF، وتواقيع مكتوبة، والمحذوفة مؤخرًا، والكثير غير ذلك. إليك ما تغيّر في %1$s.
+whatsnew_new_eyebrow	ميزات جديدة
+whatsnew_row	ما الجديد
+whatsnew_x_chinese	يظهر النص الصيني في مربع النص كما كُتب، لا كعلامات استفهام.
+whatsnew_x_crop	عاد قص كل صفحات ملف PDF إلى العمل.
+whatsnew_x_hidden	لم تعد أزرار القارئ المخفية تستجيب للمس.
+whatsnew_x_photo_save	تُحفظ تعديلات الصور إذا فشل الحفظ.
+whatsnew_x_quick_todo	تفتح قائمة المهام السريعة فوق الشاشة الرئيسية دون وميض أسود.
+whatsnew_x_recent	تُفتح الملفات المشاركة من تطبيقات أخرى من الأخيرة مجددًا.
+whatsnew_x_retyped	لم يعد نص PDF المُعاد كتابته يختفي.
+whatsnew_x_rotate	يبقى نص PDF واضحًا بعد التدوير إلى الوضع الأفقي.
+whatsnew_x_tabs	تبقى أسماء الأوراق الطويلة داخل علاماتها.
+whatsnew_x_wallpaper	يُقرأ النص بوضوح فوق الخلفيات المخصصة.
+word_align_center	توسيط
+word_align_left	محاذاة لليسار
+word_align_right	محاذاة لليمين
+word_body_text	نص أساسي
+word_bold	غامق
+word_bullets	تعداد نقطي
+word_edit	تعديل المستند
+word_heading	عنوان
+word_italic	مائل
+word_numbering	ترقيم

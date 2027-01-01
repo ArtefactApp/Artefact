@@ -1,0 +1,121 @@
+# The Artefact UI on rust-glass. Its own workspace: not part of rust-glass's.
+[workspace]
+resolver = "3"
+members = ["app", "android"]
+default-members = ["app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+# For testing: release speed, a quicker rebuild, a bigger binary. Not for publishing.
+[profile.fastdebug]
+inherits = "release"
+opt-level = 3
+lto = false
+codegen-units = 16
+incremental = true
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+# Small by default: most of the engine and its dependencies are compiled for size, which
+# roughly halves the native library. What runs every frame or on every page (the glass, the GPU,
+# PDF rendering and decompression, text shaping and rasterising, images, the app itself) stays
+# fully optimised, so scrolling and rendering keep their speed.
+opt-level = "s"
+
+[profile.release.package.rust-glass]
+opt-level = 3
+[profile.release.package.wgpu]
+opt-level = 3
+[profile.release.package.wgpu-core]
+opt-level = 3
+[profile.release.package.wgpu-hal]
+opt-level = 3
+[profile.release.package.wgpu-types]
+opt-level = 3
+[profile.release.package.pdfcraft-render]
+opt-level = 3
+[profile.release.package.pdfcraft-filters]
+opt-level = 3
+[profile.release.package.pdfcraft-content]
+opt-level = 3
+[profile.release.package.hayro]
+opt-level = 3
+[profile.release.package.hayro-interpret]
+opt-level = 3
+[profile.release.package.hayro-syntax]
+opt-level = 3
+[profile.release.package.cosmic-text]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.zeno]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.read-fonts]
+opt-level = 3
+[profile.release.package.ttf-parser]
+opt-level = 3
+[profile.release.package.rustybuzz]
+opt-level = 3
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.flate2]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.kurbo]
+opt-level = 3
+[profile.release.package.artefact-app]
+opt-level = 3
+[profile.release.package.artefact-android]
+opt-level = 3
+
+# The engine's patched crates (backend::EngineBackend links engine/mobile).
+# Cargo applies [patch] only from the workspace root, so these are copies of
+# engine/Cargo.toml's tables: keep them in step with it.
+[patch.crates-io]
+hayro-interpret = { path = "../engine/vendor/hayro-interpret" }
+hayro = { path = "../engine/vendor/hayro" }
+hayro-syntax = { path = "../engine/vendor/hayro-syntax" }
+hayro-cmap = { path = "../engine/vendor/hayro-cmap" }
+hayro-postscript = { path = "../engine/vendor/hayro-postscript" }
+hayro-jbig2 = { path = "../engine/vendor/hayro-jbig2" }
+lopdf = { path = "../engine/vendor/lopdf" }
+vello_cpu = { path = "../engine/vendor/vello_cpu" }
+vello_common = { path = "../engine/vendor/vello_common" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "c5a1cbfb5f9049f9270955caffb5bee5997aebf7" }
+
+[patch."https://github.com/storytold/wordcraft"]
+wordcraft-fonts = { path = "../engine/vendor/wordcraft-fonts" }
+
+[patch."https://github.com/storytold/gridcraft"]
+gridcraft-pdf = { path = "../engine/vendor/gridcraft-pdf" }
+gridcraft-chart = { path = "../engine/vendor/gridcraft-chart" }
+
+[patch."https://github.com/storytold/deckcraft"]
+deckcraft-fonts = { path = "../engine/vendor/deckcraft-fonts" }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A page with a folded corner and two lines, in the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M39,30 L58,30 L70,42 L70,78 L39,78 Z" />
+    <path
+        android:fillColor="#40000000"
+        android:pathData="M58,30 L58,42 L70,42 Z" />
+    <path
+        android:strokeColor="#40000000"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M46,56 L63,56 M46,65 L58,65" />
+</vector>
