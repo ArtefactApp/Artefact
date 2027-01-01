@@ -1,5 +1,5 @@
 # Release pipeline: pushing a version tag (v0.0.1-beta, v0.2.0, v1.0.0-rc.1, …) builds the APKs
-# (one per ABI: arm64-v8a, armeabi-v7a, x86, x86_64, and a universal one holding all four) signed
+# of the Rust app (rust-app/: arm64-v8a, x86_64, and a universal one holding both) signed
 # with the release key and makes them a draft GitHub release named after the tag, with an empty
 # "What's Changed" section. GitHub adds the source archives and each file's SHA-256. Fill that in on
 # GitHub and publish the draft as a normal (not pre-release) release: it becomes the latest release
@@ -35,14 +35,15 @@ jobs:
     name: APK
     runs-on: ubuntu-24.04
     # The only job that reads the signing key; it comes from this environment's secrets.
-    environment: release
+    # only a tag asks for the environment: a dry run on a branch has no key and builds the test app
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
     steps:
       - uses: actions/checkout@v7
 
       - id: v
         name: Resolve version
         run: |
-          listed="$(sed -n 's/^artefact\.version=//p' android/gradle.properties)"
+          listed="$(sed -n 's/^artefact\.version=//p' rust-app/android/android/gradle.properties)"
           if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="$listed"; fi
           if ! printf '%s' "$v" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
             echo "::error::'$v' is not a version like 1.2.3 or 1.2.3-beta"
@@ -50,7 +51,7 @@ jobs:
           fi
           # the tag must be the version gradle.properties names (F-Droid builds from that file)
           if [ "$v" != "$listed" ]; then
-            echo "::error::the tag is v$v but gradle.properties says artefact.version=$listed: set it (and artefact.versionCode) before tagging"
+            echo "::error::the tag is v$v but gradle.properties says artefact.version=$listed: set it before tagging"
             exit 1
           fi
           echo "version=$v" >>"$GITHUB_OUTPUT"
@@ -61,39 +62,24 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # The Gradle the project pins (gradle-wrapper.properties: version and checksum), fetched and
-      # checked here. The runner's own Gradle moves on without notice (9.8.2, then 9.9.1), and the
-      # release must be built with the same Gradle as F-Droid's, which reads the wrapper.
-      - name: Install Gradle
-        run: |
-          props=android/gradle/wrapper/gradle-wrapper.properties
-          version="$(sed -n 's/^distributionUrl=.*gradle-\([0-9.]*\)-bin\.zip$/\1/p' "$props")"
-          sum="$(sed -n 's/^distributionSha256Sum=//p' "$props")"
-          if [ -z "$version" ] || [ -z "$sum" ]; then
-            echo "::error::gradle-wrapper.properties names no Gradle version and checksum"
-            exit 1
-          fi
-          zip="$RUNNER_TEMP/gradle-$version-bin.zip"
-          curl -fsSL --retry 4 -o "$zip" "https://github.com/gradle/gradle-distributions/releases/download/v$version/gradle-$version-bin.zip"             || curl -fsSL --retry 4 -o "$zip" "https://services.gradle.org/distributions/gradle-$version-bin.zip"
-          echo "$sum  $zip" | sha256sum -c -
-          unzip -q "$zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-$version/bin" >>"$GITHUB_PATH"
-          "$RUNNER_TEMP/gradle-$version/bin/gradle" --version | sed -n 's/^Gradle //p'
-
-      # the Rust release and targets rust-toolchain.toml names
+      # the releases and targets the two rust-toolchain.toml files name
       - name: Install Rust
-        working-directory: engine
-        run: rustup toolchain install
+        run: |
+          (cd rust-app && rustup toolchain install)
+          (cd engine && rustup toolchain install)
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: release-android
-          workspaces: engine -> target
+          key: release-rust-android
+          workspaces: |
+            rust-app -> target
+            engine -> target
 
       - name: Install cargo-ndk and the Android NDK
         run: |
           cargo install cargo-ndk --version 4.1.2 --locked
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >>"$GITHUB_ENV"
 
       - name: Release key
         env:
@@ -109,42 +95,32 @@ jobs:
             echo "::warning::No release key: this dry run is signed with the debug key"
           fi
 
-      # one APK per ABI, Artefact-v<version>-<abi>.apk (arm64-v8a for most phones, armeabi-v7a for
-      # older and low-end ones, x86 and x86_64 for emulators and Chromebooks), then
-      # Artefact-v<version>-universal.apk holding all four. Cargo keeps each ABI's library, so the
-      # universal build compiles nothing again.
-      # The runners' plugin downloads fail now and then ("Plugin ... was not found in any of the
-      # following sources"): the plugins are fetched first, with a few tries, so a network hiccup
-      # doesn't fail the build
+      # The runners' plugin downloads fail now and then: fetch them first, with a few tries.
       - name: Fetch Gradle plugins
-        working-directory: android
-        env:
-          CLEARPDF_UPLOAD_STORE_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_STORE_PASSWORD }}
-          CLEARPDF_UPLOAD_KEY_ALIAS: ${{ secrets.CLEARPDF_UPLOAD_KEY_ALIAS }}
-          CLEARPDF_UPLOAD_KEY_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_KEY_PASSWORD }}
+        working-directory: rust-app/android/android
         run: |
           for i in 1 2 3 4; do
-            gradle help --no-daemon --no-configuration-cache -q && exit 0
+            ./gradlew help --no-daemon -q -PrustGlassJava=. && exit 0
             echo "Gradle plugin fetch failed (try $i of 4), trying again"
             sleep $((i * 20))
           done
           exit 1
 
+      # one APK per ABI, Artefact-v<version>-<abi>.apk, then the universal one holding both
       - name: Build
-        working-directory: android
         env:
-          VERSION: ${{ steps.v.outputs.version }}
+          ARTEFACT_VERSION: ${{ steps.v.outputs.version }}
           CLEARPDF_UPLOAD_STORE_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_STORE_PASSWORD }}
           CLEARPDF_UPLOAD_KEY_ALIAS: ${{ secrets.CLEARPDF_UPLOAD_KEY_ALIAS }}
           CLEARPDF_UPLOAD_KEY_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_KEY_PASSWORD }}
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/dist"
-          for abi in arm64-v8a armeabi-v7a x86 x86_64 universal; do
-            abis="$abi"; [ "$abi" = universal ] && abis="arm64-v8a,armeabi-v7a,x86,x86_64"
-            gradle assembleRelease "-Partefact.abis=$abis" "-Partefact.version=$VERSION" --no-daemon --no-configuration-cache
-            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/Artefact-v$VERSION-$abi.apk"
+          mkdir -p dist
+          for abi in arm64-v8a x86_64 universal; do
+            abis="$abi"; [ "$abi" = universal ] && abis="arm64-v8a x86_64"
+            ABIS="$abis" bash rust-app/android/build.sh
+            cp rust-app/android/android/build/outputs/apk/release/artefact-rustui-release.apk "dist/Artefact-v$ARTEFACT_VERSION-$abi.apk"
           done
-          (cd "$GITHUB_WORKSPACE/dist" && sha256sum ./*.apk)
+          (cd dist && sha256sum ./*.apk)
 
       - name: APK
         run: |
