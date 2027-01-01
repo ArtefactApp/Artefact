@@ -408,6 +408,8 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
             ui.in_rect("qr camera tools", row, |ui| {
                 ui.spacing = 12.0;
                 ui.horizontal(|ui| {
+                    // The screen is dark whatever the theme: a pale disc under the torch.
+                    ui.painter().fill(Rect::from_min_size(row.min, Vec2::splat(44.0)), Corner::Capsule, Color::white(0.16));
                     let mut b = Button::icon_only(Icon::Flash);
                     if st.torch {
                         b = b.prominent();
@@ -415,7 +417,7 @@ pub fn show(st: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, data: 
                     if ui.add(b).clicked {
                         st.torch = !st.torch;
                     }
-                    ui.add(Slider::new(&mut st.zoom, 1.0..=5.0).width(bw - 56.0));
+                    ui.add(Slider::new(&mut st.zoom, 1.0..=5.0).width(bw - 56.0).track_color(Color::white(0.3)));
                 });
             });
             if st.torch != before.0 {
