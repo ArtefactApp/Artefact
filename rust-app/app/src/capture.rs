@@ -625,6 +625,58 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             Ok(())
         }
         // A row's menu in Files, and the long-press menus of the desk.
+        // The note's Aa menu opened and closed, every frame at 120 Hz, in
+        // each glass mode: the bar around it, and the mean brightness of the
+        // leading capsule per frame (a dark flash shows as a dip). The Aa
+        // button's place comes from `AA_X` and `AA_Y` (points) if set.
+        "note-aa" => {
+            let env = |k: &str, d: f32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+            let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
+            for tag in ["plain", "legacy", "experimental"] {
+                let mut rig = rig_at(Route::Note(NoteId(1)), dark, size)?;
+                rig.host.ctx.theme.legacy_glass = tag == "legacy";
+                rig.host.ctx.theme.experimental_glass = tag == "experimental";
+                rig.step(&still);
+                rig.settle(2.5);
+                save(&rig, &format!("note-aa-{tag}-rest"))?;
+                let at = vec2(env("AA_X", 376.0), env("AA_Y", 852.0));
+                let ppp = rig.host.ctx.pixels_per_point;
+                let (w, _) = rig.host_size();
+                // The leading capsule: the left half of the bar.
+                let band = |rig: &Rig| -> f32 {
+                    let (fw, fh) = rig.host_size();
+                    let px = rig.host.pixels();
+                    let y0 = ((at.y - 8.0) * ppp) as u32;
+                    let y1 = (((at.y + 8.0) * ppp) as u32).min(fh - 1);
+                    let (x0, x1) = ((30.0 * ppp) as u32, (fw / 2).min(w));
+                    let mut sum = 0u64;
+                    let mut n = 0u64;
+                    for y in y0..y1 {
+                        for x in x0..x1 {
+                            let i = ((y * fw + x) * 4) as usize;
+                            sum += px[i] as u64 + px[i + 1] as u64 + px[i + 2] as u64;
+                            n += 3;
+                        }
+                    }
+                    sum as f32 / n.max(1) as f32
+                };
+                rig.click(at);
+                rig.settle(1.5);
+                save(&rig, &format!("note-aa-{tag}-open"))?;
+                // Closed by a tap above the bar, outside the menu.
+                rig.click(vec2(60.0, 420.0));
+                let mut frames = Vec::new();
+                let mut line = format!("{tag}:");
+                for _ in 0..60 {
+                    rig.wait(1);
+                    line += &format!(" {:.0}", band(&rig));
+                    frames.push(rig.grab(at.y - 60.0, 0.5));
+                }
+                println!("{line}");
+                sheet(&frames, 10, &format!("{dir}/note-aa-{tag}-shut{}.png", if dark { "-dark" } else { "" }))?;
+            }
+            Ok(())
+        }
         "menus" => {
             let still = [Event::PointerUp, Event::PointerMoved(vec2(-50.0, -50.0))];
             let mut rig = rig_at(Route::Files, dark, size)?;
