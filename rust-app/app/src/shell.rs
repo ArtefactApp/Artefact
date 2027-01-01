@@ -268,7 +268,7 @@ impl Nav {
         self.pending.take()
     }
 
-    fn changed(&self) -> bool {
+    pub fn changed(&self) -> bool {
         self.pending.is_some()
     }
 }
@@ -462,6 +462,7 @@ impl Shell {
                 let to = nav.current();
                 let from = t.from;
                 let mv = t.mv;
+                let started = t.started;
                 let mut scratch = Nav::new(from);
                 let (under_from, under_to) = (backdrop(ctx, from), backdrop(ctx, to));
                 let from_doc = is_document(from);
@@ -477,7 +478,7 @@ impl Shell {
                     // made every glass of the desk and the document read again
                     // on every frame of the move.
                     Move::Push if to_doc && !from_doc => {
-                        ctx.held_layer_over(("page", from), under_from, |ctx| draw(ctx, from, area, &mut scratch));
+                        ctx.held_layer_over(("page", from), under_from, |ctx| still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch)));
                         // Outside the held page, so the page is not drawn again for it.
                         shade(ctx, p);
                         let at = OPENED_AT.lock().ok().and_then(|o| *o).unwrap_or_else(|| small(spot));
@@ -488,7 +489,7 @@ impl Shell {
                         ctx.held_layer_over(("page", to), under_to, |ctx| draw(ctx, to, area, nav));
                         shade(ctx, 1.0 - p);
                         ctx.cached_layer_genie_over(("page", from), home, p, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
+                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
                         });
                     }
                     // The new page comes in from the right over the old one.
@@ -496,7 +497,7 @@ impl Shell {
                         let off = vec2(-0.10 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
                         ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
+                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
                         });
                         let off = vec2(0.24 * width * (1.0 - p), 0.0);
                         let alpha = (p * 1.25).clamp(0.0, 1.0);
@@ -514,12 +515,12 @@ impl Shell {
                         let off = vec2(0.24 * width * p, 0.0);
                         let alpha = (1.0 - p * 1.6).clamp(0.0, 1.0);
                         ctx.cached_layer_over(("page", from), off, alpha, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
+                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
                         });
                     }
                     Move::Replace => {
                         ctx.cached_layer_over(("page", from), Vec2::ZERO, 1.0 - p, under_from, |ctx| {
-                            draw(ctx, from, area, &mut scratch)
+                            still(ctx, started, |ctx| draw(ctx, from, area, &mut scratch))
                         });
                         ctx.cached_layer_over(("page", to), Vec2::ZERO, p, under_to, |ctx| {
                             draw(ctx, to, area, nav)
@@ -554,4 +555,19 @@ impl Shell {
 fn hold_under_menus() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("RUST_GLASS_HOLD_MENUS").is_none_or(|v| v != "0"))
+}
+
+/// Draws the page that is leaving as it was when it began to: its time
+/// stands at `at` and nothing in it moves, so its cached layer is drawn once
+/// and only composited as it slides away. A + fan closing on the page it
+/// opened redrew that page, with every glass of it, on every frame of the
+/// slide.
+fn still<R>(ctx: &mut Context, at: f64, f: impl FnOnce(&mut Context) -> R) -> R {
+    let (time, dt) = (ctx.time, ctx.dt);
+    ctx.time = at.min(time);
+    ctx.dt = 0.0;
+    let out = f(ctx);
+    ctx.time = time;
+    ctx.dt = dt;
+    out
 }
