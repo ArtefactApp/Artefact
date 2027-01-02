@@ -175,14 +175,6 @@ jobs:
           key: ci-captures
           workspaces: rust-app -> target
 
-      - name: Test the app
-        working-directory: rust-app
-        # --lib: the unit tests, which is where the sheet filter's tests live. Plain
-        # `cargo test` also builds the examples, and examples/annotate_dev does not
-        # compile without the default features (it reaches for screens::viewer::sheets,
-        # which those features gate), so it failed the step before any test ran.
-        run: cargo +1.99.0 test -j 3 -p artefact-app --no-default-features --lib
-
       - name: Render the screen
         working-directory: rust-app
         env:
@@ -194,6 +186,14 @@ jobs:
             --capture captures --route "${{ inputs.route || 'sheet' }}"
           ls -l captures
           file captures/*.png
+
+      - name: Test the app
+        working-directory: rust-app
+        # --lib: the unit tests, which is where the sheet filter's tests live. Plain
+        # `cargo test` also builds the examples, and examples/annotate_dev does not
+        # compile without the default features (it reaches for screens::viewer::sheets,
+        # which those features gate), so it failed the step before any test ran.
+        run: cargo +1.99.0 test -j 3 -p artefact-app --no-default-features --lib
 
       - uses: actions/upload-artifact@v7
         with:
