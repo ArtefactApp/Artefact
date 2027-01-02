@@ -616,3 +616,22 @@ fn sheet_filter() -> Result<(), String> {
     assert!(rig.app.screens.sheet.row_shows(4), "Software stays");
     Ok(())
 }
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn sheet_sort() -> Result<(), String> {
+    let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    // The filter on Q1 gives the panel its table; the sort is the panel's.
+    rig.app.screens.sheet.set_filter(1, super::filter::Criteria::default());
+    rig.settle(1.5);
+    shot(&rig, "94-before-sort")?;
+    rig.app.screens.sheet.sort_table(super::filter::Order::Ascending);
+    rig.settle(3.0);
+    shot(&rig, "95-sorted")?;
+    assert_eq!(
+        rig.app.screens.sheet.cell_text(2, 0).as_deref(),
+        Some("Misc"),
+        "the smallest Q1 comes first"
+    );
+    Ok(())
+}

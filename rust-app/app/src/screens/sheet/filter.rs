@@ -56,7 +56,11 @@ impl Value {
         if key.is_empty() {
             return None;
         }
-        let plain = key.strip_prefix('+').unwrap_or(&key);
+        // As a spreadsheet writes them: 5,400, $1,200, 4.0%, 1 234.
+        let plain: String = key
+            .chars()
+            .filter(|c| !matches!(c, ',' | ' ' | '\u{a0}' | '$' | '£' | '€' | '¥' | '%'))
+            .collect();
         plain.parse::<f64>().ok().filter(|n| n.is_finite())
     }
 }
@@ -461,6 +465,18 @@ mod tests {
         assert_eq!(sorted(&values, Order::Ascending), vec![0, 1, 2]);
         assert_eq!(sorted(&values, Order::Descending), vec![0, 1, 2]);
         assert_eq!(sorted(&values, Order::Original), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_number_written_the_way_a_sheet_writes_it_still_sorts_as_a_number() {
+        let values = rows(&["5,400", "650", "$1,200", "900"]);
+        let shown: Vec<&str> =
+            sorted(&values, Order::Ascending).iter().map(|i| values[*i].text.as_str()).collect();
+        assert_eq!(shown, vec!["650", "900", "$1,200", "5,400"]);
+        assert_eq!(Value::text("5,400").number(), Some(5400.0));
+        assert_eq!(Value::text("4.0%").number(), Some(4.0));
+        assert_eq!(Value::text("1 234").number(), Some(1234.0));
+        assert_eq!(Value::text("Cairo").number(), None);
     }
 
     #[test]

@@ -781,6 +781,7 @@ impl Core {
         let mut ticked: Option<(String, bool)> = None;
         let mut colour: Option<(Option<u32>, bool)> = None;
         let mut clear = false;
+        let mut sort = None;
         let width = (ctx.screen.width() - 16.0).min(480.0);
         sheet(ctx, id, &mut open, width, 640.0, |ui| {
             close = crate::screens::viewer::sheets::header(ui, "Filter", None).close;
@@ -789,6 +790,19 @@ impl Core {
             let w = ui.available_width();
             label(ui, &format!("COLUMN {}", super::data::col_name(filter.col)), sec);
             ui.add(TextEdit::new(&mut criteria.text).hint("Search the values").width(w));
+            ui.space(8.0);
+            // Excel puts the sort in the column's filter menu: the rows move, and
+            // the sheet's own row numbers stay in order.
+            let half = (w - 10.0) * 0.5;
+            ui.spacing = 10.0;
+            ui.horizontal(|ui| {
+                if ui.add(Button::new("Sort A to Z").width(half)).clicked {
+                    sort = Some(super::filter::Order::Ascending);
+                }
+                if ui.add(Button::new("Sort Z to A").width(half)).clicked {
+                    sort = Some(super::filter::Order::Descending);
+                }
+            });
             ui.space(10.0);
             // The search narrows the list to the values it holds, as Excel's does.
             let needle = super::filter::fold(&criteria.text);
@@ -884,6 +898,11 @@ impl Core {
         if clear {
             criteria = super::filter::Criteria::default();
             changed = true;
+        }
+        if let Some(order) = sort
+            && let Some(table) = self.filter_table
+        {
+            self.actions.push(Act::Sort { sheet: self.grid.current, table, col: filter.col, order });
         }
         if changed
             && let Some(f) = &mut self.filter

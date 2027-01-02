@@ -19,6 +19,8 @@ const FIND_WAIT: f64 = 0.18;
 const STATS_WAIT: f64 = 0.12;
 /// A search keeps this many hits.
 const MAX_HITS: usize = 1000;
+/// The most cells a sort writes back one at a time.
+const SORT_CELLS: u64 = 600;
 
 impl Core {
     /// Opens the formula bar for typing into the chosen cell.
@@ -107,6 +109,53 @@ impl Core {
         self.ops = keep;
     }
 
+    /// Sorts a table by one of its columns: the rows are written back in the
+    /// new order, so the sheet's own row numbers stay true and the file keeps
+    /// the order it shows. Only the values move - a cell's fill and its weight
+    /// belong to the place, not to the row - and a table with merged cells or
+    /// one too big to write a cell at a time is refused rather than half done.
+    fn sort(&mut self, ctx: &mut Context, book: &mut dyn Book, sheet: usize, table: Span, col: u32, order: super::filter::Order) {
+        let rows = table.row1.saturating_sub(table.row0) + 1;
+        let cols = table.col1.saturating_sub(table.col0) + 1;
+        if u64::from(rows) * u64::from(cols) > SORT_CELLS {
+            ctx.haptic(Feel::Reject);
+            ctx.toast(Some(Icon::Warning), format!("Too many cells to sort (over {SORT_CELLS})"));
+            return;
+        }
+        let merged = self.grid.layout.as_ref().is_some_and(|l| {
+            l.merges.iter().any(|m| {
+                m.row0 <= table.row1 && m.row1 >= table.row0 && m.col0 <= table.col1 && m.col1 >= table.col0
+            })
+        });
+        if merged {
+            ctx.haptic(Feel::Reject);
+            ctx.toast(Some(Icon::Warning), "A table with merged cells cannot be sorted");
+            return;
+        }
+        let text = |grid: &super::model::Grid, row: u32, col: u32| {
+            grid.slot(row, col).map(|s| s.cell.text.clone()).unwrap_or_default()
+        };
+        // What the sort reads, and every cell of the table as it is now.
+        let keys: Vec<super::filter::Value> = (table.row0..=table.row1)
+            .map(|row| super::filter::Value::text(text(&self.grid, row, col)))
+            .collect();
+        let was: Vec<Vec<String>> = (table.row0..=table.row1)
+            .map(|row| (table.col0..=table.col1).map(|c| text(&self.grid, row, c)).collect())
+            .collect();
+        let order_of = super::filter::sorted(&keys, order);
+        for (target, source) in order_of.iter().enumerate() {
+            let row = table.row0 + target as u32;
+            for (i, c) in (table.col0..=table.col1).enumerate() {
+                let value = &was[*source][i];
+                if text(&self.grid, row, c) == *value {
+                    continue;
+                }
+                let op = book.set_cell(sheet, row, c, value);
+                self.ops.push((op, Pending::Edit));
+            }
+        }
+    }
+
     /// Does what the frame asked: writes cells, runs commands, exports, goes
     /// to places, leaves.
     pub(super) fn run(&mut self, ctx: &mut Context, nav: &mut Nav, book: &mut dyn Book) {
@@ -121,6 +170,7 @@ impl Core {
                     let op = book.command(self.grid.current, area, &c);
                     self.ops.push((op, Pending::Edit));
                 }
+                Act::Sort { sheet, table, col, order } => self.sort(ctx, book, sheet, table, col, order),
                 Act::CommandAt(area, c) => {
                     let op = book.command(self.grid.current, area, &c);
                     self.ops.push((op, Pending::Edit));

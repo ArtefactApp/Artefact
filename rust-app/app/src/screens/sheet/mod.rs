@@ -73,6 +73,9 @@ enum Act {
     Back,
     /// The tab overview.
     Tabs,
+    /// Sorts the table by one of its columns, writing the rows back in the new
+    /// order so the sheet's own row numbers stay true.
+    Sort { sheet: usize, table: Span, col: u32, order: filter::Order },
 }
 
 /// What a finished edit is for.
@@ -167,6 +170,9 @@ struct Core {
     filter_read: Option<(usize, u32, u32, u32)>,
     /// The filter or the workbook changed: read the column again.
     filter_dirty: bool,
+    /// The table the filter covers: its headings' row down to its last row, and
+    /// the columns its headings span. Sorting works on this.
+    filter_table: Option<Span>,
     /// The choice has its edit menu.
     menu_on: bool,
     format_open: bool,
@@ -250,6 +256,22 @@ impl State {
     /// Whether the filter panel is open.
     pub fn filter_open(&self) -> bool {
         self.core.filter_open
+    }
+
+    /// The table the filter covers, when one is set: the rows and columns a
+    /// sort works on.
+    pub fn filter_table(&self) -> Option<Span> {
+        self.core.filter_table
+    }
+
+    /// Sorts the filtered table by its column, as the panel's sort buttons do.
+    pub fn sort_table(&mut self, order: filter::Order) {
+        let (Some(filter), Some(table)) = (self.core.filter.as_ref(), self.core.filter_table) else {
+            return;
+        };
+        let sheet = self.core.grid.current;
+        let col = filter.col;
+        self.core.actions.push(Act::Sort { sheet, table, col, order });
     }
 
     /// Puts the filter panel away, keeping the filter in use.
@@ -439,8 +461,15 @@ impl Core {
         for (i, value) in values.iter().enumerate() {
             hidden[start as usize + i] = !filter.criteria.keeps(value);
         }
+        // The rows a sort moves: the table's own, under its headings. The
+        // columns are the ones its headings span.
+        let head = start.saturating_sub(1);
+        let first = (0..cols).find(|c| !text(head, *c).is_empty()).unwrap_or(0);
+        let last = (0..cols).rev().find(|c| !text(head, *c).is_empty()).unwrap_or(cols.saturating_sub(1));
+        let table = Span { row0: start, row1: end.saturating_sub(1), col0: first, col1: last };
         self.grid.set_hidden(hidden);
         self.filter_values = values;
+        self.filter_table = Some(table);
         self.filter_read = Some(read);
         self.filter_dirty = false;
     }
