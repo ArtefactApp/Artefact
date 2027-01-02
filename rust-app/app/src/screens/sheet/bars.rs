@@ -563,6 +563,8 @@ impl Core {
         let last_row = sel.span.row1.min(layout.rows.saturating_sub(1)).min(sel.span.row0 + 999);
         let last_col = sel.span.col1.min(layout.cols.saturating_sub(1)).min(sel.span.col0 + 99);
         let mut lines: Vec<String> = (sel.span.row0..=last_row)
+            // A filter hides rows, so a copy takes the rows that show, as Excel does.
+            .filter(|r| self.grid.shows(*r))
             .map(|r| {
                 let cells: Vec<String> = (sel.span.col0..=last_col)
                     .map(|c| self.grid.slot(r, c).map_or(String::new(), |s| s.cell.text.clone()))
