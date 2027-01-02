@@ -196,10 +196,13 @@ jobs:
         run: cargo +1.99.0 test -j 3 -p artefact-app --no-default-features --lib
 
       - uses: actions/upload-artifact@v7
+        # even when the test step after the render fails (its binary segfaults on the
+        # way out today), the picture the render just took is worth keeping
+        if: always()
         with:
           name: captures
           path: rust-app/captures/*.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
   apk:
