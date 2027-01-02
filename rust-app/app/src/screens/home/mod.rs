@@ -11,9 +11,12 @@ mod dock;
 pub(crate) mod links;
 pub(crate) mod model;
 mod pages;
+mod resize;
 
 use crate::i18n::tr;
 use crate::kit::menu::{MenuActions, menu_divider};
+use rust_glass::animation::Spring2d;
+use rust_glass::context::PinchPhase;
 use rust_glass::input::Key;
 use rust_glass::motion::{self, fluid, tween};
 use rust_glass::prelude::*;
@@ -97,6 +100,7 @@ pub struct State {
     intro_start: f64,
     press: Option<Press>,
     drag: Option<Drag>,
+    resize: resize::State,
     dock: dock::State,
     pages: pages::Pages,
     /// The tab the Files screen should open on, asked for by a card.
@@ -116,6 +120,7 @@ impl Default for State {
             intro_start: f64::NEG_INFINITY,
             press: None,
             drag: None,
+            resize: resize::State::default(),
             dock: dock::State::default(),
             pages: pages::Pages::default(),
             files_tab: None,
@@ -128,6 +133,11 @@ impl State {
     /// Whether the create items are out (for captures).
     pub fn dock_open(&self) -> bool {
         self.dock.is_open()
+    }
+
+    /// Where the card that shows its resize frame is (for captures).
+    pub fn framed_rect(&self) -> Option<Rect> {
+        self.resize.framed_rect()
     }
 
     /// What the desk asked of the Files screen since the last call: the tab
@@ -203,7 +213,8 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
     // and once more as it closed.
     let held = if state.dock.holds_still() { 0.998 } else { 1.0 };
     // Read before the desk, which lets go of both as the finger lifts.
-    let holding = state.drag.is_some() || state.press.as_ref().is_some_and(|p| p.long);
+    let holding =
+        state.drag.is_some() || state.resize.busy() || state.press.as_ref().is_some_and(|p| p.long);
     ctx.cached_layer("home page", Vec2::ZERO, held, |ctx| {
         region(ctx, "home", page, |ui| {
             state.desk_region = Some(ui.id);
@@ -270,6 +281,7 @@ fn swipe_shelf(state: &mut State, ctx: &mut Context, area: Rect, data: &Data, ho
     state.filter = c;
     state.intro_start = ctx.time;
     state.press = None;
+    state.resize.unframe();
     ctx.haptic(Feel::Tick);
     state.scroll_to = Some(Vec2::ZERO);
     ctx.request_repaint();
@@ -551,6 +563,7 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         state.intro_start = ui.ctx.time;
         state.drag = None;
         state.press = None;
+        state.resize.unframe();
         ui.ctx.haptic(Feel::Tick);
         // The new shelf starts at the top.
         state.scroll_to = Some(Vec2::ZERO);
@@ -571,18 +584,22 @@ fn chips(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
 
 // ------------------------------------------------------------ the desk
 
-/// Where each card sits for the order `cards`, in a box `width` wide.
-pub(crate) fn masonry(heights: &[f32], width: f32) -> (Vec<Rect>, f32) {
+/// Where each card sits for the order `cards`, in a box `width` wide. A card
+/// that is `wide` takes two columns.
+pub(crate) fn masonry(heights: &[f32], wide: &[bool], width: f32) -> (Vec<Rect>, f32) {
     let n = columns(width);
     let col_w = column_width(width, n);
     let mut col_y = vec![0.0f32; n];
     let mut slots = Vec::with_capacity(heights.len());
-    for h in heights {
+    for (i, h) in heights.iter().enumerate() {
+        let span = if wide.get(i) == Some(&true) { 2 } else { 1 };
         // The shortest column; the left one when they are level.
-        let c = (0..n).fold(0, |best, i| if col_y[i] < col_y[best] { i } else { best });
-        let x = c as f32 * (col_w + GAP);
-        slots.push(Rect::from_min_size(vec2(x, col_y[c]), vec2(col_w, *h)));
-        col_y[c] += h + GAP;
+        let top = |c: usize| col_y[c..c + span].iter().copied().fold(0.0, f32::max);
+        let c = (0..=n - span).fold(0, |best, i| if top(i) < top(best) { i } else { best });
+        let (x, y) = (c as f32 * (col_w + GAP), top(c));
+        let w = col_w * span as f32 + GAP * (span as f32 - 1.0);
+        slots.push(Rect::from_min_size(vec2(x, y), vec2(w, *h)));
+        col_y[c..c + span].fill(y + h + GAP);
     }
     let total = col_y.iter().copied().fold(0.0, f32::max) - if heights.is_empty() { 0.0 } else { GAP };
     (slots, total.max(0.0))
@@ -659,9 +676,26 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         empty(state, ui, nav, data);
         return;
     }
-    let heights: Vec<f32> =
-        cards.iter().enumerate().map(|(i, c)| cards::height(ui, data, *c, col_w, i)).collect();
-    let (slots, total) = masonry(&heights, width);
+    // Two fingers on the desk resize the card under the first.
+    let id = ui.make_id("desk pinch");
+    let pinch = ui.pinch(id, ui.clip);
+    let max_h = ui.ctx.screen.height() * 0.6;
+    if let Some((key, size)) = state.resize.follow(ui.ctx, pinch, col_w, max_h) {
+        let card = cards.iter().enumerate().find(|(_, c)| c.key() == key);
+        let (_, w, _) = state.resize.layout(&key, Some(&size), col_w);
+        let own = card.map_or(0.0, |(i, c)| cards::height(ui, data, *c, w, i));
+        data.set_card_size(key, size, own);
+    }
+    let mut heights = Vec::with_capacity(cards.len());
+    let mut wide = Vec::with_capacity(cards.len());
+    for (i, card) in cards.iter().enumerate() {
+        let key = card.key();
+        let (two, w, least) = state.resize.layout(&key, data.card_sizes.get(&key), col_w);
+        // Never shorter than what is on the card.
+        heights.push(cards::height(ui, data, *card, w, i).max(least.min(max_h)));
+        wide.push(two);
+    }
+    let (slots, total) = masonry(&heights, &wide, width);
     let area = ui.allocate(vec2(width, total + 6.0));
     let now = ui.ctx.time;
     let pointer = ui.ctx.input.pointer;
@@ -676,7 +710,13 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     let mut start_drag: Option<(String, Vec2)> = None;
     let mut dropped = false;
 
-    for (i, card) in cards.iter().enumerate() {
+    // A card being resized is over the others.
+    let top = state.resize.on_top().and_then(|k| cards.iter().position(|c| c.key() == k));
+    let order = (0..cards.len()).filter(|i| Some(*i) != top).chain(top);
+    let first_finger = ui.ctx.input.fingers.first().map(|f| f.pos);
+    let mut pinched: Option<(String, Rect)> = None;
+    for i in order {
+        let card = &cards[i];
         let key = card.key();
         let slot = slots[i].translate(area.min);
         let is_carried = state.drag.as_ref().is_some_and(|d| d.key == key);
@@ -684,7 +724,12 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let id = ui.make_id(("desk card", key.as_str()));
         // In the desk's own coordinates, so a scroll moves every card at once and
         // only a change of order animates.
-        let sp = ui.ctx.animate_vec2(id.with("pos"), slots[i].min, tuning);
+        state.resize.push(ui.ctx, id, slots[i].min);
+        let resized = state.resize.place(ui, &key, slots[i], tuning);
+        let sp = match resized {
+            Some(r) => Spring2d::new(r.min),
+            None => ui.ctx.animate_vec2(id.with("pos"), slots[i].min, tuning),
+        };
         let pos = sp.value() + area.min;
         // How much the card is moving (carried, landing, or sliding to a new
         // place, not scrolling): its chips pull together as liquid glass.
@@ -695,7 +740,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         };
         let moving = ui.ctx.animate(id.with("motion"), moving, Tuning::new(0.22, 1.0));
         ui.ctx.set(cards::motion_id(&key), moving);
-        let rest = Rect::from_min_size(pos, slot.size());
+        let rest = Rect::from_min_size(pos, resized.map_or(slot.size(), |r| r.size()));
         if is_carried {
             carried = Some((*card, i, rest));
             // Keep its place in the layout animation going without moving it.
@@ -734,6 +779,19 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         let action =
             if on_screen { cards::draw(ui, data, *card, shown, i, Some(&hit), held_long) } else { None };
         ui.opacity = old;
+        if on_screen {
+            state.resize.frame(ui, area, &key, rest);
+        }
+        if let Some(p) = pinch {
+            let at = if p.touch { first_finger } else { Some(p.center) };
+            if at.is_some_and(|at| rest.contains(at)) {
+                if p.touch && p.phase == PinchPhase::Started {
+                    pinched = Some((key.clone(), rest));
+                } else if !p.touch {
+                    state.resize.show_frame(&key);
+                }
+            }
+        }
         // Menus on a long press.
         if card.is_note() || matches!(card, Card::Doc(_) | Card::Recent | Card::Folder(_)) {
             card_menu(ui, &hit, held_long, shown, i, *card, data, nav);
@@ -762,6 +820,11 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
         {
             start_drag = Some((key.clone(), pr.origin - shown.min));
         }
+    }
+
+    if let Some((key, rect)) = pinched {
+        state.resize.take(ui, area, &key, rect);
+        state.press = None;
     }
 
     // The carried card follows the pointer on top of the rest.
@@ -830,6 +893,7 @@ fn desk(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data) {
     if let Some((key, grab)) = start_drag {
         let order: Vec<String> = cards.iter().map(|c| c.key()).collect();
         state.drag = Some(Drag { key, grab, order, last_over: None, speed: 0.0 });
+        state.resize.unframe();
         ui.ctx.haptic(Feel::Press);
         // A menu the long press opened closes under the lifted card.
         close_card_menus(ui, &cards);
@@ -1267,7 +1331,7 @@ mod layout_tests {
     fn the_masonry_uses_every_column_and_stays_inside_the_width() {
         let heights = [150.0, 90.0, 200.0, 120.0, 160.0, 80.0, 140.0, 100.0, 180.0, 110.0];
         for width in [380.0, 700.0, 1100.0] {
-            let (slots, total) = masonry(&heights, width);
+            let (slots, total) = masonry(&heights, &[], width);
             assert_eq!(slots.len(), heights.len());
             assert!(
                 slots.iter().all(|r| r.min.x >= 0.0 && r.max.x <= width + 0.5 && r.max.y <= total + 0.5),
@@ -1277,6 +1341,23 @@ mod layout_tests {
             assert_eq!(xs.len(), columns(width).min(heights.len()), "{width}: a card in every column");
             // Nothing overlaps.
             for (i, a) in slots.iter().enumerate() {
+                for b in &slots[i + 1..] {
+                    assert!(!a.shrink(0.5).intersects(&b.shrink(0.5)), "{width}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_card_takes_two_columns_and_covers_nothing() {
+        let heights = [150.0, 90.0, 200.0, 120.0, 160.0, 80.0];
+        let wide = [false, true, false, false, true, false];
+        for width in [380.0, 700.0, 1100.0] {
+            let (slots, _) = masonry(&heights, &wide, width);
+            let one = column_width(width, columns(width));
+            for (i, a) in slots.iter().enumerate() {
+                assert_eq!(a.width(), if wide[i] { one * 2.0 + GAP } else { one });
+                assert!(a.max.x <= width + 0.5);
                 for b in &slots[i + 1..] {
                     assert!(!a.shrink(0.5).intersects(&b.shrink(0.5)), "{width}: {a:?} {b:?}");
                 }

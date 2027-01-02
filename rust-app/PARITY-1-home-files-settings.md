@@ -96,6 +96,7 @@ the real library on desktop. Folders, notes and the desk order persist through `
 | Locked note card (title only, "Locked") | HomeScreen.kt:326 | ✅ title and "Locked" only | cards.rs:227 |
 | Card order on All (notes, Recent at 1, folders at 2, Files at 3, Highlights 4, Snapshots 5, PDFs 6; pinned first) | HomeScreen.kt:168-182 | ✅ notes in a folder leave All | home/model.rs |
 | Drag to reorder: long press lifts, others glide, edge auto-scroll, Press haptic on lift, Confirm on drop, order saved per shelf | DeskDrag.kt, HomeScreen.kt:285-305 | ✅ | mod.rs:55-77,744; store.rs |
+| Resize a card: two fingers stretch or pinch it (two columns, taller), then its frame's edges and corners drag; others make room live, size kept per card | Artefact PR 329 (not merged in Kotlin) | ✅ Rust extra; not on a folder's page | home/resize.rs, mod.rs desk |
 | Long-press menu for a note: Open | HomeScreen.kt:643 | ✅ | mod.rs:818 |
 | ...Pin / Unpin | :640 | ✅ (Rust label "Pin to the top") | mod.rs:826 |
 | ...Rename (voice notes, with name sheet) | :637, NameSheet :652 | ✅ Rename dialog (voice cards) | mod.rs voice_rename |

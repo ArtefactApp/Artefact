@@ -44,6 +44,9 @@ struct Saved {
     hidden_categories: Vec<Category>,
     category_order: Vec<Category>,
     desk_order: Vec<(Category, Vec<String>)>,
+    /// The desk cards the user resized, by card key.
+    #[serde(default)]
+    card_sizes: Vec<(String, CardSize)>,
     #[serde(default)]
     qr: Option<crate::mock::QrShelf>,
     #[serde(default)]
@@ -77,6 +80,8 @@ impl Saved {
         photo_edits.sort_by_key(|p| p.0);
         let mut desk_order: Vec<_> = d.desk_order.iter().map(|(k, v)| (*k, v.clone())).collect();
         desk_order.sort_by_key(|p| Category::ALL.iter().position(|c| *c == p.0));
+        let mut card_sizes: Vec<_> = d.card_sizes.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        card_sizes.sort_by(|a, b| a.0.cmp(&b.0));
         Saved {
             version: VERSION,
             next_id: d.next_id,
@@ -92,6 +97,7 @@ impl Saved {
             hidden_categories: d.hidden_categories.clone(),
             category_order: d.category_order.clone(),
             desk_order,
+            card_sizes,
             qr: Some(crate::mock::QrShelf {
                 library: d.qr_library.clone(),
                 designs: d.qr_designs.clone(),
@@ -145,6 +151,8 @@ impl Saved {
             }
         }
         d.desk_order = self.desk_order.into_iter().collect::<HashMap<_, _>>();
+        d.card_sizes = self.card_sizes.into_iter().collect();
+        d.prune_card_sizes();
         if let Some(q) = self.qr {
             d.qr_library = q.library;
             d.qr_designs = q.designs;
@@ -180,6 +188,7 @@ pub fn start_fresh(d: &mut Data) {
     d.photo_edits.clear();
     d.folders.clear();
     d.desk_order.clear();
+    d.card_sizes.clear();
     d.onboarded = false;
 }
 
@@ -725,6 +734,10 @@ mod tests {
         a.contact.name = "Ada".into();
         a.hidden_categories.push(Category::Audio);
         a.desk_order.insert(Category::All, vec!["note:1".into()]);
+        let tall = CardSize { wide: true, height: 320.0 };
+        for key in [format!("n-{}", n.0), "n-999999".into(), "recent".into(), "d-7".into()] {
+            a.card_sizes.insert(key, tall);
+        }
         a.photo_edits.insert(PhotoId(1), PhotoEdit { saved: 2, ..Default::default() });
         let mut s = Store::new(&d);
         s.flush(&a);
@@ -735,6 +748,8 @@ mod tests {
         assert_eq!(b.contact.name, "Ada");
         assert_eq!(b.hidden_categories, vec![Category::Audio]);
         assert_eq!(b.desk_order[&Category::All], vec!["note:1".to_string()]);
+        assert_eq!(b.card_sizes[&format!("n-{}", n.0)], tall);
+        assert_eq!(b.card_sizes.len(), 3, "the size of a note that is gone goes");
         assert_eq!(b.photo_edits[&PhotoId(1)].saved, 2);
         assert!(b.new_id() > n.0);
         let _ = std::fs::remove_dir_all(&d);

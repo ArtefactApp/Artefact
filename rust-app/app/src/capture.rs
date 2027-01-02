@@ -1191,6 +1191,49 @@ pub fn scenario(name: &str, dir: &str, dark: bool, size: (u32, u32, f32)) -> Res
             println!("order after: {:?}", rig.app.data.desk_order.get(&crate::mock::Category::All));
             Ok(())
         }
+        "desk-resize" => {
+            // Two fingers stretch the first card over both columns, then one
+            // finger drags its frame's foot down, then its side back in.
+            use rust_glass::input::TouchPhase::{Ended, Moved, Started};
+            let finger = |id, phase, pos| Event::Finger { id, phase, pos };
+            let mut rig = rig_at(Route::Home, dark, size)?;
+            rig.step(&[Event::Touch(true)]);
+            save(&rig, "resize-1-before")?;
+            let (a, b) = (vec2(60.0, 300.0), vec2(120.0, 304.0));
+            rig.step(&[finger(1, Started, a), Event::PointerMoved(a), Event::PointerDown]);
+            rig.step(&[finger(2, Started, b)]);
+            let mut frames = Vec::new();
+            for i in 1..=16 {
+                rig.step(&[finger(2, Moved, b + vec2(6.0 * i as f32, 0.0))]);
+                frames.push(rig.grab(200.0, 0.3));
+            }
+            save(&rig, "resize-2-stretching")?;
+            rig.step(&[finger(2, Ended, b + vec2(96.0, 0.0))]);
+            rig.step(&[finger(1, Ended, a), Event::PointerUp, Event::PointerLeft]);
+            for _ in 0..16 {
+                rig.wait(1);
+                frames.push(rig.grab(200.0, 0.3));
+            }
+            sheet(&frames, 8, &format!("{dir}/resize-frames{suffix}.png"))?;
+            rig.settle(1.0);
+            save(&rig, "resize-3-wide-framed")?;
+            let Some(r) = rig.app.screens.home.framed_rect() else { return Err("no frame".into()) };
+            let foot = vec2(r.center().x, r.max.y);
+            rig.press(foot);
+            rig.drag(foot, foot + vec2(0.0, 120.0), 12);
+            save(&rig, "resize-4-foot-dragged")?;
+            rig.release();
+            rig.settle(1.0);
+            let Some(r) = rig.app.screens.home.framed_rect() else { return Err("no frame".into()) };
+            let side = vec2(r.max.x, r.center().y);
+            rig.press(side);
+            rig.drag(side, side - vec2(200.0, 0.0), 12);
+            rig.release();
+            rig.settle(1.0);
+            save(&rig, "resize-5-one-column-tall")?;
+            println!("sizes: {:?}", rig.app.data.card_sizes);
+            Ok(())
+        }
         "chips-fuse" => {
             // The Recent card's two chips at rest, lifted and carried, and
             // after the drop.

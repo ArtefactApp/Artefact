@@ -666,6 +666,14 @@ impl Default for IdeaLook {
     }
 }
 
+/// A desk card's own size, as the user stretched it: across two columns or
+/// not, and its least height in points (0: as tall as its content).
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CardSize {
+    pub wide: bool,
+    pub height: f32,
+}
+
 /// A folder of the desk, made from the dock's New folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct FolderId(pub u32);
@@ -910,6 +918,8 @@ pub struct Data {
     pub category_order: Vec<Category>,
     /// The order the user dragged the desk cards into, per shelf, by card key.
     pub desk_order: HashMap<Category, Vec<String>>,
+    /// The desk cards the user resized, by card key.
+    pub card_sizes: HashMap<String, CardSize>,
     /// A shelf another page asks the desk to open when it is shown again.
     pub desk_shelf: Option<Category>,
     /// The welcome was finished (or skipped). Off sends the app to Onboarding.
@@ -1124,6 +1134,38 @@ impl Data {
             }
             _ => false,
         }
+    }
+
+    /// Keeps the size card `key` was left at. `own` is the height its content
+    /// takes: a card no larger than it would be anyway has no size of its own.
+    pub fn set_card_size(&mut self, key: String, size: CardSize, own: f32) {
+        // In steps, so cards set to about the same height line up.
+        let height = (size.height / 8.0).round() * 8.0;
+        let height = if height > own + 4.0 { height } else { 0.0 };
+        if size.wide || height > 0.0 {
+            self.card_sizes.insert(key, CardSize { wide: size.wide, height });
+        } else {
+            self.card_sizes.remove(&key);
+        }
+    }
+
+    /// Forgets the sizes of cards whose note, list, map, voice note or folder
+    /// is gone. A document's goes as the document is deleted.
+    pub fn prune_card_sizes(&mut self) {
+        let mut sizes = std::mem::take(&mut self.card_sizes);
+        sizes.retain(|key, _| {
+            let Some((kind, id)) = key.split_once('-') else { return true };
+            let Ok(id) = id.parse() else { return false };
+            match kind {
+                "n" | "p" => self.note(NoteId(id)).is_some(),
+                "l" => self.todo(ListId(id)).is_some(),
+                "m" => self.map(MapId(id)).is_some(),
+                "v" => self.voice(VoiceId(id)).is_some(),
+                "f" => self.folder(FolderId(id)).is_some(),
+                _ => true,
+            }
+        });
+        self.card_sizes = sizes;
     }
 
     /// Deletes folder `id`; what was in it goes back to the desk.
@@ -1429,6 +1471,7 @@ impl Data {
             phone_folders: Vec::new(),
             category_order,
             desk_order: HashMap::new(),
+            card_sizes: HashMap::new(),
             desk_shelf: None,
             onboarded: true,
             photo_files: HashMap::new(),
