@@ -14,6 +14,8 @@
 //! - `view`: painting the grid; `chart`: painting the charts.
 //! - `input`: taps, long presses, handles, pan, throw, pinch, wheel.
 //! - `bars`: the bars over the grid; `edit`: typing, Find, the numbers of a range.
+//! - `filter`: a column's filter - its rules, its checklist and its sort, in
+//!   one file with the tests that hold them.
 //! - `data`: the [`Book`] the screen reads and the backend's shapes;
 //!   `bridge`: the book over the backend; `mock`, `formula`, `mock_chart`: a
 //!   workbook of the screen's own, for the looks the backend does not carry.
@@ -25,6 +27,7 @@ mod captures;
 mod chart;
 mod data;
 mod edit;
+mod filter;
 mod formula;
 mod geo;
 mod icons;

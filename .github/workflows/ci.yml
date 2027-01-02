@@ -169,6 +169,10 @@ jobs:
           key: ci-captures
           workspaces: rust-app -> target
 
+      - name: Test the app
+        working-directory: rust-app
+        run: cargo +1.99.0 test -j 3 -p artefact-app --no-default-features
+
       - name: Render the screen
         working-directory: rust-app
         env:
