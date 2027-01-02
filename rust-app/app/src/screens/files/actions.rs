@@ -234,6 +234,9 @@ fn delete(ctx: &mut Context, data: &mut Data, ids: &[DocId]) {
     }
     data.documents.retain(|d| !ids.contains(&d.id));
     data.recents.retain(|r| !ids.contains(r));
+    for id in ids {
+        data.card_sizes.remove(&crate::screens::home::model::Card::Doc(*id).key());
+    }
     with(ctx, |s| s.selection.retain(|d| !ids.contains(d)));
 }
 

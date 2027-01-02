@@ -1266,6 +1266,20 @@ pub fn set_brightness(level: f32) {
     WANT_BRIGHT.store((level.clamp(0.05, 1.0) * 1000.0) as u32, Ordering::Relaxed);
 }
 
+/// The card whose sides are kept from the Back gesture this frame, in window
+/// pixels (left, top, right, bottom), and the last one asked for.
+static WANT_SIDES: Mutex<Option<[i32; 4]>> = Mutex::new(None);
+static SIDES: Mutex<Option<[i32; 4]>> = Mutex::new(None);
+
+/// Keeps Android's Back swipe off the left and right edge of `card`, which
+/// sit where that swipe begins. Call it every frame it is wanted, like
+/// [`set_immersive`].
+pub fn keep_back_off(ctx: &Context, card: Rect) {
+    let px = |v: f32| (v * ctx.pixels_per_point).round() as i32;
+    let sides = [card.min.x, card.min.y, card.max.x, card.max.y].map(px);
+    *WANT_SIDES.lock().unwrap_or_else(|e| e.into_inner()) = Some(sides);
+}
+
 /// Puts this frame's wishes on the window (the app calls it once a frame,
 /// after the screens). The platform is asked only when something changes.
 pub fn apply_window(ctx: &mut Context) {
@@ -1274,6 +1288,7 @@ pub fn apply_window(ctx: &mut Context) {
     let aw = WANT_AWAKE.swap(false, Ordering::Relaxed);
     let br = WANT_BRIGHT.swap(0, Ordering::Relaxed);
     let st = WANT_NO_STATUS.swap(false, Ordering::Relaxed);
+    let sides = WANT_SIDES.lock().unwrap_or_else(|e| e.into_inner()).take();
     if !ANDROID {
         return;
     }
@@ -1290,6 +1305,10 @@ pub fn apply_window(ctx: &mut Context) {
         // -1 gives the window back to the system's brightness.
         let level = if br == 0 { "-1".to_string() } else { format!("{:.3}", br as f32 / 1000.0) };
         ask(ctx, "brightness", &[("level", &level)]);
+    }
+    if std::mem::replace(&mut *SIDES.lock().unwrap_or_else(|e| e.into_inner()), sides) != sides {
+        let card = sides.map_or_else(String::new, |s| s.map(|v| v.to_string()).join(","));
+        ask(ctx, "back_guard", &[("card", &card)]);
     }
 }
 

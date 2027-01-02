@@ -690,7 +690,7 @@ fn grid(state: &mut State, ui: &mut Ui, nav: &mut Nav, data: &mut Data, fid: Fol
     let width = ui.available_width();
     let col_w = column_width(width, columns(width));
     let heights: Vec<f32> = list.iter().enumerate().map(|(i, c)| cards::height(ui, data, *c, col_w, i)).collect();
-    let (slots, total) = masonry(&heights, width);
+    let (slots, total) = masonry(&heights, &[], width);
     let area = ui.allocate(vec2(width, total + GAP));
     let pointer = ui.ctx.input.pointer;
     let down = ui.ctx.input.down;

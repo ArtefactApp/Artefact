@@ -220,6 +220,28 @@ final class HostBridge {
         else sounds.play(id, 1f, 1f, 1, 0, 1f);
     }
 
+    /**
+     * Keeps the Back swipe off the sides of a card being resized ({@code left,top,right,bottom} in
+     * window pixels; empty: no card). Android honours at most 200 dp on each edge of the screen, so
+     * only the middle of a tall side is kept.
+     */
+    private void guardSides(String card) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        List<android.graphics.Rect> sides = new ArrayList<>();
+        if (card != null && !card.isEmpty()) {
+            String[] at = card.split(",");
+            int left = Integer.parseInt(at[0]), top = Integer.parseInt(at[1]);
+            int right = Integer.parseInt(at[2]), bottom = Integer.parseInt(at[3]);
+            float dp = activity.getResources().getDisplayMetrics().density;
+            int reach = Math.round(32 * dp);
+            int middle = (top + bottom) / 2, half = Math.min((bottom - top) / 2, Math.round(96 * dp));
+            for (int x : new int[] {left, right}) {
+                sides.add(new android.graphics.Rect(x - reach, middle - half, x + reach, middle + half));
+            }
+        }
+        activity.getWindow().getDecorView().setSystemGestureExclusionRects(sides);
+    }
+
     /** One command: {@code <PREFIX><what>?<arguments>}. */
     void command(String url) {
         Uri uri = Uri.parse(url);
@@ -282,6 +304,9 @@ final class HostBridge {
                         } else {
                             activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                         }
+                        break;
+                    case "back_guard":
+                        guardSides(uri.getQueryParameter("card"));
                         break;
                     case "app_lock":
                     case "pdf_recents_cards":
