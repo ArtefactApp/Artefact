@@ -8,7 +8,7 @@ publish = false
 default-run = "artefact-app"
 
 [dependencies]
-rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
+rust-glass = { git = "https://github.com/waleedabdelghafar/rust-glass", branch = "rtl-width" }
 log = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 zeno = "0.3.3"
