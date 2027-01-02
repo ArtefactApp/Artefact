@@ -158,6 +158,15 @@ struct Core {
 
     /// The editing view (Numbers' Edit): typing, Format, Insert.
     editing_view: bool,
+    /// The column's filter, while one is set, and whether its sheet is open.
+    filter: Option<filter::Filter>,
+    filter_open: bool,
+    /// The filtered column's values, as the sheet's panel lists them.
+    filter_values: Vec<filter::Value>,
+    /// The sheet, column, workbook version and blocks those values were read at.
+    filter_read: Option<(usize, u32, u32, u32)>,
+    /// The filter or the workbook changed: read the column again.
+    filter_dirty: bool,
     /// The choice has its edit menu.
     menu_on: bool,
     format_open: bool,
@@ -218,6 +227,39 @@ impl State {
 
     pub fn editing(&self) -> bool {
         self.core.editing
+    }
+
+    /// The filter in use, when one is.
+    pub fn filter(&self) -> Option<&filter::Filter> {
+        self.core.filter.as_ref()
+    }
+
+    /// Opens the filter panel on the chosen column (the first one when nothing
+    /// is chosen), with the filter that column already has, if any.
+    pub fn open_filter(&mut self) {
+        self.core.open_filter();
+    }
+
+    /// Sets a filter outright, for captures and tests that need a filtered sheet
+    /// without tapping through the panel.
+    pub fn set_filter(&mut self, col: u32, criteria: filter::Criteria) {
+        self.core.filter = Some(filter::Filter { col, criteria });
+        self.core.filter_dirty = true;
+    }
+
+    /// Whether the filter panel is open.
+    pub fn filter_open(&self) -> bool {
+        self.core.filter_open
+    }
+
+    /// Puts the filter panel away, keeping the filter in use.
+    pub fn close_filter(&mut self) {
+        self.core.filter_open = false;
+    }
+
+    /// Whether a row shows: a filter hides the rows it leaves out.
+    pub fn row_shows(&self, row: u32) -> bool {
+        self.core.grid.shows(row)
     }
 
     /// What a cell shows, if its block is here.
@@ -337,9 +379,76 @@ pub fn show(state: &mut State, ctx: &mut Context, area: Rect, nav: &mut Nav, dat
 }
 
 impl Core {
+    /// Opens the filter panel on the chosen column (the first one when nothing
+    /// is chosen), with the filter that column already has, if any.
+    fn open_filter(&mut self) {
+        let col = self.grid.sel.map_or(0, |s| s.active.1);
+        match &mut self.filter {
+            Some(f) if f.col == col => {}
+            other => *other = Some(filter::Filter::new(col)),
+        }
+        self.filter_dirty = true;
+        self.filter_open = true;
+    }
+
+    /// Reads the filtered column and hides the rows its filter leaves out. Runs
+    /// once per change: when the filter is set or edited, and when an edit
+    /// changes the workbook under it.
+    fn apply_filter(&mut self) {
+        let Some(filter) = self.filter.clone() else {
+            if self.filter_dirty {
+                self.filter_dirty = false;
+                self.grid.set_hidden(Vec::new());
+                self.filter_values.clear();
+                self.filter_read = None;
+            }
+            return;
+        };
+        let read = (self.grid.current, filter.col, self.grid.version, self.grid.blocks_arrived);
+        if !self.filter_dirty && self.filter_read == Some(read) {
+            return;
+        }
+        let rows = self.grid.sheets.get(self.grid.current).map_or(0, |s| s.rows);
+        // The table the filter covers: the headings are the first row holding
+        // more than one value (a title over the table holds one), and its rows
+        // run on until the filtered column goes blank - the same block Excel
+        // would put its AutoFilter on.
+        let cols = self.grid.layout.as_ref().map_or(0, |l| l.cols).min(20);
+        let text = |row: u32, col: u32| {
+            self.grid.slot(row, col).map(|s| s.cell.text.trim().to_string()).unwrap_or_default()
+        };
+        let mut start = 0;
+        for row in 0..rows.min(50) {
+            let filled = (0..cols).filter(|c| !text(row, *c).is_empty()).count();
+            if filled > 1 {
+                start = row + 1;
+                break;
+            }
+        }
+        let mut end = start;
+        while end < rows && !text(end, filter.col).is_empty() {
+            end += 1;
+        }
+        let values: Vec<filter::Value> = (start..end)
+            .map(|row| match self.grid.slot(row, filter.col) {
+                Some(slot) => filter::Value { text: slot.cell.text.clone(), fill: slot.cell.fill },
+                None => filter::Value::default(),
+            })
+            .collect();
+        let mut hidden = vec![false; rows as usize];
+        for (i, value) in values.iter().enumerate() {
+            hidden[start as usize + i] = !filter.criteria.keeps(value);
+        }
+        self.grid.set_hidden(hidden);
+        self.filter_values = values;
+        self.filter_read = Some(read);
+        self.filter_dirty = false;
+    }
+
     fn frame(&mut self, ctx: &mut Context, area: Rect, nav: &mut Nav, book: &mut dyn Book, title: &str) {
         let st = book.state();
         self.grid.update(book, &st);
+        self.apply_filter();
         self.grid.poll(book);
         if self.formats.is_empty() {
             self.formats = book.export_formats();

@@ -70,8 +70,11 @@ pub struct Criteria {
     /// The checklist: `None` keeps every value, `Some(set)` keeps only the
     /// values in it, and an empty set keeps nothing.
     pub values: Option<BTreeSet<String>>,
-    /// The ticked fills. Empty keeps every colour.
+    /// The ticked fills. Empty keeps every colour, unless `fills_blank` is set
+    /// with it (then only the cells with no fill show).
     pub fills: BTreeSet<u32>,
+    /// Whether "no fill" is ticked in the colour list.
+    pub fills_blank: bool,
     /// Whether the blank rows are ticked (they are only kept when the checklist
     /// has them ticked, like any other value).
     pub blanks: bool,
@@ -80,7 +83,10 @@ pub struct Criteria {
 impl Criteria {
     /// Whether this criteria narrows anything at all.
     pub fn is_on(&self) -> bool {
-        !self.text.trim().is_empty() || self.values.is_some() || !self.fills.is_empty()
+        !self.text.trim().is_empty()
+            || self.values.is_some()
+            || !self.fills.is_empty()
+            || self.fills_blank
     }
 
     /// Whether a row with this value passes every part of the criteria.
@@ -98,11 +104,11 @@ impl Criteria {
                 return false;
             }
         }
-        if !self.fills.is_empty() {
+        if !self.fills.is_empty() || self.fills_blank {
             let keep = match value.fill {
                 Some(fill) => self.fills.contains(&fill),
                 // a cell with no fill is kept when "no fill" is ticked
-                None => self.blanks,
+                None => self.fills_blank,
             };
             if !keep {
                 return false;
@@ -275,6 +281,26 @@ pub fn fold(text: &str) -> String {
     text.trim().to_lowercase()
 }
 
+/// The filter in use on a sheet: the column it reads and what it keeps. A
+/// filter belongs to the column it was opened on; clearing it shows every row
+/// again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Filter {
+    pub col: u32,
+    pub criteria: Criteria,
+}
+
+impl Filter {
+    pub fn new(col: u32) -> Self {
+        Self { col, criteria: Criteria::default() }
+    }
+
+    /// Whether it leaves any row out.
+    pub fn is_on(&self) -> bool {
+        self.criteria.is_on()
+    }
+}
+
 fn number(text: &str) -> Option<f64> {
     Value::text(text).number()
 }
@@ -395,7 +421,8 @@ mod tests {
         assert_eq!(colours, vec![(Some(0xFFF2CC), 2), (None, 1)]);
         let yellow = Criteria { fills: [0xFFF2CC].into_iter().collect(), ..Default::default() };
         assert_eq!(kept(&values, &yellow), vec![0, 2]);
-        let unfilled = Criteria { fills: [0xFFF2CC].into_iter().collect(), blanks: true, ..Default::default() };
+        let unfilled =
+            Criteria { fills: [0xFFF2CC].into_iter().collect(), fills_blank: true, ..Default::default() };
         assert_eq!(kept(&values, &unfilled), vec![0, 1, 2]);
     }
 
@@ -411,6 +438,7 @@ mod tests {
             text: "cairo".into(),
             values: ticking(&["Cairo", "Cairo west"]),
             fills: [0xFFF2CC].into_iter().collect(),
+            fills_blank: false,
             blanks: false,
         };
         assert_eq!(kept(&values, &criteria), vec![0, 1]);

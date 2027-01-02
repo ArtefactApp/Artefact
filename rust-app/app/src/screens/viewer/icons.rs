@@ -87,6 +87,8 @@ pub enum Glyph {
     Checklist,
     /// "Aa": text styles.
     TextFormat,
+    /// A column's filter: a funnel.
+    Funnel,
 }
 
 impl Glyph {
@@ -323,6 +325,7 @@ impl Glyph {
                 "M9.24 8.4 L7.63 8.4 A2.2 2.2 0 0 0 5.43 10.6 L5.43 18.49 A2.2 2.2 0 0 0 7.63 20.69 L16.37 20.69 A2.2 2.2 0 0 0 18.57 18.49 L18.57 10.6 A2.2 2.2 0 0 0 16.37 8.4 L14.76 8.4",
             ],
             Glyph::Magnifier => &["M10.5 3.35 A7 7 0 1 0 10.5 17.35 A7 7 0 1 0 10.5 3.35 Z", "w1.3 M15.45 15.3 L20.4 20.6"],
+            Glyph::Funnel => &["M3.4 4.6 L20.6 4.6 L13.7 12.7 L13.7 19.1 L10.3 21.0 L10.3 12.7 Z"],
         }
     }
 

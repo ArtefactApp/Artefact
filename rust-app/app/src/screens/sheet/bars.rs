@@ -67,6 +67,7 @@ enum Do {
     Find,
     Format,
     Insert,
+    Filter,
 }
 
 /// A word of the edit menu.
@@ -193,6 +194,7 @@ impl Core {
             self.ask(ctx, a, st);
         }
         self.format_sheet(ctx);
+        self.filter_sheet(ctx);
         self.info_sheet(ctx, title);
     }
 
@@ -234,6 +236,10 @@ impl Core {
             Do::Format => {
                 self.leave_text(ctx);
                 self.format_open = true;
+            }
+            Do::Filter => {
+                self.leave_text(ctx);
+                self.open_filter();
             }
             Do::More | Do::Insert => {}
         }
@@ -387,6 +393,7 @@ impl Core {
             vec![
                 Item::new(Do::Format, "Format", Symbol::Glyph(Bar::Brush), trail),
                 Item::new(Do::Insert, "Insert", Symbol::Icon(Icon::Plus), trail).menu(MENU_W),
+                Item::new(Do::Filter, "Filter", Symbol::Glyph(Bar::Funnel), trail),
                 find,
             ]
         } else {
@@ -750,6 +757,139 @@ impl Core {
         self.format_open = open && !close;
         if let Some(c) = command {
             self.actions.push(Act::Command(c));
+        }
+    }
+
+    /// The filter sheet: the column's values with their ticks, the colours it
+    /// uses, and a search that narrows the list. Ticking keeps only what is
+    /// ticked, as Excel and Sheets do; the rows left out take no height, so the
+    /// row numbers skip them.
+    fn filter_sheet(&mut self, ctx: &mut Context) {
+        let id = Id::new("sheet filter");
+        if !crate::kit::showing(ctx, id, self.filter_open) {
+            return;
+        }
+        let Some(filter) = self.filter.clone() else {
+            self.filter_open = false;
+            return;
+        };
+        let mut open = self.filter_open;
+        let mut criteria = filter.criteria.clone();
+        let values = self.filter_values.clone();
+        let mut close = false;
+        let mut changed = false;
+        let mut ticked: Option<(String, bool)> = None;
+        let mut colour: Option<(Option<u32>, bool)> = None;
+        let mut clear = false;
+        let width = (ctx.screen.width() - 16.0).min(480.0);
+        sheet(ctx, id, &mut open, width, 640.0, |ui| {
+            close = crate::screens::viewer::sheets::header(ui, "Filter", None).close;
+            let sec = ui.surface.secondary_color();
+            let ink = ui.surface.text_color();
+            let w = ui.available_width();
+            label(ui, &format!("COLUMN {}", super::data::col_name(filter.col)), sec);
+            ui.add(TextEdit::new(&mut criteria.text).hint("Search the values").width(w));
+            ui.space(10.0);
+            // The search narrows the list to the values it holds, as Excel's does.
+            let needle = super::filter::fold(&criteria.text);
+            let list: Vec<super::filter::Choice> = super::filter::checklist(&values, &criteria)
+                .into_iter()
+                .filter(|c| needle.is_empty() || c.value.to_lowercase().contains(&needle))
+                .collect();
+            let all: Vec<String> = list.iter().map(|c| c.key.clone()).collect();
+            let ring = sec;
+            let list_h = (list.len() as f32 * 40.0).clamp(44.0, 210.0);
+            ScrollArea::new().id("sheet filter values").height(list_h).show(ui, |ui| {
+                for choice in &list {
+                    ui.horizontal(|ui| {
+                        let mut on = choice.ticked;
+                        if crate::kit::tick::check(ui, &mut on, ring).changed {
+                            ticked = Some((choice.key.clone(), on));
+                        }
+                        ui.space(8.0);
+                        let words = if choice.value.is_empty() { "(Blanks)".to_string() } else { choice.value.clone() };
+                        ui.styled_text(&words, TextStyle::new(15.0), ink);
+                        ui.space(8.0);
+                        ui.styled_text(&choice.count.to_string(), TextStyle::new(13.0), sec);
+                    });
+                }
+            });
+            let _ = all;
+            ui.space(12.0);
+            label(ui, "COLOURS", sec);
+            let colours = super::filter::colours(&values);
+            if colours.is_empty() {
+                ui.styled_text("No colours in this column.", TextStyle::new(14.0), sec);
+            }
+            for (fill, count) in colours {
+                ui.horizontal(|ui| {
+                    let mut on = match fill {
+                        Some(f) => criteria.fills.contains(&f),
+                        None => criteria.fills_blank,
+                    };
+                    if crate::kit::tick::check(ui, &mut on, ring).changed {
+                        colour = Some((fill, on));
+                    }
+                    ui.space(8.0);
+                    let at = ui.allocate(vec2(22.0, 22.0));
+                    match fill {
+                        Some(f) => ui.painter().fill(at, Corner::Capsule, Color::hex(f)),
+                        None => {
+                            ui.painter().stroke(at, Corner::Capsule, 1.2, sec);
+                            let (a, b) = (at.min + vec2(3.0, 3.0), at.max - vec2(3.0, 3.0));
+                            ui.painter().line(a, b, 1.2, sec);
+                        }
+                    }
+                    ui.space(8.0);
+                    if fill.is_none() {
+                        ui.styled_text("No fill", TextStyle::new(15.0), ink);
+                        ui.space(8.0);
+                    }
+                    ui.styled_text(&count.to_string(), TextStyle::new(13.0), sec);
+                });
+            }
+            ui.space(14.0);
+            if ui.add(Button::new("Clear filter").width(w)).clicked {
+                clear = true;
+            }
+        });
+        self.filter_open = open && !close;
+        if let Some((key, on)) = ticked {
+            let mut set = criteria.values.clone().unwrap_or_else(|| {
+                super::filter::checklist(&values, &criteria).iter().map(|c| c.key.clone()).collect()
+            });
+            if on {
+                set.insert(key.clone());
+            } else {
+                set.remove(&key);
+            }
+            if key.is_empty() {
+                criteria.blanks = on;
+            }
+            criteria.values = Some(set);
+            changed = true;
+        }
+        if let Some((fill, on)) = colour {
+            match fill {
+                Some(f) if on => {
+                    criteria.fills.insert(f);
+                }
+                Some(f) => {
+                    criteria.fills.remove(&f);
+                }
+                None => criteria.fills_blank = on,
+            }
+            changed = true;
+        }
+        if clear {
+            criteria = super::filter::Criteria::default();
+            changed = true;
+        }
+        if changed
+            && let Some(f) = &mut self.filter
+        {
+            f.criteria = criteria;
+            self.filter_dirty = true;
         }
     }
 
