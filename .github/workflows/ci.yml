@@ -250,7 +250,10 @@ jobs:
       - name: What was built
         run: |
           ls -l rust-app/android/android/build/outputs/apk/release/
-          "$ANDROID_HOME"/build-tools/*/aapt2 dump badging \
+          # one aapt2: a glob over build-tools can match more than one version,
+          # and then the shell hands aapt2 a path as its first argument
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$aapt2" dump badging \
             rust-app/android/android/build/outputs/apk/release/*.apk | head -5
 
       - uses: actions/upload-artifact@v7
