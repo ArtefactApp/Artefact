@@ -22,7 +22,7 @@ const BRICOLAGE_SHEETS: &str = "Artefact Bricolage Sheets";
 const BRICOLAGE_AUDIO: &str = "Artefact Bricolage Audio";
 
 /// The font files, in `assets/fonts`.
-const FILES: [&[u8]; 11] = [
+const FILES: [&[u8]; 13] = [
     include_bytes!("../../assets/fonts/outfit.ttf"),
     include_bytes!("../../assets/fonts/jakarta.ttf"),
     include_bytes!("../../assets/fonts/jakarta_italic.ttf"),
@@ -34,6 +34,10 @@ const FILES: [&[u8]; 11] = [
     include_bytes!("../../assets/fonts/fraunces_tools.ttf"),
     include_bytes!("../../assets/fonts/bricolage_sheets.ttf"),
     include_bytes!("../../assets/fonts/bricolage_audio.ttf"),
+    // Arabic: none of the faces above has an Arabic glyph, and a phone's own
+    // fallback is not there to borrow on a desktop or in a capture.
+    include_bytes!("../../assets/fonts/cairo.ttf"),
+    include_bytes!("../../assets/fonts/cairo_bold.ttf"),
 ];
 
 /// Adds the fonts and makes Outfit the interface's face. Call once, at setup.

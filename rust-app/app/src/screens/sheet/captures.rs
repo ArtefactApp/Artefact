@@ -587,3 +587,51 @@ fn sheet_perf() -> Result<(), String> {
     assert!(worst < 8.0, "the average UI frame while moving was {worst:.2} ms");
     Ok(())
 }
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn sheet_filter() -> Result<(), String> {
+    let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    // The editing view, where the Filter button sits beside Format and Insert.
+    edit(&mut rig);
+    shot(&rig, "90-filter-button")?;
+    // The panel, on the Category column, every value ticked.
+    rig.app.screens.sheet.open_filter();
+    rig.settle(1.5);
+    assert!(rig.app.screens.sheet.filter_open(), "the panel is up");
+    shot(&rig, "91-filter-panel")?;
+    // One category kept: the list narrows to it, ticked, and the rest unticked.
+    let mut criteria = super::filter::Criteria::default();
+    criteria.values = Some([super::filter::fold("Software")].into_iter().collect());
+    criteria.text = "Soft".into();
+    rig.app.screens.sheet.set_filter(0, criteria);
+    rig.settle(1.2);
+    shot(&rig, "92-filter-ticks")?;
+    // The panel away: the rows the filter leaves out are gone, and so are their
+    // numbers, the way Excel hides them.
+    rig.app.screens.sheet.close_filter();
+    rig.settle(1.2);
+    shot(&rig, "93-filter-applied")?;
+    assert!(!rig.app.screens.sheet.row_shows(2), "Salaries is hidden");
+    assert!(rig.app.screens.sheet.row_shows(4), "Software stays");
+    Ok(())
+}
+
+#[test]
+#[ignore = "renders on the GPU and writes rust-app/captures"]
+fn sheet_sort() -> Result<(), String> {
+    let mut rig = open(false, 4, "Budget 2027.xlsx")?;
+    // The filter on Q1 gives the panel its table; the sort is the panel's.
+    rig.app.screens.sheet.set_filter(1, super::filter::Criteria::default());
+    rig.settle(1.5);
+    shot(&rig, "94-before-sort")?;
+    rig.app.screens.sheet.sort_table(super::filter::Order::Ascending);
+    rig.settle(3.0);
+    shot(&rig, "95-sorted")?;
+    assert_eq!(
+        rig.app.screens.sheet.cell_text(2, 0).as_deref(),
+        Some("Misc"),
+        "the smallest Q1 comes first"
+    );
+    Ok(())
+}

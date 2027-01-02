@@ -284,7 +284,7 @@ mod tests {
     use crate::screens::sheet::data::Axes;
 
     fn layout() -> Layout {
-        Layout::new(&Axes { col_widths: vec![50.0; 40], row_heights: vec![20.0; 200] }, Vec::new())
+        Layout::new(&Axes { col_widths: vec![50.0; 40], row_heights: vec![20.0; 200] }, Vec::new(), &[])
     }
 
     fn geo(pan: Vec2, frozen: (u32, u32)) -> Geo {

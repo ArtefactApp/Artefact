@@ -45,6 +45,10 @@ pub struct Layout {
     /// The merge every covered cell belongs to, by its index.
     covered: HashMap<(u32, u32), u32>,
     searched: bool,
+    /// The rows a filter hides. A hidden row keeps its place and its cells, and
+    /// takes no height, so everything else about the grid works unchanged and
+    /// the row numbers skip it the way Excel's do.
+    hidden: Vec<bool>,
 }
 
 fn cumulative(sizes: &[f32]) -> Vec<f32> {
@@ -59,9 +63,17 @@ fn cumulative(sizes: &[f32]) -> Vec<f32> {
 }
 
 impl Layout {
-    pub fn new(axes: &Axes, merges: Vec<Span>) -> Self {
+    pub fn new(axes: &Axes, merges: Vec<Span>, hidden: &[bool]) -> Self {
         let col_x = cumulative(&axes.col_widths);
-        let row_y = cumulative(&axes.row_heights);
+        let mut heights = axes.row_heights.clone();
+        for (row, hide) in hidden.iter().enumerate() {
+            if *hide {
+                if let Some(h) = heights.get_mut(row) {
+                    *h = 0.0;
+                }
+            }
+        }
+        let row_y = cumulative(&heights);
         let area: u64 =
             merges.iter().map(|m| u64::from(m.row1 - m.row0 + 1) * u64::from(m.col1 - m.col0 + 1)).sum();
         let searched = area > MERGE_MAP_CELLS;
@@ -83,7 +95,20 @@ impl Layout {
             merges,
             covered,
             searched,
+            hidden: hidden.to_vec(),
         }
+    }
+
+    /// Whether the row shows. A hidden row takes no height, so nothing is drawn
+    /// in it and no place on the screen lands on it.
+    pub fn shows(&self, row: u32) -> bool {
+        !self.hidden.get(row as usize).copied().unwrap_or(false)
+    }
+
+    /// How many rows show.
+    pub fn shown_rows(&self) -> u32 {
+        let hidden = self.hidden.iter().filter(|h| **h).count() as u32;
+        self.rows.saturating_sub(hidden)
     }
 
     pub fn width(&self) -> f32 {
@@ -255,6 +280,10 @@ pub struct Grid {
     pub failed: Option<String>,
     /// Images of pictures that are gone, to free.
     dead: Vec<ImageId>,
+    /// The rows a filter hides, by row. Read when the layout is built.
+    hidden: Vec<bool>,
+    /// Bumped when a block of cells arrives: a filter reads its column again.
+    pub blocks_arrived: u32,
 }
 
 impl Default for Grid {
@@ -282,11 +311,28 @@ impl Default for Grid {
             opened: false,
             failed: None,
             dead: Vec::new(),
+            hidden: Vec::new(),
+            blocks_arrived: 0,
         }
     }
 }
 
 impl Grid {
+    /// Hides the rows a filter leaves out, and lays the sheet out again so they
+    /// take no height. An empty list shows every row.
+    pub fn set_hidden(&mut self, hidden: Vec<bool>) {
+        if self.hidden == hidden {
+            return;
+        }
+        self.hidden = hidden;
+        self.layout_stale = true;
+    }
+
+    /// Whether the row shows (nothing is hidden until a filter is applied).
+    pub fn shows(&self, row: u32) -> bool {
+        !self.hidden.get(row as usize).copied().unwrap_or(false)
+    }
+
     /// Reads what the workbook says until the sheets and the layout are here,
     /// and again after an edit (a changed generation). Call every frame.
     pub fn update(&mut self, book: &mut dyn Book, state: &DocState) {
@@ -328,7 +374,7 @@ impl Grid {
             let merges = book.merges(self.current);
             match (axes, merges) {
                 (Fetch::Ready(axes), Fetch::Ready(merges)) => {
-                    self.layout = Some(Layout::new(&axes, merges));
+                    self.layout = Some(Layout::new(&axes, merges, &self.hidden));
                     self.layout_stale = false;
                     let (rows, cols) = self.layout.as_ref().map_or((0, 0), |l| (l.rows, l.cols));
                     if let Some(sel) = &mut self.sel {
@@ -452,6 +498,7 @@ impl Grid {
             let key = (row0 / BLOCK_ROWS, col0 / BLOCK_COLS);
             self.asked.remove(&key);
             self.blocks.insert(key, Block::new(cells, self.frame));
+            self.blocks_arrived = self.blocks_arrived.wrapping_add(1);
         }
     }
 
@@ -588,7 +635,25 @@ mod tests {
 
     fn layout() -> Layout {
         let axes = Axes { col_widths: vec![50.0; 10], row_heights: vec![20.0; 30] };
-        Layout::new(&axes, vec![Span { row0: 1, col0: 1, row1: 2, col1: 3 }])
+        Layout::new(&axes, vec![Span { row0: 1, col0: 1, row1: 2, col1: 3 }], &[])
+    }
+
+    #[test]
+    fn a_hidden_row_takes_no_height_and_no_place_on_the_screen() {
+        let axes = Axes { col_widths: vec![50.0; 3], row_heights: vec![20.0; 6] };
+        let hidden = [false, true, false, true, false, false];
+        let l = Layout::new(&axes, Vec::new(), &hidden);
+        assert_eq!(l.rows, 6, "a hidden row keeps its place in the sheet");
+        assert_eq!(l.height(), 80.0, "four rows of 20 are left to draw");
+        assert_eq!(l.shown_rows(), 4);
+        assert!(l.shows(0) && !l.shows(1) && l.shows(2) && !l.shows(3));
+        // A place on the screen lands on a row that shows, never on a hidden one.
+        assert_eq!(l.row_at(0.0), Some(0));
+        assert_eq!(l.row_at(20.0), Some(2), "row 1 is hidden, so 20 is row 2's top");
+        assert_eq!(l.row_at(39.0), Some(2));
+        assert_eq!(l.row_at(40.0), Some(4), "row 3 is hidden, so 40 is row 4's top");
+        assert_eq!(l.row_at(79.0), Some(5));
+        assert_eq!(l.row_at(80.0), None);
     }
 
     #[test]

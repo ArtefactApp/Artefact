@@ -54,7 +54,7 @@ if [ -n "$strip_tool" ]; then
 fi
 
 # The library's Java part (GlassActivity) ships inside the rust-glass crate.
-glass_dir="$(cargo metadata --format-version 1 --manifest-path "$root/Cargo.toml" | python -c "import json,sys,os; d=json.load(sys.stdin); print(os.path.dirname(next(p['manifest_path'] for p in d['packages'] if p['name']=='rust-glass')))")"
+glass_dir="$(cargo metadata --format-version 1 --manifest-path "$root/Cargo.toml" | python3 -c "import json,sys,os; d=json.load(sys.stdin); print(os.path.dirname(next(p['manifest_path'] for p in d['packages'] if p['name']=='rust-glass')))")"
 
 cd "$here/android"
 ./gradlew --no-daemon -q assembleRelease -PrustGlassJava="$glass_dir/android/java" \

@@ -12,6 +12,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 artefact-app = { path = "../app" }
-rust-glass = { git = "https://github.com/ArtefactApp/rust-glass", branch = "app-features" }
+rust-glass = { git = "https://github.com/waleedabdelghafar/rust-glass", branch = "rtl-width" }
 log = "0.4"
 jni = "0.22"
