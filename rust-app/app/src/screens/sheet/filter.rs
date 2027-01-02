@@ -43,6 +43,12 @@ impl Value {
         self.text.trim().to_string()
     }
 
+    /// The value as the checklist compares it: without the spaces around it and
+    /// ignoring case, because a filter cannot tell `Cairo` from `cairo`.
+    pub fn folded(&self) -> String {
+        fold(&self.text)
+    }
+
     /// Whether the value is a number, which the checklist and the sort put
     /// before text.
     pub fn number(&self) -> Option<f64> {
@@ -86,7 +92,7 @@ impl Criteria {
             }
         }
         if let Some(ticked) = &self.values {
-            let key = value.key();
+            let key = value.folded();
             let keep = if key.is_empty() { self.blanks && ticked.contains(&key) } else { ticked.contains(&key) };
             if !keep {
                 return false;
@@ -133,7 +139,11 @@ pub fn hidden(values: &[Value], criteria: &Criteria) -> Vec<bool> {
 /// is ticked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
+    /// The value as the column spells it, which is what the list shows.
     pub value: String,
+    /// The value as the criteria compare it (folded), which is what ticking it
+    /// puts in [`Criteria::values`].
+    pub key: String,
     pub count: usize,
     pub ticked: bool,
 }
@@ -143,15 +153,16 @@ pub struct Choice {
 /// case, then blanks at the end - each ticked unless the criteria tick
 /// something and leave it out.
 ///
-/// Values that differ only in case are separate entries, as they are in Excel:
-/// ticking `Cairo` leaves `cairo` out.
+/// Values that differ only in case are one entry, as they are in Excel, whose
+/// AutoFilter cannot be made case sensitive: ticking `Cairo` keeps `cairo` too.
+/// The entry shows the first spelling the column used.
 pub fn checklist(values: &[Value], criteria: &Criteria) -> Vec<Choice> {
-    let mut counts: Vec<(String, usize)> = Vec::new();
+    let mut counts: Vec<(String, String, usize)> = Vec::new();
     for value in values {
-        let key = value.key();
-        match counts.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((key, 1)),
+        let key = value.folded();
+        match counts.iter_mut().find(|(k, _, _)| *k == key) {
+            Some((_, _, n)) => *n += 1,
+            None => counts.push((key, value.key(), 1)),
         }
     }
     counts.sort_by(|a, b| {
@@ -172,18 +183,19 @@ pub fn checklist(values: &[Value], criteria: &Criteria) -> Vec<Choice> {
     });
     counts
         .into_iter()
-        .map(|(value, count)| {
+        .map(|(key, shown, count)| {
+            let value = shown;
             let ticked = match &criteria.values {
                 None => true,
                 Some(set) => {
-                    if value.is_empty() {
-                        criteria.blanks && set.contains(&value)
+                    if key.is_empty() {
+                        criteria.blanks && set.contains(&key)
                     } else {
-                        set.contains(&value)
+                        set.contains(&key)
                     }
                 }
             };
-            Choice { value, count, ticked }
+            Choice { value, key, count, ticked }
         })
         .collect()
 }
@@ -258,6 +270,11 @@ pub fn sorted(values: &[Value], order: Order) -> Vec<usize> {
     rows
 }
 
+/// Text as a filter compares it: trimmed, and ignoring case.
+pub fn fold(text: &str) -> String {
+    text.trim().to_lowercase()
+}
+
 fn number(text: &str) -> Option<f64> {
     Value::text(text).number()
 }
@@ -277,6 +294,11 @@ mod tests {
             .filter(|(_, hidden)| !**hidden)
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// The criteria a panel builds from the entries the user ticked.
+    fn ticking(values: &[&str]) -> Option<BTreeSet<String>> {
+        Some(values.iter().map(|v| fold(v)).collect())
     }
 
     #[test]
@@ -312,8 +334,21 @@ mod tests {
     #[test]
     fn a_ticked_checklist_keeps_only_what_is_ticked() {
         let values = rows(&["Cairo", "Giza", "Cairo", ""]);
-        let criteria = Criteria { values: Some(["Cairo".to_string()].into_iter().collect()), ..Default::default() };
+        let criteria = Criteria { values: ticking(&["Cairo"]), ..Default::default() };
         assert_eq!(kept(&values, &criteria), vec![0, 2]);
+    }
+
+    /// Excel's AutoFilter cannot be made case sensitive, so its list holds one
+    /// entry for `Cairo` and `cairo`, and ticking it keeps both.
+    #[test]
+    fn the_checklist_folds_case_so_ticking_cairo_keeps_cairo() {
+        let values = rows(&["Cairo", "cairo", "CAIRO", "Giza"]);
+        let list = checklist(&values, &Criteria::default());
+        assert_eq!(list.len(), 2, "Cairo and cairo are one entry: {list:?}");
+        assert_eq!(list[0].value, "Cairo", "the list shows the first spelling the column used");
+        assert_eq!(list[0].count, 3);
+        let criteria = Criteria { values: ticking(&[&list[0].value]), ..Default::default() };
+        assert_eq!(kept(&values, &criteria), vec![0, 1, 2], "ticking Cairo keeps cairo and CAIRO too");
     }
 
     #[test]
@@ -326,8 +361,7 @@ mod tests {
             vec![
                 ("2".to_string(), 1),
                 ("10".to_string(), 1),
-                ("Apple".to_string(), 1),
-                ("apple".to_string(), 1),
+                ("Apple".to_string(), 2),
                 ("banana".to_string(), 1),
                 (String::new(), 1),
             ]
@@ -338,8 +372,7 @@ mod tests {
     #[test]
     fn the_checklist_shows_what_is_ticked() {
         let values = rows(&["Cairo", "Giza"]);
-        let criteria =
-            Criteria { values: Some(["Giza".to_string()].into_iter().collect()), ..Default::default() };
+        let criteria = Criteria { values: ticking(&["Giza"]), ..Default::default() };
         let list = checklist(&values, &criteria);
         assert!(!list[0].ticked, "Cairo is not in the criteria, so it is not ticked");
         assert!(list[1].ticked);
@@ -348,19 +381,16 @@ mod tests {
     #[test]
     fn a_blank_row_is_kept_only_when_blanks_are_ticked() {
         let values = rows(&["Cairo", "", "  "]);
-        let unticked = Criteria { values: Some(["Cairo".to_string()].into_iter().collect()), ..Default::default() };
+        let unticked = Criteria { values: ticking(&["Cairo"]), ..Default::default() };
         assert_eq!(kept(&values, &unticked), vec![0]);
-        let ticked = Criteria {
-            values: Some(["Cairo".to_string(), String::new()].into_iter().collect()),
-            blanks: true,
-            ..Default::default()
-        };
+        let ticked = Criteria { values: ticking(&["Cairo", ""]), blanks: true, ..Default::default() };
         assert_eq!(kept(&values, &ticked), vec![0, 1, 2]);
     }
 
     #[test]
     fn the_colours_keep_their_own_fill_and_no_fill_is_its_own_entry() {
-        let values = vec![Value::filled("Cairo", 0xFFF2CC), Value::text("Giza"), Value::filled("Aswan", 0xFFF2CC)];
+        let values =
+            vec![Value::filled("Cairo", 0xFFF2CC), Value::text("Giza"), Value::filled("Aswan", 0xFFF2CC)];
         let colours = colours(&values);
         assert_eq!(colours, vec![(Some(0xFFF2CC), 2), (None, 1)]);
         let yellow = Criteria { fills: [0xFFF2CC].into_iter().collect(), ..Default::default() };
@@ -379,7 +409,7 @@ mod tests {
         ];
         let criteria = Criteria {
             text: "cairo".into(),
-            values: Some(["Cairo".to_string(), "Cairo west".to_string()].into_iter().collect()),
+            values: ticking(&["Cairo", "Cairo west"]),
             fills: [0xFFF2CC].into_iter().collect(),
             blanks: false,
         };
