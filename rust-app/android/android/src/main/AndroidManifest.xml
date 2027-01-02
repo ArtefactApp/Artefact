@@ -57,8 +57,11 @@
                 android:resource="@xml/share_paths" />
         </provider>
 
+        <!-- Back reaches the app as a key, which its pages handle. From Android 16 on, without
+             this, the system closes the activity instead and Rust never hears of it. -->
         <activity
             android:name=".ArtefactActivity"
+            android:enableOnBackInvokedCallback="false"
             android:launchMode="singleTask"
             android:theme="@style/Theme.Artefact.Starting"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
@@ -115,6 +118,7 @@
              Not exported: only the app opens it. Gone from Recents once its file is closed. -->
         <activity
             android:name=".WindowActivity"
+            android:enableOnBackInvokedCallback="false"
             android:process=":window"
             android:autoRemoveFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
